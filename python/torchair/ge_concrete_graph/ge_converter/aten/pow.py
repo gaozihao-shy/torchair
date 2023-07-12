@@ -49,9 +49,8 @@ def conveter_aten_pow_Tensor_Scalar(
         exponent: Union[Number, Tensor],
         meta_outputs: Union[TensorSpec, List[TensorSpec]] = None):
     """ NB: aten::pow.Tensor_Scalar(Tensor self, Scalar exponent) -> Tensor """
-    # Notes: Castlike is a solution to not add dtype attributes during the concrete graph
-    cast_like = ge.CastLike(exponent, self)
-    return ge.Pow(self, cast_like)
+    cast = ge.Cast(exponent, dst_type=self.dtype)
+    return ge.Pow(self, cast)
 
 
 @register_fx_node_ge_converter(torch.ops.aten.pow.Scalar)

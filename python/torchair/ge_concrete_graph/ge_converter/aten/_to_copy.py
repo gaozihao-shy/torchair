@@ -48,8 +48,9 @@ def conveter_aten__to_copy_default(
     """ NB: aten::_to_copy(Tensor self, *, ScalarType? dtype=None, Layout? layout=None, Device? device=None, bool? pin_memory=None, bool non_blocking=False, MemoryFormat? memory_format=None) -> Tensor """
     if layout is not None or device is not None or pin_memory is not None \
             or non_blocking is not None or memory_format is not None:
-        # TODO: fix this case
-        print(f"[warning] torch.ops.aten._to_copy.default have some unprocessed parameters or cases!")
+        # TODO: fix this case : llama ddp hit it
+        pass
+        # print(f"[warning] torch.ops.aten._to_copy.default have some unprocessed parameters or cases!")
 
     if dtype is None:
         return ge.Identity(self)
