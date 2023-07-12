@@ -45,6 +45,7 @@ def initialize_graph_engine():
     torch_npu_device = _try_get_torch_npu_device()
     if torch_npu_device is not None:
         options['ge.exec.deviceId'] = str(torch_npu_device)
+        options['ge.session_device_id'] = str(torch_npu_device)
     else:
         options['ge.exec.deviceId'] = os.getenv('ASCEND_DEVICE_ID', '0')
     _torchair.InitializeGraphEngine(options)
