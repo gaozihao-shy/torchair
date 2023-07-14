@@ -43,6 +43,6 @@ def conveter_aten_copy_default(
    out: Tensor = None,
    meta_outputs: Any = None):
    # TODO: IR原型
-   return raw_ops.Identity(self)
+   return ge.Identity(self)
 
 

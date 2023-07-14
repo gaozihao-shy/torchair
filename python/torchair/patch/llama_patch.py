@@ -4,7 +4,6 @@ from typing import Any, Dict, Iterator, List, Optional, Tuple, Union, Callable
 from torchair.ge_concrete_graph.ge_graph import get_default_ge_graph, next_unique_name, auto_convert_to_tensor
 from torchair.ge_concrete_graph.ge_graph import compat_as_bytes, Tensor
 from torchair.ge_concrete_graph import ge_apis as ge
-from torchair.ge_concrete_graph import auto_generated_ge_raw_ops as raw_ops
 from torchair.ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter
 
 def get_reduce_type_config():
@@ -54,7 +53,7 @@ def conveter_allreduce(
        rank = torch.distributed.get_rank()
        from torch.distributed.distributed_c10d import _world
        hcom_info = _world.default_pg._get_backend(torch.device("npu")).get_hccl_comm(rank)
-       y = raw_ops.HcomAllReduce(self, reduction=reduce_type, group="hccl_world_group")
+       y = ge.HcomAllReduce(self, reduction=reduce_type, group="hccl_world_group")
        y._node.attr["comm"].i = hcom_info
        # as same as recapture
        y._node.attr["alpha"].f = 1
@@ -62,6 +61,6 @@ def conveter_allreduce(
        return y
     else:
        # 离线推理
-       y = raw_ops.HcomAllReduce(self, reduction=reduce_type, group="hccl_world_group")
+       y = ge.HcomAllReduce(self, reduction=reduce_type, group="hccl_world_group")
        y._node.attr["ranklist"].s = compat_as_bytes(ranklist)
        return y
