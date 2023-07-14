@@ -57,8 +57,8 @@ def conveter_allreduce(
        y = raw_ops.HcomAllReduce(self, reduction=reduce_type, group="hccl_world_group")
        y._node.attr["comm"].i = hcom_info
        # as same as recapture
-       y._node.op.attr["alpha"].f = 1
-       y._node.op.attr["beta"].f = 0
+       y._node.attr["alpha"].f = 1
+       y._node.attr["beta"].f = 0
        return y
     else:
        # 离线推理
