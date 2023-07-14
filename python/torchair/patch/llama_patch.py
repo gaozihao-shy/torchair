@@ -53,7 +53,8 @@ def conveter_allreduce(
        rank = torch.distributed.get_rank()
        from torch.distributed.distributed_c10d import _world
        hcom_info = _world.default_pg._get_backend(torch.device("npu")).get_hccl_comm(rank)
-       y = ge.HcomAllReduce(self, reduction=reduce_type, group="hccl_world_group")
+       # 默认参数配置源自。recapture验证过的配置
+       y = ge.HcomAllReduce(self, reduction=reduce_type, group="hccl_world_group", fusion=0)
        y._node.attr["comm"].i = hcom_info
        # as same as recapture
        y._node.attr["alpha"].f = 1
@@ -61,6 +62,6 @@ def conveter_allreduce(
        return y
     else:
        # 离线推理
-       y = ge.HcomAllReduce(self, reduction=reduce_type, group="hccl_world_group")
+       y = ge.HcomAllReduce(self, reduction=reduce_type, group="hccl_world_group", fusion=0)
        y._node.attr["ranklist"].s = compat_as_bytes(ranklist)
        return y
