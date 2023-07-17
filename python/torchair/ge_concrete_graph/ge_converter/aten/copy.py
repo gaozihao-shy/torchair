@@ -42,7 +42,7 @@ def conveter_aten_copy_default(
    non_blocking: bool = False,
    out: Tensor = None,
    meta_outputs: Any = None):
-   # TODO: IR原型
-   return ge.Identity(self)
+   # GE图是不允许夸device拷贝的（如果确实存在，应当断图），故aten的copy在ge图中语义退化为同一device上值的拷贝
+   return ge.Identity(src)
 
 

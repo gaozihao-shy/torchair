@@ -6,6 +6,21 @@ from torchair.ge_concrete_graph.ge_graph import compat_as_bytes, Tensor
 from torchair.ge_concrete_graph import ge_apis as ge
 from torchair.ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter
 
+try:
+    from deepspeed.module_inject import LinearAllreduce
+    def forward(self, input):
+        output = torch.matmul(input, self.weight.transpose(-1, -2))
+        if self.mp_group is not None:
+            torch.distributed.all_reduce(output, group=self.mp_group)
+        if self.bias is not None:
+            output += self.bias
+        return output
+
+    LinearAllreduce.forward = forward
+except:
+    print(f"import deepspeed failed. If you run llama with multi-NPU, it depends on deepspeed, you should take \
+          this error. If you just debug llama_patch or use llama_patch for other thing, you can ignore this.")
+
 def get_reduce_type_config():
    return "sum"
 
@@ -52,11 +67,14 @@ def conveter_allreduce(
        # 在线推理
        rank = torch.distributed.get_rank()
        from torch.distributed.distributed_c10d import _world
-       hcom_info = _world.default_pg._get_backend(torch.device("npu")).get_hccl_comm(rank)
-       # 默认参数配置源自。recapture验证过的配置
-       y = ge.HcomAllReduce(self, reduction=reduce_type, group="hccl_world_group", fusion=0)
-       y._node.attr["comm"].i = hcom_info
+       try:
+           hcom_info = _world.default_pg._get_backend(torch.device("npu")).get_hccl_comm(rank)
+       except:
+           print("please updata the torch NPU adapter version to support get_hccl_comm interface")
+           raise
        # as same as recapture
+       y = ge.HcomAllReduce(self, reduction=reduce_type, group="hccl_world_group", fusion=0)
+       y._node.attr["comm"].i = hcom_info      
        y._node.attr["alpha"].f = 1
        y._node.attr["beta"].f = 0
        return y
