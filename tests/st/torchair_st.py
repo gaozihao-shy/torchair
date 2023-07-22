@@ -51,7 +51,7 @@ class EqModel(torch.nn.Module):
 
     def forward(self, x, y):
         return torch.eq(x, y)
-    
+
 class TorchairSt(unittest.TestCase):
     def test_add(self):
         model = torch.compile(AddModel(), backend = npu_backend, dynamic = True)
