@@ -29231,9 +29231,9 @@ def FixPipe(x1: Tensor, x2: Optional[Tensor], quant_scale_0: Optional[Tensor], r
 
   # process attrs
   op.attr["fusion_op_list"].list.val_type = 0
-  op.attr["fusion_op_list"].list.s = compat_as_bytes_list(fusion_op_list)
+  op.attr["fusion_op_list"].list.s.extend(compat_as_bytes_list(fusion_op_list))
   op.attr["unit_list"].list.val_type = 0
-  op.attr["unit_list"].list.s = compat_as_bytes_list(unit_list)
+  op.attr["unit_list"].list.s.extend(compat_as_bytes_list(unit_list))
   op.attr["eltwise_mode"].s = compat_as_bytes(eltwise_mode)
 
   # process outputs
@@ -45201,9 +45201,9 @@ def _ParseSingleExample(serialized: Tensor, dense_defaults: List[Tensor], *, siz
   # process attrs
   op.attr["num_sparse"].i = num_sparse
   op.attr["sparse_keys"].list.val_type = 0
-  op.attr["sparse_keys"].list.s = compat_as_bytes_list(sparse_keys)
+  op.attr["sparse_keys"].list.s.extend(compat_as_bytes_list(sparse_keys))
   op.attr["dense_keys"].list.val_type = 0
-  op.attr["dense_keys"].list.s = compat_as_bytes_list(dense_keys)
+  op.attr["dense_keys"].list.s.extend(compat_as_bytes_list(dense_keys))
   op.attr["sparse_types"].list.val_type = 10
   op.attr["sparse_types"].list.dt.extend(sparse_types)
   op.attr["Tdense"].list.val_type = 10
@@ -46072,7 +46072,7 @@ def RaggedTensorToTensor(shape: Tensor, values: Tensor, default_value: Tensor, r
   # process attrs
   op.attr["num_row_partition_tensors"].i = num_row_partition_tensors
   op.attr["row_partition_types"].list.val_type = 0
-  op.attr["row_partition_types"].list.s = compat_as_bytes_list(row_partition_types)
+  op.attr["row_partition_types"].list.s.extend(compat_as_bytes_list(row_partition_types))
 
   # process outputs
   output_index = 0
@@ -52493,7 +52493,7 @@ def CommonLSTM(x: Tensor, w: Tensor, r: Tensor, b: Optional[Tensor], sequence_le
   op.attr["activation_beta"].list.val_type = 3
   op.attr["activation_beta"].list.f.extend(activation_beta)
   op.attr["activations"].list.val_type = 0
-  op.attr["activations"].list.s = compat_as_bytes_list(activations)
+  op.attr["activations"].list.s.extend(compat_as_bytes_list(activations))
   op.attr["clip"].f = clip
   op.attr["direction"].s = compat_as_bytes(direction)
   op.attr["input_forget"].i = input_forget
@@ -52621,7 +52621,7 @@ def CommonGRU(x: Tensor, w: Tensor, r: Tensor, b: Optional[Tensor], sequence_len
   op.attr["activation_beta"].list.val_type = 3
   op.attr["activation_beta"].list.f.extend(activation_beta)
   op.attr["activations"].list.val_type = 0
-  op.attr["activations"].list.s = compat_as_bytes_list(activations)
+  op.attr["activations"].list.s.extend(compat_as_bytes_list(activations))
   op.attr["clip"].f = clip
   op.attr["direction"].s = compat_as_bytes(direction)
   op.attr["linear_before_reset"].i = linear_before_reset
@@ -61784,7 +61784,7 @@ def StringNormalizer(input: Tensor, *, stopwords: List[str]=[], is_case_sensitiv
 
   # process attrs
   op.attr["stopwords"].list.val_type = 0
-  op.attr["stopwords"].list.s = compat_as_bytes_list(stopwords)
+  op.attr["stopwords"].list.s.extend(compat_as_bytes_list(stopwords))
   op.attr["is_case_sensitive"].b = is_case_sensitive
   op.attr["case_change_action"].s = compat_as_bytes(case_change_action)
   op.attr["locale"].s = compat_as_bytes(locale)
@@ -63103,7 +63103,7 @@ def TfIdfVectorizer(input: Tensor, *, max_gram_length: int, max_skip_count: int,
   op.attr["pool_int64s"].list.val_type = 2
   op.attr["pool_int64s"].list.i.extend(pool_int64s)
   op.attr["pool_strings"].list.val_type = 0
-  op.attr["pool_strings"].list.s = compat_as_bytes_list(pool_strings)
+  op.attr["pool_strings"].list.s.extend(compat_as_bytes_list(pool_strings))
   op.attr["weights"].list.val_type = 3
   op.attr["weights"].list.f.extend(weights)
 
