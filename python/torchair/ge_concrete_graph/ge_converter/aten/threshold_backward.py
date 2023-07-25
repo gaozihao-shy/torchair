@@ -41,6 +41,10 @@ def conveter_aten_threshold_backward_default(
     """ NB: aten::threshold_backward(Tensor grad_output, Tensor self, Scalar threshold) -> Tensor """
     self, grad_output = dtype_promote(self, grad_output, target_dtype = meta_outputs.dtype)
 
+    # TODO This scenario will be supported in the future.
+    if isinstance(threshold, Tensor):
+        raise NotImplementedError("torch.ops.aten.threshold_backward is not implemented while threshold is Tensor!")
+
     # Suggest a high-performance implementation when threshold is euqal to zero.
     if threshold == 0.:
         return ge.ReluGrad(grad_output, self)
