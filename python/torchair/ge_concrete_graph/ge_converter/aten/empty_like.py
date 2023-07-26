@@ -60,8 +60,6 @@ def conveter_aten_empty_like_default(
     
     return ge.Empty(ge.Shape(self), dtpye=dtpye)
 
-        
-
 
 @register_fx_node_ge_converter(torch.ops.aten.empty_like.out)
 def conveter_aten_empty_like_out(
