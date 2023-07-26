@@ -34,7 +34,25 @@ def conveter_aten_empty_like_default(
     meta_outputs: Union[TensorSpec, List[TensorSpec]] = None
 ):
     """NB: aten::empty_like(Tensor self, *, ScalarType? dtype=None, Layout? layout=None, Device? device=None, bool? pin_memory=None, MemoryFormat? memory_format=None) -> Tensor"""
-    raise NotImplementedError("torch.ops.aten.empty_like.default ge_converter is not implemented!")
+    
+    if dtpye is None:
+        dtpye = self.dtpye
+
+    if layout is not None and (layout != torch.strided):
+        raise NotImplementedError("torch.ops.aten.empty_like.default is only supported on dense tensor now.")
+    
+    if device is not None and (not device.startswith('npu')):
+        raise NotImplementedError("torch.ops.aten.empty_like.default is only supported on npu now.")
+    
+    if pin_memory is not None and (not pin_memory):
+        raise NotImplementedError("torch.ops.aten.empty_like.default is not supported pin_memory now.")
+    
+    if memory_format is not None:
+        raise NotImplementedError("torch.ops.aten.empty_like.default is not supported memory_format now.")
+    
+    return ge.Empty(ge.Shape(self), dtpye=dtpye)
+
+        
 
 
 @register_fx_node_ge_converter(torch.ops.aten.empty_like.out)
