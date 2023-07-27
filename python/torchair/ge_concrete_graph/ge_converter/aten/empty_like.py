@@ -49,9 +49,6 @@ def conveter_aten_empty_like_default(
     if layout is not None and (layout != torch.strided):
         raise NotImplementedError("torch.ops.aten.empty_like.default is only supported on dense tensor now.")
     
-    if device is not None and (not device.startswith('npu')):
-        raise NotImplementedError("torch.ops.aten.empty_like.default is only supported on npu now.")
-    
     if pin_memory is not None and (not pin_memory):
         raise NotImplementedError("torch.ops.aten.empty_like.default is not supported pin_memory now.")
     
