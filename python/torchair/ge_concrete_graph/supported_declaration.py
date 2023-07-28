@@ -12,10 +12,6 @@ class _TypedTensor:
     def __repr__(self) -> str:
         return f"Tensor({self.dims}, {self.dtype})"
 
-    def t(self):
-        dims = self.dims
-        return torch.randn(*dims, dtype=self.dtype)
-
 
 class F32(_TypedTensor):
     def __init__(self, *dims):
