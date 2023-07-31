@@ -2,7 +2,6 @@ import functools
 from typing import Callable
 import torch
 import sys
-import re
 import contextlib
 import torchair as tng
 from torchair.ge_concrete_graph.fx2ge_converter import Converter
@@ -17,7 +16,7 @@ _torch_npu_module = None
 @contextlib.contextmanager
 def _npu_executor_as_default():
     global _torch_npu_module
-    if _torch_npu_module is not None:
+    if _torch_npu_module is None:
         import torch_npu
         _torch_npu_module = torch_npu
         torch_npu.npu.set_device(0)
@@ -31,7 +30,9 @@ def _npu_executor_as_default():
 def as_tensor(spec: _TypedTensor):
     device = 'npu' if ('torch_npu' in sys.modules) else 'cpu'
     dims = spec.dims
-    return torch.randn(*dims, dtype=spec.dtype, device=device)
+    if spec.value is not None:
+        return torch.tensor(spec.value, dtype=spec.dtype, device=device)
+    return torch.randn(*dims).to(spec.dtype).to(device)
 
 
 def _eager_aten_call(*args, aten_op, **kwargs):
@@ -93,8 +94,6 @@ def _test_converter(converter: Converter, *, backend, result_checker):
                         eager_results = eager_func(*npu_args, **npu_kwargs)
                 except Exception as e:
                     eager_results = e
-                finally:
-                    del npu_args, npu_kwargs
 
         if result_checker is not None:
             result_checker(case_name, backend_results, eager_results)
@@ -108,16 +107,16 @@ def _test_converters(aten_ops, *, backend, result_checker):
     elif isinstance(aten_ops, Callable):
         aten_ops = (aten_ops, )
     elif isinstance(aten_ops, str):
-        pattern = aten_ops
+        prefix = aten_ops
         aten_ops = []
         for aten_op in supported_converters.keys():
-            if re.match(pattern, f'{aten_op}'):
+            if f'{aten_op}'.startswith(prefix):
                 print(
-                    f"Converter of {aten_op} match pattern '{pattern}'", flush=True)
+                    f"Converter of {aten_op} match prefix '{prefix}'", flush=True)
                 aten_ops.append(aten_op)
         if len(aten_ops) == 0:
             raise RuntimeError(
-                f"Cannot find testcase match pattern '{pattern}'")
+                f"Cannot find testcase match prefix '{prefix}'")
     else:
         assert isinstance(aten_ops, (list, tuple))
 
@@ -129,6 +128,8 @@ def _test_converters(aten_ops, *, backend, result_checker):
 
 
 def check_tensor_same(a, b):
+    a = a.cpu()
+    b = b.cpu()
     assert a.dtype == b.dtype, f"Datatype mismatch {a.dtype} vs. {b.dtype}"
     assert a.size() == b.size(), f"Shape mismatch {a.size()} vs. {b.size()}"
 
