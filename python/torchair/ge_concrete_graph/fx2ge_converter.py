@@ -253,7 +253,7 @@ class GeConcreteGraph(ConcreteGraphBase):
             raise RuntimeError(f"Unsupported torch op {target} by ge")
         return converter(*args, **kwargs, meta_outputs=meta_outputs)
     
-    def gegraph2geir_codegen(self):
+    def gegraph2geir_codegen(self, path: str = None):
         graph = self.graph
         python_code = ''
         python_code_input = []
@@ -295,6 +295,11 @@ class GeConcreteGraph(ConcreteGraphBase):
         python_code_declare = f'def geir_forward({",".join(python_code_input)}):\n'
         python_code = python_code_declare + python_code
         python_code += '    return NetOutput'
+        
+        if path is not None:
+            with open(path, "w+") as f:
+                f.write(python_code)
+
         return python_code
 
 
