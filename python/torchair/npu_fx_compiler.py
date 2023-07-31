@@ -165,6 +165,12 @@ class _NpuFxCompiler:
 
         concrete_graph: ConcreteGraphBase = NpuGraphConverter(
             gm, graph=ConcreteGraph(self.config)).run(*example_inputs)
+        
+        if self.config.debug.geir_code.enabled or self.config.debug.geir_code.show:
+            output_path = None
+            if self.config.debug.geir_code.enabled:
+                output_path = self.config.debug.geir_code.full_path("dynamo")
+            concrete_graph.gegraph2geir_codegen(output_path)
 
         if self.config.debug.graph_dump.enabled:
             concrete_graph.dump(
