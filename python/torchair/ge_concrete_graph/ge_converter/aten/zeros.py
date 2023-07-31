@@ -38,7 +38,12 @@ def conveter_aten_zeros_names(
     """NB: aten::zeros.names(int[] size, *, str[]? names, ScalarType? dtype=None, Layout? layout=None, Device? device=None, bool? pin_memory=None) -> Tensor"""
     raise NotImplementedError("torch.ops.aten.zeros.names ge_converter is not implemented!")
 
-
+@declare_supported(
+    [
+        Support((2, 3)),
+        Support((2, 3), dtype=torch.int),
+    ]
+)
 @register_fx_node_ge_converter(torch.ops.aten.zeros.default)
 def conveter_aten_zeros_default(
     size: Union[List[int], Tensor],
