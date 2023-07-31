@@ -36,7 +36,11 @@ def conveter_aten_scatter_value(
     """NB: aten::scatter.value(Tensor self, int dim, Tensor index, Scalar value) -> Tensor"""
     raise NotImplementedError("torch.ops.aten.scatter.value ge_converter is not implemented!")
 
-
+@declare_supported(
+    [
+        Support(F32(2, 2), 0, I64(2,2), F32(2, 2)),
+    ]
+)
 @register_fx_node_ge_converter(torch.ops.aten.scatter.src)
 def conveter_aten_scatter_src(
     self: Tensor, dim: int, index: Tensor, src: Tensor, meta_outputs: Union[TensorSpec, List[TensorSpec]] = None
