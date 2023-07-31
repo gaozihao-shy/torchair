@@ -19,6 +19,7 @@ from torchair.ge_concrete_graph.ge_graph import default_ge_graph
 from torchair.ge_concrete_graph.ge_graph import compat_as_bytes
 from torchair.ge_concrete_graph.ge_graph import DataType, TensorSpec
 from torchair.ge_concrete_graph.ge_graph import torch_type_to_ge_type, torch_type_to_ge_proto_type
+from torchair.ge_concrete_graph.ge_graph import _ge_proto_dtype_str
 from torchair.ge_concrete_graph.ge_graph import is_sym, sym_to_ge_proto_dtype
 from torchair.core.backend import TorchNpuGraph
 from torchair.configs.compiler_config import CompilerConfig
@@ -160,6 +161,16 @@ def _get_executor_type():
     return ExecutorType.CPU
 
 
+def _check_bytes(inputs):
+    return inputs.decode() if isinstance(inputs, bytes) else inputs
+
+
+def _get_value(v):
+    if hasattr(v, 'ListFields'):
+        return get_value(v.ListFields()[0][1])
+    return v
+
+
 class GeConcreteGraph(ConcreteGraphBase):
     def __init__(self, config: CompilerConfig, graph=None, name=None):
         self._graph = GraphDef() if graph is None else graph
@@ -241,6 +252,51 @@ class GeConcreteGraph(ConcreteGraphBase):
         if converter is None:
             raise RuntimeError(f"Unsupported torch op {target} by ge")
         return converter(*args, **kwargs, meta_outputs=meta_outputs)
+    
+    def gegraph2geir_codegen(self):
+        graph = self.graph
+        python_code = ''
+        python_code_input = []
+
+        for op in graph.op:
+            op_name = op.name
+            op_type = f'ge.{op.type}'
+            op_outputs_name = f'{op_name}'
+            op_input_args = []
+            op_input_kwargs = {}
+
+            for op_input in op.input:
+                op_input = _check_bytes(op_input).split(':')
+                op_input_name = f'{op_input[0]}'
+
+                if len(op_input) > 1:
+                    op_input_name = f'{op_input_name}[{op_input[1]}]'
+                
+                op_input_args.append(op_input_name)
+
+            if op.type == 'Const':
+                op_input_kwargs['v'] = _check_bytes(_get_value(op.attr['_readable_value']))
+                op_input_kwargs['dtype'] = _ge_proto_dtype_str(_get_value(op.attr['value']))
+            else:
+                if op.type == 'Data':
+                    python_code_input.append(op_name)
+                    op_input_args.append(op_name)
+                for k,v in op.attr.items():
+                    op_input_kwargs[f'{_check_bytes(k)}'] = f'{_check_bytes(_get_value(v))}'
+            
+            python_code += '    '
+
+            op_input_args_string = ", ".join(op_input_args)
+            op_input_kwargs_string = ", ".join([f'{k}={v}' for k,v in op_input_kwargs.items()])
+            python_code += f'{op_outputs_name} = {op_type}({", ".join([i for i in [op_input_args_string, op_input_kwargs_string] if i])})'
+
+            python_code += '\n'
+        
+        python_code_declare = f'def geir_forward({",".join(python_code_input)}):\n'
+        python_code = python_code_declare + python_code
+        python_code += '    return NetOutput'
+        return python_code
+
 
     def dump(self, path: str):
         if path is None:
