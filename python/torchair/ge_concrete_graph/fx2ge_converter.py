@@ -167,7 +167,7 @@ def _check_bytes(inputs):
 
 def _get_value(v):
     if hasattr(v, 'ListFields'):
-        return get_value(v.ListFields()[0][1])
+        return _get_value(v.ListFields()[0][1])
     return v
 
 
