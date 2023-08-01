@@ -56,12 +56,9 @@ def conveter_aten_zeros_default(
 ):
     """NB: aten::zeros(SymInt[] size, *, ScalarType? dtype=None, Layout? layout=None, Device? device=None, bool? pin_memory=None) -> Tensor"""
     if dtype is None:
-        dtype = torch.float
-    
-    # Currently, the ge.Empty does not support LONG dtype, using the ge.CAST to convert to INT dtype circumvention.
-    size_tensor = ge.Cast(size, dst_type=torch_type_to_ge_type(torch.int))
-
-    return ge.Empty(size_tensor, dtype=torch_type_to_ge_type(dtype))
+        return ge.Fill(size, 0.)
+    else:
+        return ge.Fill(size, ge.Cast(0., dst_type=torch_type_to_ge_type(dtype)))
 
 
 @register_fx_node_ge_converter(torch.ops.aten.zeros.names_out)
