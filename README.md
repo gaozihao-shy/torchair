@@ -251,3 +251,17 @@ dtype_promote（类型提升）的关键，在于converter实现时，需要根�
 ### 注意事项
 需要特别注意，所实现的converter必须支持动态shape，不应该试图从输入的Tensor上获取任何shape信息，Tensor也不会提供任何shape信息。
 > 如果您的converter依赖shape才能工作，这通常意味着实现错误，或者没有选择正确的Ascend IR映射。
+
+
+## 查看执行converter后生成的geir代码
+torchair提供配置项config.debug.geir_code开关来展示FX图代码经由converter后转化成的GEIR图代码，您可以通过如下方式来配置
+
+```python
+config = torchair.CompilerConfig()
+config.debug.geir_code.show = True
+npu_backend = torchair.get_npu_backend(compiler_config=config)
+
+torch.compile(model, backend=npu_backend)
+```
+
+执行后，日志模块会默认设置为INFO级别，程序将自动将FX图代码、GEIR图代码打屏，以便于查看converter的结果是否符合预期。
