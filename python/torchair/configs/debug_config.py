@@ -39,12 +39,20 @@ class _FxSummary(_DebugBase):
         super(_FxSummary, self).__init__()
 
 
+class _GEIRCode(_DebugBase):
+    def __init__(self):
+        self.type = OptionValue(None, ["py"])
+        self.show = OptionValue(False, [True, False])
+        super(_GEIRCode, self).__init__()
+
+
 class DebugConfig(NpuBaseConfig):
     """Config for aoe function"""
 
     def __init__(self):
         self.graph_dump = _Dump()
         self.fx_summary = _FxSummary()
+        self.geir_code = _GEIRCode()
 
         super(DebugConfig, self).__init__()
 

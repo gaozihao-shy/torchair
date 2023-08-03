@@ -2,6 +2,7 @@ import functools
 from collections import defaultdict
 import operator
 from typing import List, Callable, Any, Dict, Tuple, Union
+import logging
 
 import torch
 from torch.fx.experimental.symbolic_shapes import ShapeEnv
@@ -147,6 +148,9 @@ class _NpuFxCompiler:
     def __init__(self, compiler_config: CompilerConfig) -> None:
         self.config = compiler_config
 
+        if self.config.debug.geir_code.show and logger.level > logging.INFO:
+            logger.setLevel(logging.INFO)
+
     def __call__(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor]):
         logger.info(f'compiler inputs')
         for i, inp in enumerate(example_inputs):
@@ -165,6 +169,15 @@ class _NpuFxCompiler:
 
         concrete_graph: ConcreteGraphBase = NpuGraphConverter(
             gm, graph=ConcreteGraph(self.config)).run(*example_inputs)
+        
+        if self.config.debug.geir_code.enabled or self.config.debug.geir_code.show:
+            output_path = None
+            if self.config.debug.geir_code.enabled:
+                output_path = self.config.debug.geir_code.full_path("dynamo")
+            geir_python_code = concrete_graph.gegraph2geir_codegen(output_path)
+            if self.config.debug.geir_code.show:
+                logger.info(f'fx graph code before compile:\n{gm.code}')
+                logger.info(f'ge ir code before compile:\n{geir_python_code}')
 
         if self.config.debug.graph_dump.enabled:
             concrete_graph.dump(
