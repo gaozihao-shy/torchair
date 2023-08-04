@@ -392,6 +392,116 @@ class Tensor:
         return f'Tensor({self.tensor}, dtype={_ge_proto_dtype_str(self.desc.dtype)}, size={self._symsize})'
 
 
+class _GraphRngState:
+    def __init__(self, gen: torch.Generator = None) -> None:
+        self._gen = gen if gen is not None else torch.default_generator()
+        self._seed = Const(self._gen.seed(), dtype=DataType.DT_INT64)
+        self._feed_index = get_default_ge_graph().num_inputs()
+        self._offsets = Data(index=self._feed_index,
+                             dtype=DataType.DT_INT64, shape=[1])
+        self._unpack_offset = get_default_ge_graph().op.add()
+        self._unpack_offset.type = "Unpack"
+        self._unpack_offset.name = next_unique_name(
+            None, 'unpack_generator_offsets')
+        self._unpack_offset.input.append(self._offsets.tensor)
+        self._unpack_offset.input_desc.add().CopyFrom(self._offsets.desc)
+        self._unpack_offset.input_desc[-1].name = "x"
+        self._consumed = 0
+
+    def consume(self):
+        offset = self._gen.get_offset()
+        return self._feed_index, np.arange(offset, offset + self._consumed * 10, 10)
+
+    def next(self):
+        self._unpack_offset.output_desc.add().name = "y" + str(self._consumed)
+        offset = Tensor(self._unpack_offset, self._consumed)
+        self._consumed += 1
+        self._unpack_offset.attr["num"].i = self._consumed
+        return self._seed, offset
+
+
+class GeGraph:
+    def __init__(self) -> None:
+        self.proto = GraphDef()
+        self._generator_rng_state = defaultdict(
+            lambda gen: _GraphRngState(gen))
+        self._indexed_inputs = {}
+
+    def rng_state(self, gen: torch.Generator = None):
+        return self._generator_rng_state[gen].next()
+
+    def record_input(self, index, input):
+        assert index not in self._indexed_inputs
+        self._indexed_inputs[index] = input
+
+    def num_inputs(self):
+        return len(self._indexed_inputs)
+
+    def __str__(self) -> str:
+        return str(self.proto)
+
+    def __getattr__(self, name):
+        return getattr(self.proto, name)
+
+
+class _GeGraphStack(threading.local):
+    """A thread-local stack of objects for providing implicit defaults."""
+
+    def __init__(self):
+        super(_GeGraphStack, self).__init__()
+        self.stack = []
+        self._global_default_graph = None
+
+    def get_default(self):
+        """Override that returns a global default if the stack is empty."""
+        if self.stack:
+            return self.stack[-1]
+        elif self._global_default_graph:
+            return self._global_default_graph
+        else:
+            self._global_default_graph = GeGraph()
+            return self._global_default_graph
+
+    @contextlib.contextmanager
+    def with_default(self, graph: GeGraph):
+        """A context manager for manipulating a default stack."""
+        self.stack.append(graph)
+        try:
+            yield graph
+        finally:
+            self.stack.remove(graph)
+
+
+_graph_stack = _GeGraphStack()
+
+
+def get_default_ge_graph():
+    global _graph_stack
+    return _graph_stack.get_default()
+
+
+def ge_rng_state(gen: torch.Generator = None) -> Tuple[int, Tensor]:
+    return get_default_ge_graph().rng_state(gen)
+
+
+def default_ge_graph(graph):
+    return _graph_stack.with_default(graph)
+
+
+_g_name_dict = dict()
+
+
+def next_unique_name(name: str, op: str):
+    if name is not None:
+        return name
+
+    if op not in _g_name_dict:
+        _g_name_dict[op] = 0
+        return op
+    _g_name_dict[op] += 1
+    return f'{op}_{_g_name_dict[op]}'
+
+
 def array_default_f32(v, dtype=None):
     if isinstance(v, float) and dtype is None:
         dtype = np.float32
@@ -447,38 +557,6 @@ def parse_kwargs(kwargs):
             v = f'"{v}"'
         kwargs_list.append(f'{k}={v}')
     return kwargs_list
-
-
-def Const(v: Any, dtype: int = None, name=None) -> Tensor:
-    op = get_default_ge_graph().op.add()
-    op.type = "Const"
-    op.name = next_unique_name(name, "Const")
-    value = op.attr["value"].t
-    if isinstance(v, np.ndarray):
-        if dtype is None:
-            narray = v
-            dtype = _np_dtype_to_ge_dtype(narray.dtype)
-        else:
-            narray = np.array(v, dtype=_ge_dtype_to_np_dtype(dtype))
-    else:
-        if dtype is None:
-            narray = array_default_f32(v)
-            dtype = _np_dtype_to_ge_dtype(narray.dtype)
-        else:
-            narray = np.array(v, dtype=_ge_dtype_to_np_dtype(dtype))
-
-    if isinstance(v, (np.ndarray, tuple, list)):
-        op.attr["_readable_value"].s = compat_as_bytes(f"{narray.tolist()}")
-    else:
-        op.attr["_readable_value"].s = compat_as_bytes(f"{narray.item()}")
-
-    value.data = narray.tobytes()
-    value.desc.dtype = _ge_dtype_to_ge_proto_dtype(dtype)
-    value.desc.layout = "ND"
-    value.desc.shape.dim.extend(narray.shape)
-
-    op.output_desc.extend([value.desc])
-    return Tensor(op)
 
 
 def _wrap_ge_tensor(v, dtype=None):
@@ -661,3 +739,58 @@ def get_invalid_desc():
         _invalid_desc.dtype = ProtoDataType.DT_UNDEFINED
         _invalid_desc.attr['_is_unfed_optional'].i = 1
     return _invalid_desc
+
+
+@auto_convert_to_tensor([], [])
+def Data(*, index: int, dtype: int, shape: List[int] = None, format: str = "ND", name: str = None) -> Tensor:
+    op = get_default_ge_graph().op.add()
+    get_default_ge_graph().record_input(index, op)
+    op.type = "Data"
+    op.name = next_unique_name(name, "Data")
+    op.attr["index"].i = index
+
+    desc = op.output_desc.add()
+    desc.name = "y"
+    desc.dtype = dtype
+    desc.layout = format
+    if shape is not None:
+        desc.shape.dim.extend(shape)
+    else:
+        desc.shape.dim.extend([-2])
+
+    op.input_desc.add().CopyFrom(desc)
+    op.input_desc[-1].name = "x"
+
+    return Tensor(op)
+
+
+def Const(v: Any, dtype: int = None, name=None) -> Tensor:
+    op = get_default_ge_graph().op.add()
+    op.type = "Const"
+    op.name = next_unique_name(name, "Const")
+    value = op.attr["value"].t
+    if isinstance(v, np.ndarray):
+        if dtype is None:
+            narray = v
+            dtype = _np_dtype_to_ge_dtype(narray.dtype)
+        else:
+            narray = np.array(v, dtype=_ge_dtype_to_np_dtype(dtype))
+    else:
+        if dtype is None:
+            narray = array_default_f32(v)
+            dtype = _np_dtype_to_ge_dtype(narray.dtype)
+        else:
+            narray = np.array(v, dtype=_ge_dtype_to_np_dtype(dtype))
+
+    if isinstance(v, (np.ndarray, tuple, list)):
+        op.attr["_readable_value"].s = compat_as_bytes(f"{narray.tolist()}")
+    else:
+        op.attr["_readable_value"].s = compat_as_bytes(f"{narray.item()}")
+
+    value.data = narray.tobytes()
+    value.desc.dtype = _ge_dtype_to_ge_proto_dtype(dtype)
+    value.desc.layout = "ND"
+    value.desc.shape.dim.extend(narray.shape)
+
+    op.output_desc.extend([value.desc])
+    return Tensor(op)
