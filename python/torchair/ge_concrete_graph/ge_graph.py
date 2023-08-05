@@ -208,6 +208,23 @@ def torch_type_to_ge_proto_type(dtype):
     return torch_type_to_ge_type(dtype, ProtoDataType)
 
 
+class GeGraph(object):
+    def __init__(self):
+        self.proto = GraphDef()
+        self.python_code = self._python_code_init()
+
+    def _python_code_init(self):
+        python_code = ''
+        python_code += '# -*- coding: utf-8 -*-\n'
+        python_code += 'from torch import tensor\n'
+        python_code += 'from torchair.ge_concrete_graph import ge_apis as ge\n'
+        python_code += 'from torchair.ge_concrete_graph.ge_graph import get_default_ge_graph\n\n'
+        return python_code
+
+    @property
+    def gegraph(self):
+        return self
+
 class _GeGraphStack(threading.local):
     """A thread-local stack of objects for providing implicit defaults."""
 
@@ -223,7 +240,7 @@ class _GeGraphStack(threading.local):
         elif self._global_default_graph:
             return self._global_default_graph
         else:
-            self._global_default_graph = GraphDef()
+            self._global_default_graph = GeGraph()
             return self._global_default_graph
 
     @contextlib.contextmanager
@@ -239,9 +256,13 @@ class _GeGraphStack(threading.local):
 _graph_stack = _GeGraphStack()
 
 
-def get_default_ge_graph():
+def get_default_ge_graph(graph_type='proto'):
     global _graph_stack
-    return _graph_stack.get_default()
+    default = _graph_stack.get_default()
+    if hasattr(default, graph_type):
+        return getattr(default, graph_type)
+    else:
+        return default
 
 
 def default_ge_graph(graph):
@@ -301,12 +322,17 @@ class Tensor:
     def __init__(self, node: OpDef, index: int = 0):
         self._node = node
         self._index = index
+        self._name = f'{node.name}'
         self._tensor = f'{node.name}:{index}'
         self._desc = node.output_desc[index]
         self._meta = None
         self._symsize = None
         self._torch_dtype = None
         self._ge_dtype = DataType.DT_UNDEFINED
+
+    @property
+    def name(self):
+        return self._name
 
     @property
     def tensor(self):
@@ -357,13 +383,98 @@ def array_default_f32(v, dtype=None):
         dtype = np.float32
     return np.array(v, dtype=dtype)
 
+def is_list_tensor(x):
+    if not isinstance(x, (tuple, list)):
+        return False
+
+    x0_name = ''
+    for idx, tmp_x in enumerate(x):
+        if not isinstance(tmp_x, Tensor):
+            return False
+
+        if idx == 0:
+            x0_name = tmp_x.name
+
+        if tmp_x.name != x0_name:
+            return False
+
+    if x0_name == '':
+        return False
+
+    for tmp_x in x:
+        tmp_x.is_list_member = True
+
+    return True
+
+def parse_outputs(outputs, outputs_name_list=None):
+    outputs_name = ''
+    outputs_name_list = [] if outputs_name_list is None else outputs_name_list
+
+    if is_list_tensor(outputs):
+        outputs_name = outputs[0].name
+    elif isinstance(outputs, (tuple, list)):
+        if len(outputs) == 0:
+            return outputs_name_list
+        tmp_outputs_name_list = []
+        for output in outputs:
+            tmp_outputs_name_list = parse_outputs(output, tmp_outputs_name_list)
+        tmp_outputs_name = ', '.join(tmp_outputs_name_list)
+        outputs_name_list.append(f'[{tmp_outputs_name}]')
+        return outputs_name_list
+
+    if isinstance(outputs, Tensor):
+        outputs_name = outputs.name
+
+    if outputs is None or outputs_name == '':
+        outputs_name = '_'
+
+    outputs_name_list.append(outputs_name)
+    return outputs_name_list
+
+def parse_inputs(inputs, inputs_name_list=None):
+    inputs_name = ''
+    inputs_name_list = [] if inputs_name_list is None else inputs_name_list
+
+    if isinstance(inputs, (tuple, list)):
+        if len(inputs) == 0:
+            return inputs_name_list
+        tmp_inputs_name_list = []
+        for tmp_input in inputs:
+            tmp_inputs_name_list = parse_inputs(tmp_input, tmp_inputs_name_list)
+        tmp_input_name = ', '.join(tmp_inputs_name_list)
+        inputs_name_list.append(f'[{tmp_input_name}]')
+        return inputs_name_list
+
+    if isinstance(inputs, Tensor):
+        if inputs.name.startswith('Const'):
+            inputs_name = inputs._node.attr['_readable_value'].s.decode()
+        elif hasattr(inputs, 'is_list_member'):
+            inputs_name = f'{inputs.name}[{inputs._index}]'
+        else:
+            inputs_name = inputs.name
+    elif inputs is None:
+        inputs_name = ''
+    else:
+        inputs_name = f'{inputs}'
+
+    inputs_name_list.append(inputs_name)
+    return inputs_name_list
+
+
+def parse_kwargs(kwargs):
+    kwargs_list = []
+    for k,v in kwargs.items():
+        if k =='name':
+            v = f'"{v}"'
+        kwargs_list.append(f'{k}={v}')
+    return kwargs_list
+
 
 def Const(v: Any, dtype: int = None, name=None) -> Tensor:
     op = get_default_ge_graph().op.add()
     op.type = "Const"
     op.name = next_unique_name(name, "Const")
     value = op.attr["value"].t
-    op.attr["_readable_value"].s = compat_as_bytes(str(v))
     if isinstance(v, np.ndarray):
         if dtype is None:
             narray = v
@@ -376,6 +487,11 @@ def Const(v: Any, dtype: int = None, name=None) -> Tensor:
             dtype = _np_dtype_to_ge_dtype(narray.dtype)
         else:
             narray = np.array(v, dtype=_ge_dtype_to_np_dtype(dtype))
+
+    if narray.size == 1:
+        op.attr["_readable_value"].s = compat_as_bytes(f"{narray.item()}")
+    else:
+        op.attr["_readable_value"].s = compat_as_bytes(f"{narray.tolist()}")
 
     value.data = narray.tobytes()
     value.desc.dtype = _ge_dtype_to_ge_proto_dtype(dtype)
@@ -486,13 +602,26 @@ def _auto_type_promotion_for_const(bundle_inputs: list, inputs_dynamic: list, in
     return promoted_bundle_inputs
 
 
-def auto_convert_to_tensor(inputs_dynamic, inputs_optional):
-    def inner(func):
+class auto_convert_to_tensor(object):
+    nesting = 0
+    def __init__(self, inputs_dynamic=[], inputs_optional=[]):
+        self.inputs_dynamic = inputs_dynamic
+        self.inputs_optional = inputs_optional
+
+    def __call__(self, func):
+        inputs_dynamic = self.inputs_dynamic
+        inputs_optional = self.inputs_optional
         @functools.wraps(func)
         def wrapper(*args, **kwargs):
             bundle_inputs = inspect.signature(func).bind(*args, **kwargs)
             args = bundle_inputs.args
             kwargs = bundle_inputs.kwargs
+
+            if not func.__name__.startswith('_') and type(self).nesting == 0:
+                args_string = ', '.join([f'{i}' for i in parse_inputs(args)])[1:-1]
+                kwargs_string = ', '.join([f'{i}' for i in parse_kwargs(kwargs)])
+                inputs_string = ", ".join([i for i in [args_string, kwargs_string] if i])
+
             assert len(inputs_dynamic) == len(inputs_optional)
             assert len(args) >= len(inputs_dynamic)
             args = _auto_type_promotion_for_const(args, inputs_dynamic,
@@ -510,9 +639,21 @@ def auto_convert_to_tensor(inputs_dynamic, inputs_optional):
                         assert optional, f"Input {i} is cannot be None as it is not optional"
                     else:
                         assert isinstance(arg, Tensor)
-            return func(*args, **kwargs)
+
+            type(self).nesting += 1
+            outputs = func(*args, **kwargs)
+            type(self).nesting -= 1
+
+            if not func.__name__.startswith('_') and type(self).nesting == 0:
+                outputs_name = ', '.join(parse_outputs(outputs))
+                func_name = f"ge.{func.__name__}"
+                python_code = f'{outputs_name} = {func_name}({inputs_string})'
+                gegraph = get_default_ge_graph('gegraph')
+                gegraph.python_code += f'{python_code}\n'
+
+            return outputs
+
         return wrapper
-    return inner
 
 
 def compat_as_bytes(bytes_or_text, encoding='utf-8'):

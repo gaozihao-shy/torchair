@@ -15,7 +15,7 @@ from torchair.core.utils import logger
 from torchair.core.backend import initialize_graph_engine
 from torchair.ge_concrete_graph.ge_ir_pb2 import GraphDef, TensorDescriptor, TensorDef
 from torchair.ge_concrete_graph.ge_ir_pb2 import DataType as ProtoDataType
-from torchair.ge_concrete_graph.ge_graph import default_ge_graph
+from torchair.ge_concrete_graph.ge_graph import default_ge_graph, GeGraph
 from torchair.ge_concrete_graph.ge_graph import compat_as_bytes
 from torchair.ge_concrete_graph.ge_graph import DataType, TensorSpec
 from torchair.ge_concrete_graph.ge_graph import torch_type_to_ge_type, torch_type_to_ge_proto_type
@@ -161,7 +161,7 @@ def _get_executor_type():
 
 class GeConcreteGraph(ConcreteGraphBase):
     def __init__(self, config: CompilerConfig, graph=None, name=None):
-        self._graph = GraphDef() if graph is None else graph
+        self._graph = GeGraph() if graph is None else graph
         self._fx_outputs = []
         self._fx_outputs_mapping = dict()
         self._outputs = []
@@ -247,11 +247,14 @@ class GeConcreteGraph(ConcreteGraphBase):
 
         if path.endswith(".txt"):
             with open(path, "w+") as f:
-                f.write(str(self.graph))
+                f.write(str(self.graph.proto))
+        elif path.endswith('.py'):
+            with open(path, "w+") as f:
+                f.write(str(self.graph.python_code))
         else:
             try:
                 with open(path, "w+") as f:
-                    f.write(str(convert_to_tensorboard(self.graph)))
+                    f.write(str(convert_to_tensorboard(self.graph.proto)))
             except Exception as e:
                 print(f"dump pbtxt failed {e}", flush=True)
 
@@ -273,17 +276,17 @@ class GeConcreteGraph(ConcreteGraphBase):
         for k, v in compile_options.items():
             logger.info(f"  {k}: {v}")
 
-        self.graph.attr["_input_placements"].list.i.extend(
+        self.graph.proto.attr["_input_placements"].list.i.extend(
             self._input_placements)
-        self.graph.attr["_output_dtypes"].list.i.extend(
+        self.graph.proto.attr["_output_dtypes"].list.i.extend(
             [output.dtype for output in self.outputs])
-        self.graph.attr["_executor_type"].i = _get_executor_type()
+        self.graph.proto.attr["_executor_type"].i = _get_executor_type()
 
-        _normalize_ge_graph(self.graph)
+        _normalize_ge_graph(self.graph.proto)
 
         initialize_graph_engine()
 
-        self._executor.load(self.graph.SerializeToString(),
+        self._executor.load(self.graph.proto.SerializeToString(),
                             compile_options)
         self._executor.compile()
 
