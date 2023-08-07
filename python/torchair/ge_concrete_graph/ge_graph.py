@@ -465,10 +465,10 @@ def Const(v: Any, dtype: int = None, name=None) -> Tensor:
         else:
             narray = np.array(v, dtype=_ge_dtype_to_np_dtype(dtype))
 
-    if narray.size == 1:
-        op.attr["_readable_value"].s = compat_as_bytes(f"{narray.item()}")
-    else:
+    if isinstance(v, [np.ndarray, tuple, list]):
         op.attr["_readable_value"].s = compat_as_bytes(f"{narray.tolist()}")
+    else:
+        op.attr["_readable_value"].s = compat_as_bytes(f"{narray.item()}")
 
     value.data = narray.tobytes()
     value.desc.dtype = _ge_dtype_to_ge_proto_dtype(dtype)
