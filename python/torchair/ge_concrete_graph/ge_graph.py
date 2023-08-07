@@ -15,6 +15,8 @@ from torchair.core.utils import logger
 from torchair.ge_concrete_graph.ge_ir_pb2 import GraphDef, OpDef, AttrDef, TensorDescriptor
 from torchair.ge_concrete_graph.ge_ir_pb2 import DataType as ProtoDataType
 
+local_variable = threading.local
+local_variable.auto_convert_nesting = 0
 
 class DataType:
     DT_FLOAT = 0            # float type
@@ -579,22 +581,15 @@ def _auto_type_promotion_for_const(bundle_inputs: list, inputs_dynamic: list, in
     return promoted_bundle_inputs
 
 
-class auto_convert_to_tensor(object):
-    nesting = 0
-    def __init__(self, inputs_dynamic=[], inputs_optional=[]):
-        self.inputs_dynamic = inputs_dynamic
-        self.inputs_optional = inputs_optional
 
-    def __call__(self, func):
-        inputs_dynamic = self.inputs_dynamic
-        inputs_optional = self.inputs_optional
+def auto_convert_to_tensor(inputs_dynamic, inputs_optional):
         @functools.wraps(func)
         def wrapper(*args, **kwargs):
             bundle_inputs = inspect.signature(func).bind(*args, **kwargs)
             args = bundle_inputs.args
             kwargs = bundle_inputs.kwargs
 
-            if not func.__name__.startswith('_') and type(self).nesting == 0:
+            if local_variable.auto_convert_nesting == 0:
                 args_string = ', '.join([f'{i}' for i in parse_inputs(args)])[1:-1]
                 kwargs_string = ', '.join([f'{i}' for i in parse_kwargs(kwargs)])
                 inputs_string = ", ".join([i for i in [args_string, kwargs_string] if i])
@@ -617,11 +612,11 @@ class auto_convert_to_tensor(object):
                     else:
                         assert isinstance(arg, Tensor)
 
-            type(self).nesting += 1
+            local_variable.auto_convert_nesting += 1
             outputs = func(*args, **kwargs)
-            type(self).nesting -= 1
+            local_variable.auto_convert_nesting -= 1
 
-            if not func.__name__.startswith('_') and type(self).nesting == 0:
+            if local_variable.auto_convert_nesting == 0:
                 outputs_name = ', '.join(parse_outputs(outputs))
                 func_name = f"ge.{func.__name__}"
                 python_code = f'{outputs_name} = {func_name}({inputs_string})'
