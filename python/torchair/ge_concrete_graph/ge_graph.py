@@ -15,7 +15,7 @@ from torchair.core.utils import logger
 from torchair.ge_concrete_graph.ge_ir_pb2 import GraphDef, OpDef, AttrDef, TensorDescriptor
 from torchair.ge_concrete_graph.ge_ir_pb2 import DataType as ProtoDataType
 
-local_variable = threading.local
+local_variable = threading.local()
 local_variable.auto_convert_nesting = 0
 
 class DataType:
@@ -332,6 +332,10 @@ class Tensor:
         self._ge_dtype = DataType.DT_UNDEFINED
 
     @property
+    def index(self):
+        return self._index
+
+    @property
     def node(self):
         return self._node
 
@@ -393,7 +397,7 @@ def list_depth_check(outputs):
                 list_depth = 2
 
     if list_depth == 1:
-        outputs = list(outputs)
+        outputs = [outputs]
 
     return outputs
 
@@ -408,35 +412,41 @@ def parse_outputs(outputs):
         if isinstance(output, (tuple, list)):
             for tmp_output in output:
                 tmp_output.is_list_member = True
-            outputs_name = outputs[0].node.name
-        elif isinstance(outputs, Tensor):
-            outputs_name = outputs.node.name
+            outputs_name = output[0].node.name
+        elif isinstance(output, Tensor):
+            outputs_name = output.node.name
+        else:
+            outputs_name = f'{output}'
         outputs_name_list.append(outputs_name)
     return outputs_name_list
 
-def _parse_inputs_tensor(tensor):
+def _parse_inputs(inputs):
+    if not isinstance(inputs, Tensor):
+        return f'{inputs}'
+
     if inputs.node.name.startswith('Const'):
-        inputs_name = inputs._node.attr['_readable_value'].s.decode()
+        inputs_name = inputs.node.attr['_readable_value'].s.decode()
     elif hasattr(inputs, 'is_list_member'):
-        inputs_name = f'{inputs.name}[{inputs._index}]'
+        inputs_name = f'{inputs.node.name}[{inputs.index}]'
     else:
         inputs_name = inputs.node.name
     return inputs_name
 
-def parse_inputs(inputs, inputs_name_list=None):
+def parse_inputs(inputs):
     if inputs is None:
         return ['']
 
+    inputs_name_list = []
     for tmp_inputs in inputs:
-        if isinstance(tmp_input, (tuple, list)):
+        if isinstance(tmp_inputs, (tuple, list)):
+            tmp_inputs_name_list = []
             for tmp_input in tmp_inputs:
-                inputs_name_list.append(_parse_inputs_tensor(tmp_input))
+                tmp_inputs_name_list.append(_parse_inputs(tmp_input))
+            inputs_name_list.append(f"[{', '.join([f'{i}' for i in tmp_inputs_name_list])}]")
         elif isinstance(tmp_inputs, Tensor):
-            inputs_name_list.append(_parse_inputs_tensor(tmp_inputs))
+            inputs_name_list.append(_parse_inputs(tmp_inputs))
         else:
             inputs_name_list.append(f'{tmp_inputs}')
-
-    inputs_name_list.append(inputs_name)
     return inputs_name_list
 
 
@@ -467,7 +477,7 @@ def Const(v: Any, dtype: int = None, name=None) -> Tensor:
         else:
             narray = np.array(v, dtype=_ge_dtype_to_np_dtype(dtype))
 
-    if isinstance(v, [np.ndarray, tuple, list]):
+    if isinstance(v, (np.ndarray, tuple, list)):
         op.attr["_readable_value"].s = compat_as_bytes(f"{narray.tolist()}")
     else:
         op.attr["_readable_value"].s = compat_as_bytes(f"{narray.item()}")
@@ -583,6 +593,7 @@ def _auto_type_promotion_for_const(bundle_inputs: list, inputs_dynamic: list, in
 
 
 def auto_convert_to_tensor(inputs_dynamic, inputs_optional):
+    def inner(func):
         @functools.wraps(func)
         def wrapper(*args, **kwargs):
             bundle_inputs = inspect.signature(func).bind(*args, **kwargs)
@@ -590,7 +601,7 @@ def auto_convert_to_tensor(inputs_dynamic, inputs_optional):
             kwargs = bundle_inputs.kwargs
 
             if local_variable.auto_convert_nesting == 0:
-                args_string = ', '.join([f'{i}' for i in parse_inputs(args)])[1:-1]
+                args_string = ', '.join([f'{i}' for i in parse_inputs(args)])
                 kwargs_string = ', '.join([f'{i}' for i in parse_kwargs(kwargs)])
                 inputs_string = ", ".join([i for i in [args_string, kwargs_string] if i])
 
@@ -624,8 +635,8 @@ def auto_convert_to_tensor(inputs_dynamic, inputs_optional):
                 gegraph.python_code += f'{python_code}\n'
 
             return outputs
-
         return wrapper
+    return inner
 
 
 def compat_as_bytes(bytes_or_text, encoding='utf-8'):
