@@ -322,7 +322,6 @@ class Tensor:
     def __init__(self, node: OpDef, index: int = 0):
         self._node = node
         self._index = index
-        self._name = f'{node.name}'
         self._tensor = f'{node.name}:{index}'
         self._desc = node.output_desc[index]
         self._meta = None
@@ -331,8 +330,8 @@ class Tensor:
         self._ge_dtype = DataType.DT_UNDEFINED
 
     @property
-    def name(self):
-        return self._name
+    def node(self):
+        return self._node
 
     @property
     def tensor(self):
@@ -393,9 +392,9 @@ def is_list_tensor(x):
             return False
 
         if idx == 0:
-            x0_name = tmp_x.name
+            x0_name = tmp_x.node.name
 
-        if tmp_x.name != x0_name:
+        if tmp_x.node.name != x0_name:
             return False
 
     if x0_name == '':
@@ -411,7 +410,7 @@ def parse_outputs(outputs, outputs_name_list=None):
     outputs_name_list = [] if outputs_name_list is None else outputs_name_list
 
     if is_list_tensor(outputs):
-        outputs_name = outputs[0].name
+        outputs_name = outputs[0].node.name
     elif isinstance(outputs, (tuple, list)):
         if len(outputs) == 0:
             return outputs_name_list
@@ -423,7 +422,7 @@ def parse_outputs(outputs, outputs_name_list=None):
         return outputs_name_list
 
     if isinstance(outputs, Tensor):
-        outputs_name = outputs.name
+        outputs_name = outputs.node.name
 
     if outputs is None or outputs_name == '':
         outputs_name = '_'
@@ -446,12 +445,12 @@ def parse_inputs(inputs, inputs_name_list=None):
         return inputs_name_list
 
     if isinstance(inputs, Tensor):
-        if inputs.name.startswith('Const'):
+        if inputs.node.name.startswith('Const'):
             inputs_name = inputs._node.attr['_readable_value'].s.decode()
         elif hasattr(inputs, 'is_list_member'):
             inputs_name = f'{inputs.name}[{inputs._index}]'
         else:
-            inputs_name = inputs.name
+            inputs_name = inputs.node.name
     elif inputs is None:
         inputs_name = ''
     else:
