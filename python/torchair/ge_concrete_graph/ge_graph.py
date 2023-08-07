@@ -382,79 +382,57 @@ def array_default_f32(v, dtype=None):
         dtype = np.float32
     return np.array(v, dtype=dtype)
 
-def is_list_tensor(x):
-    if not isinstance(x, (tuple, list)):
-        return False
+def list_depth_check(outputs):
+    list_depth = 1
 
-    x0_name = ''
-    for idx, tmp_x in enumerate(x):
-        if not isinstance(tmp_x, Tensor):
-            return False
-
-        if idx == 0:
-            x0_name = tmp_x.node.name
-
-        if tmp_x.node.name != x0_name:
-            return False
-
-    if x0_name == '':
-        return False
-
-    for tmp_x in x:
-        tmp_x.is_list_member = True
-
-    return True
-
-def parse_outputs(outputs, outputs_name_list=None):
-    outputs_name = ''
-    outputs_name_list = [] if outputs_name_list is None else outputs_name_list
-
-    if is_list_tensor(outputs):
-        outputs_name = outputs[0].node.name
-    elif isinstance(outputs, (tuple, list)):
-        if len(outputs) == 0:
-            return outputs_name_list
-        tmp_outputs_name_list = []
+    if isinstance(outputs, (tuple, list)):
         for output in outputs:
-            tmp_outputs_name_list = parse_outputs(output, tmp_outputs_name_list)
-        tmp_outputs_name = ', '.join(tmp_outputs_name_list)
-        outputs_name_list.append(f'[{tmp_outputs_name}]')
-        return outputs_name_list
+            if isinstance(output, (tuple, list)):
+                list_depth = 2
 
-    if isinstance(outputs, Tensor):
-        outputs_name = outputs.node.name
+    if list_depth == 1:
+        outputs = list(outputs)
 
-    if outputs is None or outputs_name == '':
-        outputs_name = '_'
+    return outputs
 
-    outputs_name_list.append(outputs_name)
+
+def parse_outputs(outputs):
+    if outputs is None:
+        return ['_']
+
+    outputs = list_depth_check(outputs)
+    outputs_name_list = []
+    for output in outputs:
+        if isinstance(output, (tuple, list)):
+            for tmp_output in output:
+                tmp_output.is_list_member = True
+            outputs_name = outputs[0].node.name
+        elif isinstance(outputs, Tensor):
+            outputs_name = outputs.node.name
+        outputs_name_list.append(outputs_name)
     return outputs_name_list
 
-def parse_inputs(inputs, inputs_name_list=None):
-    inputs_name = ''
-    inputs_name_list = [] if inputs_name_list is None else inputs_name_list
-
-    if isinstance(inputs, (tuple, list)):
-        if len(inputs) == 0:
-            return inputs_name_list
-        tmp_inputs_name_list = []
-        for tmp_input in inputs:
-            tmp_inputs_name_list = parse_inputs(tmp_input, tmp_inputs_name_list)
-        tmp_input_name = ', '.join(tmp_inputs_name_list)
-        inputs_name_list.append(f'[{tmp_input_name}]')
-        return inputs_name_list
-
-    if isinstance(inputs, Tensor):
-        if inputs.node.name.startswith('Const'):
-            inputs_name = inputs._node.attr['_readable_value'].s.decode()
-        elif hasattr(inputs, 'is_list_member'):
-            inputs_name = f'{inputs.name}[{inputs._index}]'
-        else:
-            inputs_name = inputs.node.name
-    elif inputs is None:
-        inputs_name = ''
+def _parse_inputs_tensor(tensor):
+    if inputs.node.name.startswith('Const'):
+        inputs_name = inputs._node.attr['_readable_value'].s.decode()
+    elif hasattr(inputs, 'is_list_member'):
+        inputs_name = f'{inputs.name}[{inputs._index}]'
     else:
-        inputs_name = f'{inputs}'
+        inputs_name = inputs.node.name
+    return inputs_name
+
+def parse_inputs(inputs, inputs_name_list=None):
+    if inputs is None:
+        return ['']
+
+    for tmp_inputs in inputs:
+        if isinstance(tmp_input, (tuple, list)):
+            for tmp_input in tmp_inputs:
+                inputs_name_list.append(_parse_inputs_tensor(tmp_input))
+        elif isinstance(tmp_inputs, Tensor):
+            inputs_name_list.append(_parse_inputs_tensor(tmp_inputs))
+        else:
+            inputs_name_list.append(f'{tmp_inputs}')
 
     inputs_name_list.append(inputs_name)
     return inputs_name_list
