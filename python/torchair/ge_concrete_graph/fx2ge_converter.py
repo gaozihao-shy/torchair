@@ -247,14 +247,14 @@ class GeConcreteGraph(ConcreteGraphBase):
 
         if path.endswith(".txt"):
             with open(path, "w+") as f:
-                f.write(str(self.graph.proto))
+                f.write(str(self.graph))
         elif path.endswith('.py'):
             with open(path, "w+") as f:
                 f.write(str(self.graph.python_code))
         else:
             try:
                 with open(path, "w+") as f:
-                    f.write(str(convert_to_tensorboard(self.graph.proto)))
+                    f.write(str(convert_to_tensorboard(self.graph)))
             except Exception as e:
                 print(f"dump pbtxt failed {e}", flush=True)
 
@@ -276,17 +276,17 @@ class GeConcreteGraph(ConcreteGraphBase):
         for k, v in compile_options.items():
             logger.info(f"  {k}: {v}")
 
-        self.graph.proto.attr["_input_placements"].list.i.extend(
+        self.graph.attr["_input_placements"].list.i.extend(
             self._input_placements)
-        self.graph.proto.attr["_output_dtypes"].list.i.extend(
+        self.graph.attr["_output_dtypes"].list.i.extend(
             [output.dtype for output in self.outputs])
-        self.graph.proto.attr["_executor_type"].i = _get_executor_type()
+        self.graph.attr["_executor_type"].i = _get_executor_type()
 
-        _normalize_ge_graph(self.graph.proto)
+        _normalize_ge_graph(self.graph)
 
         initialize_graph_engine()
 
-        self._executor.load(self.graph.proto.SerializeToString(),
+        self._executor.load(self.graph.SerializeToString(),
                             compile_options)
         self._executor.compile()
 

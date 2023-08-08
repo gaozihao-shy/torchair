@@ -212,8 +212,8 @@ def torch_type_to_ge_proto_type(dtype):
 
 class GeGraph(object):
     def __init__(self):
-        self.proto = GraphDef()
-        self.python_code = self._python_code_init()
+        self._proto = GraphDef()
+        self._python_code = self._python_code_init()
 
     def _python_code_init(self):
         python_code = ''
@@ -223,9 +223,12 @@ class GeGraph(object):
         python_code += 'from torchair.ge_concrete_graph.ge_graph import get_default_ge_graph\n\n'
         return python_code
 
+    def __getattr__(self, v):
+        return getattr(self._proto, v)
+
     @property
-    def gegraph(self):
-        return self
+    def python_code(self):
+        return self.python_code
 
 class _GeGraphStack(threading.local):
     """A thread-local stack of objects for providing implicit defaults."""
@@ -258,13 +261,9 @@ class _GeGraphStack(threading.local):
 _graph_stack = _GeGraphStack()
 
 
-def get_default_ge_graph(graph_type='proto'):
+def get_default_ge_graph():
     global _graph_stack
-    default = _graph_stack.get_default()
-    if hasattr(default, graph_type):
-        return getattr(default, graph_type)
-    else:
-        return default
+    return _graph_stack.get_default()
 
 
 def default_ge_graph(graph):
@@ -579,7 +578,7 @@ def gegraph_add_python_code(args, kwargs, outputs, func):
     func_name = f"ge.{func.__name__}"
     python_code = f'{outputs_name} = {func_name}({inputs_string})'
 
-    gegraph = get_default_ge_graph('gegraph')
+    gegraph = get_default_ge_graph()
     gegraph.python_code += f'{python_code}\n'
 
 
