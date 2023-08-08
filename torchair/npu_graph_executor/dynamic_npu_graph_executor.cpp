@@ -9,6 +9,7 @@
 #include "session.h"
 #include "torch/torch.h"
 #include "utils.h"
+#include "AllocatorManager.h"
 
 namespace tng {
 
@@ -82,9 +83,17 @@ Status DynamicNpuGraphExecutor::Run(const std::vector<at::Tensor> &torch_inputs,
     TNG_RETURN_IF_ERROR(GetCurrentStream(&stream));
   }
 
-  // TODO: register allocator for GE before run.
+  // register allocator according to stream before run.
+  AllocatorManager::GetInstance().EnsureAllocatorRegistered(stream);
 
   std::vector<ge::Tensor> ge_outputs;
+  ge_outputs.resize(graph_data_->output_dtypes.size());
+  TNG_LOG(DEBUG) << "graph output size is " << ge_outputs.size();
+  for (size_t i = 0; i < ge_outputs.size(); ++i) {
+    const static ge::Tensor::DeleteFunc kDoNothing = [](uint8_t *data) {};
+    // set i-th tensor data is null means the i-th output memory will alloc by GE and returned
+    TNG_ASSERT_GE_OK(ge_outputs[i].SetData(nullptr, 0U, kDoNothing));
+  }
   TNG_RETURN_IF_ERROR(Session::GetInstance().RunGraph(graph_data_->id, inputs_holder_, ge_outputs, stream));
   outputs.resize(ge_outputs.size());
   for (size_t i = 0; i < ge_outputs.size(); ++i) {
