@@ -226,9 +226,12 @@ class GeGraph(object):
     def __getattr__(self, v):
         return getattr(self._proto, v)
 
+    def add_python_code(self, new_python_code):
+        self._python_code += new_python_code
+
     @property
     def python_code(self):
-        return self.python_code
+        return self._python_code
 
 class _GeGraphStack(threading.local):
     """A thread-local stack of objects for providing implicit defaults."""
@@ -579,7 +582,7 @@ def gegraph_add_python_code(args, kwargs, outputs, func):
     python_code = f'{outputs_name} = {func_name}({inputs_string})'
 
     gegraph = get_default_ge_graph()
-    gegraph.python_code += f'{python_code}\n'
+    gegraph.add_python_code(f'{python_code}\n')
 
 
 def auto_convert_to_tensor(inputs_dynamic, inputs_optional):
