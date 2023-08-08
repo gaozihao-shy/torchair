@@ -571,6 +571,16 @@ def _auto_type_promotion_for_const(bundle_inputs: list, inputs_dynamic: list, in
 
     return promoted_bundle_inputs
 
+def gegraph_add_python_code(args, kwargs, outputs, func):
+    args_string = ', '.join([f'{i}' for i in parse_inputs(args)])
+    kwargs_string = ', '.join([f'{i}' for i in parse_kwargs(kwargs)])
+    inputs_string = ", ".join([i for i in [args_string, kwargs_string] if i])
+    outputs_name = ', '.join(parse_inputs(outputs, mode='output'))
+    func_name = f"ge.{func.__name__}"
+    python_code = f'{outputs_name} = {func_name}({inputs_string})'
+
+    gegraph = get_default_ge_graph('gegraph')
+    gegraph.python_code += f'{python_code}\n'
 
 
 def auto_convert_to_tensor(inputs_dynamic, inputs_optional):
@@ -578,17 +588,12 @@ def auto_convert_to_tensor(inputs_dynamic, inputs_optional):
         @functools.wraps(func)
         def wrapper(*args, **kwargs):
             bundle_inputs = inspect.signature(func).bind(*args, **kwargs)
-            args = bundle_inputs.args
+            raw_args = bundle_inputs.args
             kwargs = bundle_inputs.kwargs
 
-            if local_variable.auto_convert_nesting == 0:
-                args_string = ', '.join([f'{i}' for i in parse_inputs(args)])
-                kwargs_string = ', '.join([f'{i}' for i in parse_kwargs(kwargs)])
-                inputs_string = ", ".join([i for i in [args_string, kwargs_string] if i])
-
             assert len(inputs_dynamic) == len(inputs_optional)
-            assert len(args) >= len(inputs_dynamic)
-            args = _auto_type_promotion_for_const(args, inputs_dynamic,
+            assert len(raw_args) >= len(inputs_dynamic)
+            args = _auto_type_promotion_for_const(raw_args, inputs_dynamic,
                                                   inputs_optional, func.__name__)
             for i, dynamic_and_optional in enumerate(zip(inputs_dynamic, inputs_optional)):
                 dynamic = dynamic_and_optional[0]
@@ -609,11 +614,7 @@ def auto_convert_to_tensor(inputs_dynamic, inputs_optional):
             local_variable.auto_convert_nesting -= 1
 
             if local_variable.auto_convert_nesting == 0:
-                outputs_name = ', '.join(parse_inputs(outputs, mode='output'))
-                func_name = f"ge.{func.__name__}"
-                python_code = f'{outputs_name} = {func_name}({inputs_string})'
-                gegraph = get_default_ge_graph('gegraph')
-                gegraph.python_code += f'{python_code}\n'
+                gegraph_add_python_code(raw_args, kwargs, outputs, func)
 
             return outputs
         return wrapper
