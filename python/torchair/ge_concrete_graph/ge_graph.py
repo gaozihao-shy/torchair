@@ -388,65 +388,46 @@ def array_default_f32(v, dtype=None):
         dtype = np.float32
     return np.array(v, dtype=dtype)
 
-def list_depth_check(outputs):
+def list_depth_check(inputs):
     list_depth = 1
 
-    if isinstance(outputs, (tuple, list)):
-        for output in outputs:
+    if isinstance(inputs, (tuple, list)):
+        for output in inputs:
             if isinstance(output, (tuple, list)):
                 list_depth = 2
 
     if list_depth == 1:
-        outputs = [outputs]
+        inputs = [inputs]
 
-    return outputs
+    return inputs
 
+def _parse_vars(vars, mode='input'):
+    if not isinstance(vars, Tensor):
+        return f'{vars}'
 
-def parse_outputs(outputs):
-    if outputs is None:
-        return ['_']
-
-    outputs = list_depth_check(outputs)
-    outputs_name_list = []
-    for output in outputs:
-        if isinstance(output, (tuple, list)):
-            for tmp_output in output:
-                tmp_output.is_list_member = True
-            outputs_name = output[0].node.name
-        elif isinstance(output, Tensor):
-            outputs_name = output.node.name
-        else:
-            outputs_name = f'{output}'
-        outputs_name_list.append(outputs_name)
-    return outputs_name_list
-
-def _parse_inputs(inputs):
-    if not isinstance(inputs, Tensor):
-        return f'{inputs}'
-
-    if inputs.node.name.startswith('Const'):
-        inputs_name = inputs.node.attr['_readable_value'].s.decode()
-    elif hasattr(inputs, 'is_list_member'):
-        inputs_name = f'{inputs.node.name}[{inputs.index}]'
+    if vars.node.name.startswith('Const') and mode == 'input':
+        vars_name = vars.node.attr['_readable_value'].s.decode()
     else:
-        inputs_name = inputs.node.name
-    return inputs_name
+        vars_name = f'{vars.node.name}_{vars.index}'
+    return vars_name
 
-def parse_inputs(inputs):
+
+def parse_inputs(inputs, mode='input'):
     if inputs is None:
-        return ['']
+        return [''] if mode == 'input' else ['_']
+
+    if mode == 'output':
+        inputs = list_depth_check(inputs)
 
     inputs_name_list = []
     for tmp_inputs in inputs:
         if isinstance(tmp_inputs, (tuple, list)):
             tmp_inputs_name_list = []
             for tmp_input in tmp_inputs:
-                tmp_inputs_name_list.append(_parse_inputs(tmp_input))
+                tmp_inputs_name_list.append(_parse_vars(tmp_input))
             inputs_name_list.append(f"[{', '.join([f'{i}' for i in tmp_inputs_name_list])}]")
-        elif isinstance(tmp_inputs, Tensor):
-            inputs_name_list.append(_parse_inputs(tmp_inputs))
         else:
-            inputs_name_list.append(f'{tmp_inputs}')
+            inputs_name_list.append(f'{_parse_vars(tmp_inputs)}')
     return inputs_name_list
 
 
@@ -628,7 +609,7 @@ def auto_convert_to_tensor(inputs_dynamic, inputs_optional):
             local_variable.auto_convert_nesting -= 1
 
             if local_variable.auto_convert_nesting == 0:
-                outputs_name = ', '.join(parse_outputs(outputs))
+                outputs_name = ', '.join(parse_inputs(outputs, mode='output'))
                 func_name = f"ge.{func.__name__}"
                 python_code = f'{outputs_name} = {func_name}({inputs_string})'
                 gegraph = get_default_ge_graph('gegraph')
