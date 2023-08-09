@@ -41,13 +41,13 @@ def conveter_aten_slice_backward_default(
     meta_outputs: Union[TensorSpec, List[TensorSpec]] = None,
 ):
     """NB: aten::slice_backward(Tensor grad_output, SymInt[] input_sizes, int dim, SymInt start, SymInt end, SymInt step) -> Tensor"""
-    assert isinstance(input_sizes, list) and isinstance(start, int) and isinstance(end, int) and isinstance(step, int)
+    assert isinstance(start, int) and isinstance(end, int) and isinstance(step, int)
 
     # The "all" slice case, for example: x = x[:]
     if start == 0 and end == 9223372036854775807:
         return grad_output
     elif end == 9223372036854775807:
-        end = input_sizes[dim]
+        end = -1
     
     grad_input = ge.Fill(input_sizes, ge.Const(0., dtype=grad_output.dtype))
     dims_to_expand = [i for i in range(grad_output.rank)]
