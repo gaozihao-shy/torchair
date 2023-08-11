@@ -28,7 +28,7 @@ from torchair.ge_concrete_graph.utils import dtype_promote
 
 @declare_supported([
     Support(F32(2, 2), (2,3)),
-    Support(F32(2, 2), (2,3), dtye=torch.int),
+    Support(F32(2, 2), (2,3), dtype=torch.int),
     Support(F16(2, 2), (2,3)),
     Support(I32(2, 2), (2, 3)),
 ])
