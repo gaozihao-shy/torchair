@@ -31,6 +31,8 @@ class TorchNpuGraphBase {
 
   void Load(const std::string &serialized_proto, const std::map<std::string, std::string> &options);
 
+  void Export(const std::string &serialized_proto, const std::map<std::string, std::string> &options);
+
   void Compile();
 
   void AutoTune(py::object obj);

@@ -13,17 +13,17 @@ from torchair.core.utils import logger
 logger.setLevel(logging.DEBUG)
 
 config = CompilerConfig()
-config.aoe_config.aoe_mode = "1"
-config.debug.graph_dump.type = "pbtxt"
-
-npu_backend = tng.get_npu_backend(compiler_config=config)
+npu_backend = tng.get_export_backend(compiler_config=config)
 
 
 class Model(torch.nn.Module):
     def __init__(self):
         super().__init__()
+        self.p = torch.nn.Parameter(torch.tensor([[1.1, 1.1], [1.1, 1.1]]))
+        self.p2  = torch.nn.Parameter(torch.tensor([[2.2, 2.2], [2.0, 2.0]]))
 
     def forward(self, x, y):
+        x = x + self.p + self.p2
         return torch.add(x, y)
 
 

@@ -91,6 +91,29 @@ Status NpuConcreteGraph::Create(const void *serialized_proto, size_t proto_size,
   return Status::Success();
 }
 
+Status NpuConcreteGraph::Export(const void *serialized_proto, size_t proto_size,
+                                const std::map<ge::AscendString, ge::AscendString> &options,
+                                std::unique_ptr<NpuConcreteGraph> &graph) {
+  TNG_LOG(INFO) << "Creating concrete graph from proto with size " << proto_size;
+  TNG_ASSERT_NOTNULL(serialized_proto, "Given serialized proto is nullptr.");
+  TNG_ASSERT(ge::IntegerChecker<int32_t>::Compat(proto_size), "Proto size %zu exceed 2G limit.", proto_size);
+
+  auto graph_data = std::make_unique<GraphData>();
+
+  TNG_ASSERT(graph_data->graph_def.ParseFromArray(serialized_proto, proto_size));
+  TNG_LOG(INFO) << "Graph parsed successfully and " << graph_data->graph_def.op_size() << " ops parsed.";
+  TNG_RETURN_IF_ERROR(compat::ConvertGraphDefToAir(graph_data->graph_def, graph_data->graph));
+
+  static std::atomic_uint32_t uuid = 0U;
+  graph_data->id = uuid++;
+
+  TNG_LOG(INFO) << DebugString(*graph_data);
+
+  TNG_LOG(INFO) << "Concrete graph from proto with size " << proto_size << " created.";
+
+  return Status::Success();
+}
+
 Status NpuConcreteGraph::Compile() {
   TNG_LOG(INFO) << "Compiling concrete graph " << graph_data_->id << " with options:";
   for (const auto &option : graph_data_->compile_options) {

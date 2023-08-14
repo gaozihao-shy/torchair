@@ -162,6 +162,7 @@ def _get_executor_type():
 class GeConcreteGraph(ConcreteGraphBase):
     def __init__(self, config: CompilerConfig, graph=None, name=None):
         self._graph = GeGraph() if graph is None else graph
+        self._graph_export = None
         self._fx_outputs = []
         self._fx_outputs_mapping = dict()
         self._outputs = []
@@ -289,6 +290,19 @@ class GeConcreteGraph(ConcreteGraphBase):
         self._executor.load(self.graph.SerializeToString(),
                             compile_options)
         self._executor.compile()
+
+    def export(self) -> Any:
+        compile_options = self._config.as_dict()
+        logger.info("export options:")
+        for k, v in compile_options.items():
+            logger.info(f"  {k}: {v}")
+
+        _normalize_ge_graph(self._graph_export)
+
+        initialize_graph_engine()
+
+        self._executor.export(self._graph_export.SerializeToString(),
+                            compile_options)
 
     @property
     def should_auto_tune(self) -> bool:
