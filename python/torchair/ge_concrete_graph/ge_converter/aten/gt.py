@@ -32,14 +32,14 @@ def conveter_aten_gt_Tensor(self: Tensor, other: Tensor, meta_outputs: Union[Ten
 
 
 @declare_supported([
-    Support(I64(1024, 1024), 0),
+    Support(F32(1024, 1024), 0),
 ])
 @register_fx_node_ge_converter(torch.ops.aten.gt.Scalar)
 def conveter_aten_gt_Scalar(
     self: Tensor, other: Union[Number, Tensor], meta_outputs: Union[TensorSpec, List[TensorSpec]] = None
 ):
     """NB: aten::gt.Scalar(Tensor self, Scalar other) -> Tensor"""
-    return ge.GreaterEqual(self, other)
+    return ge.Greater(self, other)
 
 
 @register_fx_node_ge_converter(torch.ops.aten.gt.Scalar_out)

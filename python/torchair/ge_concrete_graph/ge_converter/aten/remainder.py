@@ -34,7 +34,7 @@ def conveter_aten_remainder_Tensor(
 
 
 @declare_supported([
-    Support(I64(8, 12, 4096), 4096),
+    Support(F32(8, 12, 4096), 4096),
 ])
 @register_fx_node_ge_converter(torch.ops.aten.remainder.Scalar)
 def conveter_aten_remainder_Scalar(

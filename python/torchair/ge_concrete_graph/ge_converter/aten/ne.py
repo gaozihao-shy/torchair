@@ -32,7 +32,7 @@ def conveter_aten_ne_Tensor(self: Tensor, other: Tensor, meta_outputs: Union[Ten
 
 
 @declare_supported([
-    Support(I64(12, 384), 1),
+    Support(F32(12, 384), 1),
 ])
 @register_fx_node_ge_converter(torch.ops.aten.ne.Scalar)
 def conveter_aten_ne_Scalar(
