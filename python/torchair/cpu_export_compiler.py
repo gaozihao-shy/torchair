@@ -1,7 +1,7 @@
 import functools
 from collections import defaultdict
 import operator
-from typing import List, Callable, Any, Dict, Tuple, Union
+from typing import List, Callable, Any, Dict, Tuple, Union, Optional, Sequence
 import os
 import torch
 from torch.fx import Interpreter
@@ -14,13 +14,21 @@ from torchair.core.utils import logger
 from torchair.ge_concrete_graph.fx2ge_converter import GeConcreteGraph as ConcreteGraph
 from torchair.configs.compiler_config import CompilerConfig
 from torchair.npu_fx_compiler import NpuGraphConverter, _summary
-
-import google.protobuf.json_format as json_format
-from google.protobuf import message
+from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec, DataType
 from torchair.ge_concrete_graph.ge_ir_pb2 import GraphDef
 from torchair.ge_concrete_graph.ge_graph import get_default_ge_graph, next_unique_name
 from torchair.ge_concrete_graph.ge_graph import compat_as_bytes
 from torchair.ge_concrete_graph import ge_apis as ge
+
+def dynamo_export(model: torch.nn.Module, args: Union[Tuple[Any, ...], torch.Tensor], export_path: str,
+                  dynamic: bool, input_names: Optional[Sequence[str]] = None, output_names: Optional[Sequence[str]] = None):
+    config = CompilerConfig()
+    # TODO: export_patch入config
+    # config.export_path_dir = export_path
+    model = torch.compile(model, backend=get_export_backend(compiler_config=config), dynamic=True)
+    # TODO：更优雅的转换
+    x, y = args
+    model(x, y)
 
 class _NpuFxExportCompiler:
     def __init__(self, compiler_config: CompilerConfig) -> None:
@@ -38,22 +46,27 @@ class _NpuFxExportCompiler:
         def export(*args, concrete_graph, file_path, **kwargs):
             logger.debug('export inputs')
             for i, inp in enumerate(args):
-                logger.debug(f'  args input {i}: {_summary(inp)}')
+                logger.debug(f'  input {i}: {_summary(inp)}')
             for k, v in kwargs.items():
-                logger.debug(f'  kwargs input {k}: {_summary(v)}')
+                logger.debug(f'  input {k}: {_summary(v)}')
 
             export_graph = GraphDef()
             export_graph.MergeFrom(concrete_graph.graph._proto)
 
             if os.path.exists(file_path) is False:
                 os.mkdir(file_path)
-            
+            # TODO： 需要考虑kwargs中也有权重
             for i, inp in enumerate(args):
                 if isinstance(inp, torch.nn.parameter.Parameter):
                     file_id = next_unique_name(None, "weight")
-                    y = ge.FileConstant(shape=[2, 2], dtype=1, file_id=file_id, node_name=export_graph.op[i].name)
+                    logger.debug(f'    Parameter {i} dtype: {inp.dtype}')
+                    logger.debug(f'    Parameter {i} shape: {inp.shape}')
+                    # TODO: shape\dtype转换
+                    # file_id是对于json文件的输入格式才有的概念，对本场景，不需要设置file_id
+                    y = ge.FileConstant(shape=[2, 2], dtype=DataType.DT_FLOAT, file_path=file_path + "/" + file_id, node_name=export_graph.op[i].name)
                     export_graph.op[i].Clear()
                     export_graph.op[i].MergeFrom(y._node)
+                    # TODO: 连续性判断？
                     inp.numpy().tofile(file_path + "/" + file_id)
 
             concrete_graph._graph_export = export_graph
@@ -61,6 +74,7 @@ class _NpuFxExportCompiler:
             concrete_graph.export()
             return
 
+        # return functools.partial(export, concrete_graph=concrete_graph, file_path=self.config.export_path_dir)
         return functools.partial(export, concrete_graph=concrete_graph, file_path="./save_parameter_path")
 
 
