@@ -225,6 +225,9 @@ class GeGraph(object):
     def __getattr__(self, v):
         return getattr(self._proto, v)
 
+    def __str__(self):
+        return str(self._proto)
+
     def add_python_code(self, args, kwargs, outputs, func):
         args_string = ', '.join([f'{i}' for i in parse_inputs(args)])
         kwargs_string = ', '.join([f'{i}' for i in parse_kwargs(kwargs)])
@@ -541,8 +544,8 @@ def _auto_type_promotion_for_const(bundle_inputs: list, inputs_dynamic: list, in
 
     promoted_inputs = []
     for i, input in enumerate(inputs):
-        if not isinstance(input, Tensor):
-            if type(input) == torch.Tensor and input is not None:
+        if not isinstance(input, Tensor) and input is not None:
+            if type(input) == torch.Tensor:
                 promoted_inputs.append(_torch_tensor_to_ge_const(input))
                 continue
 
