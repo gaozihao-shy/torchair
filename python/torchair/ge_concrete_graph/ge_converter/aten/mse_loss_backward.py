@@ -26,13 +26,8 @@ from torchair.ge_concrete_graph.utils import dtype_promote
 
 
 def get_reduction_str(reduction):
-    if reduction == 0:
-        reduction_str = "none"
-    elif reduction == 1:
-        reduction_str = "mean"
-    else:
-        reduction_str = "sum"
-    return reduction_str
+    reduction_str = ["none", "mean", "sum"]
+    return reduction_str[reduction]
 
 @declare_supported([
     Support(F32(6, 512, 44, 44), F32(6, 512, 44, 44), F32(6, 512, 44, 44), 0),
