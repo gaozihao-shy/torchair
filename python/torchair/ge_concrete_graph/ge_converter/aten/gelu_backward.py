@@ -37,6 +37,8 @@ def conveter_aten_gelu_backward_default(
     meta_outputs: Union[TensorSpec, List[TensorSpec]] = None
 ):
     """NB: aten::gelu_backward(Tensor grad_output, Tensor self, *, str approximate="none") -> Tensor"""
+    # GE OP 'GeluGrad' has three inputs (dy, x, y), but actually this OP doesn't need 'y' to compute gradient.
+    # So referring to torch_npu, use 'unused' to feed input 'y'.
     unused = grad_output
     return ge.GeluGrad(grad_output, self, unused)
 
