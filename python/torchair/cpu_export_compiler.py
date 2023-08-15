@@ -75,7 +75,8 @@ class _NpuFxExportCompiler:
             return
 
         # return functools.partial(export, concrete_graph=concrete_graph, file_path=self.config.export_path_dir)
-        return functools.partial(export, concrete_graph=concrete_graph, file_path="./save_parameter_path")
+        rank = torch.distributed.get_rank()
+        return functools.partial(export, concrete_graph=concrete_graph, file_path="./save_parameter_path_" + str(rank))
 
 
 def get_compiler(compiler_config: CompilerConfig = None):
