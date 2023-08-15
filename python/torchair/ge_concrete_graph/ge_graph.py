@@ -464,7 +464,7 @@ def _parse_variables(variables, mode='input'):
         variables_value = variables.node.attr['_readable_value'].s.decode()
         variables_name = f'ge.Const({variables_value}, dtype={_ge_proto_dtype_to_ge_dtype(variables.desc.dtype)})'
     else:
-        variables_name = f'{variables.node.name}_{variables.index}'
+        variables_name = f'{variables.tensor.replace(":", "_").replace("/", "_")}'
     return variables_name
 
 
