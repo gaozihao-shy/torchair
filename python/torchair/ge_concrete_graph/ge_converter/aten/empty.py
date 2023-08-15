@@ -26,10 +26,6 @@ from torchair.ge_concrete_graph.supported_declaration import _TypedTensor, F32, 
 from torchair.ge_concrete_graph.utils import dtype_promote
 
 
-@declare_supported([
-    Support((2,2)),
-    Support((2, 3), dtype=torch.int),
-])
 @register_fx_node_ge_converter(torch.ops.aten.empty.memory_format)
 def conveter_aten_empty_memory_format(
     size: Union[List[int], Tensor],
