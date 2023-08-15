@@ -460,7 +460,7 @@ def _parse_variables(variables, mode='input'):
     if not isinstance(variables, Tensor):
         return f'{variables}'
 
-    if variables.node.name.startswith('Const') and mode == 'input':
+    if variables.node.type == 'Const' and mode == 'input':
         variables_value = variables.node.attr['_readable_value'].s.decode()
         variables_name = f'ge.Const({variables_value}, dtype={_ge_proto_dtype_to_ge_dtype(variables.desc.dtype)})'
     else:
