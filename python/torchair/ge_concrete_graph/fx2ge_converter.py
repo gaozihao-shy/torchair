@@ -195,7 +195,7 @@ class GeConcreteGraph(ConcreteGraphBase):
     def parse_input(self, target: 'Target', args: Tuple[Argument, ...], kwargs: Dict[str, Any], meta_outputs: Any):
         if is_sym(meta_outputs):
             data = ge.Data(index=len(self._inputs),
-                           dtype=sym_to_ge_proto_dtype(meta_outputs), shape=[], name=target)
+                           dtype=sym_to_ge_proto_dtype(meta_outputs), shape=[], placement='CPU', name=target)
             data.set_meta(meta_outputs)
             self._inputs.append(data)
             self._input_placements.append(Placement.HOST)
@@ -203,12 +203,13 @@ class GeConcreteGraph(ConcreteGraphBase):
             assert isinstance(meta_outputs, torch.Tensor)
             dtype = torch_type_to_ge_proto_type(meta_outputs.dtype)
             shape = _get_generalized_shape(meta_outputs)
+            placement = Placement.HOST if (
+                meta_outputs.device is None or meta_outputs.device.type == 'cpu') else Placement.DEVICE
             data = ge.Data(index=len(self._inputs), dtype=dtype,
-                           shape=shape, name=target)
+                           shape=shape, placement='CPU' if (placement == Placement.HOST) else 'NPU', name=target)
             data.set_meta(meta_outputs)
             self._inputs.append(data)
-            self._input_placements.append(Placement.HOST if (
-                meta_outputs.device is None or meta_outputs.device.type == 'cpu') else Placement.DEVICE)
+            self._input_placements.append(placement)
         return self._inputs[-1]
 
     def parse_output(self, target: 'Target', args: Tuple[Argument, ...], kwargs: Dict[str, Any], meta_outputs: Any):
