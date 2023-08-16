@@ -251,7 +251,6 @@ class GeGraph(object):
     def __str__(self):
         return str(self._proto)
 
-<<<<<<< HEAD
     def __enter__(self):
         _graph_stack.stack.append(self)
         return self
@@ -259,15 +258,10 @@ class GeGraph(object):
     def __exit__(self, exc_type, exc_value, traceback):
         _graph_stack.stack.remove(self)
 
-    def add_python_code(self, args, kwargs, outputs, func):
-        args_string = ', '.join([f'{i}' for i in parse_inputs(args)])
-        kwargs_string = ', '.join([f'{i}' for i in parse_kwargs(kwargs)])
-=======
     @staticmethod
     def format_python_code(outputs, func_name, args, kwargs):
         args_string = ', '.join([f'{i}' for i in args])
         kwargs_string = ', '.join([f'{i}' for i in kwargs])
->>>>>>> a6b285f (gegraph python code新增trace到原始代码行功能)
         inputs_string = ", ".join([i for i in [args_string, kwargs_string] if i])
         return f'{outputs} = {func_name}({inputs_string})'
 
