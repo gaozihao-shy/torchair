@@ -259,6 +259,23 @@ class GeConcreteGraph(ConcreteGraphBase):
             except Exception as e:
                 print(f"dump pbtxt failed {e}", flush=True)
 
+    def dump_export(self, path: str):
+        if path is None:
+            return
+
+        if path.endswith(".txt"):
+            with open(path, "w+") as f:
+                f.write(str(self._graph_export))
+        elif path.endswith('.py'):
+            with open(path, "w+") as f:
+                f.write(str(self._graph_export.python_code))
+        else:
+            try:
+                with open(path, "w+") as f:
+                    f.write(str(convert_to_tensorboard(self._graph_export)))
+            except Exception as e:
+                print(f"dump pbtxt failed {e}", flush=True)
+
     @property
     def inputs(self):
         return self._inputs
@@ -299,10 +316,8 @@ class GeConcreteGraph(ConcreteGraphBase):
 
         _normalize_ge_graph(self._graph_export)
 
-        initialize_graph_engine()
-
         self._executor.export(self._graph_export.SerializeToString(),
-                            compile_options)
+                              compile_options)
 
     @property
     def should_auto_tune(self) -> bool:

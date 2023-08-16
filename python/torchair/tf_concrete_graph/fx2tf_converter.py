@@ -104,6 +104,12 @@ class TfConcreteGraph(ConcreteGraphBase):
         with open(path, "w+") as f:
             f.write(str(self.graph.as_graph_def()))
 
+    def dump_export(self, path: str):
+        if path is None:
+            return
+        with open(path, "w+") as f:
+            f.write(str(self._graph_export.as_graph_def()))
+
     def compile(self) -> Any:
         pass
 

@@ -28,4 +28,4 @@ model = Model()
 x = torch.randn(2, 2)
 y = torch.randn(2, 2)
 
-torchair.dynamo_export(model=model, args=(x, y), export_path="./save_parameter_path", dynamic=False)
+torchair.dynamo_export(model=model, args=(x, y), export_path="./save_parameter_path", dynamic=True)
