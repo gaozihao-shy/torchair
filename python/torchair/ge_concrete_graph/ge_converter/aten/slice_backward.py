@@ -13,6 +13,7 @@ from typing import (
     Union,
     overload,
 )
+import sys
 
 import torch
 from torch import Generator, contiguous_format, inf, strided
@@ -39,7 +40,7 @@ def conveter_aten_slice_backward_default(
 ):
     """NB: aten::slice_backward(Tensor grad_output, SymInt[] input_sizes, int dim, SymInt start, SymInt end, SymInt step) -> Tensor"""
 
-    if isinstance(input_sizes, list) and isinstance(end, int) and end == 9223372036854775807:
+    if isinstance(input_sizes, list) and isinstance(end, int) and end == sys.maxsize:
         end = input_sizes[dim]
 
     input_sizes, start, limit, delta = dtype_promote(input_sizes, start, end, step, target_dtype=torch_type_to_ge_type(torch.int32))
