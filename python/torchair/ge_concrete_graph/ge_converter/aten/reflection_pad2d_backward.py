@@ -38,9 +38,6 @@ def conveter_aten_reflection_pad2d_backward_default(
     meta_outputs: TensorSpec = None,
 ):
     """NB: aten::reflection_pad2d_backward(Tensor grad_output, Tensor self, SymInt[4] padding) -> Tensor"""
-    if isinstance(padding, Tensor):
-        raise NotImplementedError("torch.ops.aten.reflection_pad2d_backward.default ge_converter is not implemented "
-                                  "when padding is Tensor!")
 
     # padding padding to all dims
     padding.extend([0 for _ in range(2 *grad_output.rank - len(padding))])
