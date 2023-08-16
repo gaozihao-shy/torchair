@@ -19,15 +19,19 @@ from torchair.ge_concrete_graph.ge_ir_pb2 import GraphDef
 from torchair.ge_concrete_graph.ge_graph import get_default_ge_graph, next_unique_name
 from torchair.ge_concrete_graph.ge_graph import compat_as_bytes, torch_type_to_ge_type
 from torchair.ge_concrete_graph import ge_apis as ge
-
+_g_parameter2name = {}
 def dynamo_export(model: torch.nn.Module, args: Union[Tuple[Any, ...], torch.Tensor], export_path: str,
-                  dynamic: bool, input_names: Optional[Sequence[str]] = None, output_names: Optional[Sequence[str]] = None):
+                  dynamic: bool, input_names: Optional[Sequence[str]] = None, output_names: Optional[Sequence[str]] = None,
+                  **kwargs):
     config = CompilerConfig()
     config.debug.graph_dump.type = "pbtxt"
     # TODO: export_patch入config
     # config.export_path_dir = export_path
+    for name, p in model.named_parameters():
+        logger.debug(f' named_parameters {name} : {id(p)}')
+        _g_parameter2name[id(p)] = name
     model = torch.compile(model, backend=get_export_backend(compiler_config=config), dynamic=dynamic)
-    model(*args)
+    model(*args, **kwargs)
 
 class _NpuFxExportCompiler:
     def __init__(self, compiler_config: CompilerConfig) -> None:
@@ -55,30 +59,46 @@ class _NpuFxExportCompiler:
             if os.path.exists(file_path) is False:
                 os.mkdir(file_path)
             # TODO： 需要考虑kwargs中也有权重
+            for k, v in kwargs.items():
+                raise Exception('tensor in kwargs')
             for i, inp in enumerate(args):
                 if isinstance(inp, torch.nn.parameter.Parameter):
-                    file_id = next_unique_name(None, "weight")
+                    if id(inp) in _g_parameter2name:
+                        file_id = _g_parameter2name[id(inp)]
+                    else:
+                        raise Exception('find unknow Parameter')
+                    # file_id = next_unique_name(None, "weight")
                     logger.debug(f'    Parameter {i} dtype: {inp.dtype}')
                     logger.debug(f'    Parameter {i} shape: {inp.shape}')
                     # file_id是对于json文件的输入格式才有的概念，对本场景，不需要设置file_id
                     y = ge.FileConstant(shape=list(inp.shape), dtype=torch_type_to_ge_type(inp.dtype), file_path=file_path + "/" + file_id, node_name=export_graph.op[i].name)
                     export_graph.op[i].Clear()
                     export_graph.op[i].MergeFrom(y._node)
-                    # TODO: 连续性判断？
-                    inp.numpy().tofile(file_path + "/" + file_id)
 
             concrete_graph._graph_export = export_graph
+
             if self.config.debug.graph_dump.enabled:
                 concrete_graph.dump_export(
                     self.config.debug.graph_dump.full_path("dynamo"))
                 logger.debug(f'    export graph : {export_graph}')
             concrete_graph.export()
+            print("save Parameter tensor to file...")
+            for i, inp in enumerate(args):
+                if isinstance(inp, torch.nn.parameter.Parameter):
+                    if id(inp) in _g_parameter2name:
+                        file_id = _g_parameter2name[id(inp)]
+                    else:
+                        raise Exception('find unknow Parameter')
+                    # TODO: 连续性判断？
+                    inp.numpy().tofile(file_path + "/" + file_id)
+            print("save Parameter tensor to file over...")
             return
 
         # return functools.partial(export, concrete_graph=concrete_graph, file_path=self.config.export_path_dir)
         # rank = torch.distributed.get_rank()
-        # return functools.partial(export, concrete_graph=concrete_graph, file_path="./save_parameter_path_" + str(rank))
-        return functools.partial(export, concrete_graph=concrete_graph, file_path="./save_parameter_path")
+        file_name = next_unique_name(None, "graph")
+        return functools.partial(export, concrete_graph=concrete_graph, file_path="./save_parameter_path_" + file_name)
+        # return functools.partial(export, concrete_graph=concrete_graph, file_path="./save_parameter_path")
 
 def get_compiler(compiler_config: CompilerConfig = None):
     if compiler_config is None:
