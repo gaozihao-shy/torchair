@@ -37,15 +37,13 @@ def conveter_aten_empty_memory_format(
     meta_outputs: TensorSpec = None,
 ):
     """NB: aten::empty.memory_format(SymInt[] size, *, ScalarType? dtype=None, Layout? layout=None, Device? device=None, bool? pin_memory=None, MemoryFormat? memory_format=None) -> Tensor"""
-    if dtype is not None:
-        dtype = torch_type_to_ge_type(dtype)
-
     if layout is not None and (layout != torch.strided):
         raise NotImplementedError("torch.ops.aten.empty.memory_format is only supported on dense tensor now.")
 
     if memory_format is not None and (memory_format != torch.contiguous_format):
         raise NotImplementedError("torch.ops.aten.empty.memory_format is only supported contiguous_format now.")
 
+    dtype = torch_type_to_ge_type(dtype if dtype is not None else torch.float32)
     return ge.Empty(size, dtype=dtype)
 
 @register_fx_node_ge_converter(torch.ops.aten.empty.out)
