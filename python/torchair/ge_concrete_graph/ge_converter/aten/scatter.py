@@ -18,8 +18,11 @@ import torch
 from torch import Generator, contiguous_format, inf, strided
 from torch.types import Device, Number, SymInt, _bool, _complex, _device, _dtype, _float, _int, _layout, _qscheme, _size
 from torchair.ge_concrete_graph import ge_apis as ge
-from torchair.ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter
+from torchair.ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter, declare_supported
 from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec
+from torchair.ge_concrete_graph.supported_declaration import _TypedTensor, F32, F16, F64, I32, I16, I64, I8, U8, BOOL, \
+    Support
+from torchair.ge_concrete_graph.utils import dtype_promote
 
 
 @register_fx_node_ge_converter(torch.ops.aten.scatter.value)
@@ -28,19 +31,22 @@ def conveter_aten_scatter_value(
     dim: int,
     index: Tensor,
     value: Union[Number, Tensor],
-    meta_outputs: Union[TensorSpec, List[TensorSpec]] = None,
+    meta_outputs: TensorSpec = None,
 ):
     """NB: aten::scatter.value(Tensor self, int dim, Tensor index, Scalar value) -> Tensor"""
     raise NotImplementedError("torch.ops.aten.scatter.value ge_converter is not implemented!")
 
-
+@declare_supported(
+    [
+        Support(F32(2, 2), 0, I64(2,2), F32(2, 2)),
+    ]
+)
 @register_fx_node_ge_converter(torch.ops.aten.scatter.src)
 def conveter_aten_scatter_src(
-    self: Tensor, dim: int, index: Tensor, src: Tensor, meta_outputs: Union[TensorSpec, List[TensorSpec]] = None
+    self: Tensor, dim: int, index: Tensor, src: Tensor, meta_outputs: TensorSpec = None
 ):
     """NB: aten::scatter.src(Tensor self, int dim, Tensor index, Tensor src) -> Tensor"""
-    raise NotImplementedError("torch.ops.aten.scatter.src ge_converter is not implemented!")
-
+    return ge.ScatterElements(self, index, src, axis=dim)
 
 @register_fx_node_ge_converter(torch.ops.aten.scatter.reduce)
 def conveter_aten_scatter_reduce(
@@ -50,7 +56,7 @@ def conveter_aten_scatter_reduce(
     src: Tensor,
     *,
     reduce: str,
-    meta_outputs: Union[TensorSpec, List[TensorSpec]] = None
+    meta_outputs: TensorSpec = None
 ):
     """NB: aten::scatter.reduce(Tensor self, int dim, Tensor index, Tensor src, *, str reduce) -> Tensor"""
     raise NotImplementedError("torch.ops.aten.scatter.reduce ge_converter is not implemented!")
@@ -64,7 +70,7 @@ def conveter_aten_scatter_value_reduce(
     value: Union[Number, Tensor],
     *,
     reduce: str,
-    meta_outputs: Union[TensorSpec, List[TensorSpec]] = None
+    meta_outputs: TensorSpec = None
 ):
     """NB: aten::scatter.value_reduce(Tensor self, int dim, Tensor index, Scalar value, *, str reduce) -> Tensor"""
     raise NotImplementedError("torch.ops.aten.scatter.value_reduce ge_converter is not implemented!")
@@ -78,7 +84,7 @@ def conveter_aten_scatter_src_out(
     src: Tensor,
     *,
     out: Tensor = None,
-    meta_outputs: Union[TensorSpec, List[TensorSpec]] = None
+    meta_outputs: TensorSpec = None
 ):
     """NB: aten::scatter.src_out(Tensor self, int dim, Tensor index, Tensor src, *, Tensor(a!) out) -> Tensor(a!)"""
     raise NotImplementedError("torch.ops.aten.scatter.src_out ge_converter is not implemented!")
@@ -92,7 +98,7 @@ def conveter_aten_scatter_value_out(
     value: Union[Number, Tensor],
     *,
     out: Tensor = None,
-    meta_outputs: Union[TensorSpec, List[TensorSpec]] = None
+    meta_outputs: TensorSpec = None
 ):
     """NB: aten::scatter.value_out(Tensor self, int dim, Tensor index, Scalar value, *, Tensor(a!) out) -> Tensor(a!)"""
     raise NotImplementedError("torch.ops.aten.scatter.value_out ge_converter is not implemented!")
@@ -107,7 +113,7 @@ def conveter_aten_scatter_reduce_out(
     *,
     reduce: str,
     out: Tensor = None,
-    meta_outputs: Union[TensorSpec, List[TensorSpec]] = None
+    meta_outputs: TensorSpec = None
 ):
     """NB: aten::scatter.reduce_out(Tensor self, int dim, Tensor index, Tensor src, *, str reduce, Tensor(a!) out) -> Tensor(a!)"""
     raise NotImplementedError("torch.ops.aten.scatter.reduce_out ge_converter is not implemented!")
@@ -122,7 +128,7 @@ def conveter_aten_scatter_value_reduce_out(
     *,
     reduce: str,
     out: Tensor = None,
-    meta_outputs: Union[TensorSpec, List[TensorSpec]] = None
+    meta_outputs: TensorSpec = None
 ):
     """NB: aten::scatter.value_reduce_out(Tensor self, int dim, Tensor index, Scalar value, *, str reduce, Tensor(a!) out) -> Tensor(a!)"""
     raise NotImplementedError("torch.ops.aten.scatter.value_reduce_out ge_converter is not implemented!")
@@ -130,7 +136,7 @@ def conveter_aten_scatter_value_reduce_out(
 
 @register_fx_node_ge_converter(torch.ops.aten.scatter.dimname_src)
 def conveter_aten_scatter_dimname_src(
-    self: Tensor, dim: str, index: Tensor, src: Tensor, meta_outputs: Union[TensorSpec, List[TensorSpec]] = None
+    self: Tensor, dim: str, index: Tensor, src: Tensor, meta_outputs: TensorSpec = None
 ):
     """NB: aten::scatter.dimname_src(Tensor self, str dim, Tensor index, Tensor src) -> Tensor"""
     raise NotImplementedError("torch.ops.aten.scatter.dimname_src ge_converter is not implemented!")
@@ -142,7 +148,7 @@ def conveter_aten_scatter_dimname_value(
     dim: str,
     index: Tensor,
     value: Union[Number, Tensor],
-    meta_outputs: Union[TensorSpec, List[TensorSpec]] = None,
+    meta_outputs: TensorSpec = None,
 ):
     """NB: aten::scatter.dimname_value(Tensor self, str dim, Tensor index, Scalar value) -> Tensor"""
     raise NotImplementedError("torch.ops.aten.scatter.dimname_value ge_converter is not implemented!")
