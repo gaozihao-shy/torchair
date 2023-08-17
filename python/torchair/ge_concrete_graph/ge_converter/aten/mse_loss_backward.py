@@ -40,7 +40,7 @@ def conveter_aten_mse_loss_backward_default(
     self: Tensor,
     target: Tensor,
     reduction: int,
-    meta_outputs: Union[TensorSpec, List[TensorSpec]] = None,
+    meta_outputs: TensorSpec = None,
 ):
     """NB: aten::mse_loss_backward(Tensor grad_output, Tensor self, Tensor target, int reduction) -> Tensor"""
     self, target = dtype_promote(self, target,  target_dtype=meta_outputs.dtype)
@@ -56,7 +56,7 @@ def conveter_aten_mse_loss_backward_grad_input(
     reduction: int,
     *,
     grad_input: Tensor = None,
-    meta_outputs: Union[TensorSpec, List[TensorSpec]] = None
+    meta_outputs: TensorSpec = None
 ):
     """NB: aten::mse_loss_backward.grad_input(Tensor grad_output, Tensor self, Tensor target, int reduction, *, Tensor(a!) grad_input) -> Tensor(a!)"""
     raise NotImplementedError("torch.ops.aten.mse_loss_backward.grad_input ge_converter is not implemented!")

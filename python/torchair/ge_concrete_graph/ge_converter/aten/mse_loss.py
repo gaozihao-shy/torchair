@@ -35,7 +35,7 @@ def get_reduction_str(reduction):
 ])
 @register_fx_node_ge_converter(torch.ops.aten.mse_loss.default)
 def conveter_aten_mse_loss_default(
-    self: Tensor, target: Tensor, reduction: int = 1, meta_outputs: Union[TensorSpec, List[TensorSpec]] = None
+    self: Tensor, target: Tensor, reduction: int = 1, meta_outputs: TensorSpec = None
 ):
     """NB: aten::mse_loss(Tensor self, Tensor target, int reduction=1) -> Tensor"""
     self, target = dtype_promote(self, target, target_dtype=meta_outputs.dtype)
@@ -50,7 +50,7 @@ def conveter_aten_mse_loss_out(
     reduction: int = 1,
     *,
     out: Tensor = None,
-    meta_outputs: Union[TensorSpec, List[TensorSpec]] = None
+    meta_outputs: TensorSpec = None
 ):
     """NB: aten::mse_loss.out(Tensor self, Tensor target, int reduction=1, *, Tensor(a!) out) -> Tensor(a!)"""
     raise NotImplementedError("torch.ops.aten.mse_loss.out ge_converter is not implemented!")
