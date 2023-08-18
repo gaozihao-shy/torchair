@@ -20,9 +20,11 @@ from torchair.ge_concrete_graph.ge_graph import get_default_ge_graph, next_uniqu
 from torchair.ge_concrete_graph.ge_graph import compat_as_bytes, torch_type_to_ge_type
 from torchair.ge_concrete_graph import ge_apis as ge
 _g_parameter2name = {}
-def dynamo_export(model: torch.nn.Module, args: Union[Tuple[Any, ...], torch.Tensor], export_path: str,
+
+def dynamo_export(*args, model: torch.nn.Module, export_path: str,
                   dynamic: bool, input_names: Optional[Sequence[str]] = None, output_names: Optional[Sequence[str]] = None,
                   **kwargs):
+    logger.info(f'dynamo_export...')
     config = CompilerConfig()
     config.debug.graph_dump.type = "pbtxt"
     # TODO: export_patch入config
@@ -80,9 +82,10 @@ class _NpuFxExportCompiler:
             if self.config.debug.graph_dump.enabled:
                 concrete_graph.dump_export(
                     self.config.debug.graph_dump.full_path("dynamo"))
-                logger.debug(f'    export graph : {export_graph}')
+
             concrete_graph.export()
-            print("save Parameter tensor to file...")
+
+            logger.info(f'save Parameter tensor to file...')
             for i, inp in enumerate(args):
                 if isinstance(inp, torch.nn.parameter.Parameter):
                     if id(inp) in _g_parameter2name:
@@ -91,8 +94,13 @@ class _NpuFxExportCompiler:
                         raise Exception('find unknow Parameter')
                     # TODO: 连续性判断？
                     inp.numpy().tofile(file_path + "/" + file_id)
-            print("save Parameter tensor to file over...")
-            return
+            logger.info(f'save Parameter tensor to file over...')
+
+            if export_graph.op[-1].type == "NetOutput":
+                output_num = len(export_graph.op[-1].input)
+            else:
+                raise Exception('NetOutput is not last node in export graph, something wrong!')
+            return [torch.Tensor() for i in range(output_num)]
 
         # return functools.partial(export, concrete_graph=concrete_graph, file_path=self.config.export_path_dir)
         # rank = torch.distributed.get_rank()
