@@ -27,8 +27,7 @@ def dynamo_export(*args, model: torch.nn.Module, export_path: str,
     logger.info(f'dynamo_export...')
     config = CompilerConfig()
     config.debug.graph_dump.type = "pbtxt"
-    # TODO: export_patch入config
-    # config.export_path_dir = export_path
+    config.export_path_dir = export_path
     for name, p in model.named_parameters():
         logger.debug(f' named_parameters {name} : {id(p)}')
         _g_parameter2name[id(p)] = name
@@ -101,12 +100,9 @@ class _NpuFxExportCompiler:
             else:
                 raise Exception('NetOutput is not last node in export graph, something wrong!')
             return [torch.Tensor() for i in range(output_num)]
-
-        # return functools.partial(export, concrete_graph=concrete_graph, file_path=self.config.export_path_dir)
+        # TODO: 前端切分需要分开存权重文件
         # rank = torch.distributed.get_rank()
-        file_name = next_unique_name(None, "graph")
-        return functools.partial(export, concrete_graph=concrete_graph, file_path="./save_parameter_path_" + file_name)
-        # return functools.partial(export, concrete_graph=concrete_graph, file_path="./save_parameter_path")
+        return functools.partial(export, concrete_graph=concrete_graph, file_path=self.config.export_path_dir.value)
 
 def get_compiler(compiler_config: CompilerConfig = None):
     if compiler_config is None:
