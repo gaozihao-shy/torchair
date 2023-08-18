@@ -98,7 +98,7 @@ Status ConvertGraphDefToGraph(ge::proto::GraphDef &graph_def, ge::GraphPtr &grap
   return Status::Success();
 }
 
-Status ConvertGraphDefToAir(ge::proto::GraphDef &graph_def, ge::GraphPtr &graph) {
+Status ConvertGraphDefToAir(ge::proto::GraphDef &graph_def, ge::GraphPtr &graph, const char *file_name) {
   ge::ComputeGraphPtr compute_graph = nullptr;
   ge::ModelSerializeImp serializer;
   TNG_ASSERT(serializer.UnserializeGraph(compute_graph, graph_def));
@@ -125,9 +125,8 @@ Status ConvertGraphDefToAir(ge::proto::GraphDef &graph_def, ge::GraphPtr &graph)
   compute_graph->SetName(name);
   graph = ge::GraphUtilsEx::CreateGraphPtrFromComputeGraph(compute_graph);
   TNG_ASSERT_NOTNULL(graph, "Failed to create graph from compute graph");
-  // TODO: 用户指定文件名与路径
-  const std::string file_name = "./export.air";
-  graph->SaveToFile(file_name.c_str());
+  TNG_LOG(INFO) << "save export file to " << file_name;
+  graph->SaveToFile(file_name);
   return Status::Success();
 }
 

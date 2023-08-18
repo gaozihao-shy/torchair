@@ -102,11 +102,20 @@ Status NpuConcreteGraph::Export(const void *serialized_proto, size_t proto_size,
 
   TNG_ASSERT(graph_data->graph_def.ParseFromArray(serialized_proto, proto_size));
   TNG_LOG(INFO) << "Graph parsed successfully and " << graph_data->graph_def.op_size() << " ops parsed.";
-  TNG_RETURN_IF_ERROR(compat::ConvertGraphDefToAir(graph_data->graph_def, graph_data->graph));
 
-  static std::atomic_uint32_t uuid = 0U;
-  graph_data->id = uuid++;
+  ge::AscendString export_path_key("export_path_dir");
+  ge::AscendString export_name_key("export_name");
+  std::string save_air_path = "";
+  auto iter_path = options.find(export_path_key);
+  TNG_ASSERT(iter_path != options.end(), "Export_path is none when export graph");
+  save_air_path += iter_path->second.GetString();
+  save_air_path += "/";
+  auto iter_name = options.find(export_name_key);
+  TNG_ASSERT(iter_name != options.end(), "Export_name is none when export graph");
+  save_air_path += iter_name->second.GetString();
 
+  TNG_RETURN_IF_ERROR(compat::ConvertGraphDefToAir(graph_data->graph_def, graph_data->graph, save_air_path.c_str()));
+  
   TNG_LOG(INFO) << DebugString(*graph_data);
 
   TNG_LOG(INFO) << "Concrete graph from proto with size " << proto_size << " created.";

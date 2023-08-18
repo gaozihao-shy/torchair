@@ -12,20 +12,23 @@ import logging
 from torchair.core.utils import logger
 logger.setLevel(logging.DEBUG)
 
-
 class Model(torch.nn.Module):
     def __init__(self):
         super().__init__()
+        # self.linear = torch.nn.Linear(2, 2)
         self.p = torch.nn.Parameter(torch.tensor([[1.1, 1.1], [1.1, 1.1]]))
         self.p2  = torch.nn.Parameter(torch.tensor([[2.2, 2.2], [2.0, 2.0]]))
 
     def forward(self, x, y):
+        # x = self.linear(y)
         x = x + self.p + self.p2
-        return torch.add(x, y)
+        return torch.add(x, y), x
 
 
 model = Model()
 x = torch.randn(2, 2)
 y = torch.randn(2, 2)
 
-torchair.dynamo_export(model=model, args=(x, y), export_path="./save_parameter_path", dynamic=True)
+# model = torch.compile(model, dynamic=True, fullgraph=True)
+# print(model(x, y))
+torchair.dynamo_export(x, y, model=model, export_path="./xxxx", dynamic=True)

@@ -168,6 +168,7 @@ py::object TorchNpuGraphBase::Run(py::object obj) {
   return py::cast(outputs);
 }
 
+
 std::string TorchNpuGraphBase::Summary() const { return ""; }
 
 void TorchNpuGraphBase::InitializeGraphEngine(const std::map<std::string, std::string> &options) {

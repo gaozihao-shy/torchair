@@ -28,6 +28,7 @@ def dynamo_export(*args, model: torch.nn.Module, export_path: str,
     config = CompilerConfig()
     config.debug.graph_dump.type = "pbtxt"
     config.export_path_dir = export_path
+    config.export_name = "export.air"
     for name, p in model.named_parameters():
         logger.debug(f' named_parameters {name} : {id(p)}')
         _g_parameter2name[id(p)] = name
@@ -68,9 +69,7 @@ class _NpuFxExportCompiler:
                         file_id = _g_parameter2name[id(inp)]
                     else:
                         raise Exception('find unknow Parameter')
-                    # file_id = next_unique_name(None, "weight")
-                    logger.debug(f'    Parameter {i} dtype: {inp.dtype}')
-                    logger.debug(f'    Parameter {i} shape: {inp.shape}')
+                    logger.debug(f'  Parameter {i} dtype: {inp.dtype} shape: {inp.shape}')
                     # file_id是对于json文件的输入格式才有的概念，对本场景，不需要设置file_id
                     y = ge.FileConstant(shape=list(inp.shape), dtype=torch_type_to_ge_type(inp.dtype), file_path=file_path + "/" + file_id, node_name=export_graph.op[i].name)
                     export_graph.op[i].Clear()
