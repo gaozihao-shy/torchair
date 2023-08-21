@@ -55,7 +55,7 @@ class _NpuFxExportCompiler:
             for k, v in kwargs.items():
                 logger.debug(f'  input {k}: {_summary(v)}')
 
-            export_graph = GraphDef()
+            export_graph = concrete_graph.export_graph
             export_graph.MergeFrom(concrete_graph.graph._proto)
 
             if os.path.exists(file_path) is False:
@@ -75,11 +75,8 @@ class _NpuFxExportCompiler:
                     export_graph.op[i].Clear()
                     export_graph.op[i].MergeFrom(y._node)
 
-            concrete_graph._graph_export = export_graph
-
-            if self.config.debug.graph_dump.enabled:
-                concrete_graph.dump_export(
-                    self.config.debug.graph_dump.full_path("dynamo"))
+            print(export_graph)
+            concrete_graph.dump_export(self.config.debug.graph_dump.full_path(file_path + "/dynamo"))
 
             concrete_graph.export()
 

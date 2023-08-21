@@ -162,7 +162,7 @@ def _get_executor_type():
 class GeConcreteGraph(ConcreteGraphBase):
     def __init__(self, config: CompilerConfig, graph=None, name=None):
         self._graph = GeGraph() if graph is None else graph
-        self._graph_export = None
+        self._export_graph = GeGraph() if graph is None else graph
         self._fx_outputs = []
         self._fx_outputs_mapping = dict()
         self._outputs = []
@@ -265,14 +265,14 @@ class GeConcreteGraph(ConcreteGraphBase):
 
         if path.endswith(".txt"):
             with open(path, "w+") as f:
-                f.write(str(self._graph_export))
+                f.write(str(self.export_graph))
         elif path.endswith('.py'):
             with open(path, "w+") as f:
-                f.write(str(self._graph_export.python_code))
+                f.write(str(self.export_graph.python_code))
         else:
             try:
                 with open(path, "w+") as f:
-                    f.write(str(convert_to_tensorboard(self._graph_export)))
+                    f.write(str(convert_to_tensorboard(self.export_graph)))
             except Exception as e:
                 print(f"dump pbtxt failed {e}", flush=True)
 
@@ -287,6 +287,10 @@ class GeConcreteGraph(ConcreteGraphBase):
     @property
     def graph(self):
         return self._graph
+
+    @property
+    def export_graph(self):
+        return self._export_graph
 
     def compile(self) -> Any:
         compile_options = self._config.as_dict()
@@ -314,9 +318,9 @@ class GeConcreteGraph(ConcreteGraphBase):
         for k, v in compile_options.items():
             logger.info(f"  {k}: {v}")
 
-        _normalize_ge_graph(self._graph_export)
+        _normalize_ge_graph(self.export_graph)
 
-        self._executor.export(self._graph_export.SerializeToString(),
+        self._executor.export(self.export_graph.SerializeToString(),
                               compile_options)
 
     @property
