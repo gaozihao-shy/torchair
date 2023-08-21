@@ -10,7 +10,7 @@ add_custom_target(run_torch_npu_install ALL
 
 add_custom_target(run_torchair_py_cases ALL
         COMMAND ${PYTHON_BIN_PATH} -m unittest torchair_st
-        DEPENDS install_torchair run_torch_npu_install
+        DEPENDS install_torchair ST_TESTCASES
         VERBATIM)
 
 add_custom_target(torchair_st ALL

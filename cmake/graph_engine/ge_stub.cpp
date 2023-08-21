@@ -10,30 +10,14 @@ class CompiledGraphSummary::SummaryData {
  public:
   SummaryData() = default;
   ~SummaryData() = default;
-  bool IsStatic() const {
-    return is_static_;
-  }
-  void setStatic(bool flag) {
-    is_static_ = flag;
-  }
-  bool IsFeatureMemoryBaseRefreshable() const {
-    return is_feature_mem_refreshable_;
-  }
-  size_t GetConstMemorySize() const {
-    return const_mem_size_;
-  }
-  size_t GetFeatureMemorySize() const {
-    return feature_mem_size_;
-  }
-  size_t GetStreamNum() const {
-    return stream_num_;
-  }
-  size_t GetEventNum() const {
-    return event_num_;
-  }
-  std::vector<ge::Shape> GetOutputShapes() const {
-    return netoutput_shapes_;
-  }
+  bool IsStatic() const { return is_static_; }
+  void setStatic(bool flag) { is_static_ = flag;}
+  bool IsFeatureMemoryBaseRefreshable() const { return is_feature_mem_refreshable_; }
+  size_t GetConstMemorySize() const { return const_mem_size_; }
+  size_t GetFeatureMemorySize() const { return feature_mem_size_; }
+  size_t GetStreamNum() const { return stream_num_; }
+  size_t GetEventNum() const { return event_num_; }
+  std::vector<ge::Shape> GetOutputShapes() { return netoutput_shapes_; }
 
  private:
   bool is_static_{false};
