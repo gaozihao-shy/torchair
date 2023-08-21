@@ -1,9 +1,8 @@
 import os
+
 os.environ['TNG_LOG_LEVEL'] = '0'
-import time
 import unittest
 import torch
-import torchair
 
 import torchair
 from torchair.configs.compiler_config import CompilerConfig
@@ -11,6 +10,7 @@ from torchair.ge_concrete_graph import ge_apis as ge
 
 import logging
 from torchair.core.utils import logger
+
 logger.setLevel(logging.DEBUG)
 
 config = CompilerConfig()
@@ -27,6 +27,7 @@ class TorchairSt(unittest.TestCase):
 
             def forward(self, x, y):
                 return torch.add(x, y)
+
         model = torch.compile(Model(), backend=npu_backend, dynamic=True)
         x = torch.randn(512, 1024, 1024)
         y = torch.randn(512, 1024, 1024)
@@ -40,6 +41,7 @@ class TorchairSt(unittest.TestCase):
 
             def forward(self, x, y):
                 return torch.add(x, y)
+
         model = torch.compile(Model(), backend=npu_backend, dynamic=True)
         x = torch.randn(2, 2)
         model(x, 2)
@@ -54,6 +56,7 @@ class TorchairSt(unittest.TestCase):
 
             def forward(self, x, y):
                 return torch.add(x, y)
+
         model = torch.compile(Model(), backend=npu_backend, dynamic=False)
         x = torch.randn(2, 2)
         model(x, 2)
@@ -109,7 +112,7 @@ class TorchairSt(unittest.TestCase):
         assert dumped_py_file_list.__len__() > 0
         file_name = os.path.join('./', dumped_py_file_list[-1])
 
-        with open(file_name, 'r')as f:
+        with open(file_name, 'r') as f:
             src = f.read()
 
         assert src != '# -*- coding: utf-8 -*-\nfrom torch import tensor\n' \
@@ -117,6 +120,7 @@ class TorchairSt(unittest.TestCase):
                       'from torchair.ge_concrete_graph.ge_graph import get_default_ge_graph\n\n'
 
         exec(src)
+
 
 if __name__ == '__main__':
     unittest.main()
