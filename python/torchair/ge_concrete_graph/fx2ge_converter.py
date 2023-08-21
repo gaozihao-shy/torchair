@@ -16,6 +16,7 @@ from torchair.core.backend import initialize_graph_engine
 from torchair.ge_concrete_graph.ge_ir_pb2 import GraphDef, TensorDescriptor, TensorDef
 from torchair.ge_concrete_graph.ge_ir_pb2 import DataType as ProtoDataType
 from torchair.ge_concrete_graph.ge_graph import default_ge_graph, GeGraph
+from torchair.ge_concrete_graph.ge_graph import get_default_ge_graph
 from torchair.ge_concrete_graph.ge_graph import compat_as_bytes
 from torchair.ge_concrete_graph.ge_graph import DataType, TensorSpec
 from torchair.ge_concrete_graph.ge_graph import torch_type_to_ge_type, torch_type_to_ge_proto_type
@@ -293,6 +294,15 @@ class GeConcreteGraph(ConcreteGraphBase):
             [output.dtype for output in self.outputs])
         self.graph.attr["_executor_type"].i = _get_executor_type()
 
+        # rng into graph
+        consumed = self.graph.get_graph_rng_state().consumed
+        if consumed > 0:
+            offset_data = self.graph.get_graph_rng_state().offset
+            self._inputs.append(offset_data)
+            self._input_placements.append(Placement.DEVICE)
+            self.graph.attr["_input_placements"].list.i.extend(
+                Placement.DEVICE)
+
         _normalize_ge_graph(self.graph)
 
         initialize_graph_engine()
@@ -320,6 +330,12 @@ class GeConcreteGraph(ConcreteGraphBase):
         inputs = [(arg if arg.is_contiguous() else arg.contiguous()) if isinstance(arg, torch.Tensor)
                   else torch.tensor(arg) for arg in args]
 
+        # rng into graph
+        consumed = self.graph.get_graph_rng_state().consumed
+        if consumed > 0:
+            idx, offset = self.graph.get_graph_rng_state().consume()
+            inputs.append(offset.to(inputs[0].device))
+        
         if self.should_auto_tune:
             self.auto_tune(inputs)
 

@@ -18,7 +18,21 @@ from torchair.ge_concrete_graph.fx2ge_converter import GeConcreteGraph as Concre
 from torchair.configs.compiler_config import CompilerConfig
 from torchair.fx_summary import summarize_fx_graph
 from torch._decomp import core_aten_decompositions, get_decompositions
+from torchair.ge_concrete_graph.ge_graph import get_default_ge_graph
+from torchair.ge_concrete_graph.ge_ir_pb2 import GraphDef
+
 aten = torch.ops.aten
+
+
+def modify_graph_for_rng(concrete_graph: ConcreteGraphBase):
+    for op in concrete_graph.graph.op:
+        if op.type == "Data" and op.name == "offset_list":
+            num_random = get_default_ge_graph().get_graph_rng_state().consumed
+            op.input_desc[0].shape.dim[0] = num_random
+            op.output_desc[0].shape.dim[0] = num_random
+        elif op.type == "Unpack" and op.name == "unpack_generator_offsets":
+            num_random = get_default_ge_graph().get_graph_rng_state().consumed
+            op.input_desc[0].shape.dim[0] = num_random
 
 
 def _unpack_meta_list(args):
@@ -88,6 +102,7 @@ class NpuGraphConverter(Interpreter):
     def run(self, *args, **kwargs):
         with self._graph.context():
             super().run(*args, **kwargs)
+            modify_graph_for_rng(self._graph)
             return self._graph
 
     def _unpack_npu(self, args):
