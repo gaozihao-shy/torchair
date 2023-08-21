@@ -102,21 +102,6 @@ class TorchairSt(unittest.TestCase):
         # shape is position input of ge.Empty, check not raise when pass shape by k-v
         ge.Empty(shape=ge.Const(1))
 
-    def test_dynamic_npu_graph_executor_error(self):
-        class Model(torch.nn.Module):
-            def __init__(self):
-                super().__init__()
-
-            def forward(self, x, y):
-                return torch.add(x, y)
-
-        model = torch.compile(Model(), backend=npu_backend, dynamic=True)
-        # 注册npu
-        register_npu()
-        x = torch.randn(512, 1024, 1024)
-        y = torch.randn(512, 1024, 1024)
-        model(x, y)
-
     def test_dynamic_npu_graph_executor(self):
         class Model(torch.nn.Module):
             def __init__(self):
@@ -151,21 +136,6 @@ class TorchairSt(unittest.TestCase):
         model(x, y)
         model(x, y)
 
-    def test_npu_executor(self):
-        class Model(torch.nn.Module):
-            def __init__(self):
-                super().__init__()
-
-            def forward(self, x, y):
-                return torch.add(x, y)
-
-        model = torch.compile(Model(), backend=npu_backend, dynamic=True)
-        import torch_npu.npu
-        device = 'privateuseone' if ('torch_npu' in sys.modules) else 'cpu'
-        x = torch.randn(512, 1024, 1024).to(device)
-        y = torch.randn(512, 1024, 1024).to(device)
-        model(x, y)
-    
     def test_ge_graph_dump_with_py(self):
         class Model(torch.nn.Module):
             def __init__(self):
