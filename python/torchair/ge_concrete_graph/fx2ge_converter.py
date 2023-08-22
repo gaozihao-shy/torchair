@@ -144,10 +144,10 @@ def _process_attr_for_rng_offset(concrete_graph: ConcreteGraphBase):
             Placement.DEVICE)
 
 
-def _process_input_for_rng_offset()
-    consumed = self.graph.get_graph_rng_state().consumed
+def _process_input_for_rng_offset(concrete_graph: ConcreteGraphBase, inputs):
+    consumed = concrete_graph.graph.get_graph_rng_state().consumed
     if consumed > 0:
-        idx, offset = self.graph.get_graph_rng_state().consume()
+        idx, offset = concrete_graph.graph.get_graph_rng_state().consume()
         inputs.append(offset.to(inputs[0].device))
     
 
