@@ -233,8 +233,13 @@ def torch_type_to_ge_proto_type(dtype):
 
 class _GraphRngState:
     def __init__(self, gen: torch.Generator = None) -> None:
-        idx = torch.npu.current_device()
-        self._gen = gen if gen is not None else torch.npu.default_generators[idx]
+        self._gen = gen
+        if self._gen is None:
+            # Sometimes torch_npu is not installed when _GraphRngState is initializing
+            # such as in torchair/tests/smoke/converter_test.py
+            import torch_npu
+            idx = torch.npu.current_device()
+            self._gen = torch.npu.default_generators[idx]
         self._seed = Const(self._gen.initial_seed(), dtype = DataType.DT_INT64)
         self._feed_index = get_default_ge_graph().num_inputs()
         self._offsets = Data(index = self._feed_index,
@@ -247,8 +252,9 @@ class _GraphRngState:
         self._unpack_offset = get_default_ge_graph().op.add()
         self._unpack_offset.type = "Unpack"
         self._unpack_offset.name = next_unique_name(
-            None, 'unpack_generators_offsets')
-        self._unpack_offset.input_desc.append(self._offsets.tensor)
+            None, 'unpack_generator_offsets')
+        self._unpack_offset.input.append(self._offsets.tensor)
+        self._unpack_offset.input_desc.add().CopyFrom(self._offsets.desc)
         self._unpack_offset.input_desc[-1].name = "x"
         self._consumed = 0
     
@@ -395,10 +401,6 @@ def default_ge_graph(graph):
     return _graph_stack.with_default(graph)
 
 
-def ge_rng_state(philox_num, gen: torch.Generator = None) -> Tuple[int, Tensor]:
-    return get_default_ge_graph().rng_state(philox_num, gen)
-
-
 _g_name_dict = dict()
 
 
@@ -509,6 +511,10 @@ class Tensor:
 
     def __repr__(self) -> str:
         return f'Tensor({self.tensor}, dtype={_ge_proto_dtype_str(self.desc.dtype)}, size={self._symsize})'
+
+
+def ge_rng_state(philox_num, gen: torch.Generator = None) -> Tuple[int, Tensor]:
+    return get_default_ge_graph().rng_state(philox_num, gen)
 
 
 def array_default_f32(v, dtype=None):

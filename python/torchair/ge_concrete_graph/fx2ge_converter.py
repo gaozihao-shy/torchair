@@ -134,6 +134,22 @@ def _get_generalized_shape(fake: torch.Tensor) -> List[int]:
                 generalized_shape.append(-1)
     return generalized_shape
 
+def _process_attr_for_rng_offset(concrete_graph: ConcreteGraphBase):
+    consumed = concrete_graph.graph.get_graph_rng_state().consumed
+    if consumed > 0:
+        offset_data = concrete_graph.graph.get_graph_rng_state().offset
+        concrete_graph._inputs.append(offset_data)
+        concrete_graph._input_placements.append(Placement.DEVICE)
+        concrete_graph.graph.attr["_input_placements"].list.i.extend(
+            Placement.DEVICE)
+
+
+def _process_input_for_rng_offset()
+    consumed = self.graph.get_graph_rng_state().consumed
+    if consumed > 0:
+        idx, offset = self.graph.get_graph_rng_state().consume()
+        inputs.append(offset.to(inputs[0].device))
+    
 
 def _normalize_ge_graph(graph: GraphDef):
     for op in graph.op:
@@ -295,13 +311,7 @@ class GeConcreteGraph(ConcreteGraphBase):
         self.graph.attr["_executor_type"].i = _get_executor_type()
 
         # rng into graph
-        consumed = self.graph.get_graph_rng_state().consumed
-        if consumed > 0:
-            offset_data = self.graph.get_graph_rng_state().offset
-            self._inputs.append(offset_data)
-            self._input_placements.append(Placement.DEVICE)
-            self.graph.attr["_input_placements"].list.i.extend(
-                Placement.DEVICE)
+        _process_attr_for_rng_offset(self)
 
         _normalize_ge_graph(self.graph)
 
@@ -331,10 +341,7 @@ class GeConcreteGraph(ConcreteGraphBase):
                   else torch.tensor(arg) for arg in args]
 
         # rng into graph
-        consumed = self.graph.get_graph_rng_state().consumed
-        if consumed > 0:
-            idx, offset = self.graph.get_graph_rng_state().consume()
-            inputs.append(offset.to(inputs[0].device))
+        _process_input_for_rng_offset(self, inputs)
         
         if self.should_auto_tune:
             self.auto_tune(inputs)

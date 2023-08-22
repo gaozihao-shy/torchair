@@ -40,7 +40,7 @@ def conveter_aten_sub_Tensor(
     meta_outputs: TensorSpec = None
 ):
     """NB: aten::sub.Tensor(Tensor self, Tensor other, *, Scalar alpha=1) -> Tensor"""
-    if isinstance(alpha, Tensor) or alpha == 1:
+    if isinstance(alpha, Tensor) or alpha != 1:
         raise NotImplementedError("sub.Tensor currently not support alpha is Tensor or alpha != 1")
     return ge.Sub(self, other)
 
