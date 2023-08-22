@@ -141,7 +141,7 @@ def _process_attr_for_rng_offset(concrete_graph: ConcreteGraphBase):
         concrete_graph._inputs.append(offset_data)
         concrete_graph._input_placements.append(Placement.DEVICE)
         concrete_graph.graph.attr["_input_placements"].list.i.extend(
-            Placement.DEVICE)
+            [Placement.DEVICE])
 
 
 def _process_input_for_rng_offset(concrete_graph: ConcreteGraphBase, inputs):
