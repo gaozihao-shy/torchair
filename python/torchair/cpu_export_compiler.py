@@ -32,8 +32,10 @@ def dynamo_export(*args, model: torch.nn.Module, export_path: str,
     for name, p in model.named_parameters():
         logger.debug(f' named_parameters {name} : {id(p)}')
         _g_parameter2name[id(p)] = name
-    model = torch.compile(model, backend=get_export_backend(compiler_config=config), dynamic=dynamic)
-    model(*args, **kwargs)
+    model = torch.compile(model, backend=get_export_backend(compiler_config=config), fullgraph=True, dynamic=dynamic)
+
+    with torch.no_grad():
+        model(*args, **kwargs)
 
 class _NpuFxExportCompiler:
     def __init__(self, compiler_config: CompilerConfig) -> None:
