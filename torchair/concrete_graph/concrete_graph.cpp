@@ -115,7 +115,7 @@ Status NpuConcreteGraph::Export(const void *serialized_proto, size_t proto_size,
   save_air_path += iter_name->second.GetString();
 
   TNG_RETURN_IF_ERROR(compat::ConvertGraphDefToAir(graph_data->graph_def, graph_data->graph, save_air_path.c_str()));
-  
+
   TNG_LOG(INFO) << DebugString(*graph_data);
 
   TNG_LOG(INFO) << "Concrete graph from proto with size " << proto_size << " created.";

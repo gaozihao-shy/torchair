@@ -11,9 +11,12 @@ import torchair as tng
 import torchair.ge_concrete_graph.ge_converter.experimental.hcom_allreduce
 import torch.distributed._functional_collectives as ft_c
 from torch.distributed.distributed_c10d import GroupMember
+
 logger.setLevel(logging.DEBUG)
 
+
 class MyModel(torch.nn.Module):
+
     def __init__(self):
         super().__init__()
         self.p = torch.nn.Parameter(torch.tensor([[1.1, 1.1], [1.1, 1.1]]))
@@ -32,16 +35,15 @@ def example(rank, world_size):
     y = torch.ones([2, 2], dtype=torch.int32)
     mod = MyModel()
     torch._dynamo.reset()
-    torchair.dynamo_export(model=mod, args=(x, y), export_path="./save_parameter_path_" + str(rank), dynamic=True)
-
+    torchair.dynamo_export(model=mod,
+                           args=(x, y),
+                           export_path="./save_parameter_path_" + str(rank),
+                           dynamic=True)
 
 
 def main():
     world_size = 2
-    mp.spawn(example,
-             args=(world_size, ),
-             nprocs=world_size,
-             join=True)
+    mp.spawn(example, args=(world_size, ), nprocs=world_size, join=True)
 
 
 if __name__ == "__main__":
