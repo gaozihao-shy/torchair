@@ -20,7 +20,7 @@ from torchair.ge_concrete_graph.ge_graph import get_default_ge_graph, next_uniqu
 from torchair.ge_concrete_graph.ge_graph import compat_as_bytes, torch_type_to_ge_type
 from torchair.ge_concrete_graph import ge_apis as ge
 
-_g_parameter2name = {}
+_g_weight2name = {}
 
 
 def dynamo_export(*args,
@@ -38,9 +38,14 @@ def dynamo_export(*args,
     config.debug.graph_dump.type = "pbtxt"
     config.export_path_dir = "./export_file" if export_path is None else export_path
     config.export_name = "export.air" if export_name is None else export_name
+
+    for name, p in model.named_buffers():
+        logger.debug(f' named_buffers {name} , tensor id is {id(p)}, size is {p.shape}')
+        _g_weight2name[id(p)] = name
     for name, p in model.named_parameters():
-        logger.debug(f' named_parameters {name} : {id(p)}')
-        _g_parameter2name[id(p)] = name
+        logger.debug(f' named_parameters {name} , tensor id is {id(p)}, size is {p.shape}')
+        _g_weight2name[id(p)] = name
+
     dynamic = False if dynamic_axes is None else True
     model = torch.compile(model,
                           backend=get_export_backend(compiler_config=config),
@@ -82,13 +87,10 @@ class _NpuFxExportCompiler:
             for k, v in kwargs.items():
                 raise Exception('tensor in kwargs')
             for i, inp in enumerate(args):
-                if isinstance(inp, torch.nn.parameter.Parameter):
-                    if id(inp) in _g_parameter2name:
-                        file_id = _g_parameter2name[id(inp)]
-                    else:
-                        raise Exception('find unknow Parameter')
+                if id(inp) in _g_weight2name:
+                    file_id = _g_weight2name[id(inp)]
                     logger.debug(
-                        f'  Parameter {i} dtype: {inp.dtype} shape: {inp.shape}'
+                        f'  Weight {i} dtype: {inp.dtype} shape: {inp.shape}'
                     )
                     # file_id是对于json文件的输入格式才有的概念，对本场景，不需要设置file_id
                     y = ge.FileConstant(shape=list(inp.shape),
@@ -98,7 +100,7 @@ class _NpuFxExportCompiler:
                     export_graph.op[i].Clear()
                     export_graph.op[i].MergeFrom(y._node)
 
-            print(export_graph)
+            # print(export_graph)
             concrete_graph.dump_export(
                 self.config.debug.graph_dump.full_path(file_path + "/dynamo"))
 
@@ -106,11 +108,8 @@ class _NpuFxExportCompiler:
 
             logger.info(f'save Parameter tensor to file...')
             for i, inp in enumerate(args):
-                if isinstance(inp, torch.nn.parameter.Parameter):
-                    if id(inp) in _g_parameter2name:
-                        file_id = _g_parameter2name[id(inp)]
-                    else:
-                        raise Exception('find unknow Parameter')
+                if id(inp) in _g_weight2name:
+                    file_id = _g_weight2name[id(inp)]
                     # TODO: 连续性判断？
                     inp.numpy().tofile(file_path + "/" + file_id)
             logger.info(f'save Parameter tensor to file over...')
