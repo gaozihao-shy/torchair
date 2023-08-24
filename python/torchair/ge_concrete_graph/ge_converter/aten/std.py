@@ -18,8 +18,10 @@ import torch
 from torch import Generator, contiguous_format, inf, strided
 from torch.types import Device, Number, SymInt, _bool, _complex, _device, _dtype, _float, _int, _layout, _qscheme, _size
 from torchair.ge_concrete_graph import ge_apis as ge
-from torchair.ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter
+from torchair.ge_concrete_graph.fx2ge_converter import declare_supported, register_fx_node_ge_converter
 from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec
+from torchair.ge_concrete_graph.supported_declaration import _TypedTensor, F32, F16, F64, I32, I16, I64, I8, U8, BOOL, \
+    Support
 
 
 @register_fx_node_ge_converter(torch.ops.aten.std.default)
@@ -42,6 +44,12 @@ def conveter_aten_std_dim(
     raise NotImplementedError("torch.ops.aten.std.dim ge_converter is not implemented!")
 
 
+@declare_supported(
+    [
+        Support(F32(2, 2), 0, correction = 1, keepdim = False),
+        Support(F32(16, 16), -1, correction = 1, keepdim = True),
+    ]
+)
 @register_fx_node_ge_converter(torch.ops.aten.std.correction)
 def conveter_aten_std_correction(
     self: Tensor,
@@ -52,7 +60,13 @@ def conveter_aten_std_correction(
     meta_outputs: TensorSpec = None
 ):
     """NB: aten::std.correction(Tensor self, int[1]? dim=None, *, Scalar? correction=None, bool keepdim=False) -> Tensor"""
-    raise NotImplementedError("torch.ops.aten.std.correction ge_converter is not implemented!")
+    mean = ge.ReduceMeanD(self, axes = dim, keep_dims = keepdim)
+    mean_copy = ge.Expand(mean, ge.Shape(self))
+    return ge.ReduceStdWithMean(self, 
+                                mean_copy, 
+                                dim = dim, 
+                                keepdim = keepdim, 
+                                correction = correction)
 
 
 @register_fx_node_ge_converter(torch.ops.aten.std.names_dim)
