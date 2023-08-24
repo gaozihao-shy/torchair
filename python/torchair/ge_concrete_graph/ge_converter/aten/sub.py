@@ -22,6 +22,13 @@ from torchair.ge_concrete_graph.fx2ge_converter import register_fx_node_ge_conve
 from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec
 
 
+@declare_supported(
+    [
+        Support(F32(2, 2), F32(2, 2)),
+        Support(F16(2, 2), F16(2, 2)),
+        Support(F32(16, 128, 768), F32(16, 128, 1)),
+    ]
+)
 @register_fx_node_ge_converter(torch.ops.aten.sub.Tensor)
 def conveter_aten_sub_Tensor(
     self: Tensor,
@@ -31,7 +38,9 @@ def conveter_aten_sub_Tensor(
     meta_outputs: TensorSpec = None
 ):
     """NB: aten::sub.Tensor(Tensor self, Tensor other, *, Scalar alpha=1) -> Tensor"""
-    raise NotImplementedError("torch.ops.aten.sub.Tensor ge_converter is not implemented!")
+    if isinstance(alpha, Tensor) or alpha != 1:
+        raise NotImplementedError("sub.Tensor currently not support alpha is Tensor or alpha != 1")
+    return ge.Sub(self, other)
 
 
 @register_fx_node_ge_converter(torch.ops.aten.sub.Scalar)
