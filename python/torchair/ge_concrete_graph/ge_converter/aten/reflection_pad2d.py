@@ -46,7 +46,7 @@ def conveter_aten_reflection_pad2d_default(
     if len(padding) <= len(padds):
         padds[0: len(padding)] = padding
     else:
-        padds = padds[0: len(padds)]
+        padds = padding[0: len(padds)]
     paddings = []
     ii = len(padds)
     while ii > 1:
