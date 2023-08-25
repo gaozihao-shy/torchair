@@ -10,7 +10,7 @@ from torchair.configs.compiler_config import CompilerConfig
 import logging
 from torchair.core.utils import logger
 
-logger.setLevel(logging.DEBUG)
+# logger.setLevel(logging.DEBUG)
 
 config = CompilerConfig()
 config.debug.graph_dump.type = "pbtxt"
@@ -20,21 +20,16 @@ class Model(torch.nn.Module):
 
     def __init__(self):
         super().__init__()
-        # self.linear = torch.nn.Linear(2, 2)
-        # self.p = torch.nn.Parameter(torch.tensor([[1.1, 1.1], [1.1, 1.1]]))
-        # self.p2  = torch.nn.Parameter(torch.tensor([[2.2, 2.2], [2.0, 2.0]]))
-        self.p = torch.nn.Parameter(torch.tensor([1], dtype=torch.float32))
 
     def forward(self, x, y):
-        # x = self.linear(y)
-        # x = x + self.p + self.p2
-        x = x + self.p
-        return torch.add(x, y), x
+        # z = torch.cat((x, y), 0)
+        # return z.size()[1] * 2, z.size()[1] * 2
+        return x.size()
 
 
 model = Model()
-x = torch.randn(2, 2)
-y = torch.randn(2, 2)
+x = torch.randn(2, 4)
+y = torch.randn(2, 4)
 
 # npu_backend = torchair.get_npu_backend(compiler_config=config)
 # model = torch.compile(model, backend=npu_backend, dynamic=True)
