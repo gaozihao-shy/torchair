@@ -36,13 +36,11 @@ def conveter_aten_mean_default(
     self: Tensor, *, dtype: Optional[int] = None, meta_outputs: TensorSpec = None
 ):
     """NB: aten::mean(Tensor self, *, ScalarType? dtype=None) -> Tensor"""
-    if dtype:
+    if dtype is not None:
         self_cp = dtype_promote(self, target_dtype=dtype)
     else:
         self_cp = dtype_promote(self, target_dtype=meta_outputs.dtype)
-    dims = []
-    for i in range(self.rank):
-        dims.append(i)
+    dims = [i for i in range(self.rank)]
     return ge.ReduceMean(self_cp, dims)
 
 

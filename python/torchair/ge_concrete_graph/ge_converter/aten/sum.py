@@ -55,9 +55,7 @@ def conveter_aten_sum_default(
     self: Tensor, *, dtype: Optional[int] = None, meta_outputs: TensorSpec = None
 ):
     """NB: aten::sum(Tensor self, *, ScalarType? dtype=None) -> Tensor"""
-    dimlist = []
-    for i in range(self.rank):
-        dimlist.append(i)
+    dimlist = [i for i in range(self.rank)]
     return ge.ReduceSum(self, dimlist)
 
 
