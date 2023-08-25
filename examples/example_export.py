@@ -10,7 +10,7 @@ from torchair.configs.compiler_config import CompilerConfig
 import logging
 from torchair.core.utils import logger
 
-# logger.setLevel(logging.DEBUG)
+logger.setLevel(logging.DEBUG)
 
 config = CompilerConfig()
 config.debug.graph_dump.type = "pbtxt"
