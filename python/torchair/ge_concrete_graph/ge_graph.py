@@ -236,8 +236,8 @@ class _GraphRngState:
     def __init__(self, gen: torch.Generator = None) -> None:
         self._gen = gen
         if self._gen is None:
-            # Sometimes torch_npu is not installed when _GraphRngState is initializing
-            # such as in torchair/tests/smoke/converter_test.py
+            # Sometimes torch_npu is not installed when _GraphRngState is initializing,
+            # such as running torchair/tests/smoke/converter_test.py
             import torch_npu
             idx = torch.npu.current_device()
             self._gen = torch.npu.default_generators[idx]
@@ -272,10 +272,16 @@ class _GraphRngState:
         self._gen.set_offset(offset + self._offset_count)
         return self._feed_index, torch.tensor(self._offset_lists) + offset
     
+    def modify_shape(self):
+        self._offsets._node.input_desc[0].shape.dim[0] = self._consumed
+        self._offsets._node.output_desc[0].shape.dim[0] = self._consumed
+        self._unpack_offset.input_desc[0].shape.dim[0] = self._consumed
+
     def next(self, philox_num):
         self._unpack_offset.output_desc.add().name = "y" + str(self._consumed)
         offset = Tensor(self._unpack_offset, self._consumed)
         self._consumed += 1
+        self.modify_shape()
         self._unpack_offset.attr["num"].i = self._consumed
         self._offset_lists.append(self._offset_count)
         self._offset_count += int((philox_num + 3) / 4) * 4

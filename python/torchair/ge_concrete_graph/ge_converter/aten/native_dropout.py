@@ -21,7 +21,7 @@ from torchair.ge_concrete_graph import ge_apis as ge
 from torchair.ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter
 from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec, DataType, ge_rng_state
 
-
+# No testcase because the dtype and shape of output *mask* are different from cpu's.
 @register_fx_node_ge_converter(torch.ops.aten.native_dropout.default)
 def conveter_aten_native_dropout_default(
     input: Tensor, p: float, train: Optional[bool], meta_outputs: TensorSpec = None
@@ -31,8 +31,8 @@ def conveter_aten_native_dropout_default(
         prob = 1. - p
         shape = ge.Shape(input)
         seed, offset = ge_rng_state(philox_num = 10)
-        seed1 = ge.Const(0, dtype = DataType.DT_UINT64)
-        offset0 = ge.Const(0, dtype = DataType.DT_UINT64)
+        seed1 = ge.Const(0, dtype = DataType.DT_INT64)
+        offset0 = ge.Const(0, dtype = DataType.DT_INT64)
         offset_list = ge.ConcatV2([offset0, offset], 0, N = 2)
         mask = ge.StatelessDropOutGenMask(shape, prob, seed, seed1, offset_list)
         return [ge.DropOutDoMask(input, mask, prob), mask]
