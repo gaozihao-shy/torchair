@@ -47,7 +47,8 @@ def conveter_aten_native_dropout_backward_default(
     mask.node.output_desc[0].attr["_meta"].s = compat_as_bytes(
             f"Tensor(dtype=torch.uint8, shape={torch.Size([new_size])})")
 
-    retain = 1. - scale
+    # Different from torch_npu's implement, value of *scale* follows torch-cpu.
+    retain = 1. / scale
     return ge.DropOutDoMask(grad_output, mask, retain)
 
 
