@@ -1,25 +1,18 @@
 import functools
-from collections import defaultdict
-import operator
 from typing import List, Callable, Any, Dict, Tuple, Union, Optional, Sequence, Mapping
 import os
 import torch
-from torch.fx import Interpreter
-from torch.fx.node import Argument, Target
 from torch._functorch.aot_autograd import aot_module_simplified
 from torch._decomp import get_decompositions
 from torch._subclasses.fake_tensor import FakeTensor, is_fake
+import torch.utils._pytree as pytree
 
 from torchair.core.concrete_graph import ConcreteGraphBase
 from torchair.core.utils import logger
 from torchair.ge_concrete_graph.fx2ge_converter import GeConcreteGraph as ConcreteGraph
 from torchair.configs.compiler_config import CompilerConfig
 from torchair.npu_fx_compiler import NpuGraphConverter, _summary
-from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec, DataType
-from torchair.ge_concrete_graph.ge_ir_pb2 import GraphDef
-from torchair.ge_concrete_graph.ge_graph import get_default_ge_graph, next_unique_name
-from torchair.ge_concrete_graph.ge_graph import compat_as_bytes, torch_type_to_ge_type, is_sym
-
+from torchair.ge_concrete_graph.ge_graph import torch_type_to_ge_type, is_sym
 from torchair.ge_concrete_graph import ge_apis as ge
 
 _g_weight2name = {}
@@ -35,11 +28,11 @@ def dynamo_export(*args,
                   input_names: Optional[Sequence[str]] = None,
                   output_names: Optional[Sequence[str]] = None,
                   **kwargs):
-    logger.info(f'dynamo_export...')
     config = CompilerConfig()
     config.debug.graph_dump.type = "pbtxt"
     config.export_path_dir = "./export_file" if export_path is None else export_path
     config.export_name = "export.air" if export_name is None else export_name
+
     global _g_weight2name
     for name, p in model.named_buffers():
         logger.debug(f' named_buffers {name} , tensor id is {id(p)}, size is {p.shape}')
@@ -50,8 +43,10 @@ def dynamo_export(*args,
 
     global _g_dynamic
     _g_dynamic = False if dynamic_axes is None else True
+    _g_dynamic = True
     logger.info(f'dynamo_export and dynamic = {_g_dynamic}')
 
+    # TODO：input的映射对应
     model = torch.compile(model,
                           backend=get_export_backend(compiler_config=config),
                           fullgraph=True,
@@ -87,7 +82,7 @@ def dynamic_trans(gm: torch.fx.GraphModule):
 
                         with gm.graph.inserting_after(node):
                             new_add_node = gm.graph.create_node(op="call_function", target=torch.ops.aten.sym_size, args=(node, j))
-                            will_del_node.replace_all_uses_with(new_add_node)
+                            will_del_node.replace_all_uses_with(new_add_node, propagate_meta=True)
                             logger.debug(
                                 f' new_add_node: {new_add_node}, op: {new_add_node.op}, target: {new_add_node.target}, users: {new_add_node.users}, meta: {new_add_node.meta}, type: {new_add_node.type}, _input_nodes: {new_add_node._input_nodes}'
                             )
@@ -104,6 +99,31 @@ def dynamic_trans(gm: torch.fx.GraphModule):
     gm.recompile()
     logger.info(f' after dynamic_trans gm.graph: {gm.graph}')
     return gm
+
+def get_output_node(graph: torch.fx.Graph):
+    for node in graph.nodes:
+        if node.op == "output":
+            return node
+
+def get_fake_output(gm: torch.fx.GraphModule):
+    # 离线export是借助aot trace成fx图，由于我们没有执行，没法天然的拿到真实的输出。
+    # 需要构造输出来：骗过原生流程的一些校验，如aot的校验输出个数，torch.size()要校验参数类型
+    # 问题：原生流程的校验其实是校验输出，但是export本质上没有输出。我们应该是遵循校验，想办法从图上取信息去构造输出满足校验，还是想办法跳过校验。
+    # 比如粗暴的方式是在export完成后，相关文件存完后直接exit()
+    output_node = get_output_node(gm.graph)
+    logger.info(
+        f' output_node: {output_node}, op: {output_node.op}, target: {output_node.target}, users: {output_node.users}, meta: {output_node.meta}, type: {output_node.type}, _input_nodes: {output_node._input_nodes}'
+    )
+    fake_output = []
+    for input in output_node._input_nodes:
+        if is_sym(input.meta['val']):
+            fake_output.append(1)
+        elif is_fake(input.meta['val']):
+            fake_output.append(torch.tensor())
+        else:
+            raise Exception(f"unexception type {type(input)}")
+    
+    return fake_output
 
 class _NpuFxExportCompiler:
 
@@ -129,7 +149,7 @@ class _NpuFxExportCompiler:
         concrete_graph: ConcreteGraphBase = NpuGraphConverter(
             gm, graph=ConcreteGraph(self.config)).run(*example_inputs_new)
 
-        def export(*args, concrete_graph, file_path, **kwargs):
+        def export(*args, concrete_graph, changed_gm, file_path, **kwargs):
             logger.debug('export inputs')
             for i, inp in enumerate(args):
                 logger.debug(f'  input {i}: {_summary(inp)}')
@@ -141,11 +161,11 @@ class _NpuFxExportCompiler:
 
             if os.path.exists(file_path) is False:
                 os.mkdir(file_path)
-            # TODO： 需要考虑kwargs中也有权重
-            for k, v in kwargs.items():
-                raise Exception('tensor in kwargs')
+
+            flat_args, _ = pytree.tree_flatten((args, kwargs))
+
             global _g_weight2name
-            for i, inp in enumerate(args):
+            for i, inp in enumerate(flat_args):
                 if id(inp) in _g_weight2name:
                     file_id = _g_weight2name[id(inp)]
                     logger.debug(
@@ -173,22 +193,13 @@ class _NpuFxExportCompiler:
                     inp.numpy().tofile(file_path + "/" + file_id)
             logger.info(f'save Parameter tensor to file over...')
 
-            # 离线export是借助aot trace成fx图，由于我们没有执行，没法天然的拿到真实的输出。
-            # 需要构造输出来：骗过原生流程的一些校验，如aot的校验输出个数，torch.size()要校验参数类型
-            # 问题：原生流程的校验其实是校验输出，但是export本质上没有输出。我们应该是遵循校验，想办法从图上取信息去构造输出满足校验，还是想办法跳过校验。
-            # 比如粗暴的方式是在export完成后，相关文件存完后直接exit()
-            if export_graph.op[-1].type == "NetOutput":
-                output_num = len(export_graph.op[-1].input)
-            else:
-                raise Exception(
-                    'NetOutput is not last node in export graph, something wrong!'
-                )
-            return [torch.Tensor() for i in range(output_num)]
+            return get_fake_output(changed_gm)
 
         # TODO: 前端切分需要分开存权重文件
         # rank = torch.distributed.get_rank()
         return functools.partial(export,
                                  concrete_graph=concrete_graph,
+                                 changed_gm=gm,
                                  file_path=self.config.export_path_dir.value)
 
 
