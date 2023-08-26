@@ -18,7 +18,6 @@ from torchair.ge_concrete_graph.fx2ge_converter import GeConcreteGraph as Concre
 from torchair.configs.compiler_config import CompilerConfig
 from torchair.fx_summary import summarize_fx_graph
 from torch._decomp import core_aten_decompositions, get_decompositions
-from torchair.ge_concrete_graph.ge_graph import get_default_ge_graph
 aten = torch.ops.aten
 
 

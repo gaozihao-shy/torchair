@@ -29,25 +29,6 @@ def conveter_aten_native_dropout_backward_default(
     grad_output: Tensor, mask: Tensor, scale: float, meta_outputs: TensorSpec = None
 ):
     """NB: aten::native_dropout_backward(Tensor grad_output, Tensor mask, float scale) -> Tensor"""
-    dim_list = list(mask.node.input_desc[0].shape.dim)
-    if len(dim_list) == 0:
-        raise NotImplementedError("native_dropout_backward currently not support shape of input *mask* is []")
-    numel = np.prod(np.array(dim_list)).item()
-    new_size = int((numel + 128 - 1) / 128) * 128
-    new_size = int(new_size / 8)
-    mask.node.input_desc[0].dtype = DataType.DT_UINT8
-    mask.node.input_desc[0].shape.Clear()
-    mask.node.input_desc[0].shape.dim.append(new_size)
-    mask.node.input_desc[0].attr["_meta"].s = compat_as_bytes(
-            f"Tensor(dtype=torch.uint8, shape={torch.Size([new_size])})")
-    
-    mask.node.output_desc[0].dtype = DataType.DT_UINT8
-    mask.node.output_desc[0].shape.Clear()
-    mask.node.output_desc[0].shape.dim.append(new_size)
-    mask.node.output_desc[0].attr["_meta"].s = compat_as_bytes(
-            f"Tensor(dtype=torch.uint8, shape={torch.Size([new_size])})")
-
-    # Different from torch_npu's implement, value of *scale* follows torch-cpu.
     retain = 1. / scale
     return ge.DropOutDoMask(grad_output, mask, retain)
 

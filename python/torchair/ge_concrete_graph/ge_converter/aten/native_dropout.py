@@ -27,12 +27,18 @@ def conveter_aten_native_dropout_default(
     input: Tensor, p: float, train: Optional[bool], meta_outputs: TensorSpec = None
 ):
     """NB: aten::native_dropout(Tensor input, float p, bool? train) -> (Tensor, Tensor)"""
-    if train:
+    if train is None or train == True:
         prob = 1. - p
         shape = ge.Shape(input)
         seed, offset = ge_rng_state(philox_num = 10)
+        # DropOutGenMask use seed and seed1 to generator a seed, list this:
+        # seed1    seed
+        # 127-64   63-0
+        # so, we set seed1 = 0 to ensure the seed which user set is equal to the seed
+        # used by the oprerator DropOutGenMask.
         seed1 = ge.Const(0, dtype = DataType.DT_INT64)
         offset0 = ge.Const(0, dtype = DataType.DT_INT64)
+        # offset is similar to seed.
         offset_list = ge.ConcatV2([offset0, offset], 0, N = 2)
         mask = ge.StatelessDropOutGenMask(shape, prob, seed, seed1, offset_list)
         return [ge.DropOutDoMask(input, mask, prob), mask]
