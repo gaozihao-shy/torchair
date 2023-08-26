@@ -1,6 +1,6 @@
 import functools
 from typing import List, Callable, Any, Dict, Tuple, Union, Optional, Sequence, Mapping
-import os
+import os, sys
 import torch
 from torch._functorch.aot_autograd import aot_module_simplified
 from torch._decomp import get_decompositions
@@ -19,6 +19,30 @@ _g_weight2name = {}
 _g_dynamic = None
 
 
+def _get_export_config(export_path, export_name):
+    config = CompilerConfig()
+    config.debug.graph_dump.type = "pbtxt"
+
+    rank = None
+    try:
+        rank = torch.distributed.get_rank()
+    except RuntimeError:
+        logger.info(f'not pytorch segmentation')
+
+    if rank is not None:
+        config.export_path_dir = "./export_file_rank_" + str(
+            rank) if export_path is None else export_path + "_rank_" + str(
+                rank)
+        config.export_name = "export_rank" + str(
+            rank) + ".air" if export_name is None else export_name + str(
+                rank) + ".air"
+    else:
+        config.export_path_dir = "./export_file" if export_path is None else export_path
+        config.export_name = "export.air" if export_name is None else export_name
+
+    return config
+
+
 def dynamo_export(*args,
                   model: torch.nn.Module,
                   export_path: str = None,
@@ -29,14 +53,9 @@ def dynamo_export(*args,
                   input_names: Optional[Sequence[str]] = None,
                   output_names: Optional[Sequence[str]] = None,
                   **kwargs):
-    config = CompilerConfig()
-    config.debug.graph_dump.type = "pbtxt"
-    rank = torch.distributed.get_rank()
-    config.export_path_dir = "./export_file_rank_" + str(
-        rank) if export_path is None else export_path + "_rank_" + str(rank)
-    config.export_name = "export_rank" + str(
-        rank) + ".air" if export_name is None else export_name + str(
-            rank) + ".air"
+    logger.info(f'dynamo_export: export_path: {export_path}, export_name: {export_name}, ' +
+                f'dynamic_axes: {dynamic_axes}, input_names: {input_names}, output_names: {output_names}')
+    config = _get_export_config(export_path, export_name)
 
     global _g_weight2name
     for name, p in model.named_buffers():
@@ -87,7 +106,9 @@ def _dynamic_trans(gm: torch.fx.GraphModule):
                     # 分别是：symint信息 、 使用该节点的节点、节点的名字（后面的节点依靠这个记录连边关系）
                     if will_del_node.meta['val'] == node.meta['val'].size()[j]:
                         logger.debug(
-                            f' will replaced node: {will_del_node}, op: {will_del_node.op}, target: {will_del_node.target}, users: {will_del_node.users}, meta: {will_del_node.meta}, type: {will_del_node.type}, _input_nodes: {will_del_node._input_nodes}'
+                            f' will replaced node: {will_del_node}, op: {will_del_node.op}, target: {will_del_node.target}' +
+                            f' users: {will_del_node.users}, meta: {will_del_node.meta}, type: {will_del_node.type},' +
+                            f' input_nodes: {will_del_node._input_nodes}'
                         )
 
                         with gm.graph.inserting_after(node):
@@ -98,7 +119,9 @@ def _dynamic_trans(gm: torch.fx.GraphModule):
                             will_del_node.replace_all_uses_with(
                                 new_add_node, propagate_meta=True)
                             logger.debug(
-                                f' new_add_node: {new_add_node}, op: {new_add_node.op}, target: {new_add_node.target}, users: {new_add_node.users}, meta: {new_add_node.meta}, type: {new_add_node.type}, _input_nodes: {new_add_node._input_nodes}'
+                                f' new_add_node: {new_add_node}, op: {new_add_node.op}, target: {new_add_node.target},' +
+                                f' users: {new_add_node.users}, meta: {new_add_node.meta}, type: {new_add_node.type},' +
+                                f' input_nodes: {new_add_node._input_nodes}'
                             )
                         gm.graph.erase_node(will_del_node)
                         drop_sym_index_list.append(i)
@@ -126,7 +149,9 @@ def _get_fake_output(gm: torch.fx.GraphModule):
     # 需要构造输出来：骗过原生流程的一些校验，如aot的校验输出个数，torch.size()要校验参数类型，以后可能有更多校验场景需要完善
     output_node = _get_output_node(gm.graph)
     logger.info(
-        f' output_node: {output_node}, op: {output_node.op}, target: {output_node.target}, users: {output_node.users}, meta: {output_node.meta}, type: {output_node.type}, _input_nodes: {output_node._input_nodes}'
+        f' output_node: {output_node}, op: {output_node.op}, target: {output_node.target},' +
+        f' users: {output_node.users}, meta: {output_node.meta},' +
+        f' type: {output_node.type}, _input_nodes: {output_node._input_nodes}'
     )
     fake_output = []
     for input in output_node._input_nodes:
@@ -140,8 +165,7 @@ def _get_fake_output(gm: torch.fx.GraphModule):
     return fake_output
 
 
-def _trans_weight2fileconst(flat_args, export_graph, file_path,
-                            concrete_graph):
+def _trans_weight2fileconst(flat_args, export_graph, file_path):
     global _g_weight2name
     for i, inp in enumerate(flat_args):
         if id(inp) in _g_weight2name:
@@ -158,10 +182,13 @@ def _trans_weight2fileconst(flat_args, export_graph, file_path,
 
 def _save_weight2file(flat_args, file_path):
     logger.info(f'save Parameter tensor to file...')
+    global _g_weight2name
+    weight_nums = len(_g_weight2name)
     for i, inp in enumerate(flat_args):
         if id(inp) in _g_weight2name:
             file_id = _g_weight2name[id(inp)]
             inp.numpy().tofile(file_path + "/" + file_id)
+            print('\r {0}% {1}/{2}'.format(min(100, int(i / weight_nums * 100)), i, weight_nums), end='')
     logger.info(f'save Parameter tensor to file over...')
 
 
@@ -205,8 +232,7 @@ class _NpuFxExportCompiler:
 
             flat_args, _ = pytree.tree_flatten((args, kwargs))
 
-            _trans_weight2fileconst(flat_args, export_graph, file_path,
-                                    concrete_graph)
+            _trans_weight2fileconst(flat_args, export_graph, file_path)
 
             concrete_graph.export()
             concrete_graph.dump_export(
