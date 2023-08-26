@@ -42,7 +42,11 @@ def conveter_aten_slice_Tensor(
     #     size[dim] = (end - start) // step
     # return ge.Slice(self, offsets, size)
     # TODO: dynamic shape change
-    return ge.StridedSliceV3(self, start, end, None, None)
+    if not start:
+        start = 0
+    if not end:
+        end = self.rank
+    return ge.StridedSliceV3(self, start, end, dim, step)
 
 
 @register_fx_node_ge_converter(torch.ops.aten.slice.str)

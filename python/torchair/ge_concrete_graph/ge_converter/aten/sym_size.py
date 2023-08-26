@@ -37,7 +37,6 @@ def conveter_aten_sym_size_int(self: Tensor, dim: int, meta_outputs: TensorSpec 
         try:
             return int(str(meta_outputs._meta))
         except:
-            raise Exception('Not static dim size')
             pass  # Not static dim size
     shape = ge.Shape(self, dtype=DataType.DT_INT64)
     return ge.Gather(shape, dim)
