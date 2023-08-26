@@ -43,7 +43,7 @@ def conveter_aten_mul_Scalar(
     self: Tensor, other: Union[Number, Tensor], meta_outputs: TensorSpec = None
 ):
     """NB: aten::mul.Scalar(Tensor self, Scalar other) -> Tensor"""
-    self, other = dtype_promote(self, other, target_dtype = meta_outputs.dtypes)
+    self, other = dtype_promote(self, other, target_dtype = meta_outputs.dtype)
     return ge.Mul(self, other)
 
 

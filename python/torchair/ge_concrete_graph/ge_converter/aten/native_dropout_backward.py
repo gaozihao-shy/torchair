@@ -35,13 +35,13 @@ def conveter_aten_native_dropout_backward_default(
     numel = np.prod(np.array(dim_list)).item()
     new_size = int((numel + 128 - 1) / 128) * 128
     new_size = int(new_size / 8)
-    mask.node.input_desc[0].dtype = DataType.UINT8
+    mask.node.input_desc[0].dtype = DataType.DT_UINT8
     mask.node.input_desc[0].shape.Clear()
     mask.node.input_desc[0].shape.dim.append(new_size)
     mask.node.input_desc[0].attr["_meta"].s = compat_as_bytes(
             f"Tensor(dtype=torch.uint8, shape={torch.Size([new_size])})")
     
-    mask.node.output_desc[0].dtype = DataType.UINT8
+    mask.node.output_desc[0].dtype = DataType.DT_UINT8
     mask.node.output_desc[0].shape.Clear()
     mask.node.output_desc[0].shape.dim.append(new_size)
     mask.node.output_desc[0].attr["_meta"].s = compat_as_bytes(
