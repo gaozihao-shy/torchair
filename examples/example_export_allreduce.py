@@ -35,10 +35,7 @@ def example(rank, world_size):
     y = torch.ones([2, 2], dtype=torch.int32)
     mod = MyModel()
     torch._dynamo.reset()
-    torchair.dynamo_export(model=mod,
-                           args=(x, y),
-                           export_path="./save_parameter_path_" + str(rank),
-                           dynamic=True)
+    torchair.dynamo_export( x, y, model=mod)
 
 
 def main():
