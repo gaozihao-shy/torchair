@@ -41,7 +41,7 @@ def conveter_aten_native_dropout_default(
         # offset is similar to seed.
         offset_list = ge.ConcatV2([offset0, offset], 0, N = 2)
         mask = ge.StatelessDropOutGenMask(shape, prob, seed, seed1, offset_list)
-        return [ge.DropOutDoMask(input, mask, prob), mask]
+        return ge.DropOutDoMask(input, mask, prob), mask
     else:
         raise NotImplementedError("Native Dropout currently not support eval")
 
