@@ -35,5 +35,5 @@ y = torch.randn(2, 4)
 # model = torch.compile(model, backend=npu_backend, dynamic=True)
 # with torch.no_grad():
 #     print(model(x, y))
-torchair.dynamo_export(x, y, model=model)
+torchair.dynamo_export(x, y, model=model, input_names=["inputx", "inputy"], output_names=["output_1", "output_2"], dynamic_axes={"inputx": [0, 1], "inputy": [0, 1]})
 # torchair.dynamo_export(x, y, model=model, export_path="./test_export_file", dynamic=False)

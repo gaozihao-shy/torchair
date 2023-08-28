@@ -70,7 +70,6 @@ def dynamo_export(*args,
 
     global _g_dynamic
     _g_dynamic = False if dynamic_axes is None else True
-    _g_dynamic = True
     logger.info(f'dynamo_export and dynamic = {_g_dynamic}')
 
     # TODO：input的映射对应
@@ -202,7 +201,7 @@ class _NpuFxExportCompiler:
         logger.info(f'fx compiler inputs')
         example_inputs_new = []
         global _g_dynamic
-
+        print("example_inputs: ", example_inputs)
         for i, inp in enumerate(example_inputs):
             logger.info(f'  input {i}: {inp} type {type(inp)}')
             if not is_sym(inp) and _g_dynamic is True:
@@ -219,18 +218,15 @@ class _NpuFxExportCompiler:
 
         def export(*args, concrete_graph, changed_gm, file_path, **kwargs):
             logger.debug('export inputs')
-            for i, inp in enumerate(args):
+            flat_args, _ = pytree.tree_flatten((args, kwargs))
+            for i, inp in enumerate(flat_args):
                 logger.debug(f'  input {i}: {_summary(inp)}')
-            for k, v in kwargs.items():
-                logger.debug(f'  input {k}: {_summary(v)}')
 
             export_graph = concrete_graph.export_graph
             export_graph.MergeFrom(concrete_graph.graph._proto)
 
             if os.path.exists(file_path) is False:
                 os.mkdir(file_path)
-
-            flat_args, _ = pytree.tree_flatten((args, kwargs))
 
             _trans_weight2fileconst(flat_args, export_graph, file_path)
 
@@ -261,6 +257,10 @@ def _export_backend(gm: torch.fx.GraphModule,
     decompositions = get_decompositions([])
     decompositions.update(custom_decompositions)
     compiler = get_compiler(compiler_config)
+    print("example_inputs: ", example_inputs)
+    print("gm: ", gm.graph)
+    print("gm: ", gm.graph.print_tabular())
+    print("gm: ", gm.code)
     return aot_module_simplified(gm,
                                  example_inputs,
                                  fw_compiler=compiler,
