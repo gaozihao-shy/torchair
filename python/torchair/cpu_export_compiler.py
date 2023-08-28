@@ -6,6 +6,8 @@ from torch._functorch.aot_autograd import aot_module_simplified
 from torch._decomp import get_decompositions
 from torch._subclasses.fake_tensor import FakeTensor, is_fake
 import torch.utils._pytree as pytree
+from torch.fx import Interpreter
+from torch.fx.node import Argument, Target
 
 from torchair.core.concrete_graph import ConcreteGraphBase
 from torchair.core.utils import logger
@@ -17,7 +19,7 @@ from torchair.ge_concrete_graph import ge_apis as ge
 
 _g_weight2name = {}
 _g_dynamic = None
-
+_g_input2name = {}
 
 def _get_export_config(export_path, export_name):
     config = CompilerConfig()
@@ -56,8 +58,15 @@ def dynamo_export(*args,
     logger.info(f'dynamo_export: export_path: {export_path}, export_name: {export_name}, ' +
                 f'dynamic_axes: {dynamic_axes}, input_names: {input_names}, output_names: {output_names}')
     config = _get_export_config(export_path, export_name)
-
     global _g_weight2name
+    global _g_input2name
+    flat_args, _ = pytree.tree_flatten((args, kwargs))
+    assert len(flat_args) == len(input_names)
+
+    # TODO: 如果用户输入被fx过滤掉，这个场景遗留下个迭代处理
+    for i, inp in enumerate(flat_args):
+        _g_input2name[id(inp)] = input_names[i]
+
     for name, p in model.named_buffers():
         logger.debug(
             f' named_buffers {name} , tensor id is {id(p)}, size is {p.shape}')
@@ -137,6 +146,46 @@ def _dynamic_trans(gm: torch.fx.GraphModule):
     return gm
 
 
+def _change_node_name(gm: torch.fx.GraphModule, inputs):
+    nums_placeholder = 0
+    new_placeholder_list = []
+    for node in gm.graph.nodes:
+        if node.op == "placeholder" and node not in new_placeholder_list:
+            nums_placeholder += 1
+            assert len(inputs) >= nums_placeholder
+            with gm.graph.inserting_after(node):
+                logger.debug(
+                    f' will replaced node: {node}, op: {node.op}, target: {node.target}' +
+                    f' users: {node.users}, meta: {node.meta}, type: {node.type},' +
+                    f' input_nodes: {node._input_nodes}'
+                )
+                global _g_weight2name
+                global _g_input2name
+                if id(inputs[nums_placeholder - 1]) in _g_weight2name.keys():
+                    name = _g_weight2name[id(inputs[nums_placeholder - 1])]
+                elif id(inputs[nums_placeholder - 1]) in _g_input2name.keys():
+                    name = _g_input2name[id(inputs[nums_placeholder - 1])]
+                else:
+                    raise Exception("can not in this case, something error")
+
+                new_add_node = gm.graph.create_node(
+                    op="placeholder",
+                    target=name)
+                node.replace_all_uses_with(
+                    new_add_node, propagate_meta=True)
+                new_placeholder_list.append(new_add_node)
+                logger.debug(
+                    f' new_add_node: {new_add_node}, op: {new_add_node.op}, target: {new_add_node.target},' +
+                    f' users: {new_add_node.users}, meta: {new_add_node.meta}, type: {new_add_node.type},' +
+                    f' input_nodes: {new_add_node._input_nodes}'
+                )
+            gm.graph.erase_node(node)
+    gm.graph.lint()
+    gm.graph.eliminate_dead_code()
+    gm.recompile()
+    logger.info(f' after dynamic_trans gm.graph: {gm.graph}')
+    return gm
+
 def _get_output_node(graph: torch.fx.Graph):
     for node in graph.nodes:
         if node.op == "output":
@@ -168,12 +217,11 @@ def _trans_weight2fileconst(flat_args, export_graph, file_path):
     global _g_weight2name
     for i, inp in enumerate(flat_args):
         if id(inp) in _g_weight2name:
-            file_id = _g_weight2name[id(inp)]
             logger.debug(f'  Weight {i} dtype: {inp.dtype} shape: {inp.shape}')
             # file_id是对于json文件的输入格式才有的概念，对本场景，不需要设置file_id
             y = ge.FileConstant(shape=list(inp.shape),
                                 dtype=torch_type_to_ge_type(inp.dtype),
-                                file_path=file_path + "/" + file_id,
+                                file_path=file_path + "/" + export_graph.op[i].name,
                                 node_name=export_graph.op[i].name)
             export_graph.op[i].Clear()
             export_graph.op[i].MergeFrom(y._node)
@@ -187,7 +235,7 @@ def _save_weight2file(flat_args, file_path):
         if id(inp) in _g_weight2name:
             file_id = _g_weight2name[id(inp)]
             inp.numpy().tofile(file_path + "/" + file_id)
-            print('\r {0}% {1}/{2}'.format(min(100, int(i / weight_nums * 100)), i, weight_nums), end='')
+            print('\r save weight {0}% {1}/{2}'.format(min(100, int(i / weight_nums * 100)), i, weight_nums), end='')
     logger.info(f'save Parameter tensor to file over...')
 
 
@@ -198,29 +246,33 @@ class _NpuFxExportCompiler:
 
     def __call__(self, gm: torch.fx.GraphModule,
                  example_inputs: List[torch.Tensor]):
-        logger.info(f'fx compiler inputs')
-        example_inputs_new = []
-        global _g_dynamic
-        print("example_inputs: ", example_inputs)
-        for i, inp in enumerate(example_inputs):
-            logger.info(f'  input {i}: {inp} type {type(inp)}')
-            if not is_sym(inp) and _g_dynamic is True:
-                example_inputs_new.append(inp)
-        logger.info(f'  graph: {gm.graph}')
 
-        if _g_dynamic is True:
-            gm = _dynamic_trans(gm)
-        else:
-            example_inputs_new = example_inputs
-
-        concrete_graph: ConcreteGraphBase = NpuGraphConverter(
-            gm, graph=ConcreteGraph(self.config)).run(*example_inputs_new)
-
-        def export(*args, concrete_graph, changed_gm, file_path, **kwargs):
-            logger.debug('export inputs')
+        def export(*args, example_inputs, gm, file_path, **kwargs):
             flat_args, _ = pytree.tree_flatten((args, kwargs))
-            for i, inp in enumerate(flat_args):
-                logger.debug(f'  input {i}: {_summary(inp)}')
+            assert len(flat_args) == len(example_inputs)
+            example_inputs_new = []
+            flat_args_new = []
+            global _g_dynamic
+
+            for i in range(len(example_inputs)):
+                logger.info(f'input {i}: fake tensor {example_inputs[i]}, real tensor {flat_args[i]}')
+                if not is_sym(example_inputs[i]) and _g_dynamic is True:
+                    # 删除输入中的sx
+                    example_inputs_new.append(example_inputs[i])
+                    flat_args_new.append(flat_args[i])
+
+            logger.info(f'origin graph: {gm.graph}')
+
+            if _g_dynamic is True:
+                # 消除fx图中的sx
+                gm = _dynamic_trans(gm)
+            else:
+                example_inputs_new = example_inputs
+            # 改node的name
+            gm = _change_node_name(gm, flat_args_new)
+
+            concrete_graph: ConcreteGraphBase = NpuGraphConverter(
+                gm, graph=ConcreteGraph(self.config)).run(*example_inputs_new)
 
             export_graph = concrete_graph.export_graph
             export_graph.MergeFrom(concrete_graph.graph._proto)
@@ -228,19 +280,19 @@ class _NpuFxExportCompiler:
             if os.path.exists(file_path) is False:
                 os.mkdir(file_path)
 
-            _trans_weight2fileconst(flat_args, export_graph, file_path)
-
+            _trans_weight2fileconst(flat_args_new, export_graph, file_path)
+            print(export_graph)
             concrete_graph.export()
             concrete_graph.dump_export(
                 self.config.debug.graph_dump.full_path(file_path + "/dynamo"))
 
-            _save_weight2file(flat_args, file_path)
+            _save_weight2file(flat_args_new, file_path)
 
-            return _get_fake_output(changed_gm)
+            return _get_fake_output(gm)
 
         return functools.partial(export,
-                                 concrete_graph=concrete_graph,
-                                 changed_gm=gm,
+                                 example_inputs=example_inputs,
+                                 gm=gm,
                                  file_path=self.config.export_path_dir.value)
 
 
@@ -257,10 +309,6 @@ def _export_backend(gm: torch.fx.GraphModule,
     decompositions = get_decompositions([])
     decompositions.update(custom_decompositions)
     compiler = get_compiler(compiler_config)
-    print("example_inputs: ", example_inputs)
-    print("gm: ", gm.graph)
-    print("gm: ", gm.graph.print_tabular())
-    print("gm: ", gm.code)
     return aot_module_simplified(gm,
                                  example_inputs,
                                  fw_compiler=compiler,
