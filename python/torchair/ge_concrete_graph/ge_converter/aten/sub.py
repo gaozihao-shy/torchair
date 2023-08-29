@@ -36,7 +36,9 @@ def conveter_aten_sub_Tensor(
     meta_outputs: TensorSpec = None
 ):
     """NB: aten::sub.Tensor(Tensor self, Tensor other, *, Scalar alpha=1) -> Tensor"""
-    if alpha != 1:
+    if not isinstance(alpha, Tensor) and alpha == 1:
+        other = other
+    else:
         other = ge.Mul(other, alpha)
     return ge.Sub(self, other)
 
