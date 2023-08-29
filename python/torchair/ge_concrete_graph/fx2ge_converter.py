@@ -103,7 +103,6 @@ class Converter:
         self._supported_cases = supported_cases
 
 
-
 def declare_supported(supported_cases: List[Support]):
     def add_testcase(converter):
         assert isinstance(converter, Converter)

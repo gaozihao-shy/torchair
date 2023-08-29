@@ -13,7 +13,6 @@ from torchair.ge_concrete_graph.ge_graph import Const
 from torchair.ge_concrete_graph.auto_generated_ge_raw_ops import *
 from torchair.ge_concrete_graph.dynamic_output_ops import *
 
-
 @auto_convert_to_tensor([], [])
 def Data(*, index: int, dtype: int, shape: List[int] = None, format: str = "ND", placement:str, name: str = None) -> Tensor:
     op = get_default_ge_graph().op.add()

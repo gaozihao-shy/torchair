@@ -46,7 +46,7 @@ std::string DeviceTypeToString(c10::DeviceType device_type) {
       return "unsupported DeviceType";
   }
 }
-}
+}  // namespace
 
 std::string DebugString(const tng::Placement &placement) {
   switch (placement) {
