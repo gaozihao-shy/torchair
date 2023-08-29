@@ -254,7 +254,7 @@ Status GeTensorToAtTensor(ge::Tensor &ge_tensor, at::Tensor &tensor) {
   c10::DeviceType device_type = c10::DeviceType::CPU;
   TNG_RETURN_IF_ERROR(GePlacementToAtDeviceType(tensor_desc.GetPlacement(), device_type));
   at::TensorOptions option = at::TensorOptions().dtype(tensor_dtype).device(device_type);
-  tensor = at::cpu::empty({0}, option);
+  tensor = at::empty({0}, option);
 
   RawGeDataPtr ge_data_ptr = ge_tensor.ResetData();
   auto raw_ge_data = static_cast<void *>(ge_data_ptr.get());
