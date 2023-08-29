@@ -71,6 +71,18 @@ def _save_name(*args, model: torch.nn.Module, input_names: Optional[Sequence[str
         )
         _g_weight2name[id(p)] = name
 
+def _get_dynamic_status(dynamic_axes: Optional[Union[Mapping[str, Mapping[int, str]],
+                                               Mapping[str,
+                                                       Sequence[int]]]] = None,
+                        input_names: Optional[Sequence[str]] = None):
+    global _g_dynamic
+    _g_dynamic = False if dynamic_axes is None else True
+
+    for key, value in dynamic_axes.items():
+        if key in input_names:
+            print(value)
+
+    return _g_dynamic
 
 def dynamo_export(*args,
                   model: torch.nn.Module,
@@ -86,15 +98,14 @@ def dynamo_export(*args,
     config = _get_export_config(export_path, export_name)
     _save_name(*args, model=model, input_names=input_names, **kwargs)
 
-    global _g_dynamic
-    _g_dynamic = False if dynamic_axes is None else True
-    logger.info(f'dynamo_export and dynamic = {_g_dynamic}')
+    status = _get_dynamic_status(dynamic_axes, input_names)
 
-    # TODO：input的映射对应
+    logger.info(f'dynamo_export and dynamic = {status}')
+
     model = torch.compile(model,
                           backend=get_export_backend(compiler_config=config),
                           fullgraph=True,
-                          dynamic=_g_dynamic)
+                          dynamic=status)
 
     with torch.no_grad():
         model(*args, **kwargs)
@@ -174,7 +185,7 @@ def _change_node_name(gm: torch.fx.GraphModule, inputs):
                     name = _g_weight2name[id(inputs[nums_placeholder - 1])]
                 elif _g_input2name is not None and id(inputs[nums_placeholder - 1]) in _g_input2name.keys():
                     name = _g_input2name[id(inputs[nums_placeholder - 1])]
-                elif _g_input2name is not None:
+                elif _g_input2name is None:
                     name = node.target
                 else:
                     raise Exception("can not in this case, something error")
@@ -234,6 +245,38 @@ def _trans_weight2fileconst(flat_args, export_graph, file_path):
                                 node_name=export_graph.op[i].name)
             export_graph.op[i].Clear()
             export_graph.op[i].MergeFrom(y._node)
+        if _g_input2name is not None and id(inp) in _g_input2name.keys():
+            # data = ge.Data(index=len(self._inputs), dtype=dtype,
+            #     shape=shape, placement='CPU' if (placement == Placement.HOST) else 'NPU', name=target)
+            # def Data(*, index: int, dtype: int, shape: List[int] = None, format: str = "ND", placement:str, name: str = None) -> Tensor:
+            #     op = get_default_ge_graph().op.add()
+            #     op.type = "Data"
+            #     op.name = next_unique_name(name, "Data")
+            #     op.attr["index"].i = index
+
+            #     desc = op.output_desc.add()
+            #     desc.name = "y"
+            #     desc.dtype = _ge_dtype_to_ge_proto_dtype(dtype)
+            #     desc.layout = format
+            #     assert placement in ["NPU", "CPU"], f"placement should be NPU or CPU, but got {placement}"
+            #     desc.device_type = placement
+            #     if shape is not None:
+            #         desc.shape.dim.extend(shape)
+            #     else:
+            #         desc.shape.dim.extend([-2])
+
+            #     op.input_desc.add().CopyFrom(desc)
+            #     op.input_desc[-1].name = "x"
+
+            #     return Tensor(op)
+            
+            print(_g_input2name[id(inp)])
+            print(export_graph.op[i])
+            print(export_graph.op[i].output_desc)
+            print(export_graph.op[i].attr)
+            print(export_graph.op[i].input_desc)
+            print(dir(export_graph.op[i].output_desc))
+            # print(export_graph.op[i].output_desc.shape)
 
 
 def _save_weight2file(flat_args, file_path):
