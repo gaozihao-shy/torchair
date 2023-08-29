@@ -19,8 +19,8 @@ from torchair.ge_concrete_graph.ge_graph import torch_type_to_ge_type, is_sym
 from torchair.ge_concrete_graph import ge_apis as ge
 
 _g_weight2name = {}
-_g_dynamic = None
 _g_input2name = {}
+_g_dynamic = None
 
 def _get_export_config(export_path, export_name):
     config = CompilerConfig()
@@ -45,33 +45,21 @@ def _get_export_config(export_path, export_name):
 
     return config
 
-
-def dynamo_export(*args,
-                  model: torch.nn.Module,
-                  export_path: str = None,
-                  export_name: str = None,
-                  dynamic_axes: Optional[Union[Mapping[str, Mapping[int, str]],
-                                               Mapping[str,
-                                                       Sequence[int]]]] = None,
-                  input_names: Optional[Sequence[str]] = None,
-                  output_names: Optional[Sequence[str]] = None,
-                  **kwargs):
-    logger.info(f'dynamo_export: export_path: {export_path}, export_name: {export_name}, ' +
-                f'dynamic_axes: {dynamic_axes}, input_names: {input_names}, output_names: {output_names}')
-    config = _get_export_config(export_path, export_name)
+def _save_name(*args, model: torch.nn.Module, input_names: Optional[Sequence[str]] = None, **kwargs):
     global _g_weight2name
     global _g_input2name
     flat_args, _ = pytree.tree_flatten((args, kwargs))
-    flat_args_new = []
-    for inp in flat_args:
-        if isinstance(inp, torch.Tensor):
-            flat_args_new.append(inp)
-    flat_args = flat_args_new
-    assert len(flat_args) == len(input_names)
+    if input_names is not None:
+        flat_args_new = []
+        for inp in flat_args:
+            if isinstance(inp, torch.Tensor):
+                flat_args_new.append(inp)
+        flat_args = flat_args_new
+        assert len(flat_args) == len(input_names)
 
-    # TODO: 如果用户输入被fx过滤掉，这个场景遗留下个迭代处理
-    for i, inp in enumerate(flat_args):
-        _g_input2name[id(inp)] = input_names[i]
+        # TODO: 如果用户输入被fx过滤掉，这个场景遗留下个迭代处理
+        for i, inp in enumerate(flat_args):
+            _g_input2name[id(inp)] = input_names[i]
 
     for name, p in model.named_buffers():
         logger.debug(
@@ -82,6 +70,21 @@ def dynamo_export(*args,
             f' named_parameters {name} , tensor id is {id(p)}, size is {p.shape}'
         )
         _g_weight2name[id(p)] = name
+
+
+def dynamo_export(*args,
+                  model: torch.nn.Module,
+                  export_path: str = None,
+                  export_name: str = None,
+                  dynamic_axes: Optional[Union[Mapping[str, Mapping[int, str]],
+                                               Mapping[str,
+                                                       Sequence[int]]]] = None,
+                  input_names: Optional[Sequence[str]] = None,
+                  **kwargs):
+    logger.info(f'dynamo_export: export_path: {export_path}, export_name: {export_name}, ' +
+                f'dynamic_axes: {dynamic_axes}, input_names: {input_names}')
+    config = _get_export_config(export_path, export_name)
+    _save_name(*args, model=model, input_names=input_names, **kwargs)
 
     global _g_dynamic
     _g_dynamic = False if dynamic_axes is None else True
@@ -169,14 +172,16 @@ def _change_node_name(gm: torch.fx.GraphModule, inputs):
                 global _g_input2name
                 if id(inputs[nums_placeholder - 1]) in _g_weight2name.keys():
                     name = _g_weight2name[id(inputs[nums_placeholder - 1])]
-                elif id(inputs[nums_placeholder - 1]) in _g_input2name.keys():
+                elif _g_input2name is not None and id(inputs[nums_placeholder - 1]) in _g_input2name.keys():
                     name = _g_input2name[id(inputs[nums_placeholder - 1])]
+                elif _g_input2name is not None:
+                    name = node.target
                 else:
                     raise Exception("can not in this case, something error")
 
                 new_add_node = gm.graph.create_node(
                     op="placeholder",
-                    target=name)
+                    target=name.replace(".", "_"))
                 node.replace_all_uses_with(
                     new_add_node, propagate_meta=True)
                 new_placeholder_list.append(new_add_node)
@@ -189,14 +194,12 @@ def _change_node_name(gm: torch.fx.GraphModule, inputs):
     gm.graph.lint()
     gm.graph.eliminate_dead_code()
     gm.recompile()
-    logger.info(f' after dynamic_trans gm.graph: {gm.graph}')
     return gm
 
 def _get_output_node(graph: torch.fx.Graph):
     for node in graph.nodes:
         if node.op == "output":
             return node
-
 
 def _get_fake_output(gm: torch.fx.GraphModule):
     # 离线export是借助aot trace成fx图，由于我们没有执行，没法天然的拿到真实的输出。
@@ -277,6 +280,9 @@ class _NpuFxExportCompiler:
                 example_inputs_new = example_inputs
             # 改node的name
             gm = _change_node_name(gm, flat_args_new)
+
+            logger.info(f' export gm.graph: {gm.graph}')
+
             with FakeTensorMode(allow_non_fake_inputs=True):
                 concrete_graph: ConcreteGraphBase = NpuGraphConverter(
                     gm, graph=ConcreteGraph(self.config)).run(*example_inputs_new)
