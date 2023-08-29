@@ -21,6 +21,7 @@ from torchair.ge_concrete_graph import ge_apis as ge
 _g_weight2name = {}
 _g_input2name = {}
 
+
 def _get_export_config(export_path, export_name, dynamic):
     config = CompilerConfig()
     config.debug.graph_dump.type = "pbtxt"
@@ -46,7 +47,11 @@ def _get_export_config(export_path, export_name, dynamic):
 
     return config
 
-def _save_name(*args, model: torch.nn.Module, input_names: Optional[Sequence[str]] = None, **kwargs):
+
+def _save_name(*args,
+               model: torch.nn.Module,
+               input_names: Optional[Sequence[str]] = None,
+               **kwargs):
     global _g_weight2name
     global _g_input2name
     flat_args, _ = pytree.tree_flatten((args, kwargs))
@@ -72,6 +77,7 @@ def _save_name(*args, model: torch.nn.Module, input_names: Optional[Sequence[str
         )
         _g_weight2name[id(p)] = name
 
+
 def dynamo_export(*args,
                   model: torch.nn.Module,
                   export_path: str = None,
@@ -79,8 +85,9 @@ def dynamo_export(*args,
                   dynamic: bool = False,
                   input_names: Optional[Sequence[str]] = None,
                   **kwargs):
-    logger.info(f'dynamo_export: export_path: {export_path}, export_name: {export_name}, ' +
-                f'dynamic: {dynamic}, input_names: {input_names}')
+    logger.info(
+        f'dynamo_export: export_path: {export_path}, export_name: {export_name}, '
+        + f'dynamic: {dynamic}, input_names: {input_names}')
     config = _get_export_config(export_path, export_name, dynamic)
     _save_name(*args, model=model, input_names=input_names, **kwargs)
 
@@ -116,10 +123,10 @@ def _dynamic_trans(gm: torch.fx.GraphModule):
                     # 分别是：symint信息 、 使用该节点的节点、节点的名字（后面的节点依靠这个记录连边关系）
                     if will_del_node.meta['val'] == node.meta['val'].size()[j]:
                         logger.debug(
-                            f' will replaced node: {will_del_node}, op: {will_del_node.op}, target: {will_del_node.target}' +
-                            f' users: {will_del_node.users}, meta: {will_del_node.meta}, type: {will_del_node.type},' +
-                            f' input_nodes: {will_del_node._input_nodes}'
-                        )
+                            f' will replaced node: {will_del_node}, op: {will_del_node.op}, target: {will_del_node.target}'
+                            +
+                            f' users: {will_del_node.users}, meta: {will_del_node.meta}, type: {will_del_node.type},'
+                            + f' input_nodes: {will_del_node._input_nodes}')
 
                         with gm.graph.inserting_after(node):
                             new_add_node = gm.graph.create_node(
@@ -129,10 +136,10 @@ def _dynamic_trans(gm: torch.fx.GraphModule):
                             will_del_node.replace_all_uses_with(
                                 new_add_node, propagate_meta=True)
                             logger.debug(
-                                f' new_add_node: {new_add_node}, op: {new_add_node.op}, target: {new_add_node.target},' +
-                                f' users: {new_add_node.users}, meta: {new_add_node.meta}, type: {new_add_node.type},' +
-                                f' input_nodes: {new_add_node._input_nodes}'
-                            )
+                                f' new_add_node: {new_add_node}, op: {new_add_node.op}, target: {new_add_node.target},'
+                                +
+                                f' users: {new_add_node.users}, meta: {new_add_node.meta}, type: {new_add_node.type},'
+                                + f' input_nodes: {new_add_node._input_nodes}')
                         gm.graph.erase_node(will_del_node)
                         drop_sym_index_list.append(i)
 
@@ -156,52 +163,53 @@ def _change_node_name(gm: torch.fx.GraphModule, inputs):
             assert len(inputs) >= nums_placeholder
             with gm.graph.inserting_after(node):
                 logger.debug(
-                    f' will replaced node: {node}, op: {node.op}, target: {node.target}' +
-                    f' users: {node.users}, meta: {node.meta}, type: {node.type},' +
-                    f' input_nodes: {node._input_nodes}'
-                )
+                    f' will replaced node: {node}, op: {node.op}, target: {node.target}'
+                    +
+                    f' users: {node.users}, meta: {node.meta}, type: {node.type},'
+                    + f' input_nodes: {node._input_nodes}')
                 global _g_weight2name
                 global _g_input2name
-                if id(inputs[nums_placeholder - 1]) in _g_weight2name.keys():
-                    name = _g_weight2name[id(inputs[nums_placeholder - 1])]
-                elif _g_input2name != {} and id(inputs[nums_placeholder - 1]) in _g_input2name.keys():
-                    name = _g_input2name[id(inputs[nums_placeholder - 1])]
+                key = id(inputs[nums_placeholder - 1])
+                if key in _g_weight2name.keys():
+                    name = _g_weight2name[key]
+                elif _g_input2name != {} and key in _g_input2name.keys():
+                    name = _g_input2name[key]
                 elif _g_input2name == {}:
                     name = node.target
                 else:
                     raise Exception("can not in this case, something error")
 
-                new_add_node = gm.graph.create_node(
-                    op="placeholder",
-                    target=name.replace(".", "_"))
-                node.replace_all_uses_with(
-                    new_add_node, propagate_meta=True)
+                new_add_node = gm.graph.create_node(op="placeholder",
+                                                    target=name.replace(
+                                                        ".", "_"))
+                node.replace_all_uses_with(new_add_node, propagate_meta=True)
                 new_placeholder_list.append(new_add_node)
                 logger.debug(
-                    f' new_add_node: {new_add_node}, op: {new_add_node.op}, target: {new_add_node.target},' +
-                    f' users: {new_add_node.users}, meta: {new_add_node.meta}, type: {new_add_node.type},' +
-                    f' input_nodes: {new_add_node._input_nodes}'
-                )
+                    f' new_add_node: {new_add_node}, op: {new_add_node.op}, target: {new_add_node.target},'
+                    +
+                    f' users: {new_add_node.users}, meta: {new_add_node.meta}, type: {new_add_node.type},'
+                    + f' input_nodes: {new_add_node._input_nodes}')
             gm.graph.erase_node(node)
     gm.graph.lint()
     gm.graph.eliminate_dead_code()
     gm.recompile()
     return gm
 
+
 def _get_output_node(graph: torch.fx.Graph):
     for node in graph.nodes:
         if node.op == "output":
             return node
+
 
 def _get_fake_output(gm: torch.fx.GraphModule):
     # 离线export是借助aot trace成fx图，由于我们没有执行，没法天然的拿到真实的输出。
     # 需要构造输出来：骗过原生流程的一些校验，如aot的校验输出个数，torch.size()要校验参数类型，以后可能有更多校验场景需要完善
     output_node = _get_output_node(gm.graph)
     logger.info(
-        f' output_node: {output_node}, op: {output_node.op}, target: {output_node.target},' +
-        f' users: {output_node.users}, meta: {output_node.meta},' +
-        f' type: {output_node.type}, _input_nodes: {output_node._input_nodes}'
-    )
+        f' output_node: {output_node}, op: {output_node.op}, target: {output_node.target},'
+        + f' users: {output_node.users}, meta: {output_node.meta},' +
+        f' type: {output_node.type}, _input_nodes: {output_node._input_nodes}')
     fake_output = []
     for input in output_node._input_nodes:
         if is_sym(input.meta['val']):
@@ -222,7 +230,8 @@ def _trans_weight2fileconst(flat_args, export_graph, file_path):
             # file_id是对于json文件的输入格式才有的概念，对本场景，不需要设置file_id
             y = ge.FileConstant(shape=list(inp.shape),
                                 dtype=torch_type_to_ge_type(inp.dtype),
-                                file_path=file_path + "/" + export_graph.op[i].name,
+                                file_path=file_path + "/" +
+                                export_graph.op[i].name,
                                 node_name=export_graph.op[i].name)
             export_graph.op[i].Clear()
             export_graph.op[i].MergeFrom(y._node)
@@ -231,12 +240,15 @@ def _trans_weight2fileconst(flat_args, export_graph, file_path):
 def _save_weight2file(flat_args, file_path):
     logger.info(f'save Parameter tensor to file...')
     global _g_weight2name
+    # TODO： 这里需要考虑权重没有入fx图的场景
     weight_nums = len(_g_weight2name)
     for i, inp in enumerate(flat_args):
         if id(inp) in _g_weight2name:
             file_id = _g_weight2name[id(inp)]
             inp.numpy().tofile(file_path + "/" + file_id.replace(".", "_"))
-            print('\r save weight {0}% {1}/{2}'.format(min(100, int(i / weight_nums * 100)), i, weight_nums), end='')
+            print('\r save weight {0}% {1}/{2}'.format(
+                min(100, int(i / weight_nums * 100)), i, weight_nums),
+                  end='')
     print(" ")
     logger.info(f'save Parameter tensor to file over...')
 
@@ -257,7 +269,10 @@ class _NpuFxExportCompiler:
             dynamic = self.config.export_dynamic.value
 
             for i in range(len(example_inputs)):
-                logger.info(f'input {i}: fake tensor {example_inputs[i]}, real tensor shape {flat_args[i].shape}')
+                logger.info(
+                    f'input {i}: fake tensor {example_inputs[i]}, ' + 
+                    f'real tensor {flat_args[i].shape if isinstance(flat_args[i], torch.Tensor) else flat_args[i]}'
+                )
                 if not is_sym(example_inputs[i]) and dynamic is True:
                     # 删除输入中的sx
                     example_inputs_new.append(example_inputs[i])
