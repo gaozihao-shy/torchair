@@ -20,9 +20,8 @@ from torchair.ge_concrete_graph import ge_apis as ge
 
 _g_weight2name = {}
 _g_input2name = {}
-_g_dynamic = None
 
-def _get_export_config(export_path, export_name):
+def _get_export_config(export_path, export_name, dynamic):
     config = CompilerConfig()
     config.debug.graph_dump.type = "pbtxt"
 
@@ -30,7 +29,9 @@ def _get_export_config(export_path, export_name):
     try:
         rank = torch.distributed.get_rank()
     except RuntimeError:
-        logger.info(f'not pytorch segmentation')
+        logger.info(f'not frontend segmentation')
+
+    config.export_dynamic = dynamic
 
     if rank is not None:
         config.export_path_dir = "./export_file_rank_" + str(
@@ -71,41 +72,22 @@ def _save_name(*args, model: torch.nn.Module, input_names: Optional[Sequence[str
         )
         _g_weight2name[id(p)] = name
 
-def _get_dynamic_status(dynamic_axes: Optional[Union[Mapping[str, Mapping[int, str]],
-                                               Mapping[str,
-                                                       Sequence[int]]]] = None,
-                        input_names: Optional[Sequence[str]] = None):
-    global _g_dynamic
-    _g_dynamic = False if dynamic_axes is None else True
-
-    for key, value in dynamic_axes.items():
-        if key in input_names:
-            print(value)
-
-    return _g_dynamic
-
 def dynamo_export(*args,
                   model: torch.nn.Module,
                   export_path: str = None,
                   export_name: str = None,
-                  dynamic_axes: Optional[Union[Mapping[str, Mapping[int, str]],
-                                               Mapping[str,
-                                                       Sequence[int]]]] = None,
+                  dynamic: bool = False,
                   input_names: Optional[Sequence[str]] = None,
                   **kwargs):
     logger.info(f'dynamo_export: export_path: {export_path}, export_name: {export_name}, ' +
-                f'dynamic_axes: {dynamic_axes}, input_names: {input_names}')
-    config = _get_export_config(export_path, export_name)
+                f'dynamic: {dynamic}, input_names: {input_names}')
+    config = _get_export_config(export_path, export_name, dynamic)
     _save_name(*args, model=model, input_names=input_names, **kwargs)
-
-    status = _get_dynamic_status(dynamic_axes, input_names)
-
-    logger.info(f'dynamo_export and dynamic = {status}')
 
     model = torch.compile(model,
                           backend=get_export_backend(compiler_config=config),
                           fullgraph=True,
-                          dynamic=status)
+                          dynamic=dynamic)
 
     with torch.no_grad():
         model(*args, **kwargs)
@@ -162,7 +144,6 @@ def _dynamic_trans(gm: torch.fx.GraphModule):
     gm.graph.lint()
     gm.graph.eliminate_dead_code()
     gm.recompile()
-    logger.info(f' after dynamic_trans gm.graph: {gm.graph}')
     return gm
 
 
@@ -183,9 +164,9 @@ def _change_node_name(gm: torch.fx.GraphModule, inputs):
                 global _g_input2name
                 if id(inputs[nums_placeholder - 1]) in _g_weight2name.keys():
                     name = _g_weight2name[id(inputs[nums_placeholder - 1])]
-                elif _g_input2name is not None and id(inputs[nums_placeholder - 1]) in _g_input2name.keys():
+                elif _g_input2name != {} and id(inputs[nums_placeholder - 1]) in _g_input2name.keys():
                     name = _g_input2name[id(inputs[nums_placeholder - 1])]
-                elif _g_input2name is None:
+                elif _g_input2name == {}:
                     name = node.target
                 else:
                     raise Exception("can not in this case, something error")
@@ -245,38 +226,6 @@ def _trans_weight2fileconst(flat_args, export_graph, file_path):
                                 node_name=export_graph.op[i].name)
             export_graph.op[i].Clear()
             export_graph.op[i].MergeFrom(y._node)
-        if _g_input2name is not None and id(inp) in _g_input2name.keys():
-            # data = ge.Data(index=len(self._inputs), dtype=dtype,
-            #     shape=shape, placement='CPU' if (placement == Placement.HOST) else 'NPU', name=target)
-            # def Data(*, index: int, dtype: int, shape: List[int] = None, format: str = "ND", placement:str, name: str = None) -> Tensor:
-            #     op = get_default_ge_graph().op.add()
-            #     op.type = "Data"
-            #     op.name = next_unique_name(name, "Data")
-            #     op.attr["index"].i = index
-
-            #     desc = op.output_desc.add()
-            #     desc.name = "y"
-            #     desc.dtype = _ge_dtype_to_ge_proto_dtype(dtype)
-            #     desc.layout = format
-            #     assert placement in ["NPU", "CPU"], f"placement should be NPU or CPU, but got {placement}"
-            #     desc.device_type = placement
-            #     if shape is not None:
-            #         desc.shape.dim.extend(shape)
-            #     else:
-            #         desc.shape.dim.extend([-2])
-
-            #     op.input_desc.add().CopyFrom(desc)
-            #     op.input_desc[-1].name = "x"
-
-            #     return Tensor(op)
-            
-            print(_g_input2name[id(inp)])
-            print(export_graph.op[i])
-            print(export_graph.op[i].output_desc)
-            print(export_graph.op[i].attr)
-            print(export_graph.op[i].input_desc)
-            print(dir(export_graph.op[i].output_desc))
-            # print(export_graph.op[i].output_desc.shape)
 
 
 def _save_weight2file(flat_args, file_path):
@@ -305,22 +254,23 @@ class _NpuFxExportCompiler:
             assert len(flat_args) == len(example_inputs)
             example_inputs_new = []
             flat_args_new = []
-            global _g_dynamic
+            dynamic = self.config.export_dynamic.value
 
             for i in range(len(example_inputs)):
                 logger.info(f'input {i}: fake tensor {example_inputs[i]}, real tensor {flat_args[i]}')
-                if not is_sym(example_inputs[i]) and _g_dynamic is True:
+                if not is_sym(example_inputs[i]) and dynamic is True:
                     # 删除输入中的sx
                     example_inputs_new.append(example_inputs[i])
                     flat_args_new.append(flat_args[i])
 
             logger.info(f'origin graph: {gm.graph}')
 
-            if _g_dynamic is True:
+            if dynamic is True:
                 # 消除fx图中的sx
                 gm = _dynamic_trans(gm)
             else:
                 example_inputs_new = example_inputs
+                flat_args_new = flat_args
             # 改node的name
             gm = _change_node_name(gm, flat_args_new)
 
