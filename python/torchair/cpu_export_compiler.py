@@ -240,7 +240,7 @@ def _trans_weight2fileconst(flat_args, export_graph, file_path):
 def _save_weight2file(flat_args, file_path):
     logger.info(f'save Parameter tensor to file...')
     global _g_weight2name
-    # TODO： 这里需要考虑权重没有入fx图的场景
+    # TODO： 这里需要考虑权重没有入fx图的场景,此时len不等于需要存储文件的总长度
     weight_nums = len(_g_weight2name)
     for i, inp in enumerate(flat_args):
         if id(inp) in _g_weight2name:
@@ -266,21 +266,21 @@ class _NpuFxExportCompiler:
             assert len(flat_args) == len(example_inputs)
             example_inputs_new = []
             flat_args_new = []
-            dynamic = self.config.export_dynamic.value
-
+            dynamic = bool(self.config.export_dynamic)
+            logger.debug(f'when export dynamic is : {dynamic}')
             for i in range(len(example_inputs)):
                 logger.info(
                     f'input {i}: fake tensor {example_inputs[i]}, ' + 
-                    f'real tensor {flat_args[i].shape if isinstance(flat_args[i], torch.Tensor) else flat_args[i]}'
+                    f'real input {flat_args[i].shape if isinstance(flat_args[i], torch.Tensor) else flat_args[i]}'
                 )
-                if not is_sym(example_inputs[i]) and dynamic is True:
+                if not is_sym(example_inputs[i]) and dynamic:
                     # 删除输入中的sx
                     example_inputs_new.append(example_inputs[i])
                     flat_args_new.append(flat_args[i])
 
-            logger.info(f'origin graph: {gm.graph}')
+            logger.debug(f'origin graph: {gm.graph}')
 
-            if dynamic is True:
+            if dynamic:
                 # 消除fx图中的sx
                 gm = _dynamic_trans(gm)
                 example_inputs = example_inputs_new
@@ -289,7 +289,7 @@ class _NpuFxExportCompiler:
             # 改node的name
             gm = _change_node_name(gm, flat_args)
 
-            logger.info(f' export gm.graph: {gm.graph}')
+            logger.debug(f' export graph: {gm.graph}')
 
             with FakeTensorMode(allow_non_fake_inputs=True):
                 concrete_graph: ConcreteGraphBase = NpuGraphConverter(
