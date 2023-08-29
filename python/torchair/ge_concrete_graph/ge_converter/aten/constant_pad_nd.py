@@ -39,21 +39,20 @@ def conveter_aten_constant_pad_nd_default(
 ):
     """NB: aten::constant_pad_nd(Tensor self, SymInt[] pad, Scalar value=0) -> Tensor"""
     if isinstance(pad, Tensor):
-        raise NotImplementedError("torch.ops.aten.constant_pad_nd.default ge_converter is not implemented!")
-    l_inp = self.rank
-    l_pad = len(pad) / 2
-    assert l_inp >= l_pad, "Length of pad should be no more than twice the number of dimensions of the input. "
-    paddings = [0] * (2 * l_inp)
+        raise NotImplementedError("When pad is Tensor, torch.ops.aten.constant_pad_nd.default ge_converter is not implemented!")
+    assert len(pad) % 2 == 0, f"Length of pad must be even but instead it equals {len(pad)}"
+    assert self.rank >= (len(pad) / 2), "Length of pad should be no more than twice the number of dimensions of the input. "
+    paddings = [0] * (2 * self.rank)
     if len(pad) <= len(paddings):
         paddings[0: len(pad)] = pad
     else:
         paddings = pad[0: len(paddings)]
     pads = []
-    ii = len(paddings)
-    while ii > 0:
-        pads.append(paddings[ii - 2])
-        pads.append(paddings[ii - 1])
-        ii -= 2
+    paddings_len = len(paddings)
+    while paddings_len > 0:
+        pads.append(paddings[paddings_len - 2])
+        pads.append(paddings[paddings_len - 1])
+        paddings_len -= 2
     return ge.PadV3(self, pads, value)
 
 

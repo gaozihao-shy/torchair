@@ -15,7 +15,6 @@ from typing import (
 )
 
 import torch
-import numpy as np
 from torch import Generator, contiguous_format, inf, strided
 from torch.types import Device, Number, SymInt, _bool, _complex, _device, _dtype, _float, _int, _layout, _qscheme, _size
 from torchair.ge_concrete_graph import ge_apis as ge
@@ -24,10 +23,6 @@ from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec, DataType
 from torchair.ge_concrete_graph.utils import dtype_promote
 from torchair.ge_concrete_graph.supported_declaration import _TypedTensor, F32, F16, F64, I32, I16, I64, I8, U8, BOOL, \
     Support
-
-
-FLOAT16_MAX_VALUE = 65504.0
-FLOAT16_MIN_VALUE = -65504.0
 
 
 @declare_supported(
@@ -51,16 +46,16 @@ def conveter_aten_clamp_default(
         if self.dtype == DataType.DT_INT32 or self.dtype == DataType.DT_INT64:
             min = torch.iinfo(torch.int32).min
         elif self.dtype == DataType.DT_FLOAT:
-            min = np.finfo(np.float32).min
+            min = torch.finfo(torch.float32).min
         else:
-            min = FLOAT16_MIN_VALUE
+            min = torch.finfo(torch.float16).min
     if not max:
         if self.dtype == DataType.DT_INT32 or self.dtype == DataType.DT_INT64:
             max = torch.iinfo(torch.int32).max
         elif self.dtype == DataType.DT_FLOAT:
-            max = np.finfo(np.float32).max
+            max = torch.finfo(torch.float32).max
         else:
-            max = FLOAT16_MAX_VALUE
+            max = torch.finfo(torch.float16).max
     min = dtype_promote(min, target_dtype=self.dtype)
     max = dtype_promote(max, target_dtype=self.dtype)
     return ge.ClipByValue(self, min, max)

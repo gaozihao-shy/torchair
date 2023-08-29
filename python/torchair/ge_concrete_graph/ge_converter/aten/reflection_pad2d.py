@@ -28,6 +28,7 @@ from torchair.ge_concrete_graph.supported_declaration import _TypedTensor, F32, 
     [
         Support(F32(1, 32, 64, 64), [1, 1, 1, 1]),
         Support(F32(1, 3, 32, 32), [3, 3, 3, 3]),
+        Support(F32(1, 3, 3), [1, 1, 1, 1]),
     ]
 )
 @register_fx_node_ge_converter(torch.ops.aten.reflection_pad2d.default)
@@ -36,23 +37,20 @@ def conveter_aten_reflection_pad2d_default(
 ):
     """NB: aten::reflection_pad2d(Tensor self, SymInt[4] padding) -> Tensor"""
     if isinstance(padding, Tensor):
-        raise NotImplementedError("torch.ops.aten.reflection_pad2d.default ge_converter is not implemented!")
+        raise NotImplementedError("When padding is Tensor, torch.ops.aten.reflection_pad2d.default ge_converter is not implemented!")
     assert len(padding) == 4, "padding size is expected to be 4"
-    if self.rank == 3:
-        self_cp = ge.Unsqueeze(self, axes=[0])
+    self_cp = ge.Unsqueeze(self, axes=[0]) if self.rank == 3 else self
+    pads = [0] * (2 * 4) if self.rank ==3 else [0] * (2 * self.rank)
+    if len(padding) <= len(pads):
+        pads[0: len(padding)] = padding
     else:
-        self_cp = self
-    padds = [0] * (2 * self_cp.rank)
-    if len(padding) <= len(padds):
-        padds[0: len(padding)] = padding
-    else:
-        padds = padding[0: len(padds)]
+        pads = padding[0: len(pads)]
     paddings = []
-    ii = len(padds)
-    while ii > 1:
-        paddings.append(padds[ii - 2])
-        paddings.append(padds[ii - 1])
-        ii -= 2
+    pads_len = len(pads)
+    while pads_len > 1:
+        paddings.append(pads[pads_len - 2])
+        paddings.append(pads[pads_len - 1])
+        pads_len -= 2
     result = ge.MirrorPad(self_cp, paddings, mode="REFLECT")
     if self.rank == 3:
         result = ge.Squeeze(result, axis=[0])
