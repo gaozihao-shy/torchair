@@ -8,6 +8,7 @@ from torch._subclasses.fake_tensor import FakeTensor, is_fake
 import torch.utils._pytree as pytree
 from torch.fx import Interpreter
 from torch.fx.node import Argument, Target
+from torch._subclasses.fake_tensor import FakeTensorMode
 
 from torchair.core.concrete_graph import ConcreteGraphBase
 from torchair.core.utils import logger
@@ -61,6 +62,11 @@ def dynamo_export(*args,
     global _g_weight2name
     global _g_input2name
     flat_args, _ = pytree.tree_flatten((args, kwargs))
+    flat_args_new = []
+    for inp in flat_args:
+        if isinstance(inp, torch.Tensor):
+            flat_args_new.append(inp)
+    flat_args = flat_args_new
     assert len(flat_args) == len(input_names)
 
     # TODO: 如果用户输入被fx过滤掉，这个场景遗留下个迭代处理
@@ -236,6 +242,7 @@ def _save_weight2file(flat_args, file_path):
             file_id = _g_weight2name[id(inp)]
             inp.numpy().tofile(file_path + "/" + file_id)
             print('\r save weight {0}% {1}/{2}'.format(min(100, int(i / weight_nums * 100)), i, weight_nums), end='')
+    print(" ")
     logger.info(f'save Parameter tensor to file over...')
 
 
@@ -270,9 +277,9 @@ class _NpuFxExportCompiler:
                 example_inputs_new = example_inputs
             # 改node的name
             gm = _change_node_name(gm, flat_args_new)
-
-            concrete_graph: ConcreteGraphBase = NpuGraphConverter(
-                gm, graph=ConcreteGraph(self.config)).run(*example_inputs_new)
+            with FakeTensorMode(allow_non_fake_inputs=True):
+                concrete_graph: ConcreteGraphBase = NpuGraphConverter(
+                    gm, graph=ConcreteGraph(self.config)).run(*example_inputs_new)
 
             export_graph = concrete_graph.export_graph
             export_graph.MergeFrom(concrete_graph.graph._proto)
@@ -281,7 +288,7 @@ class _NpuFxExportCompiler:
                 os.mkdir(file_path)
 
             _trans_weight2fileconst(flat_args_new, export_graph, file_path)
-            print(export_graph)
+
             concrete_graph.export()
             concrete_graph.dump_export(
                 self.config.debug.graph_dump.full_path(file_path + "/dynamo"))
