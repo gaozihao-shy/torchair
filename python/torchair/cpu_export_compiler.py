@@ -9,6 +9,7 @@ import torch.utils._pytree as pytree
 from torch.fx import Interpreter
 from torch.fx.node import Argument, Target
 from torch._subclasses.fake_tensor import FakeTensorMode
+from torch._dispatch.python import enable_python_dispatcher
 
 from torchair.core.concrete_graph import ConcreteGraphBase
 from torchair.core.utils import logger
@@ -293,7 +294,7 @@ class _NpuFxExportCompiler:
 
             logger.debug(f' export graph: {gm.graph}')
 
-            with FakeTensorMode(allow_non_fake_inputs=True):
+            with FakeTensorMode(allow_non_fake_inputs=True), enable_python_dispatcher():
                 concrete_graph: ConcreteGraphBase = NpuGraphConverter(
                     gm, graph=ConcreteGraph(self.config)).run(*example_inputs)
 
