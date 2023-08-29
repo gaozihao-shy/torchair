@@ -235,7 +235,7 @@ def _save_weight2file(flat_args, file_path):
     for i, inp in enumerate(flat_args):
         if id(inp) in _g_weight2name:
             file_id = _g_weight2name[id(inp)]
-            inp.numpy().tofile(file_path + "/" + file_id)
+            inp.numpy().tofile(file_path + "/" + file_id.replace(".", "_"))
             print('\r save weight {0}% {1}/{2}'.format(min(100, int(i / weight_nums * 100)), i, weight_nums), end='')
     print(" ")
     logger.info(f'save Parameter tensor to file over...')
@@ -257,7 +257,7 @@ class _NpuFxExportCompiler:
             dynamic = self.config.export_dynamic.value
 
             for i in range(len(example_inputs)):
-                logger.info(f'input {i}: fake tensor {example_inputs[i]}, real tensor {flat_args[i]}')
+                logger.info(f'input {i}: fake tensor {example_inputs[i]}, real tensor shape {flat_args[i].shape}')
                 if not is_sym(example_inputs[i]) and dynamic is True:
                     # 删除输入中的sx
                     example_inputs_new.append(example_inputs[i])
@@ -268,17 +268,17 @@ class _NpuFxExportCompiler:
             if dynamic is True:
                 # 消除fx图中的sx
                 gm = _dynamic_trans(gm)
-            else:
-                example_inputs_new = example_inputs
-                flat_args_new = flat_args
+                example_inputs = example_inputs_new
+                flat_args = flat_args_new
+
             # 改node的name
-            gm = _change_node_name(gm, flat_args_new)
+            gm = _change_node_name(gm, flat_args)
 
             logger.info(f' export gm.graph: {gm.graph}')
 
             with FakeTensorMode(allow_non_fake_inputs=True):
                 concrete_graph: ConcreteGraphBase = NpuGraphConverter(
-                    gm, graph=ConcreteGraph(self.config)).run(*example_inputs_new)
+                    gm, graph=ConcreteGraph(self.config)).run(*example_inputs)
 
             export_graph = concrete_graph.export_graph
             export_graph.MergeFrom(concrete_graph.graph._proto)
@@ -286,13 +286,13 @@ class _NpuFxExportCompiler:
             if os.path.exists(file_path) is False:
                 os.mkdir(file_path)
 
-            _trans_weight2fileconst(flat_args_new, export_graph, file_path)
+            _trans_weight2fileconst(flat_args, export_graph, file_path)
 
             concrete_graph.export()
             concrete_graph.dump_export(
                 self.config.debug.graph_dump.full_path(file_path + "/dynamo"))
 
-            _save_weight2file(flat_args_new, file_path)
+            _save_weight2file(flat_args, file_path)
 
             return _get_fake_output(gm)
 
