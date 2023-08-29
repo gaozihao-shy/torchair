@@ -177,7 +177,8 @@ def _change_node_name(gm: torch.fx.GraphModule, inputs):
                 elif _g_input2name == {}:
                     name = node.target
                 else:
-                    raise Exception("can not in this case, something error")
+                    name = node.target
+                    logger.info(f'input name config, but can not find tensor name')
 
                 new_add_node = gm.graph.create_node(op="placeholder",
                                                     target=name.replace(
@@ -251,6 +252,7 @@ def _save_weight2file(flat_args, file_path):
                   end='')
     print(" ")
     logger.info(f'save Parameter tensor to file over...')
+    _g_weight2name = {}
 
 
 class _NpuFxExportCompiler:
