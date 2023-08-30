@@ -18,6 +18,7 @@ from torchair.configs.compiler_config import CompilerConfig
 from torchair.npu_fx_compiler import NpuGraphConverter, _summary
 from torchair.ge_concrete_graph.ge_graph import torch_type_to_ge_type, is_sym
 from torchair.ge_concrete_graph import ge_apis as ge
+from torchair.ge_concrete_graph.ge_converter.experimental.hcom_allreduce import set_export_status
 
 _g_weight2name = {}
 _g_input2name = {}
@@ -42,6 +43,8 @@ def _get_export_config(export_path, export_name, dynamic):
         config.export_name = "export_rank" + str(
             rank) + ".air" if export_name is None else export_name + str(
                 rank) + ".air"
+
+        set_export_status(True)
     else:
         config.export_path_dir = "./export_file" if export_path is None else export_path
         config.export_name = "export.air" if export_name is None else export_name
@@ -247,7 +250,10 @@ def _save_weight2file(flat_args, file_path):
     for i, inp in enumerate(flat_args):
         if id(inp) in _g_weight2name:
             file_id = _g_weight2name[id(inp)]
-            inp.numpy().tofile(file_path + "/" + file_id.replace(".", "_"))
+            if inp.is_cpu:
+                inp.numpy().tofile(file_path + "/" + file_id.replace(".", "_"))
+            else:
+                inp.cpu().numpy().tofile(file_path + "/" + file_id.replace(".", "_"))
             print('\r save weight {0}% {1}/{2}'.format(
                 min(100, int(i / weight_nums * 100)), i, weight_nums),
                   end='')

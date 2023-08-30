@@ -7,6 +7,19 @@ from torchair.ge_concrete_graph import ge_apis as ge
 from torchair.ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter, _get_executor_type, ExecutorType
 from torchair.core.utils import logger
 
+_export_status = False
+
+def get_export_status():
+    global _export_status
+    return _export_status
+
+
+def set_export_status(flag: bool):
+    global _export_status
+    _export_status = flag
+    return
+
+
 _lib = Library("npu_define", "DEF")
 op_name = _lib.define(
     "allreduce(Tensor input, str reduce_type, int[] ranks, float? timeout=None) -> Tensor")
@@ -64,7 +77,7 @@ def conveter_allreduce(
         out: Tensor = None,
         meta_outputs: Any = None):
     from torch.distributed.distributed_c10d import _world
-    if _get_executor_type() is ExecutorType.NPU: 
+    if get_export_status() is False: 
         rank = torch.distributed.get_rank()
         hcom_info = _world.default_pg._get_backend(
             torch.device("npu")).get_hccl_comm(rank)

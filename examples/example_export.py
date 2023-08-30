@@ -10,11 +10,7 @@ from torchair.configs.compiler_config import CompilerConfig
 import logging
 from torchair.core.utils import logger
 
-logger.setLevel(logging.DEBUG)
-
-config = CompilerConfig()
-config.debug.graph_dump.type = "pbtxt"
-
+logger.setLevel(logging.INFO)
 
 class Model(torch.nn.Module):
 
@@ -22,18 +18,15 @@ class Model(torch.nn.Module):
         super().__init__()
 
     def forward(self, x, y):
-        # z = torch.cat((x, y), 0)
-        # return z.size()[1] * 2, z.size()[1] * 2
-        return x.size()
+        x = x + y
+        z = torch.cat((x, y), 0)
+        return z.size(), x
 
 
 model = Model()
 x = torch.randn(2, 4)
 y = torch.randn(2, 4)
 
-# npu_backend = torchair.get_npu_backend(compiler_config=config)
-# model = torch.compile(model, backend=npu_backend, dynamic=True)
-# with torch.no_grad():
-#     print(model(x, y))
-torchair.dynamo_export(x, y, model=model, input_names=["inputx", "inputy"], output_names=["output_1", "output_2"], dynamic_axes={"inputx": [0, 1], "inputy": [0, 1]})
-# torchair.dynamo_export(x, y, model=model, export_path="./test_export_file", dynamic=False)
+
+torchair.dynamo_export(x, y, model=model, export_path="./test_export_file", dynamic=False)
+torchair.dynamo_export(x, y, model=model, dynamic=True)
