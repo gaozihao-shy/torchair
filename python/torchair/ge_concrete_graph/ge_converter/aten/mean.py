@@ -44,6 +44,11 @@ def conveter_aten_mean_default(
     return ge.ReduceMean(self_cp, dims)
 
 
+@declare_supported([
+    Support(F32(12, 384, 32), [-1], True),
+    Support(F32(12, 384, 32), [-1], False),
+    Support(F32(12, 384, 32), [], True)
+])
 @register_fx_node_ge_converter(torch.ops.aten.mean.dim)
 def conveter_aten_mean_dim(
     self: Tensor,
@@ -58,8 +63,12 @@ def conveter_aten_mean_dim(
         raise NotImplementedError(
             "torch.ops.aten.mean.dim have some unprocessed parameters or cases, "
             "dtype = {}".format(dtype))
+    if dim:
+        dim_vec = dim
+    else:
+        dim_vec = [i for i in self.rank]
 
-    return ge.ReduceMean(self, dim, keep_dims=keepdim)
+    return ge.ReduceMean(self, dim_vec, keep_dims=keepdim)
 
 
 @register_fx_node_ge_converter(torch.ops.aten.mean.names_dim)
