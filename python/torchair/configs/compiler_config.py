@@ -15,5 +15,8 @@ class CompilerConfig(NpuBaseConfig):
 
         self.aoe_config = AoeConfig()
         self.jit_compile = OptionValue(False, [True, False])
+        self.export_path_dir = OptionValue("./", None)
+        self.export_name = OptionValue("export.air", None)
+        self.export_dynamic = OptionValue(False, [True, False])
 
         super(CompilerConfig, self).__init__()

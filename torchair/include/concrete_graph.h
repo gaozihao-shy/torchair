@@ -17,6 +17,9 @@ class NpuConcreteGraph {
   static Status Create(const void *serialized_proto, size_t proto_size,
                        const std::map<ge::AscendString, ge::AscendString> &options,
                        std::unique_ptr<NpuConcreteGraph> &graph);
+  static Status Export(const void *serialized_proto, size_t proto_size,
+                       const std::map<ge::AscendString, ge::AscendString> &options,
+                       std::unique_ptr<NpuConcreteGraph> &graph);
   Status Compile();
   Status AutoTune(const std::vector<at::Tensor> &example_inputs, void *stream = nullptr);
 

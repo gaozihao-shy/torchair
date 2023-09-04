@@ -32,15 +32,21 @@ def conveter_aten_slice_Tensor(
     meta_outputs: TensorSpec = None,
 ):
     """NB: aten::slice.Tensor(Tensor(a) self, int dim=0, SymInt? start=None, SymInt? end=None, SymInt step=1) -> Tensor(a)"""
-    offsets = [0 for _ in range(self.rank)]
-    size = [-1 for _ in range(self.rank)]
-    offsets[dim] = start
+    # offsets = [0 for _ in range(self.rank)]
+    # size = [-1 for _ in range(self.rank)]
+    # offsets[dim] = start
 
-    if (end - start) % step != 0:
-        raise NotImplementedError("torch.ops.aten.slice.Tensor unsupported param!")
-    if end != 9223372036854775807:
-        size[dim] = (end - start) // step
-    return ge.Slice(self, offsets, size)
+    # if (end - start) % step != 0:
+    #     raise NotImplementedError("torch.ops.aten.slice.Tensor unsupported param!")
+    # if end != 9223372036854775807:
+    #     size[dim] = (end - start) // step
+    # return ge.Slice(self, offsets, size)
+    # TODO: dynamic shape change
+    if not start:
+        start = 0
+    if not end:
+        end = self.rank
+    return ge.StridedSliceV3(self, start, end, dim, step)
 
 
 @register_fx_node_ge_converter(torch.ops.aten.slice.str)

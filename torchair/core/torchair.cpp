@@ -107,6 +107,17 @@ void TorchNpuGraphBase::Load(const std::string &serialized_proto, const std::map
   const pybind11::gil_scoped_acquire acquire;
 }
 
+void TorchNpuGraphBase::Export(const std::string &serialized_proto, const std::map<std::string, std::string> &options) {
+  const pybind11::gil_scoped_release release;
+  std::map<ge::AscendString, ge::AscendString> compat_options;
+  for (const auto &option : options) {
+    compat_options[ge::AscendString(option.first.c_str())] = ge::AscendString(option.second.c_str());
+  }
+  TNG_RAISE_IF_ERROR(
+    tng::NpuConcreteGraph::Export(serialized_proto.c_str(), serialized_proto.size(), compat_options, concrete_graph_));
+  const pybind11::gil_scoped_acquire acquire;
+}
+
 void TorchNpuGraphBase::Compile() {
   const pybind11::gil_scoped_release release;
   TNG_RAISE_IF_ERROR(concrete_graph_->Compile());
@@ -155,6 +166,7 @@ py::object TorchNpuGraphBase::Run(py::object obj) {
   const pybind11::gil_scoped_acquire acquire;
   return py::cast(outputs);
 }
+
 
 std::string TorchNpuGraphBase::Summary() const { return ""; }
 
