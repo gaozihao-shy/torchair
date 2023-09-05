@@ -19,6 +19,7 @@ class CompiledGraphSummary::SummaryData {
   std::vector<ge::Shape> GetOutputShapes() { return netoutput_shapes_; }
 
  private:
+  friend  class CompiledGraphSummary::Builder;
   bool is_static_{false};
   bool is_feature_mem_refreshable_{false};
   size_t const_mem_size_{512UL};
@@ -32,9 +33,15 @@ class CompiledGraphSummary::Builder {
  public:
   Builder() = default;
   ~Builder() = default;
-  static CompiledGraphSummaryPtr Build() {
+  static CompiledGraphSummaryPtr Build(std::map<AscendString, AscendString> options) {
     CompiledGraphSummaryPtr summary(new CompiledGraphSummary);
     summary->data_ = std::make_shared<SummaryData>();
+    auto iter = options.find(ge::JIT_COMPILE.c_str());
+    if (iter != options.end()) {
+      if (iter->second != ge::AscendString("0")) {
+        summary->data_->is_static_=true;
+      }
+    }
     return summary;
   }
 };
@@ -61,6 +68,11 @@ Status CompiledGraphSummary::GetEventNum(size_t &num) const {
   num = data_->GetEventNum();
   return SUCCESS;
 }
+Status CompiledGraphSummary::GetOutputShapes(std::vector<ge::Shape> &shapes) const {
+  ge::Shape shape;
+  shapes.push_back(shape);
+  return SUCCESS;
+}
 
 std::string GEGetErrorMsg() { return "[STUB] Something error"; }
 
@@ -72,7 +84,8 @@ Session::~Session() { std::cerr << "[STUB] Session::Session destroyed" << std::e
 
 namespace {
 std::map<uint32_t, size_t> graph_id_to_num_outputs;
-}
+std::map<uint32_t, std::map<AscendString, AscendString>> graph_options;
+}  // namespace
 
 Status Session::AddGraph(uint32_t id, const ge::Graph &graph, const std::map<AscendString, AscendString> &options) {
   auto compute_graph = ge::GraphUtilsEx::GetComputeGraph(graph);
@@ -86,6 +99,7 @@ Status Session::AddGraph(uint32_t id, const ge::Graph &graph, const std::map<Asc
       graph_id_to_num_outputs[id] = netoutput->GetAllInDataAnchorsSize();
     }
   }
+  graph_options[id] = options;
   std::cerr << "[STUB] Session::AddGraph graph " << id << ", num outputs " << graph_id_to_num_outputs[id] << std::endl;
   return ge::SUCCESS;
 }
@@ -97,7 +111,7 @@ Status Session::CompileGraph(uint32_t id) {
 
 std::shared_ptr<ge::CompiledGraphSummary> Session::GetCompiledGraphSummary(uint32_t id) {
   std::cerr << "[STUB] Session::GetCompiledGraphSummary graph " << id << std::endl;
-  return CompiledGraphSummary::Builder::Build();
+  return CompiledGraphSummary::Builder::Build(graph_options[id]);
 }
 
 Status Session::RemoveGraph(uint32_t id) {
