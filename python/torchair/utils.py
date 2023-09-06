@@ -12,7 +12,8 @@ def aot_module_simplified_joint(
         mod: nn.Module,
         args,
         compiler: Callable,
-        decompositions: Optional[Dict] = None
+        decompositions: Optional[Dict] = None,
+        output_loss_index: Optional[int] = None,
 ) -> nn.Module:
     """
     This is the simplified or low overhead version of aot_module with joint graph.
@@ -32,10 +33,10 @@ def aot_module_simplified_joint(
         **dict(named_parameters),
         **dict(named_buffers),
     }
-    params_and_buffers_flat, params_spec = pytree.tree_flatten(params_and_buffers)
+    params_and_buffers_flat, _ = pytree.tree_flatten(params_and_buffers)
     params_and_buffers_flat = tuple(params_and_buffers_flat)
 
-    fx_g, signature = aot_export_module(mod, args, trace_joint=True, output_loss_index=0)
+    fx_g, signature = aot_export_module(mod, args, trace_joint=True, output_loss_index=output_loss_index)
 
     user_args_flat, _ = pytree.tree_flatten(args)
     # Retrieve graph output names

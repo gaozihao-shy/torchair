@@ -5,6 +5,7 @@ from torchair.configs.option_base import DeprecatedValue
 from torchair.configs.option_base import NpuBaseConfig
 from torchair.configs.aoe_config import AoeConfig
 from torchair.configs.debug_config import DebugConfig
+from torchair.configs.joint_graph_config import JointGraphConfig
 
 
 class CompilerConfig(NpuBaseConfig):
@@ -15,6 +16,6 @@ class CompilerConfig(NpuBaseConfig):
 
         self.aoe_config = AoeConfig()
         self.jit_compile = OptionValue(False, [True, False])
-        self.joint_graph = OptionValue(False, [True, False])
+        self.joint_graph_config = JointGraphConfig()
 
         super(CompilerConfig, self).__init__()

@@ -215,8 +215,9 @@ def _npu_backend(gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor],
     decompositions = get_decompositions([])
     decompositions.update(custom_decompositions)
     compiler = get_compiler(compiler_config)
-    if compiler_config.joint_graph:
-        return aot_module_simplified_joint(gm, example_inputs, compiler=compiler, decompositions=decompositions)
+    if compiler_config.joint_graph_config.enable:
+        return aot_module_simplified_joint(gm, example_inputs, compiler=compiler, \
+            decompositions=decompositions, output_loss_index=compiler_config.joint_graph_config.output_loss_index)
     return aot_module_simplified(gm, example_inputs, fw_compiler=compiler, decompositions=decompositions)
 
 
