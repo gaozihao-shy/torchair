@@ -15,5 +15,6 @@ class CompilerConfig(NpuBaseConfig):
 
         self.aoe_config = AoeConfig()
         self.jit_compile = OptionValue(False, [True, False])
+        self.joint_graph = OptionValue(False, [True, False])
 
         super(CompilerConfig, self).__init__()

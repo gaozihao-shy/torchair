@@ -18,6 +18,9 @@ from torchair.ge_concrete_graph.fx2ge_converter import GeConcreteGraph as Concre
 from torchair.configs.compiler_config import CompilerConfig
 from torchair.fx_summary import summarize_fx_graph
 from torch._decomp import core_aten_decompositions, get_decompositions
+
+from .utils import aot_module_simplified_joint
+
 aten = torch.ops.aten
 
 
@@ -212,6 +215,8 @@ def _npu_backend(gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor],
     decompositions = get_decompositions([])
     decompositions.update(custom_decompositions)
     compiler = get_compiler(compiler_config)
+    if compiler_config.joint_graph:
+        return aot_module_simplified_joint(gm, example_inputs, compiler=compiler, decompositions=decompositions)
     return aot_module_simplified(gm, example_inputs, fw_compiler=compiler, decompositions=decompositions)
 
 
