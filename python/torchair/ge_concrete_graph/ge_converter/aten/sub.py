@@ -19,7 +19,7 @@ from torch import Generator, contiguous_format, inf, strided
 from torch.types import Device, Number, SymInt, _bool, _complex, _device, _dtype, _float, _int, _layout, _qscheme, _size
 from torchair.ge_concrete_graph import ge_apis as ge
 from torchair.ge_concrete_graph.fx2ge_converter import declare_supported, register_fx_node_ge_converter
-from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpecd, DataType
+from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpecd
 from torchair.ge_concrete_graph.supported_declaration import _TypedTensor, F32, F16, F64, I32, I16, I64, I8, U8, BOOL, \
     Support
 from torchair.ge_concrete_graph.utils import dtype_promote
@@ -41,11 +41,6 @@ def conveter_aten_sub_Tensor(
     return ge.Sub(self, other)
 
 
-@declare_supported(
-    [
-        Support(F32(2, 2), 2, 1),
-    ]
-)
 @register_fx_node_ge_converter(torch.ops.aten.sub.Scalar)
 def conveter_aten_sub_Scalar(
     self: Tensor,
@@ -54,14 +49,7 @@ def conveter_aten_sub_Scalar(
     meta_outputs: TensorSpec = None,
 ):
     """NB: aten::sub.Scalar(Tensor self, Scalar other, Scalar alpha=1) -> Tensor"""
-    other_value = dtype_promote(other, target_dtype=DataType.DT_FLOAT)
-    if alpha != 1:
-        alpha_value = dtype_promote(alpha, target_dtype=DataType.DT_FLOAT)
-        scalar_value = ge.Mul(other_value, alpha_value)
-    else:
-        scalar_value = other_value
-    scalar_value = dtype_promote(scalar_value, target_dtype=self.dtype)
-    return ge.Sub(self, scalar_value)
+    raise NotImplementedError("torch.ops.aten.sub.Scalar ge_converter is not implemented!")
 
 
 @register_fx_node_ge_converter(torch.ops.aten.sub.out)
