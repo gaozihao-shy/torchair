@@ -75,9 +75,11 @@ def aot_module_simplified_joint(
 
     compiled_fw = compiler(fx_g, full_args)
 
-    # However, we do not expect the rng offsets in the output. 
-    # So, we have to create another wrapper and take out the offset. 
-    # As a result, we have to account for not boxed_call compilers as well.
+    """
+    However, we do not expect the rng offsets in the output. 
+    So, we have to create another wrapper and take out the offset. 
+    As a result, we have to account for not boxed_call compilers as well. 
+    """
     if not hasattr(compiled_fw, "_boxed_call"):
         compiled_fw = make_boxed_func(compiled_fw)
 
