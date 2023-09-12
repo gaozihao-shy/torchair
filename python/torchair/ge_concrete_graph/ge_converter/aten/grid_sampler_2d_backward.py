@@ -56,7 +56,8 @@ def conveter_aten_grid_sampler_2d_backward_default(
         grid_cp = dtype_promote(grid, target_dtype=DataType.DT_FLOAT)
     inter_mode = ["bilinear", "nearest", "bicubic"]
     pad_mode = ["zeros", "border", "reflection"]
-    dx, dgrid = ge.GridSampler2DGrad(grad_output_cp, input_cp, grid_cp, interpolation_mode=inter_mode[interpolation_mode],
+    dx, dgrid = ge.GridSampler2DGrad(grad_output_cp, input_cp, grid_cp, 
+                                    interpolation_mode=inter_mode[interpolation_mode],
                                     padding_mode=pad_mode[padding_mode], align_corners=align_corners)
     if dx.dtype != input.dtype:
         dx = dtype_promote(dx, target_dtype=input.dtype)
