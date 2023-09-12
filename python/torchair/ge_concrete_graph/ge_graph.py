@@ -235,10 +235,8 @@ def torch_type_to_ge_proto_type(dtype):
 class _GraphRngState:
     def __init__(self, gen: torch.Generator = None) -> None:
         self._gen = gen
+        self._consumed = 0
         if self._gen is None:
-            # Sometimes torch_npu is not installed when _GraphRngState is initializing,
-            # such as running torchair/tests/smoke/converter_test.py
-            import torch_npu
             idx = torch.npu.current_device()
             self._gen = torch.npu.default_generators[idx]
         self._seed = Const(self._gen.initial_seed(), dtype = DataType.DT_INT64)
@@ -257,31 +255,24 @@ class _GraphRngState:
         self._unpack_offset.input.append(self._offsets.tensor)
         self._unpack_offset.input_desc.add().CopyFrom(self._offsets.desc)
         self._unpack_offset.input_desc[-1].name = "x"
-        self._consumed = 0
     
-    @property
-    def consumed(self):
-        return self._consumed
     
-    @property
-    def offset(self):
-        return self._offsets
-    
+    def get_idx_and_offset(self):
+        return self._feed_index, self._offsets
+
     def consume(self):
         offset = self._gen.get_offset()
         self._gen.set_offset(offset + self._offset_count)
         return self._feed_index, torch.tensor(self._offset_lists) + offset
     
-    def modify_shape(self):
-        self._offsets._node.input_desc[0].shape.dim[0] = self._consumed
-        self._offsets._node.output_desc[0].shape.dim[0] = self._consumed
-        self._unpack_offset.input_desc[0].shape.dim[0] = self._consumed
-
     def next(self, philox_num):
         self._unpack_offset.output_desc.add().name = "y" + str(self._consumed)
         offset = Tensor(self._unpack_offset, self._consumed)
         self._consumed += 1
-        self.modify_shape()
+
+        self._offsets._node.input_desc[0].shape.dim[0] = self._consumed
+        self._offsets._node.output_desc[0].shape.dim[0] = self._consumed
+
         self._unpack_offset.attr["num"].i = self._consumed
         self._offset_lists.append(self._offset_count)
         self._offset_count += int((philox_num + 3) / 4) * 4

@@ -81,6 +81,22 @@ class TorchairSt(unittest.TestCase):
         # shape is position input of ge.Empty, check not raise when pass shape by k-v
         ge.Empty(shape=ge.Const(1))
 
+    def test_rng_graph(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+            
+            def forward(self, x):
+                b = torch.ops.aten.bernoulli.p(x, 0.8)
+                return x * b
+        
+        config = CompilerConfig
+        npu_backend = torchair.get_npu_backend(compiler_config=config)
+        model = Model()
+        model = torch.compile(model, backend=npu_backend)
+        x = torch.randn(4, 3, 32, 32).npu()
+        out = model(x)
+        
     def test_ge_graph_dump_with_py(self):
         class Model(torch.nn.Module):
             def __init__(self):
