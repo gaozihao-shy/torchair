@@ -20,6 +20,7 @@ from torchair.core.backend import initialize_graph_engine
 from torchair.ge_concrete_graph.ge_ir_pb2 import GraphDef, TensorDescriptor, TensorDef
 from torchair.ge_concrete_graph.ge_ir_pb2 import DataType as ProtoDataType
 from torchair.ge_concrete_graph.ge_graph import default_ge_graph, GeGraph
+from torchair.ge_concrete_graph.ge_graph import get_default_ge_graph
 from torchair.ge_concrete_graph.ge_graph import compat_as_bytes
 from torchair.ge_concrete_graph.ge_graph import DataType, TensorSpec
 from torchair.ge_concrete_graph.ge_graph import torch_type_to_ge_type, torch_type_to_ge_proto_type
@@ -132,6 +133,50 @@ def _declare_supported_converters():
 def register_fx_node_ge_converter(aten_op):
     return Converter(aten_op)
 
+def _process_input(concrete_graph: ConcreteGraphBase):
+    for gen in concrete_graph.graph._generator_rng_state:
+        rng_state = concrete_graph.graph._generator_rng_state[gen]
+        idx, offset_data = rng_state.get_idx_and_offset()
+        assert len(concrete_graph._inputs) == len(concrete_graph._input_placements)
+        placement = Placement.HOST if (
+            offset_data.node.input_desc[0].device_type == "CPU") else Placement.DEVICE
+        if idx == len(concrete_graph._inputs):
+            concrete_graph._inputs.append(offset_data)
+            concrete_graph._input_placements.append(placement)
+            concrete_graph.graph.attr["_inputs_placements"].list.i.extend(
+                [placement])
+        elif idx < len(concrete_graph._inputs):
+            concrete_graph._inputs[idx] = offset_data
+            concrete_graph._input_placements[idx] = placement
+            concrete_graph.graph.attr["_inputs_placements"].list.i[idx] = placement
+        else:
+            graph_input_len = len(concrete_graph._inputs)
+
+            concrete_graph._inputs.extend([None for _ in range(graph_input_len)])
+            concrete_graph._input_placements.append([None for _ in range(graph_input_len)])
+            concrete_graph.graph.attr["_inputs_placements"].list.i.extend(
+                [-1 for _ in range(graph_input_len)])
+            
+            concrete_graph._inputs.append(offset_data)
+            concrete_graph._input_placements.append(placement)
+            concrete_graph.graph.attr["_inputs_placements"].list.i.extend(
+                [placement])
+            
+
+def _consume_graph(concrete_graph: ConcreteGraphBase, inputs):
+    for gen in concrete_graph.graph._generator_rng_state:
+        rng_state = concrete_graph.graph._generator_rng_state[gen]
+        idx, offset = concrete_graph.graph.get_graph_rng_state().consume()
+        offset = offset.to(inputs[0].device)
+        if idx == len(inputs):
+            inputs.append(offset)
+        elif idx < len(inputs):
+            inputs[idx] = offset
+        else:
+            input_len = len(inputs)
+            inputs.extend([None for _ in range(input_len)])
+            inputs.append(offset)   
+    
 
 def _get_generalized_shape(fake: torch.Tensor) -> List[int]:
     generalized_shape = []
@@ -352,6 +397,8 @@ class GeConcreteGraph(ConcreteGraphBase):
             [output.dtype for output in self.outputs])
         self.graph.attr["_executor_type"].i = _get_executor_type()
 
+        _process_input(self)
+
         _normalize_ge_graph(self.graph)
 
         initialize_graph_engine()
@@ -402,6 +449,8 @@ class GeConcreteGraph(ConcreteGraphBase):
         inputs = [(arg if arg.is_contiguous() else arg.contiguous()) if isinstance(arg, torch.Tensor)
                   else torch.tensor(arg) for arg in args]
 
+        _consume_graph(self, inputs)
+        
         ge_inputs = [None for v in self._fx_inputs_mapping]
         for fx_idx, ge_idx in self._fx_inputs_mapping.items():
             ge_inputs[ge_idx] = inputs[fx_idx]
