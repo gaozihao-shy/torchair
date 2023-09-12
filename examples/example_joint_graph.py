@@ -1,11 +1,13 @@
 import os
+import logging
+
 import torch
 import torch_npu
 
 import torchair as tng
 from torchair.configs.compiler_config import CompilerConfig
 from torchair.core.utils import logger
-import logging
+
 logger.setLevel(logging.DEBUG)
 print("current pid is ", os.getpid())
 torch_npu.npu.set_device(0)
