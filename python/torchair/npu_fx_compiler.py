@@ -11,13 +11,13 @@ from torch.fx import Interpreter
 from torch.fx.node import Argument, Target
 from torch._functorch.aot_autograd import aot_module_simplified
 from torch._dynamo.allowed_functions import is_builtin_callable
+from torch._decomp import core_aten_decompositions, get_decompositions
 
 from torchair.core.concrete_graph import ConcreteGraphBase, ValuePack, _is_symlist
 from torchair.core.utils import logger
 from torchair.ge_concrete_graph.fx2ge_converter import GeConcreteGraph as ConcreteGraph
 from torchair.configs.compiler_config import CompilerConfig
 from torchair.fx_summary import summarize_fx_graph
-from torch._decomp import core_aten_decompositions, get_decompositions
 
 from .utils import aot_module_simplified_joint
 
@@ -216,8 +216,9 @@ def _npu_backend(gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor],
     decompositions.update(custom_decompositions)
     compiler = get_compiler(compiler_config)
     if compiler_config.joint_graph_config.enable:
-        return aot_module_simplified_joint(gm, example_inputs, compiler=compiler, \
-            decompositions=decompositions, output_loss_index=int(compiler_config.joint_graph_config.output_loss_index.value))
+        return aot_module_simplified_joint(gm, example_inputs, \
+            compiler=compiler, decompositions=decompositions, \
+            output_loss_index=int(compiler_config.joint_graph_config.output_loss_index.value))
     return aot_module_simplified(gm, example_inputs, fw_compiler=compiler, decompositions=decompositions)
 
 

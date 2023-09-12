@@ -1,15 +1,14 @@
+import os
 import torch
 import torch_npu
-import os
-
-print("current pid is ", os.getpid())
-torch_npu.npu.set_device(1)
 
 import torchair as tng
 from torchair.configs.compiler_config import CompilerConfig
 from torchair.core.utils import logger
 import logging
-#logger.setLevel(logging.DEBUG)
+logger.setLevel(logging.DEBUG)
+print("current pid is ", os.getpid())
+torch_npu.npu.set_device(0)
 
 config = CompilerConfig()
 config.aoe_config.aoe_mode = "1"
@@ -24,12 +23,10 @@ class Model(torch.nn.Module):
     def __init__(self):
         super().__init__()
         self.conv = torch.nn.Conv2d(64, 256, 3, stride=1, padding=1, dilation=1, groups=1, bias=False)
-        self.bn = torch.nn.BatchNorm2d(256)
         self.relu = torch.nn.ReLU(inplace=True)
 
-    def forward(self, input):
-        x = self.conv(input)
-        x = self.bn(x)
+    def forward(self, x):
+        x = self.conv(x)
         output = self.relu(x)
         loss = output.sum([0, 1, 2, 3])
         return loss
