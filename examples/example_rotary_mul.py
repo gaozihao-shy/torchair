@@ -10,7 +10,7 @@ from torchair.configs.compiler_config import CompilerConfig
 
 import logging
 from torchair.core.utils import logger
-from torch.Library import Library, impl
+from torch.library import Library, impl
 
 logger.setLevel(logging.DEBUG)
 
