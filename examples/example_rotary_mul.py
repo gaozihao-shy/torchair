@@ -4,6 +4,7 @@ from typing import Any, Dict, List, Tuple, Union
 from torch._functorch.aot_autograd import aot_module_simplified
 import torch
 import functools
+import torch_npu
 import torchair as tng
 from torchair.ge_concrete_graph import ge_apis as ge
 from torchair.configs.compiler_config import CompilerConfig
@@ -34,7 +35,7 @@ class Model(torch.nn.Module):
 
 def main():
     shape_list = [2, 8192, 5, 129], [1, 8192, 1, 128], [1, 8192, 1, 128]
-    embedding, cosine, sine = [torch.randn(shape, dtype=torch.float32) for shape in shape_list]
+    embedding, cosine, sine = [torch.randn(shape, dtype=torch.float32).npu() for shape in shape_list]
     with torch.no_grad():
         model = Model()
         model = torch.compile(model, backend=npu_backend, dynamic=False)
