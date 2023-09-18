@@ -24,10 +24,10 @@ from torchair.ge_concrete_graph.supported_declaration import _TypedTensor, F32, 
     Support
 from torchair.ge_concrete_graph.utils import dtype_promote
 
-@declare_supported(
+@declare_supported([
     Support(F32(2, 8192, 5, 128), F32(1, 8192, 1, 128), F32(1, 8192, 1, 128)),
-    Support(F16(2, 8192, 5, 128), F16(1, 8192, 1, 128), F16(1, 8192, 1, 128))
-)
+    Support(F16(2, 8192, 5, 128), F16(1, 8192, 1, 128), F16(1, 8192, 1, 128)),
+])
 @register_fx_node_ge_converter(torch.ops.npu.npu_rotary_mul.default)
 def conveter_prim_device_default(
     self: Tensor,
