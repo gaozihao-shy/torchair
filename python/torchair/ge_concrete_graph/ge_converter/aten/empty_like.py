@@ -25,11 +25,6 @@ from torchair.ge_concrete_graph.supported_declaration import _TypedTensor, F32, 
 from torchair.ge_concrete_graph.utils import dtype_promote
 
 
-@declare_supported([
-    Support(F32(2, 2)),
-    Support(F16(2, 2)),
-    Support(I32(2, 2)),
-])
 @register_fx_node_ge_converter(torch.ops.aten.empty_like.default)
 def conveter_aten_empty_like_default(
     self: Tensor,
