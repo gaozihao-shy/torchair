@@ -26,16 +26,16 @@ def convert_npu_npu_prompt_flash_attention(
     query: Tensor,
     key: Tensor,
     value: Tensor,
-    head_num: int,
-    input_layout: str,
     *,
-    scale: float = 1.0,
     padding_mask: Optional[Tensor] = None,
     atten_mask: Optional[Tensor] = None,
     actual_seq_lengths: Optional[Union[List[int], Tensor]] = None,
-    pre_tokens: int = 0,
-    next_tokens: int = 65535,
-    kv_head_num: int = 0,
+    num_heads: int = 1,
+    scale_value: float = 1.0,
+    pre_tokens: int = 2147473647,
+    next_tokens: int = 0,
+    input_layout: str = "BSH",
+    num_key_value_heads: int = 0,
     meta_outputs: TensorSpec = None,
 ):
     """ NB: aten::prompt_flash_attention(Tensor query, Tensor key, Tensor value, int num_heads, str input_layout...) -> Tensor """
@@ -43,8 +43,8 @@ def convert_npu_npu_prompt_flash_attention(
     if actual_seq_lengths != None and isinstance(actual_seq_lengths, Tensor):
         raise NotImplementedError("torch.ops.np.PromptFlashAttention is not implemented while actual_seq_lengths is Tensor!")
 
-    return ge.PromptFlashAttention(query, key, value, padding_mask, atten_mask, actual_seq_lengths,
-                                   num_heads=head_num, scale_value=scale, pre_tokens=pre_tokens, next_tokens=next_tokens, input_layout=input_layout, num_key_value_heads=kv_head_num)
+    return ge.PromptFlashAttention(query, key, value, padding_mask = padding_mask, atten_mask = atten_mask, actual_seq_lengths = actual_seq_lengths,
+                                   num_heads=num_heads, scale_value=scale_value, pre_tokens=pre_tokens, next_tokens=next_tokens, input_layout=input_layout, num_key_value_heads=num_key_value_heads)
 
 
 @register_fx_node_ge_converter(torch.ops.npu.npu_incre_flash_attention.default)
