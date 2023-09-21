@@ -40,7 +40,7 @@ def convert_npu_npu_prompt_flash_attention(
     meta_outputs: TensorSpec = None,
 ):
 
-    if actual_seq_lengths != None and isinstance(actual_seq_lengths, Tensor):
+    if actual_seq_lengths is not None and isinstance(actual_seq_lengths, Tensor):
         raise NotImplementedError("PromptFlashAttention is not implemented while actual_seq_lengths is Tensor!")
 
     return ge.PromptFlashAttention(query, key, value, padding_mask=padding_mask, atten_mask=atten_mask,
@@ -64,11 +64,11 @@ def convert_npu_npu_incre_flash_attention(
     num_key_value_heads: int = 0,
     meta_outputs: TensorSpec = None,
 ):
-    if actual_seq_lengths != None and isinstance(actual_seq_lengths, Tensor):
+    if actual_seq_lengths is not None and isinstance(actual_seq_lengths, Tensor):
         raise NotImplementedError("IncreFlashAttention is not implemented while actual_seq_lengths is Tensor!")
-    keyList = [key]
-    valueList = [value]
+    key_list = [key]
+    value_list = [value]
     
-    return ge.IncreFlashAttention(query, keyList, valueList, padding_mask=padding_mask, atten_mask=atten_mask,
+    return ge.IncreFlashAttention(query, key_list, value_list, padding_mask=padding_mask, atten_mask=atten_mask,
         actual_seq_lengths=actual_seq_lengths, num_heads=num_heads, scale_value=scale_value,
         input_layout=input_layout, num_key_value_heads=num_key_value_heads)
