@@ -37,7 +37,7 @@ from torchair.ge_concrete_graph.supported_declaration import _TypedTensor, F32, 
             F16(1, 1, 1, 2048), num_heads=40, input_layout="BNSD"),
         # 支持设置scale_value
         Support(F16(1, 40, 2048, 128), F16(1, 40, 2048, 128), F16(1, 40, 2048, 128),
-            input_layout="BNSD", num_heads=40, scale_value=1 / sqrt(128)),
+            input_layout="BNSD", num_heads=40, scale_value=0.0884),
     ]
 )
 @register_fx_node_ge_converter(torch.ops.npu.npu_prompt_flash_attention.default)
@@ -80,7 +80,7 @@ def convert_npu_npu_prompt_flash_attention(
             F16(1, 1, 1, 2048), num_heads=40, input_layout="BNSD"),
         # 支持设置scale_value
         Support(F16(1, 40, 1, 128), F16(1, 40, 2048, 128), F16(1, 40, 2048, 128),
-            input_layout="BNSD", num_heads=40, scale_value=1 / sqrt(128)),
+            input_layout="BNSD", num_heads=40, scale_value=0.0884),
     ]
 )
 @register_fx_node_ge_converter(torch.ops.npu.npu_incre_flash_attention.default)
