@@ -22,6 +22,18 @@ from torchair.ge_concrete_graph.fx2ge_converter import register_fx_node_ge_conve
 from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec
 
 
+@declare_supported(
+    [
+        # 支持输入q、k、v，BSH三维格式,q:b=1, s=2048, h=40*128;k/v:b=1, s=2048, h=40*128;
+        Support(F16(1, 2048, 40 * 128), F16(1, 2048, 40 * 128), F16(1, 2048, 40 * 128), num_heads=40, input_layout="BSH"),
+        # 支持输入q、k、v，BNSD四维格式
+        Support(F16(1, 40, 2048, 128), F16(1, 40, 2048, 128), F16(1, 40, 2048, 128), num_heads=40, input_layout="BNSD"),
+        # 支持设置atten_mask，shape为b,1,1,Sk
+        Support(F16(1, 2048, 40 * 128), F16(1, 2048, 40 * 128), F16(1, 2048, 40 * 128), F16(1, 1, 1, 2048), num_heads=40, input_layout="BNSD"),
+        # 支持设置scale_value
+        Support(F16(1, 40, 2048, 128), F16(1, 40, 2048, 128), F16(1, 40, 2048, 128), input_layout="BNSD", num_heads=40, scale_value=1/sqrt(128)),
+    ]
+)
 @register_fx_node_ge_converter(torch.ops.npu.npu_prompt_flash_attention.default)
 def convert_npu_npu_prompt_flash_attention(
     query: Tensor,
@@ -49,6 +61,18 @@ def convert_npu_npu_prompt_flash_attention(
         num_key_value_heads=num_key_value_heads)
 
 
+@declare_supported(
+    [
+        # 支持输入q、k、v，BSH三维格式,q:b=1, s=1, h=40*128;k/v:b=1, s=2048, h=40*128;
+        Support(F16(1, 1, 40 * 128), F16(1, 2048, 40 * 128), F16(1, 2048, 40 * 128), num_heads=40, input_layout="BSH"),
+        # 支持输入q、k、v，BNSD四维格式
+        Support(F16(1, 40, 1, 128), F16(1, 40, 2048, 128), F16(1, 40, 2048, 128), num_heads=40, input_layout="BNSD"),
+        # 支持设置atten_mask，shape为b,1,1,Sk
+        Support(F16(1, 1, 40 * 128), F16(1, 2048, 40 * 128), F16(1, 2048, 40 * 128), F16(1, 1, 1, 2048), num_heads=40, input_layout="BNSD"),
+        # 支持设置scale_value
+        Support(F16(1, 40, 1, 128), F16(1, 40, 2048, 128), F16(1, 40, 2048, 128), input_layout="BNSD", num_heads=40, scale_value=1/sqrt(128)),
+    ]
+)
 @register_fx_node_ge_converter(torch.ops.npu.npu_incre_flash_attention.default)
 def convert_npu_npu_incre_flash_attention(
     query: Tensor,
