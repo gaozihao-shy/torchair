@@ -439,7 +439,6 @@ class GeConcreteGraph(ConcreteGraphBase):
     def compile(self) -> Any:
         local_compile_options, global_compile_options = self._config.as_dict()
         local_compile_options["ge.exec.formatMode"] = "1"
-        global_compile_options["ge.featureBaseRefreshable"] = "1"
 
         self.graph.attr["_input_placements"].list.i.extend(
             self._input_placements)
