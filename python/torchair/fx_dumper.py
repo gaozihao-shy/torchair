@@ -41,19 +41,17 @@ def _as_numpy(x):
         return np.array(f'{x}')
 
 def _get_node_stack(node):
-    if node is None:
-        return '<no stack>'
     return node.stack_trace.split(' File ')[-1].replace('\n', '') if node.stack_trace else '<no stack>'
 
-def _get_node_name(node):
-    if node is None:
-        return '<no name>'
-    return f'{node.name}'
-
+def _is_dumping():
+    return hasattr(_dump_info, 'node') and _dump_info.node is not None
 
 def trace_dump(f):
     @functools.wraps(f)
     def inner(self, target: 'Target', args: Tuple[Argument, ...], kwargs: Dict[str, Any]):
+        if not _is_dumping():
+            return f(self, target, args, kwargs)
+
         if not str(target).startswith('aten'):
             logger.debug(f'Skip dump non aten target {target}')
             return f(self, target, args, kwargs)
@@ -66,16 +64,16 @@ def trace_dump(f):
         for i, arg in enumerate(args):
             if isinstance(arg, (list, tuple)) and len(arg) and isinstance(arg[0], torch.Tensor):
                 for j, tensor in enumerate(arg):
-                    fn = self.full_path(f'{_get_node_name(_dump_info.node)}<{target}>.INPUT.{i}.{j}.{timestamp}')
+                    fn = self.full_path(f'{_dump_info.node.name}-{target}.INPUT.{i}.{j}.{timestamp}')
                     np.save(fn, _as_numpy(tensor))
                 continue
-            fn = self.full_path(f'{_get_node_name(_dump_info.node)}<{target}>.INPUT.{i}.{timestamp}')
+            fn = self.full_path(f'{_dump_info.node.name}-{target}.INPUT.{i}.{timestamp}')
             np.save(fn, _as_numpy(arg))
 
         result = f(self, target, args, kwargs)
 
         for i, tensor in enumerate(result if isinstance(result, (list, tuple)) else [result]):
-            fn = self.full_path(f'{_get_node_name(_dump_info.node)}<{target}>.OUTPUT.{i}.{timestamp}')
+            fn = self.full_path(f'{_dump_info.node.name}-{target}.OUTPUT.{i}.{timestamp}')
             np.save(fn, _as_numpy(tensor))
         return result
 
@@ -108,13 +106,10 @@ class NpuFxDumper(Interpreter):
         return os.path.join(self._name, os.path.dirname(self._config.full_path(f'{self._step}/')))
 
     def run_node(self, n):
-        if self._filter and self._filter(n.target) is None:
+        if self._filter and self._filter(n) is None:
             return super().run_node(n)
 
-        target = self._filter(n.target) if self._filter else n.target
-        if (str(n.target) != str(target)):
-            n.target = target
-            logger.debug(f'Change {n.target} to {target} at {_get_node_stack(n)}')
+        n = self._filter(n) if self._filter else n
 
         with _dump_ctx(node=n):
             return super().run_node(n)

@@ -84,7 +84,7 @@ print('|'.join([
                   python_bin_path)
             continue
         if not compile_args[0] >= _COMPAT_TORCH_VERSION:
-            print('Invalid python path: %s compat torch version is %s'
+            print('Invalid python path: %s expect torch version >= %s'
                   ' got %s.' % (python_bin_path, _COMPAT_TORCH_VERSION,
                                 compile_args[0]))
             continue

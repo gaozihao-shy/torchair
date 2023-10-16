@@ -70,15 +70,15 @@ x = torch.randn(2, 2)
 model(x)
 model(x)
 
-# 只Dump指定op
+# 只Dump指定node
 config = CompilerConfig()
 config.debug.data_dump.type = "npy"
 
-
-def filter(target):
-    if 'add' not in str(target):
+# 自定义node的过滤规则，node.target为节点类型，node.name为节点名称，node.stack_trace为节点调用栈
+def filter(node):
+    if 'add' not in str(node.target):
         return None
-    return target
+    return node
 
 
 config.debug.data_dump.filter = filter
