@@ -24,12 +24,12 @@ _dump_info = threading.local()
 
 
 @contextmanager
-def _dump_ctx(stack: str):
+def _dump_ctx(*, node = None):
     try:
-        _dump_info.stack = stack
+        _dump_info.node = node
         yield
     finally:
-        _dump_info.stack = ''
+        _dump_info.node = None
 
 
 def _as_numpy(x):
@@ -40,6 +40,16 @@ def _as_numpy(x):
     except:
         return np.array(f'{x}')
 
+def _get_node_stack(node):
+    if node is None:
+        return '<no stack>'
+    return node.stack_trace.split(' File ')[-1].replace('\n', '') if node.stack_trace else '<no stack>'
+
+def _get_node_name(node):
+    if node is None:
+        return '<no name>'
+    return f'{node.name}'
+
 
 def trace_dump(f):
     @functools.wraps(f)
@@ -49,23 +59,23 @@ def trace_dump(f):
             return f(self, target, args, kwargs)
 
         logger.debug(
-            f'Dumping {target} called from {_dump_info.stack} to {self.step_path}')
+            f'Dumping {target} called from {_get_node_stack(_dump_info.node)} to {self.step_path}')
         os.makedirs(self.step_path, exist_ok=True)
 
         timestamp = _timestamp()
         for i, arg in enumerate(args):
             if isinstance(arg, (list, tuple)) and len(arg) and isinstance(arg[0], torch.Tensor):
                 for j, tensor in enumerate(arg):
-                    fn = self.full_path(f'{target}.INPUT.{i}.{j}.{timestamp}')
+                    fn = self.full_path(f'{_get_node_name(_dump_info.node)}<{target}>.INPUT.{i}.{j}.{timestamp}')
                     np.save(fn, _as_numpy(tensor))
                 continue
-            fn = self.full_path(f'{target}.INPUT.{i}.{timestamp}')
+            fn = self.full_path(f'{_get_node_name(_dump_info.node)}<{target}>.INPUT.{i}.{timestamp}')
             np.save(fn, _as_numpy(arg))
 
         result = f(self, target, args, kwargs)
 
         for i, tensor in enumerate(result if isinstance(result, (list, tuple)) else [result]):
-            fn = self.full_path(f'{target}.OUTPUT.{i}.{timestamp}')
+            fn = self.full_path(f'{_get_node_name(_dump_info.node)}<{target}>.OUTPUT.{i}.{timestamp}')
             np.save(fn, _as_numpy(tensor))
         return result
 
@@ -101,14 +111,12 @@ class NpuFxDumper(Interpreter):
         if self._filter and self._filter(n.target) is None:
             return super().run_node(n)
 
-        fline = n.stack_trace.split(
-            ' File ')[-1].replace('\n', '') if n.stack_trace else '<no stack>'
         target = self._filter(n.target) if self._filter else n.target
         if (str(n.target) != str(target)):
             n.target = target
-            logger.debug(f'Change {n.target} to {target} at {fline}')
+            logger.debug(f'Change {n.target} to {target} at {_get_node_stack(n)}')
 
-        with _dump_ctx(f'{fline}'):
+        with _dump_ctx(node=n):
             return super().run_node(n)
 
     @trace_dump
