@@ -2,8 +2,6 @@
 from typing import Any, Dict, List, Tuple, Union
 from torch._functorch.aot_autograd import aot_module_simplified
 import torch
-import functools
-import torch_npu
 import torchair as tng
 from torchair.configs.compiler_config import CompilerConfig
 
