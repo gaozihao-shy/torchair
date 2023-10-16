@@ -96,7 +96,8 @@ class NpuGraphConverter(Interpreter):
                 self._graph.graph._python_code += f'\n# File {file_line}\n'
             self._graph.graph._python_code += f'## FX Code: ' \
                 f'{self._graph.graph.format_python_code(n.name, n._pretty_print_target(n.target), n.args, n.kwargs)}\n'
-        return super().run_node(n)
+        with self._graph.converter_context(node=n):
+            return super().run_node(n)
 
     def run(self, *args, **kwargs):
         flat_args, _ = pytree.tree_flatten((args, kwargs))
