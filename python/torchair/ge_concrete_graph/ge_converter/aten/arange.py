@@ -43,7 +43,7 @@ def conveter_aten_arange_default(
     return ge.Range(start, limit, delta)
 
 @declare_supported([
-    Support(0, 100, torch.int32),
+    Support(0, 100, dtype = torch.int32),
 ])
 @register_fx_node_ge_converter(torch.ops.aten.arange.start)
 def conveter_aten_arange_start(
@@ -66,6 +66,10 @@ def conveter_aten_arange_start(
     return ge.Range(start, limit, delta)
 
 
+@declare_supported([
+    Support(0, 100, 1, dtype = torch.int32),
+    Support(0, 100, 2, dtype = torch.int32),
+])
 @register_fx_node_ge_converter(torch.ops.aten.arange.start_step)
 def conveter_aten_arange_start_step(
     start: Union[Number, Tensor],
@@ -79,7 +83,13 @@ def conveter_aten_arange_start_step(
     meta_outputs: TensorSpec = None
 ):
     """NB: aten::arange.start_step(Scalar start, Scalar end, Scalar step=1, *, ScalarType? dtype=None, Layout? layout=None, Device? device=None, bool? pin_memory=None) -> Tensor"""
-    raise NotImplementedError("torch.ops.aten.arange.start_step ge_converter is not implemented!")
+    if dtype == torch.float16:
+        raise NotImplementedError("torch.ops.aten.arange.start_step ge_converter with dtype in float16 is not implemented!")
+    target_dtype = dtype if dtype else meta_outputs.dtype
+    start, limit, delta = dtype_promote(start, end, step, target_dtype=target_dtype)
+
+    # layout, pin_memory and device have no effect on constructing graph.
+    return ge.Range(start, limit, delta)
 
 
 @register_fx_node_ge_converter(torch.ops.aten.arange.start_out)
