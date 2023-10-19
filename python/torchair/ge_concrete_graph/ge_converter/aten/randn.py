@@ -19,7 +19,8 @@ from torch import Generator, contiguous_format, inf, strided
 from torch.types import Device, Number, SymInt, _bool, _complex, _device, _dtype, _float, _int, _layout, _qscheme, _size
 from torchair.ge_concrete_graph import ge_apis as ge
 from torchair.ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter
-from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec
+from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec, DataType, torch_type_to_ge_type, get_ge_rng_state
+from torchair.ge_concrete_graph.utils import dtype_promote
 
 
 @register_fx_node_ge_converter(torch.ops.aten.randn.default)
@@ -33,7 +34,16 @@ def conveter_aten_randn_default(
     meta_outputs: TensorSpec = None
 ):
     """NB: aten::randn(SymInt[] size, *, ScalarType? dtype=None, Layout? layout=None, Device? device=None, bool? pin_memory=None) -> Tensor"""
-    raise NotImplementedError("torch.ops.aten.randn.default ge_converter is not implemented!")
+    seed, offset = get_ge_rng_state(philox_num=10)
+    key = ge.Unsqueeze(ge.Cast(seed, dst_type=DataType.DT_UINT64), axes=[0])
+    offset0 = ge.Const(0, dtype=DataType.DT_INT64)
+    offser_list = ge.ConcatV2([offset0, offset], 0, N=2)
+    counter = ge.Cast(offser_list, dst_type=DataType.DT_UINT64)
+    if dtype is None:
+        dtype = torch_type_to_ge_type(torch.float32)
+    else:
+        dtype = torch_type_to_ge_type(dtype)
+    return ge.StatelessRandomNormalV2(size, key, counter, alg, dtype=dtype)
 
 
 @register_fx_node_ge_converter(torch.ops.aten.randn.generator)
@@ -48,7 +58,18 @@ def conveter_aten_randn_generator(
     meta_outputs: TensorSpec = None
 ):
     """NB: aten::randn.generator(SymInt[] size, *, Generator? generator, ScalarType? dtype=None, Layout? layout=None, Device? device=None, bool? pin_memory=None) -> Tensor"""
-    raise NotImplementedError("torch.ops.aten.randn.generator ge_converter is not implemented!")
+    if generated is not None:
+        raise NotImplementedError("randn currently not support assign generator")
+    seed, offset = get_ge_rng_state(philox_num=10)
+    key = ge.Unsqueeze(ge.Cast(seed, dst_type=DataType.DT_UINT64), axes=[0])
+    offset0 = ge.Const(0, dtype=DataType.DT_INT64)
+    offser_list = ge.ConcatV2([offset0, offset], 0, N=2)
+    counter = ge.Cast(offser_list, dst_type=DataType.DT_UINT64)
+    if dtype is None:
+        dtype = torch_type_to_ge_type(torch.float32)
+    else:
+        dtype = torch_type_to_ge_type(dtype)
+    return ge.StatelessRandomNormalV2(size, key, counter, alg, dtype=dtype)
 
 
 @register_fx_node_ge_converter(torch.ops.aten.randn.names)
