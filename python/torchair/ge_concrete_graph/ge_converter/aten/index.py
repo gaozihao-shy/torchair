@@ -27,7 +27,9 @@ def conveter_aten_index_Tensor(
     self: Tensor, indices: List[Optional[Tensor]], meta_outputs: TensorSpec = None
 ):
     """NB: aten::index.Tensor(Tensor self, Tensor?[] indices) -> Tensor"""
-    raise NotImplementedError("torch.ops.aten.index.Tensor ge_converter is not implemented!")
+    mask = [1 if indice else 0 for indice in indices]
+    indices = [i for i in indices if i]
+    return ge.IndexByTensor(self, indices, indices_mask=mask)
 
 
 @register_fx_node_ge_converter(torch.ops.aten.index.Tensor_out)
