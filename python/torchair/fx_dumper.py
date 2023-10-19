@@ -34,7 +34,7 @@ def _dump_ctx(*, node = None):
 
 def _as_numpy(x):
     if isinstance(x, torch.Tensor):
-        return x.detach().numpy()
+        return x.detach().cpu().numpy()
     try:
         return np.array(x)
     except:
