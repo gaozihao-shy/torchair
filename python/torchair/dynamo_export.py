@@ -34,10 +34,11 @@ def _save_name(config, model: torch.nn.Module, **kwargs):
     return
 
 
-def _get_export_config(export_path, export_name, model, **kwargs):
+def _get_export_config(export_path, export_name, model, auto_atc_config_generated, **kwargs):
     config = CompilerConfig()
     config.debug.graph_dump.type = "pbtxt"
     config.export_config.export_mode = True
+    config.export_config.auto_atc_config_generated = auto_atc_config_generated
 
     _save_name(config, model, **kwargs)
 
@@ -48,12 +49,11 @@ def _get_export_config(export_path, export_name, model, **kwargs):
         logger.info(f'not frontend segmentation')
 
     if rank is not None:
-        config.export_config.export_path_dir = "./export_file_rank_" + str(
-            rank) if export_path is None else export_path + "_rank_" + str(
-                rank)
+        config.export_config.export_path_dir = "./export_file" if export_path is None else export_path
+        config.export_config.export_path_subdir = "./export_file/export_file_rank_" + str(
+            rank) if export_path is None else export_path + "/" + export_path + "_rank_" + str(rank)
         config.export_config.export_name = "export_rank" + str(
-            rank) + ".air" if export_name is None else export_name + str(
-                rank) + ".air"
+            rank) + ".air" if export_name is None else export_name + str(rank) + ".air"
     else:
         config.export_config.export_path_dir = "./export_file" if export_path is None else export_path
         config.export_config.export_name = "export.air" if export_name is None else export_name
@@ -62,11 +62,13 @@ def _get_export_config(export_path, export_name, model, **kwargs):
 
 
 def dynamo_export(*args, model: torch.nn.Module, export_path: str = None,
-                  export_name: str = None, dynamic: bool = False, **kwargs):
+                  export_name: str = None, dynamic: bool = False,
+                  auto_atc_config_generated: bool = False, **kwargs):
     logger.info(
         f'dynamo_export: export_path: {export_path}, export_name: {export_name}, '
         + f'dynamic: {dynamic}')
-    config = _get_export_config(export_path, export_name, model, **kwargs)
+    config = _get_export_config(
+        export_path, export_name, model, auto_atc_config_generated, **kwargs)
 
     torch._dynamo.reset()
     model = torch.compile(model,
