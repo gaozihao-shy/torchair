@@ -2,6 +2,7 @@ import functools
 import operator
 import copy
 from typing import List, Callable, Any, Dict, Tuple, Union
+import logging
 
 import torch
 from torch._subclasses.fake_tensor import is_fake
@@ -321,11 +322,15 @@ class _NpuFxCompiler:
             data_dumper = NpuFxDumper(gm, config=self.config.debug.data_dump)
 
         def inference(*args, npu_compiled_gm, original_gm, data_dumper: NpuFxDumper, **kwargs):
-            logger.debug('runtime inputs')
-            for i, inp in enumerate(args):
-                logger.debug(f'  input {i}: {_summary(inp)}')
-            for k, v in kwargs.items():
-                logger.debug(f'  input {k}: {_summary(v)}')
+            def delayed_log_message(level, in_out, *args, **kwargs):
+                if level == logging.DEBUG:
+                    logger.debug(f'runtime {in_out}')
+                    for index, data in enumerate(args):
+                        logger.debug(f'  {in_out} {index}: {_summary(data)}')
+                    for k, v in kwargs.items():
+                        logger.debug(f'  {in_out} {k}: {_summary(v)}')
+
+            delayed_log_message(logging.DEBUG, "input", *args, **kwargs)
 
             if data_dumper is not None:
                 logger.warning(f'When dumping data of FX Graph, npu run will be skipped, '
@@ -335,9 +340,7 @@ class _NpuFxCompiler:
             else:
                 compiled_result = npu_compiled_gm(*args, **kwargs)
 
-            logger.debug('runtime outputs')
-            for i, inp in enumerate(compiled_result):
-                logger.debug(f'  output {i}: {_summary(inp)}')
+            delayed_log_message(logging.DEBUG, "output", *compiled_result)
 
             return compiled_result
 
