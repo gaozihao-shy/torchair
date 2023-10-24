@@ -22,7 +22,7 @@ from torchair.ge_concrete_graph.fx2ge_converter import declare_supported, regist
 from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec
 from torchair.ge_concrete_graph.supported_declaration import _TypedTensor, F32, F16, F64, I32, I16, I64, I8, U8, BOOL, \
     Support
-
+from torchair.ge_concrete_graph.ge_converter.experimental.hcom_allreduce import normalize_optype
 
 # 写不了UT， 只能ST看护
 @register_fx_node_ge_converter(torch.ops.c10d_functional.all_reduce.default)
@@ -41,14 +41,14 @@ def convert_c10d_functional_all_reduce(
         rank = torch.distributed.get_rank()
         pg = torch.distributed.distributed_c10d._find_pg_by_ranks_and_tag(tag, ranklist)
         hcom_name = pg._get_backend(torch.device("npu")).get_hccl_comm_name(rank) # 新增接口
-        y = ge.HcomAllReduce(self, reduction=reduce_type, group=hcom_name, fusion=0)
+        y = ge.HcomAllReduce(self, reduction=normalize_optype(reduce_type), group=hcom_name, fusion=0)
         y._node.attr["ranklist"].list.i.extend(ranklist)
         return y
     else:
         from torch.distributed.distributed_c10d import _world
         rank = torch.distributed.get_rank()
         ranklist = torch.distributed.get_process_group_ranks(_world.default_pg)
-        y = ge.HcomAllReduce(self, reduction=reduce_type, group="hccl_world_group", fusion=0)
+        y = ge.HcomAllReduce(self, reduction=normalize_optype(reduce_type), group="hccl_world_group", fusion=0)
         y._node.attr["ranklist"].list.i.extend(ranklist)
         try:
             hcom_info = _world.default_pg._get_backend(torch.device("npu")).get_hccl_comm(rank)
@@ -76,13 +76,13 @@ def convert_c10d_functional_reduce_scatter_tensor(
         pg = torch.distributed.distributed_c10d._find_pg_by_ranks_and_tag(tag, ranklist)
         ranksize = len(ranklist)
         hcom_name = pg._get_backend(torch.device("npu")).get_hccl_comm_name(rank) # 新增接口
-        return ge.HcomReduceScatter(self, reduction=reduce_type, group=hcom_name, rank_size=ranksize)
+        return ge.HcomReduceScatter(self, reduction=normalize_optype(reduce_type), group=hcom_name, rank_size=ranksize)
     else:
         from torch.distributed.distributed_c10d import _world
         rank = torch.distributed.get_rank()
         ranklist = torch.distributed.get_process_group_ranks(_world.default_pg)
         ranksize = len(ranklist)
-        y = ge.HcomReduceScatter(self, reduction=reduce_type, group="hccl_world_group", rank_size=ranksize)
+        y = ge.HcomReduceScatter(self, reduction=normalize_optype(reduce_type), group="hccl_world_group", rank_size=ranksize)
         y._node.attr["ranklist"].list.i.extend(ranklist)
         try:
             hcom_info = _world.default_pg._get_backend(torch.device("npu")).get_hccl_comm(rank)
