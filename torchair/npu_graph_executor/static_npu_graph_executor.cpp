@@ -68,7 +68,7 @@ Status StaticNpuGraphExecutor::AssembleOutputs(const std::vector<c10::optional<a
   if (is_first_run) {
     const std::vector<ge::DataType> &output_ge_dtypes = graph_data_->output_dtypes;
     TNG_ASSERT_GE_OK(graph_data_->summary->GetOutputShapes(output_shapes_));
-    TNG_ASSERT(output_shapes_.size() == output_ge_dtypes.size());
+    TNG_ASSERT_EQ(output_shapes_.size(), output_ge_dtypes.size());
     outputs_holder_.resize(output_shapes_.size());
 
     for (size_t i = 0U; i < output_ge_dtypes.size(); ++i) {
