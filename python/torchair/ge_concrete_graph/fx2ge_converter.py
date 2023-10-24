@@ -307,6 +307,7 @@ class GeConcreteGraph(ConcreteGraphBase):
         self._inputs = []
         self._fx_inputs_mapping = dict()
         self._input_placements = []
+        self._graph_output_ref_input = {}
         self._executor = TorchNpuGraph(name)
         self._config = config
         self._auto_tune_times = 0
