@@ -86,35 +86,27 @@ def adapter_functional_collectives_all_reduce(tensor, op="sum", group=None, asyn
     else:
         tensor.copy_(torch.distributed._functional_collectives.all_reduce(tensor, op, group))
 
-def adapter_functional_collectives_reduce_scatter_tensor(output, input, op="sum", group=None, async_op=False):
-    if group is None:
-        from torch.distributed.distributed_c10d import _world
-        output.copy_(torch.distributed._functional_collectives.reduce_scatter_tensor(input, op, scatter_dim=-1, group=_world.default_pg))
-    else:
-        output.copy_(torch.distributed._functional_collectives.reduce_scatter_tensor(input, op, scatter_dim=-1, group=group))
 
 class functional_collectives_context:
     '''
-    functional_collectives_context支持在作用域内将torch.distributed.all_reduce 与 reduce_scatter_tensorpatch到torch.distributed._functional_collectives中的对应api中使用
+    functional_collectives_context支持在作用域内将torch.distributed.all_reduce patch到torch.distributed._functional_collectives中的对应api中使用
     目的： 用户不用修改脚本，使用torch.distributed相关api也能torch.compile入图
     使用方式：
     with functional_collectives_context():
         opt_mod = torch.compile(mod, ...)
         compile_result = opt_mod(x)
-    注意：该上下文管理器只能支持有限场景下的自动转化入图，如torch.distributed api不能使用如dist.ReduceOp.SUM这种数据类型，
+    注意:
+    1、该上下文管理器只能支持有限场景下的自动转化入图，如torch.distributed api不能使用如dist.ReduceOp.SUM这种数据类型，
     如使用上述相关入参将compile失败，此时用户需要手动修改脚本将torch.distributed api替换为 torch.distributed._functional_collectives中的api
+    2、reduce_scatter_tensor并不需要在此patch，因为在原生torch中已经被自动patch过了
     '''
     def __init__(self) -> None:
         self.torch_all_reduce = None
-        self.torch_reduce_scatter_tensor = None
 
     def __enter__(self):
         self.torch_all_reduce = torch.distributed.all_reduce
-        self.torch_reduce_scatter_tensor = torch.distributed.reduce_scatter_tensor
         torch.distributed.all_reduce = adapter_functional_collectives_all_reduce
-        torch.distributed.reduce_scatter_tensor = adapter_functional_collectives_reduce_scatter_tensor
 
     def __exit__(self, *args, **kwargs):
         torch.distributed.all_reduce = self.torch_all_reduce
-        torch.distributed.reduce_scatter_tensor = self.torch_reduce_scatter_tensor
 

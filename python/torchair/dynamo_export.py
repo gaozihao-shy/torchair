@@ -5,6 +5,7 @@ from torchair.core.utils import logger
 from torchair.ge_concrete_graph.fx2ge_converter import ExportSuccess
 from torchair.configs.compiler_config import CompilerConfig
 from torchair import get_npu_backend
+from torchair.ge_concrete_graph.ge_converter.experimental.hcom_allreduce import functional_collectives_context
 
 
 def _save_name(config, model: torch.nn.Module, **kwargs):
@@ -76,7 +77,7 @@ def dynamo_export(*args, model: torch.nn.Module, export_path: str = None,
                           fullgraph=True,
                           dynamic=dynamic)
 
-    with torch.no_grad():
+    with torch.no_grad(), functional_collectives_context():
         try:
             model(*args, **kwargs)
         except ExportSuccess as e:
