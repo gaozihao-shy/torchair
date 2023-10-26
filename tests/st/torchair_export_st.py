@@ -96,9 +96,15 @@ class TorchairSt(unittest.TestCase):
         assert get_inputnum_in_node(src, "op: \"NetOutput\"")
 
     def test_export_with_allreduce(self):
-        def get_dumped_file_list(dir_path, file_extension='.pbtxt'):
-            return [i for i in os.listdir(dir_path) if i.startswith('dynamo') and i.endswith(f'{file_extension}')]
-
+        def get_sub_path_dynamo_pbtxt(export_path, rankid):
+            return export_path + "/" + export_path + "_rank_" + str(rankid) + "/dynamo.pbtxt"
+        
+        def get_model_relation_config(export_path):
+            return export_path + "/model_relation_config.json"
+        
+        def get_numa_config(export_path):
+            return export_path + "/numa_config.json"
+        
         def mp():
             world_size = 2
             torch.multiprocessing.spawn(example, args=(world_size, ), nprocs=world_size, join=True)
@@ -109,29 +115,59 @@ class TorchairSt(unittest.TestCase):
         os.environ["MASTER_ADDR"] = "localhost"
         os.environ["MASTER_PORT"] = "29505"
 
-        export_path1 = "./export_file_rank_0"
-        if os.path.exists(export_path1):
-            shutil.rmtree(export_path1)
-        export_path2 = "./export_file_rank_1"
-        if os.path.exists(export_path2):
-            shutil.rmtree(export_path2)
+        for export_path in ["export_file", "false_export_path2", "true_export_path2", \
+                            "true_export_path3", "true_export_path4"]:
+            if os.path.exists(export_path):
+                shutil.rmtree(export_path)
 
         mp()
         mp2()
 
-        dumped_file_list = get_dumped_file_list(export_path1)
-        dumped_file_list.sort(key=lambda file_name: os.path.getmtime(os.path.join(export_path1, file_name)))
-        assert dumped_file_list.__len__() > 0
-        file_name = os.path.join(export_path1, dumped_file_list[-1])
-
+        file_name = get_sub_path_dynamo_pbtxt("export_file", 0)
         with open(file_name, 'r')as f:
             src = f.read()
-
         assert src.count("op: \"FileConstant\"") == 2
         assert src.count("op: \"Data\"") == 2
         assert src.count("op: \"HcomAllReduce\"") == 1
         assert src.count("key: \"ranklist\"") == 1
 
+        file_name = get_sub_path_dynamo_pbtxt("false_export_path2", 0)
+        with open(file_name, 'r')as f:
+            src = f.read()
+        assert src.count("op: \"HcomAllReduce\"") == 4 # 多group场景
+
+        file_name = get_sub_path_dynamo_pbtxt("true_export_path2", 0)
+        with open(file_name, 'r')as f:
+            src = f.read()
+        assert src.count(" dim: -1") == 3 # 动态图存在-1
+
+        file_name = get_model_relation_config("true_export_path2")
+        with open(file_name, 'r')as f:
+            src = f.read()
+        assert src.count("\"submodel_name\": \"export_rank0.air\"") == 2
+        assert src.count("\"group_rank_list\": \"[0, 1]\"") == 4
+        assert src.count("model_instance_id") == 4
+
+        file_name = get_numa_config("true_export_path2")
+        with open(file_name, 'r')as f:
+            src = f.read()
+        assert src.count("\"item_id\": 1") == 1
+        assert src.count("\"device_id\": 1") == 1
+
+        file_name = get_sub_path_dynamo_pbtxt("true_export_path3", 0)
+        with open(file_name, 'r')as f:
+            src = f.read()
+        assert src.count("HcomReduceScatter") == 3 # dist reduce_scatter_tensor入图
+
+        file_name = get_sub_path_dynamo_pbtxt("true_export_path4", 0)
+        with open(file_name, 'r')as f:
+            src = f.read()
+        assert src.count("HcomReduceScatter") == 3 # funcol reduce_scatter_tensor入图
+
+        for export_path in ["export_file", "false_export_path2", "true_export_path2", \
+                            "true_export_path3", "true_export_path4"]:
+            if os.path.exists(export_path):
+                shutil.rmtree(export_path)
 
 class all_reduce_singe_group(torch.nn.Module):
 
@@ -184,18 +220,16 @@ def example(rank, world_size):
     y = torch.ones([2, 2], dtype=torch.int32)
     mod = all_reduce_singe_group()
     torchair.dynamo_export(x, y, model=mod)
-    torchair.dynamo_export(x, y, model=mod, dynamic=True)
 
     mod2 = all_reduce_multi_group()
     xx2 = torch.ones([3], dtype=torch.int32)
-    torchair.dynamo_export(xx2, model=mod2, dynamic=False, export_path="./false_export_path2", auto_atc_config_generated=True)
-    torchair.dynamo_export(xx2, model=mod2, dynamic=True, export_path="./true_export_path2", auto_atc_config_generated=True)
+    torchair.dynamo_export(xx2, model=mod2, dynamic=False, export_path="false_export_path2", auto_atc_config_generated=True)
+    torchair.dynamo_export(xx2, model=mod2, dynamic=True, export_path="true_export_path2", auto_atc_config_generated=True)
 
     mod3 = dist_reduce_scatter_tensor()
     xx3 = torch.tensor([0, 1, 2, 3], dtype=torch.int32)
     output = torch.empty([2], dtype=torch.int32)
-    torchair.dynamo_export(xx3, output, model=mod3, dynamic=False, export_path="./false_export_path3", auto_atc_config_generated=True)
-    torchair.dynamo_export(xx3, output, model=mod3, dynamic=True, export_path="./true_export_path3", auto_atc_config_generated=True)
+    torchair.dynamo_export(xx3, output, model=mod3, dynamic=True, export_path="true_export_path3", auto_atc_config_generated=True)
 
 def example2(rank, world_size):
     torch.npu.set_device("npu:" + str(rank))
@@ -203,8 +237,7 @@ def example2(rank, world_size):
     yy = torch.tensor([0, 1, 2, 3], dtype=torch.int32).to("npu:" + str(rank))
     # reduce_scatter没有cpu实现
     mod4 = funcol_reduce_scatter_tensor()
-    torchair.dynamo_export(yy, model=mod4, dynamic=False, export_path="./false_export_path4", auto_atc_config_generated=True)
-    torchair.dynamo_export(yy, model=mod4, dynamic=True, export_path="./true_export_path4", auto_atc_config_generated=True)
+    torchair.dynamo_export(yy, model=mod4, dynamic=True, export_path="true_export_path4", auto_atc_config_generated=True)
 
 if __name__ == '__main__':
     unittest.main()
