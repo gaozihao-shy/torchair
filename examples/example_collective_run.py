@@ -53,8 +53,8 @@ class funcol_reduce_scatter_tensor(torch.nn.Module):
 
     def forward(self, x):
         from torch.distributed.distributed_c10d import _world
-        funcol.reduce_scatter_tensor(x, 'sum', scatter_dim=-1, group=_world.default_pg)
-        return x
+        out = funcol.reduce_scatter_tensor(x, 'sum', scatter_dim=-1, group=_world.default_pg)
+        return out
     
 def example(rank, world_size):
     torch.npu.set_device("npu:" + str(rank))

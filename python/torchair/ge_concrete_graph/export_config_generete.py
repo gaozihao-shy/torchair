@@ -13,7 +13,7 @@ def generate_atc_config(file_path, file_name, world_ranklist=[], group_list=[]):
     except:
         raise "generate_atc_config must in frontend segmentation"
 
-    if str(rank) != 0:
+    if str(rank) != "0":
         return
 
     substring = str(rank) + ".air"
