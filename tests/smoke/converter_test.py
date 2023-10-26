@@ -69,7 +69,7 @@ def _test_converter(converter: Converter, *, backend, result_checker):
 
     eager_func = functools.partial(
         _eager_aten_call, aten_op=converter._aten_op)
-    compiled_func = torch.compile(eager_func, backend=backend)
+    compiled_func = torch.compile(eager_func, dynamic=False ,backend=backend)
 
     print(
         f"Testing {converter._aten_op} with {len(converter.supported_cases)} cases", flush=True)
