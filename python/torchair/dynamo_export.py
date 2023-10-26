@@ -50,14 +50,15 @@ def _get_export_config(export_path, export_name, model, auto_atc_config_generate
         logger.info(f'not frontend segmentation')
 
     if rank is not None:
-        config.export_config.export_path_dir = "./export_file" if export_path is None else export_path
-        config.export_config.export_path_subdir = "./export_file/export_file_rank_" + str(
+        config.export_config.export_path_dir = "export_file" if export_path is None else export_path
+        config.export_config.export_path_subdir = "export_file/export_file_rank_" + str(
             rank) if export_path is None else export_path + "/" + export_path + "_rank_" + str(rank)
         config.export_config.export_name = "export_rank" + str(
             rank) + ".air" if export_name is None else export_name + str(rank) + ".air"
     else:
-        config.export_config.export_path_dir = "./export_file" if export_path is None else export_path
+        config.export_config.export_path_dir = "export_file" if export_path is None else export_path
         config.export_config.export_name = "export.air" if export_name is None else export_name
+        config.export_config.export_path_subdir = config.export_config.export_path_dir
 
     return config
 

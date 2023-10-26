@@ -10,8 +10,8 @@ from torchair.core.utils import logger
 from torchair.configs.compiler_config import CompilerConfig
 from torchair.ge_concrete_graph.ge_converter.experimental.hcom_allreduce import functional_collectives_context
 
-os.environ['TNG_LOG_LEVEL'] = '0'
-logger.setLevel(logging.DEBUG)
+# os.environ['TNG_LOG_LEVEL'] = '0'
+# logger.setLevel(logging.DEBUG)
 config =CompilerConfig()
 npu_backend = torchair.get_npu_backend(compiler_config=config)
 
