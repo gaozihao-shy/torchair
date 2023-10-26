@@ -11430,38 +11430,38 @@ def Log(x: Tensor,
 # This api is auto-generated from IR Mul
 @auto_convert_to_tensor([False, False], [False, False])
 def Mul(x1: Tensor, x2: Tensor, *, dependencies=[], node_name=None):
-    """REG_OP(Mul)\n
-.INPUT(x1, TensorType({DT_FLOAT16, DT_FLOAT, DT_DOUBLE, DT_UINT8, DT_INT8, DT_UINT16, DT_INT16, DT_INT32, DT_INT64, DT_BF16, DT_COMPLEX64, DT_COMPLEX128}))\n
-.INPUT(x2, TensorType({DT_FLOAT16, DT_FLOAT, DT_DOUBLE, DT_UINT8, DT_INT8, DT_UINT16, DT_INT16, DT_INT32, DT_INT64, DT_BF16, DT_COMPLEX64, DT_COMPLEX128}))\n
-.OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_DOUBLE, DT_UINT8, DT_INT8, DT_UINT16, DT_INT16, DT_INT32, DT_INT64, DT_BF16, DT_COMPLEX64, DT_COMPLEX128}))\n
+  """REG_OP(Mul)\n
+.INPUT(x1, "T1")\n
+.INPUT(x2, "T2")\n
+.OUTPUT(y, "T3")\n
 """
-
-    op = get_default_ge_graph().op.add()
-    op.type = "Mul"
-    op.name = next_unique_name(node_name, "Mul")
-
-    # process dependices
-    for dependency in dependencies:
-        op.input.append(dependency.controller)
-
-    # process inputs
-    op.input.append(x1.tensor)
-    op.input_desc.add().CopyFrom(x1.desc)
-    op.input_desc[-1].name = "x1"
-    op.input.append(x2.tensor)
-    op.input_desc.add().CopyFrom(x2.desc)
-    op.input_desc[-1].name = "x2"
-
-    # process attrs
-
-    # process outputs
-    output_index = 0
-    op.output_desc.add().name = "y"
-    y = Tensor(op, output_index)
-    output_index += 1
-
-    # return outputs
-    return y
+  
+  op = get_default_ge_graph().op.add()
+  op.type = "Mul"
+  op.name = next_unique_name(node_name, "Mul")
+  
+  # process dependices
+  for dependency in dependencies:
+    op.input.append(dependency.controller)
+  
+  # process inputs
+  op.input.append(x1.tensor)
+  op.input_desc.add().CopyFrom(x1.desc)
+  op.input_desc[-1].name = "x1"
+  op.input.append(x2.tensor)
+  op.input_desc.add().CopyFrom(x2.desc)
+  op.input_desc[-1].name = "x2"
+  
+  # process attrs
+  
+  # process outputs
+  output_index = 0
+  op.output_desc.add().name = "y"
+  y = Tensor(op, output_index)
+  output_index += 1
+  
+  # return outputs
+  return y
 
 
 # This api is auto-generated from IR SqrtGrad
@@ -13149,38 +13149,38 @@ def FloorMod(x1: Tensor, x2: Tensor, *, dependencies=[], node_name=None):
 # This api is auto-generated from IR Pow
 @auto_convert_to_tensor([False, False], [False, False])
 def Pow(x1: Tensor, x2: Tensor, *, dependencies=[], node_name=None):
-    """REG_OP(Pow)\n
-.INPUT(x1, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT, DT_INT32, DT_INT64, DT_INT8, DT_UINT8, DT_DOUBLE, DT_COMPLEX64, DT_COMPLEX128}))\n
-.INPUT(x2, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT, DT_INT32, DT_INT64, DT_INT8, DT_UINT8, DT_DOUBLE, DT_COMPLEX64, DT_COMPLEX128}))\n
-.OUTPUT(y, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT, DT_INT32, DT_INT64, DT_INT8, DT_UINT8, DT_DOUBLE, DT_COMPLEX64, DT_COMPLEX128}))\n
+  """REG_OP(Pow)\n
+.INPUT(x1, "T1")\n
+.INPUT(x2, "T2")\n
+.OUTPUT(y, "T3")\n
 """
-
-    op = get_default_ge_graph().op.add()
-    op.type = "Pow"
-    op.name = next_unique_name(node_name, "Pow")
-
-    # process dependices
-    for dependency in dependencies:
-        op.input.append(dependency.controller)
-
-    # process inputs
-    op.input.append(x1.tensor)
-    op.input_desc.add().CopyFrom(x1.desc)
-    op.input_desc[-1].name = "x1"
-    op.input.append(x2.tensor)
-    op.input_desc.add().CopyFrom(x2.desc)
-    op.input_desc[-1].name = "x2"
-
-    # process attrs
-
-    # process outputs
-    output_index = 0
-    op.output_desc.add().name = "y"
-    y = Tensor(op, output_index)
-    output_index += 1
-
-    # return outputs
-    return y
+  
+  op = get_default_ge_graph().op.add()
+  op.type = "Pow"
+  op.name = next_unique_name(node_name, "Pow")
+  
+  # process dependices
+  for dependency in dependencies:
+    op.input.append(dependency.controller)
+  
+  # process inputs
+  op.input.append(x1.tensor)
+  op.input_desc.add().CopyFrom(x1.desc)
+  op.input_desc[-1].name = "x1"
+  op.input.append(x2.tensor)
+  op.input_desc.add().CopyFrom(x2.desc)
+  op.input_desc[-1].name = "x2"
+  
+  # process attrs
+  
+  # process outputs
+  output_index = 0
+  op.output_desc.add().name = "y"
+  y = Tensor(op, output_index)
+  output_index += 1
+  
+  # return outputs
+  return y
 
 
 # This api is auto-generated from IR Rint
@@ -47197,42 +47197,40 @@ def BinaryCrossEntropyGrad(x: Tensor,
 
 # This api is auto-generated from IR SoftmaxV2
 @auto_convert_to_tensor([False], [False])
-def SoftmaxV2(x: Tensor,
-              *,
-              axes: List[int] = [-1],
-              dependencies=[],
-              node_name=None):
-    """REG_OP(SoftmaxV2)\n
+def SoftmaxV2(x: Tensor, *, axes: List[int]=[-1], half_to_float: bool=False, dependencies=[], node_name=None):
+  """REG_OP(SoftmaxV2)\n
 .INPUT(x, TensorType({ DT_DOUBLE, DT_FLOAT16, DT_BF16, DT_FLOAT }))\n
 .OUTPUT(y, TensorType({ DT_DOUBLE, DT_FLOAT16, DT_BF16, DT_FLOAT }))\n
 .ATTR(axes, ListInt, {-1})\n
+.ATTR(half_to_float, Bool, false)\n
 """
-
-    op = get_default_ge_graph().op.add()
-    op.type = "SoftmaxV2"
-    op.name = next_unique_name(node_name, "SoftmaxV2")
-
-    # process dependices
-    for dependency in dependencies:
-        op.input.append(dependency.controller)
-
-    # process inputs
-    op.input.append(x.tensor)
-    op.input_desc.add().CopyFrom(x.desc)
-    op.input_desc[-1].name = "x"
-
-    # process attrs
-    op.attr["axes"].list.val_type = 2
-    op.attr["axes"].list.i.extend(axes)
-
-    # process outputs
-    output_index = 0
-    op.output_desc.add().name = "y"
-    y = Tensor(op, output_index)
-    output_index += 1
-
-    # return outputs
-    return y
+  
+  op = get_default_ge_graph().op.add()
+  op.type = "SoftmaxV2"
+  op.name = next_unique_name(node_name, "SoftmaxV2")
+  
+  # process dependices
+  for dependency in dependencies:
+    op.input.append(dependency.controller)
+  
+  # process inputs
+  op.input.append(x.tensor)
+  op.input_desc.add().CopyFrom(x.desc)
+  op.input_desc[-1].name = "x"
+  
+  # process attrs
+  op.attr["axes"].list.val_type = 2
+  op.attr["axes"].list.i.extend(axes)
+  op.attr["half_to_float"].b = half_to_float
+  
+  # process outputs
+  output_index = 0
+  op.output_desc.add().name = "y"
+  y = Tensor(op, output_index)
+  output_index += 1
+  
+  # return outputs
+  return y
 
 
 # This api is auto-generated from IR SoftmaxV2WithDropOutDoMaskV3D
@@ -83706,3 +83704,45 @@ def WarpPerspective(x: Tensor,
 
     # return outputs
     return y
+
+# This api is auto-generated from IR ReduceMeanWithCast
+@auto_convert_to_tensor([False, False], [False, False])
+def ReduceMeanWithCast(x: Tensor, axes: Tensor, *, keep_dims: bool=False, noop_with_empty_axes: bool=True, dtype: int=28, dependencies=[], node_name=None):
+  """REG_OP(ReduceMeanWithCast)\n
+.INPUT(x, "T1")\n
+.INPUT(axes, "T2")\n
+.OUTPUT(y, "T3")\n
+.ATTR(keep_dims, Bool, false)\n
+.ATTR(noop_with_empty_axes, Bool, true)\n
+.ATTR(dtype, Type, DT_UNDEFINED)\n
+"""
+  
+  op = get_default_ge_graph().op.add()
+  op.type = "ReduceMeanWithCast"
+  op.name = next_unique_name(node_name, "ReduceMeanWithCast")
+  
+  # process dependices
+  for dependency in dependencies:
+    op.input.append(dependency.controller)
+  
+  # process inputs
+  op.input.append(x.tensor)
+  op.input_desc.add().CopyFrom(x.desc)
+  op.input_desc[-1].name = "x"
+  op.input.append(axes.tensor)
+  op.input_desc.add().CopyFrom(axes.desc)
+  op.input_desc[-1].name = "axes"
+  
+  # process attrs
+  op.attr["keep_dims"].b = keep_dims
+  op.attr["noop_with_empty_axes"].b = noop_with_empty_axes
+  op.attr["dtype"].dt = dtype
+  
+  # process outputs
+  output_index = 0
+  op.output_desc.add().name = "y"
+  y = Tensor(op, output_index)
+  output_index += 1
+  
+  # return outputs
+  return y
