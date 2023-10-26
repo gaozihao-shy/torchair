@@ -27,6 +27,8 @@ def conveter_aten_index_Tensor(
     self: Tensor, indices: List[Optional[Tensor]], meta_outputs: TensorSpec = None
 ):
     """NB: aten::index.Tensor(Tensor self, Tensor?[] indices) -> Tensor"""
+    if self.dtype in [DataType.DT_BOOL, DataType.DT_UINT8]:
+        raise NotImplementedError("index.Tensor currently not support dtype Bool or Uint8.")
     mask = [1 if indice else 0 for indice in indices]
     indices = [i for i in indices if i]
     return ge.IndexByTensor(self, indices, indices_mask=mask)
