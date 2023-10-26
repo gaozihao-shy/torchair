@@ -4,6 +4,7 @@ import os
 import shutil
 import logging
 import torch
+import torch.distributed._functional_collectives as funcol
 import torchair
 import torchair.ge_concrete_graph.ge_converter.experimental.hcom_allreduce
 from torchair.core.utils import logger
@@ -127,7 +128,7 @@ class TorchairSt(unittest.TestCase):
         assert src.count("key: \"ranklist\"") == 1
 
 
-class HcomModel(torch.nn.Module):
+class all_reduce_singe_group(torch.nn.Module):
 
     def __init__(self):
         super().__init__()
@@ -140,13 +141,60 @@ class HcomModel(torch.nn.Module):
         return x
 
 
+class all_reduce_multi_group(torch.nn.Module):
+    def __init__(self):
+        super().__init__()
+
+    def forward(self, x):
+        x = funcol.allreduce(x, reduceOp='SUM', group=[0, 1], tag='test1')
+        x = funcol.allreduce(x, reduceOp='SUM', group=[0, 1], tag='test2')
+        x = funcol.allreduce(x, reduceOp='SUM', group=[0, 1], tag='test3')
+        x = funcol.allreduce(x, reduceOp='SUM', group=[0, 1], tag='test1') # 重复的group case
+        return x
+
+
+class dist_reduce_scatter_tensor(torch.nn.Module):
+    def __init__(self):
+        super().__init__()
+
+    def forward(self, x, output):
+        from torch.distributed.distributed_c10d import _world
+        # 必须要带group参数
+        torch.distributed.reduce_scatter_tensor(output, x, group=_world.default_pg)
+        return x
+
+
+class funcol_reduce_scatter_tensor(torch.nn.Module):
+    def __init__(self):
+        super().__init__()
+
+    def forward(self, x):
+        from torch.distributed.distributed_c10d import _world
+        funcol.reduce_scatter_tensor(x, 'sum', scatter_dim=-1, group=_world.default_pg)
+        return x
+
 def example(rank, world_size):
     torch.distributed.init_process_group("gloo", rank=rank, world_size=world_size)
     x = torch.ones([2, 2], dtype=torch.int32)
     y = torch.ones([2, 2], dtype=torch.int32)
-    mod = HcomModel()
+    mod = all_reduce_singe_group()
     torchair.dynamo_export(x, y, model=mod)
     torchair.dynamo_export(x, y, model=mod, dynamic=True)
+
+    mod2 = dist_reduce_scatter_tensor()
+    xx2 = torch.ones([3], dtype=torch.int32)
+    torchair.dynamo_export(xx2, model=mod2, dynamic=False, export_path="./false_export_path2", auto_atc_config_generated=True)
+    torchair.dynamo_export(xx2, model=mod2, dynamic=True, export_path="./true_export_path2", auto_atc_config_generated=True)
+
+    mod3 = all_reduce_multi_group()
+    xx3 = torch.ones([0, 1, 2, 3], dtype=torch.int32)
+    output = torch.empty([2], dtype=torch.int32)
+    torchair.dynamo_export(xx3, output, model=mod3, dynamic=False, export_path="./false_export_path3", auto_atc_config_generated=True)
+    torchair.dynamo_export(xx3, output, model=mod3, dynamic=True, export_path="./true_export_path3", auto_atc_config_generated=True)
+
+    mod4 = dist_reduce_scatter_tensor()
+    torchair.dynamo_export(xx2, model=mod4, dynamic=False, export_path="./false_export_path4", auto_atc_config_generated=True)
+    torchair.dynamo_export(xx2, model=mod4, dynamic=True, export_path="./true_export_path4", auto_atc_config_generated=True)
 
 if __name__ == '__main__':
     unittest.main()
