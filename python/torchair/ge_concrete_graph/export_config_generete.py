@@ -1,15 +1,25 @@
+import torch
 import json
 import re
 
 from torchair.ge_concrete_graph.ge_ir_pb2 import GraphDef
 
-def generate_atc_config(file_path, file_name="export_rank", world_ranklist=[], group_list=[]):
+def generate_atc_config(file_path, file_name, world_ranklist=[], group_list=[]):
     model_relation_config = {"deploy_config": [], "model_name_to_instance_id": [],
                              "comm_group": [], "rank_table": []}
+    rank = None
+    try:
+        rank = torch.distributed.get_rank()
+    except:
+        raise "generate_atc_config must in frontend segmentation"
+
+    if str(rank) != 0:
+        return
+
+    substring = str(rank) + ".air"
+    file_name = file_name.replace(substring, "")
 
     for rankid in world_ranklist:
-        if file_name is None:
-            file_name="export_rank"
         deploy_config_dict = {}
         deploy_config_dict["submodel_name"] = file_name + str(rankid) + ".air"
         deploy_config_dict["deploy_device_id_list"] = "0:0:" + str(rankid)

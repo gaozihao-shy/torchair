@@ -60,6 +60,10 @@ def _get_export_config(export_path, export_name, model, auto_atc_config_generate
         config.export_config.export_name = "export.air" if export_name is None else export_name
         config.export_config.export_path_subdir = config.export_config.export_path_dir
 
+    logger.info(f'config.export_config export_path_dir is {config.export_config.export_path_dir} , \
+                export_path_subdir is {config.export_config.export_path_subdir}, \
+                export_name is {config.export_config.export_name}, \
+                auto_atc_config_generated is {config.export_config.auto_atc_config_generated}')
     return config
 
 

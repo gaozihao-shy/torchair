@@ -409,6 +409,8 @@ class GeConcreteGraph(ConcreteGraphBase):
             from torch.distributed.distributed_c10d import _world
             world_rank_list = torch.distributed.get_process_group_ranks(_world.default_pg)
             group_list = get_grouplist_from_graph(export_graph)
+            logger.info(f"generate_atc_config file_path: {file_path}")
+            logger.info(f"generate_atc_config file_name: {self._config.export_config.export_name}")
             generate_atc_config(file_path, file_name=self._config.export_config.export_name ,world_ranklist=world_rank_list, group_list=group_list)
 
         _torchair.export(export_graph.SerializeToString(), compile_options)
