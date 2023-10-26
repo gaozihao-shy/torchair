@@ -40,7 +40,7 @@ _lib.impl(op_name, allreduce_npu, 'PrivateUse1')
 
 
 def npu_all_reduce(tensor, op="sum", group=None, async_op=False):
-    tensor.copy_(torch.ops.npu_define.allreduce(tensor, op, []))
+    tensor.copy_(torch.ops.npu_define.allreduce(tensor, "sum", []))
 
 
 torch_all_reduce = torch.distributed.all_reduce

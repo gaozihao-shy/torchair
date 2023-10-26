@@ -102,6 +102,9 @@ class TorchairSt(unittest.TestCase):
             world_size = 2
             torch.multiprocessing.spawn(example, args=(world_size, ), nprocs=world_size, join=True)
 
+        def mp2():
+            world_size = 2
+            torch.multiprocessing.spawn(example2, args=(world_size, ), nprocs=world_size, join=True)
         os.environ["MASTER_ADDR"] = "localhost"
         os.environ["MASTER_PORT"] = "29505"
 
@@ -113,6 +116,7 @@ class TorchairSt(unittest.TestCase):
             shutil.rmtree(export_path2)
 
         mp()
+        mp2()
 
         dumped_file_list = get_dumped_file_list(export_path1)
         dumped_file_list.sort(key=lambda file_name: os.path.getmtime(os.path.join(export_path1, file_name)))
@@ -146,10 +150,10 @@ class all_reduce_multi_group(torch.nn.Module):
         super().__init__()
 
     def forward(self, x):
-        x = funcol.allreduce(x, reduceOp='SUM', group=[0, 1], tag='test1')
-        x = funcol.allreduce(x, reduceOp='SUM', group=[0, 1], tag='test2')
-        x = funcol.allreduce(x, reduceOp='SUM', group=[0, 1], tag='test3')
-        x = funcol.allreduce(x, reduceOp='SUM', group=[0, 1], tag='test1') # 重复的group case
+        x = funcol.all_reduce(x, reduceOp='SUM', group=[0, 1], tag='test1')
+        x = funcol.all_reduce(x, reduceOp='SUM', group=[0, 1], tag='test2')
+        x = funcol.all_reduce(x, reduceOp='SUM', group=[0, 1], tag='test3')
+        x = funcol.all_reduce(x, reduceOp='SUM', group=[0, 1], tag='test1') # 重复的group case
         return x
 
 
@@ -170,7 +174,7 @@ class funcol_reduce_scatter_tensor(torch.nn.Module):
 
     def forward(self, x):
         from torch.distributed.distributed_c10d import _world
-        funcol.reduce_scatter_tensor(x, 'sum', scatter_dim=-1, group=_world.default_pg)
+        funcol.reduce_scatter_tensor(x, "sum", scatter_dim=-1, group=_world.default_pg)
         return x
 
 def example(rank, world_size):
@@ -181,20 +185,25 @@ def example(rank, world_size):
     torchair.dynamo_export(x, y, model=mod)
     torchair.dynamo_export(x, y, model=mod, dynamic=True)
 
-    mod2 = dist_reduce_scatter_tensor()
+    mod2 = all_reduce_multi_group()
     xx2 = torch.ones([3], dtype=torch.int32)
     torchair.dynamo_export(xx2, model=mod2, dynamic=False, export_path="./false_export_path2", auto_atc_config_generated=True)
     torchair.dynamo_export(xx2, model=mod2, dynamic=True, export_path="./true_export_path2", auto_atc_config_generated=True)
 
-    mod3 = all_reduce_multi_group()
-    xx3 = torch.ones([0, 1, 2, 3], dtype=torch.int32)
+    mod3 = dist_reduce_scatter_tensor()
+    xx3 = torch.tensor([0, 1, 2, 3], dtype=torch.int32)
     output = torch.empty([2], dtype=torch.int32)
     torchair.dynamo_export(xx3, output, model=mod3, dynamic=False, export_path="./false_export_path3", auto_atc_config_generated=True)
     torchair.dynamo_export(xx3, output, model=mod3, dynamic=True, export_path="./true_export_path3", auto_atc_config_generated=True)
 
-    mod4 = dist_reduce_scatter_tensor()
-    torchair.dynamo_export(xx2, model=mod4, dynamic=False, export_path="./false_export_path4", auto_atc_config_generated=True)
-    torchair.dynamo_export(xx2, model=mod4, dynamic=True, export_path="./true_export_path4", auto_atc_config_generated=True)
+def example2(rank, world_size):
+    torch.npu.set_device("npu:" + str(rank))
+    torch.distributed.init_process_group("hccl", rank=rank, world_size=world_size)
+    yy = torch.tensor([0, 1, 2, 3], dtype=torch.int32).to("npu:" + str(rank))
+    # reduce_scatter没有cpu实现
+    mod4 = funcol_reduce_scatter_tensor()
+    torchair.dynamo_export(yy, model=mod4, dynamic=False, export_path="./false_export_path4", auto_atc_config_generated=True)
+    torchair.dynamo_export(yy, model=mod4, dynamic=True, export_path="./true_export_path4", auto_atc_config_generated=True)
 
 if __name__ == '__main__':
     unittest.main()

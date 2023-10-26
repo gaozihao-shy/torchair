@@ -4,7 +4,7 @@ import logging
 import torch.multiprocessing as mp
 import torch
 import torch.distributed._functional_collectives as funcol
-import torchair
+import torch_npu
 import torchair.ge_concrete_graph.ge_converter.experimental.hcom_allreduce
 from torchair.core.utils import logger
 from torchair.configs.compiler_config import CompilerConfig
@@ -29,10 +29,10 @@ class all_reduce_multi_group(torch.nn.Module):
         super().__init__()
 
     def forward(self, x):
-        x = funcol.allreduce(x, reduceOp='SUM', group=[0, 1], tag='test1')
-        x = funcol.allreduce(x, reduceOp='SUM', group=[0, 1], tag='test2')
-        x = funcol.allreduce(x, reduceOp='SUM', group=[0, 1], tag='test3')
-        x = funcol.allreduce(x, reduceOp='SUM', group=[0, 1], tag='test1') # 重复的group case
+        x = funcol.all_reduce(x, reduceOp='SUM', group=[0, 1], tag='test1')
+        x = funcol.all_reduce(x, reduceOp='SUM', group=[0, 1], tag='test2')
+        x = funcol.all_reduce(x, reduceOp='SUM', group=[0, 1], tag='test3')
+        x = funcol.all_reduce(x, reduceOp='SUM', group=[0, 1], tag='test1') # 重复的group case
         return x
 
 
