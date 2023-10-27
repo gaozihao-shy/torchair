@@ -19,7 +19,8 @@ from torch import Generator, contiguous_format, inf, strided
 from torch.types import Device, Number, SymInt, _bool, _complex, _device, _dtype, _float, _int, _layout, _qscheme, _size
 from torchair.ge_concrete_graph import ge_apis as ge
 from torchair.ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter
-from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec
+from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec, DataType
+from torchair.ge_concrete_graph.utils import dtype_promote, specific_op_input_layout
 
 
 @register_fx_node_ge_converter(torch.ops.aten.upsample_nearest2d.vec)
@@ -42,7 +43,11 @@ def conveter_aten_upsample_nearest2d_default(
     meta_outputs: TensorSpec = None,
 ):
     """NB: aten::upsample_nearest2d(Tensor self, SymInt[2] output_size, float? scales_h=None, float? scales_w=None) -> Tensor"""
-    raise NotImplementedError("torch.ops.aten.upsample_nearest2d.default ge_converter is not implemented!")
+    output_size = dtype_promote(output_size, target_dtype=DataType.DT_INT32)
+    out = ge.ResizeNearestNeighborV2(self, output_size, align_corners=False, half_pixel_centers=False)
+    specific_op_input_layout(out, indices=0, layout="NCHW")
+    specific_op_input_layout(out, indices=0, layout="NCHW")
+    return out
 
 
 @register_fx_node_ge_converter(torch.ops.aten.upsample_nearest2d.out)
