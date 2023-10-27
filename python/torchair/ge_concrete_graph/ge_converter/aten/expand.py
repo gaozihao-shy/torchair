@@ -47,4 +47,16 @@ def conveter_aten_expand_default(
             "torch.ops.aten.expand.default ge_converter is not implemented, " "when param implicit is True."
         )
 
-    return ge.BroadcastTo(self, size)
+    if isinstance(size, Tensor):
+        return ge.BroadcastTo(self, size)
+    else:
+        positive_size = []
+        for i in range(len(size)):
+            if size[i] == -1:
+                positive_size.append(meta_outputs.size[i])
+            else:
+                positive_size.append(size[i])
+                
+        if str(self._symsize) != str(positive_size):
+            return ge.BroadcastTo(self, size)
+        return self
