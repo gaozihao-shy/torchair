@@ -54,7 +54,7 @@ def conveter_aten_slice_Tensor(
             end = 2147483647
         elif end > 2147483647:
             raise NotImplementedError("ge.StridedSlice does not support shapes exceeding the INT32_MAX!")
-    if not end:
+    if end is None:
         end = 2147483647
     return ge.StridedSliceV2(self, start, end, axes=dim, strides=step)
 
