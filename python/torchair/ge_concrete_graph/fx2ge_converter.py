@@ -32,6 +32,7 @@ from torchair.configs.compiler_config import CompilerConfig
 from torchair.ge_concrete_graph.utils import convert_to_tensorboard, force_op_unknown_shape
 from torchair.ge_concrete_graph.supported_declaration import Support
 from torchair.ge_concrete_graph.export_config_generete import get_grouplist_from_graph, generate_atc_config
+from torchair.utils.export_utils import get_subpath, get_export_file_name
 from . import ge_apis as ge
 
 
@@ -454,16 +455,10 @@ class GeConcreteGraph(ConcreteGraphBase):
         self._executor.compile()
 
     def export(self, inputs) -> Any:
-        local_options, global_options = self._config.as_dict()
-        logger.info("local export options:")
-        for k, v in local_options.items():
-            logger.info(f"  {k}: {v}")
-        logger.info("global export options:")
-        for k, v in global_options.items():
-            logger.info(f"  {k}: {v}")
-
         file_path = self._config.export_config.export_path_dir
-        sub_file_path = self._config.export_config.export_path_subdir
+        sub_file_path = get_subpath(file_path)
+        file_name_air = get_export_file_name(self._config.export_config.export_name)
+
         export_graph = GeGraph()
         export_graph.MergeFrom(self._graph._proto)
 
@@ -485,11 +480,14 @@ class GeConcreteGraph(ConcreteGraphBase):
             from torch.distributed.distributed_c10d import _world
             world_rank_list = torch.distributed.get_process_group_ranks(_world.default_pg)
             group_list = get_grouplist_from_graph(export_graph)
-            logger.info(f"generate_atc_config file_path: {file_path}")
-            logger.info(f"generate_atc_config file_name: {self._config.export_config.export_name}")
-            generate_atc_config(file_path, file_name=self._config.export_config.export_name,
+            logger.info(f"generate_atc_config file_path: {file_path}, " +
+                        "file_name: {self._config.export_config.export_name}")
+            generate_atc_config(file_path, export_name=self._config.export_config.export_name,
                                 world_ranklist=world_rank_list, group_list=group_list)
 
+        local_options = {}
+        local_options["export_path_dir"] = file_path
+        local_options["export_name"] = file_name_air
         _torchair.export(export_graph.SerializeToString(), local_options)
 
     @property

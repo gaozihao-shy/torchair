@@ -8,7 +8,6 @@ class ExportConfig(NpuBaseConfig):
     def __init__(self):
         self.export_mode = False
         self.export_path_dir = None
-        self.export_path_subdir = None
         self.export_name = None
         self.weight_name = None
         self.inputs_name = None

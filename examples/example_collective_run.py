@@ -22,6 +22,7 @@ class AllReduceSingeGroup(torch.nn.Module):
 
     def forward(self, x):
         torch.distributed.all_reduce(x)
+        x = x + 1
         return x
 
 
@@ -34,6 +35,7 @@ class AllReduceMultiGroup(torch.nn.Module):
         x = funcol.all_reduce(x, reduceOp='SUM', group=[0, 1], tag='test2')
         x = funcol.all_reduce(x, reduceOp='SUM', group=[0, 1], tag='test3')
         x = funcol.all_reduce(x, reduceOp='SUM', group=[0, 1], tag='test1') # 重复的group case
+        x = x + 1
         return x
 
 

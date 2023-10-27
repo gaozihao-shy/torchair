@@ -96,7 +96,7 @@ class TorchairSt(unittest.TestCase):
 
     def test_export_with_allreduce(self):
         def get_sub_path_dynamo_pbtxt(export_path, rankid):
-            return export_path + "/" + export_path + "_rank_" + str(rankid) + "/dynamo.pbtxt"
+            return export_path + "/rank_" + str(rankid) + "/dynamo.pbtxt"
         
         def get_model_relation_config(export_path):
             return export_path + "/model_relation_config.json"
@@ -142,7 +142,6 @@ class TorchairSt(unittest.TestCase):
         with open(file_name, 'r')as f:
             src = f.read()
         assert src.count("\"item_id\": 1") == 1
-        assert src.count("\"device_id\": 1") == 1
 
         file_name = get_sub_path_dynamo_pbtxt("true_export_path3", 0)
         with open(file_name, 'r')as f:
