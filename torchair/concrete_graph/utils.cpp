@@ -11,6 +11,8 @@
 #include "torch/torch.h"
 
 #include "ATen/CPUFunctions.h"
+#include "interface/interface.h"
+#include <iostream>
 
 namespace tng {
 namespace {
@@ -210,6 +212,8 @@ Status AssembleDataToGe(const at::Tensor &tensor, ge::Tensor &ge_tensor) {
   // The input at tensor must be contiguous(), but not necessarily matched.
   // Therefore, when getting data_ptr, the calculation of the data_ptr address needs to skip storage_offset,
   // and the calculation of nbytes needs to be based on the shape after view.
+  bool re = tng::interface::HaveAlignedPtrResetWithParam();
+  std::cout<<"====get new reset func is "<<re<<std::endl;
   TNG_ASSERT_GE_OK(
       ge_tensor.SetData(static_cast<uint8_t *>(tensor.data_ptr()), tensor.numel() * tensor.element_size(), kDoNothing));
   return Status::Success();
@@ -233,6 +237,7 @@ Status AtTensorToGeTensor(const at::Tensor &tensor, ge::Tensor &ge_tensor) {
 
   ge::DataType ge_dtype = ge::DT_UNDEFINED;
   TNG_RETURN_IF_ERROR(AtDtypeToGeDtype(tensor.dtype().toScalarType(), ge_dtype));
+
 
   desc.SetDataType(ge_dtype);
   desc.SetShape(ge::Shape(tensor.sizes().vec()));
