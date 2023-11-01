@@ -515,12 +515,12 @@ class GeConcreteGraph(ConcreteGraphBase):
         logger.info(f"End auto tune for round {self._auto_tune_times - 1}")
 
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
-        inputs = [(arg if arg.is_contiguous() else arg.contiguous()) if isinstance(arg, torch.Tensor)
-                  else torch.tensor(arg) for arg in args]
-
         ge_inputs = [None for v in self._fx_inputs_mapping]
         for fx_idx, ge_idx in self._fx_inputs_mapping.items():
-            ge_inputs[ge_idx] = inputs[fx_idx]
+            assert fx_idx < len(args)
+            x = args[fx_idx]
+            ge_inputs[ge_idx] = (x if x.is_contiguous() else x.contiguous()) \
+                if isinstance(x, torch.Tensor) else torch.as_tensor(x)
         inputs = ge_inputs
 
         self._consume_data_into_inputs(inputs)
@@ -545,8 +545,7 @@ class GeConcreteGraph(ConcreteGraphBase):
 
         fx_outputs = [v for v in self._fx_outputs]
         for fx_idx, ge_idx in self._fx_outputs_mapping.items():
-            assert ge_idx < len(
-                ge_outputs), f"output index {ge_idx} out of range {len(ge_outputs)}"
+            assert ge_idx < len(ge_outputs), f"output index {ge_idx} out of range {len(ge_outputs)}"
             fx_outputs[fx_idx] = ge_outputs[ge_idx]
 
         del ge_outputs
