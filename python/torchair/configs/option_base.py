@@ -7,6 +7,10 @@ class OptionValue:
     def __init__(self, default, optional):
         self.__default = default
         self.__optional = optional
+        if self.__optional is not None:
+            for v in self.__optional:
+                if isinstance(v, (bool,)):
+                    self.__optional.append(int(v))
         self.__value = default
 
     def __bool__(self):
