@@ -106,7 +106,7 @@ Status DynamicNpuGraphExecutor::Run(const std::vector<at::Tensor> &torch_inputs,
     if (!assigned_outputs.empty() && assigned_outputs[i].has_value()) {
       outputs[i] = assigned_outputs[i].value();
       TNG_LOG(DEBUG) << "Assemble assigned torch output " << i << " " << DebugString(outputs[i]) << "(ge output is "
-                     << DebugString(outputs[i]) << ")";
+                     << DebugString(ge_outputs[i]) << ")";
       continue;
     }
     TNG_RETURN_IF_ERROR(GeTensorToAtTensor(ge_outputs[i], outputs[i]));
