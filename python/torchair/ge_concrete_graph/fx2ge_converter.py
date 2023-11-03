@@ -439,12 +439,7 @@ class GeConcreteGraph(ConcreteGraphBase):
     def compile(self) -> Any:
         local_compile_options, global_compile_options = self._config.as_dict()
         local_compile_options["ge.exec.formatMode"] = "1"
-        logger.info("local compile options:")
-        for k, v in local_compile_options.items():
-            logger.info(f"  {k}: {v}")
-        logger.info("global compile options:")
-        for k, v in global_compile_options.items():
-            logger.info(f"  {k}: {v}")
+        global_compile_options["ge.featureBaseRefreshable"] = "1"
 
         self.graph.attr["_input_placements"].list.i.extend(
             self._input_placements)
@@ -454,12 +449,27 @@ class GeConcreteGraph(ConcreteGraphBase):
 
         self._complement_graph_attr()
         self._graph_output_ref_input = _mapping_assign_op_to_graph_output(self.graph)
+
         if self._config.debug.graph_dump.enabled and len(self._graph_output_ref_input):
             self.dump(f'dynamo_after_mapping_assign_{datetime.now().strftime("%Y%m%d%H%M%S%f")}.pbtxt')
+
+        # support output memory reuse while output is not ref to input
+        output_reuse_indexes = [x for x in range(len(self.outputs)) if x not in self._graph_output_ref_input.keys()]
+        reuse_indexes_str = ""
+        for i in output_reuse_indexes:
+            reuse_indexes_str += str(i) + ','
+        local_compile_options["ge.exec.outputReuseMemIndexes"] = reuse_indexes_str[:-1]
 
         _normalize_ge_graph(self.graph)
 
         initialize_graph_engine(global_compile_options)
+
+        logger.info("local compile options:")
+        for k, v in local_compile_options.items():
+            logger.info(f"  {k}: {v}")
+        logger.info("global compile options:")
+        for k, v in global_compile_options.items():
+            logger.info(f"  {k}: {v}")
 
         self._executor.load(self.graph.SerializeToString(),
                             local_compile_options)
