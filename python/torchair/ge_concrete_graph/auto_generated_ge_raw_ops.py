@@ -17019,7 +17019,6 @@ def IndexByTensor(x: Tensor,
     y = Tensor(op, output_index)
     output_index += 1
 
-    # return outputs
     return y
 
 
