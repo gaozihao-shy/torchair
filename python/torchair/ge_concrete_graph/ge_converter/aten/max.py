@@ -18,8 +18,11 @@ import torch
 from torch import Generator, contiguous_format, inf, strided
 from torch.types import Device, Number, SymInt, _bool, _complex, _device, _dtype, _float, _int, _layout, _qscheme, _size
 from torchair.ge_concrete_graph import ge_apis as ge
-from torchair.ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter
+from torchair.ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter, declare_supported
 from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec
+from torchair.ge_concrete_graph.utils import dtype_promote
+from torchair.ge_concrete_graph.supported_declaration import _TypedTensor, F32, F16, F64, I32, I16, I64, I8, U8, BOOL, \
+    Support
 
 
 @register_fx_node_ge_converter(torch.ops.aten.max.other)
@@ -28,18 +31,33 @@ def conveter_aten_max_other(self: Tensor, other: Tensor, meta_outputs: TensorSpe
     raise NotImplementedError("torch.ops.aten.max.other ge_converter is not implemented!")
 
 
+@declare_supported(
+    [
+        Support(F32(1, 3)),
+        Support(F32(2, 3)),
+    ]
+)
 @register_fx_node_ge_converter(torch.ops.aten.max.default)
 def conveter_aten_max_default(self: Tensor, meta_outputs: TensorSpec = None):
     """NB: aten::max(Tensor self) -> Tensor"""
-    raise NotImplementedError("torch.ops.aten.max.default ge_converter is not implemented!")
+    dims = [i for i in range(self.rank)]
+    return ge.ReduceMax(self, dims)
 
 
+@declare_supported(
+    [
+        Support(F32(4, 4), 1, False),
+        Support(F32(4, 4), 0, True),
+    ]
+)
 @register_fx_node_ge_converter(torch.ops.aten.max.dim)
 def conveter_aten_max_dim(
     self: Tensor, dim: int, keepdim: bool = False, meta_outputs: List[TensorSpec] = None
 ):
     """NB: aten::max.dim(Tensor self, int dim, bool keepdim=False) -> (Tensor values, Tensor indices)"""
-    raise NotImplementedError("torch.ops.aten.max.dim ge_converter is not implemented!")
+    index, output = ge.ArgMaxWithValue(self, dimension=dim, keep_dims=keepdim)
+    index = dtype_promote(index, target_dtype=meta_outputs[1].dtype)
+    return output, index
 
 
 @register_fx_node_ge_converter(torch.ops.aten.max.dim_max)
