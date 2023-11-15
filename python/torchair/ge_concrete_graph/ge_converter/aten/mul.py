@@ -34,7 +34,7 @@ from torchair.ge_concrete_graph.utils import dtype_promote, DataType
 def conveter_aten_mul_Tensor(self: Tensor, other: Tensor, meta_outputs: TensorSpec = None):
     """NB: aten::mul.Tensor(Tensor self, Tensor other) -> Tensor"""
     if self.dtype == DataType.DT_BOOL:
-        self, other = dtype_promote(self, other, target_dtype=torch.float32)
+        self, other = dtype_promote(self, other, target_dtype=torch.float16)
         return ge.Cast(ge.Mul(self, other), dst_type=meta_outputs.dtype)
     return ge.Mul(self, other)
 
