@@ -14,6 +14,20 @@ logger.setLevel(logging.DEBUG)
 
 
 class TorchairSt(unittest.TestCase):
+    def setUp(self) -> None:
+        self.clean_env()
+        return super().setUp()
+
+    def tearDown(self) -> None:
+        self.clean_env()
+        return super().tearDown()
+
+    def clean_env(self):
+        for export_path in ["export_file", "false_export_path2", "true_export_path2", \
+                            "true_export_path3", "test_export_file_path"]:
+            if os.path.exists(export_path):
+                shutil.rmtree(export_path)
+
     def test_export(self):
         def get_dumped_file_list(dir_path, file_extension='.pbtxt'):
             return [i for i in os.listdir(dir_path) if i.startswith('dynamo') and i.endswith(f'{file_extension}')]
@@ -32,9 +46,7 @@ class TorchairSt(unittest.TestCase):
         x = torch.randn(2, 4)
         y = torch.randn(2, 4)
 
-        export_path1 = "./test_export_file_False"
-        if os.path.exists(export_path1):
-            shutil.rmtree(export_path1)
+        export_path1 = "test_export_file_path"
         torchair.dynamo_export(x, y, model=model, export_path=export_path1, dynamic=False)
 
         dumped_file_list = get_dumped_file_list(export_path1)
@@ -76,9 +88,7 @@ class TorchairSt(unittest.TestCase):
         x = torch.randn(2, 4)
         y = torch.randn(2, 4)
 
-        export_path1 = "./test_export_file_True"
-        if os.path.exists(export_path1):
-            shutil.rmtree(export_path1)
+        export_path1 = "test_export_file_path"
 
         torchair.dynamo_export(x, y, model=model, export_path=export_path1, dynamic=True)
 
@@ -116,7 +126,7 @@ class TorchairSt(unittest.TestCase):
         file_name = get_sub_path_dynamo_pbtxt("export_file", 0)
         with open(file_name, 'r')as f:
             src = f.read()
-        assert src.count("op: \"FileConstant\"") == 2
+        assert src.count("op: \"Const\"") == 2
         assert src.count("op: \"Data\"") == 2
         assert src.count("op: \"HcomAllReduce\"") == 1
         assert src.count("key: \"ranklist\"") == 1
@@ -148,10 +158,41 @@ class TorchairSt(unittest.TestCase):
             src = f.read()
         assert src.count("HcomReduceScatter") == 3 # dist reduce_scatter_tensor入图
 
-        for export_path in ["export_file", "false_export_path2", "true_export_path2", \
-                            "true_export_path3"]:
-            if os.path.exists(export_path):
-                shutil.rmtree(export_path)
+    def test_export_weight_externalized(self):
+        def get_dumped_file_list(dir_path, file_extension='.pbtxt'):
+            return [i for i in os.listdir(dir_path) if i.startswith('dynamo') and i.endswith(f'{file_extension}')]
+
+        class Model(torch.nn.Module):
+
+            def __init__(self):
+                super().__init__()
+                size = 1024 * 1024 * 512 # weigh = 1G
+                self.p1 = torch.nn.Parameter(torch.randn([size], dtype=torch.float16))
+            def forward(self, x, y):
+                x = x + y
+                w = self.p1 * 2
+                return x, w
+
+
+        model = Model()
+        x = torch.randn(2, 4)
+        y = torch.randn(2, 4)
+
+        export_path1 = "test_export_file_path"
+
+        torchair.dynamo_export(x, y, model=model, export_path=export_path1, dynamic=False)
+
+        dumped_file_list = get_dumped_file_list(export_path1)
+        dumped_file_list.sort(key=lambda file_name: os.path.getmtime(os.path.join(export_path1, file_name)))
+        assert dumped_file_list.__len__() > 0
+        file_name = os.path.join(export_path1, dumped_file_list[-1])
+
+        with open(file_name, 'r')as f:
+            src = f.read()
+
+        assert src.count("op: \"FileConstant\"") == 1
+        assert src.count("op: \"Data\"") == 2
+        assert src.count("op: \"Shape\"") == 0
 
 
 class AllReduceSingeGroup(torch.nn.Module):
