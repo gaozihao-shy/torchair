@@ -1,6 +1,7 @@
 #include <iostream>
 #include "core/NPUStream.h"
 #include "core/NPUBlockHandle.h"
+#include "core/NPUFunctions.h"
 
 namespace c10_npu {
 namespace {
@@ -26,4 +27,9 @@ void *GetBlockPtr(const void *handle) { return nullptr; }
 size_t GetBlockSize(const void *handle) { return 0U; }
 
 } // namespace NPUCachingAllocator
+
+aclError AclrtGetDevice(int32_t *deviceId) { return ACL_ERROR_NONE; }
+
+aclError AclrtSetDevice(c10::DeviceIndex device) { return ACL_ERROR_NONE; }
+
 }  // namespace c10_npu

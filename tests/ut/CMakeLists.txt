@@ -26,6 +26,7 @@ target_compile_definitions(torchair_ut_lib PRIVATE google=ascend_private)
 target_link_libraries(torchair_ut_lib PRIVATE
         _abi_compat_ge_apis
         torch_nopython_libs
+        torch_npu_libs
         ge_libs
         ascend_metadef_libs
         acl_libs)

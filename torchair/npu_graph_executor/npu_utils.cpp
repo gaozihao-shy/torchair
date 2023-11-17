@@ -9,12 +9,13 @@
 
 #include "acl/acl_rt.h"
 #include "torch_npu/inc/core/NPUStream.h"
+#include "torch_npu/inc/core/NPUFunctions.h"
 
 namespace tng {
 
 Status GetCurrentStream(void **stream) {
   int device_index = -1;
-  auto ret = aclrtGetDevice(&device_index);
+  auto ret = c10_npu::AclrtGetDevice(&device_index);
   TNG_ASSERT(ret == ACL_ERROR_NONE, "ACL get device failed, return %d", ret);
   *stream = c10_npu::getCurrentNPUStream(device_index).stream();
   return Status::Success();

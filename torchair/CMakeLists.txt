@@ -21,6 +21,7 @@ set_target_properties(_torchair PROPERTIES LINK_FLAGS "-Wl,-rpath,$ORIGIN/")
 target_link_libraries(_torchair PRIVATE
         _abi_compat_ge_apis
         torch_libs
+        torch_npu_libs
         ge_libs
         acl_libs
         ascend_metadef_libs)
