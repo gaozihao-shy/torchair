@@ -270,12 +270,17 @@ def _save_weight2file(inputs, file_path, weight_name, num_weight_in_graph):
     logger.info(f'save Weight tensor to file...')
     saved_num = 0
     for i, inp in enumerate(inputs):
-        if id(inp) in weight_name:
-            file_id = weight_name[id(inp)]
-            if inp.is_cpu:
-                inp.numpy().tofile(file_path + "/" + file_id.replace(".", "_"))
+        file_id = weight_name.get(id(inp))
+        if file_id is not None:
+            file_path_and_name = file_path + "/" + file_id.replace(".", "_")
+            if inp.dtype is torch.bfloat16:
+                with open(file_path_and_name, "w") as f:
+                    # args1: True mean save as readable not tar.gz
+                    # args2: False mean not save data len
+                    inp.untyped_storage()._write_file(f, True, False, torch._utils._element_size(torch.bfloat16))
             else:
-                inp.cpu().numpy().tofile(file_path + "/" + file_id.replace(".", "_"))
+                inp.numpy(force=True).tofile(file_path_and_name)
+
             saved_num += 1
             print('\r torchair dynamo export save weight {0}% {1}/{2}'.format(
                   min(100, int(saved_num / num_weight_in_graph * 100)), saved_num, num_weight_in_graph), end='')
@@ -471,11 +476,8 @@ class GeConcreteGraph(ConcreteGraphBase):
         export_graph = GeGraph()
         export_graph.MergeFrom(self._graph._proto)
 
-        if os.path.exists(file_path) is False:
-            os.makedirs(file_path)
-
         if os.path.exists(sub_file_path) is False:
-            os.makedirs(sub_file_path)
+            os.makedirs(sub_file_path, exist_ok=True)
 
         num_weight_in_graph = _trans_export_protobuf(inputs, export_graph, file_path, self._config)
 
