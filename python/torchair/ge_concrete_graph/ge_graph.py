@@ -905,7 +905,7 @@ def Cast(x: Tensor, *, dst_type: int, dependencies=[], node_name=None) -> Tensor
 
 
 def Const(v: Any, dtype: int = None, name=None) -> Tensor:
-    if dtype is not None and not _is_supported_ge_dtype_by_numpy(dtype):
+    if dtype is not None and not _is_supported_ge_dtype_by_numpy(dtype) and not dtype is DataType.DT_BF16:
         # TO DO: unsupported dtype cast for numpy, currently resolved by inserting ge.Cast
         return Cast(Const(v, dtype=None, name=name), dst_type=dtype)
 
@@ -913,6 +913,26 @@ def Const(v: Any, dtype: int = None, name=None) -> Tensor:
     op.type = "Const"
     op.name = next_unique_name(name, "Const")
     value = op.attr["value"].t
+
+    if isinstance(v, torch.Tensor) and v.dtype is torch.bfloat16:
+        # TO DO: Maybe other numpy unsupported dtype
+        import io
+        f = io.BytesIO()
+        v.storage()._write_file(f, False, False, torch._utils._element_size(torch.bfloat16))
+        value.data = f.getvalue()
+        value.desc.dtype = _ge_dtype_to_ge_proto_dtype(DataType.DT_BF16)
+        value.desc.layout = "ND"
+        value.desc.shape.dim.extend(tuple(v.shape))
+
+        op.attr["_readable_value"].s = compat_as_bytes(f"{v.tolist()}")
+        op.output_desc.extend([value.desc])
+        const_tensor = Tensor(op)
+
+        return const_tensor
+
+    if isinstance(v, torch.Tensor):
+        v = v.numpy(force=True)
+
     if dtype is None:
         if isinstance(v, np.ndarray):
             narray = v

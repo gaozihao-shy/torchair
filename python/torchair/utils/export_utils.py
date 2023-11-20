@@ -68,9 +68,9 @@ def _is_weight_externalized(inputs, weight_name, export_graph):
                             f'and weight_externalized is {weight_externalized}')
                 return weight_externalized
 
-            y = ge.Const(inp.numpy() if inp.is_cpu else inp.cpu().numpy(),
-                dtype=torch_type_to_ge_type(inp.dtype),
-                name=export_graph.op[i].name)
+            y = ge.Const(inp,
+                         dtype=torch_type_to_ge_type(inp.dtype),
+                         name=export_graph.op[i].name)
 
             protobuf_size += y.node.ByteSize()
             print('\r analyze progress {0}%'.format(
@@ -104,6 +104,7 @@ def _trans_export_protobuf(inputs, export_graph, file_path, config):
 
     for i, inp in enumerate(inputs):
         if id(inp) in weight_name:
+            assert inp.is_contiguous()
             logger.debug(f'  Weight {i} dtype: {inp.dtype} shape: {inp.shape}')
             if weight_externalized:
                 file_id = weight_name[id(inp)]
@@ -112,7 +113,7 @@ def _trans_export_protobuf(inputs, export_graph, file_path, config):
                                     file_path=file_path + "/" + file_id.replace(".", "_"),
                                     node_name=export_graph.op[i].name)
             else:
-                y = ge.Const(inp.numpy() if inp.is_cpu else inp.cpu().numpy(),
+                y = ge.Const(inp,
                              dtype=torch_type_to_ge_type(inp.dtype),
                              name=export_graph.op[i].name)
             export_graph.op[i].Clear()
@@ -130,10 +131,14 @@ def _save_weight2file(inputs, file_path, weight_name, num_weight_in_graph):
     for i, inp in enumerate(inputs):
         if id(inp) in weight_name:
             file_id = weight_name[id(inp)]
-            if inp.is_cpu:
-                inp.numpy().tofile(file_path + "/" + file_id.replace(".", "_"))
+            file_path_and_name = file_path + "/" + file_id.replace(".", "_")
+            if inp.dtype is torch.bfloat16:
+                with open(file_path_and_name, "w") as f:
+                    # args1: True mean save as readable not tar.gz or other
+                    # args2: False mean not save data len
+                    inp.storage()._write_file(f, True, False, torch._utils._element_size(torch.bfloat16))
             else:
-                inp.cpu().numpy().tofile(file_path + "/" + file_id.replace(".", "_"))
+                inp.numpy(force=True).tofile(file_path_and_name)
             saved_num += 1
             print('\r torchair dynamo export save weight {0}% {1}/{2}'.format(
                   min(100, int(saved_num / num_weight_in_graph * 100)), saved_num, num_weight_in_graph), end='')
