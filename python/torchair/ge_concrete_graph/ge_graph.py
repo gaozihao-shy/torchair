@@ -918,7 +918,7 @@ def Const(v: Any, dtype: int = None, name=None) -> Tensor:
         # TO DO: Maybe other numpy unsupported dtype
         import io
         f = io.BytesIO()
-        v.storage()._write_file(f, False, False, torch._utils._element_size(torch.bfloat16))
+        v.untyped_storage()._write_file(f, False, False, torch._utils._element_size(torch.bfloat16))
         value.data = f.getvalue()
         value.desc.dtype = _ge_dtype_to_ge_proto_dtype(DataType.DT_BF16)
         value.desc.layout = "ND"
@@ -929,9 +929,6 @@ def Const(v: Any, dtype: int = None, name=None) -> Tensor:
         const_tensor = Tensor(op)
 
         return const_tensor
-
-    if isinstance(v, torch.Tensor):
-        v = v.numpy(force=True)
 
     if dtype is None:
         if isinstance(v, np.ndarray):

@@ -166,11 +166,13 @@ class TorchairSt(unittest.TestCase):
 
             def __init__(self):
                 super().__init__()
-                size = 1024 * 1024 * 512 # weigh = 1G
-                self.p1 = torch.nn.Parameter(torch.randn([size], dtype=torch.float16))
+                self.p1 = torch.nn.Parameter(torch.randn([1024, 1024, 1024], dtype=torch.float16))
+                self.p2 = torch.nn.Parameter(torch.randn([10], dtype=torch.float16))
+
             def forward(self, x, y):
                 x = x + y
                 w = self.p1 * 2
+                b = self.p2 * 2
                 return x, w
 
 
@@ -190,7 +192,7 @@ class TorchairSt(unittest.TestCase):
         with open(file_name, 'r')as f:
             src = f.read()
 
-        assert src.count("op: \"FileConstant\"") == 1
+        assert src.count("op: \"FileConstant\"") == 2
         assert src.count("op: \"Data\"") == 2
         assert src.count("op: \"Shape\"") == 0
 
@@ -205,14 +207,14 @@ class TorchairSt(unittest.TestCase):
                 size = 10
                 self.p1 = torch.nn.Parameter(torch.randn([size], dtype=torch.bfloat16))
             def forward(self, x, y):
-                x = x + y
+                x = x + y + torch.ones([2, 4], dtype=torch.float16)
                 w = self.p1 * 2
                 return x, w
 
 
         model = Model()
-        x = torch.randn(2, 4)
-        y = torch.randn(2, 4)
+        x = torch.randn([2, 4], dtype=torch.bfloat16)
+        y = torch.randn([2, 4], dtype=torch.bfloat16)
 
         export_path1 = "test_export_file_path"
 
@@ -226,7 +228,8 @@ class TorchairSt(unittest.TestCase):
         with open(file_name, 'r')as f:
             src = f.read()
 
-        assert src.count("op: \"Const\"") == 2
+        assert src.count("op: \"Const\"") == 4
+        assert src.count("key: \"_readable_value\"") == 4
         assert src.count("op: \"Data\"") == 2
         assert src.count("op: \"Shape\"") == 0
 

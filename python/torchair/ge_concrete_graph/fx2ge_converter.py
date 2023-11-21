@@ -29,10 +29,10 @@ from torchair.ge_concrete_graph.ge_graph import torch_type_to_ge_type, torch_typ
 from torchair.ge_concrete_graph.ge_graph import is_sym, sym_to_ge_dtype
 from torchair.core.backend import TorchNpuGraph
 from torchair.configs.compiler_config import CompilerConfig
-from torchair.ge_concrete_graph.utils import convert_to_tensorboard, force_op_unknown_shape
+from torchair.ge_concrete_graph.utils import convert_to_tensorboard, force_op_unknown_shape, dump_graph
 from torchair.ge_concrete_graph.supported_declaration import Support
 from torchair.ge_concrete_graph.export_config_generete import get_grouplist_from_graph, generate_atc_config
-from torchair.utils.export_utils import trans_pb_and_save_weight
+from torchair.utils.export_utils import make_export_graph, get_export_file_name
 from . import ge_apis as ge
 
 
@@ -245,24 +245,6 @@ def _get_executor_type():
     return ExecutorType.CPU
 
 
-def dump_graph(path: str, graph):
-    if path is None:
-        return
-
-    if path.endswith(".txt"):
-        with open(path, "w+") as f:
-            f.write(str(graph))
-    elif path.endswith('.py'):
-        with open(path, "w+") as f:
-            f.write(str(graph.python_code))
-    else:
-        try:
-            with open(path, "w+") as f:
-                f.write(str(convert_to_tensorboard(graph)))
-        except Exception as e:
-            print(f"dump pbtxt failed {e}", flush=True)
-
-
 class GeConcreteGraph(ConcreteGraphBase):
     def __init__(self, config: CompilerConfig, graph=None, name=None):
         self._graph = GeGraph() if graph is None else graph
@@ -393,6 +375,10 @@ class GeConcreteGraph(ConcreteGraphBase):
     def graph(self):
         return self._graph
 
+    @property
+    def config(self):
+        return self._config
+
     def set_fx_inputs_mapping(self, fx_inputs_mapping):
         self._fx_inputs_mapping = fx_inputs_mapping
 
@@ -426,14 +412,13 @@ class GeConcreteGraph(ConcreteGraphBase):
         self._executor.compile()
 
     def export(self, inputs) -> Any:
-        export_graph = GeGraph()
-        export_graph.MergeFrom(self._graph._proto)
+        file_path = self.config.export_config.export_path_dir
+        file_name_air = get_export_file_name(self.config.export_config.export_name)
 
-        file_path, sub_file_path, file_name_air = trans_pb_and_save_weight(inputs, self._config, export_graph)
+        _normalize_ge_graph(self.graph)
 
-        _normalize_ge_graph(export_graph)
-
-        dump_graph(sub_file_path + "/dynamo.pbtxt", export_graph)
+        # common graph modification should be completed
+        export_graph = make_export_graph(inputs, self._config, self.graph)
 
         if self._config.export_config.auto_atc_config_generated is True and torch.distributed.is_initialized():
             from torch.distributed.distributed_c10d import _world
