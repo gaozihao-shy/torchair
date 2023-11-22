@@ -1,3 +1,4 @@
+import math
 from torchair.core.utils import logger
 import logging
 from torchair.core.backend import TorchNpuGraph
@@ -310,6 +311,24 @@ class TorchairSt(unittest.TestCase):
         model(x)
 
         GeConcreteGraph.__call__ = src_call
+
+    def test_torch_sym(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x):
+                assert len(x.size()) >= 1
+                a = float(x.size(-1))
+                b = 1 / math.sqrt(x.size(-1))
+                return a + b
+
+        model = Model()
+        model = torch.compile(model, backend=npu_backend, dynamic=True)
+        for i in range(10, 20):
+            x = torch.randn(10, i, i + 1)
+            model(x)
+
 
 
 if __name__ == '__main__':
