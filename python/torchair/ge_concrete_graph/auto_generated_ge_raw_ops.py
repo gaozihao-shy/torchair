@@ -83808,6 +83808,40 @@ def ReduceMeanWithCast(x: Tensor, axes: Tensor, *, keep_dims: bool=False, noop_w
   
   return y
 
+#This api is auto-generated from IR MoeComputeExpertTokens
+@auto_convert_to_tensor([False], [False])
+def MoeComputeExpertTokens(x1: Tensor, *, num_expert_x2: int=0, dependencies=[], node_name=None):
+  """REG_OP(MoeComputeExpertTokens)\n
+.INPUT(x1, TensorType({DT_INT32}))\n
+.OUTPUT(Y, TensorType({DT_INT32}))\n
+.ATTR(num_expert_x2, Int, 0)\n
+"""
+
+  op = get_default_ge_graph().op.add()
+  op.type = "MoeComputeExpertTokens"
+  op.name = next_unique_name(node_name, "MoeComputeExpertTokens")
+
+  # process dependices
+  for dependency in dependencies:
+    op.input.append(dependency.controller)
+
+  # process inputs
+  op.input.append(x1.tensor)
+  op.input_desc.add().CopyFrom(x1.desc)
+  op.input_desc[-1].name = "x1"
+
+  # process attrs
+  op.attr["num_expert_x2"].i = num_expert_x2
+
+  # process outputs
+  output_index = 0
+  op.output_desc.add().name = "y"
+  y = Tensor(op, output_index)
+  output_index += 1
+
+
+  return y
+
 
 #This api is auto-generated from IR MaskedSoftmaxWithRelPosBias
 @auto_convert_to_tensor([False, False, False], [False, True, False])
