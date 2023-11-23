@@ -96,7 +96,7 @@ Status NpuAllocator::FreeFeatureMemory(ge::MemBlock *block) {
     return Status::Success();
   }
   aclrtContext free_ctx;
-  TNG_ASSERT_GE_OK(aclrtGetCurrentContext(&free_ctx));
+  auto ret = aclrtGetCurrentContext(&free_ctx);
   // use malloc context to free
   TNG_ASSERT_GE_OK(aclrtSetCurrentContext(iter->second));
   TNG_LOG(INFO) << "[MemoryTrace]FreeFeatureMemory: Try to free feature map memory, current free context = " << free_ctx
@@ -108,7 +108,9 @@ Status NpuAllocator::FreeFeatureMemory(ge::MemBlock *block) {
   TNG_LOG(INFO) << "[MemoryTrace]FreeFeatureMemory: Free feature map memory success, block use count = "
                 << block->GetCount() << " , feature map memory pool size = " << feature_map_mem_pool_.size();
   block = nullptr;
-  aclrtSetCurrentContext(free_ctx);
+  if (ret == ACL_ERROR_NONE) {
+    TNG_ASSERT_GE_OK(aclrtSetCurrentContext(free_ctx));
+  }
   return Status::Success();
 }
 }  // namespace tng

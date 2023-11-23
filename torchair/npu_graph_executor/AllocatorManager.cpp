@@ -16,15 +16,12 @@ std::shared_ptr<ge::Allocator> AllocatorManager::EnsureAllocatorRegistered(void 
     return iter->second;
   }
   std::shared_ptr<NpuAllocator> allocator_ptr = std::make_shared<NpuAllocator>(stream);
-  if (allocator_ptr == nullptr) {
-    return nullptr;
-  }
   TNG_LOG(INFO) << "External allocator did not registered, register allocator = " << allocator_ptr
                 << " while stream = " << stream;
-  stream_allocator_registered_[stream] = allocator_ptr;
   if (!Session::GetInstance().RegisterExternalAllocator(stream, allocator_ptr).IsSuccess()) {
     return nullptr;
   }
+  stream_allocator_registered_[stream] = allocator_ptr;
   return allocator_ptr;
 }
 

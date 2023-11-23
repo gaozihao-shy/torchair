@@ -406,8 +406,8 @@ class GeGraph(object):
             return f'{outputs} = {func_name}({inputs_string})'
 
     def add_python_code(self, args, kwargs, outputs, func):
-        args = parse_inputs(args)
-        kwargs = parse_kwargs(kwargs)
+        args_list = parse_inputs(args)
+        kwargs_list = parse_kwargs(kwargs)
         func_name = f"ge.{func.__name__}"
 
         outputs_name = ', '.join(parse_inputs(outputs, mode='output'))
@@ -415,7 +415,10 @@ class GeGraph(object):
             outputs_name = f'\n{outputs_name}'
 
         ge_name = outputs.node.name if isinstance(outputs, Tensor) else None
-        self._python_code += f'{self.format_python_code(outputs_name, func_name, ge_name, args, kwargs)}\n'
+        # if node_name is in kwargs, no need to add ge_name
+        if 'node_name' in kwargs.keys():
+            ge_name = None
+        self._python_code += f'{self.format_python_code(outputs_name, func_name, ge_name, args_list, kwargs_list)}\n'
 
     @property
     def python_code(self):
@@ -848,7 +851,7 @@ def get_invalid_desc():
 
 @auto_convert_to_tensor([], [])
 def Data(*, index: int, dtype: int, shape: List[int] = None, format: str = "ND", placement: str,
-         node_name = None) -> Tensor:
+         node_name=None) -> Tensor:
     op = get_default_ge_graph().op.add()
     op.type = "Data"
     op.name = next_unique_name(node_name, "Data")

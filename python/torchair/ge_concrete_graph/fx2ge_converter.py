@@ -345,7 +345,7 @@ class GeConcreteGraph(ConcreteGraphBase):
     def parse_input(self, target: 'Target', args: Tuple[Argument, ...], kwargs: Dict[str, Any], meta_outputs: Any):
         if is_sym(meta_outputs):
             data = ge.Data(index=len(self._inputs),
-                           dtype=sym_to_ge_dtype(meta_outputs), shape=[], placement='CPU')
+                           dtype=sym_to_ge_dtype(meta_outputs), shape=[], placement='CPU', node_name=target)
             data.set_meta(meta_outputs)
             self._inputs.append(data)
             self._input_placements.append(Placement.HOST)
@@ -356,7 +356,7 @@ class GeConcreteGraph(ConcreteGraphBase):
             placement = Placement.HOST if (
                 meta_outputs.device is None or meta_outputs.device.type == 'cpu') else Placement.DEVICE
             data = ge.Data(index=len(self._inputs), dtype=dtype,
-                           shape=shape, placement='CPU' if (placement == Placement.HOST) else 'NPU')
+                           shape=shape, placement='CPU' if (placement == Placement.HOST) else 'NPU', node_name=target)
             data.set_meta(meta_outputs)
             self._inputs.append(data)
             self._input_placements.append(placement)
@@ -454,10 +454,7 @@ class GeConcreteGraph(ConcreteGraphBase):
 
         # support output memory reuse while output is not ref to input
         output_reuse_indexes = [x for x in range(len(self.outputs)) if x not in self._graph_output_ref_input.keys()]
-        reuse_indexes_str = ""
-        for i in output_reuse_indexes:
-            reuse_indexes_str += str(i) + ','
-        local_compile_options["ge.exec.outputReuseMemIndexes"] = reuse_indexes_str[:-1]
+        local_compile_options["ge.exec.outputReuseMemIndexes"] = ",".join(str(x) for x in output_reuse_indexes)
 
         _normalize_ge_graph(self.graph)
 

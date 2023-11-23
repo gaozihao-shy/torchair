@@ -22,7 +22,7 @@ class AllocatorManager {
   AllocatorManager &operator=(AllocatorManager &&other) = delete;
 
   std::shared_ptr<ge::Allocator> EnsureAllocatorRegistered(void *stream);
-  std::unordered_map<void *, std::shared_ptr<ge::Allocator>> GetAllRegisteredAllocator() {
+  const std::unordered_map<void *, std::shared_ptr<ge::Allocator>>& GetAllRegisteredAllocator() const {
     return stream_allocator_registered_;
   }
 
