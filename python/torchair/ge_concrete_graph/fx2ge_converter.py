@@ -29,10 +29,10 @@ from torchair.ge_concrete_graph.ge_graph import torch_type_to_ge_type, torch_typ
 from torchair.ge_concrete_graph.ge_graph import is_sym, sym_to_ge_dtype
 from torchair.core.backend import TorchNpuGraph
 from torchair.configs.compiler_config import CompilerConfig
-from torchair.ge_concrete_graph.utils import convert_to_tensorboard, force_op_unknown_shape
+from torchair.ge_concrete_graph.utils import convert_to_tensorboard, force_op_unknown_shape, dump_graph
 from torchair.ge_concrete_graph.supported_declaration import Support
 from torchair.ge_concrete_graph.export_config_generete import get_grouplist_from_graph, generate_atc_config
-from torchair.utils.export_utils import get_subpath, get_export_file_name
+from torchair.utils.export_utils import make_export_graph, get_export_file_name
 from . import ge_apis as ge
 
 
@@ -245,62 +245,6 @@ def _get_executor_type():
     return ExecutorType.CPU
 
 
-def _trans_export_protobuf(inputs, export_graph, file_path, config):
-    weight_name = config.export_config.weight_name
-    inputs_name = config.export_config.inputs_name
-    num_weight_in_graph = 0
-    for i, inp in enumerate(inputs):
-        if id(inp) in weight_name:
-            logger.debug(f'  Weight {i} dtype: {inp.dtype} shape: {inp.shape}')
-            file_id = weight_name[id(inp)]
-            y = ge.FileConstant(shape=list(inp.shape),
-                                dtype=torch_type_to_ge_type(inp.dtype),
-                                file_path=file_path + "/" + file_id.replace(".", "_"),
-                                node_name=export_graph.op[i].name)
-            export_graph.op[i].Clear()
-            export_graph.op[i].MergeFrom(y._node)
-            num_weight_in_graph += 1
-        if id(inp) in inputs_name:
-            logger.debug(f'  Input {i} dtype: {inp.dtype} shape: {inp.shape}')
-            export_graph.op[i].attr["use_define_name"].s = compat_as_bytes(inputs_name[id(inp)])
-    return num_weight_in_graph
-
-
-def _save_weight2file(inputs, file_path, weight_name, num_weight_in_graph):
-    logger.info(f'save Weight tensor to file...')
-    saved_num = 0
-    for i, inp in enumerate(inputs):
-        if id(inp) in weight_name:
-            file_id = weight_name[id(inp)]
-            if inp.is_cpu:
-                inp.numpy().tofile(file_path + "/" + file_id.replace(".", "_"))
-            else:
-                inp.cpu().numpy().tofile(file_path + "/" + file_id.replace(".", "_"))
-            saved_num += 1
-            print('\r torchair dynamo export save weight {0}% {1}/{2}'.format(
-                  min(100, int(saved_num / num_weight_in_graph * 100)), saved_num, num_weight_in_graph), end='')
-    print(" ")
-    logger.info(f'save Weight tensor to file over...')
-
-
-def dump_graph(path: str, graph):
-    if path is None:
-        return
-
-    if path.endswith(".txt"):
-        with open(path, "w+") as f:
-            f.write(str(graph))
-    elif path.endswith('.py'):
-        with open(path, "w+") as f:
-            f.write(str(graph.python_code))
-    else:
-        try:
-            with open(path, "w+") as f:
-                f.write(str(convert_to_tensorboard(graph)))
-        except Exception as e:
-            print(f"dump pbtxt failed {e}", flush=True)
-
-
 class GeConcreteGraph(ConcreteGraphBase):
     def __init__(self, config: CompilerConfig, graph=None, name=None):
         self._graph = GeGraph() if graph is None else graph
@@ -433,6 +377,10 @@ class GeConcreteGraph(ConcreteGraphBase):
     def graph(self):
         return self._graph
 
+    @property
+    def config(self):
+        return self._config
+
     def set_fx_inputs_mapping(self, fx_inputs_mapping):
         self._fx_inputs_mapping = fx_inputs_mapping
 
@@ -466,26 +414,13 @@ class GeConcreteGraph(ConcreteGraphBase):
         self._executor.compile()
 
     def export(self, inputs) -> Any:
-        file_path = self._config.export_config.export_path_dir
-        sub_file_path = get_subpath(file_path)
-        file_name_air = get_export_file_name(self._config.export_config.export_name)
+        file_path = self.config.export_config.export_path_dir
+        file_name_air = get_export_file_name(self.config.export_config.export_name)
 
-        export_graph = GeGraph()
-        export_graph.MergeFrom(self._graph._proto)
+        _normalize_ge_graph(self.graph)
 
-        if os.path.exists(file_path) is False:
-            os.makedirs(file_path)
-
-        if os.path.exists(sub_file_path) is False:
-            os.makedirs(sub_file_path)
-
-        num_weight_in_graph = _trans_export_protobuf(inputs, export_graph, file_path, self._config)
-
-        _save_weight2file(inputs, sub_file_path, self._config.export_config.weight_name, num_weight_in_graph)
-
-        _normalize_ge_graph(export_graph)
-
-        dump_graph(sub_file_path + "/dynamo.pbtxt", export_graph)
+        # common graph modification should be completed
+        export_graph = make_export_graph(inputs, self._config, self.graph)
 
         if self._config.export_config.auto_atc_config_generated is True and torch.distributed.is_initialized():
             from torch.distributed.distributed_c10d import _world
