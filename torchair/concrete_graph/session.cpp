@@ -8,6 +8,8 @@
 #include "ge/ge_api_types.h"
 #include "acl/acl_rt.h"
 
+#include "torch_npu/inc/core/NPUFunctions.h"
+
 namespace {
 std::unique_ptr<ge::Session> global_ge_session = nullptr;
 }  // namespace
@@ -49,7 +51,7 @@ Status Session::Initialize(const std::map<std::string, std::string> &options) {
   // set device index in option in order to keep original context
   device_index_ = static_cast<int32_t>(std::atoi(iter->second.GetString()));
   TNG_ASSERT(device_index_ >= 0, "device_index_ = %d, assert device_index_ >= 0 failed!", device_index_);
-  auto ret = aclrtSetDevice(device_index_);
+  auto ret = c10_npu::AclrtSetDevice(device_index_);
   TNG_ASSERT(ret == ACL_ERROR_NONE, "ACL set device id failed, return %d", ret);
 
   initialized_ = true;
