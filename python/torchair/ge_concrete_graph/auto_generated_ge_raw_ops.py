@@ -20354,6 +20354,14 @@ def IncreFlashAttention(query: Tensor,
         op.input.append('')
         op.input_desc.add().CopyFrom(get_invalid_desc())
         op.input_desc[-1].name = "block_table"
+    if inner_precise is not None:
+        op.input.append(inner_precise.tensor)
+        op.input_desc.add().CopyFrom(inner_precise.desc)
+        op.input_desc[-1].name = "inner_precise"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "inner_precise"
 
     # process attrs
     op.attr["num_heads"].i = num_heads
