@@ -20220,28 +20220,28 @@ def IncreFlashAttention(query: Tensor,
                         inner_precise: int = 1,
                         dependencies=[],
                         node_name=None):
-    """REG_OP(IncreFlashAttention)\n
-.INPUT(query, TensorType({DT_FLOAT16, DT_FLOAT32, DT_INT8}))\n
-.DYNAMIC_INPUT(key, TensorType({DT_FLOAT16, DT_FLOAT32, DT_INT8}))\n
-.DYNAMIC_INPUT(value, TensorType({DT_FLOAT16, DT_FLOAT32, DT_INT8}))\n
-.OPTIONAL_INPUT(padding_mask, TensorType({DT_FLOAT16, DT_FLOAT32}))\n
-.OPTIONAL_INPUT(atten_mask, TensorType({DT_FLOAT16, DT_FLOAT32}))\n
-.OPTIONAL_INPUT(actual_seq_lengths, TensorType({DT_INT64}))\n
-.OPTIONAL_INPUT(dequant_scale1, TensorType({DT_UINT64}))\n
-.OPTIONAL_INPUT(quant_scale1, TensorType({DT_FLOAT}))\n
-.OPTIONAL_INPUT(dequant_scale2, TensorType({DT_UINT64}))\n
-.OPTIONAL_INPUT(quant_scale2, TensorType({DT_FLOAT}))\n
-.OPTIONAL_INPUT(quant_offset2, TensorType({DT_FLOAT}))\n
-.OPTIONAL_INPUT(antiquant_scale, TensorType({DT_FLOAT16}))\n
-.OPTIONAL_INPUT(antiquant_offset, TensorType({DT_FLOAT16}))\n
-.OPTIONAL_INPUT(block_table, TensorType({DT_INT32}))\n
-.OUTPUT(attention_out, TensorType({DT_FLOAT16, DT_FLOAT32, DT_INT8}))\n
-.REQUIRED_ATTR(num_heads, Int)\n
-.ATTR(scale_value, Float, 1.0)\n
-.ATTR(input_layout, String, "BSH")\n
-.ATTR(num_key_value_heads, Int, 1)\n
-.ATTR(block_size, Int, 0)\n
-.ATTR(inner_precise, Int, 1)\n
+    """REG_OP(IncreFlashAttention)
+.INPUT(query, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT32, DT_INT8}))
+.DYNAMIC_INPUT(key, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT32, DT_INT8}))
+.DYNAMIC_INPUT(value, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT32, DT_INT8}))
+.OPTIONAL_INPUT(padding_mask, TensorType({DT_FLOAT16, DT_FLOAT32}))
+.OPTIONAL_INPUT(atten_mask, TensorType({DT_FLOAT16, DT_BOOL, DT_FLOAT32}))
+.OPTIONAL_INPUT(actual_seq_lengths, TensorType({DT_INT64}))
+.OPTIONAL_INPUT(dequant_scale1, TensorType({DT_UINT64}))
+.OPTIONAL_INPUT(quant_scale1, TensorType({DT_FLOAT}))
+.OPTIONAL_INPUT(dequant_scale2, TensorType({DT_UINT64}))
+.OPTIONAL_INPUT(quant_scale2, TensorType({DT_FLOAT}))
+.OPTIONAL_INPUT(quant_offset2, TensorType({DT_FLOAT}))
+.OPTIONAL_INPUT(antiquant_scale, TensorType({DT_FLOAT16}))
+.OPTIONAL_INPUT(antiquant_offset, TensorType({DT_FLOAT16}))
+.OPTIONAL_INPUT(block_table, TensorType({DT_INT32}))
+.OUTPUT(attention_out, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT32, DT_INT8}))
+.REQUIRED_ATTR(num_heads, Int)
+.ATTR(scale_value, Float, 1.0)
+.ATTR(input_layout, String, "BSH")
+.ATTR(num_key_value_heads, Int, 1)
+.ATTR(block_size, Int, 0)
+.ATTR(inner_precise, Int, 1)
 """
 
     op = get_default_ge_graph().op.add()
@@ -20354,14 +20354,6 @@ def IncreFlashAttention(query: Tensor,
         op.input.append('')
         op.input_desc.add().CopyFrom(get_invalid_desc())
         op.input_desc[-1].name = "block_table"
-    if inner_precise is not None:
-        op.input.append(inner_precise.tensor)
-        op.input_desc.add().CopyFrom(inner_precise.desc)
-        op.input_desc[-1].name = "inner_precise"
-    else:
-        op.input.append('')
-        op.input_desc.add().CopyFrom(get_invalid_desc())
-        op.input_desc[-1].name = "inner_precise"
 
     # process attrs
     op.attr["num_heads"].i = num_heads
