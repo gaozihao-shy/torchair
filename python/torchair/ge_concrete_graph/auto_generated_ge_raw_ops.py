@@ -20195,8 +20195,9 @@ def MultiHeadAttentionScoreGrad(query: Tensor,
 
 
 # This api is auto-generated from IR IncreFlashAttention
-@auto_convert_to_tensor([False, True, True, False, False, False, False, False, False, False, False, False, False, False],
-                        [False, False, False, True, True, True, True, True, True, True, True, True, True, True])
+@auto_convert_to_tensor(
+    [False, True, True, False, False, False, False, False, False, False, False, False, False, False],
+    [False, False, False, True, True, True, True, True, True, True, True, True, True, True])
 def IncreFlashAttention(query: Tensor,
                         key: List[Tensor],
                         value: List[Tensor],
