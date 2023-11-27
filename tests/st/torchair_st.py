@@ -1,4 +1,3 @@
-import math
 from torchair.core.utils import logger
 import logging
 from torchair.core.backend import TorchNpuGraph
@@ -114,7 +113,6 @@ class TorchairSt(unittest.TestCase):
                 x = torch.add(x, y * z)
                 x = torch.add(x, y / z)
                 x = torch.add(x, y // z)
-                x = torch.add(x, y ** z)
                 return x
 
         model = Model()
@@ -263,135 +261,6 @@ class TorchairSt(unittest.TestCase):
             z = executor.run([x, y], [x])
             self.assertTrue(z[0] is x)
 
-    def test_input_processing_for_static_graph(self):
-        class Model(torch.nn.Module):
-            def __init__(self):
-                super().__init__()
-
-            def forward(self, x, y, z):
-                return x + y + z
-
-        model = torch.compile(Model(), backend=npu_backend, dynamic=False)
-
-        # test nothing to do for input processing
-        x0 = torch.randn(2, 4)
-        model(x0, x0, x0)
-        model(x0, x0, x0)
-
-        # test contiguous for input processing
-        x1 = torch.randn(4, 2).t()
-        model(x0, x1, x0)
-        model(x0, x1, x0)
-
-        # test to_tensor for input processing
-        x2 = 1
-        model(x0, x1, x2)
-        model(x0, x1, x2)
-
-    def test_input_processing_for_dynamic_graph(self):
-        class Model(torch.nn.Module):
-            def __init__(self):
-                super().__init__()
-
-            def forward(self, p, x, y, z):
-                return x + y + z
-
-        model = torch.compile(Model(), backend=npu_backend, dynamic=True)
-
-        # test nothing to do for input processing
-        x0 = torch.randn(2, 4)
-        model(x0, x0, x0, x0)
-        model(x0, x0, x0, x0)
-
-        # test contiguous for input processing
-        x1 = torch.randn(2, 5)[:, 1:]
-        model(x0, x1, x0, x0)
-        model(x0, x1, x0, x0)
-        x1 = torch.randn(2, 5)[:, :4]
-        model(x0, x1, x0, x0)
-        model(x0, x1, x0, x0)
-
-        # test to_tensor and eliminate_sym for input processing
-        x2 = 1
-        model(3, x0, x1, x2)
-        model(3, x0, x1, x2)
-        x3 = torch.randn(2, 2, 4)[:, 1, :]
-        model(x3, x0, x1, x2)
-        model(x3, x0, x1, x2)
-
-    def test_npu_static_executor(self):
-        initialize_graph_engine()
-        from torchair.core import _npu_graph_executor
-        import _privateuse1_backend
-
-        with GeGraph() as graph:
-            x = ge.Data(index=0, shape=[1, 2],
-                        dtype=DataType.DT_INT32, placement='CPU')
-            y = ge.Data(index=1, shape=[100, 2],
-                        dtype=DataType.DT_INT32, placement='CPU')
-            z = ge.Add(x, y)
-            output = ge.NetOutput([z])
-
-            set_graph_output_dtypes(graph, [DataType.DT_INT32])
-
-            executor = TorchNpuGraph()
-            executor.load(graph.SerializeToString())
-            executor.compile()
-
-            x = torch.ones([1, 2], dtype=torch.int32)
-            y = torch.ones([100, 2], dtype=torch.int32)
-            result = executor.run((x, y))
-
-    def test_npu_static_executor_with_memory_efficient(self):
-        initialize_graph_engine()
-        from torchair.core import _npu_graph_executor
-        import _privateuse1_backend
-
-        with GeGraph() as graph1:
-            a = ge.Data(index=0, shape=[128, 128],
-                        dtype=DataType.DT_FLOAT16, placement='CPU')
-            b = ge.Data(index=1, shape=[128, 128],
-                        dtype=DataType.DT_FLOAT16, placement='CPU')
-            c = ge.Add(a, b)
-            d = ge.MatMulV2(a, c, bias=None, offset_w=None)
-            e = ge.Mul(a, d)
-            f = ge.RealDiv(a, e)
-            output = ge.NetOutput([f])
-
-        set_graph_output_dtypes(graph1, [DataType.DT_FLOAT16])
-        executor = TorchNpuGraph()
-        local_options = {}
-        local_options["ge.featureBaseRefreshable"] = "1"
-        executor.load(graph1.SerializeToString(), options=local_options)
-        executor.compile()
-
-        x = torch.ones([128, 128], dtype=torch.float16)
-        y = torch.ones([128, 128], dtype=torch.float16)
-        for i in range(3):
-            result = executor.run((x, y))
-
-
-        with GeGraph() as graph2:
-            a = ge.Data(index=0, shape=[16, 16],
-                        dtype=DataType.DT_FLOAT16, placement='CPU')
-            b = ge.Data(index=1, shape=[16, 16],
-                        dtype=DataType.DT_FLOAT16, placement='CPU')
-            c = ge.Add(a, b)
-            d = ge.MatMulV2(a, c, bias=None, offset_w=None)
-            e = ge.Mul(a, d)
-            f = ge.RealDiv(a, e)
-            output = ge.NetOutput([f])
-
-        set_graph_output_dtypes(graph2, [DataType.DT_FLOAT16])
-        executor2 = TorchNpuGraph()
-        executor2.load(graph2.SerializeToString(), options=local_options)
-        executor2.compile()
-
-        x = torch.ones([16, 16], dtype=torch.float16)
-        y = torch.ones([16, 16], dtype=torch.float16)
-        for i in range(3):
-            result = executor2.run((x, y))
-
     def test_rng_into_graph(self):
         def check_graph(concrete_graph):
             num_data, has_offset, has_seed, has_unpack = 0, False, False, False
@@ -439,65 +308,6 @@ class TorchairSt(unittest.TestCase):
         model = torch.compile(model, backend=npu_backend)
         x = torch.randn(4, 3, 32)
         model(x)
-
-        GeConcreteGraph.__call__ = src_call
-
-    def test_torch_sym(self):
-        class Model(torch.nn.Module):
-            def __init__(self):
-                super().__init__()
-
-            def forward(self, x):
-                assert len(x.size()) >= 1
-                a = float(x.size(-1))
-                b = 1 / math.sqrt(x.size(-1))
-                return a + b
-
-        model = Model()
-        model = torch.compile(model, backend=npu_backend, dynamic=True)
-        for i in range(10, 20):
-            x = torch.randn(10, i, i + 1)
-            model(x)
-
-    def test_no_broadcast_when_input_output_sym_size_is_equal(self):
-        class Model(torch.nn.Module):
-            def __init__(self):
-                super().__init__()
-
-            def forward(self, inp, size):
-                a = torch.ops.aten.expand.default(inp, size)
-                return inp + a
-
-        def check_graph(concrete_graph):
-            num_broadcastto = 0
-            for node in concrete_graph.graph.op:
-                if node.type == 'BroadcastTo':
-                    num_broadcastto += 1
-
-            assert num_broadcastto == 0, f"check number of num_broadcastto{num_broadcastto} == 0 failed"
-
-        def my_decorator(func):
-            def wrapper(*args, **kwargs):
-                assert len(args) > 0
-                check_graph(args[0])
-                return func(*args, **kwargs)
-            return wrapper
-
-        from torchair.ge_concrete_graph.fx2ge_converter import GeConcreteGraph
-        src_call = GeConcreteGraph.__call__
-        GeConcreteGraph.__call__ = my_decorator(GeConcreteGraph.__call__)
-
-        model = Model()
-        model_dynamic = torch.compile(model, backend=npu_backend, dynamic=True)
-
-        for i in range(10, 15):
-            x = torch.randn(i, i + 1, i + 2, i + 3)
-            model_dynamic(x, x.size())
-
-        model_static = torch.compile(model, backend=npu_backend, dynamic=False)
-        for i in range(10, 15):
-            x = torch.randn(i, i + 1, i + 2, i + 3)
-            model_static(x, x.size())
 
         GeConcreteGraph.__call__ = src_call
 

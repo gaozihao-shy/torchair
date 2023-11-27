@@ -15,8 +15,8 @@ from typing import (
 )
 
 import torch
-from torch import Generator, contiguous_format, inf, strided, SymInt
-from torch.types import Device, Number, _bool, _complex, _device, _dtype, _float, _int, _layout, _qscheme, _size
+from torch import Generator, contiguous_format, inf, strided
+from torch.types import Device, Number, SymInt, _bool, _complex, _device, _dtype, _float, _int, _layout, _qscheme, _size
 from torchair.ge_concrete_graph import ge_apis as ge
 from torchair.ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter, declare_supported
 from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec, DataType
@@ -69,7 +69,7 @@ def conveter_aten_slice_Tensor(
             ge_begin[dim] = start
     if end is not None:
         if isinstance(end, Tensor):
-            ge_end, end = dtype_promote(ge_end, end, target_dtype=DataType.DT_INT64)
+            ge_end, start = dtype_promote(ge_end, end, target_dtype=DataType.DT_INT64)
             ge_end = ge.MaskedFill(ge_end, mask, end)
         else:
             ge_end[dim] = end

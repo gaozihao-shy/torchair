@@ -15,8 +15,8 @@ from typing import (
 )
 
 import torch
-from torch import Generator, contiguous_format, inf, strided, SymInt
-from torch.types import Device, Number, _bool, _complex, _device, _dtype, _float, _int, _layout, _qscheme, _size
+from torch import Generator, contiguous_format, inf, strided
+from torch.types import Device, Number, SymInt, _bool, _complex, _device, _dtype, _float, _int, _layout, _qscheme, _size
 from torchair.ge_concrete_graph import ge_apis as ge
 from torchair.ge_concrete_graph.fx2ge_converter import declare_supported, register_fx_node_ge_converter
 from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec
@@ -46,9 +46,17 @@ def conveter_aten_expand_default(
         raise NotImplementedError(
             "torch.ops.aten.expand.default ge_converter is not implemented, " "when param implicit is True."
         )
-    # performance optimization: if the input and output symbolic shape is equal, do not broadcast
-    if hasattr(self, "_symsize") and meta_outputs is not None and hasattr(meta_outputs, "_symsize"):
-        if str(self._symsize) == str(meta_outputs._symsize):
-            return self
-    return ge.BroadcastTo(self, size)
 
+    if isinstance(size, Tensor):
+        return ge.BroadcastTo(self, size)
+    else:
+        positive_size = []
+        for i in range(len(size)):
+            if size[i] == -1:
+                positive_size.append(meta_outputs.size[i])
+            else:
+                positive_size.append(size[i])
+                
+        if str(self._symsize) != str(positive_size):
+            return ge.BroadcastTo(self, size)
+        return self

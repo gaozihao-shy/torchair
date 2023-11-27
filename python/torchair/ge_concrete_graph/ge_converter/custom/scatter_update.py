@@ -16,8 +16,8 @@ from typing import (
 
 import sys
 import torch
-from torch import Generator, contiguous_format, inf, strided, SymInt
-from torch.types import Device, Number, _bool, _complex, _device, _dtype, _float, _int, _layout, _qscheme, _size
+from torch import Generator, contiguous_format, inf, strided
+from torch.types import Device, Number, SymInt, _bool, _complex, _device, _dtype, _float, _int, _layout, _qscheme, _size
 from torchair.ge_concrete_graph import ge_apis as ge
 from torchair.ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter, declare_supported
 from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec, torch_type_to_ge_type
@@ -41,3 +41,23 @@ def conveter_npu_scatter_update_default(
     """
 
     return ge.Scatter(data, indices, updates, reduce="update", axis=axis)
+
+
+@register_fx_node_ge_converter(torch.ops.npu.npu_scatter_list.default)
+def conveter_npu_npu_scatter_list_default(
+    var: List[Tensor],
+    indice: Tensor,
+    updates: Tensor,
+    mask: Optional[Tensor],
+    reduce: str = 'update',
+    axis: int = -2,
+    meta_outputs: TensorSpec = None,
+):
+    """NB: func: npu_scatter_list(Tensor data[], Tensor indices, Tensor updates, Tensor mask, int axis, string update) -> Tensor"""
+    """
+    Warning: kernel [scatter_update] is a out-of-place op, but it is supported by another in-place op cann.Scatter.
+    This current usage may cause the input to be changed unexpectedly, 
+    and the caller needs to pay attention to this feature.
+    """
+
+    return ge.ScatterList(var, indice, updates, mask, reduce=reduce, axis=axis)

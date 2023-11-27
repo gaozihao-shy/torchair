@@ -16,8 +16,8 @@ from typing import (
 import operator
 
 import torch
-from torch import Generator, contiguous_format, inf, strided, SymInt
-from torch.types import Device, Number, _bool, _complex, _device, _dtype, _float, _int, _layout, _qscheme, _size
+from torch import Generator, contiguous_format, inf, strided
+from torch.types import Device, Number, SymInt, _bool, _complex, _device, _dtype, _float, _int, _layout, _qscheme, _size
 from torchair.ge_concrete_graph import ge_apis as ge
 from torchair.ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter
 from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec
@@ -83,26 +83,3 @@ def conveter_operator_truediv(
         return self / other
     self, other = dtype_promote(self, other, target_dtype=meta_outputs.dtype)
     return ge.Div(self, other)
-
-
-@register_fx_node_ge_converter(operator.pow)
-def conveter_operator_pow(
-        self: Union[Number, Tensor],
-        other: Union[Number, Tensor],
-        meta_outputs: TensorSpec = None
-):
-    if all(not isinstance(x, Tensor) for x in (self, other)):
-        return self ** other
-    self, other = dtype_promote(self, other, target_dtype=meta_outputs.dtype)
-    return ge.Pow(self, other)
-
-
-@register_fx_node_ge_converter(torch.sym_float)
-def conveter_sym_float(
-    self: Union[Number, Tensor],
-    meta_outputs: TensorSpec = None
-):
-    if not isinstance(self, Tensor):
-        return float(self)
-    return ge.Cast(self, dst_type=meta_outputs.dtype)
-
