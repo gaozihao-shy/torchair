@@ -15,8 +15,8 @@ from typing import (
 )
 
 import torch
-from torch import Generator, contiguous_format, inf, strided, SymInt
-from torch.types import Device, Number, _bool, _complex, _device, _dtype, _float, _int, _layout, _qscheme, _size
+from torch import Generator, contiguous_format, inf, strided
+from torch.types import Device, Number, SymInt, _bool, _complex, _device, _dtype, _float, _int, _layout, _qscheme, _size
 from torchair.ge_concrete_graph import ge_apis as ge
 from torchair.ge_concrete_graph.fx2ge_converter import declare_supported, register_fx_node_ge_converter
 from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec
@@ -54,17 +54,12 @@ def conveter_aten_pow_Tensor_Scalar(
     return ge.Pow(self, exponent)
 
 
-@declare_supported([
-    Support(10000, F32(32)),
-    Support(6, F16(4)),
-])
 @register_fx_node_ge_converter(torch.ops.aten.pow.Scalar)
 def conveter_aten_pow_Scalar(
     self: Union[Number, Tensor], exponent: Tensor, meta_outputs: TensorSpec = None
 ):
     """NB: aten::pow.Scalar(Scalar self, Tensor exponent) -> Tensor"""
-    self, exponent = dtype_promote(self, exponent, target_dtype=meta_outputs.dtype)
-    return ge.Pow(self, exponent)
+    raise NotImplementedError("torch.ops.aten.pow.Scalar ge_converter is not implemented!")
 
 
 @register_fx_node_ge_converter(torch.ops.aten.pow.Scalar_out)
