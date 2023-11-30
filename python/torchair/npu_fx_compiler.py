@@ -282,6 +282,7 @@ def _remove_sym_from_shape(gm: torch.fx.GraphModule):
                             + f' input_nodes: {new_add_node._input_nodes}')
                     gm.graph.erase_node(will_del_node)
                     drop_sym_index_list.append(i)
+                    break
 
 
         # 处理完的sym，就把他从待删除的列表中删除
