@@ -83897,23 +83897,38 @@ def MaskedSoftmaxWithRelPosBias(x: Tensor, atten_mask: Optional[Tensor], relativ
 
 
 # This api is auto-generated from IR FFN
-@auto_convert_to_tensor([False, False, False, False, False, False, False, False, False, False], [False, False, False, True, True, True, True, True, True, True])
-def FFN(x: Tensor, weight1: Tensor, weight2: Tensor, expert_tokens: Optional[Tensor], bias1: Optional[Tensor], bias2: Optional[Tensor], scale: Optional[Tensor], offset: Optional[Tensor], deq_scale1: Optional[Tensor], deq_scale2: Optional[Tensor], *, activation: str, inner_precise: int=0, dependencies=[], node_name=None):
+@auto_convert_to_tensor([False, False, False, False, False, False, False, False, False, False],
+                        [False, False, False, True, True, True, True, True, True, True])
+def FFN(x: Tensor,
+        weight1: Tensor,
+        weight2: Tensor,
+        expert_tokens: Optional[Tensor],
+        bias1: Optional[Tensor],
+        bias2: Optional[Tensor],
+        scale: Optional[Tensor],
+        offset: Optional[Tensor],
+        deq_scale1: Optional[Tensor],
+        deq_scale2: Optional[Tensor],
+        *,
+        activation: str,
+        inner_precise: int=0,
+        dependencies=[],
+        node_name=None):
     """REG_OP(FFN)\n
-.INPUT(x, TensorType({DT_INT8, DT_FLOAT16}))\n
-.INPUT(weight1, TensorType({DT_INT8, DT_FLOAT16}))\n
-.INPUT(weight2, TensorType({DT_INT8, DT_FLOAT16}))\n
-.OPTIONAL_INPUT(expert_tokens, TensorType({DT_INT64}))\n
-.OPTIONAL_INPUT(bias1, TensorType({DT_INT32, DT_FLOAT16}))\n
-.OPTIONAL_INPUT(bias2, TensorType({DT_INT32, DT_FLOAT16}))\n
-.OPTIONAL_INPUT(scale, TensorType({DT_FLOAT}))\n
-.OPTIONAL_INPUT(offset, TensorType({DT_FLOAT}))\n
-.OPTIONAL_INPUT(deq_scale1, TensorType({DT_UINT64}))\n
-.OPTIONAL_INPUT(deq_scale2, TensorType({DT_UINT64}))\n
-.OUTPUT(y, TensorType({DT_FLOAT16}))\n
-.REQUIRED_ATTR(activation, String)\n
-.ATTR(inner_precise, Int, 0)\n
-"""
+    .INPUT(x, TensorType({DT_INT8, DT_FLOAT16}))\n
+    .INPUT(weight1, TensorType({DT_INT8, DT_FLOAT16}))\n
+    .INPUT(weight2, TensorType({DT_INT8, DT_FLOAT16}))\n
+    .OPTIONAL_INPUT(expert_tokens, TensorType({DT_INT64}))\n
+    .OPTIONAL_INPUT(bias1, TensorType({DT_INT32, DT_FLOAT16}))\n
+    .OPTIONAL_INPUT(bias2, TensorType({DT_INT32, DT_FLOAT16}))\n
+    .OPTIONAL_INPUT(scale, TensorType({DT_FLOAT}))\n
+    .OPTIONAL_INPUT(offset, TensorType({DT_FLOAT}))\n
+    .OPTIONAL_INPUT(deq_scale1, TensorType({DT_UINT64}))\n
+    .OPTIONAL_INPUT(deq_scale2, TensorType({DT_UINT64}))\n
+    .OUTPUT(y, TensorType({DT_FLOAT16}))\n
+    .REQUIRED_ATTR(activation, String)\n
+    .ATTR(inner_precise, Int, 0)\n
+    """
 
     op = get_default_ge_graph().op.add()
     op.type = "FFN"
