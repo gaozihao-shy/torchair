@@ -11,9 +11,6 @@ from torchair.configs.compiler_config import CompilerConfig
 config = CompilerConfig()
 config.debug.graph_dump.type = "pbtxt"
 
-import logging
-from torchair.core.utils import logger
-logger.setLevel(logging.DEBUG)
 npu_backend = tng.get_npu_backend(compiler_config=config)
 
 
@@ -22,10 +19,8 @@ class Model2(torch.nn.Module):
         super().__init__()
 
     def forward(self, x, y, z):
-        # shape [4, 2] = cat([[2, 2], [2, 2]])
         x = torch.cat([torch.ones(x.size()), torch.ones(y.size())])
         x = torch.ones(x.size())
-        # ([2, 2], [2, 2] = split(shape[4, 2], [2, 2], dim=0))
         x = torch.split(x, z, dim=0)
         return x[-1], x[0]
 
