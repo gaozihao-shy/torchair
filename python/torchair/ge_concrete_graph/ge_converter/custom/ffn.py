@@ -34,7 +34,7 @@ def conveter_npu_npu_ffn(
     inner_precise: Optional[int] = 0
 ):
     """NB: npu::npu_ffn(Tensor x, Tensor weight1, Tensor weight2, str activation, int[]? expert_tokens=None,
-    Tensor? bias1=None, Tensor? bias2=None, int inner_precise=0) -> Tensor
+    Tensor? bias1=None, Tensor? bias2=None, int? inner_precise=None) -> Tensor
     """
     if expert_tokens is not None and isinstance(expert_tokens, Tensor):
         raise NotImplementedError("FFN is not implemented while expert_tokens is Tensor!")
