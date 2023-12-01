@@ -23,6 +23,7 @@ from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec
 from torchair.ge_concrete_graph.supported_declaration import _TypedTensor, F32, F16, F64, I32, I16, I64, I8, U8, BOOL, \
     Support
 
+
 @declare_supported(
     [
         Support(F16(8192, 320), F16(320, 2560), F16(2560, 320), activation="relu", inner_precise=1),
