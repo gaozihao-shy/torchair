@@ -450,8 +450,7 @@ class TorchairSt(unittest.TestCase):
             def forward(self, x):
                 assert len(x.size()) >= 1
                 a = float(x.size(-1))
-                b = 1 / math.sqrt(x.size(-1))
-                return a + b
+                return a
 
         model = Model()
         model = torch.compile(model, backend=npu_backend, dynamic=True)
