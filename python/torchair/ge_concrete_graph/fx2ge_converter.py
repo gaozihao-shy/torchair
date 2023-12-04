@@ -27,6 +27,7 @@ from torchair.ge_concrete_graph.ge_graph import compat_as_bytes
 from torchair.ge_concrete_graph.ge_graph import DataType, TensorSpec
 from torchair.ge_concrete_graph.ge_graph import torch_type_to_ge_type, torch_type_to_ge_proto_type
 from torchair.ge_concrete_graph.ge_graph import is_sym, sym_to_ge_dtype
+from torchair.ge_concrete_graph.ge_graph import get_default_ge_graph
 from torchair.core.backend import TorchNpuGraph
 from torchair.configs.compiler_config import CompilerConfig
 from torchair.ge_concrete_graph.utils import convert_to_tensorboard, force_op_unknown_shape, dump_graph
@@ -269,7 +270,7 @@ class GeConcreteGraph(ConcreteGraphBase):
 
         self._consume_data_into_inputs(inputs)
 
-        if self.config.export_config.export_mode:
+        if self.config.export.export_mode:
             self.export(inputs)
             raise ExportSuccess("export graph over")
 
@@ -385,6 +386,8 @@ class GeConcreteGraph(ConcreteGraphBase):
             converter = _get_converter(target)
         if converter is None:
             raise RuntimeError(f"Unsupported torch op {target} by ge")
+
+        prv_convert_graph_op_lens = len(get_default_ge_graph()._proto.op)
         if converter.require_meta:
             ge_outputs = converter(*args, **kwargs, meta_outputs=meta_outputs)
             if meta_outputs is not None and hasattr(self._converter_ctx, 'node') and self._converter_ctx.node:
@@ -394,10 +397,19 @@ class GeConcreteGraph(ConcreteGraphBase):
                 elif isinstance(ge_outputs, (list, tuple)) and all([isinstance(v, ge.Tensor) for v in ge_outputs]):
                     for i, ge_output in enumerate(ge_outputs):
                         ge_output.desc.attr["_fx_tensor_name"].s = compat_as_bytes(f'{fx_tensor_prefix}.{i}')
-
-            return ge_outputs
         else:
-            return converter(*args, **kwargs)
+            ge_outputs = converter(*args, **kwargs)
+
+        after_convert_graph_op_lens = len(get_default_ge_graph()._proto.op)
+        if self._converter_ctx.node.meta.get("nn_module_stack") and \
+            self.config.export.experimental.enable_record_nn_module_stack:
+            default_graph = get_default_ge_graph()
+            for index in range(prv_convert_graph_op_lens, after_convert_graph_op_lens):
+                logger.debug(f'node target {target}, default_graph._proto.op[{index}].' +
+                             f'type = {default_graph._proto.op[index].type} ')
+                default_graph._proto.op[index].attr["nn_module_stack"].s = compat_as_bytes(
+                    str(self._converter_ctx.node.meta.get("nn_module_stack")))
+        return ge_outputs
 
     def dump(self, path: str):
         dump_graph(path, self.graph)
@@ -457,14 +469,14 @@ class GeConcreteGraph(ConcreteGraphBase):
         self._executor.compile()
 
     def export(self, inputs) -> Any:
-        file_path = self.config.export_config.export_path_dir
-        file_name_air = get_export_file_name(self.config.export_config.export_name)
+        file_path = self.config.export.export_path_dir
+        file_name_air = get_export_file_name(self.config.export.export_name)
 
         export_graph = make_export_graph(inputs, self.config, self.graph)
 
         _normalize_ge_graph(export_graph)
 
-        if self.config.export_config.auto_atc_config_generated:
+        if self.config.export.experimental.auto_atc_config_generated:
             generate_config(self.config, file_path, export_graph)
         local_options = {}
         local_options["export_path_dir"] = file_path
