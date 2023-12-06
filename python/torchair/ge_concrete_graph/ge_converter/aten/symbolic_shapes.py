@@ -25,7 +25,7 @@ from torchair.ge_concrete_graph.supported_declaration import _TypedTensor, F32, 
 from torchair.ge_concrete_graph.utils import dtype_promote
 
 
-@register_fx_node_ge_converter(torch.fx.experimental.symbolic_shapes.sym_sqrt)
+@register_fx_node_ge_converter(torch.sym_sqrt)
 def conveter_sym_sqrt(
         self: Union[Number, Tensor],
         meta_outputs: TensorSpec = None
