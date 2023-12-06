@@ -6,7 +6,11 @@ from torch import nn
 import torch.utils._pytree as pytree
 from torch._functorch.aot_autograd import aot_export_module, \
     make_boxed_func, _graph_output_names
-from torch._functorch._aot_autograd.utils import call_func_at_runtime_with_args
+
+try:
+    from torch._functorch.aot_autograd import call_func_with_args
+except ModuleNotFoundError:
+    from torch._functorch._aot_autograd.utils import call_func_at_runtime_with_args as call_func_with_args
 
 
 def aot_module_simplified_joint(
@@ -82,7 +86,7 @@ def aot_module_simplified_joint(
     disable_amp = torch._C._is_any_autocast_enabled()
 
     def runtime_wrapper(args):
-        all_outs = call_func_at_runtime_with_args(
+        all_outs = call_func_with_args(
             compiled_fw,
             args,
             disable_amp=disable_amp,
