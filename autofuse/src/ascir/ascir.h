@@ -78,104 +78,6 @@ struct Axis {
 };
 
 namespace ascir {
-
-/**
- * Tensor are follow the output
- */
-template<const int32_t OP_OUTPUT_INDEX, const char* ATTR_NAME, typename T>
-class OutputAttrField {
-    ge::Operator* op;
-
-public:
-    void operator=(const T& other) {
-        op->SetOutputAttr(OP_OUTPUT_INDEX, ATTR_NAME, other);
-    }
-
-    operator T() const {
-        T value;
-        op->GetOutputAttr(OP_OUTPUT_INDEX, ATTR_NAME, value);
-        return value;
-    };
-};
-
-template<int OUTPUT_INDEX, const char* ATTR_NAME_PREFIX>
-struct OutputAttrField<OUTPUT_INDEX, ATTR_NAME_PREFIX, std::vector<ascir::SizeExpr>> {
-  ge::Operator* op;
- public:
-  static const std::string NUM_OF_FACTOR;
-  static const std::string NUMS;
-  static const std::string DENS;
-  void operator=(std::initializer_list<ascir::SizeExpr>&& values) {
-    op->SetOutputAttr(OUTPUT_INDEX, NUM_OF_FACTOR.c_str(), (int64_t)values.size());
-
-    std::vector<std::vector<ascir::SizeVarId>> nums;
-    std::vector<std::vector<ascir::SizeVarId>> dens;
-    for (auto expr : values) {
-      nums.push_back(expr.nums);
-      dens.push_back(expr.dens);
-    }
-
-    auto opdesc = ge::OpDescUtils::GetOpDescFromOperator(*op);
-    ge::AttrUtils::SetListListInt(opdesc->MutableOutputDesc(0), NUMS.c_str(), nums);
-    ge::AttrUtils::SetListListInt(opdesc->MutableOutputDesc(0), DENS.c_str(), dens);
-  }
-};
-
-template <int OUTPUT_INDEX>
-struct OutputAttrDataType {
-  ge::Operator* op;
-
- public:
-    void operator=(const ge::DataType& other) {
-        auto desc = ge::OpDescUtils::GetOpDescFromOperator(*op);
-        desc->MutableOutputDesc(OUTPUT_INDEX)->SetDataType(other);
-    }
-
-    operator ge::DataType() const {
-        auto desc = ge::OpDescUtils::GetOpDescFromOperator(*op);
-        return desc->GetOutputDesc(OUTPUT_INDEX).GetDataType();
-    };
-};
-
-template<int OUTPUT_INDEX, const char* ATTR_NAME_PREFIX>
-const std::string OutputAttrField<OUTPUT_INDEX, ATTR_NAME_PREFIX, std::vector<ascir::SizeExpr>>::NUM_OF_FACTOR{std::string(ATTR_NAME_PREFIX) + ".num_of_factor"};
-template<int OUTPUT_INDEX, const char* ATTR_NAME_PREFIX>
-const std::string OutputAttrField<OUTPUT_INDEX, ATTR_NAME_PREFIX, std::vector<ascir::SizeExpr>>::NUMS{std::string(ATTR_NAME_PREFIX) + ".nums"};
-template<int OUTPUT_INDEX, const char* ATTR_NAME_PREFIX>
-const std::string OutputAttrField<OUTPUT_INDEX, ATTR_NAME_PREFIX, std::vector<ascir::SizeExpr>>::DENS{std::string(ATTR_NAME_PREFIX) + ".dens"};
-
-template <int OUTPUT_INDEX>
-union OperatorOutput
-{
-    ge::Operator* __op;
-    OutputAttrDataType<OUTPUT_INDEX> dtype;
-
-    static constexpr char AXIS[] = "ascir.tensor.axis";
-    OutputAttrField<OUTPUT_INDEX, AXIS, std::vector<AxisId>> axis;
-
-    static constexpr char REPEATS[] = "ascir.tensor.repeats";
-    OutputAttrField<OUTPUT_INDEX, REPEATS, std::vector<SizeExpr>> repeats;
-
-    static constexpr char STRIDES[] = "ascir.tensor.strides";
-    OutputAttrField<OUTPUT_INDEX, STRIDES, std::vector<SizeExpr>> strides;
-};
-
-template <int INPUT_INDEX>
-struct OperatorInput {
-protected:
-    ge::Operator* op;
-
-public:
-    template<const int OUTPUT_INDEX>
-    void operator=(const OperatorOutput<OUTPUT_INDEX>& output) {
-        this->op->SetInput((uint32_t)INPUT_INDEX, *output.__op, OUTPUT_INDEX);
-    }
-
-    void operator=(const ge::Operator& op) {
-        this->op->SetInput((uint32_t)INPUT_INDEX, op, 0);
-    }
-};
-
 template<typename Holder, const char* ATTR_NAME, typename FieldType>
 struct AttrField;
 
@@ -226,6 +128,172 @@ public:
     };
 };
 
+template<typename Holder, const char* ATTR_NAME_PREFIX>
+struct AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::SizeExpr>> {
+  Holder holder;
+ public:
+  static const std::string NUM_OF_FACTOR;
+  static const std::string NUMS;
+  static const std::string DENS;
+  void operator=(std::initializer_list<ascir::SizeExpr>&& values) {
+    ge::AttrUtils::SetInt(holder, NUM_OF_FACTOR, values.size());
+
+    std::vector<std::vector<ascir::SizeVarId>> nums;
+    std::vector<std::vector<ascir::SizeVarId>> dens;
+    for (auto expr : values) {
+      nums.push_back(expr.nums);
+      dens.push_back(expr.dens);
+    }
+
+    ge::AttrUtils::SetListListInt(holder, NUMS.c_str(), nums);
+    ge::AttrUtils::SetListListInt(holder, DENS.c_str(), dens);
+  }
+
+  vector<SizeExpr> operator()() const {
+    std::vector<std::vector<ascir::SizeVarId>> nums;
+    std::vector<std::vector<ascir::SizeVarId>> dens;
+    ge::AttrUtils::GetListListInt(holder, NUMS.c_str(), nums);
+    ge::AttrUtils::GetListListInt(holder, DENS.c_str(), dens);
+
+    std::vector<ascir::SizeExpr> result;
+    result.reserve(nums.size());
+    for (size_t i = 0; i < nums.size(); ++i) {
+      ascir::SizeExpr expr;
+      expr.nums = nums[i];
+      expr.dens = dens[i];
+      result.push_back(expr);
+    }
+    return result;
+  };
+
+  SizeExpr operator[](int index) const {
+    return this->operator()()[index];
+  }
+};
+
+template<typename Holder, const char* ATTR_NAME_PREFIX>
+const std::string AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::SizeExpr>>::NUM_OF_FACTOR{std::string(ATTR_NAME_PREFIX) + ".num_of_factor"};
+template<typename Holder, const char* ATTR_NAME_PREFIX>
+const std::string AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::SizeExpr>>::NUMS{std::string(ATTR_NAME_PREFIX) + ".nums"};
+template<typename Holder, const char* ATTR_NAME_PREFIX>
+const std::string AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::SizeExpr>>::DENS{std::string(ATTR_NAME_PREFIX) + ".dens"};
+
+class TensorAttr {
+  public:
+    template <const char* ATTR_NAME, typename T>
+    using Fields = AttrField<ge::GeTensorDesc*, ATTR_NAME, T>;
+
+    static constexpr char AXIS[] = "ascir.tensor.axis";
+    static constexpr char REPEATS[] = "ascir.tensor.repeats";
+    static constexpr char STRIDES[] = "ascir.tensor.strides";
+
+    union {
+      ge::GeTensorDesc* desc;
+      Fields<AXIS, vector<AxisId>> axis;
+      Fields<REPEATS, vector<SizeExpr>> repeats;
+      Fields<STRIDES, vector<SizeExpr>> strides;
+    };
+
+    inline TensorAttr(ge::GeTensorDesc* desc) : desc(desc) {}
+};
+
+/**
+ * Tensor are follow the output
+ */
+template<const int32_t OP_OUTPUT_INDEX, const char* ATTR_NAME, typename T>
+class OutputAttrField {
+    ge::Operator* op;
+
+public:
+    void operator=(const T& other) {
+        op->SetOutputAttr(OP_OUTPUT_INDEX, ATTR_NAME, other);
+    }
+
+    operator T() const {
+        T value;
+        op->GetOutputAttr(OP_OUTPUT_INDEX, ATTR_NAME, value);
+        return value;
+    };
+};
+
+template<int OUTPUT_INDEX, const char* ATTR_NAME_PREFIX>
+struct OutputAttrField<OUTPUT_INDEX, ATTR_NAME_PREFIX, std::vector<ascir::SizeExpr>> {
+  ge::Operator* op;
+ public:
+  static const std::string NUM_OF_FACTOR;
+  static const std::string NUMS;
+  static const std::string DENS;
+  void operator=(std::initializer_list<ascir::SizeExpr>&& values) {
+    op->SetOutputAttr(OUTPUT_INDEX, NUM_OF_FACTOR.c_str(), (int64_t)values.size());
+
+    std::vector<std::vector<ascir::SizeVarId>> nums;
+    std::vector<std::vector<ascir::SizeVarId>> dens;
+    for (auto expr : values) {
+      nums.push_back(expr.nums);
+      dens.push_back(expr.dens);
+    }
+
+    auto opdesc = ge::OpDescUtils::GetOpDescFromOperator(*op);
+    ge::AttrUtils::SetListListInt(opdesc->MutableOutputDesc(0), NUMS.c_str(), nums);
+    ge::AttrUtils::SetListListInt(opdesc->MutableOutputDesc(0), DENS.c_str(), dens);
+  }
+};
+
+template<int OUTPUT_INDEX, const char* ATTR_NAME_PREFIX>
+const std::string OutputAttrField<OUTPUT_INDEX, ATTR_NAME_PREFIX, std::vector<ascir::SizeExpr>>::NUM_OF_FACTOR{std::string(ATTR_NAME_PREFIX) + ".num_of_factor"};
+template<int OUTPUT_INDEX, const char* ATTR_NAME_PREFIX>
+const std::string OutputAttrField<OUTPUT_INDEX, ATTR_NAME_PREFIX, std::vector<ascir::SizeExpr>>::NUMS{std::string(ATTR_NAME_PREFIX) + ".nums"};
+template<int OUTPUT_INDEX, const char* ATTR_NAME_PREFIX>
+const std::string OutputAttrField<OUTPUT_INDEX, ATTR_NAME_PREFIX, std::vector<ascir::SizeExpr>>::DENS{std::string(ATTR_NAME_PREFIX) + ".dens"};
+
+template <int OUTPUT_INDEX>
+struct OutputAttrDataType {
+  ge::Operator* op;
+
+ public:
+    void operator=(const ge::DataType& other) {
+        auto desc = ge::OpDescUtils::GetOpDescFromOperator(*op);
+        desc->MutableOutputDesc(OUTPUT_INDEX)->SetDataType(other);
+    }
+
+    operator ge::DataType() const {
+        auto desc = ge::OpDescUtils::GetOpDescFromOperator(*op);
+        return desc->GetOutputDesc(OUTPUT_INDEX).GetDataType();
+    };
+};
+
+template <int OUTPUT_INDEX>
+union OperatorOutput
+{
+    ge::Operator* __op;
+    OutputAttrDataType<OUTPUT_INDEX> dtype;
+
+    static constexpr char AXIS[] = "ascir.tensor.axis";
+    OutputAttrField<OUTPUT_INDEX, AXIS, std::vector<AxisId>> axis;
+
+    static constexpr char REPEATS[] = "ascir.tensor.repeats";
+    OutputAttrField<OUTPUT_INDEX, REPEATS, std::vector<SizeExpr>> repeats;
+
+    static constexpr char STRIDES[] = "ascir.tensor.strides";
+    OutputAttrField<OUTPUT_INDEX, STRIDES, std::vector<SizeExpr>> strides;
+};
+
+template <int INPUT_INDEX>
+struct OperatorInput {
+protected:
+    ge::Operator* op;
+
+public:
+    template<const int OUTPUT_INDEX>
+    void operator=(const OperatorOutput<OUTPUT_INDEX>& output) {
+        this->op->SetInput((uint32_t)INPUT_INDEX, *output.__op, OUTPUT_INDEX);
+    }
+
+    void operator=(const ge::Operator& op) {
+        this->op->SetInput((uint32_t)INPUT_INDEX, op, 0);
+    }
+};
+
 struct NodeAttr {
   static constexpr char EXEC_ORDER[] = "ascir.op.sched.exec_order";
   static constexpr char AXIS[] = "ascir.op.sched.axis";
@@ -261,8 +329,14 @@ struct NodeAttr {
   }
 };
 
-struct TensorView {
+struct TensorView : public TensorAttr {
     ge::OutDataAnchorPtr __anchor;
+    inline TensorView(ge::OutDataAnchorPtr anchor)
+        : __anchor(anchor),
+          TensorAttr(anchor->GetOwnerNode()
+                         ->GetOpDescBarePtr()
+                         ->MutableOutputDesc(anchor->GetIdx())
+                         .get()) {}
 };
 
 struct TensorPtr {

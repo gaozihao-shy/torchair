@@ -98,6 +98,21 @@ TEST(TestAscir, AscirOperator_ShouldHas_Fields)
       EXPECT_EQ(result_node.attr.sched.axis[i], i);
     }
 
+    EXPECT_EQ(result_node.outputs[0].axis[0], 0);
+    EXPECT_EQ(result_node.outputs[0].axis[1], 1);
+    EXPECT_EQ(result_node.outputs[0].axis[2], 2);
+
+    auto stride = result_node.outputs[0].strides();
+    EXPECT_EQ(stride[0].nums[0], 5);
+    EXPECT_EQ(stride[0].nums[1], 6);
+    EXPECT_EQ(stride[0].dens[0], 7);
+    EXPECT_EQ(stride[0].dens[1], 8);
+    EXPECT_EQ(stride[1].nums[0], 9);
+    EXPECT_EQ(stride[1].nums[1], 10);
+    EXPECT_EQ(stride[1].dens[0], 11);
+    EXPECT_EQ(stride[1].dens[1], 12);
+
+    EXPECT_EQ(result_node.outputs[0].repeats[1].nums[0], 3);
 }
 
 /** Create a graph ready for hold attributes */
