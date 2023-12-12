@@ -155,7 +155,7 @@ Status StaticNpuGraphExecutor::AllocAndUpdateFeatureMemory(void *stream) {
             .UpdateGraphFeatureMemoryBase(graph_data_->id, feature_map_block_->GetAddr(), feature_map_block_->GetSize())
             .IsSuccess());
   }
-  TNG_LOG(INFO) << "AllocAndUpdateFeatureMemory success, feature map addr = " << feature_map_block_->GetAddr()
+  TNG_LOG(INFO) << "Alloc and update feature memory success, feature map addr = " << feature_map_block_->GetAddr()
                 << " , size = " << feature_map_block_->GetSize();
   return Status::Success();
 }
@@ -163,6 +163,7 @@ Status StaticNpuGraphExecutor::AllocAndUpdateFeatureMemory(void *stream) {
 Status StaticNpuGraphExecutor::Run(const std::vector<at::Tensor> &torch_inputs,
                                    const std::vector<c10::optional<at::Tensor>> &torch_outputs,
                                    std::vector<at::Tensor> &outputs, void *stream) {
+  TNG_LOG(INFO) << "Static npu graph executor start to run graph " << graph_data_->id;
   std::vector<at::Tensor> retain_tmp_device_inputs;
   {
     RECORD_FUNCTION("AssembleInputs", std::vector<c10::IValue>({}));
@@ -188,7 +189,7 @@ Status StaticNpuGraphExecutor::Run(const std::vector<at::Tensor> &torch_inputs,
     TNG_RETURN_IF_ERROR(Session::GetInstance().RunGraph(graph_data_->id, inputs_holder_, outputs_holder_, stream));
   }
   retain_tmp_device_inputs.clear();
-  TNG_LOG(INFO) << "StaticNpuGraphExecutor::Run graph " << graph_data_->id << " on stream " << stream
+  TNG_LOG(INFO) << "Static npu graph executor run graph " << graph_data_->id << " on stream " << stream
                 << " successfully.";
   bool is_fm_refreshable = false;
   TNG_ASSERT_GE_OK(graph_data_->summary->GetFeatureMemoryBaseRefreshable(is_fm_refreshable));

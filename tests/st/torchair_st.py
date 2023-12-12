@@ -319,6 +319,74 @@ class TorchairSt(unittest.TestCase):
         model(x3, x0, x1, x2)
         model(x3, x0, x1, x2)
 
+
+    def test_fx_output_from_device_input(self):
+        ins = torch.ones([2, 2], dtype=torch.int32, device='npu')
+
+        @torch.compile(backend=npu_backend)
+        def one_ref_input_case1(x):
+            return x
+        out = one_ref_input_case1(ins)
+        self.assertTrue(ins is out)
+
+        @torch.compile(backend=npu_backend)
+        def one_ref_input_case2(x):
+            return x + 1, x
+        out1, out2 = one_ref_input_case2(ins)
+        self.assertTrue(ins is not out1)
+        self.assertTrue(ins is out2)
+
+        @torch.compile(backend=npu_backend)
+        def two_ref_input_case1(x):
+            return x, x
+        out1, out2 = two_ref_input_case1(ins)
+        self.assertTrue(ins is out1)
+        self.assertTrue(ins is out2)
+
+        @torch.compile(backend=npu_backend)
+        def two_ref_input_case2(x):
+            return x - 1, x - 1, x, x
+        out1, out2, out3, out4 = two_ref_input_case2(ins)
+        self.assertTrue(ins is not out1)
+        self.assertTrue(ins is not out2)
+        self.assertTrue(ins is out3)
+        self.assertTrue(ins is out4)
+
+        @torch.compile(backend=npu_backend)
+        def three_ref_input_case1(x):
+            return x - 1, x.to(torch.int64), x, x
+        out1, out2, out3, out4 = three_ref_input_case1(ins)
+        self.assertTrue(ins is not out1)
+        self.assertTrue(ins is not out2)
+        self.assertTrue(ins is out3)
+        self.assertTrue(ins is out4)
+
+    def test_dynamic_npu_executor_with_returned_inputs(self):
+        initialize_graph_engine()
+        from torchair.core import _npu_graph_executor
+        import _privateuse1_backend
+        torch.utils.rename_privateuse1_backend("npu")
+
+        with GeGraph() as graph:
+            x = ge.Data(index=0, shape=[-1, 512, 512],
+                        dtype=DataType.DT_INT32, placement='CPU')
+            y = ge.Data(index=1, shape=[],
+                        dtype=DataType.DT_INT32, placement='CPU')
+            z = ge.Add(x, y)
+            p = ge.Identity(x)
+            output = ge.NetOutput([z, p])
+
+            set_graph_output_dtypes(graph, [DataType.DT_INT32, DataType.DT_INT32])
+
+            executor = TorchNpuGraph()
+            executor.load(graph.SerializeToString())
+            executor.compile()
+
+            x = torch.ones([1, 512, 512], dtype=torch.int32, device='cpu')
+            y = torch.ones([], dtype=torch.int32, device='cpu')
+            z = executor.run([x, y])
+            self.assertFalse(z[1] is x)
+
     def test_npu_static_executor(self):
         initialize_graph_engine()
         from torchair.core import _npu_graph_executor

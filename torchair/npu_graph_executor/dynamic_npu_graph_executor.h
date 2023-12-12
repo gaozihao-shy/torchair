@@ -19,6 +19,8 @@ class DynamicNpuGraphExecutor : public Executor {
 
   std::vector<ge::Tensor> inputs_holder_;
   std::shared_ptr<GraphData> graph_data_;
+  std::vector<int> ref_tmp_device_input_ids_;
+  bool is_first_run_ = true;
 };
 }  // namespace tng
 

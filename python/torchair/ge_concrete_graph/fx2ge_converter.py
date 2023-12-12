@@ -357,8 +357,7 @@ class GeConcreteGraph(ConcreteGraphBase):
                 if output.tensor == arg.tensor:
                     output_index = i
                     break
-            self._fx_outputs_mapping[len(
-                self._fx_outputs) - 1] = output_index
+            self._fx_outputs_mapping[len(self._fx_outputs) - 1] = output_index
             if output_index == len(self._outputs):
                 self._outputs.append(arg)
 

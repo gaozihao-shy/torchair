@@ -17,8 +17,7 @@ namespace tng {
 Status DynamicNpuGraphExecutor::AssembleInputs(const std::vector<at::Tensor> &inputs,
                                                std::vector<at::Tensor> &retain_tmp_device_inputs) {
   TNG_ASSERT(graph_data_->input_placements.size() == inputs.size());
-  bool is_first_run = inputs_holder_.empty();
-  if (is_first_run) {
+  if (is_first_run_) {
     inputs_holder_.resize(inputs.size());
   }
 
@@ -29,7 +28,7 @@ Status DynamicNpuGraphExecutor::AssembleInputs(const std::vector<at::Tensor> &in
                              DebugString(inputs[i].device()).c_str());
       }
 
-      if (is_first_run) {
+      if (is_first_run_) {
         TNG_RETURN_IF_ERROR(AtTensorToGeTensor(inputs[i], inputs_holder_[i]));
       } else {
         TNG_RETURN_IF_ERROR(AssembleDataAndShapeToGe(inputs[i], inputs_holder_[i]));
@@ -54,12 +53,12 @@ Status DynamicNpuGraphExecutor::AssembleInputs(const std::vector<at::Tensor> &in
         input = &retain_tmp_device_inputs.back();
       }
 
-      if (is_first_run) {
+      if (is_first_run_) {
         TNG_RETURN_IF_ERROR(AtTensorToGeTensor(*input, inputs_holder_[i]));
       } else {
         TNG_RETURN_IF_ERROR(AssembleDataAndShapeToGe(*input, inputs_holder_[i]));
       }
-      TNG_LOG(DEBUG) << "Assemble aten host input " << i << " " << DebugString(inputs[i]) << " to "
+      TNG_LOG(DEBUG) << "Assemble aten host input " << i << " " << DebugString(inputs[i]) << " to ge input "
                      << DebugString(inputs_holder_[i]);
     } else {
       TNG_ASSERT(false, "Invalid Placement::UNKNOWN of input %zu.", i);
@@ -127,10 +126,30 @@ Status DynamicNpuGraphExecutor::Run(const std::vector<at::Tensor> &torch_inputs,
     }
   }
 
+  // Bugfix for GE graph(Data -> Identity -> NetOutput).
+  // During the execution of the GE graph, a temporary device input tensor was returned.
+  // To avoid the returned at::tensor being destructed, additional copies need to be made.
+  if (is_first_run_) {
+    for (size_t tmp_input_id = 0; tmp_input_id < retain_tmp_device_inputs.size(); ++tmp_input_id) {
+      for (size_t output_id = 0; output_id < outputs.size(); ++output_id) {
+        if (retain_tmp_device_inputs[tmp_input_id].data_ptr() == outputs[output_id].data_ptr()) {
+          ref_tmp_device_input_ids_.push_back(output_id);
+          break;
+        }
+      }
+    }
+    TNG_LOG(INFO) << "After dynamic graph executing, the returned outputs {" << ref_tmp_device_input_ids_
+                  << "} are all temporary inputs.";
+  }
+  for (const auto output_id : ref_tmp_device_input_ids_) {
+    outputs[output_id] = outputs[output_id].clone();
+  }
   retain_tmp_device_inputs.clear();
+
   ge_outputs.clear();
-  TNG_LOG(DEBUG) << "Dynamic npu graph executor run graph " << graph_data_->id << " on stream " << stream
-                 << " successfully.";
+  is_first_run_ = false;
+  TNG_LOG(INFO) << "Dynamic npu graph executor run graph " << graph_data_->id << " on stream " << stream
+                << " successfully.";
   return Status::Success();
 }
 
