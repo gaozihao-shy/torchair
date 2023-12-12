@@ -51,6 +51,9 @@ struct SizeExpr {
   std::vector<SizeVarId> dens;
 };
 
+/** Using Empty set as size ONE*/
+const std::vector<SizeVarId> SIZE_ONE;
+
 using AxisId = Identifier;
 struct Axis {
   using Type = EnumValue;
@@ -117,6 +120,22 @@ struct OutputAttrField<OUTPUT_INDEX, ATTR_NAME_PREFIX, std::vector<ascir::SizeEx
   }
 };
 
+template <int OUTPUT_INDEX>
+struct OutputAttrDataType {
+  ge::Operator* op;
+
+ public:
+    void operator=(const ge::DataType& other) {
+        auto desc = ge::OpDescUtils::GetOpDescFromOperator(*op);
+        desc->MutableOutputDesc(OUTPUT_INDEX)->SetDataType(other);
+    }
+
+    operator ge::DataType() const {
+        auto desc = ge::OpDescUtils::GetOpDescFromOperator(*op);
+        return desc->GetOutputDesc(OUTPUT_INDEX).GetDataType();
+    };
+};
+
 template<int OUTPUT_INDEX, const char* ATTR_NAME_PREFIX>
 const std::string OutputAttrField<OUTPUT_INDEX, ATTR_NAME_PREFIX, std::vector<ascir::SizeExpr>>::NUM_OF_FACTOR{std::string(ATTR_NAME_PREFIX) + ".num_of_factor"};
 template<int OUTPUT_INDEX, const char* ATTR_NAME_PREFIX>
@@ -128,6 +147,7 @@ template <int OUTPUT_INDEX>
 union OperatorOutput
 {
     ge::Operator* __op;
+    OutputAttrDataType<OUTPUT_INDEX> dtype;
 
     static constexpr char AXIS[] = "ascir.tensor.axis";
     OutputAttrField<OUTPUT_INDEX, AXIS, std::vector<AxisId>> axis;
@@ -145,13 +165,13 @@ protected:
     ge::Operator* op;
 
 public:
-    template<const uint32_t OUTPUT_INDEX>
+    template<const int OUTPUT_INDEX>
     void operator=(const OperatorOutput<OUTPUT_INDEX>& output) {
-        this->op->SetInput(INPUT_INDEX, *output.op);
+        this->op->SetInput((uint32_t)INPUT_INDEX, *output.__op, OUTPUT_INDEX);
     }
 
     void operator=(const ge::Operator& op) {
-        this->op->SetInput(INPUT_INDEX, op, 0);
+        this->op->SetInput((uint32_t)INPUT_INDEX, op, 0);
     }
 };
 

@@ -3,61 +3,70 @@
 #include "ascir.h"
 #include "ascir_ops.h"
 
+using namespace std;
 using namespace ascir;
-TEST(E2E_LoadAbsStore, GraphConstruct)
-{
-    ascir::Graph graph("LoadAbsStore");
 
+void Construct_LoadAbsStore(ascir::Graph& graph) {
     auto s0 = graph.CreateSizeVar("s0");
     auto s1 = graph.CreateSizeVar("s1");
     auto s2 = graph.CreateSizeVar("s2");
 
-    auto z0 = graph.CreateAxis("z0");
-    auto z1 = graph.CreateAxis("z1");
-    auto z2 = graph.CreateAxis("z2");
+    auto z0 = graph.CreateAxis("z0", {{s0.id}});
+    auto z1 = graph.CreateAxis("z1", {{s1.id}});
+    auto z2 = graph.CreateAxis("z2", {{s2.id}});
 
     ops::Data x("x");
-    x.sched.order = 0;
-    x.sched.axis = {z0.axis_id, z1.axis_id, z2.axis_id};
-    x.output.dtype = ge::DT_FLOAT16;
-    x.output.axis = {z0.axis_id, z1.axis_id, z2.axis_id};
-    x.output.repeats_num = {{s0.size_id}, {s1.size_id}, {s2.size_id}};
-    x.output.repeats_den = {SIZE_ONE, SIZE_ONE, SIZE_ONE};
-    x.output.strides_num = {{s1.size_id, s2.size_id}, {s2.size_id}, SIZE_ONE};
-    x.output.strides_den = {SIZE_ONE, SIZE_ONE, SIZE_ONE};
+    x.attr.sched.exec_order = 0;
+    x.attr.sched.axis = {z0.id, z1.id, z2.id};
+    x.y.dtype = ge::DT_FLOAT16;
+    x.y.axis = {z0.id, z1.id, z2.id};
+    x.y.repeats = {{{s0.id}}, {{s1.id}}, {{s2.id}}};
+    x.y.strides = {{{s1.id, s2.id}}, {{s2.id}}, {{SIZE_ONE}}};
 
     ops::Load load("load");
-    load.x = x.output;
-    load.sched.order = 1;
-    load.sched.axis = {z0.axis_id, z1.axis_id, z2.axis_id};
+    load.x = x;
+    load.attr.sched.exec_order = 1;
+    load.attr.sched.axis = {z0.id, z1.id, z2.id};
     load.y.dtype = ge::DT_FLOAT16;
-    load.y.axis = {z0.axis_id, z1.axis_id, z2.axis_id};
-    load.y.repeats_num = {{s0.size_id}, {s1.size_id}, {s2.size_id}};
-    load.y.repeats_den = {SIZE_ONE, SIZE_ONE, SIZE_ONE};
-    load.y.strides_num = {{s1.size_id, s2.size_id}, {s2.size_id}, SIZE_ONE};
-    load.y.strides_den = {SIZE_ONE, SIZE_ONE, SIZE_ONE};
+    load.y.axis = {z0.id, z1.id, z2.id};
+    load.y.repeats = {{{s0.id}}, {{s1.id}}, {{s2.id}}};
+    load.y.strides = {{{s1.id, s2.id}}, {{s2.id}}, {{SIZE_ONE}}};
 
     ops::Abs abs("abs");
     abs.x = load.y;
-    abs.sched.order = 2;
-    abs.sched.axis = {z0.axis_id, z1.axis_id, z2.axis_id};
+    abs.attr.sched.exec_order = 2;
+    abs.attr.sched.axis = {z0.id, z1.id, z2.id};
     abs.y.dtype = ge::DT_FLOAT16;
-    abs.y.axis = {z0.axis_id, z1.axis_id, z2.axis_id};
-    abs.y.repeats_num = {{s0.size_id}, {s1.size_id}, {s2.size_id}};
-    abs.y.repeats_den = {SIZE_ONE, SIZE_ONE, SIZE_ONE};
-    abs.y.strides_num = {{s1.size_id, s2.size_id}, {s2.size_id}, SIZE_ONE};
-    abs.y.strides_den = {SIZE_ONE, SIZE_ONE, SIZE_ONE};
+    abs.y.axis = {z0.id, z1.id, z2.id};
+    abs.y.repeats = {{{s0.id}}, {{s1.id}}, {{s2.id}}};
+    abs.y.strides = {{{s1.id, s2.id}}, {{s2.id}}, {{SIZE_ONE}}};
 
     ops::Store store("store");
     store.x = abs.y;
-    store.sched.order = 3;
-    store.sched.axis = {z0.axis_id, z1.axis_id, z2.axis_id};
+    store.attr.sched.exec_order = 3;
+    store.attr.sched.axis = {z0.id, z1.id, z2.id};
     store.y.dtype = ge::DT_FLOAT16;
-    store.y.axis = {z0.axis_id, z1.axis_id, z2.axis_id};
-    store.y.repeats_num = {{s0.size_id}, {s1.size_id}, {s2.size_id}};
-    store.y.repeats_den = {SIZE_ONE, SIZE_ONE, SIZE_ONE};
-    store.y.strides_num = {{s1.size_id, s2.size_id}, {s2.size_id}, SIZE_ONE};
-    store.y.strides_den = {SIZE_ONE, SIZE_ONE, SIZE_ONE};
+    store.y.axis = {z0.id, z1.id, z2.id};
+    store.y.repeats = {{{s0.id}}, {{s1.id}}, {{s2.id}}};
+    store.y.strides = {{{s1.id, s2.id}}, {{s2.id}}, {{SIZE_ONE}}};
+
+    ops::Data y("y");
+    y.x = store.y;
+    y.attr.sched.exec_order = 4;
+    y.attr.sched.axis = {z0.id, z1.id, z2.id};
+    y.y.dtype = ge::DT_FLOAT16;
+    y.y.axis = {z0.id, z1.id, z2.id};
+    y.y.repeats = {{{s0.id}}, {{s1.id}}, {{s2.id}}};
+    y.y.strides = {{{s1.id, s2.id}}, {{s2.id}}, {{SIZE_ONE}}};
+
+    graph.SetInputs({x});
+    graph.SetOutputs({y});
+}
+
+TEST(E2E_LoadAbsStore, GraphConstruct)
+{
+    ascir::Graph graph("LoadAbsStore");
+    Construct_LoadAbsStore(graph);
 }
 
 TEST(E2E_LoadAbsStore, BlockSplit_OnZ0_ForAbs1) {

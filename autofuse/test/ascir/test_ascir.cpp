@@ -52,9 +52,7 @@ class Data : public ge::op::Data {
     ascir::OperatorOutput<0> y;
   };
 
-  Data(const char* name) : ge::op::Data(name) {
-      this->__op = this;
-  }
+  inline Data(const char* name) : ge::op::Data(name), __op(this) {}
 };
 
 TEST(TestAscir, AscirOperator_ShouldHas_Fields)
