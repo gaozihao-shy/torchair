@@ -47,12 +47,13 @@ class Data : public ge::op::Data {
  public:
   union {
     ge::Operator* __op;
-    ascir::OperatorAttr attr;
     ascir::OperatorInput<0> x;
     ascir::OperatorOutput<0> y;
   };
 
-  inline Data(const char* name) : ge::op::Data(name), __op(this) {}
+  ascir::NodeAttr attr;
+
+  inline Data(const char* name) : ge::op::Data(name), __op(this), attr(*this) {}
 };
 
 TEST(TestAscir, AscirOperator_ShouldHas_Fields)
@@ -70,9 +71,8 @@ TEST(TestAscir, AscirOperator_ShouldHas_Fields)
     graph.SetInputs({data});
     auto result_op = ge::GraphUtilsEx::GetComputeGraph(graph)->FindNode(data.GetName())->GetOpDesc();
 
-    using Attr = ascir::OperatorAttr;
-    AttrEq(result_op, Attr::Sched::EXEC_ORDER, 10);
-    AttrEq(result_op, Attr::Sched::AXIS, {0, 1, 2});
+    AttrEq(result_op, NodeAttr::EXEC_ORDER, 10);
+    AttrEq(result_op, NodeAttr::AXIS, {0, 1, 2});
 
     auto result_y = result_op->GetOutputDesc(0);
     AttrEq(result_y, data.y.AXIS, {0, 1, 2});
@@ -86,7 +86,18 @@ TEST(TestAscir, AscirOperator_ShouldHas_Fields)
     AttrEq(result_y, data.y.strides.DENS,
            vector<vector<int64_t>>{{7, 8}, {11, 12}});
 
-    DumpGraph(graph, "debug");
+    auto result_node = graph.Find("test_op");
+    EXPECT_EQ(result_node.attr.sched.exec_order, 10);
+
+    int axis_id = 0;
+    for (auto axis : result_node.attr.sched.axis()) {
+      EXPECT_EQ(axis, axis_id);
+      axis_id++;
+    }
+    for (int i = 0; i < 3; ++i) {
+      EXPECT_EQ(result_node.attr.sched.axis[i], i);
+    }
+
 }
 
 /** Create a graph ready for hold attributes */

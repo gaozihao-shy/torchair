@@ -12,12 +12,13 @@ namespace ascir::ops {
 struct Data : public ge::op::Data {
   union {
     ge::Operator* __op;
-    ascir::OperatorAttr attr;
     ascir::OperatorInput<0> x;
     ascir::OperatorOutput<0> y;
   };
 
-  inline Data(const char* name) : ge::op::Data(name), __op(this) {}
+  ascir::NodeAttr attr;
+
+  inline Data(const char* name) : ge::op::Data(name), __op(this), attr(*this) {}
 };
 };
 
@@ -30,12 +31,13 @@ namespace ascir::ops {
 struct Load : public ge::op::Load {
   union {
     ge::Operator* __op;
-    ascir::OperatorAttr attr;
     ascir::OperatorInput<0> x;
     ascir::OperatorOutput<0> y;
   };
 
-  inline Load(const char* name) : ge::op::Load(name), __op(this) {}
+  ascir::NodeAttr attr;
+
+  inline Load(const char* name) : ge::op::Load(name), __op(this), attr(*this) {}
 };
 }
 
@@ -48,12 +50,13 @@ namespace ascir::ops {
 struct Abs : public ge::op::Abs {
   union {
     ge::Operator* __op;
-    ascir::OperatorAttr attr;
     ascir::OperatorInput<0> x;
     ascir::OperatorOutput<0> y;
   };
 
-  inline Abs(const char* name) : ge::op::Abs(name), __op(this) {}
+  ascir::NodeAttr attr;
+
+  inline Abs(const char* name) : ge::op::Abs(name), __op(this), attr(*this) {}
 };
 }
 
@@ -66,12 +69,12 @@ namespace ascir::ops {
 struct Store : public ge::op::Store {
   union {
     ge::Operator* __op;
-    ascir::OperatorAttr attr;
     ascir::OperatorInput<0> x;
     ascir::OperatorOutput<0> y;
   };
 
-  inline Store(const char* name) : ge::op::Store(name), __op(this) {}
+  NodeAttr attr;
+  inline Store(const char* name) : ge::op::Store(name), __op(this), attr(*this) {}
 };
 }
 

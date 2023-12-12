@@ -176,32 +176,89 @@ public:
     }
 };
 
-union OperatorAttr {
-  union Sched {
-    static constexpr char EXEC_ORDER[] = "ascir.op.sched.exec_order";
-    extgraph::ExtOperatorAttr<EXEC_ORDER, int64_t> exec_order;
+template<typename Holder, const char* ATTR_NAME, typename FieldType>
+struct AttrField;
 
-    static constexpr char AXIS[] = "ascir.op.sched.axis";
-    extgraph::ExtOperatorAttr<AXIS, std::vector<AxisId>> axis;
+template<typename Holder, const char* ATTR_NAME>
+struct AttrField<Holder, ATTR_NAME, int64_t> {
+    Holder holder;
+
+public:
+    void operator=(const int64_t& other) {
+        ge::AttrUtils::SetInt(holder, ATTR_NAME, other);
+    }
+
+    int64_t operator()() const {
+        int64_t value;
+        ge::AttrUtils::GetInt(holder, ATTR_NAME, value);
+        return value;
+    }
+
+    operator int64_t() const {
+      return this->operator()();
+    };
+};
+
+
+template <typename Holder, const char* ATTR_NAME>
+struct AttrField<Holder, ATTR_NAME, vector<Identifier>> {
+  Holder holder;
+
+public:
+    void operator=(const vector<Identifier>& other) {
+        ge::AttrUtils::SetListInt(holder, ATTR_NAME, other);
+    }
+
+   Identifier operator[](int index) const {
+      vector<Identifier> values;
+      ge::AttrUtils::GetListInt(holder, ATTR_NAME, values);
+      return values[index];
+   }
+
+   vector<Identifier> operator()() const {
+      vector<Identifier> value;
+      ge::AttrUtils::GetListInt(holder, ATTR_NAME, value);
+      return value;
+   };
+
+    operator vector<Identifier>() const {
+      return this->operator()();
+    };
+};
+
+struct NodeAttr {
+  static constexpr char EXEC_ORDER[] = "ascir.op.sched.exec_order";
+  static constexpr char AXIS[] = "ascir.op.sched.axis";
+
+  static constexpr char UNIT[] = "ascir.op.api.unit";
+  static constexpr char TYPE[] = "ascir.op.api.type";
+
+  union {
+    ge::OpDesc* __opdesc;
+    union {
+      AttrField<ge::OpDesc*, EXEC_ORDER, int64_t> exec_order;
+      AttrField<ge::OpDesc*, AXIS, vector<AxisId>> axis;
+    } sched;
+
+    union {
+
+    } api;
+
+    union {
+
+    } hint;
+
+    union {
+
+    } impl;
   };
 
-    union Api {
-      static constexpr char UNIT[] = "ascir.op.api.unit";
-      extgraph::ExtOperatorAttr<UNIT, ComputeUnit> unit;
-
-      static constexpr char TYPE[] = "ascir.op.api.type";
-      extgraph::ExtOperatorAttr<TYPE, ApiType> type;
-    };
-
-    union Hint {};
-
-    union Impl {};
-
-    ge::Operator* self;
-    Sched sched;
-    Api api;
-    Hint hint;
-    Impl impl;
+  inline NodeAttr(ge::NodePtr node) {
+    this->__opdesc = node->GetOpDescBarePtr();
+  }
+  inline NodeAttr(ge::Operator op) {
+    this->__opdesc = ge::OpDescUtils::GetOpDescFromOperator(op).get();
+  }
 };
 
 struct TensorView {
@@ -227,57 +284,6 @@ inline bool operator==(const TensorPtr& lhs, const TensorView& rhs) {
 
     return lhs.__anchor->GetPeerOutAnchor() == rhs.__anchor;
 }
-
-template<typename Holder, const char* ATTR_NAME, typename T>
-struct AttrField {
-    Holder holder;
-
-public:
-    void operator=(const T& other) {
-        holder->SetAttr(ATTR_NAME, other);
-    }
-
-    operator T() const {
-        T value;
-        holder->GetAttr(ATTR_NAME, value);
-        return value;
-    };
-};
-
-template <typename Holder, const char* ATTR_NAME>
-struct AttrField<Holder, ATTR_NAME, vector<Identifier>> {
-  Holder holder;
-
-public:
-   Identifier operator[](int index) const {
-      vector<Identifier> values;
-      ge::AttrUtils::GetListInt(holder, ATTR_NAME, values);
-      return values[index];
-   }
-
-   vector<Identifier> operator()() const {
-      vector<Identifier> value;
-      ge::AttrUtils::GetListInt(holder, ATTR_NAME, value);
-      return value;
-   };
-
-    operator vector<Identifier>() const {
-      return this->operator()();
-    };
-};
-
-struct AttrView {
-  static constexpr char AXIS[] = "ascir.op.sched.axis";
-
-  union {
-    ge::OpDesc* __opdesc;
-    AttrField<ge::OpDesc*, AXIS, vector<AxisId>> axis;
-  };
-
-  inline AttrView(ge::NodePtr node) {
-    this->__opdesc = node->GetOpDescBarePtr();
-  }
-};
 
 struct InputsView {
     ge::NodePtr __node;
@@ -308,7 +314,7 @@ struct OutputsView {
 };
 
 struct NodeView {
-    AttrView attr;
+    NodeAttr attr;
     InputsView inputs;
     OutputsView outputs;
 

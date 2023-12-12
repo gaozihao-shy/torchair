@@ -87,7 +87,7 @@ TEST(E2E_LoadAbsStore, GraphConstruct)
 
     // Same elemwise scheduler
     for (auto n : graph.GetAllNodes()) {
-      auto axis = n.attr.axis();
+      auto axis = n.attr.sched.axis();
       for (int i = 0; i < axis.size(); i++) {
         EXPECT_EQ(axis[i], i);
       }
