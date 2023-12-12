@@ -1,0 +1,162 @@
+#include "gtest/gtest.h"
+#include "gmock/gmock.h"
+
+#include "ascir.h"
+
+#include "graph_utils_ex.h"
+#include "graph/operator_reg.h"
+
+REG_OPS(Data)
+    .INPUT(x, TensorType::ALL())
+    .OUTPUT(y, TensorType::ALL())
+    .ATTR(index, Int, 0)
+    .END_OPS(Data)
+
+struct Data : public ge::op::Data {
+ public:
+  ascir::OperatorAttr attr;
+  union {
+    ge::Operator* op;
+    extgraph::ExtOperatorInput<0> x;
+    ascir::OperatorOutput<0> y;
+  };
+
+  Data(const char* name) : ge::op::Data(name) {
+      this->attr.self = this;
+      this->op = this;
+  }
+};
+
+template<typename T>
+void AttrEq(T& holder, const std::string attr_name, const int& expect) {
+  int32_t value;
+  ge::AttrUtils::GetInt(holder, attr_name, value);
+  EXPECT_EQ(value, expect);
+}
+
+TEST(TestAscir, AscirOperator_ShouldHas_Fields)
+{
+    Data data("test_op");
+    ascir::Graph graph("test_graph");
+    graph.SetInputs({data});
+
+    data.attr.sched.exec_order = 10;
+    data.attr.sched.axis = {0, 1, 2};
+
+    data.y.attr.axis = {0, 1, 2};
+    data.y.attr.repeats = {ascir::SizeExpr{{1}, {2}}};
+    data.y.attr.strides = {ascir::SizeExpr{{1}, {2}}};
+
+    auto result_op = ge::GraphUtilsEx::GetComputeGraph(graph)->FindNode(data.GetName())->GetOpDesc();
+
+    using Attr = ascir::OperatorAttr;
+    AttrEq(result_op, Attr::Sched::EXEC_ORDER, 10);
+}
+
+/** Create a graph ready for hold attributes */
+inline ascir::Graph CreateTestGraph() {
+    ascir::Graph graph("test_graph");
+    ge::op::Data x("x");
+    // Need using SetInputs to trigger initialization of graph
+    // so that it can hold attributes
+    graph.SetInputs({x});
+    return std::move(graph);
+}
+
+TEST(Ascir_AxisOperations, SizeExpr_SupportConstructBy_SizeVar) {
+    GTEST_SKIP() << "Not Implemented";
+}
+
+TEST(Ascir_AxisOperations, SizeExpr_SupportConstructBy_Divider) {
+    GTEST_SKIP() << "Not Implemented";
+}
+
+TEST(Ascir_AxisOperations, CreateSize_WillSetSizeTable_ToGraphAttr)
+{
+    auto graph = CreateTestGraph();
+
+    auto s0 = graph.CreateSizeVar("s0");
+    auto s1 = graph.CreateSizeVar("s1", 100);
+
+    EXPECT_EQ(s0.id, 0);
+    EXPECT_EQ(s0.name, "s0");
+    EXPECT_EQ(s0.type, ascir::SizeVar::SIZE_TYPE_VAR);
+    EXPECT_EQ(s1.id, 1);
+    EXPECT_EQ(s1.name, "s1");
+    EXPECT_EQ(s1.type, ascir::SizeVar::SIZE_TYPE_CONST);
+    EXPECT_EQ(s1.value, 100);
+
+    auto result_graph = ge::GraphUtilsEx::GetComputeGraph(graph);
+
+    vector<string> result_size_names;
+    vector<int64_t> result_size_types;
+    vector<int64_t> result_size_values;
+    ge::AttrUtils::GetListStr(result_graph, ascir::Graph::Attr::SizeVar::NAME,
+                              result_size_names);
+    ge::AttrUtils::GetListInt(result_graph, ascir::Graph::Attr::SizeVar::TYPE,
+                              result_size_types);
+    ge::AttrUtils::GetListInt(result_graph, ascir::Graph::Attr::SizeVar::VALUE,
+                              result_size_values);
+
+    EXPECT_EQ(result_size_names[s0.id], "s0");
+    EXPECT_EQ(result_size_types[s0.id], ascir::SizeVar::SIZE_TYPE_VAR);
+
+    EXPECT_EQ(result_size_names[s1.id], "s1");
+    EXPECT_EQ(result_size_types[s1.id], ascir::SizeVar::SIZE_TYPE_CONST);
+    EXPECT_EQ(result_size_values[s1.id], 100);
+}
+
+TEST(Ascir_AxisOperations, CreateAxis_WillSetAxisTable_ToGraphAttr)
+{
+    auto graph = CreateTestGraph();
+
+    auto s0 = graph.CreateSizeVar("s0");
+    auto s1 = graph.CreateSizeVar("s1", 100);
+
+    auto z0 = graph.CreateAxis("z0", ascir::SizeExpr{{s0.id}});
+    auto z1 = graph.CreateAxis("z1", ascir::SizeExpr{{s0.id}, {s1.id}});
+
+    EXPECT_EQ(z0.id, 0);
+    EXPECT_EQ(z0.name, "z0");
+    EXPECT_EQ(z0.type, ascir::Axis::AXIS_TYPE_ORIGINAL);
+    EXPECT_EQ(z0.size.nums, vector{s0.id});
+    EXPECT_EQ(z0.size.dens, vector<ascir::SizeVarId>{});
+    EXPECT_EQ(z0.from, vector<ascir::AxisId>{});
+
+    EXPECT_EQ(z1.id, 1);
+    EXPECT_EQ(z1.name, "z1");
+    EXPECT_EQ(z1.type, ascir::Axis::AXIS_TYPE_ORIGINAL);
+    EXPECT_EQ(z1.size.nums, vector{s0.id});
+    EXPECT_EQ(z1.size.dens, vector{s1.id});
+    EXPECT_EQ(z1.from, vector<ascir::AxisId>{});
+
+    auto result_graph = ge::GraphUtilsEx::GetComputeGraph(graph);
+    vector<string> result_axis_names;
+    vector<ascir::Axis::Type> result_axis_types;
+    vector<vector<ascir::SizeVarId>> result_axis_size_num;
+    vector<vector<ascir::SizeVarId>> result_axis_size_den;
+    vector<vector<ascir::AxisId>> result_axis_from;
+
+    ge::AttrUtils::GetListStr(result_graph, ascir::Graph::Attr::Axis::NAME,
+                              result_axis_names);
+    ge::AttrUtils::GetListInt(result_graph, ascir::Graph::Attr::Axis::TYPE,
+                              result_axis_types);
+    ge::AttrUtils::GetListListInt(
+        result_graph, ascir::Graph::Attr::Axis::SIZE_NUM, result_axis_size_num);
+    ge::AttrUtils::GetListListInt(
+        result_graph, ascir::Graph::Attr::Axis::SIZE_DEN, result_axis_size_den);
+    ge::AttrUtils::GetListListInt(
+        result_graph, ascir::Graph::Attr::Axis::FROM, result_axis_from);
+
+    EXPECT_EQ(z0.name, result_axis_names[z0.id]);
+    EXPECT_EQ(z0.type, result_axis_types[z0.id]);
+    EXPECT_EQ(z0.size.nums, result_axis_size_num[z0.id]);
+    EXPECT_EQ(z0.size.dens, result_axis_size_den[z0.id]);
+    EXPECT_EQ(z0.from, result_axis_from[z0.id]);
+
+    EXPECT_EQ(z1.name, result_axis_names[z1.id]);
+    EXPECT_EQ(z1.type, result_axis_types[z1.id]);
+    EXPECT_EQ(z1.size.nums, result_axis_size_num[z1.id]);
+    EXPECT_EQ(z1.size.dens, result_axis_size_den[z1.id]);
+    EXPECT_EQ(z1.from, result_axis_from[z1.id]);
+}
