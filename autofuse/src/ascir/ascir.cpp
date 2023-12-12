@@ -4,13 +4,15 @@
 
 using namespace ascir;
 
-Graph::Graph(const char* name) : ge::Graph(name) {}
+Graph::Graph(const char* name) : ge::Graph(name) {
+  __graph = this;
+}
 
 SizeVar Graph::CreateSizeVar(const std::string& name, SizeVar::Type type, int64_t value) {
     auto graph = ge::GraphUtilsEx::GetComputeGraph(*this);
 
     int64_t num_of_size_var = 0;
-    ge::AttrUtils::GetInt(graph, Graph::Attr::SizeVar::NUM, num_of_size_var);
+    ge::AttrUtils::GetInt(graph, this->size_var.NUM, num_of_size_var);
 
     SizeVar new_size;
     new_size.id = num_of_size_var;
@@ -22,19 +24,19 @@ SizeVar Graph::CreateSizeVar(const std::string& name, SizeVar::Type type, int64_
     vector<Axis::Type> size_types;
     vector<int64_t> size_values;
 
-    ge::AttrUtils::GetListStr(graph, Graph::Attr::SizeVar::NAME, size_names);
-    ge::AttrUtils::GetListInt(graph, Graph::Attr::SizeVar::TYPE, size_types);
-    ge::AttrUtils::GetListInt(graph, Graph::Attr::SizeVar::VALUE, size_values);
+    ge::AttrUtils::GetListStr(graph, this->size_var.NAME, size_names);
+    ge::AttrUtils::GetListInt(graph, this->size_var.TYPE, size_types);
+    ge::AttrUtils::GetListInt(graph, this->size_var.VALUE, size_values);
 
     size_names.push_back(name);
     size_types.push_back(type);
     size_values.push_back(value);
 
-    ge::AttrUtils::SetListStr(graph, Graph::Attr::SizeVar::NAME, size_names);
-    ge::AttrUtils::SetListInt(graph, Graph::Attr::SizeVar::TYPE, size_types);
-    ge::AttrUtils::SetListInt(graph, Graph::Attr::SizeVar::VALUE, size_values);
+    ge::AttrUtils::SetListStr(graph, this->size_var.NAME, size_names);
+    ge::AttrUtils::SetListInt(graph, this->size_var.TYPE, size_types);
+    ge::AttrUtils::SetListInt(graph, this->size_var.VALUE, size_values);
 
-    ge::AttrUtils::SetInt(graph, Graph::Attr::SizeVar::NUM, num_of_size_var + 1);
+    ge::AttrUtils::SetInt(graph, this->size_var.NUM, num_of_size_var + 1);
 
     return new_size;
 }
@@ -51,7 +53,7 @@ Axis Graph::CreateAxis(const std::string& name, Axis::Type type, const SizeExpr&
     auto graph = ge::GraphUtilsEx::GetComputeGraph(*this);
 
     int64_t num_of_axis = 0;
-    ge::AttrUtils::GetInt(graph, Graph::Attr::Axis::NUM, num_of_axis);
+    ge::AttrUtils::GetInt(graph, this->axis.NUM, num_of_axis);
 
     Axis new_axis;
     new_axis.id = num_of_axis;
@@ -66,13 +68,11 @@ Axis Graph::CreateAxis(const std::string& name, Axis::Type type, const SizeExpr&
     vector<vector<SizeVarId>> axis_size_den;
     vector<vector<AxisId>> axis_from;
 
-    ge::AttrUtils::GetListStr(graph, Graph::Attr::Axis::NAME, axis_names);
-    ge::AttrUtils::GetListInt(graph, Graph::Attr::Axis::TYPE, axis_types);
-    ge::AttrUtils::GetListListInt(graph, Graph::Attr::Axis::SIZE_NUM,
-                                  axis_size_num);
-    ge::AttrUtils::GetListListInt(graph, Graph::Attr::Axis::SIZE_DEN,
-                                  axis_size_den);
-    ge::AttrUtils::GetListListInt(graph, Graph::Attr::Axis::FROM, axis_from);
+    ge::AttrUtils::GetListStr(graph, this->axis.NAME, axis_names);
+    ge::AttrUtils::GetListInt(graph, this->axis.TYPE, axis_types);
+    ge::AttrUtils::GetListListInt(graph, this->axis.SIZE_NUMS, axis_size_num);
+    ge::AttrUtils::GetListListInt(graph, this->axis.SIZE_DENS, axis_size_den);
+    ge::AttrUtils::GetListListInt(graph, this->axis.FROM, axis_from);
 
     axis_names.push_back(name);
     axis_types.push_back(Axis::AXIS_TYPE_ORIGINAL);
@@ -80,15 +80,13 @@ Axis Graph::CreateAxis(const std::string& name, Axis::Type type, const SizeExpr&
     axis_size_den.push_back(size.dens);
     axis_from.push_back({});
 
-    ge::AttrUtils::SetListStr(graph, Graph::Attr::Axis::NAME, axis_names);
-    ge::AttrUtils::SetListInt(graph, Graph::Attr::Axis::TYPE, axis_types);
-    ge::AttrUtils::SetListListInt(graph, Graph::Attr::Axis::SIZE_NUM,
-                                  axis_size_num);
-    ge::AttrUtils::SetListListInt(graph, Graph::Attr::Axis::SIZE_DEN,
-                                  axis_size_den);
-    ge::AttrUtils::SetListListInt(graph, Graph::Attr::Axis::FROM, axis_from);
+    ge::AttrUtils::SetListStr(graph, this->axis.NAME, axis_names);
+    ge::AttrUtils::SetListInt(graph, this->axis.TYPE, axis_types);
+    ge::AttrUtils::SetListListInt(graph, this->axis.SIZE_NUMS, axis_size_num);
+    ge::AttrUtils::SetListListInt(graph, this->axis.SIZE_DENS, axis_size_den);
+    ge::AttrUtils::SetListListInt(graph, this->axis.FROM, axis_from);
 
-    ge::AttrUtils::SetInt(graph, Graph::Attr::Axis::NUM, num_of_axis + 1);
+    ge::AttrUtils::SetInt(graph, this->axis.NUM, num_of_axis + 1);
     return new_axis;
 }
 

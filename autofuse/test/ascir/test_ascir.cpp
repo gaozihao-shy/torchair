@@ -153,11 +153,11 @@ TEST(Ascir_AxisOperations, CreateSize_WillSetSizeTable_ToGraphAttr)
     vector<string> result_size_names;
     vector<int64_t> result_size_types;
     vector<int64_t> result_size_values;
-    ge::AttrUtils::GetListStr(result_graph, ascir::Graph::Attr::SizeVar::NAME,
+    ge::AttrUtils::GetListStr(result_graph, graph.size_var.NAME,
                               result_size_names);
-    ge::AttrUtils::GetListInt(result_graph, ascir::Graph::Attr::SizeVar::TYPE,
+    ge::AttrUtils::GetListInt(result_graph, graph.size_var.TYPE,
                               result_size_types);
-    ge::AttrUtils::GetListInt(result_graph, ascir::Graph::Attr::SizeVar::VALUE,
+    ge::AttrUtils::GetListInt(result_graph, graph.size_var.VALUE,
                               result_size_values);
 
     EXPECT_EQ(result_size_names[s0.id], "s0");
@@ -199,16 +199,13 @@ TEST(Ascir_AxisOperations, CreateAxis_WillSetAxisTable_ToGraphAttr)
     vector<vector<ascir::SizeVarId>> result_axis_size_den;
     vector<vector<ascir::AxisId>> result_axis_from;
 
-    ge::AttrUtils::GetListStr(result_graph, ascir::Graph::Attr::Axis::NAME,
-                              result_axis_names);
-    ge::AttrUtils::GetListInt(result_graph, ascir::Graph::Attr::Axis::TYPE,
-                              result_axis_types);
-    ge::AttrUtils::GetListListInt(
-        result_graph, ascir::Graph::Attr::Axis::SIZE_NUM, result_axis_size_num);
-    ge::AttrUtils::GetListListInt(
-        result_graph, ascir::Graph::Attr::Axis::SIZE_DEN, result_axis_size_den);
-    ge::AttrUtils::GetListListInt(
-        result_graph, ascir::Graph::Attr::Axis::FROM, result_axis_from);
+    ge::AttrUtils::GetListStr(result_graph, graph.axis.NAME, result_axis_names);
+    ge::AttrUtils::GetListInt(result_graph, graph.axis.TYPE, result_axis_types);
+    ge::AttrUtils::GetListListInt(result_graph, graph.axis.SIZE_NUMS,
+                                  result_axis_size_num);
+    ge::AttrUtils::GetListListInt(result_graph, graph.axis.SIZE_DENS,
+                                  result_axis_size_den);
+    ge::AttrUtils::GetListListInt(result_graph, graph.axis.FROM, result_axis_from);
 
     EXPECT_EQ(z0.name, result_axis_names[z0.id]);
     EXPECT_EQ(z0.type, result_axis_types[z0.id]);

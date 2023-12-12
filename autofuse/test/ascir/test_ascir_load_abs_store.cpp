@@ -92,6 +92,18 @@ TEST(E2E_LoadAbsStore, GraphConstruct)
         EXPECT_EQ(axis[i], i);
       }
     }
+
+    // Get size and axis from graph:
+    //SizeVar s1 = graph.size_var[1];
+    //EXPECT_EQ(s1.id, 1);
+    //EXPECT_EQ(s1.name, "s1");
+    //EXPECT_EQ(s1.type, SizeVar::SIZE_TYPE_VAR);
+
+    //Axis z1 = graph.axis[1];
+    //EXPECT_EQ(z1.id, 1);
+    //EXPECT_EQ(z1.name, "z1");
+    //EXPECT_EQ(z1.type, Axis::AXIS_TYPE_ORIGINAL);
+    //EXPECT_EQ(z1.size.nums[0], s1.id);
 }
 
 TEST(E2E_LoadAbsStore, BlockSplit_OnZ0_ForAbs1) {
