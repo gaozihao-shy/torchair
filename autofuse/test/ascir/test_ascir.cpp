@@ -5,6 +5,37 @@
 
 #include "graph_utils_ex.h"
 #include "graph/operator_reg.h"
+#include "ge/ge_ir_build.h"
+#include "node_utils.h"
+
+#include "op_desc_utils.h"
+
+using namespace ascir;
+
+void DumpGraph(ascir::Graph graph, const std::string& name) {
+    ge::aclgrphDumpGraph(graph, name.c_str(), name.size());
+}
+
+template<typename T>
+void AttrEq(T& holder, const std::string attr_name, const int64_t& expect) {
+  int64_t value = -1;
+  ge::AttrUtils::GetInt(holder, attr_name, value);
+  EXPECT_EQ(value, expect);
+}
+
+template<typename T>
+void AttrEq(T& holder, const std::string attr_name, const vector<int64_t>& expect) {
+  vector<int64_t> value;
+  ge::AttrUtils::GetListInt(holder, attr_name, value);
+  EXPECT_EQ(value, expect);
+}
+
+template<typename T>
+void AttrEq(T& holder, const std::string attr_name, const vector<vector<int64_t>>& expect) {
+  vector<vector<int64_t>> value;
+  ge::AttrUtils::GetListListInt(holder, attr_name, value);
+  EXPECT_EQ(value, expect);
+}
 
 REG_OPS(Data)
     .INPUT(x, TensorType::ALL())
@@ -12,45 +43,52 @@ REG_OPS(Data)
     .ATTR(index, Int, 0)
     .END_OPS(Data)
 
-struct Data : public ge::op::Data {
+class Data : public ge::op::Data {
  public:
-  ascir::OperatorAttr attr;
   union {
-    ge::Operator* op;
-    extgraph::ExtOperatorInput<0> x;
+    ge::Operator* __op;
+    ascir::OperatorAttr attr;
+    ascir::OperatorInput<0> x;
     ascir::OperatorOutput<0> y;
   };
 
   Data(const char* name) : ge::op::Data(name) {
-      this->attr.self = this;
-      this->op = this;
+      this->__op = this;
   }
 };
-
-template<typename T>
-void AttrEq(T& holder, const std::string attr_name, const int& expect) {
-  int32_t value;
-  ge::AttrUtils::GetInt(holder, attr_name, value);
-  EXPECT_EQ(value, expect);
-}
 
 TEST(TestAscir, AscirOperator_ShouldHas_Fields)
 {
     Data data("test_op");
-    ascir::Graph graph("test_graph");
-    graph.SetInputs({data});
 
     data.attr.sched.exec_order = 10;
     data.attr.sched.axis = {0, 1, 2};
 
-    data.y.attr.axis = {0, 1, 2};
-    data.y.attr.repeats = {ascir::SizeExpr{{1}, {2}}};
-    data.y.attr.strides = {ascir::SizeExpr{{1}, {2}}};
+    data.y.axis = {0, 1, 2};
+    data.y.repeats = {SizeExpr{{1}, {2}}, SizeExpr{{3}, {4}}};
+    data.y.strides = {SizeExpr{{5, 6}, {7, 8}}, SizeExpr{{9, 10}, {11, 12}}};
 
+    ascir::Graph graph("test_graph");
+    graph.SetInputs({data});
     auto result_op = ge::GraphUtilsEx::GetComputeGraph(graph)->FindNode(data.GetName())->GetOpDesc();
 
     using Attr = ascir::OperatorAttr;
     AttrEq(result_op, Attr::Sched::EXEC_ORDER, 10);
+    AttrEq(result_op, Attr::Sched::AXIS, {0, 1, 2});
+
+    auto result_y = result_op->GetOutputDesc(0);
+    AttrEq(result_y, data.y.AXIS, {0, 1, 2});
+    AttrEq(result_y, data.y.repeats.NUM_OF_FACTOR, 2);
+    AttrEq(result_y, data.y.repeats.NUMS, vector<vector<int64_t>>{{1}, {3}});
+    AttrEq(result_y, data.y.repeats.DENS, vector<vector<int64_t>>{{2}, {4}});
+
+    AttrEq(result_y, data.y.strides.NUM_OF_FACTOR, 2);
+    AttrEq(result_y, data.y.strides.NUMS,
+           vector<vector<int64_t>>{{5, 6}, {9, 10}});
+    AttrEq(result_y, data.y.strides.DENS,
+           vector<vector<int64_t>>{{7, 8}, {11, 12}});
+
+    DumpGraph(graph, "debug");
 }
 
 /** Create a graph ready for hold attributes */

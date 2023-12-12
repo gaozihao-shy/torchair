@@ -24,7 +24,6 @@ public:
 template<const uint32_t OUTPUT_INDEX>
 struct ExtOperatorOutput {
     ge::Operator* op;
-
 };
 
 template<const uint32_t INPUT_INDEX>

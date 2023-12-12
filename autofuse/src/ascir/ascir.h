@@ -5,20 +5,22 @@
 #include "graph/graph.h"
 #include "ext_graph.h"
 
+#include "op_desc_utils.h"
+
 namespace ascir {
-using EnumValue = int64_t;
+using EnumValue = int32_t;
 
 // Start: As extend to AscendC Api
-using ComputeUnit = int64_t;
-enum : int64_t {
+using ComputeUnit = EnumValue;
+enum : EnumValue {
   UNIT_MTE,
   UNIT_SCALAR,
   UNIT_VECTOR,
   UNIT_CUBE,
 };
 
-using ApiType = int64_t;
-enum : int64_t {
+using ApiType = EnumValue;
+enum : EnumValue {
   API_TYPE_BUFFER,
   API_TYPE_COMPUTE
 };
@@ -31,8 +33,8 @@ enum : Identifier {
 
 using SizeVarId = Identifier;
 struct SizeVar {
-  using Type = int64_t;
-  enum : int64_t {
+  using Type = EnumValue;
+  enum : EnumValue {
     SIZE_TYPE_VAR = 0,
     SIZE_TYPE_CONST = 1,
   };
@@ -51,8 +53,8 @@ struct SizeExpr {
 
 using AxisId = Identifier;
 struct Axis {
-  using Type = int64_t;
-  enum : int64_t {
+  using Type = EnumValue;
+  enum : EnumValue {
     AXIS_TYPE_ORIGINAL,
     AXIS_TYPE_BLOCK_OUTER,
     AXIS_TYPE_BLOCK_INNER,
@@ -71,26 +73,36 @@ struct Axis {
 
 };
 
-namespace extgraph {
-template<const char* ATTR_NAME>
-struct ExtOperatorAttr<ATTR_NAME, std::vector<ascir::Identifier>> {
-  ge::Operator* op;
+namespace ascir {
 
- public:
-  void operator=(std::initializer_list<int64_t>&& values) {
-    op->SetAttr(ATTR_NAME, std::move(values));
-  }
+/**
+ * Tensor are follow the output
+ */
+template<const int32_t OP_OUTPUT_INDEX, const char* ATTR_NAME, typename T>
+class OutputAttrField {
+    ge::Operator* op;
+
+public:
+    void operator=(const T& other) {
+        op->SetOutputAttr(OP_OUTPUT_INDEX, ATTR_NAME, other);
+    }
+
+    operator T() const {
+        T value;
+        op->GetOutputAttr(OP_OUTPUT_INDEX, ATTR_NAME, value);
+        return value;
+    };
 };
 
 template<int OUTPUT_INDEX, const char* ATTR_NAME_PREFIX>
-struct ExtTensorAttr<OUTPUT_INDEX, ATTR_NAME_PREFIX, std::vector<ascir::SizeExpr>> {
+struct OutputAttrField<OUTPUT_INDEX, ATTR_NAME_PREFIX, std::vector<ascir::SizeExpr>> {
   ge::Operator* op;
  public:
   static const std::string NUM_OF_FACTOR;
   static const std::string NUMS;
   static const std::string DENS;
   void operator=(std::initializer_list<ascir::SizeExpr>&& values) {
-    op->SetAttr(NUM_OF_FACTOR.c_str(), (int64_t)values.size());
+    op->SetOutputAttr(OUTPUT_INDEX, NUM_OF_FACTOR.c_str(), (int64_t)values.size());
 
     std::vector<std::vector<ascir::SizeVarId>> nums;
     std::vector<std::vector<ascir::SizeVarId>> dens;
@@ -98,41 +110,49 @@ struct ExtTensorAttr<OUTPUT_INDEX, ATTR_NAME_PREFIX, std::vector<ascir::SizeExpr
       nums.push_back(expr.nums);
       dens.push_back(expr.dens);
     }
+
+    auto opdesc = ge::OpDescUtils::GetOpDescFromOperator(*op);
+    ge::AttrUtils::SetListListInt(opdesc->MutableOutputDesc(0), NUMS.c_str(), nums);
+    ge::AttrUtils::SetListListInt(opdesc->MutableOutputDesc(0), DENS.c_str(), dens);
   }
 };
 
 template<int OUTPUT_INDEX, const char* ATTR_NAME_PREFIX>
-const std::string ExtTensorAttr<OUTPUT_INDEX, ATTR_NAME_PREFIX, std::vector<ascir::SizeExpr>>::NUM_OF_FACTOR{std::string(ATTR_NAME_PREFIX) + ".num_of_factor"};
+const std::string OutputAttrField<OUTPUT_INDEX, ATTR_NAME_PREFIX, std::vector<ascir::SizeExpr>>::NUM_OF_FACTOR{std::string(ATTR_NAME_PREFIX) + ".num_of_factor"};
 template<int OUTPUT_INDEX, const char* ATTR_NAME_PREFIX>
-const std::string ExtTensorAttr<OUTPUT_INDEX, ATTR_NAME_PREFIX, std::vector<ascir::SizeExpr>>::NUMS{std::string(ATTR_NAME_PREFIX) + ".nums"};
+const std::string OutputAttrField<OUTPUT_INDEX, ATTR_NAME_PREFIX, std::vector<ascir::SizeExpr>>::NUMS{std::string(ATTR_NAME_PREFIX) + ".nums"};
 template<int OUTPUT_INDEX, const char* ATTR_NAME_PREFIX>
-const std::string ExtTensorAttr<OUTPUT_INDEX, ATTR_NAME_PREFIX, std::vector<ascir::SizeExpr>>::DENS{std::string(ATTR_NAME_PREFIX) + ".dens"};
-};
+const std::string OutputAttrField<OUTPUT_INDEX, ATTR_NAME_PREFIX, std::vector<ascir::SizeExpr>>::DENS{std::string(ATTR_NAME_PREFIX) + ".dens"};
 
-namespace ascir {
-
-/**
- * Tensor are follow the output
- */
 template <int OUTPUT_INDEX>
-union OutputTensorAttr {
+union OperatorOutput
+{
+    ge::Operator* __op;
+
     static constexpr char AXIS[] = "ascir.tensor.axis";
-    extgraph::ExtTensorAttr<OUTPUT_INDEX, AXIS, std::vector<AxisId>> axis;
+    OutputAttrField<OUTPUT_INDEX, AXIS, std::vector<AxisId>> axis;
 
     static constexpr char REPEATS[] = "ascir.tensor.repeats";
-    extgraph::ExtTensorAttr<OUTPUT_INDEX, REPEATS, std::vector<SizeExpr>> repeats;
+    OutputAttrField<OUTPUT_INDEX, REPEATS, std::vector<SizeExpr>> repeats;
 
     static constexpr char STRIDES[] = "ascir.tensor.strides";
-    extgraph::ExtTensorAttr<OUTPUT_INDEX, REPEATS, std::vector<SizeExpr>> strides;
+    OutputAttrField<OUTPUT_INDEX, STRIDES, std::vector<SizeExpr>> strides;
 };
 
-template <int OUTPUT_INDEX>
-struct OperatorOutput : public extgraph::ExtOperatorOutput<OUTPUT_INDEX>
-{
-    OutputTensorAttr<OUTPUT_INDEX> attr;
-};
+template <int INPUT_INDEX>
+struct OperatorInput {
+protected:
+    ge::Operator* op;
 
-class Tensor : public ge::TensorDesc {
+public:
+    template<const uint32_t OUTPUT_INDEX>
+    void operator=(const OperatorOutput<OUTPUT_INDEX>& output) {
+        this->op->SetInput(INPUT_INDEX, *output.op);
+    }
+
+    void operator=(const ge::Operator& op) {
+        this->op->SetInput(INPUT_INDEX, op, 0);
+    }
 };
 
 union OperatorAttr {
