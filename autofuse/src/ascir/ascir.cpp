@@ -94,6 +94,27 @@ Axis Graph::CreateAxis(const std::string& name, const SizeExpr& size) {
     return CreateAxis(name, Axis::AXIS_TYPE_ORIGINAL, size, {});
 }
 
+std::tuple<Axis, Axis> Graph::BlockSplit(AxisId axis) {
+    return std::make_tuple(Axis{}, Axis{});
+}
+
+std::tuple<Axis, Axis> Graph::TileSplit(AxisId axis) {
+    return std::make_tuple(Axis{}, Axis{});
+}
+
+Axis Graph::MergeAxis(std::initializer_list<AxisId> axis) {
+    return Axis{};
+}
+
+void Graph::ApplySplit(NodeView& node, AxisId outter, AxisId inner,
+                       AxisId original) {
+    return;
+}
+void Graph::ApplyMerge(NodeView& node, AxisId new_axis,
+                       std::initializer_list<AxisId> original) {
+    return;
+}
+
 NodeView Graph::Find(const char* name) {
     auto graph = ge::GraphUtilsEx::GetComputeGraph(*this);
     auto node = graph->FindNode(name);
@@ -135,3 +156,5 @@ NodeViewIter NodeViewVisitor::begin() {
 NodeViewIter NodeViewVisitor::end() {
     return NodeViewIter(ge::ComputeGraph::Vistor<ge::NodePtr>::end());
 }
+
+

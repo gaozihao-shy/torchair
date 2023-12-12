@@ -109,8 +109,27 @@ TEST(E2E_LoadAbsStore, GraphConstruct)
 TEST(E2E_LoadAbsStore, BlockSplit_OnZ0_ForAbs1) {
   ascir::Graph graph("LoadAbsStore");
   Construct_LoadAbsStore(graph);
+
+  auto abs = graph.Find("abs");
+  auto z0_id = abs.attr.sched.axis[0];
+
+  auto [z0_out, z0_in] = graph.BlockSplit(z0_id);
+  graph.ApplySplit(abs, z0_out.id, z0_in.id, z0_id);
 }
 
 TEST(E2E_LoadAbsStore, TileSplit_ThenBlockSplit_OnZ1_ForAbs1) {
+  ascir::Graph graph("LoadAbsStore");
+  Construct_LoadAbsStore(graph);
 
+  auto abs = graph.Find("abs");
+  auto z1_id = abs.attr.sched.axis[1];
+
+  auto [z1_out, z1_in] = graph.TileSplit(z1_id);
+  graph.ApplySplit(abs, z1_out.id, z1_in.id, z1_id);
+
+  auto [z1_block_out, z1_block_in] = graph.BlockSplit(z1_out.id);
+  graph.ApplySplit(abs, z1_block_out.id, z1_block_in.id, z1_out.id);
+
+  auto new_axis = graph.MergeAxis({z1_block_out.id, z1_block_in.id});
+  graph.ApplyMerge(abs, new_axis.id, {z1_block_out.id, z1_block_in.id});
 }

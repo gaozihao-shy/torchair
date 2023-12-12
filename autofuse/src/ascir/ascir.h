@@ -586,6 +586,13 @@ public:
  Axis CreateAxis(const std::string& name, Axis::Type type, const SizeExpr& size, const std::vector<AxisId>&& from);
  Axis CreateAxis(const std::string& name, const SizeExpr& size);
 
+ std::tuple<Axis, Axis> BlockSplit(AxisId axis);
+ std::tuple<Axis, Axis> TileSplit(AxisId axis);
+ Axis MergeAxis(std::initializer_list<AxisId> axis);
+
+ void ApplySplit(NodeView& node, AxisId outter, AxisId inner, AxisId original);
+ void ApplyMerge(NodeView& node, AxisId new_axis, std::initializer_list<AxisId> original);
+
  NodeView Find(const char* name);
  NodeViewVisitor GetAllNodes();
 };
