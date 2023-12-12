@@ -5,6 +5,7 @@
 #include "graph/graph.h"
 #include "ext_graph.h"
 
+#include "compute_graph.h"
 #include "op_desc_utils.h"
 
 namespace ascir {
@@ -203,15 +204,138 @@ union OperatorAttr {
     Impl impl;
 };
 
-struct Operator {
- public:
-  OperatorAttr attr;
+struct TensorView {
+    ge::OutDataAnchorPtr __anchor;
+};
+
+struct TensorPtr {
+    ge::InDataAnchorPtr __anchor;
+};
+
+inline bool operator==(const TensorView& lhs, const TensorPtr& rhs) {
+    if (lhs.__anchor == nullptr || rhs.__anchor == nullptr) {
+      throw std::runtime_error("TensorView and TensorPtr can not be null");
+    }
+
+    return rhs.__anchor->GetPeerOutAnchor() == lhs.__anchor;
+}
+
+inline bool operator==(const TensorPtr& lhs, const TensorView& rhs) {
+    if (lhs.__anchor == nullptr || rhs.__anchor == nullptr) {
+      throw std::runtime_error("TensorView and TensorPtr can not be null");
+    }
+
+    return lhs.__anchor->GetPeerOutAnchor() == rhs.__anchor;
+}
+
+template<typename Holder, const char* ATTR_NAME, typename T>
+struct AttrField {
+    Holder holder;
+
+public:
+    void operator=(const T& other) {
+        holder->SetAttr(ATTR_NAME, other);
+    }
+
+    operator T() const {
+        T value;
+        holder->GetAttr(ATTR_NAME, value);
+        return value;
+    };
+};
+
+template <typename Holder, const char* ATTR_NAME>
+struct AttrField<Holder, ATTR_NAME, vector<Identifier>> {
+  Holder holder;
+
+public:
+   Identifier operator[](int index) const {
+      vector<Identifier> values;
+      ge::AttrUtils::GetListInt(holder, ATTR_NAME, values);
+      return values[index];
+   }
+
+   vector<Identifier> operator()() const {
+      vector<Identifier> value;
+      ge::AttrUtils::GetListInt(holder, ATTR_NAME, value);
+      return value;
+   };
+
+    operator vector<Identifier>() const {
+      return this->operator()();
+    };
+};
+
+struct AttrView {
+  static constexpr char AXIS[] = "ascir.op.sched.axis";
+
+  union {
+    ge::OpDesc* __opdesc;
+    AttrField<ge::OpDesc*, AXIS, vector<AxisId>> axis;
+  };
+
+  inline AttrView(ge::NodePtr node) {
+    this->__opdesc = node->GetOpDescBarePtr();
+  }
+};
+
+struct InputsView {
+    ge::NodePtr __node;
+
+    inline InputsView(ge::NodePtr node) : __node(node) {}
+
+    inline TensorPtr operator[](int index) const {
+      if (index >= __node->GetAllInDataAnchorsSize()) {
+        throw std::out_of_range(std::to_string(index));
+      }
+
+      return TensorPtr{__node->GetInDataAnchor(index)};
+    };
+};
+
+struct OutputsView {
+    ge::NodePtr __node;
+
+    inline OutputsView(ge::NodePtr node) : __node(node) {}
+
+    inline TensorView operator[](int index) {
+      if (index >= __node->GetAllOutDataAnchorsSize()) {
+          throw std::out_of_range(std::to_string(index));
+      }
+
+      return TensorView{__node->GetOutDataAnchor(index)};
+    }
+};
+
+struct NodeView {
+    AttrView attr;
+    InputsView inputs;
+    OutputsView outputs;
+
+    NodeView(ge::NodePtr node) : attr(node), inputs(node), outputs(node) {};
+};
+
+class NodeViewIter : protected ge::ComputeGraph::Vistor<ge::NodePtr>::Iterator {
+   public:
+     NodeViewIter(ge::ComputeGraph::Vistor<ge::NodePtr>::Iterator&& iter);
+     NodeViewIter& operator++();
+     NodeView operator*();
+     bool operator!=(const NodeViewIter& other) const;
+};
+
+class NodeViewVisitor : protected ge::ComputeGraph::Vistor<ge::NodePtr> {
+  public:
+    using Iterator = ge::ComputeGraph::Vistor<ge::NodePtr>::Iterator;
+    NodeViewIter begin();
+    NodeViewIter end();
+
+    NodeViewVisitor(ge::ComputeGraph::Vistor<ge::NodePtr>&& visitor);
 };
 
 class Graph : public ge::Graph {
 public:
  union Attr {
-    union SizeVar {
+      union SizeVar {
       static constexpr char NUM[] = "ascir.graph.size_var.num";
       static constexpr char NAME[] = "ascir.graph.size_var.name";
       static constexpr char TYPE[] = "ascir.graph.size_var.type";
@@ -227,6 +351,11 @@ public:
     };
  };
 
+ using ge::Graph::SetInputs;
+ using ge::Graph::SetOutputs;
+
+ explicit Graph(const char* name);
+
  SizeVar CreateSizeVar(const std::string& name, SizeVar::Type type, int64_t value);
  SizeVar CreateSizeVar(const std::string& name);
  SizeVar CreateSizeVar(const std::string& name, const int64_t value);
@@ -240,7 +369,8 @@ public:
  Axis CreateAxis(const std::string& name, Axis::Type type, const SizeExpr& size, const std::vector<AxisId>&& from);
  Axis CreateAxis(const std::string& name, const SizeExpr& size);
 
- explicit Graph(const char* name);
+ NodeView Find(const char* name);
+ NodeViewVisitor GetAllNodes();
 };
 };  // namespace ascir
 

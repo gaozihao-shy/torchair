@@ -95,3 +95,45 @@ Axis Graph::CreateAxis(const std::string& name, Axis::Type type, const SizeExpr&
 Axis Graph::CreateAxis(const std::string& name, const SizeExpr& size) {
     return CreateAxis(name, Axis::AXIS_TYPE_ORIGINAL, size, {});
 }
+
+NodeView Graph::Find(const char* name) {
+    auto graph = ge::GraphUtilsEx::GetComputeGraph(*this);
+    auto node = graph->FindNode(name);
+    if (node == nullptr) {
+      return NodeView{nullptr};
+    }
+
+    return NodeView{node};
+}
+
+NodeViewVisitor Graph::GetAllNodes() {
+    auto graph = ge::GraphUtilsEx::GetComputeGraph(*this);
+    return NodeViewVisitor{graph->GetAllNodes()};
+}
+
+NodeViewIter::NodeViewIter(NodeViewVisitor::Iterator&& iter)
+    : ge::ComputeGraph::Vistor<ge::NodePtr>::Iterator(iter) {}
+
+NodeViewIter& NodeViewIter::operator++() {
+    ge::ComputeGraph::Vistor<ge::NodePtr>::Iterator::operator++();
+    return *this;
+}
+
+NodeView NodeViewIter::operator*() {
+  return ge::ComputeGraph::Vistor<ge::NodePtr>::Iterator::operator*();
+}
+
+bool NodeViewIter::operator!=(const NodeViewIter& other) const {
+  return static_cast<const NodeViewVisitor::Iterator&>(*this) != static_cast<const NodeViewVisitor::Iterator&>(other);
+}
+
+NodeViewVisitor::NodeViewVisitor(ge::ComputeGraph::Vistor<ge::NodePtr>&& visitor)
+    : ge::ComputeGraph::Vistor<ge::NodePtr>(visitor) {}
+
+NodeViewIter NodeViewVisitor::begin() {
+    return NodeViewIter(ge::ComputeGraph::Vistor<ge::NodePtr>::begin());
+}
+
+NodeViewIter NodeViewVisitor::end() {
+    return NodeViewIter(ge::ComputeGraph::Vistor<ge::NodePtr>::end());
+}

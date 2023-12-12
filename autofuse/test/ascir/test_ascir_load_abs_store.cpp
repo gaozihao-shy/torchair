@@ -3,10 +3,17 @@
 #include "ascir.h"
 #include "ascir_ops.h"
 
+#include "graph_utils_ex.h"
+
 using namespace std;
 using namespace ascir;
 
 void Construct_LoadAbsStore(ascir::Graph& graph) {
+    ops::Data x("x");
+    ops::Data y("y");
+    graph.SetInputs({x});
+    graph.SetOutputs({y});
+
     auto s0 = graph.CreateSizeVar("s0");
     auto s1 = graph.CreateSizeVar("s1");
     auto s2 = graph.CreateSizeVar("s2");
@@ -15,7 +22,6 @@ void Construct_LoadAbsStore(ascir::Graph& graph) {
     auto z1 = graph.CreateAxis("z1", {{s1.id}});
     auto z2 = graph.CreateAxis("z2", {{s2.id}});
 
-    ops::Data x("x");
     x.attr.sched.exec_order = 0;
     x.attr.sched.axis = {z0.id, z1.id, z2.id};
     x.y.dtype = ge::DT_FLOAT16;
@@ -50,7 +56,6 @@ void Construct_LoadAbsStore(ascir::Graph& graph) {
     store.y.repeats = {{{s0.id}}, {{s1.id}}, {{s2.id}}};
     store.y.strides = {{{s1.id, s2.id}}, {{s2.id}}, {{SIZE_ONE}}};
 
-    ops::Data y("y");
     y.x = store.y;
     y.attr.sched.exec_order = 4;
     y.attr.sched.axis = {z0.id, z1.id, z2.id};
@@ -67,10 +72,31 @@ TEST(E2E_LoadAbsStore, GraphConstruct)
 {
     ascir::Graph graph("LoadAbsStore");
     Construct_LoadAbsStore(graph);
+
+    // Connections
+    auto x = graph.Find("x");
+    auto load = graph.Find("load");
+    auto abs = graph.Find("abs");
+    auto store = graph.Find("store");
+    auto y = graph.Find("y");
+
+    ASSERT_TRUE(x.outputs[0] == load.inputs[0]);
+    ASSERT_TRUE(load.outputs[0] == abs.inputs[0]);
+    ASSERT_TRUE(abs.outputs[0] == store.inputs[0]);
+    ASSERT_TRUE(store.outputs[0] == y.inputs[0]);
+
+    // Same elemwise scheduler
+    for (auto n : graph.GetAllNodes()) {
+      auto axis = n.attr.axis();
+      for (int i = 0; i < axis.size(); i++) {
+        EXPECT_EQ(axis[i], i);
+      }
+    }
 }
 
 TEST(E2E_LoadAbsStore, BlockSplit_OnZ0_ForAbs1) {
-
+  ascir::Graph graph("LoadAbsStore");
+  Construct_LoadAbsStore(graph);
 }
 
 TEST(E2E_LoadAbsStore, TileSplit_ThenBlockSplit_OnZ1_ForAbs1) {
