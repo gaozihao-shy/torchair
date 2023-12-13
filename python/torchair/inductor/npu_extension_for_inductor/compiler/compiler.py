@@ -1,7 +1,7 @@
 from types import ModuleType
-from op_code import OpCode
+from npu_extension_for_inductor.common.op_code import OpCode
 
 
 def aclnn(src: OpCode) -> ModuleType:
-    from . import aclnn
-    return aclnn.compile(src)
+    from . import aclnn_compiler
+    return aclnn_compiler.compile(src)

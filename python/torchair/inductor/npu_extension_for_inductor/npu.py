@@ -81,12 +81,14 @@ class NPUKernel(Kernel):
         arg_def = ', '.join(arg_def)
         code.writeline(f"def {self._kernel}_graph():")
         with code.indent():
+            code.writeline("return None")  # TODO: remove this once ascir ready
+            code.writeline("import ascir")
             code.writeline(f"with {ASCGraph.IR}.Graph() as graph:")
             with code.indent():
                 code.splice(self._graph.str())
                 code.writeline("return graph")
         code.writeline(
-            f"{self._kernel}_compiled = {ASCGraph.IR}.compile({ASCGraph.IR}.auto_fuse({self._kernel}_graph()))")
+            f"{self._kernel}_compiled = npu_compiler.aclnn(npu_fuser.auto_fuse({self._kernel}_graph()))")
         code.writeline(f"def {self._kernel}({arg_def}):")
         with code.indent():
             code.writeline(f"{self._kernel}_compiled({arg_def})")
@@ -185,6 +187,7 @@ class NpuWrapperCodeGen(WrapperCodeGen):
         super().__init__()
         self.header.splice(
             f"""
-                import ascir
+                from npu_extension_for_inductor import compiler as npu_compiler
+                from npu_extension_for_inductor import fuser as npu_fuser
             """
         )

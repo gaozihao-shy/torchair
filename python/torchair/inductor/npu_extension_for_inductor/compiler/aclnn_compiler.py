@@ -10,7 +10,7 @@ from enum import Enum
 
 import torch
 from torch._inductor.codegen.common import IndentedBuffer
-from op_code import OpCode, OpProto
+from npu_extension_for_inductor.common.op_code import OpCode, OpProto
 
 
 def _camel_to_snake(name):
