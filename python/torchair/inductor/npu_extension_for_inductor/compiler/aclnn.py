@@ -1,0 +1,297 @@
+import os
+import json
+import re
+import itertools
+import tempfile
+from _ctypes import Structure, byref
+from ctypes import cdll, c_size_t, c_int64
+import subprocess
+from enum import Enum
+
+import torch
+from torch._inductor.codegen.common import IndentedBuffer
+from op_code import OpCode, OpProto
+
+
+def _camel_to_snake(name):
+    s1 = re.sub('(.)([A-Z][a-z]+)', r'\1_\2', name)
+    return re.sub('([a-z0-9])([A-Z])', r'\1_\2', s1).lower()
+
+
+class AclnnArg:
+    def __init__(self, name):
+        self.name = name
+        self.trace = None
+        self.inner = name
+
+    def __call__(self, *args):
+        if not self.trace:
+            self.trace = f"{self.name}->"
+        self.trace = f"{self.trace}({', '.join(args)})"
+        return self
+
+    def __getattr__(self, item):
+        if not self.trace:
+            self.trace = f"{self.name}->{item}"
+        else:
+            self.trace = f"{self.trace}.{item}"
+        return self
+
+    def __str__(self):
+        v = self.trace
+        self.trace = None
+        return v
+
+    def pre(self):
+        return None
+
+
+class TensorArg(AclnnArg):
+    def __init__(self, name):
+        super().__init__(name)
+        self.inner = f"{name}Tensor"
+        self.signature = f"Tensor *{name}"
+
+    def pre(self):
+        buf = IndentedBuffer()
+        buf.writeline(
+            f"auto {self.inner} = aclCreateTensor({self.shape.dims}, {self.shape.dim_num}, aclDataType({self.dtype}), nullptr, 0, ACL_FORMAT_ND, {self.shape.dims}, {self.shape.dim_num}, {self.data_ptr});")
+        buf.splice(self.debug_str())
+        return buf
+
+    def debug_str(self):
+        buf = IndentedBuffer()
+        buf.splice(f"""
+        auto {self.name}DebugString = [&{self.name}]() {{
+            if ({self.shape.dim_num} == 0U) {{
+                return std::string("[]");
+            }}
+            std::stringstream ss;
+            ss << "[" << {self.shape.dims}[0];
+            for (size_t i = 1; i < {self.shape.dim_num}; i++) {{
+                ss << ", " << {self.shape.dims}[i];
+            }}
+            ss << "]";
+            return ss.str();
+        }}();
+        """)
+        buf.writeline(
+            f'std::cerr << "KERNEL:{self.name} = Tensor(dtype=" << {self.dtype} << ", shape=" << {self.name}DebugString << ", addr=" << {self.data_ptr} << ")" << std::endl;')
+        return buf
+
+
+class StreamArg(AclnnArg):
+    def __init__(self, name):
+        super().__init__(name)
+        self.signature = f"aclrtStream {name}"
+
+
+class CTensor(Structure):
+    class Shape(Structure):
+        MAX_DIM_NUM = 24
+        _fields_ = [("dim_num", c_size_t), ("dims", c_int64 * MAX_DIM_NUM)]
+
+    _fields_ = [("data_ptr", c_size_t), ("shape", Shape), ("dtype", c_int64)]
+
+    C_DEFINE = """
+static constexpr size_t MAX_DIM_NUM = 24;
+struct Tensor {
+    void *data_ptr = nullptr;
+    struct Shape {
+        size_t dim_num;
+        int64_t dims[MAX_DIM_NUM];
+    } shape;
+    int32_t dtype = ACL_DT_UNDEFINED;
+};"""
+
+
+class AclnnKernelBin:
+    def __init__(self, proto: OpProto):
+        self.name = proto.name
+        self.lib_file = f'{_camel_to_snake(self.name)}.so'
+
+        self.header_file = None
+        self.inputs = [TensorArg(v.name) for v in proto.inputs]
+        self.outputs = [TensorArg(v.name) for v in proto.outputs]
+        self.stream = StreamArg("stream")
+
+        code = IndentedBuffer()
+        signature = ', '.join([v.signature for v in itertools.chain(self.inputs, self.outputs, [self.stream])])
+        signature = f'extern "C" aclError wrapper({signature})'
+        code.writeline(signature)
+        code.writeline('{')
+        with code.indent():
+            for arg in itertools.chain(self.inputs, self.outputs, [self.stream]):
+                pre = arg.pre()
+                if pre:
+                    code.splice(arg.pre())
+
+            workspace_args = ', '.join([v.inner for v in itertools.chain(self.inputs, self.outputs)])
+            code.writelines([
+                "uint64_t workspace_size = 0U;",
+                "void *workspace = nullptr;",
+                "aclOpExecutor *handle = nullptr;",
+                f"aclnn{self.name}GetWorkspaceSize({workspace_args}, &workspace_size, &handle);",
+                f"aclnn{self.name}(workspace, workspace_size, handle, {self.stream.inner});",
+                "return ACL_SUCCESS;"
+            ])
+
+        code.writeline('}')
+        self.kernel_code = code
+
+    def compile(self, *, cwd, compile_flags):
+        wrapper = IndentedBuffer()
+        wrapper.writeline(f'#include "acl/acl.h"')
+        wrapper.writeline(f'#include "aclnn_{_camel_to_snake(self.name)}.h"')
+        wrapper.writeline(f'#include <iostream>')
+        wrapper.writeline(f'#include <sstream>')
+        wrapper.splice(CTensor.C_DEFINE)
+        wrapper.splice(self.kernel_code)
+
+        os.makedirs(cwd, exist_ok=True)
+        kernel_file = os.path.join(cwd, "kernel.cpp")
+        with open(kernel_file, 'w') as f:
+            f.write(wrapper.getrawvalue())
+
+        subprocess.run(["g++", "-shared", "-fPIC", "-o", self.lib_file, kernel_file] + compile_flags, cwd=cwd,
+                       check=True)
+
+        return os.path.join(cwd, self.lib_file)
+
+
+class AclnnPrj:
+    def __init__(self, root: str, src: OpCode):
+        self.root = os.path.join(root, "aclnn")
+        self.kernel_path = os.path.join(root, "kernel")
+        self.host = os.path.join(self.root, "op_host")
+        self.device = os.path.join(self.root, "op_kernel")
+        self.src = src
+        self.proto = self.src.proto
+        self.vendor = "customize"
+
+    def create(self, *, core_type):
+        os.makedirs(self.root, exist_ok=True)
+        op_name = self.proto.name
+        op_name_snake = _camel_to_snake(op_name)
+        config_path = os.path.join(self.root, f"{op_name}.json")
+        with open(config_path, 'w') as f:
+            f.write("[")
+            json.dump(self.proto.json, f, indent=4)
+            f.write("]")
+        args = ["msopgen", "gen", "-i", config_path, "-lan", "cpp", "-c", core_type, "-out", self.root]
+        subprocess.run(args, check=True)
+
+        assert os.path.exists(self.host)
+        assert os.path.exists(self.device)
+
+        tiling_file = os.path.join(self.host, f"{op_name_snake}_tiling.h")
+        op_host_file = os.path.join(self.host, f"{op_name_snake}.cpp")
+        op_kernel_file = os.path.join(self.device, f"{op_name_snake}.cpp")
+
+        for f, content in [(tiling_file, self.src.tiling), (op_host_file, self.src.host),
+                           (op_kernel_file, self.src.device)]:
+            with open(f, 'w') as f:
+                f.write(content)
+
+    def load_kernel(self, *, env: dict = None, cwd=None):
+        env = env or {}
+        args = [f"{k}={v}" for k, v in env.items()] + ['./build.sh']
+        subprocess.run(args, cwd=self.root, check=True)
+
+        import glob
+        pkgs = glob.glob(os.path.join(self.root, "build_out", "*.run"))
+        assert len(pkgs) == 1, str(pkgs)
+        subprocess.run([f"{pkgs[0]}"], cwd=os.path.join(self.root, "build_out"), check=True)
+
+        bin_path = os.path.join(self.root, "build_out", "autogen")
+        headers = [os.path.join(bin_path, f'aclnn_{_camel_to_snake(self.proto.name)}.h')]
+
+        opp_path = os.getenv("ASCEND_OPP_PATH", "/usr/local/Ascend/latest/opp")
+        ascend_path = os.path.dirname(opp_path)
+
+        compile_flags = [f"-I{ascend_path}/include"]
+        compile_flags.append(f"-I{opp_path}/vendors/{self.vendor}/op_api/include")
+        compile_flags.append(f"-L{ascend_path}/lib64")
+        compile_flags.append(f"-Wl,-rpath,{opp_path}/vendors/{self.vendor}/op_api/lib")
+        compile_flags.append(f"-L{opp_path}/vendors/{self.vendor}/op_api/lib")
+        compile_flags.append(f"-lcust_opapi")
+
+        kernel = AclnnKernelBin(self.proto)
+        kernel_bin = kernel.compile(cwd=self.kernel_path, compile_flags=compile_flags)
+        return AclnnKernel(kernel_bin)
+
+
+class AclnnKernel:
+    def __init__(self, kernel_bin: str):
+        lib = cdll.LoadLibrary(kernel_bin)
+        self.kernel = getattr(lib, f"wrapper")
+
+    def __call__(self, *args: CTensor):
+        args = [byref(arg) for arg in args]
+        self.kernel(*args)
+
+
+class aclDataType(Enum):
+    ACL_DT_UNDEFINED = -1
+    ACL_FLOAT = 0
+    ACL_FLOAT16 = 1
+    ACL_INT8 = 2
+    ACL_INT32 = 3
+    ACL_UINT8 = 4
+    ACL_INT16 = 6
+    ACL_UINT16 = 7
+    ACL_UINT32 = 8
+    ACL_INT64 = 9
+    ACL_UINT64 = 10
+    ACL_DOUBLE = 11
+    ACL_BOOL = 12
+    ACL_STRING = 13
+    ACL_COMPLEX64 = 16
+    ACL_COMPLEX128 = 17
+    ACL_BF16 = 27
+    ACL_COMPLEX32 = 33
+
+
+def torch_type_to_acl_type(dtype):
+    if dtype == torch.float32:
+        return aclDataType.ACL_FLOAT
+    if dtype == torch.int32:
+        return aclDataType.ACL_INT32
+    if dtype == torch.bool:
+        return aclDataType.ACL_BOOL
+    if dtype == torch.float16:
+        return aclDataType.ACL_FLOAT16
+    if dtype == torch.int8:
+        return aclDataType.ACL_INT8
+    if dtype == torch.uint8:
+        return aclDataType.ACL_UINT8
+    if dtype == torch.int16:
+        return aclDataType.ACL_INT16
+    if dtype == torch.int64:
+        return aclDataType.ACL_INT64
+    if dtype == torch.float64:
+        return aclDataType.ACL_DOUBLE
+    if dtype == torch.bfloat16:
+        return aclDataType.ACL_BF16
+
+    raise RuntimeError(f"Unsupported torch type {dtype} by acl")
+
+
+class NpuInductorKernel:
+    def __init__(self, aclnn_kernel: AclnnKernel):
+        self.kernel = aclnn_kernel
+
+    def __call__(self, *args: torch.Tensor):
+        aclnn_args = []
+        for arg in args:
+            assert arg.is_contiguous()
+            aclnn_args.append(CTensor(data_ptr=arg.data_ptr(), shape=CTensor.Shape(dim_num=arg.dim(), dims=(arg.shape)),
+                                      dtype=torch_type_to_acl_type(arg.dtype).value))
+        self.kernel(*aclnn_args)
+
+
+def compile(src: OpCode):
+    prj = AclnnPrj(tempfile.mkdtemp(), src)
+    prj.create(core_type="ai_core-ascend910B1")
+    aclnn_kernel = prj.load_kernel(env={})
+    return NpuInductorKernel(aclnn_kernel)
