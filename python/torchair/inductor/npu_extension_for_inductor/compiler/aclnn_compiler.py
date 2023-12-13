@@ -11,6 +11,7 @@ from enum import Enum
 import torch
 from torch._inductor.codegen.common import IndentedBuffer
 from npu_extension_for_inductor.common.op_code import OpCode, OpProto
+from npu_extension_for_inductor.common.utils import torch_type_to_acl_type
 
 
 def _camel_to_snake(name):
@@ -85,6 +86,14 @@ class StreamArg(AclnnArg):
         super().__init__(name)
         self.signature = f"aclrtStream {name}"
 
+    def pre(self):
+        return self.debug_str()
+
+    def debug_str(self):
+        buf = IndentedBuffer()
+        buf.writeline(f'std::cerr << "KERNEL:{self.name} = Stream(addr=" << {self.inner} << ")" << std::endl;')
+        return buf
+
 
 class CTensor(Structure):
     class Shape(Structure):
@@ -131,8 +140,8 @@ class AclnnKernelBin:
                 "uint64_t workspace_size = 0U;",
                 "void *workspace = nullptr;",
                 "aclOpExecutor *handle = nullptr;",
-                f"aclnn{self.name}GetWorkspaceSize({workspace_args}, &workspace_size, &handle);",
-                f"aclnn{self.name}(workspace, workspace_size, handle, {self.stream.inner});",
+                f"ASSERT_ACL_SUCCESS(aclnn{self.name}GetWorkspaceSize({workspace_args}, &workspace_size, &handle));",
+                f"ASSERT_ACL_SUCCESS(aclnn{self.name}(workspace, workspace_size, handle, {self.stream.inner}));",
                 "return ACL_SUCCESS;"
             ])
 
@@ -145,6 +154,28 @@ class AclnnKernelBin:
         wrapper.writeline(f'#include "aclnn_{_camel_to_snake(self.name)}.h"')
         wrapper.writeline(f'#include <iostream>')
         wrapper.writeline(f'#include <sstream>')
+
+        wrapper.splice("""
+        #define ASSERT_ACL_SUCCESS(expr) \\
+            do { \\
+                auto ret = (expr); \\
+                if (ret != ACL_SUCCESS && ret != ACL_ERROR_REPEAT_INITIALIZE) { \\
+                    auto err = aclGetRecentErrMsg(); \\
+                    std::cerr << "ACL_ERROR:" << ret << ":" << (err == nullptr ? "unknown" : err) << std::endl; \\
+                    return ret; \\
+                } \\
+            } while (0)
+        """)
+
+        # TODO: Remove this once integrated to torch_npu
+        wrapper.splice("""
+        static auto _ = [](){
+            ASSERT_ACL_SUCCESS(aclInit(NULL));
+            ASSERT_ACL_SUCCESS(aclrtSetDevice(0));
+            return ACL_SUCCESS;
+        }();
+        """)
+
         wrapper.splice(CTensor.C_DEFINE)
         wrapper.splice(self.kernel_code)
 
@@ -215,6 +246,7 @@ class AclnnPrj:
         compile_flags.append(f"-Wl,-rpath,{opp_path}/vendors/{self.vendor}/op_api/lib")
         compile_flags.append(f"-L{opp_path}/vendors/{self.vendor}/op_api/lib")
         compile_flags.append(f"-lcust_opapi")
+        compile_flags.append(f"-lascendcl")
 
         kernel = AclnnKernelBin(self.proto)
         kernel_bin = kernel.compile(cwd=self.kernel_path, compile_flags=compile_flags)
@@ -228,53 +260,7 @@ class AclnnKernel:
 
     def __call__(self, *args: CTensor):
         args = [byref(arg) for arg in args]
-        self.kernel(*args)
-
-
-class aclDataType(Enum):
-    ACL_DT_UNDEFINED = -1
-    ACL_FLOAT = 0
-    ACL_FLOAT16 = 1
-    ACL_INT8 = 2
-    ACL_INT32 = 3
-    ACL_UINT8 = 4
-    ACL_INT16 = 6
-    ACL_UINT16 = 7
-    ACL_UINT32 = 8
-    ACL_INT64 = 9
-    ACL_UINT64 = 10
-    ACL_DOUBLE = 11
-    ACL_BOOL = 12
-    ACL_STRING = 13
-    ACL_COMPLEX64 = 16
-    ACL_COMPLEX128 = 17
-    ACL_BF16 = 27
-    ACL_COMPLEX32 = 33
-
-
-def torch_type_to_acl_type(dtype):
-    if dtype == torch.float32:
-        return aclDataType.ACL_FLOAT
-    if dtype == torch.int32:
-        return aclDataType.ACL_INT32
-    if dtype == torch.bool:
-        return aclDataType.ACL_BOOL
-    if dtype == torch.float16:
-        return aclDataType.ACL_FLOAT16
-    if dtype == torch.int8:
-        return aclDataType.ACL_INT8
-    if dtype == torch.uint8:
-        return aclDataType.ACL_UINT8
-    if dtype == torch.int16:
-        return aclDataType.ACL_INT16
-    if dtype == torch.int64:
-        return aclDataType.ACL_INT64
-    if dtype == torch.float64:
-        return aclDataType.ACL_DOUBLE
-    if dtype == torch.bfloat16:
-        return aclDataType.ACL_BF16
-
-    raise RuntimeError(f"Unsupported torch type {dtype} by acl")
+        self.kernel(*args, None)  # No stream specified from python
 
 
 class NpuInductorKernel:
@@ -286,7 +272,7 @@ class NpuInductorKernel:
         for arg in args:
             assert arg.is_contiguous()
             aclnn_args.append(CTensor(data_ptr=arg.data_ptr(), shape=CTensor.Shape(dim_num=arg.dim(), dims=(arg.shape)),
-                                      dtype=torch_type_to_acl_type(arg.dtype).value))
+                                      dtype=torch_type_to_acl_type(arg.dtype)))
         self.kernel(*aclnn_args)
 
 
