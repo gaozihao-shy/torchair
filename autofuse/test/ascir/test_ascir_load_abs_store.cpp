@@ -9,11 +9,6 @@ using namespace std;
 using namespace ascir;
 
 void Construct_LoadAbsStore(ascir::Graph& graph) {
-    ops::Data x("x");
-    ops::Data y("y");
-    graph.SetInputs({x});
-    graph.SetOutputs({y});
-
     auto s0 = graph.CreateSizeVar("s0");
     auto s1 = graph.CreateSizeVar("s1");
     auto s2 = graph.CreateSizeVar("s2");
@@ -22,6 +17,7 @@ void Construct_LoadAbsStore(ascir::Graph& graph) {
     auto z1 = graph.CreateAxis("z1", {{s1.id}});
     auto z2 = graph.CreateAxis("z2", {{s2.id}});
 
+    ops::Data x("x");
     x.attr.sched.exec_order = 0;
     x.attr.sched.axis = {z0.id, z1.id, z2.id};
     x.y.dtype = ge::DT_FLOAT16;
@@ -56,6 +52,7 @@ void Construct_LoadAbsStore(ascir::Graph& graph) {
     store.y.repeats = {{{s0.id}}, {{s1.id}}, {{s2.id}}};
     store.y.strides = {{{s1.id, s2.id}}, {{s2.id}}, {{SIZE_ONE}}};
 
+    ops::Data y("y");
     y.x = store.y;
     y.attr.sched.exec_order = 4;
     y.attr.sched.axis = {z0.id, z1.id, z2.id};
@@ -94,12 +91,12 @@ TEST(E2E_LoadAbsStore, GraphConstruct)
     }
 
     // Get size and axis from graph:
-    //SizeVar s1 = graph.size_var[1];
+    //SizeVar s1 = graph.size_var()[1];
     //EXPECT_EQ(s1.id, 1);
     //EXPECT_EQ(s1.name, "s1");
     //EXPECT_EQ(s1.type, SizeVar::SIZE_TYPE_VAR);
 
-    //Axis z1 = graph.axis[1];
+    //Axis z1 = graph.axis()[1];
     //EXPECT_EQ(z1.id, 1);
     //EXPECT_EQ(z1.name, "z1");
     //EXPECT_EQ(z1.type, Axis::AXIS_TYPE_ORIGINAL);

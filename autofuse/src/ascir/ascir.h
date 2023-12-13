@@ -168,6 +168,11 @@ struct AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::SizeExpr>> {
   };
 
   SizeExpr operator[](int index) const {
+    int64_t num = 0;
+    ge::AttrUtils::GetInt(holder, NUM_OF_FACTOR.c_str(), num);
+    if (index >= num) {
+      throw std::out_of_range("index out of range");
+    }
     return this->operator()()[index];
   }
 };
@@ -179,9 +184,9 @@ const std::string AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::SizeExp
 template<typename Holder, const char* ATTR_NAME_PREFIX>
 const std::string AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::SizeExpr>>::DENS{std::string(ATTR_NAME_PREFIX) + ".dens"};
 
-template <const char* ATTR_NAME_PREFIX>
-struct AttrField<ge::Graph*, ATTR_NAME_PREFIX, std::vector<ascir::SizeVar>> {
-  ge::Graph* holder;
+template <typename Holder, const char* ATTR_NAME_PREFIX>
+struct AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::SizeVar>> {
+  Holder holder;
  public:
   static const std::string NUM;
   static const std::string NAME;
@@ -189,8 +194,7 @@ struct AttrField<ge::Graph*, ATTR_NAME_PREFIX, std::vector<ascir::SizeVar>> {
   static const std::string VALUE;
 
   void operator=(std::initializer_list<ascir::SizeVar>&& size_vars) {
-    auto compute_graph = ge::GraphUtilsEx::GetComputeGraph(*holder);
-    ge::AttrUtils::SetInt(compute_graph, NUM, size_vars.size());
+    ge::AttrUtils::SetInt(holder, NUM, size_vars.size());
 
     std::vector<std::string> names;
     std::vector<SizeVar::Type> types;
@@ -201,20 +205,19 @@ struct AttrField<ge::Graph*, ATTR_NAME_PREFIX, std::vector<ascir::SizeVar>> {
       values.push_back(var.value);
     }
 
-    ge::AttrUtils::SetListStr(compute_graph, NAME, names);
-    ge::AttrUtils::SetListInt(compute_graph, TYPE, types);
-    ge::AttrUtils::SetListInt(compute_graph, VALUE, values);
+    ge::AttrUtils::SetListStr(holder, NAME, names);
+    ge::AttrUtils::SetListInt(holder, TYPE, types);
+    ge::AttrUtils::SetListInt(holder, VALUE, values);
   }
 
   vector<SizeVar> operator()() const {
-    auto compute_graph = ge::GraphUtilsEx::GetComputeGraph(*holder);
     std::vector<std::string> names;
     std::vector<SizeVar::Type> types;
     std::vector<int64_t> values;
-    ge::AttrUtils::GetListStr(compute_graph, NAME, names);
+    ge::AttrUtils::GetListStr(holder, NAME, names);
 
-    ge::AttrUtils::GetListInt(compute_graph, TYPE, types);
-    ge::AttrUtils::GetListInt(compute_graph, VALUE, values);
+    ge::AttrUtils::GetListInt(holder, TYPE, types);
+    ge::AttrUtils::GetListInt(holder, VALUE, values);
 
     std::vector<ascir::SizeVar> result;
     result.reserve(names.size());
@@ -229,22 +232,28 @@ struct AttrField<ge::Graph*, ATTR_NAME_PREFIX, std::vector<ascir::SizeVar>> {
   }
 
   SizeVar operator[](int index) const {
+    int64_t num = 0;
+    ge::AttrUtils::GetInt(holder, NUM.c_str(), num);
+    if (index >= num) {
+      throw std::out_of_range("index out of range");
+    }
+
     return this->operator()()[index];
   }
 };
 
-template <const char* ATTR_NAME_PREFIX>
-const std::string AttrField<ge::Graph*, ATTR_NAME_PREFIX, std::vector<ascir::SizeVar>>::NUM{std::string(ATTR_NAME_PREFIX) + ".num"};
-template <const char* ATTR_NAME_PREFIX>
-const std::string AttrField<ge::Graph*, ATTR_NAME_PREFIX, std::vector<ascir::SizeVar>>::NAME{std::string(ATTR_NAME_PREFIX) + ".name"};
-template <const char* ATTR_NAME_PREFIX>
-const std::string AttrField<ge::Graph*, ATTR_NAME_PREFIX, std::vector<ascir::SizeVar>>::TYPE{std::string(ATTR_NAME_PREFIX) + ".type"};
-template <const char* ATTR_NAME_PREFIX>
-const std::string AttrField<ge::Graph*, ATTR_NAME_PREFIX, std::vector<ascir::SizeVar>>::VALUE{std::string(ATTR_NAME_PREFIX) + ".value"};
+template <typename Holder, const char* ATTR_NAME_PREFIX>
+const std::string AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::SizeVar>>::NUM{std::string(ATTR_NAME_PREFIX) + ".num"};
+template <typename Holder, const char* ATTR_NAME_PREFIX>
+const std::string AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::SizeVar>>::NAME{std::string(ATTR_NAME_PREFIX) + ".name"};
+template <typename Holder, const char* ATTR_NAME_PREFIX>
+const std::string AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::SizeVar>>::TYPE{std::string(ATTR_NAME_PREFIX) + ".type"};
+template <typename Holder, const char* ATTR_NAME_PREFIX>
+const std::string AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::SizeVar>>::VALUE{std::string(ATTR_NAME_PREFIX) + ".value"};
 
-template <const char* ATTR_NAME_PREFIX>
-struct AttrField<ge::Graph*, ATTR_NAME_PREFIX, std::vector<ascir::Axis>> {
-  ge::Graph* holder;
+template <typename Holder, const char* ATTR_NAME_PREFIX>
+struct AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::Axis>> {
+  Holder holder;
  public:
   static const std::string NUM;
   static const std::string NAME;
@@ -254,8 +263,7 @@ struct AttrField<ge::Graph*, ATTR_NAME_PREFIX, std::vector<ascir::Axis>> {
   static const std::string FROM;
 
   void operator=(std::initializer_list<ascir::Axis>&& values) {
-    auto compute_graph = ge::GraphUtilsEx::GetComputeGraph(*holder);
-    ge::AttrUtils::SetInt(compute_graph, NUM.c_str(), values.size());
+    ge::AttrUtils::SetInt(holder, NUM.c_str(), values.size());
 
     std::vector<std::string> names;
     std::vector<Axis::Type> types;
@@ -271,26 +279,25 @@ struct AttrField<ge::Graph*, ATTR_NAME_PREFIX, std::vector<ascir::Axis>> {
       from.push_back(axis.from);
     }
 
-    ge::AttrUtils::SetListStr(compute_graph, NAME, names);
-    ge::AttrUtils::SetListInt(compute_graph, TYPE, types);
-    ge::AttrUtils::SetListListInt(compute_graph, SIZE_NUMS, size_nums);
-    ge::AttrUtils::SetListListInt(compute_graph, SIZE_DENS, size_dens);
-    ge::AttrUtils::SetListListInt(compute_graph, FROM, from);
+    ge::AttrUtils::SetListStr(holder, NAME, names);
+    ge::AttrUtils::SetListInt(holder, TYPE, types);
+    ge::AttrUtils::SetListListInt(holder, SIZE_NUMS, size_nums);
+    ge::AttrUtils::SetListListInt(holder, SIZE_DENS, size_dens);
+    ge::AttrUtils::SetListListInt(holder, FROM, from);
   }
 
   vector<Axis> operator()() const {
-    auto compute_graph = ge::GraphUtilsEx::GetComputeGraph(*holder);
     std::vector<string> names;
     std::vector<Axis::Type> types;
     std::vector<vector<SizeVarId>> size_nums;
     std::vector<vector<SizeVarId>> size_dens;
     std::vector<vector<AxisId>> from;
 
-    ge::AttrUtils::GetListStr(compute_graph, NAME, names);
-    ge::AttrUtils::GetListInt(compute_graph, TYPE, types);
-    ge::AttrUtils::GetListListInt(compute_graph, SIZE_NUMS, size_nums);
-    ge::AttrUtils::GetListListInt(compute_graph, SIZE_DENS, size_dens);
-    ge::AttrUtils::GetListListInt(compute_graph, FROM, from);
+    ge::AttrUtils::GetListStr(holder, NAME, names);
+    ge::AttrUtils::GetListInt(holder, TYPE, types);
+    ge::AttrUtils::GetListListInt(holder, SIZE_NUMS, size_nums);
+    ge::AttrUtils::GetListListInt(holder, SIZE_DENS, size_dens);
+    ge::AttrUtils::GetListListInt(holder, FROM, from);
 
     std::vector<ascir::Axis> result;
     result.reserve(names.size());
@@ -308,22 +315,28 @@ struct AttrField<ge::Graph*, ATTR_NAME_PREFIX, std::vector<ascir::Axis>> {
   }
 
   Axis operator[](int index) const {
+    int64_t num = 0;
+    ge::AttrUtils::GetInt(holder, NUM.c_str(), num);
+    if (index >= num) {
+      throw std::out_of_range("index out of range");
+    }
+
     return this->operator()()[index];
   }
 };
 
-template <const char* ATTR_NAME_PREFIX>
-const std::string AttrField<ge::Graph*, ATTR_NAME_PREFIX, std::vector<ascir::Axis>>::NUM{std::string(ATTR_NAME_PREFIX) + ".num"};
-template <const char* ATTR_NAME_PREFIX>
-const std::string AttrField<ge::Graph*, ATTR_NAME_PREFIX, std::vector<ascir::Axis>>::NAME{std::string(ATTR_NAME_PREFIX) + ".name"};
-template <const char* ATTR_NAME_PREFIX>
-const std::string AttrField<ge::Graph*, ATTR_NAME_PREFIX, std::vector<ascir::Axis>>::TYPE{std::string(ATTR_NAME_PREFIX) + ".type"};
-template <const char* ATTR_NAME_PREFIX>
-const std::string AttrField<ge::Graph*, ATTR_NAME_PREFIX, std::vector<ascir::Axis>>::SIZE_NUMS{std::string(ATTR_NAME_PREFIX) + ".size_nums"};
-template <const char* ATTR_NAME_PREFIX>
-const std::string AttrField<ge::Graph*, ATTR_NAME_PREFIX, std::vector<ascir::Axis>>::SIZE_DENS{std::string(ATTR_NAME_PREFIX) + ".size_dens"};
-template <const char* ATTR_NAME_PREFIX>
-const std::string AttrField<ge::Graph*, ATTR_NAME_PREFIX, std::vector<ascir::Axis>>::FROM{std::string(ATTR_NAME_PREFIX) + ".from"};
+template <typename Holder, const char* ATTR_NAME_PREFIX>
+const std::string AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::Axis>>::NUM{std::string(ATTR_NAME_PREFIX) + ".num"};
+template <typename Holder, const char* ATTR_NAME_PREFIX>
+const std::string AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::Axis>>::NAME{std::string(ATTR_NAME_PREFIX) + ".name"};
+template <typename Holder, const char* ATTR_NAME_PREFIX>
+const std::string AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::Axis>>::TYPE{std::string(ATTR_NAME_PREFIX) + ".type"};
+template <typename Holder, const char* ATTR_NAME_PREFIX>
+const std::string AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::Axis>>::SIZE_NUMS{std::string(ATTR_NAME_PREFIX) + ".size_nums"};
+template <typename Holder, const char* ATTR_NAME_PREFIX>
+const std::string AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::Axis>>::SIZE_DENS{std::string(ATTR_NAME_PREFIX) + ".size_dens"};
+template <typename Holder, const char* ATTR_NAME_PREFIX>
+const std::string AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::Axis>>::FROM{std::string(ATTR_NAME_PREFIX) + ".from"};
 
 class TensorAttr {
   public:
@@ -565,15 +578,20 @@ public:
  static constexpr char AXIS[] = "ascir.graph.axis";
 
  union {
-   ge::Graph* __graph;
-    AttrField<ge::Graph*, SIZE_VAR, std::vector<SizeVar>> size_var;
-    AttrField<ge::Graph*, AXIS, std::vector<Axis>> axis;
+      ge::AttrHolder* holder;
+      AttrField<ge::AttrHolder*, SIZE_VAR, std::vector<SizeVar>> size_var;
+      AttrField<ge::AttrHolder*, AXIS, std::vector<Axis>> axis;
  };
 
- using ge::Graph::SetInputs;
+ /* Every time setting the input will build new graph,
+  * we need to trace it for copy the axis/size_var table
+  */
+ Graph &SetInputs(const std::vector<ge::Operator> &inputs);
  using ge::Graph::SetOutputs;
 
  explicit Graph(const char* name);
+
+
 
  SizeVar CreateSizeVar(const std::string& name, SizeVar::Type type, int64_t value);
  SizeVar CreateSizeVar(const std::string& name);
@@ -597,6 +615,9 @@ public:
 
  NodeView Find(const char* name);
  NodeViewVisitor GetAllNodes();
+
+private:
+ ge::NamedAttrs tmp_attr_holder;
 };
 };  // namespace ascir
 
