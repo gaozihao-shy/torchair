@@ -215,6 +215,151 @@ TEST(Ascir_AxisOperations, CreateAxis_WillSetAxisTable_ToGraphAttr)
     EXPECT_EQ(z1.from, result_axis_from[z1.id]);
 }
 
+TEST(Ascir_AxisOperations, BlockSplit_WillCreate_BlockOutAndInAxis)
+{
+    auto graph = CreateTestGraph();
+
+    auto s0 = graph.CreateSizeVar("s0");
+    auto z0 = graph.CreateAxis("z0", ascir::SizeExpr{{s0.id}});
+
+    auto [z0_out, z0_in] = graph.BlockSplit(z0.id);
+
+    auto result_z0_out = graph.axis[z0_out.id];
+    auto result_z0_in = graph.axis[z0_in.id];
+    EXPECT_EQ(result_z0_in.name, "z0b");
+    EXPECT_EQ(result_z0_in.type, ascir::Axis::AXIS_TYPE_BLOCK_INNER);
+    ASSERT_EQ(result_z0_in.from.size(), 1);
+    EXPECT_EQ(result_z0_in.from[0], z0.id);
+    ASSERT_EQ(result_z0_in.size.nums.size(), 1);
+    EXPECT_EQ(result_z0_in.size.nums[0], 1);
+    ASSERT_EQ(result_z0_in.size.dens.size(), 0);
+
+    EXPECT_EQ(result_z0_out.name, "z0B");
+    EXPECT_EQ(result_z0_out.type, ascir::Axis::AXIS_TYPE_BLOCK_OUTER);
+    ASSERT_EQ(result_z0_out.from.size(), 1);
+    EXPECT_EQ(result_z0_out.from[0], z0.id);
+    EXPECT_EQ(result_z0_out.size.nums.size(), 1);
+    EXPECT_EQ(result_z0_out.size.nums[0], s0.id);
+    EXPECT_EQ(result_z0_out.size.dens.size(), 1);
+    EXPECT_EQ(result_z0_out.size.dens[0], z0_in.size.nums[0]);
+}
+
+TEST(Ascir_AxisOperations, TileSplit_WillCreate_TileOutAndInAxis)
+{
+    auto graph = CreateTestGraph();
+
+    auto s0 = graph.CreateSizeVar("s0");
+    auto z0 = graph.CreateAxis("z0", ascir::SizeExpr{{s0.id}});
+
+    auto [z0_out, z0_in] = graph.TileSplit(z0.id);
+
+    auto result_z0_out = graph.axis[z0_out.id];
+    auto result_z0_in = graph.axis[z0_in.id];
+    EXPECT_EQ(result_z0_in.name, "z0t");
+    EXPECT_EQ(result_z0_in.type, ascir::Axis::AXIS_TYPE_BLOCK_INNER);
+    ASSERT_EQ(result_z0_in.from.size(), 1);
+    EXPECT_EQ(result_z0_in.from[0], z0.id);
+    ASSERT_EQ(result_z0_in.size.nums.size(), 1);
+    EXPECT_EQ(result_z0_in.size.nums[0], 1);
+    ASSERT_EQ(result_z0_in.size.dens.size(), 0);
+
+    EXPECT_EQ(result_z0_out.name, "z0T");
+    EXPECT_EQ(result_z0_out.type, ascir::Axis::AXIS_TYPE_BLOCK_OUTER);
+    ASSERT_EQ(result_z0_out.from.size(), 1);
+    EXPECT_EQ(result_z0_out.from[0], z0.id);
+    EXPECT_EQ(result_z0_out.size.nums.size(), 1);
+    EXPECT_EQ(result_z0_out.size.nums[0], s0.id);
+    EXPECT_EQ(result_z0_out.size.dens.size(), 1);
+    EXPECT_EQ(result_z0_out.size.dens[0], z0_in.size.nums[0]);
+}
+
+TEST(Ascir_AxisOperations, MergeAxis_WillCreate_MergedAxis)
+{
+    auto graph = CreateTestGraph();
+
+    auto s0 = graph.CreateSizeVar("s0");
+    auto s1 = graph.CreateSizeVar("s1");
+    auto s2 = graph.CreateSizeVar("s2");
+    auto s3 = graph.CreateSizeVar("s3");
+
+    auto z0 = graph.CreateAxis("z0", ascir::SizeExpr{{s0.id}, {s1.id}});
+    auto z1 = graph.CreateAxis("z1", ascir::SizeExpr{{s2.id}, {s3.id}});
+
+    auto z3 = graph.MergeAxis({z0.id, z1.id});
+
+    auto result_z3 = graph.axis[z3.id];
+    EXPECT_EQ(result_z3.name, "z0z1");
+    EXPECT_EQ(result_z3.type, ascir::Axis::AXIS_TYPE_MERGED);
+    EXPECT_EQ(result_z3.from.size(), 2);
+    EXPECT_EQ(result_z3.from[0], z0.id);
+    EXPECT_EQ(result_z3.from[1], z1.id);
+    EXPECT_EQ(result_z3.size.nums.size(), 2);
+    EXPECT_EQ(result_z3.size.nums[0], s0.id);
+    EXPECT_EQ(result_z3.size.nums[1], s2.id);
+    EXPECT_EQ(result_z3.size.dens.size(), 2);
+    EXPECT_EQ(result_z3.size.dens[0], s1.id);
+    EXPECT_EQ(result_z3.size.dens[1], s3.id);
+}
+
+TEST(Ascir_AxisOperations, ApplySplit_OnNode_WillSplitNodeAxis)
+{
+    auto graph = CreateTestGraph();
+
+    auto s0 = graph.CreateSizeVar("s0");
+    auto z0 = graph.CreateAxis("z0", ascir::SizeExpr{{s0.id}});
+
+    Data data("test_op");
+
+    data.attr.sched.axis = {z0.id};
+    data.y.axis = {z0.id};
+    data.y.repeats = {SizeExpr{{s0.id}}};
+    data.y.strides = {SizeExpr{}};
+    graph.SetInputs({data});
+
+    auto result_op = graph.Find("test_op");
+
+    auto [z0_out, z0_in] = graph.TileSplit(z0.id);
+    graph.ApplySplit(result_op, z0_out.id, z0_in.id, z0.id);
+
+    auto tile_size = SizeExpr{{z0_in.size.nums[0]}};
+    EXPECT_EQ(result_op.attr.sched.axis[0], z0_out.id);
+    EXPECT_EQ(result_op.attr.sched.axis[1], z0_in.id);
+    EXPECT_EQ(result_op.outputs[0].axis[0], z0_out.id);
+    EXPECT_EQ(result_op.outputs[0].axis[1], z0_in.id);
+    EXPECT_EQ(result_op.outputs[0].repeats[0], z0.size / tile_size);
+    EXPECT_EQ(result_op.outputs[0].repeats[1], tile_size);
+    EXPECT_EQ(result_op.outputs[0].strides[0], tile_size);
+    EXPECT_EQ(result_op.outputs[0].strides[1], SizeExpr{});
+}
+
+TEST(Ascir_AxisOperations, ApplyMerge_OnNode_WillMergeNodeAxis)
+{
+    auto graph = CreateTestGraph();
+
+    auto s0 = graph.CreateSizeVar("s0");
+    auto s1 = graph.CreateSizeVar("s1");
+    auto z0 = graph.CreateAxis("z0", ascir::SizeExpr{{s0.id}});
+    auto z1 = graph.CreateAxis("z0", ascir::SizeExpr{{s1.id}});
+
+    Data data("test_op");
+
+    data.attr.sched.axis = {z0.id, z1.id};
+    data.y.axis = {z0.id, z1.id};
+    data.y.repeats = {SizeExpr{{s0.id}}, SizeExpr{{s1.id}}};
+    data.y.strides = {SizeExpr{{s1.id}}, SizeExpr{}};
+    graph.SetInputs({data});
+
+    auto result_op = graph.Find("test_op");
+
+    auto z_new = graph.MergeAxis({z0.id, z1.id});
+    graph.ApplyMerge(result_op, z_new.id, {z0.id, z1.id});
+
+    EXPECT_EQ(result_op.attr.sched.axis[0], z_new.id);
+    EXPECT_EQ(result_op.outputs[0].axis[0], z_new.id);
+    EXPECT_EQ(result_op.outputs[0].repeats[0], z0.size * z1.size);
+    EXPECT_EQ(result_op.outputs[0].strides[0], SizeExpr{});
+}
+
 #include <iostream>
 #include "ascir_utils.h"
 
@@ -255,6 +400,6 @@ TEST(Ascir_Utils, DebugStr_WillShowAxisInfo) {
       "    .axis = {z0_out, z0_in, z1, }\n"
       "    .y.axis = {z0_out, z0_in, z1, }\n"
       "    .y.repeats = {s0/s0_block, s0_block, s1, }\n"
-      "    .y.strides = {s0_block*s1, s1, 1, }\n"
+      "    .y.strides = {s1*s0_block, s1, 1, }\n"
     });
 }

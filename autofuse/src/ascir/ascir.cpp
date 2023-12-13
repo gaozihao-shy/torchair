@@ -4,6 +4,59 @@
 
 using namespace ascir;
 
+SizeExpr::SizeExpr(std::initializer_list<SizeVarId> nums, std::initializer_list<SizeVarId> dens)
+{
+  this->nums = nums;
+  this->dens = dens;
+  std::sort(this->nums.begin(), this->nums.end());
+  std::sort(this->dens.begin(), this->dens.end());
+}
+
+SizeExpr SizeExpr::operator/(const SizeExpr &rhs) {
+  SizeExpr result = *this;
+  result.nums.insert(result.nums.end(), rhs.dens.begin(), rhs.dens.end());
+  result.dens.insert(result.dens.end(), rhs.nums.begin(), rhs.nums.end());
+  std::sort(result.nums.begin(), result.nums.end());
+  std::sort(result.dens.begin(), result.dens.end());
+  return result;
+}
+
+SizeExpr& SizeExpr::operator/=(const SizeExpr &rhs) {
+  this->nums.insert(this->nums.end(), rhs.dens.begin(), rhs.dens.end());
+  this->dens.insert(this->dens.end(), rhs.nums.begin(), rhs.nums.end());
+  std::sort(this->nums.begin(), this->nums.end());
+  std::sort(this->dens.begin(), this->dens.end());
+  return *this;
+}
+
+SizeExpr SizeExpr::operator*(const SizeExpr &rhs) {
+  SizeExpr result = *this;
+  result.nums.insert(result.nums.end(), rhs.nums.begin(), rhs.nums.end());
+  result.dens.insert(result.dens.end(), rhs.dens.begin(), rhs.dens.end());
+  std::sort(result.nums.begin(), result.nums.end());
+  std::sort(result.dens.begin(), result.dens.end());
+  return result;
+}
+
+SizeExpr& SizeExpr::operator*=(const SizeExpr &rhs) {
+  this->nums.insert(this->nums.end(), rhs.nums.begin(), rhs.nums.end());
+  this->dens.insert(this->dens.end(), rhs.dens.begin(), rhs.dens.end());
+  std::sort(this->nums.begin(), this->nums.end());
+  std::sort(this->dens.begin(), this->dens.end());
+  return *this;
+}
+
+bool SizeExpr::operator==(const SizeExpr &rhs) const {
+  if (!std::is_sorted(this->nums.begin(), this->nums.end()) ||
+      !std::is_sorted(this->dens.begin(), this->dens.end()) ||
+      !std::is_sorted(rhs.nums.begin(), rhs.nums.end()) ||
+      !std::is_sorted(rhs.dens.begin(), rhs.dens.end())) {
+    throw std::runtime_error("SizeExpr not sorted");
+  }
+
+  return this->nums == rhs.nums && this->dens == rhs.dens;
+}
+
 Graph::Graph(const char* name) : ge::Graph(name) {
   holder = &tmp_attr_holder;
 }
@@ -69,7 +122,7 @@ SizeVar Graph::CreateSizeVar(const std::string& name, const int64_t value) {
     return Graph::CreateSizeVar(name, SizeVar::SIZE_TYPE_CONST, value);
 }
 
-Axis Graph::CreateAxis(const std::string& name, Axis::Type type, const SizeExpr& size, const vector<AxisId>&& from) {
+Axis Graph::CreateAxis(const std::string& name, Axis::Type type, const SizeExpr& size, const vector<AxisId>& from) {
     int64_t num_of_axis = 0;
     ge::AttrUtils::GetInt(this->holder, this->axis.NUM, num_of_axis);
 
@@ -93,10 +146,10 @@ Axis Graph::CreateAxis(const std::string& name, Axis::Type type, const SizeExpr&
     ge::AttrUtils::GetListListInt(this->holder, this->axis.FROM, axis_from);
 
     axis_names.push_back(name);
-    axis_types.push_back(Axis::AXIS_TYPE_ORIGINAL);
+    axis_types.push_back(type);
     axis_size_num.push_back(size.nums);
     axis_size_den.push_back(size.dens);
-    axis_from.push_back({});
+    axis_from.push_back(from);
 
     ge::AttrUtils::SetListStr(this->holder, this->axis.NAME, axis_names);
     ge::AttrUtils::SetListInt(this->holder, this->axis.TYPE, axis_types);
@@ -112,25 +165,159 @@ Axis Graph::CreateAxis(const std::string& name, const SizeExpr& size) {
     return CreateAxis(name, Axis::AXIS_TYPE_ORIGINAL, size, {});
 }
 
-std::tuple<Axis, Axis> Graph::BlockSplit(AxisId axis) {
-    return std::make_tuple(Axis{}, Axis{});
+std::tuple<Axis, Axis> Graph::BlockSplit(AxisId axis_id) {
+    auto axis = this->axis[axis_id];
+    auto block_size = this->CreateSizeVar(axis.name + "b",
+                                          SizeVar::SIZE_TYPE_VAR, 0);
+
+    auto outter = this->CreateAxis(axis.name + "B",
+                                   Axis::AXIS_TYPE_BLOCK_OUTER,
+                                   axis.size / SizeExpr{{block_size.id}}, {axis_id});
+    auto inner = this->CreateAxis(axis.name + "b",
+                                  Axis::AXIS_TYPE_BLOCK_INNER,
+                                  SizeExpr{{block_size.id}}, {axis_id});
+    return std::make_tuple(outter, inner);
 }
 
-std::tuple<Axis, Axis> Graph::TileSplit(AxisId axis) {
-    return std::make_tuple(Axis{}, Axis{});
+std::tuple<Axis, Axis> Graph::TileSplit(AxisId axis_id) {
+    auto axis = this->axis[axis_id];
+    auto tile_size = this->CreateSizeVar(axis.name + "t",
+                                          SizeVar::SIZE_TYPE_VAR, 0);
+
+    auto outter = this->CreateAxis(axis.name + "T",
+                                   Axis::AXIS_TYPE_BLOCK_OUTER,
+                                   axis.size / SizeExpr{{tile_size.id}}, {axis_id});
+    auto inner = this->CreateAxis(axis.name + "t",
+                                  Axis::AXIS_TYPE_BLOCK_INNER,
+                                  SizeExpr{{tile_size.id}}, {axis_id});
+    return std::make_tuple(outter, inner);
 }
 
 Axis Graph::MergeAxis(std::initializer_list<AxisId> axis) {
-    return Axis{};
+  string name;
+  SizeExpr size;
+  vector<AxisId> from;
+
+  for (auto& i: axis) {
+    name += this->axis[i].name;
+    size *= this->axis[i].size;
+    from.push_back(i);
+  }
+
+  return this->CreateAxis(name, Axis::AXIS_TYPE_MERGED, size, from);
 }
 
-void Graph::ApplySplit(NodeView& node, AxisId outter, AxisId inner,
-                       AxisId original) {
-    return;
+void Graph::ApplySplit(NodeView& node, AxisId outter, AxisId inner, AxisId original)
+{
+  SizeExpr split_size{this->axis[inner].size};
+
+  vector<AxisId> new_axis;
+  auto axis = node.attr.sched.axis();
+  for (auto& i : axis) {
+    if (i == original) {
+      new_axis.push_back(outter);
+      new_axis.push_back(inner);
+    } else {
+      new_axis.push_back(i);
+    }
+  }
+
+  node.attr.sched.axis = new_axis;
+
+  bool found = false;
+  for (int i = 0; i < node->GetAllOutDataAnchorsSize(); i++) {
+    vector<AxisId> new_axis;
+    vector<SizeExpr> new_repeat;
+    vector<SizeExpr> new_strides;
+
+    auto axis = node.outputs[i].axis();
+    auto repeat = node.outputs[i].repeats();
+    auto strides = node.outputs[i].strides();
+
+    for (int a = 0; a < axis.size(); a++) {
+      if (axis[a] != original) {
+        new_axis.push_back(axis[a]);
+        new_repeat.push_back(repeat[a]);
+        new_strides.push_back(strides[a]);
+      } else {
+        found = true;
+        new_axis.push_back(outter);
+        new_repeat.push_back(repeat[a] / split_size);
+        new_strides.push_back(strides[a] * split_size);
+
+        new_axis.push_back(inner);
+        new_repeat.push_back(split_size);
+        new_strides.push_back(strides[a]);
+      }
+    }
+
+    node.outputs[i].axis = new_axis;
+    node.outputs[i].repeats = new_repeat;
+    node.outputs[i].strides = new_strides;
+  }
+
+  return;
 }
-void Graph::ApplyMerge(NodeView& node, AxisId new_axis,
+
+void Graph::ApplyMerge(NodeView& node, AxisId merged_axis,
                        std::initializer_list<AxisId> original) {
-    return;
+  vector<AxisId> new_axis;
+
+  auto cur = original.begin();
+  for (auto i: node.attr.sched.axis()) {
+    if (i != *cur && cur != original.begin() && cur != original.end()) {
+      throw std::runtime_error("Miss some axis in merge");
+    }
+
+    if (i == *cur) {
+      cur++;
+    } else {
+      new_axis.push_back(i);
+    }
+
+    if (cur == original.end()) {
+      new_axis.push_back(merged_axis);
+    }
+  }
+
+  node.attr.sched.axis = new_axis;
+
+  for (int i = 0; i < node->GetAllOutDataAnchorsSize(); i++) {
+    vector<AxisId> new_axis;
+    vector<SizeExpr> new_repeat;
+    vector<SizeExpr> new_strides;
+
+    auto axis = node.outputs[i].axis();
+    auto repeat = node.outputs[i].repeats();
+    auto strides = node.outputs[i].strides();
+
+    SizeExpr merge_repeat;
+
+    auto cur = original.begin();
+    for (int a = 0; a < axis.size(); a++) {
+      if (axis[a] != *cur && cur!= original.begin() && cur!= original.end()) {
+        throw std::runtime_error("Miss some axis in merge");
+      }
+
+      if (axis[a] == *cur) {
+        cur++;
+        merge_repeat *= repeat[a];
+      } else {
+        new_axis.push_back(a);
+      }
+
+      if (cur == original.end()) {
+        new_axis.push_back(merged_axis);
+        new_repeat.push_back(merge_repeat);
+        new_strides.push_back(strides[a]);
+      }
+    }
+
+    node.outputs[i].axis = new_axis;
+    node.outputs[i].repeats = new_repeat;
+    node.outputs[i].strides = new_strides;
+  }
+  return;
 }
 
 NodeView Graph::Find(const char* name) {

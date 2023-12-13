@@ -51,10 +51,15 @@ struct SizeVar {
 struct SizeExpr {
   std::vector<SizeVarId> nums;
   std::vector<SizeVarId> dens;
-};
 
-/** Using Empty set as size ONE*/
-const std::vector<SizeVarId> SIZE_ONE;
+  SizeExpr operator/(const SizeExpr &rhs);
+  SizeExpr& operator/=(const SizeExpr &rhs);
+  SizeExpr operator*(const SizeExpr &rhs);
+  SizeExpr& operator*=(const SizeExpr &rhs);
+  bool operator==(const SizeExpr &rhs) const;
+
+  SizeExpr(std::initializer_list<SizeVarId> nums={}, std::initializer_list<SizeVarId> dens={});
+};
 
 using AxisId = Identifier;
 struct Axis {
@@ -136,7 +141,7 @@ struct AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::SizeExpr>> {
   static const std::string NUM_OF_FACTOR;
   static const std::string NUMS;
   static const std::string DENS;
-  void operator=(std::initializer_list<ascir::SizeExpr>&& values) {
+  void operator=(const vector<SizeExpr>& values) {
     ge::AttrUtils::SetInt(holder, NUM_OF_FACTOR, values.size());
 
     std::vector<std::vector<ascir::SizeVarId>> nums;
@@ -603,7 +608,7 @@ public:
   *   This will automatically increase the number of axis_id.
   *   And set the "from" fields to empty sets;
   */
- Axis CreateAxis(const std::string& name, Axis::Type type, const SizeExpr& size, const std::vector<AxisId>&& from);
+ Axis CreateAxis(const std::string& name, Axis::Type type, const SizeExpr& size, const std::vector<AxisId>& from);
  Axis CreateAxis(const std::string& name, const SizeExpr& size);
 
  std::tuple<Axis, Axis> BlockSplit(AxisId axis);

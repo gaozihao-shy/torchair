@@ -23,7 +23,7 @@ void Construct_LoadAbsStore(ascir::Graph& graph) {
     x.y.dtype = ge::DT_FLOAT16;
     x.y.axis = {z0.id, z1.id, z2.id};
     x.y.repeats = {{{s0.id}}, {{s1.id}}, {{s2.id}}};
-    x.y.strides = {{{s1.id, s2.id}}, {{s2.id}}, {{SIZE_ONE}}};
+    x.y.strides = {{{s1.id, s2.id}}, {{s2.id}}, {{}}};
 
     ops::Load load("load");
     load.x = x;
@@ -32,7 +32,7 @@ void Construct_LoadAbsStore(ascir::Graph& graph) {
     load.y.dtype = ge::DT_FLOAT16;
     load.y.axis = {z0.id, z1.id, z2.id};
     load.y.repeats = {{{s0.id}}, {{s1.id}}, {{s2.id}}};
-    load.y.strides = {{{s1.id, s2.id}}, {{s2.id}}, {{SIZE_ONE}}};
+    load.y.strides = {{{s1.id, s2.id}}, {{s2.id}}, {{}}};
 
     ops::Abs abs("abs");
     abs.x = load.y;
@@ -41,7 +41,7 @@ void Construct_LoadAbsStore(ascir::Graph& graph) {
     abs.y.dtype = ge::DT_FLOAT16;
     abs.y.axis = {z0.id, z1.id, z2.id};
     abs.y.repeats = {{{s0.id}}, {{s1.id}}, {{s2.id}}};
-    abs.y.strides = {{{s1.id, s2.id}}, {{s2.id}}, {{SIZE_ONE}}};
+    abs.y.strides = {{{s1.id, s2.id}}, {{s2.id}}, {{}}};
 
     ops::Store store("store");
     store.x = abs.y;
@@ -50,7 +50,7 @@ void Construct_LoadAbsStore(ascir::Graph& graph) {
     store.y.dtype = ge::DT_FLOAT16;
     store.y.axis = {z0.id, z1.id, z2.id};
     store.y.repeats = {{{s0.id}}, {{s1.id}}, {{s2.id}}};
-    store.y.strides = {{{s1.id, s2.id}}, {{s2.id}}, {{SIZE_ONE}}};
+    store.y.strides = {{{s1.id, s2.id}}, {{s2.id}}, {{}}};
 
     ops::Data y("y");
     y.x = store.y;
@@ -59,7 +59,7 @@ void Construct_LoadAbsStore(ascir::Graph& graph) {
     y.y.dtype = ge::DT_FLOAT16;
     y.y.axis = {z0.id, z1.id, z2.id};
     y.y.repeats = {{{s0.id}}, {{s1.id}}, {{s2.id}}};
-    y.y.strides = {{{s1.id, s2.id}}, {{s2.id}}, {{SIZE_ONE}}};
+    y.y.strides = {{{s1.id, s2.id}}, {{s2.id}}, {{}}};
 
     graph.SetInputs({x});
     graph.SetOutputs({y});
