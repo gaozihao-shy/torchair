@@ -5,16 +5,11 @@
 
 #include "graph_utils_ex.h"
 #include "graph/operator_reg.h"
-#include "ge/ge_ir_build.h"
 #include "node_utils.h"
 
 #include "op_desc_utils.h"
 
 using namespace ascir;
-
-void DumpGraph(ascir::Graph graph, const std::string& name) {
-    ge::aclgrphDumpGraph(graph, name.c_str(), name.size());
-}
 
 template<typename T>
 void AttrEq(T& holder, const std::string attr_name, const int64_t& expect) {
@@ -218,4 +213,48 @@ TEST(Ascir_AxisOperations, CreateAxis_WillSetAxisTable_ToGraphAttr)
     EXPECT_EQ(z1.size.nums, result_axis_size_num[z1.id]);
     EXPECT_EQ(z1.size.dens, result_axis_size_den[z1.id]);
     EXPECT_EQ(z1.from, result_axis_from[z1.id]);
+}
+
+#include <iostream>
+#include "ascir_utils.h"
+
+TEST(Ascir_Utils, DebugStr_WillShowAxisInfo) {
+    Data data("test_op");
+    ascir::Graph graph("test_graph");
+    graph.SetInputs({data});
+
+    auto s0 = graph.CreateSizeVar("s0");
+    auto s1 = graph.CreateSizeVar("s1", 100);
+    auto s0_block = graph.CreateSizeVar("s0_block", 100);
+
+    auto z0_out = graph.CreateAxis("z0_out", SizeExpr{{s0.id}, {s0_block.id}});
+    auto z0_in = graph.CreateAxis("z0_in", SizeExpr{{s0_block.id}});
+    auto z1 = graph.CreateAxis("z1", SizeExpr{{s1.id}});
+
+    data.attr.sched.exec_order = 0;
+    data.attr.sched.axis = {z0_out.id, z0_in.id, z1.id};
+
+    data.y.axis = {z0_out.id, z0_in.id, z1.id};
+    data.y.repeats = {SizeExpr{{s0.id}, {s0_block.id}}, SizeExpr{{s0_block.id}}, SizeExpr{{s1.id}}};
+    data.y.strides = {SizeExpr{{s0_block.id, s1.id}}, SizeExpr{{s1.id}}, SizeExpr{{}}};
+
+    auto result_str = ascir::utils::DebugStr(graph);
+
+    EXPECT_EQ(result_str, string{
+      "Graph: test_graph\n"
+      "Sizes:\n"
+      "  s0: VAR\n"
+      "  s1: CONST(100)\n"
+      "  s0_block: CONST(100)\n"
+      "Axis:\n"
+      "  z0_out: s0/s0_block, ORIGINAL\n"
+      "  z0_in: s0_block, ORIGINAL\n"
+      "  z1: s1, ORIGINAL\n"
+      "Nodes:\n"
+      "  test_op: Data (0)\n"
+      "    .axis = {z0_out, z0_in, z1, }\n"
+      "    .y.axis = {z0_out, z0_in, z1, }\n"
+      "    .y.repeats = {s0/s0_block, s0_block, s1, }\n"
+      "    .y.strides = {s0_block*s1, s1, 1, }\n"
+    });
 }

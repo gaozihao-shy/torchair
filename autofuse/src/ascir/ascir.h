@@ -303,6 +303,8 @@ struct AttrField<ge::Graph*, ATTR_NAME_PREFIX, std::vector<ascir::Axis>> {
       axis.from = from[i];
       result.push_back(axis);
     }
+
+    return result;
   }
 
   Axis operator[](int index) const {
@@ -532,12 +534,12 @@ struct OutputsView {
     }
 };
 
-struct NodeView {
+struct NodeView : public ge::NodePtr {
     NodeAttr attr;
     InputsView inputs;
     OutputsView outputs;
 
-    NodeView(ge::NodePtr node) : attr(node), inputs(node), outputs(node) {};
+    inline NodeView(ge::NodePtr node) : ge::NodePtr(node), attr(node), inputs(node), outputs(node) {};
 };
 
 class NodeViewIter : protected ge::ComputeGraph::Vistor<ge::NodePtr>::Iterator {
