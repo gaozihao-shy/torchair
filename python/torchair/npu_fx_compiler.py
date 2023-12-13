@@ -15,6 +15,7 @@ from torch._dynamo.allowed_functions import is_builtin_callable
 from torch._decomp import get_decompositions, decomposition_table
 from torch.profiler import record_function
 from torch.utils._mode_utils import no_dispatch
+from torch._dynamo.utils import detect_fake_mode
 
 from torchair.core.concrete_graph import ConcreteGraphBase, ValuePack, _is_symlist
 from torchair.core.utils import logger
@@ -163,7 +164,7 @@ class NpuGraphConverter(Interpreter):
             if is_builtin_callable(target) and not _is_binary_operator(target):
                 return func(target, args, kwargs)
             args_meta, kwargs_meta = _unpack_meta(args, kwargs)
-            fake_mode = torch._dynamo.utils.detect_fake_mode(None)
+            fake_mode = detect_fake_mode(None)
             with fake_mode:
                 meta_outputs = func(target, args_meta, kwargs_meta)
             args_npu, kwargs_npu = self._unpack_npu(args, kwargs)
