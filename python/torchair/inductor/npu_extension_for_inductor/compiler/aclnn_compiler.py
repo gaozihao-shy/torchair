@@ -22,7 +22,7 @@ def _camel_to_snake(name):
 def debug(func):
     def wrapper(*args, **kwargs):
         buf = IndentedBuffer()
-        buf.writeline(f'#ifdefined(INDUCTOR_DEBUG)')
+        buf.writeline(f'#ifdef INDUCTOR_DEBUG')
         ret = func(*args, **kwargs)
         buf.splice(ret)
         buf.writeline(f'#endif')
@@ -170,10 +170,10 @@ class AclnnKernelBin:
         wrapper.writeline(f'#include <sstream>')
 
         wrapper.splice("""
-        #ifdefined(INDUCTOR_DEBUG)
-            #define LOG_ACL_SUCCESS(expr) \\ std::cerr << "ACL_SUCCESS:" << (expr) << std::endl;
+        #ifdef INDUCTOR_DEBUG
+            #define LOG_ACL_SUCCESS(expr) std::cerr << "ACL_SUCCESS:" << (expr) << std::endl;
         #else
-            #define LOG_ACL_SUCCESS(expr) \\
+            #define LOG_ACL_SUCCESS(expr)
         #endif
         #define ASSERT_ACL_SUCCESS(expr) \\
             do { \\
@@ -184,7 +184,7 @@ class AclnnKernelBin:
                     return ret; \\
                 } \\
                 else { \\
-                    LOG_ACL_SUCCESS(ret); \\
+                    LOG_ACL_SUCCESS(#expr); \\
                 } \\
             } while (0)
         """)
