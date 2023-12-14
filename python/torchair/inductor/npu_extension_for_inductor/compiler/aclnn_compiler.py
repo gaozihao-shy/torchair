@@ -19,6 +19,18 @@ def _camel_to_snake(name):
     return re.sub('([a-z0-9])([A-Z])', r'\1_\2', s1).lower()
 
 
+def debug(func):
+    def wrapper(*args, **kwargs):
+        buf = IndentedBuffer()
+        buf.writeline(f'#ifdefined(INDUCTOR_DEBUG)')
+        ret = func(*args, **kwargs)
+        buf.splice(ret)
+        buf.writeline(f'#endif')
+        return buf
+
+    return wrapper
+
+
 class AclnnArg:
     def __init__(self, name):
         self.name = name
@@ -57,10 +69,11 @@ class TensorArg(AclnnArg):
         buf = IndentedBuffer()
         buf.writeline(
             f"auto {self.inner} = aclCreateTensor({self.shape.dims}, {self.shape.dim_num}, aclDataType({self.dtype}), nullptr, 0, ACL_FORMAT_ND, {self.shape.dims}, {self.shape.dim_num}, {self.data_ptr});")
-        buf.splice(self.debug_str())
+        buf.splice(self.debug())
         return buf
 
-    def debug_str(self):
+    @debug
+    def debug(self):
         buf = IndentedBuffer()
         buf.splice(f"""
         auto {self.name}DebugString = [&{self.name}]() {{
@@ -87,9 +100,10 @@ class StreamArg(AclnnArg):
         self.signature = f"aclrtStream {name}"
 
     def pre(self):
-        return self.debug_str()
+        return self.debug()
 
-    def debug_str(self):
+    @debug
+    def debug(self):
         buf = IndentedBuffer()
         buf.writeline(f'std::cerr << "KERNEL:{self.name} = Stream(addr=" << {self.inner} << ")" << std::endl;')
         return buf
@@ -156,6 +170,11 @@ class AclnnKernelBin:
         wrapper.writeline(f'#include <sstream>')
 
         wrapper.splice("""
+        #ifdefined(INDUCTOR_DEBUG)
+            #define LOG_ACL_SUCCESS(expr) \\ std::cerr << "ACL_SUCCESS:" << (expr) << std::endl;
+        #else
+            #define LOG_ACL_SUCCESS(expr) \\
+        #endif
         #define ASSERT_ACL_SUCCESS(expr) \\
             do { \\
                 auto ret = (expr); \\
@@ -163,6 +182,9 @@ class AclnnKernelBin:
                     auto err = aclGetRecentErrMsg(); \\
                     std::cerr << "ACL_ERROR:" << ret << ":" << (err == nullptr ? "unknown" : err) << std::endl; \\
                     return ret; \\
+                } \\
+                else { \\
+                    LOG_ACL_SUCCESS(ret); \\
                 } \\
             } while (0)
         """)
@@ -184,7 +206,7 @@ class AclnnKernelBin:
         with open(kernel_file, 'w') as f:
             f.write(wrapper.getrawvalue())
 
-        args = ["g++", "-shared", "-fPIC", "-o", self.lib_file, kernel_file] + compile_flags
+        args = ["g++", "-shared", "-fPIC", "-DINDUCTOR_DEBUG", "-o", self.lib_file, kernel_file] + compile_flags
         print(' '.join(args), flush=True)
         subprocess.run(args, cwd=cwd, check=True)
 
@@ -223,7 +245,8 @@ class AclnnPrj:
         assert os.path.exists(cmake_presets)
         with open(cmake_presets, 'r') as f:
             cmake_presets_json = json.load(f)
-        cmake_presets_json["configurePresets"][0]["cacheVariables"]["ASCEND_CANN_PACKAGE_PATH"]["value"] = self.ascend_path
+        cmake_presets_json["configurePresets"][0]["cacheVariables"]["ASCEND_CANN_PACKAGE_PATH"][
+            "value"] = self.ascend_path
         cmake_presets_json["configurePresets"][0]["cacheVariables"]["vendor_name"]["value"] = self.vendor
         with open(cmake_presets, 'w') as f:
             json.dump(cmake_presets_json, f)
