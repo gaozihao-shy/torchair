@@ -70,15 +70,22 @@ class TensorArg(AclnnArg):
 
     def pre(self):
         buf = IndentedBuffer()
-        buf.writeline(f"auto {self.inner}Addr = {self.data_ptr};")
+        buf.writeline(f"auto {self.name}Addr = {self.data_ptr};")
         buf.splice(f"""
         #ifdef CPU_ONLY
-        ASSERT_ACL_SUCCESS(aclrtMalloc(&{self.inner}Addr, {self.size}, ACL_MEM_MALLOC_NORMAL_ONLY));
-        ASSERT_ACL_SUCCESS(aclrtMemcpy({self.inner}Addr, {self.size}, {self.data_ptr}, {self.size}, ACL_MEMCPY_HOST_TO_DEVICE));
+        auto {self.name}Size = [&{self.name}]() {{
+            size_t size = 2U; // FP16
+            for (size_t i = 0; i < {self.shape.dim_num}; i++) {{
+                size *= {self.shape.dims}[i];
+            }}
+            return size;
+        }}();
+        ASSERT_ACL_SUCCESS(aclrtMalloc(&{self.name}Addr, {self.name}Size, ACL_MEM_MALLOC_NORMAL_ONLY));
+        ASSERT_ACL_SUCCESS(aclrtMemcpy({self.name}Addr, {self.name}Size, {self.data_ptr}, {self.name}Size, ACL_MEMCPY_HOST_TO_DEVICE));
         #endif
         """)
         buf.writeline(
-            f"auto {self.inner} = aclCreateTensor({self.shape.dims}, {self.shape.dim_num}, aclDataType({self.dtype}), nullptr, 0, ACL_FORMAT_ND, {self.shape.dims}, {self.shape.dim_num}, {self.inner}Addr);")
+            f"auto {self.inner} = aclCreateTensor({self.shape.dims}, {self.shape.dim_num}, aclDataType({self.dtype}), nullptr, 0, ACL_FORMAT_ND, {self.shape.dims}, {self.shape.dim_num}, {self.name}Addr);")
         buf.splice(self.debug())
         return buf
 
@@ -87,10 +94,11 @@ class TensorArg(AclnnArg):
         buf.splice(f"""
         #ifdef CPU_ONLY
         ASSERT_ACL_SUCCESS(aclrtSynchronizeStream(nullptr));
-        ASSERT_ACL_SUCCESS(aclrtMemcpy({self.data_ptr}, {self.size}, {self.inner}Addr, {self.size}, ACL_MEMCPY_DEVICE_TO_HOST));
-        ASSERT_ACL_SUCCESS(aclrtFree({self.inner}Addr));
+        ASSERT_ACL_SUCCESS(aclrtMemcpy({self.data_ptr}, {self.name}Size, {self.name}Addr, {self.name}Size, ACL_MEMCPY_DEVICE_TO_HOST));
+        ASSERT_ACL_SUCCESS(aclrtFree({self.name}Addr));
         #endif
         """)
+        return buf
 
     @debug
     def debug(self):
@@ -110,8 +118,7 @@ class TensorArg(AclnnArg):
         }}();
         """)
         buf.splice(f"""std::cerr << "KERNEL:{self.name} = Tensor(dtype=" << {self.dtype} <<
-                         ", shape=" << {self.name}DebugString << ", addr=" << {self.data_ptr} <<
-                         ", size=" << {self.size} << ")" << std::endl;""")
+                         ", shape=" << {self.name}DebugString << ", addr=" << {self.data_ptr} << ")" << std::endl;""")
         return buf
 
 
