@@ -3,7 +3,6 @@
 
 #include <vector>
 #include "graph/graph.h"
-#include "ext_graph.h"
 
 #include "compute_graph.h"
 #include "graph_utils_ex.h"

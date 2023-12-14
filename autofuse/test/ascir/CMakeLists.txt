@@ -1,5 +1,4 @@
 add_library(test_ascir OBJECT
-    test_ext_graph.cpp
     test_ascir.cpp
     test_ascir_ops.cpp
     test_ascir_load_abs_store.cpp
