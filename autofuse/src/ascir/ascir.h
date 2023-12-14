@@ -496,6 +496,10 @@ struct NodeAttr {
 };
 
 struct TensorView : public TensorAttr, public ge::OutDataAnchorPtr {
+    ge::NodePtr Owner() {
+        return this->get()->GetOwnerNode();
+    }
+
     inline TensorView(ge::OutDataAnchorPtr anchor)
         : ge::OutDataAnchorPtr(anchor),
           TensorAttr(anchor == nullptr
