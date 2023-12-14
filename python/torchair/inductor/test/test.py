@@ -7,5 +7,8 @@ def test_abs(x):
     return torch.abs(x)
 
 
-x = torch.ones(2, 2, dtype=torch.float16)
-test_abs(x)
+x = torch.full((2, 3), -1.0, dtype=torch.float16)
+
+print("Input:", x, flush=True)
+y = test_abs(x)
+print("Output:", y, flush=True)

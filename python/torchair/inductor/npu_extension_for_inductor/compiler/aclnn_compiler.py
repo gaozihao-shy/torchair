@@ -58,6 +58,9 @@ class AclnnArg:
     def pre(self):
         return None
 
+    def post(self):
+        return None
+
 
 class TensorArg(AclnnArg):
     def __init__(self, name):
@@ -67,10 +70,27 @@ class TensorArg(AclnnArg):
 
     def pre(self):
         buf = IndentedBuffer()
+        buf.writeline(f"auto {self.inner}Addr = {self.data_ptr};")
+        buf.splice(f"""
+        #ifdef CPU_ONLY
+        ASSERT_ACL_SUCCESS(aclrtMalloc(&{self.inner}Addr, {self.size}, ACL_MEM_MALLOC_NORMAL_ONLY));
+        ASSERT_ACL_SUCCESS(aclrtMemcpy({self.inner}Addr, {self.size}, {self.data_ptr}, {self.size}, ACL_MEMCPY_HOST_TO_DEVICE));
+        #endif
+        """)
         buf.writeline(
-            f"auto {self.inner} = aclCreateTensor({self.shape.dims}, {self.shape.dim_num}, aclDataType({self.dtype}), nullptr, 0, ACL_FORMAT_ND, {self.shape.dims}, {self.shape.dim_num}, {self.data_ptr});")
+            f"auto {self.inner} = aclCreateTensor({self.shape.dims}, {self.shape.dim_num}, aclDataType({self.dtype}), nullptr, 0, ACL_FORMAT_ND, {self.shape.dims}, {self.shape.dim_num}, {self.inner}Addr);")
         buf.splice(self.debug())
         return buf
+
+    def post(self):
+        buf = IndentedBuffer()
+        buf.splice(f"""
+        #ifdef CPU_ONLY
+        ASSERT_ACL_SUCCESS(aclrtSynchronizeStream(nullptr));
+        ASSERT_ACL_SUCCESS(aclrtMemcpy({self.data_ptr}, {self.size}, {self.inner}Addr, {self.size}, ACL_MEMCPY_DEVICE_TO_HOST));
+        ASSERT_ACL_SUCCESS(aclrtFree({self.inner}Addr));
+        #endif
+        """)
 
     @debug
     def debug(self):
@@ -89,8 +109,9 @@ class TensorArg(AclnnArg):
             return ss.str();
         }}();
         """)
-        buf.writeline(
-            f'std::cerr << "KERNEL:{self.name} = Tensor(dtype=" << {self.dtype} << ", shape=" << {self.name}DebugString << ", addr=" << {self.data_ptr} << ")" << std::endl;')
+        buf.splice(f"""std::cerr << "KERNEL:{self.name} = Tensor(dtype=" << {self.dtype} <<
+                         ", shape=" << {self.name}DebugString << ", addr=" << {self.data_ptr} <<
+                         ", size=" << {self.size} << ")" << std::endl;""")
         return buf
 
 
@@ -147,7 +168,7 @@ class AclnnKernelBin:
             for arg in itertools.chain(self.inputs, self.outputs, [self.stream]):
                 pre = arg.pre()
                 if pre:
-                    code.splice(arg.pre())
+                    code.splice(pre)
 
             workspace_args = ', '.join([v.inner for v in itertools.chain(self.inputs, self.outputs)])
             code.writelines([
@@ -155,9 +176,15 @@ class AclnnKernelBin:
                 "void *workspace = nullptr;",
                 "aclOpExecutor *handle = nullptr;",
                 f"ASSERT_ACL_SUCCESS(aclnn{self.name}GetWorkspaceSize({workspace_args}, &workspace_size, &handle));",
-                f"ASSERT_ACL_SUCCESS(aclnn{self.name}(workspace, workspace_size, handle, {self.stream.inner}));",
-                "return ACL_SUCCESS;"
+                f"ASSERT_ACL_SUCCESS(aclnn{self.name}(workspace, workspace_size, handle, {self.stream.inner}));"
             ])
+
+            for arg in itertools.chain(self.inputs, self.outputs, [self.stream]):
+                post = arg.post()
+                if post:
+                    code.splice(post)
+
+            code.writeline("return ACL_SUCCESS;")
 
         code.writeline('}')
         self.kernel_code = code
@@ -191,11 +218,13 @@ class AclnnKernelBin:
 
         # TODO: Remove this once integrated to torch_npu
         wrapper.splice("""
+        #ifdef CPU_ONLY
         static auto _ = [](){
-            ASSERT_ACL_SUCCESS(aclInit(NULL));
+            ASSERT_ACL_SUCCESS(aclInit(nullptr));
             ASSERT_ACL_SUCCESS(aclrtSetDevice(0));
             return ACL_SUCCESS;
         }();
+        #endif
         """)
 
         wrapper.splice(CTensor.C_DEFINE)
@@ -206,7 +235,8 @@ class AclnnKernelBin:
         with open(kernel_file, 'w') as f:
             f.write(wrapper.getrawvalue())
 
-        args = ["g++", "-shared", "-fPIC", "-DINDUCTOR_DEBUG", "-o", self.lib_file, kernel_file] + compile_flags
+        args = ["g++", "-shared", "-fPIC", "-DINDUCTOR_DEBUG", "-DCPU_ONLY", "-o", self.lib_file,
+                kernel_file] + compile_flags
         print(' '.join(args), flush=True)
         subprocess.run(args, cwd=cwd, check=True)
 
