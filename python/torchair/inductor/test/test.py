@@ -1,3 +1,6 @@
+import os
+
+os.environ["NPU_CORE_TYPE"] = "ai_core-ascend910B1"  # 要和stub实现、执行环境匹配
 import npu_extension_for_inductor
 import torch
 

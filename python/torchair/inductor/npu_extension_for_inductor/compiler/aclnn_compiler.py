@@ -345,6 +345,7 @@ class NpuInductorKernel:
 
 def compile(src: OpCode):
     prj = AclnnPrj(tempfile.mkdtemp(), src)
-    prj.create(core_type="ai_core-ascend910B1")
+    core_type = os.getenv("NPU_CORE_TYPE", "ai_core-ascend910B1")
+    prj.create(core_type=core_type)
     aclnn_kernel = prj.load_kernel(env={})
     return NpuInductorKernel(aclnn_kernel)
