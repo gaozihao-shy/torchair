@@ -228,6 +228,7 @@ struct AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::SizeVar>> {
     result.reserve(names.size());
     for (size_t i = 0; i < names.size(); ++i) {
       ascir::SizeVar var;
+      var.id = i;
       var.name = names[i];
       var.type = types[i];
       var.value = values[i];
@@ -308,6 +309,7 @@ struct AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::Axis>> {
     result.reserve(names.size());
     for (size_t i = 0; i < names.size(); ++i) {
       ascir::Axis axis;
+      axis.id = i;
       axis.name = names[i];
       axis.type = types[i];
       axis.size.nums = size_nums[i];
