@@ -12,8 +12,8 @@ set(ASCEND_ROOT ~/ascend-install/ascend-toolkit/latest)
 set(ASCEND_OPENSDK ~/ascend-install/opensdk/opensdk)
 set(CMAKE_FIND_ROOT_PATH
     ${ASCEND_OPENSDK}/cmake
-    ${ASCEND_OPENSDK}/gtest/lib/cmake
-    ${ASCEND_OPENSDK}/json/lib/cmake)
+    ${ASCEND_OPENSDK}/gtest
+    ${ASCEND_OPENSDK}/json)
 
 find_package(nlohmann_json) # For inja
 find_package(GTest REQUIRED)

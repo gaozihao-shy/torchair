@@ -1,12 +1,12 @@
 #include "ascir_utils.h"
 
 #include <sstream>
-#include "ge/ge_ir_build.h"
+//#include "ge/ge_ir_build.h"
 
 using namespace ascir::utils;
 
 void ascir::utils::DumpGraph(const ascir::Graph& graph, const std::string& name) {
-    ge::aclgrphDumpGraph(graph, name.c_str(), name.size());
+    //ge::aclgrphDumpGraph(graph, name.c_str(), name.size());
 }
 
 std::string SizeExprStr(const ascir::Graph& graph, const ascir::SizeExpr& size_expr) {
