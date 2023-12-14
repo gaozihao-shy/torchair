@@ -128,6 +128,20 @@ TEST(Ascir_AxisOperations, SizeExpr_SupportConstructBy_Divider) {
     GTEST_SKIP() << "Not Implemented";
 }
 
+TEST(Ascir, CanGetPeerAxis_FromInput) {
+    Data x1("x1"), x2("x2");
+
+    x2.x = x1;
+    x2.y.axis = {0, 1, 2};
+
+    ascir::Graph graph("test_graph");
+    graph.SetInputs({x1});
+
+    auto result_x1 = graph.Find("x1");
+    auto result_x2 = graph.Find("x2");
+    result_x2.inputs[0]->axis();
+}
+
 TEST(Ascir_AxisOperations, CreateSize_WillSetSizeTable_ToGraphAttr)
 {
     auto graph = CreateTestGraph();

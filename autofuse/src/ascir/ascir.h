@@ -495,34 +495,49 @@ struct NodeAttr {
   }
 };
 
-struct TensorView : public TensorAttr {
-    ge::OutDataAnchorPtr __anchor;
+struct TensorView : public TensorAttr, public ge::OutDataAnchorPtr {
     inline TensorView(ge::OutDataAnchorPtr anchor)
-        : __anchor(anchor),
-          TensorAttr(anchor->GetOwnerNode()
-                         ->GetOpDescBarePtr()
-                         ->MutableOutputDesc(anchor->GetIdx())
-                         .get()) {}
+        : ge::OutDataAnchorPtr(anchor),
+          TensorAttr(anchor == nullptr
+                         ? nullptr
+                         : anchor->GetOwnerNode()
+                               ->GetOpDescBarePtr()
+                               ->MutableOutputDesc(anchor->GetIdx())
+                               .get()) {}
 };
 
-struct TensorPtr {
-    ge::InDataAnchorPtr __anchor;
+struct TensorPtr : public ge::InDataAnchorPtr {
+    TensorView __view;
+
+    TensorPtr(ge::InDataAnchorPtr anchor)
+        : ge::InDataAnchorPtr(anchor),
+          __view(nullptr) {}
+
+    TensorView* operator->() {
+        auto peer = this->get()->GetPeerOutAnchor();
+        if (peer == nullptr) {
+            return nullptr;
+        }
+
+        this->__view = TensorView(peer);
+        return &__view;
+    }
 };
 
 inline bool operator==(const TensorView& lhs, const TensorPtr& rhs) {
-    if (lhs.__anchor == nullptr || rhs.__anchor == nullptr) {
+    if (lhs == nullptr || rhs == nullptr) {
       throw std::runtime_error("TensorView and TensorPtr can not be null");
     }
 
-    return rhs.__anchor->GetPeerOutAnchor() == lhs.__anchor;
+    return rhs.get()->GetPeerOutAnchor().get() == lhs.get();
 }
 
 inline bool operator==(const TensorPtr& lhs, const TensorView& rhs) {
-    if (lhs.__anchor == nullptr || rhs.__anchor == nullptr) {
+    if (lhs == nullptr || rhs == nullptr) {
       throw std::runtime_error("TensorView and TensorPtr can not be null");
     }
 
-    return lhs.__anchor->GetPeerOutAnchor() == rhs.__anchor;
+    return lhs.get()->GetPeerOutAnchor().get() == rhs.get();
 }
 
 struct InputsView {
