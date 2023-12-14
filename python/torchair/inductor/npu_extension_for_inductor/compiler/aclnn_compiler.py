@@ -184,8 +184,9 @@ class AclnnKernelBin:
         with open(kernel_file, 'w') as f:
             f.write(wrapper.getrawvalue())
 
-        subprocess.run(["g++", "-shared", "-fPIC", "-o", self.lib_file, kernel_file] + compile_flags, cwd=cwd,
-                       check=True)
+        args = ["g++", "-shared", "-fPIC", "-o", self.lib_file, kernel_file] + compile_flags
+        print(' '.join(args), flush=True)
+        subprocess.run(args, cwd=cwd, check=True)
 
         return os.path.join(cwd, self.lib_file)
 
@@ -198,7 +199,9 @@ class AclnnPrj:
         self.device = os.path.join(self.root, "op_kernel")
         self.src = src
         self.proto = self.src.proto
-        self.vendor = "customize"
+        self.vendor = "inductor_npu"
+        self.opp_path = os.getenv("ASCEND_OPP_PATH", "/usr/local/Ascend/latest/opp")
+        self.ascend_path = os.path.dirname(self.opp_path)
 
     def create(self, *, core_type):
         os.makedirs(self.root, exist_ok=True)
@@ -210,10 +213,20 @@ class AclnnPrj:
             json.dump(self.proto.json, f, indent=4)
             f.write("]")
         args = ["msopgen", "gen", "-i", config_path, "-lan", "cpp", "-c", core_type, "-out", self.root]
+        print(' '.join(args), flush=True)
         subprocess.run(args, check=True)
 
         assert os.path.exists(self.host)
         assert os.path.exists(self.device)
+
+        cmake_presets = os.path.join(self.root, "CMakePresets.json")
+        assert os.path.exists(cmake_presets)
+        with open(cmake_presets, 'r') as f:
+            cmake_presets_json = json.load(f)
+        cmake_presets_json["configurePresets"][0]["cacheVariables"]["ASCEND_CANN_PACKAGE_PATH"]["value"] = self.ascend_path
+        cmake_presets_json["configurePresets"][0]["cacheVariables"]["vendor_name"]["value"] = self.vendor
+        with open(cmake_presets, 'w') as f:
+            json.dump(cmake_presets_json, f)
 
         tiling_file = os.path.join(self.host, f"{op_name_snake}_tiling.h")
         op_host_file = os.path.join(self.host, f"{op_name_snake}.cpp")
@@ -234,17 +247,11 @@ class AclnnPrj:
         assert len(pkgs) == 1, str(pkgs)
         subprocess.run([f"{pkgs[0]}"], cwd=os.path.join(self.root, "build_out"), check=True)
 
-        bin_path = os.path.join(self.root, "build_out", "autogen")
-        headers = [os.path.join(bin_path, f'aclnn_{_camel_to_snake(self.proto.name)}.h')]
-
-        opp_path = os.getenv("ASCEND_OPP_PATH", "/usr/local/Ascend/latest/opp")
-        ascend_path = os.path.dirname(opp_path)
-
-        compile_flags = [f"-I{ascend_path}/include"]
-        compile_flags.append(f"-I{opp_path}/vendors/{self.vendor}/op_api/include")
-        compile_flags.append(f"-L{ascend_path}/lib64")
-        compile_flags.append(f"-Wl,-rpath,{opp_path}/vendors/{self.vendor}/op_api/lib")
-        compile_flags.append(f"-L{opp_path}/vendors/{self.vendor}/op_api/lib")
+        compile_flags = [f"-I{self.ascend_path}/include"]
+        compile_flags.append(f"-I{self.opp_path}/vendors/{self.vendor}/op_api/include")
+        compile_flags.append(f"-L{self.ascend_path}/lib64")
+        compile_flags.append(f"-Wl,-rpath,{self.opp_path}/vendors/{self.vendor}/op_api/lib")
+        compile_flags.append(f"-L{self.opp_path}/vendors/{self.vendor}/op_api/lib")
         compile_flags.append(f"-lcust_opapi")
         compile_flags.append(f"-lascendcl")
 
