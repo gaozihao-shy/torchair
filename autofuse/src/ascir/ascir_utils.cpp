@@ -30,7 +30,10 @@ std::string SizeExprStr(const ascir::Graph& graph, const ascir::SizeExpr& size_e
 
 std::string ascir::utils::DebugStr(ascir::Graph &graph) {
   std::stringstream ss;
-  ss << "Graph: " << graph.GetName() << std::endl;
+
+  ge::AscendString graph_name;
+  graph.GetName(graph_name);
+  ss << "Graph: " << graph_name.GetString() << std::endl;
 
   ss << "Sizes:" << std::endl;
   for (auto size_var: graph.size_var()) {

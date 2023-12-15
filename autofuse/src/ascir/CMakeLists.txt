@@ -1,4 +1,4 @@
-add_library(ascir
+add_library(ascir SHARED
     ascir_utils.cpp
     ascir.cpp
     )

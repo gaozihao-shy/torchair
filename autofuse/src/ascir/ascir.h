@@ -11,9 +11,30 @@
 namespace ascir {
 using EnumValue = int32_t;
 
+using Position = EnumValue;
+enum : EnumValue {
+    POSITION_GM,
+    POSITION_VECIN,
+    POSITION_VECOUT,
+};
+
+using AllocType = EnumValue;
+enum : EnumValue {
+    ALLOC_TYPE_GLOBAL,
+    ALLOC_TYPE_BUFFER,
+    ALLOC_TYPE_QUEUE
+};
+
+using MemHardware = EnumValue;
+enum : EnumValue {
+    MEM_HARDWARE_GM,
+    MEM_HARDWARE_UB,
+};
+
 // Start: As extend to AscendC Api
 using ComputeUnit = EnumValue;
 enum : EnumValue {
+  UNIT_NONE,
   UNIT_MTE,
   UNIT_SCALAR,
   UNIT_VECTOR,
@@ -85,6 +106,26 @@ struct Axis {
 namespace ascir {
 template<typename Holder, const char* ATTR_NAME, typename FieldType>
 struct AttrField;
+
+template<typename Holder, const char* ATTR_NAME>
+struct AttrField<Holder, ATTR_NAME, int32_t> {
+    Holder holder;
+
+public:
+    void operator=(const int32_t& other) {
+        ge::AttrUtils::SetInt(holder, ATTR_NAME, other);
+    }
+
+    int32_t operator()() const {
+        int32_t value;
+        ge::AttrUtils::GetInt(holder, ATTR_NAME, value);
+        return value;
+    }
+
+    operator int32_t() const {
+      return this->operator()();
+    };
+};
 
 template<typename Holder, const char* ATTR_NAME>
 struct AttrField<Holder, ATTR_NAME, int64_t> {
@@ -344,6 +385,11 @@ const std::string AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::Axis>>:
 template <typename Holder, const char* ATTR_NAME_PREFIX>
 const std::string AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::Axis>>::FROM{std::string(ATTR_NAME_PREFIX) + ".from"};
 
+using TensorId = Identifier;
+using BufId = Identifier;
+using QueId = Identifier;
+using MergeScopeId = Identifier;
+
 class TensorAttr {
   public:
     template <const char* ATTR_NAME, typename T>
@@ -352,12 +398,50 @@ class TensorAttr {
     static constexpr char AXIS[] = "ascir.tensor.axis";
     static constexpr char REPEATS[] = "ascir.tensor.repeats";
     static constexpr char STRIDES[] = "ascir.tensor.strides";
+    static constexpr char VECTORIZED_AXIS[] = "ascir.tensor.axis";
+
+    static constexpr char MEM_TENSOR_ID[] =  "ascir.tensor.mem.tensor_id";
+    static constexpr char MEM_ALLOC_TYPE[] = "ascir.tensor.mem.alloc_type";
+    static constexpr char MEM_HARDWARE[] = "ascir.tensor.mem.hardware";
+    static constexpr char MEM_POSITION[] = "ascir.tensor.mem.position";
+
+    static constexpr char QUE_ID[] = "ascir.tensor.que.id";
+    static constexpr char QUE_DEPTH[] = "ascir.tensor.que.depth";
+    static constexpr char QUE_BUF_NUM[] = "ascir.tensor.que.buf_num";
+
+    static constexpr char BUF_ID[] = "ascir.tensor.buf.id";
+
+    static constexpr char OPT_REF_TENSOR[] = "ascir.tensor.opt.ref_tensor";
+    static constexpr char OPT_MERGE_SCOPE[] = "ascir.tensor.opt.merge_scope";
 
     union {
       ge::GeTensorDesc* desc;
       Fields<AXIS, vector<AxisId>> axis;
       Fields<REPEATS, vector<SizeExpr>> repeats;
       Fields<STRIDES, vector<SizeExpr>> strides;
+      Fields<VECTORIZED_AXIS, vector<AxisId>> vectorized_axis;
+
+      union {
+          Fields<MEM_TENSOR_ID, TensorId> tensor_id;
+          Fields<MEM_ALLOC_TYPE, AllocType> alloc_type;
+          Fields<MEM_HARDWARE, MemHardware> hardware;
+          Fields<MEM_POSITION, Position> position;
+      } mem;
+
+      union {
+          Fields<QUE_ID, QueId> id;
+          Fields<QUE_DEPTH, int64_t> depth;
+          Fields<QUE_BUF_NUM, int64_t> buf_num;
+      } que;
+
+      union {
+          Fields<BUF_ID, BufId> id;
+      } buf;
+
+      union {
+        Fields<OPT_REF_TENSOR, TensorId> ref_tensor;
+        Fields<OPT_MERGE_SCOPE, MergeScopeId> merge_scope;
+      } opt;
     };
 
     inline TensorAttr(ge::GeTensorDesc* desc) : desc(desc) {}
@@ -461,21 +545,26 @@ public:
 };
 
 struct NodeAttr {
-  static constexpr char EXEC_ORDER[] = "ascir.op.sched.exec_order";
-  static constexpr char AXIS[] = "ascir.op.sched.axis";
+  static constexpr char SCHED_EXEC_ORDER[] = "ascir.op.sched.exec_order";
+  static constexpr char SCHED_AXIS[] = "ascir.op.sched.axis";
+  static constexpr char SCHED_LOOP_AXIS[] = "ascir.op.sched.loop_axis";
 
-  static constexpr char UNIT[] = "ascir.op.api.unit";
-  static constexpr char TYPE[] = "ascir.op.api.type";
+  static constexpr char API_UNIT[] = "ascir.op.api.unit";
+  static constexpr char API_TYPE[] = "ascir.op.api.type";
+  static constexpr char API_INPUT_POSITIONS[] = "ascir.op.api.input_postions";
+  static constexpr char API_OUTPUT_POSITIONS[] = "ascir.op.api.output_positions";
 
   union {
     ge::OpDesc* __opdesc;
     union {
-      AttrField<ge::OpDesc*, EXEC_ORDER, int64_t> exec_order;
-      AttrField<ge::OpDesc*, AXIS, vector<AxisId>> axis;
+      AttrField<ge::OpDesc*, SCHED_EXEC_ORDER, int64_t> exec_order;
+      AttrField<ge::OpDesc*, SCHED_AXIS, vector<AxisId>> axis;
+      AttrField<ge::OpDesc*, SCHED_LOOP_AXIS, AxisId> loop_axis;
     } sched;
 
     union {
-
+      AttrField<ge::OpDesc*, API_TYPE, ApiType> type;
+      AttrField<ge::OpDesc*, API_UNIT, ComputeUnit> unit;
     } api;
 
     union {

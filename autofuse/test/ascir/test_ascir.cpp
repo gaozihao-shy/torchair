@@ -64,10 +64,10 @@ TEST(TestAscir, AscirOperator_ShouldHas_Fields)
 
     ascir::Graph graph("test_graph");
     graph.SetInputs({data});
-    auto result_op = ge::GraphUtilsEx::GetComputeGraph(graph)->FindNode(data.GetName())->GetOpDesc();
+    auto result_op = ge::GraphUtilsEx::GetComputeGraph(graph)->FindNode("test_op")->GetOpDesc();
 
-    AttrEq(result_op, NodeAttr::EXEC_ORDER, 10);
-    AttrEq(result_op, NodeAttr::AXIS, {0, 1, 2});
+    AttrEq(result_op, NodeAttr::SCHED_EXEC_ORDER, 10);
+    AttrEq(result_op, NodeAttr::SCHED_AXIS, {0, 1, 2});
 
     auto result_y = result_op->GetOutputDesc(0);
     AttrEq(result_y, data.y.AXIS, {0, 1, 2});
@@ -335,7 +335,7 @@ TEST(Ascir_AxisOperations, ApplySplit_OnNode_WillSplitNodeAxis)
     auto [z0_out, z0_in] = graph.TileSplit(z0.id);
     graph.ApplySplit(result_op, z0_out.id, z0_in.id, z0.id);
 
-    auto tile_size = SizeExpr{{z0_in.size.nums[0]}};
+    auto tile_size = z0_in.size;
     EXPECT_EQ(result_op.attr.sched.axis[0], z0_out.id);
     EXPECT_EQ(result_op.attr.sched.axis[1], z0_in.id);
     EXPECT_EQ(result_op.outputs[0].axis[0], z0_out.id);
