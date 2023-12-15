@@ -1,12 +1,15 @@
 import functools
 import itertools
-from typing import List
+from collections import defaultdict
+from typing import List, Iterable, Dict
+from sympy import symbols, simplify
 
 import sympy
 
 import torch  # noqa
 
 from torch._inductor.codegen.wrapper import WrapperCodeGen
+from torch._inductor.ir import LoopBody
 from torch._inductor.scheduler import BaseSchedulerNode, BaseScheduling, SchedulerNode
 from torch._inductor.virtualized import V
 from torch._inductor.codegen.common import (
@@ -26,33 +29,124 @@ class NPUOverrides(OpOverrides):
         return V.kernel.graph.abs(x)
 
 
+class AscExpr:
+    def __init__(self, expr: sympy.Expr):
+        self.expr = expr
+
+    def __str__(self):
+        return f"AscExpr({self.expr})"
+
+
+class Loop:
+    def __init__(self):
+        self.axis: List[sympy.Symbol] = []
+        self.stride: List[sympy.Expr] = []
+        self.repeat: List[sympy.Expr] = []
+        self.offset: sympy.Expr = sympy.Symbol("0")
+
+    @property
+    def asc_offset(self):
+        return f"{{{AscExpr(self.offset)}}}"
+
+    @property
+    def asc_axis(self):
+        axis = ', '.join([f"{s.name}" for s in self.axis])
+        return f"{{{axis}}}"
+
+    @property
+    def asc_stride(self):
+        return f"{{{', '.join([str(AscExpr(exp)) for exp in self.stride])}}}"
+
+    @property
+    def asc_repeat(self):
+        return f"{{{', '.join([str(AscExpr(exp)) for exp in self.repeat])}}}"
+
+
 class ASCGraph:
     IR = 'ascir'
 
-    def __init__(self, buffer, name="graph"):
+    def __init__(self, buffer: IndentedBuffer, name="graph"):
         super().__init__()
-        self._buffer = buffer
+        self.buffer = buffer
         self._name = name
-        self._call = f"{name}()"
-        self._index = 0
+        self._op_num: Dict[str:int] = defaultdict(lambda: 0)
 
-    def next_op_name(self):
-        name = f"ops_{self._index}"
-        self._index += 1
+    def uname(self, type="op"):
+        num = self._op_num[type]
+        name = f"{type}{'' if num == 0 else num}"
+        self._op_num[type] += 1
         return name
 
+    def input(self, name, *, sizes):
+        self.buffer.writeline(f"{name} = ascir.ops.Data('{name}')")
+        self.buffer.writeline(f"{name}.size = {{{', '.join(sizes)}}}")
+        self.buffer.writeline(f"graph_inputs.add({name})")
+        return name
+
+    def output(self, name, *, sizes):
+        self.buffer.writeline(f"{name} = ascir.ops.Data('{name}')")
+        self.buffer.writeline(f"{name}.size = {{{', '.join(sizes)}}}")
+        self.buffer.writeline(f"graph_outputs.add({name})")
+        return name
+
+    def load(self, data, loop: Loop):
+        name = self.uname("load")
+        self.buffer.writeline(f"{name} = ascir.ops.Load('{name}')")
+        self.buffer.writeline(f"{name}.x = {data}")
+        self.assemble_buf_desc(f"{name}.y", loop)
+        return name
+
+    def store(self, data, loop: Loop):
+        name = self.uname("store")
+        self.buffer.writeline(f"{name} = ascir.ops.Store('{name}')")
+        self.buffer.writeline(f"{name}.x = {data}")
+        self.assemble_buf_desc(f"{name}.y", loop)
+        return name
+
+    def size(self, name):
+        self.buffer.writeline(f'{name} = ascir.create_size("{name}")')
+        self.buffer.writeline(f'graph_sizes.add({name})')
+
+    def axis(self, name):
+        self.buffer.writeline(f'{name} = ascir.create_axis("{name}")')
+        self.buffer.writeline(f'graph_axis.add({name})')
+
+    def assemble_buf_desc(self, buf: str, desc: Loop):
+        self.buffer.writeline(f"{buf}.axis = {desc.asc_axis}")
+        self.buffer.writeline(f"{buf}.stride = {desc.asc_stride}")
+        self.buffer.writeline(f"{buf}.repeat = {desc.asc_repeat}")
+        self.buffer.writeline(f"{buf}.offset = {desc.asc_offset}")
+
+    def build(self):
+        graph = IndentedBuffer()
+        graph.writeline("return None")  # TODO: remove this once ascir ready
+        graph.splice(f"""
+        import ascir
+        graph = ascir.Graph('{self._name}')
+        graph_sizes = set()
+        graph_axis = set()
+        graph_inputs = set()
+        graph_outputs = set()
+        """)
+        graph.splice(self.buffer.getvalue())
+        graph.splice("""
+        graph.set_sizes(graph_sizes)
+        graph.set_axis(graph_axis)
+        graph.set_inputs(graph_inputs)
+        graph.set_outputs(graph_outputs)
+        return graph
+        """)
+        return graph
+
     def __getattr__(self, item):
-        return functools.partial(_default_op, graph=self, op=item)
+        def default_op(*args, graph: ASCGraph, op, **kwargs):
+            name = graph.uname(f"{op}")
+            graph.buffer.writeline(f"{name} = ascir.ops.{op}('{name}')")
+            for i, arg in enumerate(args):
+                graph.buffer.writeline(f"{name}.x{'' if i == 0 else i} = {arg}")
+            return name
 
-    def str(self):
-        return self._buffer.getvalue()
-
-
-def _default_op(*args, graph: ASCGraph, op, **kwargs):
-    arg_str = ", ".join(itertools.chain(map(str, args), [f"{k}={v}" for k, v in kwargs.items()]))
-    name = graph.next_op_name()
-    graph._buffer.writeline(f"{name} = {ASCGraph.IR}.{op}({arg_str})")
-    return name
+        return functools.partial(default_op, graph=self, op=item)
 
 
 class NPUKernel(Kernel):
@@ -65,10 +159,38 @@ class NPUKernel(Kernel):
         cls._index += 1
         return name
 
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self._graph = ASCGraph(self.compute)
+    def __init__(self, *, body: LoopBody, buf_sizes):
+        super().__init__()
+        self.graph = ASCGraph(self.compute)
+        self._buf_sizes = buf_sizes
         self._kernel = NPUKernel.next_kernel_name()
+        self._size_vars = set()
+        self._axis_exprs = dict()
+        for axis, expr in body.var_ranges.items():
+            self._size_vars.update(V.graph.sizevars.simplify(expr).free_symbols)
+            self._axis_exprs[sympy.Symbol(axis.name)] = expr
+        for index, expr in body.indexing_exprs.items():
+            self._size_vars.update(
+                [s for s in V.graph.sizevars.simplify(expr).free_symbols if not s.name.startswith('z')])
+        self._size_vars = sorted(self._size_vars, key=lambda x: x.name)
+        for size in self._size_vars:
+            self.graph.size(size.name)
+        self._axis_exprs = dict(sorted(self._axis_exprs.items(), key=lambda item: item[0].name))
+        for axis in self._axis_exprs.keys():
+            self.graph.axis(axis.name)
+
+    def _buf_size(self, buf):
+        return [s.name for s in self._buf_sizes[buf]]
+
+    def _index_to_loop(self, index: sympy.Expr):
+        loop = Loop()
+        loop.offset = index
+        for axis, range in self._axis_exprs.items():
+            loop.stride.append(index.coeff(axis))
+            loop.offset = simplify(loop.offset.subs(axis, 0))
+            loop.axis.append(axis)
+            loop.repeat.append(range)
+        return loop
 
     @property
     def kernel_name(self):
@@ -81,40 +203,34 @@ class NPUKernel(Kernel):
         arg_def = ', '.join(arg_def)
         code.writeline(f"def {self._kernel}_graph():")
         with code.indent():
-            code.writeline("return None")  # TODO: remove this once ascir ready
-            code.writeline("import ascir")
-            code.writeline(f"with {ASCGraph.IR}.Graph() as graph:")
-            with code.indent():
-                code.splice(self._graph.str())
-                code.writeline("return graph")
+            code.splice(self.graph.build())
         code.writeline(
             f"{self._kernel}_compiled = npu_compiler.aclnn(npu_fuser.auto_fuse({self._kernel}_graph()))")
         code.writeline(f"def {self._kernel}({arg_def}):")
         with code.indent():
             code.writeline(f"{self._kernel}_compiled({arg_def})")
+
         return code.getvalue()
 
-    @property
-    def graph(self):
-        return self._graph
-
     def load(self, name: str, index: sympy.Expr):
-        name = self.args.input(name)
-        data = self._graph.input_buffer(f"'{name}'", index)
-        return self._graph.load(data)
+        self.args.input(name)
+        data = self.graph.input(name, sizes=self._buf_size(name))
+        loop = self._index_to_loop(index)
+        load = self.graph.load(data, loop)
+        return load
 
     def store_reduction(self, name, index, value):
-        name = self.args.output(name)
-        data = self._graph.output_buffer(f"'{name}'", index)
-        return self._graph.store_reduction(data, value)
+        raise NotImplementedError()
 
     def store(self, name, index, value, mode=None):
-        name = self.args.output(name)
-        data = self._graph.output_buffer(f"'{name}'", index)
-        return self._graph.store(data, value)
+        self.args.output(name)
+        data = self.graph.output(name, sizes=self._buf_size(name))
+        loop = self._index_to_loop(index)
+        store = self.graph.store(data, loop)
+        return store
 
     def reduction(self, dtype, src_dtype, reduction_type, value):
-        return self._graph.reduction(dtype, src_dtype, f"'{reduction_type}'", value)
+        raise NotImplementedError()
 
 
 class NPUScheduling(BaseScheduling):
@@ -143,12 +259,16 @@ class NPUScheduling(BaseScheduling):
         """
         print(f"{'-' * 5} codegen_nodes {'-' * 5}")
         for i, node in enumerate(nodes):
-            print(f"Node {i}: {type(node).__name__}")
-            print(f"Ranges: {node.get_ranges()}")
-            print(f"Body: \n{node._body.debug_str()}")
-            kernel = NPUKernel()
+            print(f"Node {i}: {type(node).__name__}\n{node._body.debug_str()}")
 
-            print(f"{'-' * 5} Start build graph {'-' * 5}")
+            buf_sizes = dict()
+            buf_sizes[node.node.name] = node.node.layout.size
+            for buf in node.read_writes.reads:
+                # TODO:这里是临时处理，并且没有正式方案，从compute node上不可能获取到真正的输入shape
+                buf_sizes[buf.name] = node.node.layout.size
+
+            kernel = NPUKernel(body=node._body, buf_sizes=buf_sizes)
+
             ranges = []
             for k, _ in dict(node._body.var_ranges).items():
                 ranges.append([sympy.Symbol(f"{k}")])
