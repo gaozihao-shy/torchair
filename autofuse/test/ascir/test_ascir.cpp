@@ -256,6 +256,9 @@ TEST(Ascir_AxisOperations, BlockSplit_WillCreate_BlockOutAndInAxis)
     EXPECT_EQ(result_z0_out.size.nums[0], s0.id);
     EXPECT_EQ(result_z0_out.size.dens.size(), 1);
     EXPECT_EQ(result_z0_out.size.dens[0], z0_in.size.nums[0]);
+
+    auto block_size = result_z0_in.size.nums[0];
+    EXPECT_EQ(graph.size_var[block_size].name, "z0b_size");
 }
 
 TEST(Ascir_AxisOperations, TileSplit_WillCreate_TileOutAndInAxis)
@@ -285,6 +288,9 @@ TEST(Ascir_AxisOperations, TileSplit_WillCreate_TileOutAndInAxis)
     EXPECT_EQ(result_z0_out.size.nums[0], s0.id);
     EXPECT_EQ(result_z0_out.size.dens.size(), 1);
     EXPECT_EQ(result_z0_out.size.dens[0], z0_in.size.nums[0]);
+
+    auto tile_size = result_z0_in.size.nums[0];
+    EXPECT_EQ(graph.size_var[tile_size].name, "z0t_size");
 }
 
 TEST(Ascir_AxisOperations, MergeAxis_WillCreate_MergedAxis)

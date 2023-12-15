@@ -167,7 +167,7 @@ Axis Graph::CreateAxis(const std::string& name, const SizeExpr& size) {
 
 std::tuple<Axis, Axis> Graph::BlockSplit(AxisId axis_id) {
     auto axis = this->axis[axis_id];
-    auto block_size = this->CreateSizeVar(axis.name + "b",
+    auto block_size = this->CreateSizeVar(axis.name + "b_size",
                                           SizeVar::SIZE_TYPE_VAR, 0);
 
     auto outter = this->CreateAxis(axis.name + "B",
@@ -181,7 +181,7 @@ std::tuple<Axis, Axis> Graph::BlockSplit(AxisId axis_id) {
 
 std::tuple<Axis, Axis> Graph::TileSplit(AxisId axis_id) {
     auto axis = this->axis[axis_id];
-    auto tile_size = this->CreateSizeVar(axis.name + "t",
+    auto tile_size = this->CreateSizeVar(axis.name + "t_size",
                                           SizeVar::SIZE_TYPE_VAR, 0);
 
     auto outter = this->CreateAxis(axis.name + "T",
