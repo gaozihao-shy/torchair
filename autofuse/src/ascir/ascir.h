@@ -13,22 +13,18 @@ using EnumValue = int32_t;
 
 using Position = EnumValue;
 enum : EnumValue {
-    POSITION_GM,
-    POSITION_VECIN,
-    POSITION_VECOUT,
+  POSITION_GM,
+  POSITION_VECIN,
+  POSITION_VECOUT,
 };
 
 using AllocType = EnumValue;
-enum : EnumValue {
-    ALLOC_TYPE_GLOBAL,
-    ALLOC_TYPE_BUFFER,
-    ALLOC_TYPE_QUEUE
-};
+enum : EnumValue { ALLOC_TYPE_GLOBAL, ALLOC_TYPE_BUFFER, ALLOC_TYPE_QUEUE };
 
 using MemHardware = EnumValue;
 enum : EnumValue {
-    MEM_HARDWARE_GM,
-    MEM_HARDWARE_UB,
+  MEM_HARDWARE_GM,
+  MEM_HARDWARE_UB,
 };
 
 // Start: As extend to AscendC Api
@@ -73,12 +69,12 @@ struct SizeExpr {
   std::vector<SizeVarId> dens;
 
   SizeExpr operator/(const SizeExpr &rhs);
-  SizeExpr& operator/=(const SizeExpr &rhs);
+  SizeExpr &operator/=(const SizeExpr &rhs);
   SizeExpr operator*(const SizeExpr &rhs);
-  SizeExpr& operator*=(const SizeExpr &rhs);
+  SizeExpr &operator*=(const SizeExpr &rhs);
   bool operator==(const SizeExpr &rhs) const;
 
-  SizeExpr(std::initializer_list<SizeVarId> nums={}, std::initializer_list<SizeVarId> dens={});
+  SizeExpr(std::initializer_list<SizeVarId> nums = {}, std::initializer_list<SizeVarId> dens = {});
 };
 
 using AxisId = Identifier;
@@ -101,87 +97,84 @@ struct Axis {
   std::vector<AxisId> from;
 };
 
-};
-
-namespace ascir {
-template<typename Holder, const char* ATTR_NAME, typename FieldType>
+template <typename Holder, const char *ATTR_NAME, typename FieldType>
 struct AttrField;
 
-template<typename Holder, const char* ATTR_NAME>
+template <typename Holder, const char *ATTR_NAME>
 struct AttrField<Holder, ATTR_NAME, int32_t> {
-    Holder holder;
+  Holder holder;
 
-public:
-    void operator=(const int32_t& other) {
-        ge::AttrUtils::SetInt(holder, ATTR_NAME, other);
-    }
+ public:
+  void operator=(const int32_t &other) {
+    ge::AttrUtils::SetInt(holder, ATTR_NAME, other);
+  }
 
-    int32_t operator()() const {
-        int32_t value;
-        ge::AttrUtils::GetInt(holder, ATTR_NAME, value);
-        return value;
-    }
+  int32_t operator()() const {
+    int32_t value;
+    ge::AttrUtils::GetInt(holder, ATTR_NAME, value);
+    return value;
+  }
 
-    operator int32_t() const {
-      return this->operator()();
-    };
+  operator int32_t() const {
+    return this->operator()();
+  };
 };
 
-template<typename Holder, const char* ATTR_NAME>
+template <typename Holder, const char *ATTR_NAME>
 struct AttrField<Holder, ATTR_NAME, int64_t> {
-    Holder holder;
+  Holder holder;
 
-public:
-    void operator=(const int64_t& other) {
-        ge::AttrUtils::SetInt(holder, ATTR_NAME, other);
-    }
+ public:
+  void operator=(const int64_t &other) {
+    ge::AttrUtils::SetInt(holder, ATTR_NAME, other);
+  }
 
-    int64_t operator()() const {
-        int64_t value;
-        ge::AttrUtils::GetInt(holder, ATTR_NAME, value);
-        return value;
-    }
+  int64_t operator()() const {
+    int64_t value;
+    ge::AttrUtils::GetInt(holder, ATTR_NAME, value);
+    return value;
+  }
 
-    operator int64_t() const {
-      return this->operator()();
-    };
+  operator int64_t() const {
+    return this->operator()();
+  };
 };
 
-
-template <typename Holder, const char* ATTR_NAME>
+template <typename Holder, const char *ATTR_NAME>
 struct AttrField<Holder, ATTR_NAME, vector<Identifier>> {
   Holder holder;
 
-public:
-    void operator=(const vector<Identifier>& other) {
-        ge::AttrUtils::SetListInt(holder, ATTR_NAME, other);
-    }
+ public:
+  void operator=(const vector<Identifier> &other) {
+    ge::AttrUtils::SetListInt(holder, ATTR_NAME, other);
+  }
 
-   Identifier operator[](int index) const {
-      vector<Identifier> values;
-      ge::AttrUtils::GetListInt(holder, ATTR_NAME, values);
-      return values[index];
-   }
+  Identifier operator[](int index) const {
+    vector<Identifier> values;
+    ge::AttrUtils::GetListInt(holder, ATTR_NAME, values);
+    return values[index];
+  }
 
-   vector<Identifier> operator()() const {
-      vector<Identifier> value;
-      ge::AttrUtils::GetListInt(holder, ATTR_NAME, value);
-      return value;
-   };
+  vector<Identifier> operator()() const {
+    vector<Identifier> value;
+    ge::AttrUtils::GetListInt(holder, ATTR_NAME, value);
+    return value;
+  };
 
-    operator vector<Identifier>() const {
-      return this->operator()();
-    };
+  operator vector<Identifier>() const {
+    return this->operator()();
+  };
 };
 
-template<typename Holder, const char* ATTR_NAME_PREFIX>
+template <typename Holder, const char *ATTR_NAME_PREFIX>
 struct AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::SizeExpr>> {
   Holder holder;
+
  public:
   static const std::string NUM_OF_FACTOR;
   static const std::string NUMS;
   static const std::string DENS;
-  void operator=(const vector<SizeExpr>& values) {
+  void operator=(const vector<SizeExpr> &values) {
     ge::AttrUtils::SetInt(holder, NUM_OF_FACTOR, values.size());
 
     std::vector<std::vector<ascir::SizeVarId>> nums;
@@ -222,23 +215,27 @@ struct AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::SizeExpr>> {
   }
 };
 
-template<typename Holder, const char* ATTR_NAME_PREFIX>
-const std::string AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::SizeExpr>>::NUM_OF_FACTOR{std::string(ATTR_NAME_PREFIX) + ".num_of_factor"};
-template<typename Holder, const char* ATTR_NAME_PREFIX>
-const std::string AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::SizeExpr>>::NUMS{std::string(ATTR_NAME_PREFIX) + ".nums"};
-template<typename Holder, const char* ATTR_NAME_PREFIX>
-const std::string AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::SizeExpr>>::DENS{std::string(ATTR_NAME_PREFIX) + ".dens"};
+template <typename Holder, const char *ATTR_NAME_PREFIX>
+const std::string AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::SizeExpr>>::NUM_OF_FACTOR{
+    std::string(ATTR_NAME_PREFIX) + ".num_of_factor"};
+template <typename Holder, const char *ATTR_NAME_PREFIX>
+const std::string AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::SizeExpr>>::NUMS{
+    std::string(ATTR_NAME_PREFIX) + ".nums"};
+template <typename Holder, const char *ATTR_NAME_PREFIX>
+const std::string AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::SizeExpr>>::DENS{
+    std::string(ATTR_NAME_PREFIX) + ".dens"};
 
-template <typename Holder, const char* ATTR_NAME_PREFIX>
+template <typename Holder, const char *ATTR_NAME_PREFIX>
 struct AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::SizeVar>> {
   Holder holder;
+
  public:
   static const std::string NUM;
   static const std::string NAME;
   static const std::string TYPE;
   static const std::string VALUE;
 
-  void operator=(std::initializer_list<ascir::SizeVar>&& size_vars) {
+  void operator=(std::initializer_list<ascir::SizeVar> &&size_vars) {
     ge::AttrUtils::SetInt(holder, NUM, size_vars.size());
 
     std::vector<std::string> names;
@@ -288,18 +285,23 @@ struct AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::SizeVar>> {
   }
 };
 
-template <typename Holder, const char* ATTR_NAME_PREFIX>
-const std::string AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::SizeVar>>::NUM{std::string(ATTR_NAME_PREFIX) + ".num"};
-template <typename Holder, const char* ATTR_NAME_PREFIX>
-const std::string AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::SizeVar>>::NAME{std::string(ATTR_NAME_PREFIX) + ".name"};
-template <typename Holder, const char* ATTR_NAME_PREFIX>
-const std::string AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::SizeVar>>::TYPE{std::string(ATTR_NAME_PREFIX) + ".type"};
-template <typename Holder, const char* ATTR_NAME_PREFIX>
-const std::string AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::SizeVar>>::VALUE{std::string(ATTR_NAME_PREFIX) + ".value"};
+template <typename Holder, const char *ATTR_NAME_PREFIX>
+const std::string AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::SizeVar>>::NUM{std::string(ATTR_NAME_PREFIX) +
+                                                                                        ".num"};
+template <typename Holder, const char *ATTR_NAME_PREFIX>
+const std::string AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::SizeVar>>::NAME{std::string(ATTR_NAME_PREFIX) +
+                                                                                         ".name"};
+template <typename Holder, const char *ATTR_NAME_PREFIX>
+const std::string AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::SizeVar>>::TYPE{std::string(ATTR_NAME_PREFIX) +
+                                                                                         ".type"};
+template <typename Holder, const char *ATTR_NAME_PREFIX>
+const std::string AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::SizeVar>>::VALUE{
+    std::string(ATTR_NAME_PREFIX) + ".value"};
 
-template <typename Holder, const char* ATTR_NAME_PREFIX>
+template <typename Holder, const char *ATTR_NAME_PREFIX>
 struct AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::Axis>> {
   Holder holder;
+
  public:
   static const std::string NUM;
   static const std::string NAME;
@@ -308,7 +310,7 @@ struct AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::Axis>> {
   static const std::string SIZE_DENS;
   static const std::string FROM;
 
-  void operator=(std::initializer_list<ascir::Axis>&& values) {
+  void operator=(std::initializer_list<ascir::Axis> &&values) {
     ge::AttrUtils::SetInt(holder, NUM.c_str(), values.size());
 
     std::vector<std::string> names;
@@ -372,18 +374,24 @@ struct AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::Axis>> {
   }
 };
 
-template <typename Holder, const char* ATTR_NAME_PREFIX>
-const std::string AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::Axis>>::NUM{std::string(ATTR_NAME_PREFIX) + ".num"};
-template <typename Holder, const char* ATTR_NAME_PREFIX>
-const std::string AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::Axis>>::NAME{std::string(ATTR_NAME_PREFIX) + ".name"};
-template <typename Holder, const char* ATTR_NAME_PREFIX>
-const std::string AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::Axis>>::TYPE{std::string(ATTR_NAME_PREFIX) + ".type"};
-template <typename Holder, const char* ATTR_NAME_PREFIX>
-const std::string AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::Axis>>::SIZE_NUMS{std::string(ATTR_NAME_PREFIX) + ".size_nums"};
-template <typename Holder, const char* ATTR_NAME_PREFIX>
-const std::string AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::Axis>>::SIZE_DENS{std::string(ATTR_NAME_PREFIX) + ".size_dens"};
-template <typename Holder, const char* ATTR_NAME_PREFIX>
-const std::string AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::Axis>>::FROM{std::string(ATTR_NAME_PREFIX) + ".from"};
+template <typename Holder, const char *ATTR_NAME_PREFIX>
+const std::string AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::Axis>>::NUM{std::string(ATTR_NAME_PREFIX) +
+                                                                                     ".num"};
+template <typename Holder, const char *ATTR_NAME_PREFIX>
+const std::string AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::Axis>>::NAME{std::string(ATTR_NAME_PREFIX) +
+                                                                                      ".name"};
+template <typename Holder, const char *ATTR_NAME_PREFIX>
+const std::string AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::Axis>>::TYPE{std::string(ATTR_NAME_PREFIX) +
+                                                                                      ".type"};
+template <typename Holder, const char *ATTR_NAME_PREFIX>
+const std::string AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::Axis>>::SIZE_NUMS{
+    std::string(ATTR_NAME_PREFIX) + ".size_nums"};
+template <typename Holder, const char *ATTR_NAME_PREFIX>
+const std::string AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::Axis>>::SIZE_DENS{
+    std::string(ATTR_NAME_PREFIX) + ".size_dens"};
+template <typename Holder, const char *ATTR_NAME_PREFIX>
+const std::string AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::Axis>>::FROM{std::string(ATTR_NAME_PREFIX) +
+                                                                                      ".from"};
 
 using TensorId = Identifier;
 using BufId = Identifier;
@@ -391,89 +399,90 @@ using QueId = Identifier;
 using MergeScopeId = Identifier;
 
 class TensorAttr {
-  public:
-    template <const char* ATTR_NAME, typename T>
-    using Fields = AttrField<ge::GeTensorDesc*, ATTR_NAME, T>;
+ public:
+  template <const char *ATTR_NAME, typename T>
+  using Fields = AttrField<ge::GeTensorDesc *, ATTR_NAME, T>;
 
-    static constexpr char AXIS[] = "ascir.tensor.axis";
-    static constexpr char REPEATS[] = "ascir.tensor.repeats";
-    static constexpr char STRIDES[] = "ascir.tensor.strides";
-    static constexpr char VECTORIZED_AXIS[] = "ascir.tensor.axis";
+  static constexpr char AXIS[] = "ascir.tensor.axis";
+  static constexpr char REPEATS[] = "ascir.tensor.repeats";
+  static constexpr char STRIDES[] = "ascir.tensor.strides";
+  static constexpr char VECTORIZED_AXIS[] = "ascir.tensor.axis";
 
-    static constexpr char MEM_TENSOR_ID[] =  "ascir.tensor.mem.tensor_id";
-    static constexpr char MEM_ALLOC_TYPE[] = "ascir.tensor.mem.alloc_type";
-    static constexpr char MEM_HARDWARE[] = "ascir.tensor.mem.hardware";
-    static constexpr char MEM_POSITION[] = "ascir.tensor.mem.position";
+  static constexpr char MEM_TENSOR_ID[] = "ascir.tensor.mem.tensor_id";
+  static constexpr char MEM_ALLOC_TYPE[] = "ascir.tensor.mem.alloc_type";
+  static constexpr char MEM_HARDWARE[] = "ascir.tensor.mem.hardware";
+  static constexpr char MEM_POSITION[] = "ascir.tensor.mem.position";
 
-    static constexpr char QUE_ID[] = "ascir.tensor.que.id";
-    static constexpr char QUE_DEPTH[] = "ascir.tensor.que.depth";
-    static constexpr char QUE_BUF_NUM[] = "ascir.tensor.que.buf_num";
+  static constexpr char QUE_ID[] = "ascir.tensor.que.id";
+  static constexpr char QUE_DEPTH[] = "ascir.tensor.que.depth";
+  static constexpr char QUE_BUF_NUM[] = "ascir.tensor.que.buf_num";
 
-    static constexpr char BUF_ID[] = "ascir.tensor.buf.id";
+  static constexpr char BUF_ID[] = "ascir.tensor.buf.id";
 
-    static constexpr char OPT_REF_TENSOR[] = "ascir.tensor.opt.ref_tensor";
-    static constexpr char OPT_MERGE_SCOPE[] = "ascir.tensor.opt.merge_scope";
+  static constexpr char OPT_REF_TENSOR[] = "ascir.tensor.opt.ref_tensor";
+  static constexpr char OPT_MERGE_SCOPE[] = "ascir.tensor.opt.merge_scope";
+
+  union {
+    ge::GeTensorDesc *desc;
+    Fields<AXIS, vector<AxisId>> axis;
+    Fields<REPEATS, vector<SizeExpr>> repeats;
+    Fields<STRIDES, vector<SizeExpr>> strides;
+    Fields<VECTORIZED_AXIS, vector<AxisId>> vectorized_axis;
 
     union {
-      ge::GeTensorDesc* desc;
-      Fields<AXIS, vector<AxisId>> axis;
-      Fields<REPEATS, vector<SizeExpr>> repeats;
-      Fields<STRIDES, vector<SizeExpr>> strides;
-      Fields<VECTORIZED_AXIS, vector<AxisId>> vectorized_axis;
+      Fields<MEM_TENSOR_ID, TensorId> tensor_id;
+      Fields<MEM_ALLOC_TYPE, AllocType> alloc_type;
+      Fields<MEM_HARDWARE, MemHardware> hardware;
+      Fields<MEM_POSITION, Position> position;
+    } mem;
 
-      union {
-          Fields<MEM_TENSOR_ID, TensorId> tensor_id;
-          Fields<MEM_ALLOC_TYPE, AllocType> alloc_type;
-          Fields<MEM_HARDWARE, MemHardware> hardware;
-          Fields<MEM_POSITION, Position> position;
-      } mem;
+    union {
+      Fields<QUE_ID, QueId> id;
+      Fields<QUE_DEPTH, int64_t> depth;
+      Fields<QUE_BUF_NUM, int64_t> buf_num;
+    } que;
 
-      union {
-          Fields<QUE_ID, QueId> id;
-          Fields<QUE_DEPTH, int64_t> depth;
-          Fields<QUE_BUF_NUM, int64_t> buf_num;
-      } que;
+    union {
+      Fields<BUF_ID, BufId> id;
+    } buf;
 
-      union {
-          Fields<BUF_ID, BufId> id;
-      } buf;
+    union {
+      Fields<OPT_REF_TENSOR, TensorId> ref_tensor;
+      Fields<OPT_MERGE_SCOPE, MergeScopeId> merge_scope;
+    } opt;
+  };
 
-      union {
-        Fields<OPT_REF_TENSOR, TensorId> ref_tensor;
-        Fields<OPT_MERGE_SCOPE, MergeScopeId> merge_scope;
-      } opt;
-    };
-
-    inline TensorAttr(ge::GeTensorDesc* desc) : desc(desc) {}
+  inline TensorAttr(ge::GeTensorDesc *desc) : desc(desc) {}
 };
 
 /**
  * Tensor are follow the output
  */
-template<const int32_t OP_OUTPUT_INDEX, const char* ATTR_NAME, typename T>
+template <const int32_t OP_OUTPUT_INDEX, const char *ATTR_NAME, typename T>
 class OutputAttrField {
-    ge::Operator* op;
+  ge::Operator *op;
 
-public:
-    void operator=(const T& other) {
-        op->SetOutputAttr(OP_OUTPUT_INDEX, ATTR_NAME, other);
-    }
+ public:
+  void operator=(const T &other) {
+    op->SetOutputAttr(OP_OUTPUT_INDEX, ATTR_NAME, other);
+  }
 
-    operator T() const {
-        T value;
-        op->GetOutputAttr(OP_OUTPUT_INDEX, ATTR_NAME, value);
-        return value;
-    };
+  operator T() const {
+    T value;
+    op->GetOutputAttr(OP_OUTPUT_INDEX, ATTR_NAME, value);
+    return value;
+  };
 };
 
-template<int OUTPUT_INDEX, const char* ATTR_NAME_PREFIX>
+template <int OUTPUT_INDEX, const char *ATTR_NAME_PREFIX>
 struct OutputAttrField<OUTPUT_INDEX, ATTR_NAME_PREFIX, std::vector<ascir::SizeExpr>> {
-  ge::Operator* op;
+  ge::Operator *op;
+
  public:
   static const std::string NUM_OF_FACTOR;
   static const std::string NUMS;
   static const std::string DENS;
-  void operator=(std::initializer_list<ascir::SizeExpr>&& values) {
+  void operator=(std::initializer_list<ascir::SizeExpr> &&values) {
     op->SetOutputAttr(OUTPUT_INDEX, NUM_OF_FACTOR.c_str(), (int64_t)values.size());
 
     std::vector<std::vector<ascir::SizeVarId>> nums;
@@ -489,59 +498,61 @@ struct OutputAttrField<OUTPUT_INDEX, ATTR_NAME_PREFIX, std::vector<ascir::SizeEx
   }
 };
 
-template<int OUTPUT_INDEX, const char* ATTR_NAME_PREFIX>
-const std::string OutputAttrField<OUTPUT_INDEX, ATTR_NAME_PREFIX, std::vector<ascir::SizeExpr>>::NUM_OF_FACTOR{std::string(ATTR_NAME_PREFIX) + ".num_of_factor"};
-template<int OUTPUT_INDEX, const char* ATTR_NAME_PREFIX>
-const std::string OutputAttrField<OUTPUT_INDEX, ATTR_NAME_PREFIX, std::vector<ascir::SizeExpr>>::NUMS{std::string(ATTR_NAME_PREFIX) + ".nums"};
-template<int OUTPUT_INDEX, const char* ATTR_NAME_PREFIX>
-const std::string OutputAttrField<OUTPUT_INDEX, ATTR_NAME_PREFIX, std::vector<ascir::SizeExpr>>::DENS{std::string(ATTR_NAME_PREFIX) + ".dens"};
+template <int OUTPUT_INDEX, const char *ATTR_NAME_PREFIX>
+const std::string OutputAttrField<OUTPUT_INDEX, ATTR_NAME_PREFIX, std::vector<ascir::SizeExpr>>::NUM_OF_FACTOR{
+    std::string(ATTR_NAME_PREFIX) + ".num_of_factor"};
+template <int OUTPUT_INDEX, const char *ATTR_NAME_PREFIX>
+const std::string OutputAttrField<OUTPUT_INDEX, ATTR_NAME_PREFIX, std::vector<ascir::SizeExpr>>::NUMS{
+    std::string(ATTR_NAME_PREFIX) + ".nums"};
+template <int OUTPUT_INDEX, const char *ATTR_NAME_PREFIX>
+const std::string OutputAttrField<OUTPUT_INDEX, ATTR_NAME_PREFIX, std::vector<ascir::SizeExpr>>::DENS{
+    std::string(ATTR_NAME_PREFIX) + ".dens"};
 
 template <int OUTPUT_INDEX>
 struct OutputAttrDataType {
-  ge::Operator* op;
+  ge::Operator *op;
 
  public:
-    void operator=(const ge::DataType& other) {
-        auto desc = ge::OpDescUtils::GetOpDescFromOperator(*op);
-        desc->MutableOutputDesc(OUTPUT_INDEX)->SetDataType(other);
-    }
+  void operator=(const ge::DataType &other) {
+    auto desc = ge::OpDescUtils::GetOpDescFromOperator(*op);
+    desc->MutableOutputDesc(OUTPUT_INDEX)->SetDataType(other);
+  }
 
-    operator ge::DataType() const {
-        auto desc = ge::OpDescUtils::GetOpDescFromOperator(*op);
-        return desc->GetOutputDesc(OUTPUT_INDEX).GetDataType();
-    };
+  operator ge::DataType() const {
+    auto desc = ge::OpDescUtils::GetOpDescFromOperator(*op);
+    return desc->GetOutputDesc(OUTPUT_INDEX).GetDataType();
+  };
 };
 
 template <int OUTPUT_INDEX>
-union OperatorOutput
-{
-    ge::Operator* __op;
-    OutputAttrDataType<OUTPUT_INDEX> dtype;
+union OperatorOutput {
+  ge::Operator *__op;
+  OutputAttrDataType<OUTPUT_INDEX> dtype;
 
-    static constexpr char AXIS[] = "ascir.tensor.axis";
-    OutputAttrField<OUTPUT_INDEX, AXIS, std::vector<AxisId>> axis;
+  static constexpr char AXIS[] = "ascir.tensor.axis";
+  OutputAttrField<OUTPUT_INDEX, AXIS, std::vector<AxisId>> axis;
 
-    static constexpr char REPEATS[] = "ascir.tensor.repeats";
-    OutputAttrField<OUTPUT_INDEX, REPEATS, std::vector<SizeExpr>> repeats;
+  static constexpr char REPEATS[] = "ascir.tensor.repeats";
+  OutputAttrField<OUTPUT_INDEX, REPEATS, std::vector<SizeExpr>> repeats;
 
-    static constexpr char STRIDES[] = "ascir.tensor.strides";
-    OutputAttrField<OUTPUT_INDEX, STRIDES, std::vector<SizeExpr>> strides;
+  static constexpr char STRIDES[] = "ascir.tensor.strides";
+  OutputAttrField<OUTPUT_INDEX, STRIDES, std::vector<SizeExpr>> strides;
 };
 
 template <int INPUT_INDEX>
 struct OperatorInput {
-protected:
-    ge::Operator* op;
+ protected:
+  ge::Operator *op;
 
-public:
-    template<const int OUTPUT_INDEX>
-    void operator=(const OperatorOutput<OUTPUT_INDEX>& output) {
-        this->op->SetInput((uint32_t)INPUT_INDEX, *output.__op, OUTPUT_INDEX);
-    }
+ public:
+  template <const int OUTPUT_INDEX>
+  void operator=(const OperatorOutput<OUTPUT_INDEX> &output) {
+    this->op->SetInput((uint32_t)INPUT_INDEX, *output.__op, OUTPUT_INDEX);
+  }
 
-    void operator=(const ge::Operator& op) {
-        this->op->SetInput((uint32_t)INPUT_INDEX, op, 0);
-    }
+  void operator=(const ge::Operator &op) {
+    this->op->SetInput((uint32_t)INPUT_INDEX, op, 0);
+  }
 };
 
 struct NodeAttr {
@@ -555,24 +566,22 @@ struct NodeAttr {
   static constexpr char API_OUTPUT_POSITIONS[] = "ascir.op.api.output_positions";
 
   union {
-    ge::OpDesc* __opdesc;
+    ge::OpDesc *__opdesc;
     union {
-      AttrField<ge::OpDesc*, SCHED_EXEC_ORDER, int64_t> exec_order;
-      AttrField<ge::OpDesc*, SCHED_AXIS, vector<AxisId>> axis;
-      AttrField<ge::OpDesc*, SCHED_LOOP_AXIS, AxisId> loop_axis;
+      AttrField<ge::OpDesc *, SCHED_EXEC_ORDER, int64_t> exec_order;
+      AttrField<ge::OpDesc *, SCHED_AXIS, vector<AxisId>> axis;
+      AttrField<ge::OpDesc *, SCHED_LOOP_AXIS, AxisId> loop_axis;
     } sched;
 
     union {
-      AttrField<ge::OpDesc*, API_TYPE, ApiType> type;
-      AttrField<ge::OpDesc*, API_UNIT, ComputeUnit> unit;
+      AttrField<ge::OpDesc *, API_TYPE, ApiType> type;
+      AttrField<ge::OpDesc *, API_UNIT, ComputeUnit> unit;
     } api;
 
     union {
-
     } hint;
 
     union {
-
     } impl;
   };
 
@@ -585,153 +594,146 @@ struct NodeAttr {
 };
 
 struct TensorView : public TensorAttr, public ge::OutDataAnchorPtr {
-    ge::NodePtr Owner() {
-        return this->get()->GetOwnerNode();
-    }
+  ge::NodePtr Owner() {
+    return this->get()->GetOwnerNode();
+  }
 
-    inline TensorView(ge::OutDataAnchorPtr anchor)
-        : ge::OutDataAnchorPtr(anchor),
-          TensorAttr(anchor == nullptr
-                         ? nullptr
-                         : anchor->GetOwnerNode()
-                               ->GetOpDescBarePtr()
-                               ->MutableOutputDesc(anchor->GetIdx())
-                               .get()) {}
+  inline TensorView(ge::OutDataAnchorPtr anchor)
+      : ge::OutDataAnchorPtr(anchor),
+        TensorAttr(anchor == nullptr
+                       ? nullptr
+                       : anchor->GetOwnerNode()->GetOpDescBarePtr()->MutableOutputDesc(anchor->GetIdx()).get()) {}
 };
 
 struct TensorPtr : public ge::InDataAnchorPtr {
-    TensorView __view;
+  TensorView __view;
 
-    TensorPtr(ge::InDataAnchorPtr anchor)
-        : ge::InDataAnchorPtr(anchor),
-          __view(nullptr) {}
+  TensorPtr(ge::InDataAnchorPtr anchor) : ge::InDataAnchorPtr(anchor), __view(nullptr) {}
 
-    TensorView* operator->() {
-        auto peer = this->get()->GetPeerOutAnchor();
-        if (peer == nullptr) {
-            return nullptr;
-        }
-
-        this->__view = TensorView(peer);
-        return &__view;
+  TensorView *operator->() {
+    auto peer = this->get()->GetPeerOutAnchor();
+    if (peer == nullptr) {
+      return nullptr;
     }
+
+    this->__view = TensorView(peer);
+    return &__view;
+  }
 };
 
-inline bool operator==(const TensorView& lhs, const TensorPtr& rhs) {
-    if (lhs == nullptr || rhs == nullptr) {
-      throw std::runtime_error("TensorView and TensorPtr can not be null");
-    }
+inline bool operator==(const TensorView &lhs, const TensorPtr &rhs) {
+  if (lhs == nullptr || rhs == nullptr) {
+    throw std::runtime_error("TensorView and TensorPtr can not be null");
+  }
 
-    return rhs.get()->GetPeerOutAnchor().get() == lhs.get();
+  return rhs.get()->GetPeerOutAnchor().get() == lhs.get();
 }
 
-inline bool operator==(const TensorPtr& lhs, const TensorView& rhs) {
-    if (lhs == nullptr || rhs == nullptr) {
-      throw std::runtime_error("TensorView and TensorPtr can not be null");
-    }
+inline bool operator==(const TensorPtr &lhs, const TensorView &rhs) {
+  if (lhs == nullptr || rhs == nullptr) {
+    throw std::runtime_error("TensorView and TensorPtr can not be null");
+  }
 
-    return lhs.get()->GetPeerOutAnchor().get() == rhs.get();
+  return lhs.get()->GetPeerOutAnchor().get() == rhs.get();
 }
 
 struct InputsView {
-    ge::NodePtr __node;
+  ge::NodePtr __node;
 
-    inline InputsView(ge::NodePtr node) : __node(node) {}
+  inline InputsView(ge::NodePtr node) : __node(node) {}
 
-    inline TensorPtr operator[](int index) const {
-      if (index >= __node->GetAllInDataAnchorsSize()) {
-        throw std::out_of_range(std::to_string(index));
-      }
+  inline TensorPtr operator[](int index) const {
+    if (index >= __node->GetAllInDataAnchorsSize()) {
+      throw std::out_of_range(std::to_string(index));
+    }
 
-      return TensorPtr{__node->GetInDataAnchor(index)};
-    };
+    return TensorPtr{__node->GetInDataAnchor(index)};
+  };
 };
 
 struct OutputsView {
-    ge::NodePtr __node;
+  ge::NodePtr __node;
 
-    inline OutputsView(ge::NodePtr node) : __node(node) {}
+  inline OutputsView(ge::NodePtr node) : __node(node) {}
 
-    inline TensorView operator[](int index) {
-      if (index >= __node->GetAllOutDataAnchorsSize()) {
-          throw std::out_of_range(std::to_string(index));
-      }
-
-      return TensorView{__node->GetOutDataAnchor(index)};
+  inline TensorView operator[](int index) {
+    if (index >= __node->GetAllOutDataAnchorsSize()) {
+      throw std::out_of_range(std::to_string(index));
     }
+
+    return TensorView{__node->GetOutDataAnchor(index)};
+  }
 };
 
 struct NodeView : public ge::NodePtr {
-    NodeAttr attr;
-    InputsView inputs;
-    OutputsView outputs;
+  NodeAttr attr;
+  InputsView inputs;
+  OutputsView outputs;
 
-    inline NodeView(ge::NodePtr node) : ge::NodePtr(node), attr(node), inputs(node), outputs(node) {};
+  inline NodeView(ge::NodePtr node) : ge::NodePtr(node), attr(node), inputs(node), outputs(node){};
 };
 
 class NodeViewIter : protected ge::ComputeGraph::Vistor<ge::NodePtr>::Iterator {
-   public:
-     NodeViewIter(ge::ComputeGraph::Vistor<ge::NodePtr>::Iterator&& iter);
-     NodeViewIter& operator++();
-     NodeView operator*();
-     bool operator!=(const NodeViewIter& other) const;
+ public:
+  NodeViewIter(ge::ComputeGraph::Vistor<ge::NodePtr>::Iterator &&iter);
+  NodeViewIter &operator++();
+  NodeView operator*();
+  bool operator!=(const NodeViewIter &other) const;
 };
 
 class NodeViewVisitor : protected ge::ComputeGraph::Vistor<ge::NodePtr> {
-  public:
-    using Iterator = ge::ComputeGraph::Vistor<ge::NodePtr>::Iterator;
-    NodeViewIter begin();
-    NodeViewIter end();
+ public:
+  using Iterator = ge::ComputeGraph::Vistor<ge::NodePtr>::Iterator;
+  NodeViewIter begin();
+  NodeViewIter end();
 
-    NodeViewVisitor(ge::ComputeGraph::Vistor<ge::NodePtr>&& visitor);
+  NodeViewVisitor(ge::ComputeGraph::Vistor<ge::NodePtr> &&visitor);
 };
 
 class Graph : public ge::Graph {
-public:
- static constexpr char SIZE_VAR[] = "ascir.graph.size_var";
- static constexpr char AXIS[] = "ascir.graph.axis";
+ public:
+  static constexpr char SIZE_VAR[] = "ascir.graph.size_var";
+  static constexpr char AXIS[] = "ascir.graph.axis";
 
- union {
-      ge::AttrHolder* holder;
-      AttrField<ge::AttrHolder*, SIZE_VAR, std::vector<SizeVar>> size_var;
-      AttrField<ge::AttrHolder*, AXIS, std::vector<Axis>> axis;
- };
+  union {
+    ge::AttrHolder *holder;
+    AttrField<ge::AttrHolder *, SIZE_VAR, std::vector<SizeVar>> size_var;
+    AttrField<ge::AttrHolder *, AXIS, std::vector<Axis>> axis;
+  };
 
- /* Every time setting the input will build new graph,
-  * we need to trace it for copy the axis/size_var table
-  */
- Graph &SetInputs(const std::vector<ge::Operator> &inputs);
- using ge::Graph::SetOutputs;
+  /* Every time setting the input will build new graph,
+   * we need to trace it for copy the axis/size_var table
+   */
+  Graph &SetInputs(const std::vector<ge::Operator> &inputs);
+  using ge::Graph::SetOutputs;
 
- explicit Graph(const char* name);
+  explicit Graph(const char *name);
 
+  SizeVar CreateSizeVar(const std::string &name, SizeVar::Type type, int64_t value);
+  SizeVar CreateSizeVar(const std::string &name);
+  SizeVar CreateSizeVar(const std::string &name, const int64_t value);
 
+  /**
+   * Construct a new ORIGINAL axis.
+   * @detail
+   *   This will automatically increase the number of axis_id.
+   *   And set the "from" fields to empty sets;
+   */
+  Axis CreateAxis(const std::string &name, Axis::Type type, const SizeExpr &size, const std::vector<AxisId> &from);
+  Axis CreateAxis(const std::string &name, const SizeExpr &size);
 
- SizeVar CreateSizeVar(const std::string& name, SizeVar::Type type, int64_t value);
- SizeVar CreateSizeVar(const std::string& name);
- SizeVar CreateSizeVar(const std::string& name, const int64_t value);
+  std::tuple<Axis, Axis> BlockSplit(AxisId axis);
+  std::tuple<Axis, Axis> TileSplit(AxisId axis);
+  Axis MergeAxis(std::initializer_list<AxisId> axis);
 
- /**
-  * Construct a new ORIGINAL axis.
-  * @detail
-  *   This will automatically increase the number of axis_id.
-  *   And set the "from" fields to empty sets;
-  */
- Axis CreateAxis(const std::string& name, Axis::Type type, const SizeExpr& size, const std::vector<AxisId>& from);
- Axis CreateAxis(const std::string& name, const SizeExpr& size);
+  void ApplySplit(NodeView &node, AxisId outter, AxisId inner, AxisId original);
+  void ApplyMerge(NodeView &node, AxisId new_axis, std::initializer_list<AxisId> original);
 
- std::tuple<Axis, Axis> BlockSplit(AxisId axis);
- std::tuple<Axis, Axis> TileSplit(AxisId axis);
- Axis MergeAxis(std::initializer_list<AxisId> axis);
+  NodeView Find(const char *name);
+  NodeViewVisitor GetAllNodes();
 
- void ApplySplit(NodeView& node, AxisId outter, AxisId inner, AxisId original);
- void ApplyMerge(NodeView& node, AxisId new_axis, std::initializer_list<AxisId> original);
-
- NodeView Find(const char* name);
- NodeViewVisitor GetAllNodes();
-
-private:
- ge::NamedAttrs tmp_attr_holder;
+ private:
+  ge::NamedAttrs tmp_attr_holder;
 };
 };  // namespace ascir
 
@@ -739,10 +741,11 @@ private:
 #include "graph/operator_reg.h"
 #define REG_OPS(type) \
   namespace ge {      \
-    REG_OP(type)
+  REG_OP(type)
 
-#define END_OPS(type)                                                       \
-  OP_END_FACTORY_REG(type)                                                  \
-  };
+#define END_OPS(type)      \
+  OP_END_FACTORY_REG(type) \
+  }                        \
+  ;
 
 #endif

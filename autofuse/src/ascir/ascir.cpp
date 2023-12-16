@@ -4,8 +4,7 @@
 
 using namespace ascir;
 
-SizeExpr::SizeExpr(std::initializer_list<SizeVarId> nums, std::initializer_list<SizeVarId> dens)
-{
+SizeExpr::SizeExpr(std::initializer_list<SizeVarId> nums, std::initializer_list<SizeVarId> dens) {
   this->nums = nums;
   this->dens = dens;
   std::sort(this->nums.begin(), this->nums.end());
@@ -21,7 +20,7 @@ SizeExpr SizeExpr::operator/(const SizeExpr &rhs) {
   return result;
 }
 
-SizeExpr& SizeExpr::operator/=(const SizeExpr &rhs) {
+SizeExpr &SizeExpr::operator/=(const SizeExpr &rhs) {
   this->nums.insert(this->nums.end(), rhs.dens.begin(), rhs.dens.end());
   this->dens.insert(this->dens.end(), rhs.nums.begin(), rhs.nums.end());
   std::sort(this->nums.begin(), this->nums.end());
@@ -38,7 +37,7 @@ SizeExpr SizeExpr::operator*(const SizeExpr &rhs) {
   return result;
 }
 
-SizeExpr& SizeExpr::operator*=(const SizeExpr &rhs) {
+SizeExpr &SizeExpr::operator*=(const SizeExpr &rhs) {
   this->nums.insert(this->nums.end(), rhs.nums.begin(), rhs.nums.end());
   this->dens.insert(this->dens.end(), rhs.dens.begin(), rhs.dens.end());
   std::sort(this->nums.begin(), this->nums.end());
@@ -57,7 +56,7 @@ bool SizeExpr::operator==(const SizeExpr &rhs) const {
   return this->nums == rhs.nums && this->dens == rhs.dens;
 }
 
-Graph::Graph(const char* name) : ge::Graph(name) {
+Graph::Graph(const char *name) : ge::Graph(name) {
   holder = &tmp_attr_holder;
 }
 
@@ -83,114 +82,112 @@ Graph &Graph::SetInputs(const std::vector<ge::Operator> &inputs) {
   return *this;
 }
 
-SizeVar Graph::CreateSizeVar(const std::string& name, SizeVar::Type type, int64_t value) {
-    int64_t num_of_size_var = 0;
-    ge::AttrUtils::GetInt(this->holder, this->size_var.NUM, num_of_size_var);
+SizeVar Graph::CreateSizeVar(const std::string &name, SizeVar::Type type, int64_t value) {
+  int64_t num_of_size_var = 0;
+  ge::AttrUtils::GetInt(this->holder, this->size_var.NUM, num_of_size_var);
 
-    SizeVar new_size;
-    new_size.id = num_of_size_var;
-    new_size.name = name;
-    new_size.type = type;
-    new_size.value = value;
+  SizeVar new_size;
+  new_size.id = num_of_size_var;
+  new_size.name = name;
+  new_size.type = type;
+  new_size.value = value;
 
-    vector<string> size_names;
-    vector<Axis::Type> size_types;
-    vector<int64_t> size_values;
+  vector<string> size_names;
+  vector<Axis::Type> size_types;
+  vector<int64_t> size_values;
 
-    ge::AttrUtils::GetListStr(this->holder, this->size_var.NAME, size_names);
-    ge::AttrUtils::GetListInt(this->holder, this->size_var.TYPE, size_types);
-    ge::AttrUtils::GetListInt(this->holder, this->size_var.VALUE, size_values);
+  ge::AttrUtils::GetListStr(this->holder, this->size_var.NAME, size_names);
+  ge::AttrUtils::GetListInt(this->holder, this->size_var.TYPE, size_types);
+  ge::AttrUtils::GetListInt(this->holder, this->size_var.VALUE, size_values);
 
-    size_names.push_back(name);
-    size_types.push_back(type);
-    size_values.push_back(value);
+  size_names.push_back(name);
+  size_types.push_back(type);
+  size_values.push_back(value);
 
-    ge::AttrUtils::SetListStr(this->holder, this->size_var.NAME, size_names);
-    ge::AttrUtils::SetListInt(this->holder, this->size_var.TYPE, size_types);
-    ge::AttrUtils::SetListInt(this->holder, this->size_var.VALUE, size_values);
+  ge::AttrUtils::SetListStr(this->holder, this->size_var.NAME, size_names);
+  ge::AttrUtils::SetListInt(this->holder, this->size_var.TYPE, size_types);
+  ge::AttrUtils::SetListInt(this->holder, this->size_var.VALUE, size_values);
 
-    ge::AttrUtils::SetInt(this->holder, this->size_var.NUM, num_of_size_var + 1);
+  ge::AttrUtils::SetInt(this->holder, this->size_var.NUM, num_of_size_var + 1);
 
-    return new_size;
+  return new_size;
 }
 
-SizeVar Graph::CreateSizeVar(const std::string& name) {
-    return Graph::CreateSizeVar(name, SizeVar::SIZE_TYPE_VAR, 0);
+SizeVar Graph::CreateSizeVar(const std::string &name) {
+  return Graph::CreateSizeVar(name, SizeVar::SIZE_TYPE_VAR, 0);
 }
 
-SizeVar Graph::CreateSizeVar(const std::string& name, const int64_t value) {
-    return Graph::CreateSizeVar(name, SizeVar::SIZE_TYPE_CONST, value);
+SizeVar Graph::CreateSizeVar(const std::string &name, const int64_t value) {
+  return Graph::CreateSizeVar(name, SizeVar::SIZE_TYPE_CONST, value);
 }
 
-Axis Graph::CreateAxis(const std::string& name, Axis::Type type, const SizeExpr& size, const vector<AxisId>& from) {
-    int64_t num_of_axis = 0;
-    ge::AttrUtils::GetInt(this->holder, this->axis.NUM, num_of_axis);
+Axis Graph::CreateAxis(const std::string &name, Axis::Type type, const SizeExpr &size, const vector<AxisId> &from) {
+  int64_t num_of_axis = 0;
+  ge::AttrUtils::GetInt(this->holder, this->axis.NUM, num_of_axis);
 
-    Axis new_axis;
-    new_axis.id = num_of_axis;
-    new_axis.type = type;
-    new_axis.name = name;
-    new_axis.size = size;
-    new_axis.from = from;
+  Axis new_axis;
+  new_axis.id = num_of_axis;
+  new_axis.type = type;
+  new_axis.name = name;
+  new_axis.size = size;
+  new_axis.from = from;
 
-    vector<string> axis_names;
-    vector<Axis::Type> axis_types;
-    vector<vector<SizeVarId>> axis_size_num;
-    vector<vector<SizeVarId>> axis_size_den;
-    vector<vector<AxisId>> axis_from;
+  vector<string> axis_names;
+  vector<Axis::Type> axis_types;
+  vector<vector<SizeVarId>> axis_size_num;
+  vector<vector<SizeVarId>> axis_size_den;
+  vector<vector<AxisId>> axis_from;
 
-    ge::AttrUtils::GetListStr(this->holder, this->axis.NAME, axis_names);
-    ge::AttrUtils::GetListInt(this->holder, this->axis.TYPE, axis_types);
-    ge::AttrUtils::GetListListInt(this->holder, this->axis.SIZE_NUMS, axis_size_num);
-    ge::AttrUtils::GetListListInt(this->holder, this->axis.SIZE_DENS, axis_size_den);
-    ge::AttrUtils::GetListListInt(this->holder, this->axis.FROM, axis_from);
+  ge::AttrUtils::GetListStr(this->holder, this->axis.NAME, axis_names);
+  ge::AttrUtils::GetListInt(this->holder, this->axis.TYPE, axis_types);
+  ge::AttrUtils::GetListListInt(this->holder, this->axis.SIZE_NUMS, axis_size_num);
+  ge::AttrUtils::GetListListInt(this->holder, this->axis.SIZE_DENS, axis_size_den);
+  ge::AttrUtils::GetListListInt(this->holder, this->axis.FROM, axis_from);
 
-    axis_names.push_back(name);
-    axis_types.push_back(type);
-    axis_size_num.push_back(size.nums);
-    axis_size_den.push_back(size.dens);
-    axis_from.push_back(from);
+  axis_names.push_back(name);
+  axis_types.push_back(type);
+  axis_size_num.push_back(size.nums);
+  axis_size_den.push_back(size.dens);
+  axis_from.push_back(from);
 
-    ge::AttrUtils::SetListStr(this->holder, this->axis.NAME, axis_names);
-    ge::AttrUtils::SetListInt(this->holder, this->axis.TYPE, axis_types);
-    ge::AttrUtils::SetListListInt(this->holder, this->axis.SIZE_NUMS, axis_size_num);
-    ge::AttrUtils::SetListListInt(this->holder, this->axis.SIZE_DENS, axis_size_den);
-    ge::AttrUtils::SetListListInt(this->holder, this->axis.FROM, axis_from);
+  ge::AttrUtils::SetListStr(this->holder, this->axis.NAME, axis_names);
+  ge::AttrUtils::SetListInt(this->holder, this->axis.TYPE, axis_types);
+  ge::AttrUtils::SetListListInt(this->holder, this->axis.SIZE_NUMS, axis_size_num);
+  ge::AttrUtils::SetListListInt(this->holder, this->axis.SIZE_DENS, axis_size_den);
+  ge::AttrUtils::SetListListInt(this->holder, this->axis.FROM, axis_from);
 
-    ge::AttrUtils::SetInt(this->holder, this->axis.NUM, num_of_axis + 1);
-    return new_axis;
+  ge::AttrUtils::SetInt(this->holder, this->axis.NUM, num_of_axis + 1);
+  return new_axis;
 }
 
-Axis Graph::CreateAxis(const std::string& name, const SizeExpr& size) {
-    return CreateAxis(name, Axis::AXIS_TYPE_ORIGINAL, size, {});
+Axis Graph::CreateAxis(const std::string &name, const SizeExpr &size) {
+  return CreateAxis(name, Axis::AXIS_TYPE_ORIGINAL, size, {});
 }
 
 std::tuple<Axis, Axis> Graph::BlockSplit(AxisId axis_id) {
-    auto axis = this->axis[axis_id];
-    auto block_size = this->CreateSizeVar(axis.name + "b_size",
-                                          SizeVar::SIZE_TYPE_VAR, 0);
+  auto axis = this->axis[axis_id];
+  auto block_size = this->CreateSizeVar(axis.name + "b_size", SizeVar::SIZE_TYPE_VAR, 0);
 
-    auto outter = this->CreateAxis(axis.name + "B",
-                                   Axis::AXIS_TYPE_BLOCK_OUTER,
-                                   axis.size / SizeExpr{{block_size.id}}, {axis_id});
-    auto inner = this->CreateAxis(axis.name + "b",
-                                  Axis::AXIS_TYPE_BLOCK_INNER,
-                                  SizeExpr{{block_size.id}}, {axis_id});
-    return std::make_tuple(outter, inner);
+  auto outter = this->CreateAxis(axis.name + "B",
+                                 Axis::AXIS_TYPE_BLOCK_OUTER,
+                                 axis.size / SizeExpr{{block_size.id}}, {axis_id});
+  auto inner = this->CreateAxis(axis.name + "b",
+                                Axis::AXIS_TYPE_BLOCK_INNER,
+                                SizeExpr{{block_size.id}}, {axis_id});
+  return std::make_tuple(outter, inner);
 }
 
 std::tuple<Axis, Axis> Graph::TileSplit(AxisId axis_id) {
-    auto axis = this->axis[axis_id];
-    auto tile_size = this->CreateSizeVar(axis.name + "t_size",
-                                          SizeVar::SIZE_TYPE_VAR, 0);
+  auto axis = this->axis[axis_id];
+  auto tile_size = this->CreateSizeVar(axis.name + "t_size", SizeVar::SIZE_TYPE_VAR, 0);
 
-    auto outter = this->CreateAxis(axis.name + "T",
-                                   Axis::AXIS_TYPE_BLOCK_OUTER,
-                                   axis.size / SizeExpr{{tile_size.id}}, {axis_id});
-    auto inner = this->CreateAxis(axis.name + "t",
-                                  Axis::AXIS_TYPE_BLOCK_INNER,
-                                  SizeExpr{{tile_size.id}}, {axis_id});
-    return std::make_tuple(outter, inner);
+  auto outter = this->CreateAxis(axis.name + "T",
+                                 Axis::AXIS_TYPE_BLOCK_OUTER,
+                                 axis.size / SizeExpr{{tile_size.id}}, {axis_id});
+  auto inner = this->CreateAxis(axis.name + "t",
+                                Axis::AXIS_TYPE_BLOCK_INNER,
+                                SizeExpr{{tile_size.id}}, {axis_id});
+  return std::make_tuple(outter, inner);
 }
 
 Axis Graph::MergeAxis(std::initializer_list<AxisId> axis) {
@@ -198,7 +195,7 @@ Axis Graph::MergeAxis(std::initializer_list<AxisId> axis) {
   SizeExpr size;
   vector<AxisId> from;
 
-  for (auto& i: axis) {
+  for (auto &i : axis) {
     name += this->axis[i].name;
     size *= this->axis[i].size;
     from.push_back(i);
@@ -207,13 +204,12 @@ Axis Graph::MergeAxis(std::initializer_list<AxisId> axis) {
   return this->CreateAxis(name, Axis::AXIS_TYPE_MERGED, size, from);
 }
 
-void Graph::ApplySplit(NodeView& node, AxisId outter, AxisId inner, AxisId original)
-{
+void Graph::ApplySplit(NodeView &node, AxisId outter, AxisId inner, AxisId original) {
   SizeExpr split_size{this->axis[inner].size};
 
   vector<AxisId> new_axis;
   auto axis = node.attr.sched.axis();
-  for (auto& i : axis) {
+  for (auto &i : axis) {
     if (i == original) {
       new_axis.push_back(outter);
       new_axis.push_back(inner);
@@ -259,12 +255,11 @@ void Graph::ApplySplit(NodeView& node, AxisId outter, AxisId inner, AxisId origi
   return;
 }
 
-void Graph::ApplyMerge(NodeView& node, AxisId merged_axis,
-                       std::initializer_list<AxisId> original) {
+void Graph::ApplyMerge(NodeView &node, AxisId merged_axis, std::initializer_list<AxisId> original) {
   vector<AxisId> new_axis;
 
   auto cur = original.begin();
-  for (auto i: node.attr.sched.axis()) {
+  for (auto i : node.attr.sched.axis()) {
     if (i != *cur && cur != original.begin() && cur != original.end()) {
       throw std::runtime_error("Miss some axis in merge");
     }
@@ -295,7 +290,7 @@ void Graph::ApplyMerge(NodeView& node, AxisId merged_axis,
 
     auto cur = original.begin();
     for (int a = 0; a < axis.size(); a++) {
-      if (axis[a] != *cur && cur!= original.begin() && cur!= original.end()) {
+      if (axis[a] != *cur && cur != original.begin() && cur != original.end()) {
         throw std::runtime_error("Miss some axis in merge");
       }
 
@@ -320,46 +315,43 @@ void Graph::ApplyMerge(NodeView& node, AxisId merged_axis,
   return;
 }
 
-NodeView Graph::Find(const char* name) {
-    auto graph = ge::GraphUtilsEx::GetComputeGraph(*this);
-    auto node = graph->FindNode(name);
-    if (node == nullptr) {
-      return NodeView{nullptr};
-    }
+NodeView Graph::Find(const char *name) {
+  auto graph = ge::GraphUtilsEx::GetComputeGraph(*this);
+  auto node = graph->FindNode(name);
+  if (node == nullptr) {
+    return NodeView{nullptr};
+  }
 
-    return NodeView{node};
+  return NodeView{node};
 }
 
 NodeViewVisitor Graph::GetAllNodes() {
-    auto graph = ge::GraphUtilsEx::GetComputeGraph(*this);
-    return NodeViewVisitor{graph->GetAllNodes()};
+  auto graph = ge::GraphUtilsEx::GetComputeGraph(*this);
+  return NodeViewVisitor{graph->GetAllNodes()};
 }
 
-NodeViewIter::NodeViewIter(NodeViewVisitor::Iterator&& iter)
-    : ge::ComputeGraph::Vistor<ge::NodePtr>::Iterator(iter) {}
+NodeViewIter::NodeViewIter(NodeViewVisitor::Iterator &&iter) : ge::ComputeGraph::Vistor<ge::NodePtr>::Iterator(iter) {}
 
-NodeViewIter& NodeViewIter::operator++() {
-    ge::ComputeGraph::Vistor<ge::NodePtr>::Iterator::operator++();
-    return *this;
+NodeViewIter &NodeViewIter::operator++() {
+  ge::ComputeGraph::Vistor<ge::NodePtr>::Iterator::operator++();
+  return *this;
 }
 
 NodeView NodeViewIter::operator*() {
   return ge::ComputeGraph::Vistor<ge::NodePtr>::Iterator::operator*();
 }
 
-bool NodeViewIter::operator!=(const NodeViewIter& other) const {
-  return static_cast<const NodeViewVisitor::Iterator&>(*this) != static_cast<const NodeViewVisitor::Iterator&>(other);
+bool NodeViewIter::operator!=(const NodeViewIter &other) const {
+  return static_cast<const NodeViewVisitor::Iterator &>(*this) != static_cast<const NodeViewVisitor::Iterator &>(other);
 }
 
-NodeViewVisitor::NodeViewVisitor(ge::ComputeGraph::Vistor<ge::NodePtr>&& visitor)
+NodeViewVisitor::NodeViewVisitor(ge::ComputeGraph::Vistor<ge::NodePtr> &&visitor)
     : ge::ComputeGraph::Vistor<ge::NodePtr>(visitor) {}
 
 NodeViewIter NodeViewVisitor::begin() {
-    return NodeViewIter(ge::ComputeGraph::Vistor<ge::NodePtr>::begin());
+  return NodeViewIter(ge::ComputeGraph::Vistor<ge::NodePtr>::begin());
 }
 
 NodeViewIter NodeViewVisitor::end() {
-    return NodeViewIter(ge::ComputeGraph::Vistor<ge::NodePtr>::end());
+  return NodeViewIter(ge::ComputeGraph::Vistor<ge::NodePtr>::end());
 }
-
-

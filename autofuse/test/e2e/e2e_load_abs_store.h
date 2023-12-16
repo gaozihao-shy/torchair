@@ -3,9 +3,9 @@
 
 #include "ascir.h"
 
-void LoadAbsStore_BeforeAutofuse(ascir::Graph& graph);
-void LoadAbsStore_AfterGetApiInfo(ascir::Graph& graph);
-void LoadAbsStore_AfterScheduler(ascir::Graph& graph);
-void LoadAbsStore_AfterQueBufAlloc(ascir::Graph& graph);
+void LoadAbsStore_BeforeAutofuse(ascir::Graph &graph);
+void LoadAbsStore_AfterGetApiInfo(ascir::Graph &graph);
+void LoadAbsStore_AfterScheduler(ascir::Graph &graph);
+void LoadAbsStore_AfterQueBufAlloc(ascir::Graph &graph);
 
 #endif

@@ -8,74 +8,65 @@ REG_OPS(Data)
     .OUTPUT(y, TensorType::ALL())
     .END_OPS(Data)
 
-namespace ascir::ops {
-struct Data : public ge::op::Data {
-  union {
-    ge::Operator* __op;
-    ascir::OperatorInput<0> x;
-    ascir::OperatorOutput<0> y;
+        namespace ascir::ops {
+  struct Data : public ge::op::Data {
+    union {
+      ge::Operator *__op;
+      ascir::OperatorInput<0> x;
+      ascir::OperatorOutput<0> y;
+    };
+
+    ascir::NodeAttr attr;
+
+    inline Data(const char *name) : ge::op::Data(name), __op(this), attr(*this) {}
   };
-
-  ascir::NodeAttr attr;
-
-  inline Data(const char* name) : ge::op::Data(name), __op(this), attr(*this) {}
-};
 };
 
-REG_OPS(Load)
-  .INPUT(x, TensorType::ALL())
-  .OUTPUT(y, TensorType::ALL())
-  .END_OPS(Load);
+REG_OPS(Load).INPUT(x, TensorType::ALL()).OUTPUT(y, TensorType::ALL()).END_OPS(Load);
 
 namespace ascir::ops {
 struct Load : public ge::op::Load {
   union {
-    ge::Operator* __op;
+    ge::Operator *__op;
     ascir::OperatorInput<0> x;
     ascir::OperatorOutput<0> y;
   };
 
   ascir::NodeAttr attr;
 
-  inline Load(const char* name) : ge::op::Load(name), __op(this), attr(*this) {}
+  inline Load(const char *name) : ge::op::Load(name), __op(this), attr(*this) {}
 };
-}
+}  // namespace ascir::ops
 
-REG_OPS(Abs)
-    .INPUT(x, TensorType::ALL())
-    .OUTPUT(y, TensorType::ALL())
-    .END_OPS(Abs);
+REG_OPS(Abs).INPUT(x, TensorType::ALL()).OUTPUT(y, TensorType::ALL()).END_OPS(Abs);
 
 namespace ascir::ops {
 struct Abs : public ge::op::Abs {
   union {
-    ge::Operator* __op;
+    ge::Operator *__op;
     ascir::OperatorInput<0> x;
     ascir::OperatorOutput<0> y;
   };
 
   ascir::NodeAttr attr;
 
-  inline Abs(const char* name) : ge::op::Abs(name), __op(this), attr(*this) {}
+  inline Abs(const char *name) : ge::op::Abs(name), __op(this), attr(*this) {}
 };
-}
+}  // namespace ascir::ops
 
-REG_OPS(Store)
-    .INPUT(x, TensorType::ALL())
-    .OUTPUT(y, TensorType::ALL())
-    .END_OPS(Store);
+REG_OPS(Store).INPUT(x, TensorType::ALL()).OUTPUT(y, TensorType::ALL()).END_OPS(Store);
 
 namespace ascir::ops {
 struct Store : public ge::op::Store {
   union {
-    ge::Operator* __op;
+    ge::Operator *__op;
     ascir::OperatorInput<0> x;
     ascir::OperatorOutput<0> y;
   };
 
   NodeAttr attr;
-  inline Store(const char* name) : ge::op::Store(name), __op(this), attr(*this) {}
+  inline Store(const char *name) : ge::op::Store(name), __op(this), attr(*this) {}
 };
-}
+}  // namespace ascir::ops
 
 #endif
