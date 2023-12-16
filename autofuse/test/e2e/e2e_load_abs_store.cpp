@@ -1,5 +1,6 @@
 #include "ascir.h"
 #include "ascir_ops.h"
+#include "ascir_utils.h"
 
 using namespace std;
 using namespace ascir;
@@ -163,3 +164,38 @@ void LoadAbsStore_AfterQueBufAlloc(ascir::Graph &graph) {
   store.outputs[0].opt.ref_tensor = ID_NONE;
   store.outputs[0].opt.merge_scope = ID_NONE;
 }
+
+//#include "codegen_kernel.h"
+//void LoadAbsStore_KernelAfterParse(codegen::Kernel& kernel) {
+//    AxisId z0{0}, z1{1}, z2{2}, z0B{3}, z0b{4}, z1T{5}, z1t{6};
+//
+//    kernel.tiler.AddAxis({z0B, z0b, z1T, z1t, z2});
+//}
+//
+//std::string LoadAbsStore_ExpectProtoCode()
+//{
+//    return {
+//        ""
+//    };
+//}
+//
+//std::string LoadAbsStore_ExpectTilingDefCode()
+//{
+//    return {
+//        ""
+//    };
+//}
+//
+//std::string LoadAbsStore_ExpectKernelCode()
+//{
+//    return {
+//        ""
+//    };
+//}
+//
+//std::string LoadAbsStore_ExpectTilingCode()
+//{
+//    return {
+//        ""
+//    };
+//}

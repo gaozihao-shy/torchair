@@ -53,3 +53,8 @@ TEST(E2E_LoadAbsStore, BufQueAlloc) {
 
   FAIL() << "Compare buf/que info here";
 }
+
+TEST(E2E_LoadAbsStore, Codegen_Kernel)
+{
+    ascir::Graph test_graph("test_graph");
+}
