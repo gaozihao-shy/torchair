@@ -168,8 +168,7 @@ std::tuple<Axis, Axis> Graph::BlockSplit(AxisId axis_id) {
   auto axis = this->axis[axis_id];
   auto block_size = this->CreateSizeVar(axis.name + "b_size", SizeVar::SIZE_TYPE_VAR, 0);
 
-  auto outter = this->CreateAxis(axis.name + "B",
-                                 Axis::AXIS_TYPE_BLOCK_OUTER,
+  auto outter = this->CreateAxis(axis.name + "B", Axis::AXIS_TYPE_BLOCK_OUTER,
                                  axis.size / SizeExpr{{block_size.id}}, {axis_id});
   auto inner = this->CreateAxis(axis.name + "b",
                                 Axis::AXIS_TYPE_BLOCK_INNER,
@@ -182,10 +181,10 @@ std::tuple<Axis, Axis> Graph::TileSplit(AxisId axis_id) {
   auto tile_size = this->CreateSizeVar(axis.name + "t_size", SizeVar::SIZE_TYPE_VAR, 0);
 
   auto outter = this->CreateAxis(axis.name + "T",
-                                 Axis::AXIS_TYPE_BLOCK_OUTER,
+                                 Axis::AXIS_TYPE_TILE_OUTER,
                                  axis.size / SizeExpr{{tile_size.id}}, {axis_id});
   auto inner = this->CreateAxis(axis.name + "t",
-                                Axis::AXIS_TYPE_BLOCK_INNER,
+                                Axis::AXIS_TYPE_TILE_INNER,
                                 SizeExpr{{tile_size.id}}, {axis_id});
   return std::make_tuple(outter, inner);
 }

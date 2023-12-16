@@ -261,7 +261,7 @@ TEST(Ascir_AxisOperations, TileSplit_WillCreate_TileOutAndInAxis) {
   auto result_z0_out = graph.axis[z0_out.id];
   auto result_z0_in = graph.axis[z0_in.id];
   EXPECT_EQ(result_z0_in.name, "z0t");
-  EXPECT_EQ(result_z0_in.type, ascir::Axis::AXIS_TYPE_BLOCK_INNER);
+  EXPECT_EQ(result_z0_in.type, ascir::Axis::AXIS_TYPE_TILE_INNER);
   ASSERT_EQ(result_z0_in.from.size(), 1);
   EXPECT_EQ(result_z0_in.from[0], z0.id);
   ASSERT_EQ(result_z0_in.size.nums.size(), 1);
@@ -269,7 +269,7 @@ TEST(Ascir_AxisOperations, TileSplit_WillCreate_TileOutAndInAxis) {
   ASSERT_EQ(result_z0_in.size.dens.size(), 0);
 
   EXPECT_EQ(result_z0_out.name, "z0T");
-  EXPECT_EQ(result_z0_out.type, ascir::Axis::AXIS_TYPE_BLOCK_OUTER);
+  EXPECT_EQ(result_z0_out.type, ascir::Axis::AXIS_TYPE_TILE_OUTER);
   ASSERT_EQ(result_z0_out.from.size(), 1);
   EXPECT_EQ(result_z0_out.from[0], z0.id);
   EXPECT_EQ(result_z0_out.size.nums.size(), 1);
