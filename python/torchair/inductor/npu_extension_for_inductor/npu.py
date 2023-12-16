@@ -115,11 +115,12 @@ class ASCGraph:
         self.assemble_buf_desc(f"{name}.y", loop)
         return name
 
-    def store(self, data, loop: Loop):
+    def store(self, output, value, loop: Loop):
         name = self.uname("store")
         self.buffer.writeline(f"{name} = ascir.ops.Store('{name}')")
-        self.buffer.writeline(f"{name}.x = {data}")
+        self.buffer.writeline(f"{name}.x = {value}")
         self.assemble_buf_desc(f"{name}.y", loop)
+        self.buffer.writeline(f"{output}.x = {name}")
         return name
 
     def size(self, name):
@@ -243,9 +244,9 @@ class NPUKernel(Kernel):
 
     def store(self, name, index, value, mode=None):
         self.args.output(name)
-        data = self.graph.output(name, sizes=self._buf_size(name))
+        output = self.graph.output(name, sizes=self._buf_size(name))
         loop = self._index_to_loop(index)
-        store = self.graph.store(data, loop)
+        store = self.graph.store(output, value, loop)
         return store
 
     def reduction(self, dtype, src_dtype, reduction_type, value):
