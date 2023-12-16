@@ -29,12 +29,31 @@ class NPUOverrides(OpOverrides):
         return V.kernel.graph.abs(x)
 
 
+class AscSymbol:
+    def __init__(self, s):
+        self.s = [s] if isinstance(s, str) else s
+
+    def __mul__(self, other):
+        if isinstance(other, AscSymbol):
+            return AscSymbol(self.s + other.s)
+        return AscSymbol(self.s + [other])
+
+    def __pow__(self, power, modulo=None):
+        return AscSymbol(self.s * power)
+
+    def __str__(self):
+        multipliers = [f"{s}" for s in self.s]
+        return f"{{{','.join(multipliers)}}}"
+
+
 class AscExpr:
     def __init__(self, expr: sympy.Expr):
         self.expr = expr
+        vals = dict([(str(symbol), AscSymbol(str(symbol))) for symbol in self.expr.free_symbols])
+        self.asc_expr = eval(str(self.expr), vals)
 
     def __str__(self):
-        return f"AscExpr({self.expr})"
+        return str(self.asc_expr)
 
 
 class Loop:
