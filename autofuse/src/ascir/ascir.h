@@ -406,7 +406,7 @@ class TensorAttr {
   static constexpr char AXIS[] = "ascir.tensor.axis";
   static constexpr char REPEATS[] = "ascir.tensor.repeats";
   static constexpr char STRIDES[] = "ascir.tensor.strides";
-  static constexpr char VECTORIZED_AXIS[] = "ascir.tensor.axis";
+  static constexpr char VECTORIZED_AXIS[] = "ascir.tensor.vectorized_axis";
 
   static constexpr char MEM_TENSOR_ID[] = "ascir.tensor.mem.tensor_id";
   static constexpr char MEM_ALLOC_TYPE[] = "ascir.tensor.mem.alloc_type";
