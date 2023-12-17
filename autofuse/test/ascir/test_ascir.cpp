@@ -402,6 +402,8 @@ TEST(Ascir_Utils, DebugStr_WillShowAxisInfo) {
                                "Nodes:\n"
                                "  test_op: Data (0)\n"
                                "    .axis = {z0_out, z0_in, z1, }\n"
+                               "    .x = (nil)\n"
+                               "    .y.dtype = float32\n"
                                "    .y.axis = {z0_out, z0_in, z1, }\n"
                                "    .y.repeats = {s0/s0_block, s0_block, s1, }\n"
                                "    .y.strides = {s1*s0_block, s1, 1, }\n"});

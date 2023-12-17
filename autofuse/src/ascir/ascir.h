@@ -57,6 +57,17 @@ struct SizeVar {
     SIZE_TYPE_CONST = 1,
   };
 
+  constexpr static const char *TypeToStr[] = {
+      [SIZE_TYPE_VAR] = "VAR",
+      [SIZE_TYPE_CONST] = "CONST"
+  };
+  constexpr static inline const char* TypeStr(Type type) {
+    if (type >= sizeof(TypeToStr) / sizeof(TypeToStr[0])) {
+      return "";
+    }
+    return TypeToStr[type];
+  }
+
   SizeVarId id;
   std::string name;
 
@@ -89,6 +100,21 @@ struct Axis {
     AXIS_TYPE_MERGED
   };
 
+  constexpr static const char *TypeToStr[] = {
+      [AXIS_TYPE_ORIGINAL] = "ORIGINAL",
+      [AXIS_TYPE_BLOCK_OUTER] = "BLOCK_OUTER",
+      [AXIS_TYPE_BLOCK_INNER] = "BLOCK_INNER",
+      [AXIS_TYPE_TILE_OUTER] = "TILE_OUTER",
+      [AXIS_TYPE_TILE_INNER] = "TILE_INNER",
+      [AXIS_TYPE_MERGED] = "MERGED"
+  };
+  constexpr static inline const char *TypeStr(Type type) {
+    if (type >= sizeof(TypeToStr) / sizeof(TypeToStr[0])) {
+      return "";
+    }
+    return TypeToStr[type];
+  }
+
   AxisId id;
   std::string name;
 
@@ -110,7 +136,7 @@ struct AttrField<Holder, ATTR_NAME, int32_t> {
   }
 
   int32_t operator()() const {
-    int32_t value;
+    int32_t value = 0;
     ge::AttrUtils::GetInt(holder, ATTR_NAME, value);
     return value;
   }
@@ -130,7 +156,7 @@ struct AttrField<Holder, ATTR_NAME, int64_t> {
   }
 
   int64_t operator()() const {
-    int64_t value;
+    int64_t value = 0;
     ge::AttrUtils::GetInt(holder, ATTR_NAME, value);
     return value;
   }
@@ -588,7 +614,7 @@ struct NodeAttr {
   inline NodeAttr(ge::NodePtr node) {
     this->__opdesc = node->GetOpDescBarePtr();
   }
-  inline NodeAttr(ge::Operator op) {
+  inline NodeAttr(ge::Operator& op) {
     this->__opdesc = ge::OpDescUtils::GetOpDescFromOperator(op).get();
   }
 };
@@ -687,6 +713,7 @@ class NodeViewVisitor : protected ge::ComputeGraph::Vistor<ge::NodePtr> {
   NodeViewIter begin();
   NodeViewIter end();
 
+  NodeViewVisitor();
   NodeViewVisitor(ge::ComputeGraph::Vistor<ge::NodePtr> &&visitor);
 };
 

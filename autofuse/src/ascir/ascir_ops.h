@@ -8,7 +8,7 @@ REG_OPS(Data)
     .OUTPUT(y, TensorType::ALL())
     .END_OPS(Data)
 
-        namespace ascir::ops {
+namespace ascir::ops {
   struct Data : public ge::op::Data {
     union {
       ge::Operator *__op;
@@ -16,13 +16,17 @@ REG_OPS(Data)
       ascir::OperatorOutput<0> y;
     };
 
+    static constexpr const char *Type = "Data";
     ascir::NodeAttr attr;
 
     inline Data(const char *name) : ge::op::Data(name), __op(this), attr(*this) {}
   };
 };
 
-REG_OPS(Load).INPUT(x, TensorType::ALL()).OUTPUT(y, TensorType::ALL()).END_OPS(Load);
+REG_OPS(Load)
+    .INPUT(x, TensorType::ALL())
+    .OUTPUT(y, TensorType::ALL())
+    .END_OPS(Load);
 
 namespace ascir::ops {
 struct Load : public ge::op::Load {
@@ -32,13 +36,17 @@ struct Load : public ge::op::Load {
     ascir::OperatorOutput<0> y;
   };
 
+  static constexpr const char *Type = "Load";
   ascir::NodeAttr attr;
 
   inline Load(const char *name) : ge::op::Load(name), __op(this), attr(*this) {}
 };
 }  // namespace ascir::ops
 
-REG_OPS(Abs).INPUT(x, TensorType::ALL()).OUTPUT(y, TensorType::ALL()).END_OPS(Abs);
+REG_OPS(Abs)
+    .INPUT(x, TensorType::ALL())
+    .OUTPUT(y, TensorType::ALL())
+    .END_OPS(Abs);
 
 namespace ascir::ops {
 struct Abs : public ge::op::Abs {
@@ -48,13 +56,17 @@ struct Abs : public ge::op::Abs {
     ascir::OperatorOutput<0> y;
   };
 
+  static constexpr const char *Type = "Abs";
   ascir::NodeAttr attr;
 
   inline Abs(const char *name) : ge::op::Abs(name), __op(this), attr(*this) {}
 };
 }  // namespace ascir::ops
 
-REG_OPS(Store).INPUT(x, TensorType::ALL()).OUTPUT(y, TensorType::ALL()).END_OPS(Store);
+REG_OPS(Store)
+    .INPUT(x, TensorType::ALL())
+    .OUTPUT(y, TensorType::ALL())
+    .END_OPS(Store)
 
 namespace ascir::ops {
 struct Store : public ge::op::Store {
@@ -64,6 +76,7 @@ struct Store : public ge::op::Store {
     ascir::OperatorOutput<0> y;
   };
 
+  static constexpr const char *Type = "Store";
   NodeAttr attr;
   inline Store(const char *name) : ge::op::Store(name), __op(this), attr(*this) {}
 };

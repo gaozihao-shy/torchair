@@ -163,6 +163,7 @@ void LoadAbsStore_AfterQueBufAlloc(ascir::Graph &graph) {
   store.outputs[0].que.id = ID_NONE;
   store.outputs[0].opt.ref_tensor = ID_NONE;
   store.outputs[0].opt.merge_scope = ID_NONE;
+
 }
 
 //#include "codegen_kernel.h"

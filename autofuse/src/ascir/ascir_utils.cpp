@@ -9,6 +9,18 @@ void ascir::utils::DumpGraph(const ascir::Graph &graph, const std::string &name)
   // ge::aclgrphDumpGraph(graph, name.c_str(), name.size());
 }
 
+std::string DtypeToStr(ge::DataType dtype) {
+  const char *TypeName[] = {
+    [ge::DT_FLOAT] = "float32",
+    [ge::DT_FLOAT16] = "float16",
+  };
+
+  if (dtype >= sizeof(TypeName) / sizeof(TypeName[0])) {
+      return "unknown";
+  }
+  return TypeName[dtype];
+};
+
 std::string SizeExprStr(const ascir::Graph &graph, const ascir::SizeExpr &size_expr) {
   std::stringstream ss;
 
@@ -66,8 +78,10 @@ std::string ascir::utils::DebugStr(ascir::Graph &graph) {
 
   ss << "Nodes:" << std::endl;
   for (auto node : graph.GetAllNodes()) {
+    // Node name and exec_order
     ss << "  " << node->GetName() << ": " << node->GetType() << " (" << node.attr.sched.exec_order << ")" << std::endl;
 
+    // Node sched axis
     ss << "    .axis = "
        << "{";
     for (auto axis_id : node.attr.sched.axis()) {
@@ -75,8 +89,27 @@ std::string ascir::utils::DebugStr(ascir::Graph &graph) {
     }
     ss << "}" << std::endl;
 
+    // Node inputs
+    for (int i = 0; i < node->GetAllInDataAnchorsSize(); i++) {
+      auto in_anchor = node->GetInDataAnchor(i);
+      auto input_name = node->GetOpDesc()->GetInputNameByIndex(in_anchor->GetIdx());
+
+      if (in_anchor->GetPeerOutAnchor() == nullptr) {
+        ss << "    ." << input_name << " = " << "(nil)" << std::endl;
+      } else {
+        auto peer = in_anchor->GetPeerOutAnchor();
+        auto peer_name = peer->GetOwnerNode()->GetName();
+        auto peer_output_name = peer->GetOwnerNode()->GetOpDesc()->GetOutputNameByIndex(peer->GetIdx());
+        ss << "    ." << input_name << " = " << peer_name << "." << peer_output_name << std::endl;
+      }
+    }
+
+    // Node outputs
     for (int i = 0; i < node->GetAllOutDataAnchorsSize(); i++) {
       auto output_name = node->GetOpDesc()->GetOutputNameByIndex(i);
+
+      auto dtype = node->GetOpDesc()->GetOutputDescPtr(i)->GetDataType();
+      ss << "    ." << output_name << ".dtype = " << DtypeToStr(dtype) << std::endl;
 
       ss << "    ." << output_name << ".axis = "
          << "{";

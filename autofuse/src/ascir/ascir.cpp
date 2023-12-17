@@ -326,6 +326,9 @@ NodeView Graph::Find(const char *name) {
 
 NodeViewVisitor Graph::GetAllNodes() {
   auto graph = ge::GraphUtilsEx::GetComputeGraph(*this);
+  if (graph == nullptr) {
+      return NodeViewVisitor{};
+  }
   return NodeViewVisitor{graph->GetAllNodes()};
 }
 
@@ -343,6 +346,10 @@ NodeView NodeViewIter::operator*() {
 bool NodeViewIter::operator!=(const NodeViewIter &other) const {
   return static_cast<const NodeViewVisitor::Iterator &>(*this) != static_cast<const NodeViewVisitor::Iterator &>(other);
 }
+
+NodeViewVisitor::NodeViewVisitor()
+    : ge::ComputeGraph::Vistor<ge::NodePtr>(nullptr, vector<ge::NodePtr>{})
+{}
 
 NodeViewVisitor::NodeViewVisitor(ge::ComputeGraph::Vistor<ge::NodePtr> &&visitor)
     : ge::ComputeGraph::Vistor<ge::NodePtr>(visitor) {}
