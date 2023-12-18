@@ -1,34 +1,40 @@
 from torch._inductor.virtualized import V
 
 
+# TODO: autogen for all ascir ops
 def Abs(x):
     graph = V.kernel.graph
-    name = graph.uname("Abs")
-    graph.buffer.writeline(f"{name} = ascir.ops.Abs('{name}')")
-    graph.buffer.writeline(f"{name}.x = {x}")
-    return f"{name}.y"
+    op = graph.add_op("Abs")
+    graph.buffer.writeline(f"{op}.x = {x}")
+    return f"{op}.y"
+
+
+def Add(x, y):
+    graph = V.kernel.graph
+    op = graph.add_op("Add")
+    graph.buffer.writeline(f"{op}.x1 = {x}")
+    graph.buffer.writeline(f"{op}.x2 = {y}")
+    return f"{op}.y"
 
 
 def Data(name, input=None, sizes=()):
     graph = V.kernel.graph
-    graph.buffer.writeline(f"{name} = ascir.ops.Data('{name}')")
-    graph.buffer.writeline(f"{name}.y.size = [{', '.join(sizes)}]")
+    op = graph.add_op("Data", name)
+    graph.buffer.writeline(f"{op}.y.size = [{', '.join(sizes)}]")
     if input:
-        graph.buffer.writeline(f"{name}.x = {input}")
-    return f"{name}.y"
+        graph.buffer.writeline(f"{op}.x = {input}")
+    return f"{op}.y"
 
 
 def Load(data):
     graph = V.kernel.graph
-    name = graph.uname("Load")
-    graph.buffer.writeline(f"{name} = ascir.ops.Load('{name}')")
-    graph.buffer.writeline(f"{name}.x = {data}")
-    return f"{name}.y"
+    op = graph.add_op("Load")
+    graph.buffer.writeline(f"{op}.x = {data}")
+    return f"{op}.y"
 
 
 def Store(value):
     graph = V.kernel.graph
-    name = graph.uname("Store")
-    graph.buffer.writeline(f"{name} = ascir.ops.Store('{name}')")
-    graph.buffer.writeline(f"{name}.x = {value}")
-    return f"{name}.y"
+    op = graph.add_op("Store")
+    graph.buffer.writeline(f"{op}.x = {value}")
+    return f"{op}.y"
