@@ -16,17 +16,15 @@ from torch._inductor.codegen.common import (
     IndentedBuffer,
     SizeArg, Kernel, OpOverrides,
 )
+from . import ir
 
 
 class NPUOverrides(OpOverrides):
     """Map element-wise ops to NPU Triton backend"""
 
-    def __getattr__(self, item):
-        return getattr(V.kernel.graph, item)
-
     @staticmethod
     def abs(x):
-        return V.kernel.graph.Abs(x)
+        return ir.Abs(x)
 
 
 class AscSymbol:
@@ -92,6 +90,9 @@ class ASCGraph:
         self._name = name
         self._op_num: Dict[str:int] = defaultdict(lambda: 0)
         self.size_vars = set()
+        self.axis_vars = set()
+        self.inputs = []
+        self.outputs = []
 
     def uname(self, type="op"):
         num = self._op_num[type]
@@ -99,43 +100,21 @@ class ASCGraph:
         self._op_num[type] += 1
         return name
 
-    def input(self, name, *, sizes):
-        self.buffer.writeline(f"{name} = ascir.ops.Data('{name}')")
-        self.buffer.writeline(f"{name}.size = [{', '.join(sizes)}]")
-        self.buffer.writeline(f"graph_inputs.add({name})")
-        return name
+    def input(self, name):
+        self.inputs.append(name)
 
-    def output(self, name, *, sizes):
-        self.buffer.writeline(f"{name} = ascir.ops.Data('{name}')")
-        self.buffer.writeline(f"{name}.size = [{', '.join(sizes)}]")
-        self.buffer.writeline(f"graph_outputs.add({name})")
-        return name
-
-    def load(self, data, loop: Loop):
-        name = self.uname("load")
-        self.buffer.writeline(f"{name} = ascir.ops.Load('{name}')")
-        self.buffer.writeline(f"{name}.x = {data}")
-        self.assemble_buf_desc(f"{name}.y", loop)
-        return name
-
-    def store(self, output, value, loop: Loop):
-        name = self.uname("store")
-        self.buffer.writeline(f"{name} = ascir.ops.Store('{name}')")
-        self.buffer.writeline(f"{name}.x = {value}")
-        self.assemble_buf_desc(f"{name}.y", loop)
-        self.buffer.writeline(f"{output}.x = {name}")
-        return name
+    def output(self, name):
+        self.outputs.append(name)
 
     def size(self, name):
         self.size_vars.add(name)
         self.buffer.writeline(f'{name} = ascir.create_size("{name}")')
-        self.buffer.writeline(f'graph_sizes.add({name})')
 
     def axis(self, name, range_expr):
+        self.axis_vars.add(name)
         self.buffer.writeline(f'{name} = ascir.create_axis("{name}", {AscExpr(range_expr)})')
-        self.buffer.writeline(f'graph_axis.add({name})')
 
-    def assemble_buf_desc(self, buf: str, desc: Loop):
+    def mark_iterable(self, buf: str, desc: Loop):
         self.buffer.writeline(f"{buf}.axis = {desc.asc_axis}")
         self.buffer.writeline(f"{buf}.stride = {desc.asc_stride}")
         self.buffer.writeline(f"{buf}.size = {desc.asc_size}")
@@ -147,30 +126,16 @@ class ASCGraph:
         graph.splice(f"""
         import ascir
         graph = ascir.HintGraph('{self._name}')
-        graph_sizes = set()
-        graph_axis = set()
-        graph_inputs = set()
-        graph_outputs = set()
         """)
         graph.splice(self.buffer.getvalue())
-        graph.splice("""
-        graph.set_sizes(graph_sizes)
-        graph.set_axis(graph_axis)
-        graph.set_inputs(graph_inputs)
-        graph.set_outputs(graph_outputs)
+        graph.splice(f"""
+        graph.set_sizes([{', '.join([s for s in self.size_vars])}])
+        graph.set_axis([{', '.join([s for s in self.axis_vars])}])
+        graph.set_inputs([{', '.join([s for s in self.inputs])}])
+        graph.set_outputs([{', '.join([s for s in self.outputs])}])
         return graph
         """)
         return graph
-
-    def __getattr__(self, item):
-        def default_op(*args, graph: ASCGraph, op, **kwargs):
-            name = graph.uname(f"{op}")
-            graph.buffer.writeline(f"{name} = ascir.ops.{op}('{name}')")
-            for i, arg in enumerate(args):
-                graph.buffer.writeline(f"{name}.x{'' if i == 0 else i} = {arg}")
-            return name
-
-        return functools.partial(default_op, graph=self, op=item)
 
 
 class NPUKernel(Kernel):
@@ -243,9 +208,10 @@ class NPUKernel(Kernel):
 
     def load(self, name: str, index: sympy.Expr):
         self.args.input(name)
-        data = self.graph.input(name, sizes=self._buf_size(name))
-        loop = self._index_to_loop(index)
-        load = self.graph.load(data, loop)
+        self.graph.input(name)
+        data = ir.Data(name, sizes=self._buf_size(name))
+        load = ir.Load(data)
+        self.graph.mark_iterable(load, self._index_to_loop(index))
         return load
 
     def store_reduction(self, name, index, value):
@@ -253,9 +219,10 @@ class NPUKernel(Kernel):
 
     def store(self, name, index, value, mode=None):
         self.args.output(name)
-        output = self.graph.output(name, sizes=self._buf_size(name))
-        loop = self._index_to_loop(index)
-        store = self.graph.store(output, value, loop)
+        self.graph.output(name)
+        store = ir.Store(value)
+        self.graph.mark_iterable(store, self._index_to_loop(index))
+        ir.Data(name, input=store, sizes=self._buf_size(name))
         return store
 
     def reduction(self, dtype, src_dtype, reduction_type, value):
