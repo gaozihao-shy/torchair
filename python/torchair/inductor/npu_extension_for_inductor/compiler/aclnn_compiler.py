@@ -357,7 +357,7 @@ class NpuInductorKernel:
     def __init__(self, aclnn_kernel: AclnnKernel):
         self.kernel = aclnn_kernel
 
-    def __call__(self, *args: torch.Tensor):
+    def __call__(self, *args: torch.Tensor, sym_vals):
         aclnn_args = []
         for arg in args:
             assert arg.is_contiguous()

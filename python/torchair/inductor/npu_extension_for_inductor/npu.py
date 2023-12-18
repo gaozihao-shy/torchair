@@ -91,6 +91,7 @@ class ASCGraph:
         self.buffer = buffer
         self._name = name
         self._op_num: Dict[str:int] = defaultdict(lambda: 0)
+        self.size_vars = set()
 
     def uname(self, type="op"):
         num = self._op_num[type]
@@ -126,6 +127,7 @@ class ASCGraph:
         return name
 
     def size(self, name):
+        self.size_vars.add(name)
         self.buffer.writeline(f'{name} = ascir.create_size("{name}")')
         self.buffer.writeline(f'graph_sizes.add({name})')
 
@@ -303,15 +305,12 @@ class NPUScheduling(BaseScheduling):
 
             _, call_args, _ = kernel.args.python_argdefs()
 
+            # Manual combine size vars with tensor sizes
+            used_sizes = list(sorted(kernel.graph.size_vars))
+            call_args.append(f"sym_vals=[{', '.join([s for s in used_sizes])}]")
+
             node.mark_run()
-            wrapper.generate_kernel_call(
-                kernel.kernel_name,
-                call_args,
-                [None],
-                V.graph.scheduler.current_device.index,
-                cuda=False,
-                triton=False,
-            )
+            wrapper.writeline(wrapper.wrap_kernel_call(kernel.kernel_name, call_args))
 
     def codegen_sync(self):
         raise NotImplementedError()
