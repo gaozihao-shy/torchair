@@ -106,6 +106,8 @@ class HintGraph {
   static PyObject* _create_axis(PyObject* self_pyobject, PyObject* args);
   static PyObject* _set_inputs(PyObject* self_pyobject, PyObject* args);
   static PyObject* _set_outputs(PyObject* self_pyobject, PyObject* args);
+
+  static PyObject* FromGraph(ascir::Graph* graph);
 };
 };
 

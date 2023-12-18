@@ -1,5 +1,5 @@
 import pytest
-from pyautofuse import ascir
+from pyautofuse import ascir, Autofuser
 
 class TestAscir():
     def test_graph_create_size(self):
@@ -182,7 +182,7 @@ class TestAscir():
         ])
 
 class TestAutofuse_LoadAbsStore():
-    def test_construct_graph(self):
+    def construct_graph(self):
         graph = ascir.HintGraph("LoadAbsStore")
         s0 = graph.create_size("s0")
         s1 = graph.create_size("s1")
@@ -239,6 +239,10 @@ class TestAutofuse_LoadAbsStore():
         graph.set_inputs([arg3_1])
         graph.set_outputs([])
 
+        return graph
+
+    def test_construct_graph(self):
+        graph = self.construct_graph()
         debug_str = ascir.utils.debug_str(graph)
         assert debug_str == "".join([
             "Graph: LoadAbsStore\n",
@@ -287,3 +291,19 @@ class TestAutofuse_LoadAbsStore():
             "    .y.repeats = {s0, s1, s2, }\n",
             "    .y.strides = {s1*s2, s2, 1, }\n"
         ])
+
+    def test_optimize(self):
+        options = {}
+        fuser = Autofuser(options)
+
+        hint_graph = self.construct_graph()
+        impl_graphs = fuser.autofuse(hint_graph)
+
+    @pytest.mark.skip(reason="TODO")
+    def test_codegen(self):
+        options = {}
+        fuser = Autofuser(options)
+
+        hint_graph = self.construct_graph()
+        impl_graphs = fuser.autofuse(hint_graph)
+        op_proto, tiling_def, host_tiling, op_kernel = fuser.codegen(impl_graph)

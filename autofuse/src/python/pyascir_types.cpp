@@ -432,6 +432,23 @@ PyObject *HintGraph::_set_outputs(PyObject *self_pyobject, PyObject *args) {
   Py_RETURN_NONE;
 }
 
+PyObject *HintGraph::FromGraph(ascir::Graph *graph) {
+  auto graph_object = (HintGraph::Object*)HintGraph::_new(&HintGraph::Type, nullptr, nullptr);
+  if (graph_object == nullptr) {
+    return nullptr;
+  }
+
+  graph_object->name = PyUnicode_FromString(graph->GetName().c_str());
+  graph_object->graph = new ascir::HintGraph(graph->GetName().c_str());
+  if (graph_object->graph == nullptr) {
+      return nullptr;
+  }
+
+  graph_object->graph->CopyFrom(*graph);
+  Py_INCREF(graph_object->graph);
+  return (PyObject *)graph_object;
+}
+
 PyMemberDef HintGraph::Members[] = {
     {"name", T_OBJECT_EX, offsetof(HintGraph::Object, name), 0, NULL},
     {NULL}
