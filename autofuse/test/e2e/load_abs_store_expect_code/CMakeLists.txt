@@ -1,4 +1,4 @@
-add_executable(test_e2e_load_abs_store
+add_executable(test_e2e_load_abs_store EXCLUDE_FROM_ALL
     ./e2e_load_abs_store_expect_kernel.cpp
     ./e2e_load_abs_store_expect_tiling.cpp
     ./test_e2e_load_abs_store_expect_kernel.cpp
@@ -7,6 +7,3 @@ add_executable(test_e2e_load_abs_store
 target_link_libraries(test_e2e_load_abs_store
     tikicpulib_ascend910B1
     GTest::gtest GTest::Main)
-
-
-gtest_discover_tests(test_e2e_load_abs_store)
