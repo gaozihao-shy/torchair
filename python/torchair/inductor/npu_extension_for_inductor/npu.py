@@ -43,7 +43,7 @@ class AscSymbol:
 
     def __str__(self):
         multipliers = [f"{s}" for s in self.s]
-        return f"{{{','.join(multipliers)}}}"
+        return f"ascir.SizeExpr([{','.join(multipliers)}])"
 
 
 class AscExpr:
@@ -51,6 +51,8 @@ class AscExpr:
         self.expr = expr
         vals = dict([(str(symbol), AscSymbol(str(symbol))) for symbol in self.expr.free_symbols])
         self.asc_expr = eval(str(self.expr), vals)
+        if not isinstance(self.asc_expr, AscSymbol):
+            self.asc_expr = AscSymbol(str(self.asc_expr))
 
     def __str__(self):
         return str(self.asc_expr)
@@ -60,25 +62,25 @@ class Loop:
     def __init__(self):
         self.axis: List[sympy.Symbol] = []
         self.stride: List[sympy.Expr] = []
-        self.repeat: List[sympy.Expr] = []
+        self.size: List[sympy.Expr] = []
         self.offset: sympy.Expr = sympy.Symbol("0")
 
     @property
     def asc_offset(self):
-        return f"{{{AscExpr(self.offset)}}}"
+        return f"[{AscExpr(self.offset)}]"
 
     @property
     def asc_axis(self):
         axis = ', '.join([f"{s.name}" for s in self.axis])
-        return f"{{{axis}}}"
+        return f"[{axis}]"
 
     @property
     def asc_stride(self):
-        return f"{{{', '.join([str(AscExpr(exp)) for exp in self.stride])}}}"
+        return f"[{', '.join([str(AscExpr(exp)) for exp in self.stride])}]"
 
     @property
-    def asc_repeat(self):
-        return f"{{{', '.join([str(AscExpr(exp)) for exp in self.repeat])}}}"
+    def asc_size(self):
+        return f"[{', '.join([str(AscExpr(exp)) for exp in self.size])}]"
 
 
 class ASCGraph:
@@ -98,13 +100,13 @@ class ASCGraph:
 
     def input(self, name, *, sizes):
         self.buffer.writeline(f"{name} = ascir.ops.Data('{name}')")
-        self.buffer.writeline(f"{name}.size = {{{', '.join(sizes)}}}")
+        self.buffer.writeline(f"{name}.size = [{', '.join(sizes)}]")
         self.buffer.writeline(f"graph_inputs.add({name})")
         return name
 
     def output(self, name, *, sizes):
         self.buffer.writeline(f"{name} = ascir.ops.Data('{name}')")
-        self.buffer.writeline(f"{name}.size = {{{', '.join(sizes)}}}")
+        self.buffer.writeline(f"{name}.size = [{', '.join(sizes)}]")
         self.buffer.writeline(f"graph_outputs.add({name})")
         return name
 
@@ -127,14 +129,14 @@ class ASCGraph:
         self.buffer.writeline(f'{name} = ascir.create_size("{name}")')
         self.buffer.writeline(f'graph_sizes.add({name})')
 
-    def axis(self, name):
-        self.buffer.writeline(f'{name} = ascir.create_axis("{name}")')
+    def axis(self, name, range_expr):
+        self.buffer.writeline(f'{name} = ascir.create_axis("{name}", {AscExpr(range_expr)})')
         self.buffer.writeline(f'graph_axis.add({name})')
 
     def assemble_buf_desc(self, buf: str, desc: Loop):
         self.buffer.writeline(f"{buf}.axis = {desc.asc_axis}")
         self.buffer.writeline(f"{buf}.stride = {desc.asc_stride}")
-        self.buffer.writeline(f"{buf}.repeat = {desc.asc_repeat}")
+        self.buffer.writeline(f"{buf}.size = {desc.asc_size}")
         self.buffer.writeline(f"{buf}.offset = {desc.asc_offset}")
 
     def build(self):
@@ -142,7 +144,7 @@ class ASCGraph:
         graph.writeline("return None")  # TODO: remove this once ascir ready
         graph.splice(f"""
         import ascir
-        graph = ascir.Graph('{self._name}')
+        graph = ascir.HintGraph('{self._name}')
         graph_sizes = set()
         graph_axis = set()
         graph_inputs = set()
@@ -196,11 +198,11 @@ class NPUKernel(Kernel):
         for size in self._size_vars:
             self.graph.size(size.name)
         self._axis_exprs = dict(sorted(self._axis_exprs.items(), key=lambda item: item[0].name))
-        for axis in self._axis_exprs.keys():
-            self.graph.axis(axis.name)
+        for axis, range_expr in self._axis_exprs.items():
+            self.graph.axis(axis.name, range_expr)
 
     def _buf_size(self, buf):
-        return [s.name for s in self._buf_sizes[buf]]
+        return [str(AscExpr(s)) for s in self._buf_sizes[buf]]
 
     def _index_to_loop(self, index: sympy.Expr):
         loop = Loop()
@@ -209,7 +211,7 @@ class NPUKernel(Kernel):
             loop.stride.append(index.coeff(axis))
             loop.offset = simplify(loop.offset.subs(axis, 0))
             loop.axis.append(axis)
-            loop.repeat.append(range)
+            loop.size.append(range)
         return loop
 
     @property
@@ -284,8 +286,7 @@ class NPUScheduling(BaseScheduling):
             buf_sizes = dict()
             buf_sizes[node.node.name] = node.node.layout.size
             for buf in node.read_writes.reads:
-                # TODO:这里是临时处理，并且没有正式方案，从compute node上不可能获取到真正的输入shape
-                buf_sizes[buf.name] = node.node.layout.size
+                buf_sizes[buf.name] = buf.size
 
             kernel = NPUKernel(body=node._body, buf_sizes=buf_sizes)
 
