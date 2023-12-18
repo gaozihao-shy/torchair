@@ -26,7 +26,7 @@ class NPUOverrides(OpOverrides):
 
     @staticmethod
     def abs(x):
-        return V.kernel.graph.abs(x)
+        return V.kernel.graph.Abs(x)
 
 
 class AscSymbol:
@@ -223,16 +223,21 @@ class NPUKernel(Kernel):
     @property
     def code(self):
         code = IndentedBuffer()
-        arg_def, _, _ = self.args.python_argdefs()
-        arg_def = ', '.join(arg_def)
+        args, _, _ = self.args.python_argdefs()
+        arg_def = ', '.join(args)
+
+        kw_args = ['sym_vals']
+        kw_args_def = ', '.join(kw_args)
+        kw_args_val = ', '.join([f"{v}={v}" for v in kw_args])
+
         code.writeline(f"def {self._kernel}_graph():")
         with code.indent():
             code.splice(self.graph.build())
         code.writeline(
             f"{self._kernel}_compiled = npu_compiler.aclnn(npu_fuser.auto_fuse({self._kernel}_graph()))")
-        code.writeline(f"def {self._kernel}({arg_def}):")
+        code.writeline(f"def {self._kernel}({arg_def}, *, {kw_args_def}):")
         with code.indent():
-            code.writeline(f"{self._kernel}_compiled({arg_def})")
+            code.writeline(f"{self._kernel}_compiled({arg_def}, {kw_args_val})")
 
         return code.getvalue()
 
