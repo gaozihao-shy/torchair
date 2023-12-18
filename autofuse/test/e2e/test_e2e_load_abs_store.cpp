@@ -27,7 +27,6 @@ TEST_F(E2E_LoadAbsStore, GetApiInfo) {
   expect_optimize_graph.CopyFrom(expect_graph);
   LoadAbsStore_AfterGetApiInfo(expect_optimize_graph);
 
-
   ascir::HintGraph test_graph("test_graph");
   LoadAbsStore_BeforeAutofuse(test_graph);
 
@@ -49,7 +48,6 @@ TEST_F(E2E_LoadAbsStore, AutoScheduler) {
   ascir::ImplGraph expect_impl_graph("expect_impl_graph");
   expect_impl_graph.CopyFrom(expect_optimize_graph);
   LoadAbsStore_AfterScheduler(expect_impl_graph);
-
 
   ascir::HintGraph test_graph("test_graph");
   LoadAbsStore_BeforeAutofuse(test_graph);
@@ -75,9 +73,7 @@ TEST_F(E2E_LoadAbsStore, BufQueAlloc) {
   ascir::ImplGraph expect_impl_graph("expect_impl_graph");
   expect_impl_graph.CopyFrom(expect_optimize_graph);
   LoadAbsStore_AfterScheduler(expect_impl_graph);
-
-  LoadAbsStore_AfterScheduler(expect_impl_graph);
-
+  LoadAbsStore_AfterQueBufAlloc(expect_impl_graph);
 
   ascir::HintGraph test_graph("test_graph");
   LoadAbsStore_BeforeAutofuse(test_graph);

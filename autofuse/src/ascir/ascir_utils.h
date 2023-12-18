@@ -13,7 +13,6 @@ void DumpGraph(const ascir::Graph &graph, const std::string &dump_name);
 /**
  * @brief Prints nodes info in graph.
  */
-__attribute__((deprecated("Please use DebugHintGraphStr instead.")))
 std::string DebugStr(ascir::Graph &graph, bool verbose = false);
 
 std::string DebugHintGraphStr(ascir::HintGraph &graph);

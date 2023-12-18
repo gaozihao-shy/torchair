@@ -13,7 +13,6 @@ extern "C" void load_abs_store_AutoTiling(optiling::TilingData& tiling_data) {
 namespace optiling {
 static ge::graphStatus TilingFunc(gert::TilingContext* context)
 {
-
   TilingData tiling;
   const gert::StorageShape* x1_shape = context->GetInputShape(0);
   tiling.set_size(48, block_dim);
@@ -64,7 +63,6 @@ public:
         this->AICore()
             .SetTiling(optiling::TilingFunc);
         this->AICore().AddConfig("ascend910b");
-
     }
 };
 

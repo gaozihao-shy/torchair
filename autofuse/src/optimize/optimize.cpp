@@ -2,9 +2,7 @@
 
 using namespace optimize;
 
-Optimizer::Optimizer(const OptimizerOptions &options) {
-
-}
+Optimizer::Optimizer(const OptimizerOptions &options) {}
 
 int Optimizer::Optimize(ascir::HintGraph &graph, std::vector<ascir::ImplGraph> &optimize_graphs) {
   return 0;

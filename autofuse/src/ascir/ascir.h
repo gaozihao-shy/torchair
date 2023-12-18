@@ -56,17 +56,7 @@ struct SizeVar {
     SIZE_TYPE_VAR = 0,
     SIZE_TYPE_CONST = 1,
   };
-
-  constexpr static const char *TypeToStr[] = {
-      [SIZE_TYPE_VAR] = "VAR",
-      [SIZE_TYPE_CONST] = "CONST"
-  };
-  constexpr static inline const char* TypeStr(Type type) {
-    if (type >= sizeof(TypeToStr) / sizeof(TypeToStr[0])) {
-      return "";
-    }
-    return TypeToStr[type];
-  }
+  static const char *TypeStr(Type type);
 
   SizeVarId id;
   std::string name;
@@ -99,21 +89,7 @@ struct Axis {
     AXIS_TYPE_TILE_INNER,
     AXIS_TYPE_MERGED
   };
-
-  constexpr static const char *TypeToStr[] = {
-      [AXIS_TYPE_ORIGINAL] = "ORIGINAL",
-      [AXIS_TYPE_BLOCK_OUTER] = "BLOCK_OUTER",
-      [AXIS_TYPE_BLOCK_INNER] = "BLOCK_INNER",
-      [AXIS_TYPE_TILE_OUTER] = "TILE_OUTER",
-      [AXIS_TYPE_TILE_INNER] = "TILE_INNER",
-      [AXIS_TYPE_MERGED] = "MERGED"
-  };
-  constexpr static inline const char *TypeStr(Type type) {
-    if (type >= sizeof(TypeToStr) / sizeof(TypeToStr[0])) {
-      return "";
-    }
-    return TypeToStr[type];
-  }
+  static const char *TypeStr(Type type);
 
   AxisId id;
   std::string name;
@@ -478,7 +454,7 @@ class TensorAttr {
     } opt;
   };
 
-  inline TensorAttr(ge::GeTensorDesc *desc) : desc(desc) {}
+  explicit inline TensorAttr(ge::GeTensorDesc *desc) : desc(desc) {}
 };
 
 /**
@@ -611,10 +587,10 @@ struct NodeAttr {
     } impl;
   };
 
-  inline NodeAttr(ge::NodePtr node) {
+  explicit inline NodeAttr(ge::NodePtr node) {
     this->__opdesc = node->GetOpDescBarePtr();
   }
-  inline NodeAttr(ge::Operator& op) {
+  explicit inline NodeAttr(ge::Operator& op) {
     this->__opdesc = ge::OpDescUtils::GetOpDescFromOperator(op).get();
   }
 };
@@ -635,7 +611,7 @@ struct TensorView : public TensorAttr, public ge::OutDataAnchorPtr {
     return this->get()->GetIdx();
   };
 
-  inline TensorView(ge::OutDataAnchorPtr anchor)
+  explicit inline TensorView(ge::OutDataAnchorPtr anchor)
       : ge::OutDataAnchorPtr(anchor),
         TensorAttr(anchor == nullptr
                        ? nullptr
@@ -643,9 +619,9 @@ struct TensorView : public TensorAttr, public ge::OutDataAnchorPtr {
 };
 
 struct TensorPtr : public ge::InDataAnchorPtr {
-  TensorView __view;
+  TensorView _view;
 
-  TensorPtr(ge::InDataAnchorPtr anchor) : ge::InDataAnchorPtr(anchor), __view(nullptr) {}
+  explicit TensorPtr(ge::InDataAnchorPtr anchor) : ge::InDataAnchorPtr(anchor), _view(nullptr) {}
 
   TensorView *operator->() {
     auto peer = this->get()->GetPeerOutAnchor();
@@ -653,8 +629,8 @@ struct TensorPtr : public ge::InDataAnchorPtr {
       return nullptr;
     }
 
-    this->__view = TensorView(peer);
-    return &__view;
+    this->_view = TensorView(peer);
+    return &_view;
   }
 };
 
@@ -675,48 +651,48 @@ inline bool operator==(const TensorPtr &lhs, const TensorView &rhs) {
 }
 
 struct InputsView {
-  ge::NodePtr __node;
+  ge::NodePtr _node;
 
-  inline InputsView(ge::NodePtr node) : __node(node) {}
+  explicit inline InputsView(ge::NodePtr node) : _node(node) {}
 
   inline std::vector<TensorPtr> operator()() {
-    std::vector<TensorPtr> ptrs;
-    for (int i = 0; i < __node->GetAllInDataAnchorsSize(); ++i) {
-      ptrs.push_back(TensorPtr{__node->GetInDataAnchor(i)});
+    std::vector<TensorPtr> views;
+    for (int i = 0; i < _node->GetAllInDataAnchorsSize(); ++i) {
+      views.push_back(TensorPtr{_node->GetInDataAnchor(i)});
     }
 
-    return ptrs;
+    return views;
   };
 
   inline TensorPtr operator[](int index) const {
-    if (index >= __node->GetAllInDataAnchorsSize()) {
+    if (index >= _node->GetAllInDataAnchorsSize()) {
       throw std::out_of_range(std::to_string(index));
     }
 
-    return TensorPtr{__node->GetInDataAnchor(index)};
+    return TensorPtr{_node->GetInDataAnchor(index)};
   };
 };
 
 struct OutputsView {
-  ge::NodePtr __node;
+  ge::NodePtr _node;
 
-  inline OutputsView(ge::NodePtr node) : __node(node) {}
+  explicit inline OutputsView(ge::NodePtr node) : _node(node) {}
 
   inline std::vector<TensorView> operator()() {
     std::vector<TensorView> views;
-    for (int i = 0; i < __node->GetAllOutDataAnchorsSize(); ++i) {
-      views.push_back(TensorView{__node->GetOutDataAnchor(i)});
+    for (int i = 0; i < _node->GetAllOutDataAnchorsSize(); ++i) {
+      views.push_back(TensorView{_node->GetOutDataAnchor(i)});
     }
 
     return views;
   };
 
   inline TensorView operator[](int index) {
-    if (index >= __node->GetAllOutDataAnchorsSize()) {
+    if (index >= _node->GetAllOutDataAnchorsSize()) {
       throw std::out_of_range(std::to_string(index));
     }
 
-    return TensorView{__node->GetOutDataAnchor(index)};
+    return TensorView{_node->GetOutDataAnchor(index)};
   }
 };
 
@@ -725,12 +701,12 @@ struct NodeView : public ge::NodePtr {
   InputsView inputs;
   OutputsView outputs;
 
-  inline NodeView(ge::NodePtr node) : ge::NodePtr(node), attr(node), inputs(node), outputs(node){};
+  explicit inline NodeView(ge::NodePtr node) : ge::NodePtr(node), attr(node), inputs(node), outputs(node){};
 };
 
 class NodeViewIter : protected ge::ComputeGraph::Vistor<ge::NodePtr>::Iterator {
  public:
-  NodeViewIter(ge::ComputeGraph::Vistor<ge::NodePtr>::Iterator &&iter);
+  explicit NodeViewIter(ge::ComputeGraph::Vistor<ge::NodePtr>::Iterator &&iter);
   NodeViewIter &operator++();
   NodeView operator*();
   bool operator!=(const NodeViewIter &other) const;
@@ -743,7 +719,7 @@ class NodeViewVisitor : protected ge::ComputeGraph::Vistor<ge::NodePtr> {
   NodeViewIter end();
 
   NodeViewVisitor();
-  NodeViewVisitor(ge::ComputeGraph::Vistor<ge::NodePtr> &&visitor);
+  explicit NodeViewVisitor(ge::ComputeGraph::Vistor<ge::NodePtr> &&visitor);
 };
 
 class Graph : public ge::Graph {
@@ -796,7 +772,7 @@ class Graph : public ge::Graph {
 
 using HintGraph = Graph;
 using ImplGraph = Graph;
-};  // namespace ascir
+} // namespace ascir
 
 // Operator register
 #include "graph/operator_reg.h"

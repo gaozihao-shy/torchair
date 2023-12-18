@@ -45,7 +45,7 @@ PyMemberDef SizeVar::Members[] = {
     {"id", T_INT, offsetof(SizeVar::Object, id), 0, "SizeVar id"},
     {"value", T_INT, offsetof(SizeVar::Object, value), 0, "Size"},
     {"name", T_OBJECT, offsetof(SizeVar::Object, name), 0, "Name"},
-    {"type", T_OBJECT, offsetof(SizeVar::Object, type), 0,"Type"},
+    {"type", T_OBJECT, offsetof(SizeVar::Object, type), 0, "Type"},
     {NULL}
 };
 
@@ -62,13 +62,13 @@ PyTypeObject SizeVar::Type = {
     .tp_init = SizeVar::_init,
     .tp_new = SizeVar::_new,
 };
-}  // namespace pyascir
+} // namespace pyascir
 
 /** SizeExpr */
 namespace pyascir {
 PyMemberDef SizeExpr::Members[] = {
     {"nums", T_OBJECT, offsetof(SizeExpr::Object, nums), 0, "List of Size numerators"},
-    {"dens", T_OBJECT, offsetof(SizeExpr::Object, dens), 0,"List of size denominators"},
+    {"dens", T_OBJECT, offsetof(SizeExpr::Object, dens), 0, "List of size denominators"},
     {NULL}
 };
 
@@ -133,7 +133,7 @@ int SizeExpr::_init(PyObject *self_pyobject, PyObject *args, PyObject *kwargs) {
 }
 
 int SizeExpr::_init(PyObject *self_pyobject, const std::vector<ascir::SizeVarId> &nums,
-                            const std::vector<ascir::SizeVarId> &dens) {
+                    const std::vector<ascir::SizeVarId> &dens) {
   auto self = (Object *)self_pyobject;
   for (auto num : nums) {
       PyList_Append(self->nums, PyLong_FromLong(num));
@@ -172,7 +172,7 @@ ascir::SizeExpr SizeExpr::AsSizeExpr(PyObject *obj) {
 
   return size_expr;
 }
-}  // namespace pyascir for SizeExpr
+} // namespace pyascir for SizeExpr
 
 /** Axis */
 namespace pyascir {
@@ -218,7 +218,7 @@ PyObject *Axis::_new(PyTypeObject *type, PyObject *args, PyObject *kwargs) {
 }
 
 int Axis::_init(PyObject *self_pyobject, int id, const ascir::SizeExpr &size, const char *name,
-                    ascir::Axis::Type type) {
+                ascir::Axis::Type type) {
   auto size_object = SizeExpr::_new(&SizeExpr::Type, nullptr, nullptr);
   if (size_object == nullptr) {
     return -1;
@@ -275,9 +275,8 @@ void Operator::_dealloc(PyObject* self_pyobject) {
   Py_TYPE(self)->tp_free(self_pyobject);
 }
 
-PyObject* Operator::_new(PyTypeObject* type, PyObject* args,
-                                 PyObject* kwargs) {
-  auto self = (Object*)type->tp_alloc(type, 0);
+PyObject *Operator::_new(PyTypeObject *type, PyObject *args, PyObject *kwargs) {
+  auto self = (Object *)type->tp_alloc(type, 0);
   if (self == nullptr) {
     return nullptr;
   }
@@ -289,8 +288,7 @@ PyObject* Operator::_new(PyTypeObject* type, PyObject* args,
   return (PyObject*)self;
 }
 
-int Operator::_init(PyObject* self_pyobject, PyObject* args,
-                            PyObject* kwargs) {
+int Operator::_init(PyObject *self_pyobject, PyObject *args, PyObject *kwargs) {
   auto self = (Object*)self_pyobject;
 
   char* name;
@@ -475,4 +473,4 @@ PyTypeObject HintGraph::Type = {
     .tp_init = HintGraph::_init,
     .tp_new = HintGraph::_new,
     };
-};  // namespace pyascir
+} // namespace pyascir

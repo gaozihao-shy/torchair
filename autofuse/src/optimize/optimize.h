@@ -4,13 +4,11 @@
 #include "ascir.h"
 
 namespace optimize {
-struct OptimizerOptions {
-
-};
+struct OptimizerOptions {};
 
 class Optimizer {
  public:
-  Optimizer(const OptimizerOptions& options);
+  explicit Optimizer(const OptimizerOptions& options);
 
   int Optimize(ascir::HintGraph &graph, std::vector<ascir::ImplGraph> &optimize_graphs);
 
@@ -36,7 +34,6 @@ class Optimizer {
    */
   int BufQueAlloc(const ascir::HintGraph& graph, std::vector<ascir::ImplGraph> &impl_graphs);
 };
-
-};  // namespace optimize
+} // namespace optimize
 
 #endif

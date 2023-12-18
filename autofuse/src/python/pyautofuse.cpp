@@ -9,12 +9,12 @@
 namespace pyascir {
 class Autofuser {
  public:
-  typedef struct {
+  struct Object {
     PyObject_HEAD
 
     optimize::Optimizer* optimizer;
     codegen::Codegen* codegen;
-  } Object;
+  };
 
   static PyTypeObject Type;
   static PyMethodDef Methods[];

@@ -1,12 +1,10 @@
 #include "ascir_utils.h"
 
 #include <sstream>
-// #include "ge/ge_ir_build.h"
 
 using namespace ascir::utils;
 
 void ascir::utils::DumpGraph(const ascir::Graph &graph, const std::string &name) {
-  // ge::aclgrphDumpGraph(graph, name.c_str(), name.size());
 }
 
 static std::string IdentifierToStr(ascir::Identifier id) {
@@ -109,7 +107,7 @@ static std::string SizeExprStr(const ascir::Graph &graph, const ascir::SizeExpr 
   } else {
     ss << graph.size_var[size_expr.nums[0]].name;
     for (int i = 1; i < size_expr.nums.size(); ++i) {
-      ss << "*" << graph.size_var[size_expr.nums[i]].name;
+      ss << '*' << graph.size_var[size_expr.nums[i]].name;
     }
   }
 
@@ -121,7 +119,7 @@ static std::string SizeExprStr(const ascir::Graph &graph, const ascir::SizeExpr 
 }
 
 static std::stringstream &SizeExprListStr(std::stringstream &ss, const ascir::Graph &graph,
-                                         const std::vector<ascir::SizeExpr> &size_expr_list) {
+                                          const std::vector<ascir::SizeExpr> &size_expr_list) {
   for (auto size_expr: size_expr_list) {
     ss << SizeExprStr(graph, size_expr) << ", ";
   }
@@ -176,7 +174,7 @@ static std::stringstream &GraphAxisStr(std::stringstream &ss, const ascir::Graph
 }
 
 static std::stringstream &NodeAttrStr(std::stringstream &ss, const ascir::Graph &graph, ascir::NodeView &node,
-                                   bool verbose = false) {
+                                      bool verbose = false) {
   // Node sched axis
   ss << "    .axis = "
      << "{";

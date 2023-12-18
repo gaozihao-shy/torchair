@@ -1,8 +1,10 @@
 import pytest
 from pyautofuse import ascir, Autofuser
 
+
 class TestAscir():
-    def test_graph_create_size(self):
+    @staticmethod
+    def test_graph_create_size():
         graph = ascir.HintGraph("test")
         s0 = graph.create_size("s0")
         s1 = graph.create_size("s1")
@@ -22,7 +24,8 @@ class TestAscir():
             "Nodes:\n",
         ])
 
-    def test_graph_create_axis(self):
+    @staticmethod
+    def test_graph_create_axis():
         graph = ascir.HintGraph("test")
         s0 = graph.create_size("s0")
         s1 = graph.create_size("s1")
@@ -49,7 +52,8 @@ class TestAscir():
             "Nodes:\n",
         ])
 
-    def test_graph_create_node(self):
+    @staticmethod
+    def test_graph_create_node():
         graph = ascir.HintGraph("test")
 
         x = ascir.ops.Data("x")
@@ -72,7 +76,8 @@ class TestAscir():
             "    .y.strides = {}\n"
         ])
 
-    def test_graph_create_node_with_axis(self):
+    @staticmethod
+    def test_graph_create_node_with_axis():
         graph = ascir.HintGraph("test")
 
         s0 = graph.create_size("s0")
@@ -115,7 +120,8 @@ class TestAscir():
             "    .y.strides = {s1*s2, s2, 1, }\n"
          ])
 
-    def test_graph_link_nodes(self):
+    @staticmethod
+    def test_graph_link_nodes():
         graph = ascir.HintGraph("test")
 
         x = ascir.ops.Data("x")
@@ -148,7 +154,8 @@ class TestAscir():
             "    .y.strides = {}\n"
         ])
 
-    def test_graph_link_nodes_by_output(self):
+    @staticmethod
+    def test_graph_link_nodes_by_output():
         graph = ascir.HintGraph("test")
 
         x = ascir.ops.Data("x")
@@ -181,8 +188,10 @@ class TestAscir():
             "    .y.strides = {}\n"
         ])
 
-class TestAutofuse_LoadAbsStore():
-    def construct_graph(self):
+
+class TestAutofuseLoadAbsStore():
+    @staticmethod
+    def construct_graph():
         graph = ascir.HintGraph("LoadAbsStore")
         s0 = graph.create_size("s0")
         s1 = graph.create_size("s1")
@@ -209,17 +218,17 @@ class TestAutofuse_LoadAbsStore():
         load.y.size = [ascir.SizeExpr([s0]), ascir.SizeExpr([s1]), ascir.SizeExpr([s2])]
         load.y.strides = [ascir.SizeExpr([s1, s2]), ascir.SizeExpr([s2]), ascir.SizeExpr()]
 
-        abs = ascir.ops.Abs("abs")
-        abs.x = load
-        abs.attr.sched.exec_order = 2
-        abs.attr.sched.axis = [z0, z1, z2]
-        abs.y.dtype = ascir.dtypes.float16
-        abs.y.axis = [z0, z1, z2]
-        abs.y.size = [ascir.SizeExpr([s0]), ascir.SizeExpr([s1]), ascir.SizeExpr([s2])]
-        abs.y.strides = [ascir.SizeExpr([s1, s2]), ascir.SizeExpr([s2]), ascir.SizeExpr()]
+        abs_op = ascir.ops.Abs("abs")
+        abs_op.x = load
+        abs_op.attr.sched.exec_order = 2
+        abs_op.attr.sched.axis = [z0, z1, z2]
+        abs_op.y.dtype = ascir.dtypes.float16
+        abs_op.y.axis = [z0, z1, z2]
+        abs_op.y.size = [ascir.SizeExpr([s0]), ascir.SizeExpr([s1]), ascir.SizeExpr([s2])]
+        abs_op.y.strides = [ascir.SizeExpr([s1, s2]), ascir.SizeExpr([s2]), ascir.SizeExpr()]
 
         store = ascir.ops.Store("store")
-        store.x = abs
+        store.x = abs_op
         store.attr.sched.exec_order = 3
         store.attr.sched.axis = [z0, z1, z2]
         store.y.dtype = ascir.dtypes.float16
@@ -299,7 +308,7 @@ class TestAutofuse_LoadAbsStore():
         hint_graph = self.construct_graph()
         impl_graphs = fuser.autofuse(hint_graph)
 
-    @pytest.mark.skip(reason="TODO")
+    @pytest.mark.skip
     def test_codegen(self):
         options = {}
         fuser = Autofuser(options)

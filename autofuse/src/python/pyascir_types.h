@@ -9,14 +9,14 @@
 namespace pyascir {
 class SizeVar {
  public:
-  typedef struct {
+  struct Object {
     PyObject_HEAD
 
     int id;
     int value;
     PyObject* name;
     PyObject* type;
-  } Object;
+  };
 
   static PyTypeObject Type;
   static PyMemberDef Members[];
@@ -29,12 +29,12 @@ class SizeVar {
 
 class SizeExpr {
  public:
-  typedef struct {
+  struct Object {
     PyObject_HEAD
 
     PyObject* nums; // list of nums
     PyObject* dens; // list of dens
-  } Object;
+  };
 
   static PyTypeObject Type;
   static PyMemberDef Members[];
@@ -50,14 +50,14 @@ class SizeExpr {
 
 class Axis {
  public:
-  typedef struct {
+  struct Object {
     PyObject_HEAD
 
     int id;
     PyObject *size;
     PyObject *name;
     PyObject *type;
-  } Object;
+  };
 
   static PyTypeObject Type;
   static PyMemberDef Members[];
@@ -69,13 +69,13 @@ class Axis {
 
 class Operator {
  public:
-  typedef struct {
+  struct Object {
     PyObject_HEAD
 
     PyObject *name;
     PyObject *type;
     ge::Operator* op;
-  } Object;
+  };
 
   static PyTypeObject Type;
   static PyMemberDef Members[];
@@ -88,12 +88,12 @@ class Operator {
 
 class HintGraph {
  public:
-  typedef struct {
+  struct Object {
     PyObject_HEAD
 
     PyObject *name;
     ascir::Graph* graph;
-  } Object;
+  };
 
   static PyTypeObject Type;
   static PyMemberDef Members[];
@@ -109,6 +109,6 @@ class HintGraph {
 
   static PyObject* FromGraph(ascir::Graph* graph);
 };
-};
+}
 
 #endif

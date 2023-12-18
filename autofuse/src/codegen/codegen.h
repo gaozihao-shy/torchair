@@ -11,13 +11,11 @@ struct CodegenResult {
   std::string kernel;
 };
 
-struct CodegenOptions {
-
-};
+struct CodegenOptions {};
 
 class Codegen {
  public:
-  Codegen(const CodegenOptions& options);
+  explicit Codegen(const CodegenOptions& options);
   CodegenResult Generate(const ascir::HintGraph &graph, const std::vector<ascir::ImplGraph>& impl_graphs) const;
 
   std::string GenerateProto(const ascir::HintGraph& graph) const;
@@ -25,7 +23,7 @@ class Codegen {
   std::string GenerateTiling(const std::vector<ascir::ImplGraph>& impl_graphs) const;
   std::string GenerateKernel(const std::vector<ascir::ImplGraph>& impl_graphs) const;
 };
-};  // namespace codegen
+} // namespace codegen
 
 #endif
 

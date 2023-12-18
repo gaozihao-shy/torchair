@@ -1,13 +1,12 @@
-#include "gmock/gmock.h"
 #include "gtest/gtest.h"
-
-#include "ascir.h"
 
 #include "graph/operator_reg.h"
 #include "graph_utils_ex.h"
 #include "node_utils.h"
-
 #include "op_desc_utils.h"
+
+#include "ascir.h"
+#include "ascir_utils.h"
 
 using namespace ascir;
 
@@ -364,9 +363,6 @@ TEST(Ascir_AxisOperations, ApplyMerge_OnNode_WillMergeNodeAxis) {
   EXPECT_EQ(result_op.outputs[0].repeats[0], z0.size * z1.size);
   EXPECT_EQ(result_op.outputs[0].strides[0], SizeExpr{});
 }
-
-#include <iostream>
-#include "ascir_utils.h"
 
 TEST(Ascir_Utils, DebugHintGraphStr_WillShowAxisInfo) {
   Data data("test_op");

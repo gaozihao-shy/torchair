@@ -15,10 +15,10 @@
 namespace pyascir {
 class AttrHolder {
  public:
-  typedef struct {
+  struct Object {
     PyObject_HEAD
     ge::AttrHolder* holder;
-  } Object;
+  };
 
   static void _dealloc(PyObject *self);
   static int _init(PyObject *self, ge::AttrHolder* holder);
@@ -209,10 +209,10 @@ PyObject *OpsOperatorAttrSched::FromOp(ge::Operator *op) {
 
 class OpsOperatorAttr {
  public:
-  typedef struct {
+  struct Object{
     PyObject_HEAD
     PyObject* sched; // OpsOperatorAttrSched
-  } Object;
+  };
 
   static PyMemberDef Members[];
   static PyTypeObject Type;
@@ -271,11 +271,11 @@ class OpsOperatorInput {
 
 class OpsOperatorOutput {
  public:
-  typedef struct {
+  struct Object {
     AttrHolder::Object attr_holder;
     int index;
     ge::Operator* op;
-  } Object;
+  };
 
   static PyGetSetDef GetSetters[];
   static PyTypeObject Type;
@@ -338,7 +338,7 @@ PyObject *OpsOperatorOutput::FromOp(int index, ge::Operator *op) {
   self->index = index;
   Py_IncRef((PyObject*)self);
   return (PyObject*)self;
-};
+}
 
 PyMemberDef OpsOperatorOutput::CreateMember(const char *name, Py_ssize_t offset) {
   return {name, T_OBJECT_EX, offset, 0, nullptr};
@@ -347,14 +347,14 @@ PyMemberDef OpsOperatorOutput::CreateMember(const char *name, Py_ssize_t offset)
 template <typename OpType>
 class OpsOperator {
 public:
- typedef struct {
+  struct Object {
     Operator::Object op_base;
     OpType* op;
     int input_output_num;
 
     PyObject *attr; // OpsOperatorAttr
     PyObject* input_outputs[0];
-  } Object;
+  };
 
   static void OpsOperator_dealloc(PyObject *self_pyobject) {
     auto self = (Object *)self_pyobject;
@@ -499,7 +499,7 @@ PyMODINIT_FUNC PyInit_graph(void) {
         return NULL;
     }
     return m;
-};
+}
 
 static PyObject *UtilsDebugStr(PyObject *self_pyobject, PyObject *args) {
     PyObject *graph_object;
@@ -551,6 +551,30 @@ static PyModuleDef DtypesModule = {
     .m_size = -1,
 };
 
+static int OpsModule_init(PyObject* ascir_module) {
+  auto module_types = std::vector{
+      std::pair{"SizeVar", &pyascir::SizeVar::Type},
+      std::pair{"SizeExpr", &pyascir::SizeExpr::Type},
+      std::pair{"Axis", &pyascir::Axis::Type},
+
+      std::pair{"OperatorOutput", &pyascir::OpsOperatorOutput::Type},
+      std::pair{"OpsOperatorAttr", &pyascir::OpsOperatorAttr::Type},
+      std::pair{"OpsOperatorAttrSched", &pyascir::OpsOperatorAttrSched::Type},
+      std::pair{"Operator", &pyascir::Operator::Type},
+
+      std::pair{"HintGraph", &pyascir::HintGraph::Type},
+  };
+  for (auto [name, type] : module_types) {
+    if (PyType_Ready(type) < 0) {
+      return -1;
+    }
+    Py_INCREF(type);
+    PyModule_AddObject(ascir_module, name, (PyObject*)type);
+  }
+
+  return 0;
+}
+
 PyMODINIT_FUNC PyInit_ascir(void) {
   PyObject *ascir_module = PyModule_Create(&AscirModule);
   if (ascir_module == NULL) {
@@ -566,24 +590,8 @@ PyMODINIT_FUNC PyInit_ascir(void) {
   PyModule_AddObject(dtypes_module, "float16", PyLong_FromLong(ge::DT_FLOAT16));
   PyModule_AddObject(ascir_module, "dtypes", dtypes_module);
 
-  auto module_types = std::vector{
-      std::pair{"SizeVar", &pyascir::SizeVar::Type},
-      std::pair{"SizeExpr", &pyascir::SizeExpr::Type},
-      std::pair{"Axis", &pyascir::Axis::Type},
-
-      std::pair{"OperatorOutput", &pyascir::OpsOperatorOutput::Type},
-      std::pair{"OpsOperatorAttr", &pyascir::OpsOperatorAttr::Type},
-      std::pair{"OpsOperatorAttrSched", &pyascir::OpsOperatorAttrSched::Type},
-      std::pair{"Operator", &pyascir::Operator::Type},
-
-      std::pair{"HintGraph", &pyascir::HintGraph::Type},
-  };
-  for (auto [name, type] : module_types) {
-    if (PyType_Ready(type) < 0) {
-      return nullptr;
-    }
-    Py_INCREF(type);
-    PyModule_AddObject(ascir_module, name, (PyObject*)type);
+  if (OpsModule_init(ascir_module) < 0) {
+    return nullptr;
   }
 
   static auto utils_module = PyModule_Create(&UtilsModule);

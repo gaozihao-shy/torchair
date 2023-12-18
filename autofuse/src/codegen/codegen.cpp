@@ -2,9 +2,7 @@
 
 using namespace codegen;
 
-Codegen::Codegen(const CodegenOptions &options) {
-
-}
+Codegen::Codegen(const CodegenOptions &options) {}
 
 CodegenResult Codegen::Generate(const ascir::HintGraph &graph, const std::vector<ascir::ImplGraph> &impl_graphs) const {
   CodegenResult result;

@@ -4,6 +4,18 @@
 
 using namespace ascir;
 
+const char* SizeVar::TypeStr(Type type) {
+  constexpr static const char *TypeToStr[] = {
+      [SIZE_TYPE_VAR] = "VAR",
+      [SIZE_TYPE_CONST] = "CONST"
+  };
+
+  if (type >= sizeof(TypeToStr) / sizeof(TypeToStr[0])) {
+    return "";
+  }
+  return TypeToStr[type];
+}
+
 SizeExpr::SizeExpr(std::initializer_list<SizeVarId> nums, std::initializer_list<SizeVarId> dens) {
   this->nums = nums;
   this->dens = dens;
@@ -56,13 +68,27 @@ bool SizeExpr::operator==(const SizeExpr &rhs) const {
   return this->nums == rhs.nums && this->dens == rhs.dens;
 }
 
+const char *Axis::TypeStr(Type type) {
+  static const char *TypeToStr[] = {
+      [AXIS_TYPE_ORIGINAL] = "ORIGINAL",
+      [AXIS_TYPE_BLOCK_OUTER] = "BLOCK_OUTER",
+      [AXIS_TYPE_BLOCK_INNER] = "BLOCK_INNER",
+      [AXIS_TYPE_TILE_OUTER] = "TILE_OUTER",
+      [AXIS_TYPE_TILE_INNER] = "TILE_INNER",
+      [AXIS_TYPE_MERGED] = "MERGED"
+  };
+  if (type >= sizeof(TypeToStr) / sizeof(TypeToStr[0])) {
+    return "";
+  }
+  return TypeToStr[type];
+}
+
 Graph::Graph(const char *name) : ge::Graph(name) {
   holder = &tmp_attr_holder;
 }
 
 Graph &Graph::SetInputs(const std::vector<ge::Operator> &inputs) {
   auto compute_graph = ge::GraphUtilsEx::GetComputeGraph(*this);
-
   if (compute_graph != nullptr) {
     ge::AttrUtils::ClearAllAttrs(this->tmp_attr_holder);
     this->tmp_attr_holder.CopyAttrsFrom(*compute_graph);
@@ -357,7 +383,8 @@ NodeViewIter &NodeViewIter::operator++() {
 }
 
 NodeView NodeViewIter::operator*() {
-  return ge::ComputeGraph::Vistor<ge::NodePtr>::Iterator::operator*();
+  auto ptr = ge::ComputeGraph::Vistor<ge::NodePtr>::Iterator::operator*();
+  return NodeView{ptr};
 }
 
 bool NodeViewIter::operator!=(const NodeViewIter &other) const {
