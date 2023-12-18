@@ -83,8 +83,8 @@ class ASCGraph:
         """)
         graph.splice(self.buffer.getvalue())
         graph.splice(f"""
-        graph.set_sizes([{', '.join([s for s in self.size_vars])}])
-        graph.set_axis([{', '.join([s for s in self.axis_vars])}])
+        graph.set_sizes([{', '.join([s for s in sorted(self.size_vars)])}])
+        graph.set_axis([{', '.join([s for s in sorted(self.axis_vars)])}])
         graph.set_inputs([{', '.join([s for s in self.inputs])}])
         graph.set_outputs([{', '.join([s for s in self.outputs])}])
         return graph
