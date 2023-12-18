@@ -759,9 +759,14 @@ class Graph : public ge::Graph {
   NodeView Find(const char *name);
   NodeViewVisitor GetAllNodes();
 
+  int CopyFrom(ascir::Graph& graph);
+
  private:
   ge::NamedAttrs tmp_attr_holder;
 };
+
+using HintGraph = Graph;
+using ImplGraph = Graph;
 };  // namespace ascir
 
 // Operator register

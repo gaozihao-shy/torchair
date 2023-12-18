@@ -5,7 +5,7 @@
 using namespace std;
 using namespace ascir;
 
-void LoadAbsStore_BeforeAutofuse(ascir::Graph &graph) {
+void LoadAbsStore_BeforeAutofuse(ascir::HintGraph &graph) {
   auto s0 = graph.CreateSizeVar("s0");
   auto s1 = graph.CreateSizeVar("s1");
   auto s2 = graph.CreateSizeVar("s2");
@@ -62,7 +62,7 @@ void LoadAbsStore_BeforeAutofuse(ascir::Graph &graph) {
   graph.SetOutputs({y});
 }
 
-void LoadAbsStore_AfterGetApiInfo(ascir::Graph &graph) {
+void LoadAbsStore_AfterGetApiInfo(ascir::ImplGraph &graph) {
   auto x = graph.Find("x");
   x.attr.api.type = API_TYPE_BUFFER;
   x.attr.api.unit = UNIT_NONE;
@@ -84,7 +84,7 @@ void LoadAbsStore_AfterGetApiInfo(ascir::Graph &graph) {
   y.attr.api.unit = UNIT_NONE;
 }
 
-void LoadAbsStore_AfterScheduler(ascir::Graph &graph) {
+void LoadAbsStore_AfterScheduler(ascir::ImplGraph &graph) {
   auto z0 = graph.axis[0].id;
   auto z1 = graph.axis[1].id;
   auto z2 = graph.axis[2].id;
@@ -119,7 +119,7 @@ void LoadAbsStore_AfterScheduler(ascir::Graph &graph) {
   store.outputs[0].vectorized_axis = vectorized_axis;
 }
 
-void LoadAbsStore_AfterQueBufAlloc(ascir::Graph &graph) {
+void LoadAbsStore_AfterQueBufAlloc(ascir::ImplGraph &graph) {
   auto x = graph.Find("x");
   x.outputs[0].mem.tensor_id = 0;
   x.outputs[0].mem.alloc_type = ALLOC_TYPE_GLOBAL;

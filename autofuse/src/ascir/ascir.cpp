@@ -332,6 +332,23 @@ NodeViewVisitor Graph::GetAllNodes() {
   return NodeViewVisitor{graph->GetAllNodes()};
 }
 
+int Graph::CopyFrom(ascir::Graph &graph) {
+  int ret = ge::GraphUtilsEx::CopyGraph(graph, *this);
+  if (ret != 0) {
+      return ret;
+  }
+
+  auto compute_graph = ge::GraphUtilsEx::GetComputeGraph(*this);
+  if (compute_graph == nullptr) {
+      this->tmp_attr_holder.CopyAttrsFrom(graph.tmp_attr_holder);
+      this->holder = &this->tmp_attr_holder;
+  } else {
+      ge::AttrUtils::ClearAllAttrs(this->tmp_attr_holder);
+      this->holder = compute_graph.get();
+  }
+  return 0;
+}
+
 NodeViewIter::NodeViewIter(NodeViewVisitor::Iterator &&iter) : ge::ComputeGraph::Vistor<ge::NodePtr>::Iterator(iter) {}
 
 NodeViewIter &NodeViewIter::operator++() {
