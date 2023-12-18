@@ -24,7 +24,7 @@ class NPUOverrides(OpOverrides):
     """Map element-wise ops to NPU Triton backend"""
 
     def __getattr__(self, item):
-        return getattr(ir, item.capitalize())
+        return getattr(ir, item)
 
 
 class ASCGraph:
@@ -39,15 +39,12 @@ class ASCGraph:
         self.inputs = []
         self.outputs = []
 
-    def _uname(self, type="op"):
-        num = self._op_count[type]
-        name = f"{type}{'' if num == 0 else num}"
-        self._op_count[type] += 1
-        return name
-
-    def add_op(self, type, name=None):
+    def add_op(self, type: str, name=None):
         if name is None:
-            name = self._uname(type)
+            name = type.lower()
+            num = self._op_count[name]
+            self._op_count[name] += 1
+            name = f"{name}{'' if num == 0 else num}"
         self.buffer.writeline(f"{name} = ascir.ops.{type}('{name}')")
         self.buffer.writeline(f"{name}.attr.sched.exec_order = {self.num_ops}")
         self.buffer.writeline(f"{name}.attr.sched.axis = [{', '.join([s for s in self.axis_vars])}]")
@@ -163,8 +160,8 @@ class NPUKernel(Kernel):
     def load(self, name: str, index: sympy.Expr):
         self.args.input(name)
         self.graph.input(name)
-        data = ir.Data(name, sizes=self._buf_size(name))
-        load = ir.Load(data)
+        data = ir.data(name, sizes=self._buf_size(name))
+        load = ir.load(data)
         self.graph.mark_iterable(load, self._index_to_loop(index))
         return load
 
@@ -174,9 +171,9 @@ class NPUKernel(Kernel):
     def store(self, name, index, value, mode=None):
         self.args.output(name)
         self.graph.output(name)
-        store = ir.Store(value)
+        store = ir.store(value)
         self.graph.mark_iterable(store, self._index_to_loop(index))
-        ir.Data(name, input=store, sizes=self._buf_size(name))
+        ir.data(name, input=store, sizes=self._buf_size(name))
         return store
 
     def reduction(self, dtype, src_dtype, reduction_type, value):
