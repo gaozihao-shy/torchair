@@ -620,9 +620,20 @@ struct NodeAttr {
 };
 
 struct TensorView : public TensorAttr, public ge::OutDataAnchorPtr {
-  ge::NodePtr Owner() {
+  inline ge::NodePtr Owner() {
+    if (this == nullptr || this->get() == nullptr) {
+      return nullptr;
+    }
     return this->get()->GetOwnerNode();
   }
+
+  inline const uint32_t Index() {
+    if (this->get() == nullptr) {
+      return -1;
+    }
+
+    return this->get()->GetIdx();
+  };
 
   inline TensorView(ge::OutDataAnchorPtr anchor)
       : ge::OutDataAnchorPtr(anchor),
@@ -668,6 +679,15 @@ struct InputsView {
 
   inline InputsView(ge::NodePtr node) : __node(node) {}
 
+  inline std::vector<TensorPtr> operator()() {
+    std::vector<TensorPtr> ptrs;
+    for (int i = 0; i < __node->GetAllInDataAnchorsSize(); ++i) {
+      ptrs.push_back(TensorPtr{__node->GetInDataAnchor(i)});
+    }
+
+    return ptrs;
+  };
+
   inline TensorPtr operator[](int index) const {
     if (index >= __node->GetAllInDataAnchorsSize()) {
       throw std::out_of_range(std::to_string(index));
@@ -681,6 +701,15 @@ struct OutputsView {
   ge::NodePtr __node;
 
   inline OutputsView(ge::NodePtr node) : __node(node) {}
+
+  inline std::vector<TensorView> operator()() {
+    std::vector<TensorView> views;
+    for (int i = 0; i < __node->GetAllOutDataAnchorsSize(); ++i) {
+      views.push_back(TensorView{__node->GetOutDataAnchor(i)});
+    }
+
+    return views;
+  };
 
   inline TensorView operator[](int index) {
     if (index >= __node->GetAllOutDataAnchorsSize()) {

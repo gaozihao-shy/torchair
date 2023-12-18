@@ -368,7 +368,7 @@ TEST(Ascir_AxisOperations, ApplyMerge_OnNode_WillMergeNodeAxis) {
 #include <iostream>
 #include "ascir_utils.h"
 
-TEST(Ascir_Utils, DebugStr_WillShowAxisInfo) {
+TEST(Ascir_Utils, DebugHintGraphStr_WillShowAxisInfo) {
   Data data("test_op");
   ascir::Graph graph("test_graph");
   graph.SetInputs({data});
@@ -388,7 +388,7 @@ TEST(Ascir_Utils, DebugStr_WillShowAxisInfo) {
   data.y.repeats = {SizeExpr{{s0.id}, {s0_block.id}}, SizeExpr{{s0_block.id}}, SizeExpr{{s1.id}}};
   data.y.strides = {SizeExpr{{s0_block.id, s1.id}}, SizeExpr{{s1.id}}, SizeExpr{{}}};
 
-  auto result_str = ascir::utils::DebugStr(graph);
+  auto result_str = ascir::utils::DebugHintGraphStr(graph);
 
   EXPECT_EQ(result_str, string{"Graph: test_graph\n"
                                "Sizes:\n"
@@ -407,4 +407,76 @@ TEST(Ascir_Utils, DebugStr_WillShowAxisInfo) {
                                "    .y.axis = {z0_out, z0_in, z1, }\n"
                                "    .y.repeats = {s0/s0_block, s0_block, s1, }\n"
                                "    .y.strides = {s1*s0_block, s1, 1, }\n"});
+}
+
+TEST(Ascir_Utils, DebugImplGraphStr) {
+  Data data("test_op");
+  ascir::Graph graph("test_graph");
+  graph.SetInputs({data});
+
+  auto s0 = graph.CreateSizeVar("s0");
+  auto s1 = graph.CreateSizeVar("s1", 100);
+  auto s0_block = graph.CreateSizeVar("s0_block", 100);
+
+  auto z0_out = graph.CreateAxis("z0_out", SizeExpr{{s0.id}, {s0_block.id}});
+  auto z0_in = graph.CreateAxis("z0_in", SizeExpr{{s0_block.id}});
+  auto z1 = graph.CreateAxis("z1", SizeExpr{{s1.id}});
+
+  auto data_op = graph.Find(data.GetName().c_str());
+  data_op.attr.api.type = ascir::API_TYPE_BUFFER;
+  data_op.attr.api.type = ascir::UNIT_NONE;
+  data_op.attr.sched.exec_order = 0;
+  data_op.attr.sched.axis = {z0_out.id, z0_in.id, z1.id};
+
+  auto data_y = data_op.outputs[0];
+  data_y.axis = {z0_out.id, z0_in.id, z1.id};
+  data_y.repeats = {SizeExpr{{s0.id}, {s0_block.id}}, SizeExpr{{s0_block.id}}, SizeExpr{{s1.id}}};
+  data_y.strides = {SizeExpr{{s0_block.id, s1.id}}, SizeExpr{{s1.id}}, SizeExpr{{}}};
+  data_y.mem.tensor_id = 0;
+  data_y.mem.alloc_type = ALLOC_TYPE_QUEUE;
+  data_y.mem.hardware = MEM_HARDWARE_UB;
+  data_y.mem.position = POSITION_VECIN;
+  data_y.buf.id = ID_NONE;
+  data_y.que.id = 0;
+  data_y.que.depth = 2;
+  data_y.que.buf_num = 2;
+  data_y.opt.ref_tensor = ID_NONE;
+  data_y.opt.merge_scope = ID_NONE;
+
+  auto result_str = ascir::utils::DebugImplGraphStr(graph);
+
+  EXPECT_EQ(result_str, string{
+                            "Graph: test_graph\n"
+                            "Sizes:\n"
+                            "  s0: VAR\n"
+                            "  s1: CONST(100)\n"
+                            "  s0_block: CONST(100)\n"
+                            "Axis:\n"
+                            "  z0_out: s0/s0_block, ORIGINAL\n"
+                            "  z0_in: s0_block, ORIGINAL\n"
+                            "  z1: s1, ORIGINAL\n"
+                            "Nodes:\n"
+                            "  test_op: Data (0)\n"
+                            "    .axis = {z0_out, z0_in, z1, }\n"
+                            "    .api:\n"
+                            "      .type = Buffer\n"
+                            "      .unit = None\n"
+                            "    .x = (nil)\n"
+                            "    .y.dtype = float32\n"
+                            "    .y.axis = {z0_out, z0_in, z1, }\n"
+                            "    .y.repeats = {s0/s0_block, s0_block, s1, }\n"
+                            "    .y.strides = {s1*s0_block, s1, 1, }\n"
+                            "    .y.mem:\n"
+                            "      .tensor_id = 0\n"
+                            "      .alloc_type = Queue\n"
+                            "      .hardware = UB\n"
+                            "      .position = VECIN\n"
+                            "    .y.que:\n"
+                            "      .id = 0\n"
+                            "      .depth = 2\n"
+                            "      .buf_num = 2\n"
+                            "    .y.opt:\n"
+                            "      .ref_tensor = (nil)\n"
+                            "      .merge_scope = (nil)\n"
+                            });
 }
