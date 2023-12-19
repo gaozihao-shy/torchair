@@ -75,9 +75,12 @@ class ASCGraph:
 
     def build(self):
         graph = IndentedBuffer()
-        graph.writeline("return None")  # TODO: remove this once ascir ready
+        graph.splice("""
+        if os.getenv('ASCIR_NOT_READY', None):
+            return None
+        """)  # TODO: remove this once ascir ready
         graph.splice(f"""
-        import ascir
+        from pyautofuse import ascir
         graph = ascir.HintGraph('{self._name}')
         """)
         graph.splice(self.buffer.getvalue())
@@ -155,7 +158,7 @@ class NPUKernel(Kernel):
         with code.indent():
             code.splice(self.graph.build())
         code.writeline(
-            f"{self._kernel}_compiled = npu_compiler.aclnn(npu_fuser.auto_fuse({self._kernel}_graph()))")
+            f"{self._kernel}_compiled = npu_compiler.aclnn(npu_codegen.aclnn({self._kernel}_graph()))")
         code.writeline(f"def {self._kernel}({arg_def}, *, {kw_args_def}):")
         with code.indent():
             code.writeline(f"{self._kernel}_compiled({arg_def}, {kw_args_val})")
@@ -257,6 +260,6 @@ class NpuWrapperCodeGen(WrapperCodeGen):
         self.header.splice(
             f"""
                 from npu_extension_for_inductor import compiler as npu_compiler
-                from npu_extension_for_inductor import fuser as npu_fuser
+                from npu_extension_for_inductor import codegen as npu_codegen
             """
         )
