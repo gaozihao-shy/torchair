@@ -10,6 +10,7 @@ def codegen_stub(*args, **kwargs):
 
     return OpCode(test_op_proto, test_op_tiling, test_op_host_code, test_op_device_code)
 
+
 def codegen(graph):
     if os.environ.get('ASCIR_NOT_READY', None):
         return codegen_stub(graph)
@@ -18,6 +19,4 @@ def codegen(graph):
     fuser = Autofuser({})
     fused_graph = fuser.autofuse(graph)
     op_proto, tiling_def, host_tiling, op_kernel = fuser.codegen(fused_graph)
-    OpCode(op_proto, tiling_def, host_tiling, op_kernel)
-
-
+    return OpCode(op_proto, tiling_def, host_tiling, op_kernel)
