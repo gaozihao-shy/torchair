@@ -1,6 +1,7 @@
 import functools
 import itertools
 from collections import defaultdict
+from collections import namedtuple
 from typing import List, Iterable, Dict
 from sympy import symbols, simplify
 
@@ -17,6 +18,7 @@ from torch._inductor.codegen.common import (
     SizeArg, Kernel, OpOverrides,
 )
 from npu_extension_for_inductor.common.symbols import AscExpr, Loop
+from npu_extension_for_inductor.common.utils import TypeUtils
 from . import ir
 
 
@@ -99,10 +101,10 @@ class NPUKernel(Kernel):
         cls._index += 1
         return name
 
-    def __init__(self, *, body: LoopBody, buf_sizes):
+    def __init__(self, *, body: LoopBody, buf_desc):
         super().__init__()
         self.graph = ASCGraph(self.compute)
-        self._buf_sizes = buf_sizes
+        self._buf_desc = buf_desc
         self._kernel = NPUKernel.next_kernel_name()
         self._size_vars = set()
         self._axis_exprs = dict()
@@ -120,7 +122,10 @@ class NPUKernel(Kernel):
             self.graph.axis(axis.name, range_expr)
 
     def _buf_size(self, buf):
-        return [str(AscExpr(s)) for s in self._buf_sizes[buf]]
+        return [str(AscExpr(s)) for s in self._buf_desc[buf].size]
+
+    def _buf_dtype(self, buf):
+        return TypeUtils.torch_to_asc(self._buf_desc[buf].dtype)
 
     def _index_to_loop(self, index: sympy.Expr):
         loop = Loop()
@@ -160,7 +165,7 @@ class NPUKernel(Kernel):
     def load(self, name: str, index: sympy.Expr):
         self.args.input(name)
         self.graph.input(name)
-        data = ir.data(name, sizes=self._buf_size(name))
+        data = ir.data(name, sizes=self._buf_size(name), dtype=self._buf_dtype(name))
         load = ir.load(data)
         self.graph.mark_iterable(load, self._index_to_loop(index))
         return load
@@ -173,7 +178,7 @@ class NPUKernel(Kernel):
         self.graph.output(name)
         store = ir.store(value)
         self.graph.mark_iterable(store, self._index_to_loop(index))
-        ir.data(name, input=store, sizes=self._buf_size(name))
+        ir.data(name, input=store, sizes=self._buf_size(name), dtype=self._buf_dtype(name))
         return store
 
     def reduction(self, dtype, src_dtype, reduction_type, value):
@@ -208,12 +213,13 @@ class NPUScheduling(BaseScheduling):
         for i, node in enumerate(nodes):
             print(f"Node {i}: {type(node).__name__}\n{node._body.debug_str()}")
 
-            buf_sizes = dict()
-            buf_sizes[node.node.name] = node.node.layout.size
+            BufDesc = namedtuple("BufDesc", ['size', 'dtype'])
+            buf_desc = dict()
+            buf_desc[node.node.name] = BufDesc(node.node.layout.size, V.graph.get_dtype(node.node.name))
             for buf in node.read_writes.reads:
-                buf_sizes[buf.name] = buf.size
+                buf_desc[buf.name] = BufDesc(buf.size, V.graph.get_dtype(buf.name))
 
-            kernel = NPUKernel(body=node._body, buf_sizes=buf_sizes)
+            kernel = NPUKernel(body=node._body, buf_desc=buf_desc)
 
             ranges = []
             for k, _ in dict(node._body.var_ranges).items():

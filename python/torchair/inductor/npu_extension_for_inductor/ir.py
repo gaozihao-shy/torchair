@@ -9,10 +9,11 @@ def abs(x):
     return f"{op}.y"
 
 
-def data(name, input=None, sizes=()):
+def data(name, *, input=None, sizes=(), dtype=None):
     graph = V.kernel.graph
     op = graph.add_op("Data", name)
     graph.buffer.writeline(f"{op}.y.size = [{', '.join(sizes)}]")
+    graph.buffer.writeline(f"{op}.y.dtype = {dtype}")
     if input:
         graph.buffer.writeline(f"{op}.x = {input}")
     return f"{op}.y"

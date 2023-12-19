@@ -11,7 +11,7 @@ import subprocess
 import torch
 from torch._inductor.codegen.common import IndentedBuffer
 from npu_extension_for_inductor.common.op_code import OpCode, OpProto
-from npu_extension_for_inductor.common.utils import torch_type_to_acl_type
+from npu_extension_for_inductor.common.utils import TypeUtils
 
 
 def _camel_to_snake(name):
@@ -395,7 +395,7 @@ class NpuInductorKernel:
         for arg in args:
             assert arg.is_contiguous()
             aclnn_args.append(CTensor(data_ptr=arg.data_ptr(), shape=CTensor.Shape(dim_num=arg.dim(), dims=(arg.shape)),
-                                      dtype=torch_type_to_acl_type(arg.dtype)))
+                                      dtype=TypeUtils.torch_to_acl(arg.dtype)))
         vals = ctypes.cast((c_int64 * len(sym_vals))(*sym_vals), c_void_p)
         self.kernel(*aclnn_args, sym_vals=CSymVals(num=c_size_t(len(sym_vals)), vals=vals))
 
