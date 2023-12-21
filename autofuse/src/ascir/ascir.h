@@ -823,13 +823,19 @@ using ImplGraph = Graph;
 
 // Operator register
 #include "graph/operator_reg.h"
-#define REG_OPS(type) \
-  namespace ge {      \
-  REG_OP(type)
+#define OPS_INPUT(index, name) ascir::OperatorInput<index> name;
+#define OPS_OUTPUT(index, name) ascir::OperatorOutput<index> name;
 
-#define END_OPS(type)      \
-  OP_END_FACTORY_REG(type) \
-  }                        \
-  ;
+#define REG_OPS(type)                 \
+  struct type : public ge::op::type { \
+    union {                           \
+      ge::Operator *__op;
+
+#define END_OPS(type)                                                                \
+    };                                                                               \
+    static constexpr const char *Type = #type;                                       \
+    ascir::NodeAttr attr;                                                            \
+    inline type(const char *name) : ge::op::type(name), __op(this), attr(*this) {} \
+  };
 
 #endif

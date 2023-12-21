@@ -31,24 +31,17 @@ void AttrEq(T &holder, const std::string attr_name, const vector<vector<int64_t>
   EXPECT_EQ(value, expect);
 }
 
-REG_OPS(Data)
+namespace ge {
+REG_OP(Data)
     .INPUT(x, TensorType::ALL())
     .OUTPUT(y, TensorType::ALL())
-    .ATTR(index, Int, 0)
-    .END_OPS(Data)
+    .OP_END_FACTORY_REG(Data)
+}
 
-        class Data : public ge::op::Data {
- public:
-  union {
-    ge::Operator *__op;
-    ascir::OperatorInput<0> x;
-    ascir::OperatorOutput<0> y;
-  };
-
-  ascir::NodeAttr attr;
-
-  inline Data(const char *name) : ge::op::Data(name), __op(this), attr(*this) {}
-};
+REG_OPS(Data)
+  OPS_INPUT(0, x)
+  OPS_OUTPUT(0, y)
+END_OPS(Data)
 
 TEST(TestAscir, AscirOperator_ShouldHas_Fields) {
   Data data("test_op");
