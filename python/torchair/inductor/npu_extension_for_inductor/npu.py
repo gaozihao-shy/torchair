@@ -136,12 +136,20 @@ class NPUKernel(Kernel):
     def _buf_dtype(self, buf):
         return TypeUtils.torch_to_asc(self._buf_desc[buf].dtype)
 
-    def _get_reduce_dims(self, index: sympy.Expr):
+    def _get_reduce_dims_and_loop(self, index: sympy.Expr):
         reduce_dims = []
-        for i, axis in enumerate(self._axis_exprs.keys()):
-            if str(index.coeff(axis)) == "0":
+        loop = Loop()
+        loop.offset = index
+        for i, (axis, range) in enumerate(self._axis_exprs.items()):
+            stride = index.coeff(axis)
+            if str(stride) == "0":
                 reduce_dims.append(i)
-        return reduce_dims
+            else:
+                loop.stride.append(stride)
+                loop.offset = simplify(loop.offset.subs(axis, 0))
+                loop.axis.append(axis)
+                loop.size.append(range)
+        return reduce_dims, loop
 
     def _index_to_loop(self, index: sympy.Expr):
         loop = Loop()
@@ -190,12 +198,12 @@ class NPUKernel(Kernel):
         self.args.output(name)
         self.graph.output(name)
 
+        reduce_dims, loop = self._get_reduce_dims_and_loop(index)
         reduction = ir.reduction(value.value, dst_dtype=TypeUtils.torch_to_asc(value.dtype),
                                  src_dtype=TypeUtils.torch_to_asc(value.src_dtype), reduction=value.reduction_type,
-                                 reduction_dim=self._get_reduce_dims(index))
-
+                                 reduction_dim=reduce_dims)
         store = ir.store(reduction)
-        self.graph.mark_iterable(store, self._index_to_loop(index))
+        self.graph.mark_iterable(store, loop)
         ir.data(name, input=store, sizes=self._buf_size(name), dtype=self._buf_dtype(name))
         return store
 
