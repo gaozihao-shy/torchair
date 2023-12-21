@@ -2,7 +2,6 @@ import dataclasses
 import functools
 import os
 from collections import defaultdict
-from collections import namedtuple
 from typing import List, Iterable, Dict
 from sympy import symbols, simplify
 
@@ -29,6 +28,22 @@ class NPUOverrides(OpOverrides):
 
     def __getattr__(self, item):
         return getattr(ir, item)
+
+
+class BufDesc:
+    def __init__(self, *, size, dtype, is_output=False, src=None):
+        self._size = size
+        self._dtype = dtype
+        self.is_output: bool = is_output
+        self.src = src
+
+    @property
+    def asc_size(self):
+        return [str(AscExpr(s)) for s in self._size]
+
+    @property
+    def asc_dtype(self):
+        return TypeUtils.torch_to_asc(self._dtype)
 
 
 class ASCGraph:
@@ -99,6 +114,10 @@ class Reduction:
     src_dtype: torch.dtype
     reduction_type: str
     value: str
+    src: str
+
+    def __str__(self) -> str:
+        return self.src
 
 
 class NPUKernel(Kernel):
@@ -111,17 +130,17 @@ class NPUKernel(Kernel):
         cls._index += 1
         return name
 
-    def __init__(self, *, body: LoopBody, buf_desc):
+    def __init__(self, *, var_ranges, indexing_exprs, buf_desc):
         super().__init__()
         self.graph = ASCGraph(self.compute)
-        self._buf_desc = buf_desc
+        self._buf_desc: Dict[str:BufDesc] = buf_desc
         self._kernel = NPUKernel.next_kernel_name()
         self._size_vars = set()
         self._axis_exprs = dict()
-        for axis, expr in body.var_ranges.items():
+        for axis, expr in var_ranges.items():
             self._size_vars.update(V.graph.sizevars.simplify(expr).free_symbols)
             self._axis_exprs[sympy.Symbol(axis.name)] = expr
-        for index, expr in body.indexing_exprs.items():
+        for index, expr in indexing_exprs.items():
             self._size_vars.update(
                 [s for s in V.graph.sizevars.simplify(expr).free_symbols if not s.name.startswith('z')])
         self._size_vars = sorted(self._size_vars, key=lambda x: x.name)
@@ -188,36 +207,45 @@ class NPUKernel(Kernel):
         return code.getvalue()
 
     def load(self, name: str, index: sympy.Expr):
-        self.args.input(name)
-        self.graph.input(name)
-        data = ir.data(name, sizes=self._buf_size(name), dtype=self._buf_dtype(name))
+        buf: BufDesc = self._buf_desc[name]
+        data = buf.src
+        if not data:
+            self.args.input(name)
+            self.graph.input(name)
+            data = ir.data(name, sizes=buf.asc_size, dtype=buf.asc_dtype)
+            buf.src = data
         load = ir.load(data)
         self.graph.mark_iterable(load, self._index_to_loop(index))
         return load
 
-    def store_reduction(self, name, index, value: Reduction):
-        self.args.output(name)
-        self.graph.output(name)
+    def _mark_buf_src(self, name, src):
+        buf: BufDesc = self._buf_desc[name]
+        buf.src = src
+        if buf.is_output:
+            self.args.output(name)
+            self.graph.output(name)
+            ir.data(name, input=src, sizes=buf.asc_size, dtype=buf.asc_dtype)
 
+    def store_reduction(self, name, index, value: Reduction):
         reduce_dims, loop = self._get_reduce_dims_and_loop(index)
         reduction = ir.reduction(value.value, dst_dtype=TypeUtils.torch_to_asc(value.dtype),
                                  src_dtype=TypeUtils.torch_to_asc(value.src_dtype), reduce_type=value.reduction_type,
                                  reduce_dims=reduce_dims)
         store = ir.store(reduction)
+        value.src = store
         self.graph.mark_iterable(store, loop)
-        ir.data(name, input=store, sizes=self._buf_size(name), dtype=self._buf_dtype(name))
+        self._mark_buf_src(name, store)
         return store
 
     def store(self, name, index, value, mode=None):
-        self.args.output(name)
-        self.graph.output(name)
         store = ir.store(value)
         self.graph.mark_iterable(store, self._index_to_loop(index))
-        ir.data(name, input=store, sizes=self._buf_size(name), dtype=self._buf_dtype(name))
+
+        self._mark_buf_src(name, store)
         return store
 
     def reduction(self, dtype, src_dtype, reduction_type, value):
-        return Reduction(dtype, src_dtype, reduction_type, value)
+        return Reduction(dtype, src_dtype, reduction_type, value, '')
 
 
 class NPUScheduling(BaseScheduling):
@@ -244,37 +272,52 @@ class NPUScheduling(BaseScheduling):
         """
         Generate a kernel given a list of pre-fused nodes.
         """
-        print(f"{'-' * 5} codegen_nodes {'-' * 5}")
+        print(f"Codegen for {'Fused' if len(nodes) > 1 else ''}SchedulerNode", flush=True)
+        buf_desc = dict()
+        var_ranges = None
+        indexing_exprs = None
+        output_bufs = []
         for i, node in enumerate(nodes):
-            print(f"Node {i}: {type(node).__name__}\n{node._body.debug_str()}")
+            body: LoopBody = getattr(node, "_body")
+            print(f"Codegen for node {node.node.name}", flush=True)
+            print(f"{body.debug_str()}", flush=True)
 
-            BufDesc = namedtuple("BufDesc", ['size', 'dtype'])
-            buf_desc = dict()
-            buf_desc[node.node.name] = BufDesc(node.node.layout.size, V.graph.get_dtype(node.node.name))
+            if i == 0:
+                var_ranges = body.var_ranges
+                indexing_exprs = body.indexing_exprs
+            else:
+                assert str(var_ranges) == str(body.var_ranges)
+                assert str(indexing_exprs) == str(body.indexing_exprs)
+            is_output = any([isinstance(v.node, torch._inductor.scheduler.OutputNode) for v in node.users])
+            if is_output:
+                output_bufs.append(node)
+            buf_desc[node.node.name] = BufDesc(size=node.node.layout.size, dtype=V.graph.get_dtype(node.node.name),
+                                               is_output=is_output)
             for buf in node.read_writes.reads:
-                buf_desc[buf.name] = BufDesc(buf.size, V.graph.get_dtype(buf.name))
+                if buf.name not in buf_desc:
+                    buf_desc[buf.name] = BufDesc(size=buf.size, dtype=V.graph.get_dtype(buf.name))
 
-            kernel = NPUKernel(body=node._body, buf_desc=buf_desc)
+        ranges = [[sympy.Symbol(f"{k}")] for k in dict(var_ranges).keys()]
+        kernel = NPUKernel(var_ranges=var_ranges, indexing_exprs=indexing_exprs, buf_desc=buf_desc)
 
-            ranges = []
-            for k, _ in dict(node._body.var_ranges).items():
-                ranges.append([sympy.Symbol(f"{k}")])
-
+        for i, node in enumerate(nodes):
             with V.set_kernel_handler(kernel), kernel:
                 node.codegen(ranges)
+            kernel.compute.writeline(f"# end of node {node.node.name}")
 
-            wrapper: WrapperCodeGen = V.graph.wrapper_code
-            wrapper.header.splice("\n\n")
-            wrapper.header.splice(kernel.code)
+        wrapper: WrapperCodeGen = V.graph.wrapper_code
+        wrapper.header.splice("\n\n")
+        wrapper.header.splice(kernel.code)
 
-            _, call_args, _ = kernel.args.python_argdefs()
+        _, call_args, _ = kernel.args.python_argdefs()
 
-            # Manual combine size vars with tensor sizes
-            used_sizes = list(sorted(kernel.graph.size_vars))
-            call_args.append(f"sym_vals=[{', '.join([s for s in used_sizes])}]")
+        # Manual combine size vars with tensor sizes
+        used_sizes = list(sorted(kernel.graph.size_vars))
+        call_args.append(f"sym_vals=[{', '.join([s for s in used_sizes])}]")
 
+        for node in output_bufs:
             node.mark_run()
-            wrapper.writeline(wrapper.wrap_kernel_call(kernel.kernel_name, call_args))
+        wrapper.writeline(wrapper.wrap_kernel_call(kernel.kernel_name, call_args))
 
     def codegen_sync(self):
         raise NotImplementedError()
