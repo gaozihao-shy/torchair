@@ -200,8 +200,8 @@ class NPUKernel(Kernel):
 
         reduce_dims, loop = self._get_reduce_dims_and_loop(index)
         reduction = ir.reduction(value.value, dst_dtype=TypeUtils.torch_to_asc(value.dtype),
-                                 src_dtype=TypeUtils.torch_to_asc(value.src_dtype), reduction=value.reduction_type,
-                                 reduction_dim=reduce_dims)
+                                 src_dtype=TypeUtils.torch_to_asc(value.src_dtype), reduce_type=value.reduction_type,
+                                 reduce_dims=reduce_dims)
         store = ir.store(reduction)
         self.graph.mark_iterable(store, loop)
         ir.data(name, input=store, sizes=self._buf_size(name), dtype=self._buf_dtype(name))
