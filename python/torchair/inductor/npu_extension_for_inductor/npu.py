@@ -76,7 +76,7 @@ class ASCGraph:
     def build(self):
         graph = IndentedBuffer()
         graph.splice("""
-        if os.getenv('ASCIR_NOT_READY', None):
+        if os.getenv('ASCIR_NOT_READY', None) == "1":
             return None
         """)  # TODO: remove this once ascir ready
         graph.splice(f"""
@@ -302,6 +302,8 @@ def as_default_inductor_backend():
 
         @functools.wraps(f)
         def wrapper(*args, **kwargs):
+            if os.getenv("DISABLE_NPU_FALLBACK", None) == "1":
+                return f(*args, **kwargs)
             print(f"Inductor npu fallback: {op}", flush=True)
             return fallback_handler(op, add_to_fallback_set=False)(*args, **kwargs)
 

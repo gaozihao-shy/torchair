@@ -8,6 +8,16 @@ import torch
 import unittest
 
 
+@contextlib.contextmanager
+def disable_npu_fallback(disable=True):
+    old = os.getenv("DISABLE_NPU_FALLBACK", "0")
+    try:
+        os.environ["DISABLE_NPU_FALLBACK"] = "1" if disable else "0"
+        yield
+    finally:
+        os.environ["DISABLE_NPU_FALLBACK"] = old
+
+
 class InductorNpuBackendTest(unittest.TestCase):
     def test_abs(self):
         """
@@ -51,7 +61,8 @@ class InductorNpuBackendTest(unittest.TestCase):
             return x
 
         x = torch.ones(2, 3, 4, dtype=torch.float16)
-        y = test_add_softmax(x)
+        with disable_npu_fallback():
+            y = test_add_softmax(x)
 
         self.assertTrue(torch.allclose(y, torch.softmax(torch.add(x, x), dim=1)))
 
