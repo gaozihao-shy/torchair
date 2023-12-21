@@ -9,6 +9,7 @@ from sympy import symbols, simplify
 import sympy
 
 import torch  # noqa
+from torch._inductor.codegen.triton import TritonScheduling
 
 from torch._inductor.codegen.wrapper import WrapperCodeGen
 from torch._inductor.ir import LoopBody
@@ -50,7 +51,7 @@ class ASCGraph:
             name = f"{name}{'' if num == 0 else num}"
         self.buffer.writeline(f"{name} = ascir.ops.{type}('{name}')")
         self.buffer.writeline(f"{name}.attr.sched.exec_order = {self.num_ops}")
-        self.buffer.writeline(f"{name}.attr.sched.axis = [{', '.join([s for s in self.axis_vars])}]")
+        self.buffer.writeline(f"{name}.attr.sched.axis = [{', '.join([s for s in sorted(self.axis_vars)])}]")
         self.num_ops += 1
         return name
 
@@ -223,16 +224,16 @@ class NPUScheduling(BaseScheduling):
     def __init__(self, scheduler):
         super().__init__()
         self.scheduler = scheduler
+        self._fuse_judge = TritonScheduling(scheduler)
 
     def can_fuse_vertical(self, node1: BaseSchedulerNode, node2: BaseSchedulerNode):
-        return False
+        return self._fuse_judge.can_fuse_vertical(node1, node2)
 
     def can_fuse_horizontal(self, node1: BaseSchedulerNode, node2: BaseSchedulerNode):
-        return False
+        return self._fuse_judge.can_fuse_vertical(node1, node2)
 
     def group_fn(self, sizes):
-        # 这个函数是用来处理迭代大小的，例如将[s0, s1, s2]的sizes变换为[s0, s1*s2]
-        return sizes
+        return self._fuse_judge.group_fn(sizes)
 
     def codegen_template(
             self, template_node: SchedulerNode, epilogue_nodes: List[SchedulerNode]
