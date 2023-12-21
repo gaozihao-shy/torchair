@@ -109,6 +109,34 @@ inline ascir::Graph CreateTestGraph() {
   return std::move(graph);
 }
 
+TEST(Ascir_AxisOperations, SizeExpr_SupportZero) {
+  SizeExpr zero = SizeExpr::Zero();
+  EXPECT_TRUE(zero.is_zero);
+}
+
+TEST(Ascir_AxisOperations, SizeExpr_SupportCompareToOne) {
+  SizeExpr one = SizeExpr::One();
+  EXPECT_TRUE(one == 1);
+}
+
+TEST(Ascir_AxisOperations, SizeExpr_MulZero_WillBeZero) {
+  SizeExpr result = SizeExpr::One() * SizeExpr::Zero();
+  EXPECT_TRUE(result.is_zero);
+
+  SizeExpr expr = SizeExpr::One();
+  expr *= SizeExpr::Zero();
+  EXPECT_TRUE(expr.is_zero);
+}
+
+TEST(Ascir_AxisOperations, SizeExpr_ZeroDivAny_WillBeZero) {
+  SizeExpr result = SizeExpr::Zero() / SizeExpr::One();
+  EXPECT_TRUE(result.is_zero);
+
+  SizeExpr expr = SizeExpr::Zero();
+  expr /= SizeExpr::One();
+  EXPECT_TRUE(expr.is_zero);
+}
+
 TEST(Ascir_AxisOperations, SizeExpr_SupportConstructBy_SizeVar) {
   ascir::Graph graph("test_graph");
 
