@@ -1,4 +1,6 @@
+import dataclasses
 import functools
+import os
 from collections import defaultdict
 from collections import namedtuple
 from typing import List, Iterable, Dict
@@ -90,6 +92,14 @@ class ASCGraph:
         return graph
 
 
+@dataclasses.dataclass
+class Reduction:
+    dtype: torch.dtype
+    src_dtype: torch.dtype
+    reduction_type: str
+    value: str
+
+
 class NPUKernel(Kernel):
     overrides = NPUOverrides
     _index = 0
@@ -125,6 +135,13 @@ class NPUKernel(Kernel):
 
     def _buf_dtype(self, buf):
         return TypeUtils.torch_to_asc(self._buf_desc[buf].dtype)
+
+    def _get_reduce_dims(self, index: sympy.Expr):
+        reduce_dims = []
+        for i, axis in enumerate(self._axis_exprs.keys()):
+            if str(index.coeff(axis)) == "0":
+                reduce_dims.append(i)
+        return reduce_dims
 
     def _index_to_loop(self, index: sympy.Expr):
         loop = Loop()
@@ -169,8 +186,18 @@ class NPUKernel(Kernel):
         self.graph.mark_iterable(load, self._index_to_loop(index))
         return load
 
-    def store_reduction(self, name, index, value):
-        raise NotImplementedError()
+    def store_reduction(self, name, index, value: Reduction):
+        self.args.output(name)
+        self.graph.output(name)
+
+        reduction = ir.reduction(value.value, dst_dtype=TypeUtils.torch_to_asc(value.dtype),
+                                 src_dtype=TypeUtils.torch_to_asc(value.src_dtype), reduction=value.reduction_type,
+                                 reduction_dim=self._get_reduce_dims(index))
+
+        store = ir.store(reduction)
+        self.graph.mark_iterable(store, self._index_to_loop(index))
+        ir.data(name, input=store, sizes=self._buf_size(name), dtype=self._buf_dtype(name))
+        return store
 
     def store(self, name, index, value, mode=None):
         self.args.output(name)
@@ -181,7 +208,7 @@ class NPUKernel(Kernel):
         return store
 
     def reduction(self, dtype, src_dtype, reduction_type, value):
-        raise NotImplementedError()
+        return Reduction(dtype, src_dtype, reduction_type, value)
 
 
 class NPUScheduling(BaseScheduling):
@@ -269,13 +296,13 @@ def as_default_inductor_backend():
     from torch._inductor.lowering import lowerings
     def _wrap_npu(op, f):
         suffix = str(op).split('.')
-        if hasattr(ir, suffix[-1]) or (suffix[-1] == "default" and hasattr(ir, suffix[-2])):
-            print(f"Inductor npu currently support: {op}", flush=True)
+        # TODO: implicit assumption that aten or prims ops are supported
+        if len(suffix) > 1 and hasattr(ir, suffix[1]):
             return f
 
         @functools.wraps(f)
         def wrapper(*args, **kwargs):
-            print(f"Inductor npu force fallback: {op}", flush=True)
+            print(f"Inductor npu fallback: {op}", flush=True)
             return fallback_handler(op, add_to_fallback_set=False)(*args, **kwargs)
 
         return wrapper

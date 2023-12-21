@@ -1,3 +1,4 @@
+import contextlib
 import os
 
 os.environ["NPU_CORE_TYPE"] = "ai_core-ascend910B1"  # 要和stub实现、执行环境匹配
@@ -37,6 +38,22 @@ class InductorNpuBackendTest(unittest.TestCase):
         y = test_abs_sqrt(x)
 
         self.assertTrue(torch.allclose(y, torch.sqrt(torch.abs(x))))
+
+    def test_add_softmax(self):
+        """
+        测试softmax复杂算子，包含reduce/cast等特殊操作
+        """
+
+        @torch.compile(dynamic=True)
+        def test_add_softmax(x):
+            x = torch.add(x, x)
+            x = torch.softmax(x, dim=0)
+            return x
+
+        x = torch.ones(2, 3, 4, dtype=torch.float16)
+        y = test_add_softmax(x)
+
+        self.assertTrue(torch.allclose(y, torch.softmax(torch.add(x, x), dim=1)))
 
 
 if __name__ == '__main__':
