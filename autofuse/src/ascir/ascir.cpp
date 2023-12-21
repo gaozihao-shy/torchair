@@ -16,6 +16,19 @@ const char* SizeVar::TypeStr(Type type) {
   return TypeToStr[type];
 }
 
+SizeExpr::SizeExpr(std::initializer_list<SizeVar> nums, std::initializer_list<SizeVar> dens) {
+  for (auto &num : nums) {
+    this->nums.push_back(num.id);
+  }
+
+  for (auto den : dens) {
+    this->dens.push_back(den.id);
+  }
+
+  std::sort(this->nums.begin(), this->nums.end());
+  std::sort(this->dens.begin(), this->dens.end());
+}
+
 SizeExpr::SizeExpr(std::initializer_list<SizeVarId> nums, std::initializer_list<SizeVarId> dens) {
   this->nums = nums;
   this->dens = dens;
@@ -23,7 +36,7 @@ SizeExpr::SizeExpr(std::initializer_list<SizeVarId> nums, std::initializer_list<
   std::sort(this->dens.begin(), this->dens.end());
 }
 
-SizeExpr SizeExpr::operator/(const SizeExpr &rhs) {
+SizeExpr SizeExpr::operator/(const SizeExpr &rhs) const {
   SizeExpr result = *this;
   result.nums.insert(result.nums.end(), rhs.dens.begin(), rhs.dens.end());
   result.dens.insert(result.dens.end(), rhs.nums.begin(), rhs.nums.end());
@@ -40,7 +53,7 @@ SizeExpr &SizeExpr::operator/=(const SizeExpr &rhs) {
   return *this;
 }
 
-SizeExpr SizeExpr::operator*(const SizeExpr &rhs) {
+SizeExpr SizeExpr::operator*(const SizeExpr &rhs) const {
   SizeExpr result = *this;
   result.nums.insert(result.nums.end(), rhs.nums.begin(), rhs.nums.end());
   result.dens.insert(result.dens.end(), rhs.dens.begin(), rhs.dens.end());

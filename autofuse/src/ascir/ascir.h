@@ -79,14 +79,35 @@ struct SizeExpr {
   std::vector<SizeVarId> nums;
   std::vector<SizeVarId> dens;
 
-  SizeExpr operator/(const SizeExpr &rhs);
+  SizeExpr operator/(const SizeExpr &rhs) const;
   SizeExpr &operator/=(const SizeExpr &rhs);
-  SizeExpr operator*(const SizeExpr &rhs);
+  SizeExpr operator*(const SizeExpr &rhs) const;
   SizeExpr &operator*=(const SizeExpr &rhs);
   bool operator==(const SizeExpr &rhs) const;
 
-  SizeExpr(std::initializer_list<SizeVarId> nums = {}, std::initializer_list<SizeVarId> dens = {});
+  inline SizeExpr() {};
+  inline SizeExpr(const SizeVar &size) {
+    this->nums.push_back(size.id);
+  };
+  SizeExpr(const SizeVarId &size) {
+    this->nums.push_back(size);
+  }
+  explicit SizeExpr(std::initializer_list<SizeVarId> nums, std::initializer_list<SizeVarId> dens);
+  explicit SizeExpr(std::initializer_list<SizeVar> nums, std::initializer_list<SizeVar> dens);
 };
+
+inline SizeExpr operator/(const SizeVar &lhs, const SizeVar &rhs) {
+  return SizeExpr({lhs.id}, {rhs.id});
+}
+inline SizeExpr operator/(const SizeVar &lhs, const SizeExpr &rhs) {
+  return SizeExpr({lhs.id}) / rhs;
+}
+inline SizeExpr operator*(const SizeVar &lhs, const SizeVar &rhs) {
+  return SizeExpr({lhs.id, rhs.id}, {});
+}
+inline SizeExpr operator*(const SizeVar &lhs, const SizeExpr &rhs) {
+  return SizeExpr({lhs.id}) * rhs;
+}
 
 using AxisId = Identifier;
 struct Axis {
