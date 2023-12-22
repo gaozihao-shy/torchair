@@ -225,7 +225,11 @@ class NPUKernel(Kernel):
         else:
             data = buf.src
         load = ir.load(data)
-        self.graph.mark_iterable(load, self._index_to_loop(index))
+        loop = self._index_to_loop(index)
+        self.graph.mark_iterable(load, loop)
+        if not loop.is_contiguous():
+            load = ir.broadcast(load)
+            self.graph.mark_iterable(load, loop.contiguous())
         return load
 
     def _mark_buf_src(self, name, src):

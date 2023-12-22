@@ -32,6 +32,13 @@ def exp(x):
     return f"{op}.y"
 
 
+def broadcast(x):
+    graph = V.kernel.graph
+    op = graph.add_op("Broadcast")
+    graph.buffer.writeline(f"{op}.x = {x}")
+    return f"{op}.y"
+
+
 def truediv(x1, x2):
     graph = V.kernel.graph
     op = graph.add_op("TrueDiv")

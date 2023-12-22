@@ -210,6 +210,7 @@ class VASCGraph:
             return
         graph: pydot.Dot = pydot.Dot(rankdir="TB")
         cluster_nodes = []
+        type_colors = {"Data": "AliceBlue", "Broadcast": "LightBlue"}
         for n in self.graph.nodes:
             n: VOp = n
             label = "{"
@@ -221,8 +222,8 @@ class VASCGraph:
                     label += f"|{attr.name}={attr.v}"
             label += "}"
             style = self.style_template.copy()
-            if n.type == "Data":
-                style["fillcolor"] = "AliceBlue"
+            if n.type in type_colors:
+                style["fillcolor"] = type_colors[n.type]
             dot_node = pydot.Node(n.name, label=label, **style)
             for i, input in n.inputs.items():
                 graph.add_edge(pydot.Edge(input.src.op.name, n.name, label=str(i), fontsize='8'))
