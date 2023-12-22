@@ -208,33 +208,34 @@ class NPUKernel(Kernel):
 
     def load(self, name: str, index: sympy.Expr):
         buf: BufDesc = self._buf_desc[name]
-        data = buf.src
-        if not data:
+        if not buf.src:
             self.args.input(name)
             self.graph.input(name)
             data = ir.data(name, sizes=buf.asc_size, dtype=buf.asc_dtype)
             buf.src = data
+        else:
+            data = ir.data(name, input=buf.src, sizes=buf.asc_size, dtype=buf.asc_dtype)
         load = ir.load(data)
         self.graph.mark_iterable(load, self._index_to_loop(index))
         return load
 
     def _mark_buf_src(self, name, src):
         buf: BufDesc = self._buf_desc[name]
-        buf.src = src
+        data = ir.data(name, input=src, sizes=buf.asc_size, dtype=buf.asc_dtype)
+        buf.src = data
         if buf.is_output:
             self.args.output(name)
             self.graph.output(name)
-            ir.data(name, input=src, sizes=buf.asc_size, dtype=buf.asc_dtype)
+        return data
 
     def store_reduction(self, name, index, value: Reduction):
         reduce_dims, loop = self._get_reduce_dims_and_loop(index)
         reduction = ir.reduction(value.value, dst_dtype=TypeUtils.torch_to_asc(value.dtype),
-                                 src_dtype=TypeUtils.torch_to_asc(value.src_dtype), reduce_type=value.reduction_type,
-                                 reduce_dims=reduce_dims)
+                                 src_dtype=TypeUtils.torch_to_asc(value.src_dtype), reduce_type=value.reduction_type)
+        self.graph.mark_iterable(reduction, loop)
         store = ir.store(reduction)
-        value.src = store
         self.graph.mark_iterable(store, loop)
-        self._mark_buf_src(name, store)
+        value.src = self._mark_buf_src(name, store)
         return store
 
     def store(self, name, index, value, mode=None):

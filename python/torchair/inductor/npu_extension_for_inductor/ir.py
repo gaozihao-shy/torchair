@@ -49,14 +49,13 @@ def to_dtype(x, dst_dtype, src_dtype=None):
     return f"{op}.y"
 
 
-def reduction(x, *, dst_dtype, src_dtype, reduce_type, reduce_dims=None):
+def reduction(x, *, dst_dtype, src_dtype, reduce_type):
     graph = V.kernel.graph
-    op = graph.add_op("Reduction")
+    op = graph.add_op(reduce_type.capitalize())
     graph.buffer.writeline(f"{op}.x = {x}")
     graph.buffer.writeline(f"{op}.attr.src_dtype = {src_dtype}")
     graph.buffer.writeline(f"{op}.attr.dst_dtype = {dst_dtype}")
-    graph.buffer.writeline(f"{op}.attr.reduce_type = '{reduce_type}'")
-    graph.buffer.writeline(f"{op}.attr.reduce_dims = {reduce_dims}")
+    graph.buffer.writeline(f"{op}.attr.compute_type = 'reduce'")
     return f"{op}.y"
 
 
