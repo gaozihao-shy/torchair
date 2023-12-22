@@ -209,11 +209,9 @@ class VASCGraph:
             print("Please install pydot first.")
             return
         graph: pydot.Dot = pydot.Dot(rankdir="TB")
+        cluster_nodes = []
         for n in self.graph.nodes:
             n: VOp = n
-            style = self.style_template.copy()
-            if n.type == "Data":
-                style["fillcolor"] = "AliceBlue"
             label = "{"
             label += f"name={n.name}|type={n.type}|"
             attr_prefix = f"{n.name}.attr."
@@ -222,10 +220,25 @@ class VASCGraph:
                 for attr in output.reals():
                     label += f"|{attr.name}={attr.v}"
             label += "}"
+            style = self.style_template.copy()
+            if n.type == "Data":
+                style["fillcolor"] = "AliceBlue"
             dot_node = pydot.Node(n.name, label=label, **style)
-            graph.add_node(dot_node)
             for i, input in n.inputs.items():
                 graph.add_edge(pydot.Edge(input.src.op.name, n.name, label=str(i), fontsize='8'))
+
+            if n.type != "Data":
+                cluster_nodes.append(dot_node)
+                continue
+
+            cluster = pydot.Cluster(n.name, label=n.name, labeljust='c')
+            cluster.add_node(dot_node)
+            if n.name.startswith("buf"):
+                for node in cluster_nodes:
+                    cluster.add_node(node)
+                cluster_nodes.clear()
+            graph.add_subgraph(cluster)
+
         graph.write_svg(f"./{self.graph.name}.svg")
 
 
