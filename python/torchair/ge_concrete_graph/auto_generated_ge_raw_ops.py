@@ -84377,3 +84377,351 @@ def MatmulAllReduce(x1: Tensor,
 
 
     return y
+
+
+# This api is auto-generated from IR MatmulReduceScatter
+@auto_convert_to_tensor([False, False, False], [False, False, True])
+def MatmulReduceScatter(x1: Tensor,
+                        x2: Tensor,
+                        bias: Optional[Tensor],
+                        *,
+                        group: str,
+                        reduce_op: str="sum",
+                        is_trans_a: bool=False,
+                        is_trans_b: bool=False,
+                        comm_turn: int=0,
+                        dependencies=[],
+                        node_name=None):
+    """
+    REG_OP(MatmulReduceScatter)\n
+    .INPUT(x1, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .INPUT(x2, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .REQUIRED_ATTR(group, String)\n
+    .ATTR(reduce_op, String, "sum")\n
+    .ATTR(is_trans_a, Bool, false)\n
+    .ATTR(is_trans_b, Bool, false)\n
+    .ATTR(comm_turn, Int, 0)\n
+    """
+    op = get_default_ge_graph().op.add()
+    op.type = "MatmulReduceScatter"
+    op.name = next_unique_name(node_name, "MatmulReduceScatter")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    op.input.append(x1.tensor)
+    op.input_desc.add().CopyFrom(x1.desc)
+    op.input_desc[-1].name = "x1"
+    op.input.append(x2.tensor)
+    op.input_desc.add().CopyFrom(x2.desc)
+    op.input_desc[-1].name = "x2"
+    if bias is not None:
+        op.input.append(bias.tensor)
+        op.input_desc.add().CopyFrom(bias.desc)
+        op.input_desc[-1].name = "bias"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "bias"
+
+    # process attrs
+    op.attr["group"].s = compat_as_bytes(group)
+    op.attr["reduce_op"].s = compat_as_bytes(reduce_op)
+    op.attr["is_trans_a"].b = is_trans_a
+    op.attr["is_trans_b"].b = is_trans_b
+    op.attr["comm_turn"].i = comm_turn
+
+    # process outputs
+    output_index = 0
+    op.output_desc.add().name = "y"
+    y = Tensor(op, output_index)
+    output_index += 1
+
+
+    return y
+
+
+# This api is auto-generated from IR AllGatherMatmul
+@auto_convert_to_tensor([False, False, False], [False, False, True])
+def AllGatherMatmul(x1: Tensor,
+                    x2: Tensor,
+                    bias: Optional[Tensor],
+                    *,
+                    group: str,
+                    is_trans_a: bool=False,
+                    is_trans_b: bool=False,
+                    gather_index: int=0,
+                    comm_turn: int=0,
+                    dependencies=[],
+                    node_name=None):
+    """
+    REG_OP(AllGatherMatmul)\n
+    .INPUT(x1, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .INPUT(x2, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .OUTPUT(gather_out, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .REQUIRED_ATTR(group, String)\n
+    .ATTR(is_trans_a, Bool, false)\n
+    .ATTR(is_trans_b, Bool, false)\n
+    .ATTR(gather_index, Int, 0)\n
+    .ATTR(comm_turn, Int, 0)\n
+    """
+    op = get_default_ge_graph().op.add()
+    op.type = "AllGatherMatmul"
+    op.name = next_unique_name(node_name, "AllGatherMatmul")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    op.input.append(x1.tensor)
+    op.input_desc.add().CopyFrom(x1.desc)
+    op.input_desc[-1].name = "x1"
+    op.input.append(x2.tensor)
+    op.input_desc.add().CopyFrom(x2.desc)
+    op.input_desc[-1].name = "x2"
+    if bias is not None:
+        op.input.append(bias.tensor)
+        op.input_desc.add().CopyFrom(bias.desc)
+        op.input_desc[-1].name = "bias"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "bias"
+
+    # process attrs
+    op.attr["group"].s = compat_as_bytes(group)
+    op.attr["is_trans_a"].b = is_trans_a
+    op.attr["is_trans_b"].b = is_trans_b
+    op.attr["gather_index"].i = gather_index
+    op.attr["comm_turn"].i = comm_turn
+
+    # process outputs
+    output_index = 0
+    op.output_desc.add().name = "y"
+    y = Tensor(op, output_index)
+    output_index += 1
+    op.output_desc.add().name = "gather_out"
+    gather_out = Tensor(op, output_index)
+    output_index += 1
+
+
+    return y, gather_out
+
+
+# This api is auto-generated from IR WeightQuantBatchMatmulV2
+@auto_convert_to_tensor([False, False, False, False, False, False, False],
+                        [False, False, False, True, True, True, True])
+def WeightQuantBatchMatmulV2(x: Tensor,
+                             weight: Tensor,
+                             antiquant_scale: Tensor,
+                             antiquant_offset: Optional[Tensor],
+                             quant_scale: Optional[Tensor],
+                             quant_offset: Optional[Tensor],
+                             bias: Optional[Tensor],
+                             *,
+                             transpose_x: bool = False,
+                             transpose_weight: bool = False,
+                             dependencies=[],
+                             node_name=None):
+    """REG_OP(WeightQuantBatchMatmulV2)\n
+    .INPUT(x, TensorType({DT_FLOAT16,DT_BF16}))\n
+    .INPUT(weight, TensorType({DT_INT8}))\n
+    .INPUT(antiquant_scale, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .OPTIONAL_INPUT(antiquant_offset, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .OPTIONAL_INPUT(quant_scale, TensorType({DT_FLOAT, DT_UINT64}))\n
+    .OPTIONAL_INPUT(quant_offset, TensorType({DT_FLOAT}))\n
+    .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT16, DT_FLOAT}))\n
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))\n
+    .ATTR(transpose_x, Bool, false)\n
+    .ATTR(transpose_weight, Bool, false)\n
+    """
+
+    op = get_default_ge_graph().op.add()
+    op.type = "WeightQuantBatchMatmulV2"
+    op.name = next_unique_name(node_name, "WeightQuantBatchMatmulV2")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    op.input.append(x.tensor)
+    op.input_desc.add().CopyFrom(x.desc)
+    op.input_desc[-1].name = "x"
+    op.input.append(weight.tensor)
+    op.input_desc.add().CopyFrom(weight.desc)
+    op.input_desc[-1].name = "weight"
+    op.input.append(antiquant_scale.tensor)
+    op.input_desc.add().CopyFrom(antiquant_scale.desc)
+    op.input_desc[-1].name = "antiquant_scale"
+    if antiquant_offset is not None:
+        op.input.append(antiquant_offset.tensor)
+        op.input_desc.add().CopyFrom(antiquant_offset.desc)
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+    op.input_desc[-1].name = "antiquant_offset"
+    if quant_scale is not None:
+        op.input.append(quant_scale.tensor)
+        op.input_desc.add().CopyFrom(quant_scale.desc)
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+    op.input_desc[-1].name = "quant_scale"
+    if quant_offset is not None:
+        op.input.append(quant_offset.tensor)
+        op.input_desc.add().CopyFrom(quant_offset.desc)
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+    op.input_desc[-1].name = "quant_offset"
+    if bias is not None:
+        op.input.append(bias.tensor)
+        op.input_desc.add().CopyFrom(bias.desc)
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+    op.input_desc[-1].name = "bias"
+
+    # process attrs
+    op.attr["transpose_x"].b = transpose_x
+    op.attr["transpose_weight"].b = transpose_weight
+
+    # process outputs
+    output_index = 0
+    op.output_desc.add().name = "y"
+    y = Tensor(op, output_index)
+    output_index += 1
+
+
+    return y
+
+
+# This api is auto-generated from IR LayerNormV4
+@auto_convert_to_tensor([False, False, False, False], [False, False, True, True])
+def LayerNormV4(x: Tensor, 
+                normalized_shape: Tensor, 
+                gamma: Optional[Tensor], 
+                beta: Optional[Tensor], 
+                *, 
+                epsilon: float=0.000010, 
+                dependencies=[], 
+                node_name=None):
+    """REG_OP(LayerNormV4)\n
+    .INPUT(x, "T1")\n
+    .INPUT(normalized_shape, "T2")\n
+    .OPTIONAL_INPUT(gamma, "T3")\n
+    .OPTIONAL_INPUT(beta, "T4")\n
+    .OUTPUT(y, "T5")\n
+    .OUTPUT(mean, "T6")\n
+    .OUTPUT(rstd, "T6")\n
+    .ATTR(epsilon, Float, 0.00001)\n
+    """
+
+    op = get_default_ge_graph().op.add()
+    op.type = "LayerNormV4"
+    op.name = next_unique_name(node_name, "LayerNormV4")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    op.input.append(x.tensor)
+    op.input_desc.add().CopyFrom(x.desc)
+    op.input_desc[-1].name = "x"
+    op.input.append(normalized_shape.tensor)
+    op.input_desc.add().CopyFrom(normalized_shape.desc)
+    op.input_desc[-1].name = "normalized_shape"
+    if gamma is not None:
+        op.input.append(gamma.tensor)
+        op.input_desc.add().CopyFrom(gamma.desc)
+        op.input_desc[-1].name = "gamma"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "gamma"
+    if beta is not None:
+        op.input.append(beta.tensor)
+        op.input_desc.add().CopyFrom(beta.desc)
+        op.input_desc[-1].name = "beta"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "beta"
+
+    # process attrs
+    op.attr["epsilon"].f = epsilon
+
+    # process outputs
+    output_index = 0
+    op.output_desc.add().name = "y"
+    y = Tensor(op, output_index)
+    output_index += 1
+    op.output_desc.add().name = "mean"
+    mean = Tensor(op, output_index)
+    output_index += 1
+    op.output_desc.add().name = "rstd"
+    rstd = Tensor(op, output_index)
+    output_index += 1
+
+    # return outputs
+    return y, mean, rstd
+
+
+# This api is auto-generated from IR Sxpy
+@auto_convert_to_tensor([False, False, False], [False, False, True])
+def Sxpy(x1: Tensor, 
+         x2: Tensor, 
+         alpha: Optional[Tensor], 
+         *, 
+         dependencies=[], 
+         node_name=None):
+    """REG_OP(Sxpy)\n
+    .INPUT(x1, "T1")\n
+    .INPUT(x2, "T2")\n
+    .OPTIONAL_INPUT(alpha, "T3")\n
+    .OUTPUT(y, "T4")\n
+    """
+
+    op = get_default_ge_graph().op.add()
+    op.type = "Sxpy"
+    op.name = next_unique_name(node_name, "Sxpy")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    op.input.append(x1.tensor)
+    op.input_desc.add().CopyFrom(x1.desc)
+    op.input_desc[-1].name = "x1"
+    op.input.append(x2.tensor)
+    op.input_desc.add().CopyFrom(x2.desc)
+    op.input_desc[-1].name = "x2"
+    if alpha is not None:
+        op.input.append(alpha.tensor)
+        op.input_desc.add().CopyFrom(alpha.desc)
+        op.input_desc[-1].name = "alpha"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "alpha"
+
+    # process attrs
+
+    # process outputs
+    output_index = 0
+    op.output_desc.add().name = "y"
+    y = Tensor(op, output_index)
+    output_index += 1
+
+    # return outputs
+    return y
