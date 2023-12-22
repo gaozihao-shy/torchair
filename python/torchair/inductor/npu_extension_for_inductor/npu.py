@@ -26,6 +26,12 @@ from . import ir
 class NPUOverrides(OpOverrides):
     """Map element-wise ops to NPU Triton backend"""
 
+    @staticmethod
+    def to_dtype(x, dst_dtype, src_dtype=None):
+        dst = TypeUtils.torch_to_asc(dst_dtype)
+        src = TypeUtils.torch_to_asc(src_dtype)
+        return getattr(ir, "to_dtype")(x, dst, src)
+
     def __getattr__(self, item):
         return getattr(ir, item)
 

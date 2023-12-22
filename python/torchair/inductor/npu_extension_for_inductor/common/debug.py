@@ -146,6 +146,12 @@ class VASCGraph:
     def __init__(self, code):
         self.code = None
         self.call = None
+        self.style_template = {
+            "shape": "record",
+            "fillcolor": "#CAFFE3",
+            "style": '"filled,rounded"',
+            "fontcolor": "#000000",
+        }
 
         lines = []
         graph_start = False
@@ -196,19 +202,6 @@ class VASCGraph:
                     s.writeline(f"{attr.name}: {attr.v}")
         return s.getvalue()
 
-    def view_gvz(self):
-        try:
-            from graphviz import Digraph
-        except ImportError:
-            print("Please install graphviz first.")
-            return
-        graph = Digraph(name=self.graph.name)
-        for n in self.graph.nodes:
-            graph.node(n.name, f'{n.name}\n({n.type})', shape=("box" if n.type == "Data" else "circle"))
-            for i, input in n.inputs.items():
-                graph.edge(input.src.op.name, n.name, label=str(i), fontsize='8')
-        graph.view(directory=".", quiet=True)
-
     def view_dot(self):
         try:
             import pydot
@@ -217,15 +210,26 @@ class VASCGraph:
             return
         graph: pydot.Dot = pydot.Dot(rankdir="TB")
         for n in self.graph.nodes:
-            dot_node = pydot.Node(n.name, label=f'{n.name}\n({n.type})',
-                                  shape=("box" if n.type == "Data" else "circle"))
+            n: VOp = n
+            style = self.style_template.copy()
+            if n.type == "Data":
+                style["fillcolor"] = "AliceBlue"
+            label = "{"
+            label += f"name={n.name}|type={n.type}|"
+            attr_prefix = f"{n.name}.attr."
+            label += "|".join([f"{attr.name.replace(attr_prefix, '')}={attr.v}" for attr in n.attrs])
+            for output in n.outputs.values():
+                for attr in output.reals():
+                    label += f"|{attr.name}={attr.v}"
+            label += "}"
+            dot_node = pydot.Node(n.name, label=label, **style)
             graph.add_node(dot_node)
             for i, input in n.inputs.items():
                 graph.add_edge(pydot.Edge(input.src.op.name, n.name, label=str(i), fontsize='8'))
         graph.write_svg(f"./{self.graph.name}.svg")
 
 
-def _draw_asc_graph(body: str, fmt: str = "dot"):
+def draw_asc_graph_dot(body: str):
     from torch._inductor.codegen.common import IndentedBuffer
     graph = IndentedBuffer()
     graph.writeline("def build():")
@@ -233,16 +237,4 @@ def _draw_asc_graph(body: str, fmt: str = "dot"):
         graph.splice(body)
     graph.writeline("graph = build()")
     v_graph = VASCGraph(graph.getvalue())
-    if fmt == "gvz":
-        v_graph.view_gvz()
-    else:
-        assert fmt == "dot"
-        v_graph.view_dot()
-
-
-def draw_asc_graph_dot(body: str):
-    _draw_asc_graph(body, fmt="dot")
-
-
-def draw_asc_graph_gvz(body: str):
-    _draw_asc_graph(body, fmt="gvz")
+    v_graph.view_dot()
