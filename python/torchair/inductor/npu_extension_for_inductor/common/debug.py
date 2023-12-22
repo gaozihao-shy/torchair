@@ -207,10 +207,25 @@ class VASCGraph:
             graph.node(n.name, f'{n.name}\n({n.type})', shape=("box" if n.type == "Data" else "circle"))
             for i, input in n.inputs.items():
                 graph.edge(input.src.op.name, n.name, label=str(i), fontsize='8')
-        graph.view(directory=".")
+        graph.view(directory=".", quiet=True)
+
+    def view_dot(self):
+        try:
+            import pydot
+        except ImportError:
+            print("Please install pydot first.")
+            return
+        graph: pydot.Dot = pydot.Dot(rankdir="TB")
+        for n in self.graph.nodes:
+            dot_node = pydot.Node(n.name, label=f'{n.name}\n({n.type})',
+                                  shape=("box" if n.type == "Data" else "circle"))
+            graph.add_node(dot_node)
+            for i, input in n.inputs.items():
+                graph.add_edge(pydot.Edge(input.src.op.name, n.name, label=str(i), fontsize='8'))
+        graph.write_svg(f"./{self.graph.name}.svg")
 
 
-def draw_asc_graph_gvz(body: str):
+def _draw_asc_graph(body: str, fmt: str = "dot"):
     from torch._inductor.codegen.common import IndentedBuffer
     graph = IndentedBuffer()
     graph.writeline("def build():")
@@ -218,4 +233,16 @@ def draw_asc_graph_gvz(body: str):
         graph.splice(body)
     graph.writeline("graph = build()")
     v_graph = VASCGraph(graph.getvalue())
-    v_graph.view_gvz()
+    if fmt == "gvz":
+        v_graph.view_gvz()
+    else:
+        assert fmt == "dot"
+        v_graph.view_dot()
+
+
+def draw_asc_graph_dot(body: str):
+    _draw_asc_graph(body, fmt="dot")
+
+
+def draw_asc_graph_gvz(body: str):
+    _draw_asc_graph(body, fmt="gvz")

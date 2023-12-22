@@ -197,8 +197,8 @@ class NPUKernel(Kernel):
 
         code.writeline(f"def {self._kernel}_graph():")
         graph_code = self.graph.build()
-        from npu_extension_for_inductor.common.debug import draw_asc_graph_gvz
-        draw_asc_graph_gvz(graph_code.getvalue())
+        from npu_extension_for_inductor.common.debug import draw_asc_graph_dot
+        draw_asc_graph_dot(graph_code.getvalue())
         with code.indent():
             code.splice(graph_code)
         code.writeline(
