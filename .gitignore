@@ -12,3 +12,5 @@ __pycache__
 *.svg
 _debug_kernel
 torch_compile_debug
+*.gv
+*.gv.pdf

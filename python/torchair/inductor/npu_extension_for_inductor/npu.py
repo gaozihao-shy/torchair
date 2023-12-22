@@ -196,8 +196,11 @@ class NPUKernel(Kernel):
         kw_args_val = ', '.join([f"{v}={v}" for v in kw_args])
 
         code.writeline(f"def {self._kernel}_graph():")
+        graph_code = self.graph.build()
+        from npu_extension_for_inductor.common.debug import draw_asc_graph_gvz
+        draw_asc_graph_gvz(graph_code.getvalue())
         with code.indent():
-            code.splice(self.graph.build())
+            code.splice(graph_code)
         code.writeline(
             f"{self._kernel}_compiled = npu_compiler.aclnn(npu_codegen.aclnn({self._kernel}_graph()))")
         code.writeline(f"def {self._kernel}({arg_def}, *, {kw_args_def}):")
@@ -214,7 +217,7 @@ class NPUKernel(Kernel):
             data = ir.data(name, sizes=buf.asc_size, dtype=buf.asc_dtype)
             buf.src = data
         else:
-            data = ir.data(name, input=buf.src, sizes=buf.asc_size, dtype=buf.asc_dtype)
+            data = buf.src
         load = ir.load(data)
         self.graph.mark_iterable(load, self._index_to_loop(index))
         return load
@@ -236,13 +239,14 @@ class NPUKernel(Kernel):
         store = ir.store(reduction)
         self.graph.mark_iterable(store, loop)
         value.src = self._mark_buf_src(name, store)
+        self.cse.store_cache.pop(name)  # Inductor cse always cache value, but we don't want to cache it
         return store
 
     def store(self, name, index, value, mode=None):
         store = ir.store(value)
         self.graph.mark_iterable(store, self._index_to_loop(index))
-
         self._mark_buf_src(name, store)
+        self.cse.store_cache.pop(name)  # Inductor cse always cache value, but we don't want to cache it
         return store
 
     def reduction(self, dtype, src_dtype, reduction_type, value):
