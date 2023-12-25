@@ -41,13 +41,12 @@ def conveter_aten_argmax_default(
     if not dim:
         self_cp = ge.Reshape(self, (-1,))
         return ge.ArgMaxV2(self_cp, 0)
-    if not keepdim:
-        dim = dtype_promote(dim, target_dtype=DataType.DT_FLOAT64)
-        return ge.ArgMaxV2(self, dim)
-    else:
+    if keepdim:
         index, _ = ge.ArgMaxWithValue(self, dimension=dim, keep_dims=keepdim)
         index = dtype_promote(index, target_dtype=DataType.DT_FLOAT64)
         return index
+    dim = dtype_promote(dim, target_dtype=DataType.DT_FLOAT64)
+    return ge.ArgMaxV2(self, dim)
 
 
 @register_fx_node_ge_converter(torch.ops.aten.argmax.out)
