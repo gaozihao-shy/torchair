@@ -21,13 +21,12 @@ from torchair.core.utils import logger
 from torchair.core.backend import initialize_graph_engine
 from torchair.ge_concrete_graph.ge_ir_pb2 import GraphDef, TensorDescriptor, TensorDef, OpDef
 from torchair.ge_concrete_graph.ge_ir_pb2 import DataType as ProtoDataType
-from torchair.ge_concrete_graph.ge_graph import default_ge_graph, GeGraph
+from torchair.ge_concrete_graph.ge_graph import default_ge_graph, GeGraph, attr_scope
 from torchair.ge_concrete_graph.ge_graph import Tensor as GeTensor
 from torchair.ge_concrete_graph.ge_graph import compat_as_bytes
 from torchair.ge_concrete_graph.ge_graph import DataType, TensorSpec
 from torchair.ge_concrete_graph.ge_graph import torch_type_to_ge_type, torch_type_to_ge_proto_type
 from torchair.ge_concrete_graph.ge_graph import is_sym, sym_to_ge_dtype
-from torchair.ge_concrete_graph.ge_graph import get_default_ge_graph
 from torchair.core.backend import TorchNpuGraph
 from torchair.configs.compiler_config import CompilerConfig
 from torchair.ge_concrete_graph.utils import convert_to_tensorboard, force_op_unknown_shape, dump_graph
@@ -303,14 +302,6 @@ class GeConcreteGraph(ConcreteGraphBase):
     def context(self):
         return default_ge_graph(self.graph)
 
-    @contextmanager
-    def converter_context(self, *, node):
-        try:
-            self._converter_ctx.node = node
-            yield
-        finally:
-            self._converter_ctx.node = None
-
     @property
     def is_dynamic(self):
         if hasattr(self, '_is_dynamic'):
@@ -386,8 +377,6 @@ class GeConcreteGraph(ConcreteGraphBase):
             converter = _get_converter(target)
         if converter is None:
             raise RuntimeError(f"Unsupported torch op {target} by ge")
-
-        prv_convert_graph_op_lens = len(get_default_ge_graph()._proto.op)
         if converter.require_meta:
             ge_outputs = converter(*args, **kwargs, meta_outputs=meta_outputs)
             if meta_outputs is not None and hasattr(self._converter_ctx, 'node') and self._converter_ctx.node:
@@ -397,19 +386,9 @@ class GeConcreteGraph(ConcreteGraphBase):
                 elif isinstance(ge_outputs, (list, tuple)) and all([isinstance(v, ge.Tensor) for v in ge_outputs]):
                     for i, ge_output in enumerate(ge_outputs):
                         ge_output.desc.attr["_fx_tensor_name"].s = compat_as_bytes(f'{fx_tensor_prefix}.{i}')
+            return ge_outputs
         else:
-            ge_outputs = converter(*args, **kwargs)
-
-        after_convert_graph_op_lens = len(get_default_ge_graph()._proto.op)
-        if self._converter_ctx.node.meta.get("nn_module_stack") and \
-            self.config.export.experimental.enable_record_nn_module_stack:
-            default_graph = get_default_ge_graph()
-            for index in range(prv_convert_graph_op_lens, after_convert_graph_op_lens):
-                logger.debug(f'node target {target}, default_graph._proto.op[{index}].' +
-                             f'type = {default_graph._proto.op[index].type} ')
-                default_graph._proto.op[index].attr["nn_module_stack"].s = compat_as_bytes(
-                    str(self._converter_ctx.node.meta.get("nn_module_stack")))
-        return ge_outputs
+            return converter(*args, **kwargs)
 
     def dump(self, path: str):
         dump_graph(path, self.graph)
@@ -491,6 +470,20 @@ class GeConcreteGraph(ConcreteGraphBase):
             # AOE is not supported for dynamic shape now
             return False
         return self._auto_tune_times == 0
+
+    @contextmanager
+    def converter_context(self, *, node):
+        try:
+            self._converter_ctx.node = node
+            attr_maps = {}
+            if self.config.export.experimental.enable_record_nn_module_stack:
+                stack = node.meta.get("nn_module_stack")
+                if stack is not None:
+                    attr_maps["nn_module_stack"] = compat_as_bytes(str(stack))
+            with attr_scope(attr_maps):
+                yield
+        finally:
+            self._converter_ctx.node = None
 
     def auto_tune(self, inputs: List[Tensor]) -> Any:
         logger.info(f"Start auto tune for round {self._auto_tune_times}")
