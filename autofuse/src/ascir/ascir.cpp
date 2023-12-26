@@ -393,6 +393,24 @@ NodeViewVisitor Graph::GetAllNodes() {
   return NodeViewVisitor{graph->GetAllNodes()};
 }
 
+NodeViewVisitor Graph::GraphInputs() {
+  auto graph = ge::GraphUtilsEx::GetComputeGraph(*this);
+  if (graph == nullptr) {
+      return NodeViewVisitor{};
+  }
+
+  return NodeViewVisitor{graph->GetInputNodes()};
+}
+
+NodeViewVisitor Graph::GraphOutputs() {
+  auto graph = ge::GraphUtilsEx::GetComputeGraph(*this);
+  if (graph == nullptr) {
+      return NodeViewVisitor{};
+  }
+
+  return NodeViewVisitor{graph->GetOutputNodes()};
+}
+
 int Graph::CopyFrom(const ascir::Graph &graph) {
   int ret = ge::GraphUtilsEx::CopyGraph(graph, *this);
   if (ret != 0) {

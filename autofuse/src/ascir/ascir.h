@@ -447,6 +447,18 @@ template <typename Holder, const char *ATTR_NAME_PREFIX>
 const std::string AttrField<Holder, ATTR_NAME_PREFIX, std::vector<ascir::Axis>>::FROM{std::string(ATTR_NAME_PREFIX) +
                                                                                       ".from"};
 
+struct TensorAttrDtype {
+  ge::GeTensorDesc* tensor_desc;
+
+  inline void operator=(const ge::DataType &other) {
+    tensor_desc->SetDataType(other);
+  }
+
+  inline operator ge::DataType() const {
+    return tensor_desc->GetDataType();
+  };
+};
+
 using TensorId = Identifier;
 using BufId = Identifier;
 using QueId = Identifier;
@@ -478,6 +490,7 @@ class TensorAttr {
 
   union {
     ge::GeTensorDesc *desc;
+    TensorAttrDtype dtype;
     Fields<AXIS, vector<AxisId>> axis;
     Fields<REPEATS, vector<SizeExpr>> repeats;
     Fields<STRIDES, vector<SizeExpr>> strides;
@@ -838,6 +851,8 @@ class Graph : public ge::Graph {
 
   NodeView Find(const char *name);
   NodeViewVisitor GetAllNodes();
+  NodeViewVisitor GraphInputs();
+  NodeViewVisitor GraphOutputs();
 
   int CopyFrom(const ascir::Graph &graph);
 
