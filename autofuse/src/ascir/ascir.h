@@ -784,7 +784,8 @@ struct OutputsView {
   }
 };
 
-struct NodeView : public ge::NodePtr {
+class NodeView : public ge::NodePtr {
+ public:
   NodeAttr attr;
   InputsView inputs;
   OutputsView outputs;
@@ -800,6 +801,14 @@ class NodeViewIter : protected ge::ComputeGraph::Vistor<ge::NodePtr>::Iterator {
   bool operator!=(const NodeViewIter &other) const;
 };
 
+class NodeViewIterConst : protected NodeViewIter {
+ public:
+  NodeViewIterConst &operator++();
+  const NodeView operator*();
+  bool operator!=(const NodeViewIterConst &other) const;
+  explicit inline NodeViewIterConst(NodeViewIter &other) : NodeViewIter(other){};
+};
+
 class NodeViewVisitor : protected ge::ComputeGraph::Vistor<ge::NodePtr> {
  public:
   using Iterator = ge::ComputeGraph::Vistor<ge::NodePtr>::Iterator;
@@ -808,6 +817,13 @@ class NodeViewVisitor : protected ge::ComputeGraph::Vistor<ge::NodePtr> {
 
   NodeViewVisitor();
   explicit NodeViewVisitor(ge::ComputeGraph::Vistor<ge::NodePtr> &&visitor);
+};
+
+class NodeViewVisitorConst : protected NodeViewVisitor {
+ public:
+  NodeViewIterConst begin();
+  NodeViewIterConst end();
+  explicit inline NodeViewVisitorConst(NodeViewVisitor &other) : NodeViewVisitor(other) {}
 };
 
 class Graph : public ge::Graph {
@@ -854,10 +870,19 @@ class Graph : public ge::Graph {
   NodeViewVisitor GraphInputs();
   NodeViewVisitor GraphOutputs();
 
+  const NodeView Find(const char *name) const;
+  NodeViewVisitorConst GetAllNodes() const;
+  NodeViewVisitorConst GraphInputs() const;
+  NodeViewVisitorConst GraphOutputs() const;
+
   int CopyFrom(const ascir::Graph &graph);
 
  private:
   ge::NamedAttrs tmp_attr_holder;
+  NodeView _Find(const char *name) const;
+  NodeViewVisitor _GetAllNodes() const;
+  NodeViewVisitor _GraphInputs() const;
+  NodeViewVisitor _GraphOutputs() const;
 };
 
 using HintGraph = Graph;

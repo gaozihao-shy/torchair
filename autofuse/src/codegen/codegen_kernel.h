@@ -210,7 +210,7 @@ class Kernel {
 
   Kernel();
 
-  static Kernel ParseGraph(ascir::ImplGraph& graph);
+  static Kernel ParseGraph(const ascir::ImplGraph &graph);
   std::string Generate();
 
   std::string IncludeAndDefines() const;

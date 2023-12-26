@@ -375,7 +375,7 @@ void Graph::ApplyMerge(NodeView &node, AxisId merged_axis, std::initializer_list
   return;
 }
 
-NodeView Graph::Find(const char *name) {
+NodeView Graph::_Find(const char *name) const {
   auto graph = ge::GraphUtilsEx::GetComputeGraph(*this);
   auto node = graph->FindNode(name);
   if (node == nullptr) {
@@ -385,7 +385,7 @@ NodeView Graph::Find(const char *name) {
   return NodeView{node};
 }
 
-NodeViewVisitor Graph::GetAllNodes() {
+NodeViewVisitor Graph::_GetAllNodes() const {
   auto graph = ge::GraphUtilsEx::GetComputeGraph(*this);
   if (graph == nullptr) {
       return NodeViewVisitor{};
@@ -393,7 +393,7 @@ NodeViewVisitor Graph::GetAllNodes() {
   return NodeViewVisitor{graph->GetAllNodes()};
 }
 
-NodeViewVisitor Graph::GraphInputs() {
+NodeViewVisitor Graph::_GraphInputs() const {
   auto graph = ge::GraphUtilsEx::GetComputeGraph(*this);
   if (graph == nullptr) {
       return NodeViewVisitor{};
@@ -402,13 +402,48 @@ NodeViewVisitor Graph::GraphInputs() {
   return NodeViewVisitor{graph->GetInputNodes()};
 }
 
-NodeViewVisitor Graph::GraphOutputs() {
+NodeViewVisitor Graph::_GraphOutputs() const {
   auto graph = ge::GraphUtilsEx::GetComputeGraph(*this);
   if (graph == nullptr) {
       return NodeViewVisitor{};
   }
 
   return NodeViewVisitor{graph->GetOutputNodes()};
+}
+
+NodeView Graph::Find(const char *name) {
+  return _Find(name);
+}
+
+NodeViewVisitor Graph::GetAllNodes() {
+  return _GetAllNodes();
+}
+
+NodeViewVisitor Graph::GraphInputs() {
+  return _GraphInputs();
+}
+
+NodeViewVisitor Graph::GraphOutputs() {
+  return _GraphOutputs();
+}
+
+const NodeView Graph::Find(const char *name) const {
+  return _Find(name);
+}
+
+NodeViewVisitorConst Graph::GetAllNodes() const {
+  auto tmp = _GetAllNodes();
+  return NodeViewVisitorConst(tmp);
+}
+
+NodeViewVisitorConst Graph::GraphInputs() const {
+  auto tmp = _GraphInputs();
+  return NodeViewVisitorConst(tmp);
+}
+
+NodeViewVisitorConst Graph::GraphOutputs() const {
+  auto tmp = _GraphOutputs();
+  return NodeViewVisitorConst(tmp);
 }
 
 int Graph::CopyFrom(const ascir::Graph &graph) {
@@ -457,4 +492,27 @@ NodeViewIter NodeViewVisitor::begin() {
 
 NodeViewIter NodeViewVisitor::end() {
   return NodeViewIter(ge::ComputeGraph::Vistor<ge::NodePtr>::end());
+}
+
+NodeViewIterConst &NodeViewIterConst::operator++() {
+  NodeViewIter::operator++();
+  return *this;
+}
+
+const NodeView NodeViewIterConst::operator*() {
+  return NodeViewIter::operator*();
+}
+
+bool NodeViewIterConst::operator!=(const NodeViewIterConst &other) const {
+  return NodeViewIter::operator!=(other);
+}
+
+NodeViewIterConst NodeViewVisitorConst::begin() {
+  auto tmp = NodeViewVisitor::begin();
+  return NodeViewIterConst(tmp);
+}
+
+NodeViewIterConst NodeViewVisitorConst::end() {
+  auto tmp = NodeViewVisitor::end();
+  return NodeViewIterConst(tmp);
 }

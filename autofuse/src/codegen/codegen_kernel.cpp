@@ -693,7 +693,7 @@ std::string Kernel::LocalTensorQueBufAlloc() const {
   return ss.str();
 }
 
-Kernel Kernel::ParseGraph(ascir::ImplGraph &graph) {
+Kernel Kernel::ParseGraph(const ascir::ImplGraph &graph) {
   Kernel kernel;
 
   kernel.name = graph.GetName();

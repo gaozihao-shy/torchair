@@ -25,7 +25,7 @@ std::string Codegen::GenerateTiling(const std::vector<ascir::ImplGraph>& impl_gr
   return "";
 }
 
-std::string Codegen::GenerateKernel(std::vector<ascir::ImplGraph>& impl_graphs) const {
+std::string Codegen::GenerateKernel(const std::vector<ascir::ImplGraph>& impl_graphs) const {
   std::stringstream ss;
 
   for (auto &impl_graph : impl_graphs) {
