@@ -743,7 +743,7 @@ struct InputsView {
 
   explicit inline InputsView(ge::NodePtr node) : _node(node) {}
 
-  inline std::vector<TensorPtr> operator()() {
+  inline std::vector<TensorPtr> GetAll() const {
     std::vector<TensorPtr> views;
     for (int i = 0; i < _node->GetAllInDataAnchorsSize(); ++i) {
       views.push_back(TensorPtr{_node->GetInDataAnchor(i)});
@@ -751,6 +751,14 @@ struct InputsView {
 
     return views;
   };
+
+  inline std::vector<TensorPtr> operator()() {
+    return GetAll();
+  };
+
+  inline const std::vector<TensorPtr> operator()() const {
+    return GetAll();
+  }
 
   inline TensorPtr operator[](int index) const {
     if (index >= _node->GetAllInDataAnchorsSize()) {
@@ -766,14 +774,22 @@ struct OutputsView {
 
   explicit inline OutputsView(ge::NodePtr node) : _node(node) {}
 
-  inline std::vector<TensorView> operator()() {
+  inline std::vector<TensorView> GetAll() const {
     std::vector<TensorView> views;
     for (int i = 0; i < _node->GetAllOutDataAnchorsSize(); ++i) {
       views.push_back(TensorView{_node->GetOutDataAnchor(i)});
     }
 
     return views;
+  }
+
+  inline std::vector<TensorView> operator()() {
+      return GetAll();
   };
+
+  inline const std::vector<TensorView> operator()() const {
+     return GetAll();
+  }
 
   inline TensorView operator[](int index) {
     if (index >= _node->GetAllOutDataAnchorsSize()) {
@@ -879,10 +895,10 @@ class Graph : public ge::Graph {
 
  private:
   ge::NamedAttrs tmp_attr_holder;
-  NodeView _Find(const char *name) const;
-  NodeViewVisitor _GetAllNodes() const;
-  NodeViewVisitor _GraphInputs() const;
-  NodeViewVisitor _GraphOutputs() const;
+  NodeView FindImpl(const char *name) const;
+  NodeViewVisitor GetAllNodesImpl() const;
+  NodeViewVisitor GraphInputsImpl() const;
+  NodeViewVisitor GraphOutputsImpl() const;
 };
 
 using HintGraph = Graph;

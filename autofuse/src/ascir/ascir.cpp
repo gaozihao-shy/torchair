@@ -375,7 +375,7 @@ void Graph::ApplyMerge(NodeView &node, AxisId merged_axis, std::initializer_list
   return;
 }
 
-NodeView Graph::_Find(const char *name) const {
+NodeView Graph::FindImpl(const char *name) const {
   auto graph = ge::GraphUtilsEx::GetComputeGraph(*this);
   auto node = graph->FindNode(name);
   if (node == nullptr) {
@@ -385,7 +385,7 @@ NodeView Graph::_Find(const char *name) const {
   return NodeView{node};
 }
 
-NodeViewVisitor Graph::_GetAllNodes() const {
+NodeViewVisitor Graph::GetAllNodesImpl() const {
   auto graph = ge::GraphUtilsEx::GetComputeGraph(*this);
   if (graph == nullptr) {
       return NodeViewVisitor{};
@@ -393,7 +393,7 @@ NodeViewVisitor Graph::_GetAllNodes() const {
   return NodeViewVisitor{graph->GetAllNodes()};
 }
 
-NodeViewVisitor Graph::_GraphInputs() const {
+NodeViewVisitor Graph::GraphInputsImpl() const {
   auto graph = ge::GraphUtilsEx::GetComputeGraph(*this);
   if (graph == nullptr) {
       return NodeViewVisitor{};
@@ -402,7 +402,7 @@ NodeViewVisitor Graph::_GraphInputs() const {
   return NodeViewVisitor{graph->GetInputNodes()};
 }
 
-NodeViewVisitor Graph::_GraphOutputs() const {
+NodeViewVisitor Graph::GraphOutputsImpl() const {
   auto graph = ge::GraphUtilsEx::GetComputeGraph(*this);
   if (graph == nullptr) {
       return NodeViewVisitor{};
@@ -412,37 +412,37 @@ NodeViewVisitor Graph::_GraphOutputs() const {
 }
 
 NodeView Graph::Find(const char *name) {
-  return _Find(name);
+  return FindImpl(name);
 }
 
 NodeViewVisitor Graph::GetAllNodes() {
-  return _GetAllNodes();
+  return GetAllNodesImpl();
 }
 
 NodeViewVisitor Graph::GraphInputs() {
-  return _GraphInputs();
+  return GraphInputsImpl();
 }
 
 NodeViewVisitor Graph::GraphOutputs() {
-  return _GraphOutputs();
+  return GraphOutputsImpl();
 }
 
 const NodeView Graph::Find(const char *name) const {
-  return _Find(name);
+  return FindImpl(name);
 }
 
 NodeViewVisitorConst Graph::GetAllNodes() const {
-  auto tmp = _GetAllNodes();
+  auto tmp = GetAllNodesImpl();
   return NodeViewVisitorConst(tmp);
 }
 
 NodeViewVisitorConst Graph::GraphInputs() const {
-  auto tmp = _GraphInputs();
+  auto tmp = GraphInputsImpl();
   return NodeViewVisitorConst(tmp);
 }
 
 NodeViewVisitorConst Graph::GraphOutputs() const {
-  auto tmp = _GraphOutputs();
+  auto tmp = GraphOutputsImpl();
   return NodeViewVisitorConst(tmp);
 }
 
