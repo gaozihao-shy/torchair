@@ -208,8 +208,16 @@ TEST_F(E2E_LoadAbsStore, Codegen_Kernel)
     "tpipe.InitBuffer(q1, q1_buf_num, q1_size);\n"
     "\n"
     "\n"
+    "for (int z0b = 0; z0b < t.z0b_size; z0b++) {\n"
+    "for (int z1T = 0; z1T < t.s1 / t.z1t_size; z1T++) {\n"
+    "{\n"
+    "auto q0_buf = q0.AllocTensor<uint8_t>();\n"
+    "LocalTensor<half> load_y;\n"
+    "load_y.SetAddrWithOffset(q0_buf, 0);\n"
+    "q0.EnQue(q0_buf);\n"
+    "}\n"
+    "}\n"
+    "}\n"
     "}\n"
   });
-
-  std::cout << kernel_code;
 }
