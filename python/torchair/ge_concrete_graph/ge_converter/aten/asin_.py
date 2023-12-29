@@ -21,7 +21,6 @@ from torchair.ge_concrete_graph import ge_apis as ge
 from torchair.ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter
 from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec
 
-
 @register_fx_node_ge_converter(torch.ops.aten.asin_.default)
 def conveter_aten_asin__default(self: Tensor, meta_outputs: TensorSpec = None):
     """NB: aten::asin_(Tensor(a!) self) -> Tensor(a!)"""
