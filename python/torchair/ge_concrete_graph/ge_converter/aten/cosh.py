@@ -24,7 +24,6 @@ from torchair.ge_concrete_graph.supported_declaration import _TypedTensor, F32, 
     Support
 from torchair.ge_concrete_graph.utils import dtype_promote
 
-
 @declare_supported([
     Support(F32(3, 4, 5)),
     Support(F16(3, 4, 5)),
