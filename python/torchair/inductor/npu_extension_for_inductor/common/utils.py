@@ -58,4 +58,6 @@ class TypeUtils:
 
     @classmethod
     def torch_to_asc(cls, dtype):
+        if dtype is None:
+            return dtype
         return f"ascir.dtypes.{str(dtype).split('torch.')[1]}"

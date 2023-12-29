@@ -47,6 +47,14 @@ def truediv(x1, x2):
     return f"{op}.y"
 
 
+def div(x1, x2):
+    graph = V.kernel.graph
+    op = graph.add_op("Div")
+    graph.buffer.writeline(f"{op}.x1 = {x1}")
+    graph.buffer.writeline(f"{op}.x2 = {x2}")
+    return f"{op}.y"
+
+
 def to_dtype(x, dst_dtype, src_dtype=None):
     graph = V.kernel.graph
     op = graph.add_op("ToDtype")
