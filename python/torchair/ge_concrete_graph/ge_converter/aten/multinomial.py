@@ -39,8 +39,8 @@ def conveter_aten_multinomial_default(
     """NB: aten::multinomial(Tensor self, int num_samples, bool replacement=False, *, Generator? generator=None) -> Tensor"""
     cur_dim = self.rank
     if cur_dim not in {1, 2}:
-        raise NotImplementedError("torch.ops.aten.multinomial.out, dim of input tensor can only be 1 or 2.")
-    seed, offset = get_ge_rng_state(philox_num=10)
+        raise NotImplementedError("torch.ops.aten.multinomial.default, dim of input tensor can only be 1 or 2.")
+    seed, offset = get_ge_rng_state(philox_num=10, gen=generator)
     return ge.MultinomialWithReplacement(self, seed, offset, numsamples=num_samples)
 
 

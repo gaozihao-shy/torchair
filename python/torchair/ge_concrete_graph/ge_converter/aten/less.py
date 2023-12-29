@@ -33,7 +33,7 @@ from torchair.ge_concrete_graph.utils import dtype_promote
 def conveter_aten_less_Tensor(self: Tensor, other: Tensor, meta_outputs: TensorSpec = None):
     """NB: aten::less.Tensor(Tensor self, Tensor other) -> Tensor"""
     if self.dtype != other.dtype:
-        self, other = dtype_promote(self, other, target_dtype=meta_outputs.dtype)
+        other = dtype_promote(other, target_dtype=self.dtype)
     return ge.Less(self, other)
 
 
