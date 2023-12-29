@@ -141,7 +141,7 @@ TQue::TQue(ascir::QueId id, ascir::Position position)
       size(this->name + "_size"),
       depth(this->name + "_depth"),
       buf_num(this->name + "_buf_num"),
-      buf(Type("LocalTensor<uint8_t>"), name + "_buf"){}
+      buf(Type("LocalTensor<uint8_t>"), name + "_buf") {}
 
 std::string TQue::AllocBuf() const {
   stringstream ss;
@@ -177,6 +177,50 @@ Tiler::Tiler(const std::string &tiling_data_name)
     : tiling_data(Type{"optiling::TilingData"}, tiling_data_name),
       block_dim("block_dim")
 {}
+
+std::string Tiler::Offset(const std::vector<ascir::AxisId> &current_axis, const std::vector<ascir::AxisId> &axis,
+                          const std::vector<ascir::SizeExpr> &strides) const {
+  std::stringstream ss;
+  bool is_first = true;
+
+  for (auto a : current_axis) {
+    auto iter = std::find(axis.begin(), axis.end(), a);
+    if (iter == axis.end()) {
+      continue;
+    }
+
+    if (is_first) {
+      is_first = false;
+    } else {
+      ss << " + ";
+    }
+
+    auto stride = strides[iter - axis.begin()];
+    if (stride == 0) {
+      continue;
+    } else if (stride == 1) {
+      ss << this->GetAxis(a);
+    } else {
+      ss << this->GetAxis(a) << " * " << this->Size(stride);
+    }
+  }
+
+  if (is_first) {
+    // Not axis in current_axis
+    ss << "0";
+  }
+  return ss.str();
+}
+
+std::string Tiler::TensorVectorizedOffset(const std::vector<ascir::AxisId> &current_axis, const Tensor &tensor) const {
+  std::vector<ascir::AxisId> current_vectorized_axis;
+  for (auto a : current_axis) {
+    if (find(tensor.vectorized_axis.begin(), tensor.vectorized_axis.end(), a)!= tensor.vectorized_axis.end()) {
+      current_vectorized_axis.emplace_back(a);
+    }
+  }
+  return this->Offset(current_vectorized_axis, tensor.axis, tensor.axis_strides);
+}
 
 std::string Tiler::Str() const {
   return tiling_data.Str();
@@ -437,6 +481,47 @@ const TQue &TPipe::GetQue(const ascir::QueId id) const {
   return iter->second;
 }
 
+const TBuf &TPipe::GetBuf(const ascir::BufId id) const {
+  auto iter = this->bufs.find(id);
+  if (iter == this->bufs.end()) {
+    throw std::runtime_error("Buf not found " + to_string(id));
+  }
+
+  return iter->second;
+}
+
+const Tensor &TPipe::GetTensor(const ascir::TensorId id) const {
+  auto iter = this->tensors.find(id);
+  if (iter == this->tensors.end()) {
+    throw std::runtime_error("Tensor not found " + to_string(id));
+  }
+
+  return iter->second;
+}
+
+std::string TPipe::TensorAlloc(const Tensor& tensor) const {
+  std::stringstream ss;
+  ss << tensor.Define() << std::endl;
+
+  const Variable* buf;
+  if (tensor.alloc_type == ascir::ALLOC_TYPE_BUFFER) {
+      buf = &GetBuf(tensor.buf_id);
+  } else if (tensor.alloc_type == ascir::ALLOC_TYPE_QUEUE) {
+      buf = &GetQue(tensor.que_id).buf;
+  } else if (tensor.alloc_type == ascir::ALLOC_TYPE_GLOBAL) {
+      buf = &tensor;
+  } else {
+      throw std::runtime_error("Tensor alloc type not supported " + to_string(tensor.alloc_type));
+  }
+
+  if (tensor.merge_scope == ascir::ID_NONE) {
+      ss << tensor << ".SetAddrWithOffset(" << *buf << ", 0);" << std::endl;
+  } else {
+      throw std::runtime_error("Tensor merge scope not supported " + to_string(tensor.merge_scope));
+  }
+
+  return ss.str();
+}
 
 std::string TPipe::InitTQueBuffers(const TQue &que) const {
   stringstream ss;
@@ -688,8 +773,7 @@ int Looper::LoopAxisDistance(const std::vector<ascir::AxisId> &axis, const ascir
 }
 
 ApiCall::ApiCall(const ascir::NodeView &node) {
-  this->loop_axis = node.attr.sched.loop_axis;
-  this->api = node.attr.api.type;
+  this->type = node->GetType();
 
   for (auto input : node.inputs()) {
     if (input == nullptr) {
@@ -706,6 +790,33 @@ ApiCall::ApiCall(const ascir::NodeView &node) {
 
     this->outputs.emplace_back(output.mem.tensor_id);
   }
+}
+
+std::string ApiCall::Generate(const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis,
+                              const std::vector<std::reference_wrapper<const Tensor>> &inputs,
+                              const std::vector<std::reference_wrapper<const Tensor>> &outputs) const {
+  stringstream ss;
+
+  if (this->type == Load::Type) {
+    auto gm = inputs[0].get();
+    auto ub = outputs[0].get();
+    ss << "DataCopy(" << ub << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, ub) << "], " << gm << "["
+       << tpipe.tiler.Offset(current_axis, ub.axis, ub.axis_strides) << "], " << ub.size << ");" << std::endl;
+  } else if (this->type == Store::Type) {
+    auto gm = outputs[0].get();
+    auto ub = inputs[0].get();
+    ss << "DataCopy(" << gm << "[" << tpipe.tiler.Offset(current_axis, ub.axis, ub.axis_strides) << "], " << ub << "["
+       << tpipe.tiler.TensorVectorizedOffset(current_axis, ub) << "], " << ub.size << ");" << std::endl;
+  } else if (this->type == Abs::Type) {
+    auto x = inputs[0].get();
+    auto y = outputs[0].get();
+    ss << "Abs(" << y << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, y) << "], " << x << "["
+       << tpipe.tiler.TensorVectorizedOffset(current_axis, x) << "], " << x.size << ");" << std::endl;
+  } else {
+    throw std::runtime_error("Unsupported API call: " + this->type);
+  }
+
+  return ss.str();
 }
 
 Stage::Stage(ascir::ComputeUnit unit) : unit(unit) {}
@@ -740,10 +851,13 @@ void Stage::AddCall(const ascir::NodeView &node) {
   this->calls.emplace_back(ApiCall(node));
 }
 
-std::string Stage::Generate(const TPipe &tpipe) const {
+std::string Stage::Generate(const TPipe &tpipe, const std::vector<ascir::AxisId>& current_axis) const {
   stringstream ss;
   ss << "{" << std::endl;
 
+  std::set<ascir::TensorId> alloced_tensors;
+
+  // Read/Write que/buf DeQue/alloc
   for (auto read_que_id : this->read_ques) {
     auto que = tpipe.GetQue(read_que_id);
     ss << que.DequeBuf() << std::endl;
@@ -754,7 +868,27 @@ std::string Stage::Generate(const TPipe &tpipe) const {
   }
 
   // api call
+  for (auto call : this->calls) {
+    std::vector<reference_wrapper<const Tensor>> input_tensors;
+    std::vector<reference_wrapper<const Tensor>> output_tensors;
+    for (auto &[ids, tensors] : {pair{call.inputs, &input_tensors}, {call.outputs, &output_tensors}}) {
+      for (auto id : ids) {
+        auto& tensor = tpipe.GetTensor(id);
+        tensors->emplace_back(ref(tensor));
 
+        if (tensor.alloc_type != ascir::ALLOC_TYPE_GLOBAL && alloced_tensors.find(id) == alloced_tensors.end()) {
+          alloced_tensors.insert(id);
+          ss << tpipe.TensorAlloc(tensor);
+        }
+      }
+    }
+
+    ss << call.Generate(tpipe, current_axis, input_tensors, output_tensors);
+
+    // Not need to free tensor, all tensor will be free when Enque/Free buffer
+  }
+
+  // Read/Write que/buf Enque/free
   for (auto write_que_id : this->write_ques) {
     auto que = tpipe.GetQue(write_que_id);
     ss << que.EnqueBuf() << std::endl;
@@ -815,7 +949,7 @@ void Looper::InitRootLoop() {
     this->current_loops.clear();
 
     this->root_loop = this->loops.size();
-    this->loops.emplace_back(Loop(-1)); // TODO: use enum to define
+    this->loops.emplace_back(Loop(ascir::ID_NONE));
     this->current_loops.emplace_back(this->root_loop);
 }
 
@@ -880,21 +1014,25 @@ void Looper::AddNode(const ascir::NodeView node) {
   stage.AddCall(node);
 }
 
-void Looper::__GenerateLoop(const Tiler &tiler, const TPipe& tpipe, const Loop &loop, std::stringstream &ss) const {
+void Looper::GenerateLoop(const Tiler &tiler, const TPipe& tpipe, std::vector<ascir::AxisId>& current_axis, const Loop &loop, std::stringstream &ss) const {
   for (auto& [type, body] : loop.body) {
     if (type == Loop::LOOP) {
         auto loop = this->loops[body];
+        current_axis.push_back(loop.axis);
+
         auto axis = tiler.GetAxis(loop.axis);
         if (axis.type == Axis::AXIS_TYPE_BLOCK_OUTER) {
-            this->__GenerateLoop(tiler, tpipe, loop, ss);
+            this->GenerateLoop(tiler, tpipe, current_axis, loop, ss);
         } else {
             ss << "for (" << axis.AsArg() << " = 0; " << axis << " < " << tiler.Size(axis.size) << "; " << axis << "++) {" << std::endl;
-            this->__GenerateLoop(tiler, tpipe, loop, ss);
+            this->GenerateLoop(tiler, tpipe,  current_axis, loop, ss);
             ss << "}" << std::endl;
         }
+
+        current_axis.pop_back();
     } else if (type == Loop::STAGE) {
         auto stage = this->stages[body];
-        stage.Generate(tpipe);
+        ss << stage.Generate(tpipe, current_axis);
     } else {
         throw std::runtime_error("Unknown body type.");
     }
@@ -903,7 +1041,8 @@ void Looper::__GenerateLoop(const Tiler &tiler, const TPipe& tpipe, const Loop &
 
 std::string Looper::GenerateLoop(const Tiler &tiler, const TPipe& tpipe) const {
   stringstream ss;
-  this->__GenerateLoop(tiler, tpipe, this->loops[this->root_loop], ss);
+  std::vector<ascir::AxisId> current_axis;
+  this->GenerateLoop(tiler, tpipe, current_axis, this->loops[this->root_loop], ss);
   return ss.str();
 }
 

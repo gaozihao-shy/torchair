@@ -163,6 +163,72 @@ TEST(CodegenKernel, Tiler_GetAxisVar) {
   EXPECT_EQ(tiler.GetAxis(z0.id).Str(), "z0");
 }
 
+TEST(CodegenKernel, Tiler_TensorOffset_WhenGlobalTensor_WillOffsetAll) {
+  ascir::SizeVar s0{.id = 0, .name = "s0", .type = ascir::SizeVar::SIZE_TYPE_VAR};
+  ascir::SizeVar s1{.id = 1, .name = "s1", .type = ascir::SizeVar::SIZE_TYPE_VAR};
+  ascir::SizeVar s2{.id = 2, .name = "s2", .type = ascir::SizeVar::SIZE_TYPE_VAR};
+
+  ascir::Axis z0{.id = 0, .name = "z0", .type = ascir::Axis::AXIS_TYPE_TILE_OUTER, .size = s0};
+  ascir::Axis z1{.id = 1, .name = "z1", .type = ascir::Axis::AXIS_TYPE_TILE_INNER, .size = s1};
+  ascir::Axis z2{.id = 2, .name = "z2", .type = ascir::Axis::AXIS_TYPE_ORIGINAL, .size = s2};
+
+  codegen::Tiler tiler;
+  tiler.AddSizeVar(s0);
+  tiler.AddSizeVar(s1);
+  tiler.AddSizeVar(s2);
+
+  tiler.AddAxis(z0);
+  tiler.AddAxis(z1);
+  tiler.AddAxis(z2);
+
+  std::vector<ascir::AxisId> tensor_axis = {z0.id, z1.id, z2.id};
+  std::vector<ascir::SizeExpr> stride = {s1 * s2, s2, ascir::SizeExpr::One()};
+
+  EXPECT_EQ(tiler.Offset({}, tensor_axis, stride), std::string{"0"});
+  EXPECT_EQ(tiler.Offset({z0.id}, tensor_axis, stride), std::string{"z0 * (t.s1 * t.s2)"});
+  EXPECT_EQ(tiler.Offset({z0.id, z1.id}, tensor_axis, stride), std::string{"z0 * (t.s1 * t.s2) + z1 * t.s2"});
+  EXPECT_EQ(tiler.Offset({z0.id, z1.id, z2.id}, tensor_axis, stride), std::string{"z0 * (t.s1 * t.s2) + z1 * t.s2 + z2"});
+}
+
+TEST(CodegenKernel, Tiler_TensorOffset_WhenLocalTensor_VectorizedOnCurrentAxis) {
+  ascir::SizeVar s0{.id = 0, .name = "s0", .type = ascir::SizeVar::SIZE_TYPE_VAR};
+  ascir::SizeVar s1{.id = 1, .name = "s1", .type = ascir::SizeVar::SIZE_TYPE_VAR};
+  ascir::SizeVar s2{.id = 2, .name = "s2", .type = ascir::SizeVar::SIZE_TYPE_VAR};
+
+  ascir::Axis z0{.id = 0, .name = "z0", .type = ascir::Axis::AXIS_TYPE_TILE_OUTER, .size = s0};
+  ascir::Axis z1{.id = 1, .name = "z1", .type = ascir::Axis::AXIS_TYPE_TILE_INNER, .size = s1};
+  ascir::Axis z2{.id = 2, .name = "z2", .type = ascir::Axis::AXIS_TYPE_ORIGINAL, .size = s2};
+
+  codegen::Tiler tiler;
+  tiler.AddSizeVar(s0);
+  tiler.AddSizeVar(s1);
+  tiler.AddSizeVar(s2);
+
+  tiler.AddAxis(z0);
+  tiler.AddAxis(z1);
+  tiler.AddAxis(z2);
+
+  ge::GeTensorDesc desc;
+  ascir::TensorAttr tensor(&desc);
+  tensor.axis = {z0.id, z1.id, z2.id};
+  tensor.strides = {s1 * s2, s2, ascir::SizeExpr::One()};
+  tensor.vectorized_axis = {z1.id, z2.id};
+
+  codegen::Tensor t(tensor, "t");
+
+  EXPECT_EQ(tiler.TensorVectorizedOffset({z0.id}, codegen::Tensor(tensor)), "0");
+  EXPECT_EQ(tiler.TensorVectorizedOffset({z0.id, z1.id}, codegen::Tensor(tensor)), "z1 * t.s2");
+  EXPECT_EQ(tiler.TensorVectorizedOffset({z0.id, z1.id, z2.id}, codegen::Tensor(tensor)), "z1 * t.s2 + z2");
+}
+
+TEST(CodegenKernel, Tiler_TensorOffset_WhenLocalTensor_VectorizedNestCurrentAxis) {
+    GTEST_SKIP();
+}
+
+TEST(CodegenKernel, Tiler_TensorAlloc_WhenTensorFromQue_AndMerge) {
+    GTEST_SKIP();
+}
+
 TEST(CodegenKernel, Tensor_SetGlobalBuffer) {
   ge::GeTensorDesc desc;
   ascir::TensorAttr tensor(&desc);
@@ -192,6 +258,44 @@ TEST(CodegenKernel, TQue_DequeBuf) {
 TEST(CodegenKernel, TQue_FreeBuf) {
   codegen::TQue que(0, ascir::POSITION_VECIN);
   EXPECT_EQ(que.FreeBuf(), "q0.FreeTensor(q0_buf);");
+}
+
+TEST(CodegenKernel, TPipe_TensorAlloc_WhenTensorFromQue_AndNotMerge) {
+  ge::GeTensorDesc desc;
+  ascir::TensorAttr tensor(&desc);
+
+  tensor.dtype = ge::DT_FLOAT16;
+  tensor.mem.position = ascir::POSITION_VECIN;
+  tensor.mem.tensor_id = 0;
+  tensor.mem.alloc_type = ascir::ALLOC_TYPE_QUEUE;
+  tensor.que.id = 1;
+  tensor.opt.merge_scope = ascir::ID_NONE;
+
+  codegen::Tiler tiler;
+  codegen::TPipe tpipe("tpipe", tiler);
+  tpipe.AddTensor(tensor, "test_t");
+
+  EXPECT_EQ(tpipe.TensorAlloc(tpipe.GetTensor(tensor.mem.tensor_id)),
+            std::string{"LocalTensor<half> test_t;\n" "test_t.SetAddrWithOffset(q1_buf, 0);\n"});
+}
+
+TEST(CodegenKernel, TPipe_TensorAlloc_WhenTensorFromBuf_AndNotMerge) {
+  ge::GeTensorDesc desc;
+  ascir::TensorAttr tensor(&desc);
+
+  tensor.dtype = ge::DT_FLOAT16;
+  tensor.mem.position = ascir::POSITION_VECIN;
+  tensor.mem.tensor_id = 0;
+  tensor.mem.alloc_type = ascir::ALLOC_TYPE_BUFFER;
+  tensor.buf.id = 1;
+  tensor.opt.merge_scope = ascir::ID_NONE;
+
+  codegen::Tiler tiler;
+  codegen::TPipe tpipe("tpipe", tiler);
+  tpipe.AddTensor(tensor, "test_t");
+
+  EXPECT_EQ(tpipe.TensorAlloc(tpipe.GetTensor(tensor.mem.tensor_id)),
+            std::string{"LocalTensor<half> test_t;\n" "test_t.SetAddrWithOffset(b1, 0);\n"});
 }
 
 TEST(CodegenKernel, TPipe_InitTQueBuffers) {
@@ -470,131 +574,8 @@ TEST(CodegenKernel, TPipe_LocalTQueAlloc) {
   });
 }
 
-TEST(CodegenKernel, Kernel_GlobalTensorInit) {
-  ascir::ops::Data x_op("x");
-  ascir::ops::Output y_op("y");
-  ascir::ops::Load load_op("load");
-  ascir::ops::Store store_op("store");
-
-  x_op.y.dtype = ge::DT_FLOAT16;
-  load_op.x = x_op;
-  load_op.y.dtype = ge::DT_FLOAT16;
-  store_op.x = load_op;
-  store_op.y.dtype = ge::DT_FLOAT16;
-  y_op.x = store_op;
-
-  ascir::ImplGraph graph("test_graph");
-  graph.SetInputs({x_op});
-  graph.SetOutputs({y_op});
-
-  auto x = graph.Find("x");
-  auto load = graph.Find("load");
-  auto store = graph.Find("store");
-
-  x.outputs[0].mem.alloc_type = ascir::ALLOC_TYPE_GLOBAL;
-  x.outputs[0].mem.tensor_id = 0;
-  load.outputs[0].mem.alloc_type = ascir::ALLOC_TYPE_BUFFER;
-  load.outputs[0].mem.tensor_id = 1;
-  store.outputs[0].mem.alloc_type = ascir::ALLOC_TYPE_GLOBAL;
-  store.outputs[0].mem.tensor_id = 2;
-
-  auto kernel = codegen::Kernel::ParseGraph(graph);
-
-  EXPECT_EQ(kernel.GlobalTensorInit(), std::string{
-    "GlobalTensor<half> x_y;\n"
-    "x_y.SetGlobalBuffer((__gm__ half*)x);\n"
-    "GlobalTensor<half> store_y;\n"
-    "store_y.SetGlobalBuffer((__gm__ half*)y);\n"
-  });
-}
-
-TEST(CodegenKernel, Kernel_KernelFunctionDeclare) {
-  ascir::ops::Data x1("x1"), x2("x2"), x3("x3");
-  ascir::ops::Output y1("y1"), y2("y2"), y3("y3");
-  y1.x = x1;
-  y2.x = x2;
-  y3.x = x3;
-
-  ascir::ImplGraph graph("test_kernel");
-  graph.SetInputs({x1, x2, x3});
-  graph.SetOutputs({y1, y2, y3});
-
-  auto x1_node = graph.Find("x1");
-  auto x2_node = graph.Find("x2");
-  auto x3_node = graph.Find("x3");
-
-  x1_node.outputs[0].mem.alloc_type = ascir::ALLOC_TYPE_GLOBAL;
-  x1_node.outputs[0].mem.tensor_id = 0;
-  x2_node.outputs[0].mem.alloc_type = ascir::ALLOC_TYPE_GLOBAL;
-  x2_node.outputs[0].mem.tensor_id = 1;
-  x3_node.outputs[0].mem.alloc_type = ascir::ALLOC_TYPE_GLOBAL;
-  x3_node.outputs[0].mem.tensor_id = 2;
-
-  auto kernel = codegen::Kernel::ParseGraph(graph);
-  EXPECT_EQ(kernel.KernelFunctionDeclare(), std::string{
-    "extern \"C\" __global__ __aicore__ void test_kernel(GM_ADDR x1, GM_ADDR x2, GM_ADDR x3, GM_ADDR y1, GM_ADDR y2, GM_ADDR y3, GM_ADDR workspace, GM_ADDR tiling)"
-  });
-}
-
-TEST(CodegenKernel, Kernel_LocalTensorQueBufAlloc) {
-  ascir::ImplGraph graph("test_graph");
-  auto s0 = graph.CreateSizeVar("s0");
-  auto z0 = graph.CreateAxis("z0", ascir::SizeExpr({s0.id}));
-
-  ascir::ops::Data x_op("x");
-  ascir::ops::Load load_op("load");
-  ascir::ops::Store store_op("store");
-  ascir::ops::Output y_op("y");
-
-  load_op.x = x_op;
-  load_op.y.dtype = ge::DT_FLOAT16;
-  store_op.x = load_op;
-  y_op.x = store_op;
-
-  graph.SetInputs({x_op});
-  graph.SetOutputs({y_op});
-
-  auto x = graph.Find("x");
-  auto load = graph.Find("load");
-  auto store = graph.Find("store");
-  auto y = graph.Find("y");
-
-  x.outputs[0].mem.alloc_type = ascir::ALLOC_TYPE_GLOBAL;
-  x.outputs[0].mem.tensor_id = 0;
-
-  load.outputs[0].axis = {z0.id};
-  load.outputs[0].vectorized_axis = {z0.id};
-  load.outputs[0].repeats = {z0.size};
-  load.outputs[0].strides = {ascir::SizeExpr::One()};
-  load.outputs[0].mem.position = ascir::POSITION_VECIN;
-  load.outputs[0].mem.alloc_type = ascir::ALLOC_TYPE_QUEUE;
-  load.outputs[0].mem.tensor_id = 1;
-  load.outputs[0].que.id = 0;
-  load.outputs[0].que.depth = 2;
-  load.outputs[0].que.buf_num = 2;
-  load.outputs[0].opt.merge_scope = ascir::ID_NONE;
-
-  store.outputs[0].mem.alloc_type = ascir::ALLOC_TYPE_GLOBAL;
-  store.outputs[0].mem.tensor_id = 2;
-
-  auto kernel = codegen::Kernel::ParseGraph(graph);
-
-  EXPECT_EQ(kernel.LocalTensorQueBufAlloc(), std::string{
-    "TPipe tpipe;\n"
-    "\n"
-    "const uint32_t load_y_size = (t.s0 - 1) + 1;\n"
-    "const uint32_t load_y_que_depth = 2;\n"
-    "const uint32_t load_y_que_buf_num = 2;\n"
-    "\n"
-    "\n"
-    "const uint32_t q0_size = utils::Max(load_y_size * sizeof(half));\n"
-    "const uint32_t q0_depth = utils::Max(load_y_que_depth);\n"
-    "const uint32_t q0_buf_num = utils::Max(load_y_que_buf_num);\n"
-    "TQue<TPosition::VECIN, q0_depth> q0;\n"
-    "tpipe.InitBuffer(q0, q0_buf_num, q0_size);\n"
-    "\n"
-    "\n"
-  });
+TEST(CodegenKernel, ApiCall_Generate) {
+  GTEST_SKIP();
 }
 
 TEST(CodegenKernel, Stage_AddCall_WillCollectInputOutputQues) {
@@ -602,6 +583,99 @@ TEST(CodegenKernel, Stage_AddCall_WillCollectInputOutputQues) {
 }
 
 TEST(CodegenKernel, Stage_AddCall_WillAddCall) {
+  GTEST_SKIP();
+}
+
+TEST(CodegenKernel, Stage_WhenHasWriteQue_WillAllocInStart_AndEnqueInEnd) {
+  Data x_op("x");
+  Load load_op("load");
+  load_op.x = x_op;
+
+  ascir::Graph graph("test_graph");
+  graph.SetInputs({x_op});
+
+  auto load = graph.Find("load");
+  load.attr.api.unit = ascir::UNIT_MTE;
+  load.outputs[0].dtype = ge::DT_FLOAT16;
+  load.outputs[0].mem.position = ascir::POSITION_VECIN;
+  load.outputs[0].mem.tensor_id = 0;
+  load.outputs[0].mem.position = ascir::POSITION_VECIN;
+  load.outputs[0].mem.alloc_type = ascir::ALLOC_TYPE_QUEUE;
+  load.outputs[0].que.id = 1;
+  load.outputs[0].opt.merge_scope = ascir::ID_NONE;
+
+  codegen::Tiler tiler;
+  codegen::TPipe tpipe("tpipe", tiler);
+  tpipe.AddTensor(load.outputs[0]);
+
+  codegen::Stage stage(ascir::UNIT_MTE);
+  stage.AddCall(load);
+
+  EXPECT_EQ(stage.Generate(tpipe, vector<ascir::AxisId>{}), std::string{
+    "{\n"
+    "LocalTensor<uint8_t> q1_buf = q1.AllocTensor<uint8_t>();\n"
+    "LocalTensor<half> t0;\n"
+    "t0.SetAddrWithOffset(q1_buf, 0);\n"
+    "DataCopy(t0[0], t0[0], t0_size);\n"
+    "q1.EnQue(q1_buf);\n"
+    "}\n"
+  });
+}
+
+TEST(CodegenKernel, Stage_WhenHasReadQue_WillDequeInStart_AndFreeInEnd) {
+  Data x_op("x");
+  Load load_op("load");
+  Abs abs_op("abs");
+
+  load_op.x = x_op;
+  abs_op.x = load_op;
+
+  ascir::Graph graph("test_graph");
+  graph.SetInputs({x_op});
+
+  auto load = graph.Find("load");
+  load.attr.api.unit = ascir::UNIT_MTE;
+  load.outputs[0].dtype = ge::DT_FLOAT16;
+  load.outputs[0].mem.position = ascir::POSITION_VECIN;
+  load.outputs[0].mem.tensor_id = 0;
+  load.outputs[0].mem.position = ascir::POSITION_VECIN;
+  load.outputs[0].mem.alloc_type = ascir::ALLOC_TYPE_QUEUE;
+  load.outputs[0].que.id = 1;
+  load.outputs[0].opt.merge_scope = ascir::ID_NONE;
+
+  auto abs = graph.Find("abs");
+  abs.attr.api.unit = ascir::UNIT_VECTOR;
+  abs.outputs[0].dtype = ge::DT_FLOAT16;
+  abs.outputs[0].mem.position = ascir::POSITION_VECOUT;
+  abs.outputs[0].mem.tensor_id = 1;
+  abs.outputs[0].mem.alloc_type = ascir::ALLOC_TYPE_QUEUE;
+  abs.outputs[0].que.id = 2;
+  abs.outputs[0].opt.merge_scope = ascir::ID_NONE;
+
+  codegen::Tiler tiler;
+  codegen::TPipe tpipe("tpipe", tiler);
+  tpipe.AddTensor(load.outputs[0]);
+  tpipe.AddTensor(abs.outputs[0]);
+
+  codegen::Stage stage(ascir::UNIT_VECTOR);
+  stage.AddCall(abs);
+
+  EXPECT_EQ(stage.Generate(tpipe, vector<ascir::AxisId>{}), std::string{
+    "{\n"
+    "LocalTensor<uint8_t> q1_buf = q1.DeQue<uint8_t>();\n"
+    "LocalTensor<uint8_t> q2_buf = q2.AllocTensor<uint8_t>();\n"
+    "LocalTensor<half> t0;\n"
+    "t0.SetAddrWithOffset(q1_buf, 0);\n"
+    "LocalTensor<half> t1;\n"
+    "t1.SetAddrWithOffset(q2_buf, 0);\n"
+    "Abs(t1[0], t0[0], t0_size);\n"
+    "q2.EnQue(q2_buf);\n"
+    "q1.FreeTensor(q1_buf);\n"
+    "}\n"
+  });
+}
+
+TEST(CodegenKernel, StageGenerate_WillNotDuplicatAllocTensorInSameStage) {
   GTEST_SKIP();
 }
 
@@ -832,83 +906,129 @@ TEST(CodegenKernel, Looper_GenerateLoop_WhenTwoLoop) {
   });
 }
 
-TEST(CodegenKernel, Stage_WhenHasWriteQue_WillAllocInStart_AndEnqueInEnd) {
-  Data x_op("x");
-  Load load_op("load");
+TEST(CodegenKernel, Kernel_GlobalTensorInit) {
+  ascir::ops::Data x_op("x");
+  ascir::ops::Output y_op("y");
+  ascir::ops::Load load_op("load");
+  ascir::ops::Store store_op("store");
+
+  x_op.y.dtype = ge::DT_FLOAT16;
   load_op.x = x_op;
+  load_op.y.dtype = ge::DT_FLOAT16;
+  store_op.x = load_op;
+  store_op.y.dtype = ge::DT_FLOAT16;
+  y_op.x = store_op;
 
-  ascir::Graph graph("test_graph");
+  ascir::ImplGraph graph("test_graph");
   graph.SetInputs({x_op});
+  graph.SetOutputs({y_op});
 
+  auto x = graph.Find("x");
   auto load = graph.Find("load");
-  load.attr.api.unit = ascir::UNIT_MTE;
-  load.outputs[0].dtype = ge::DT_FLOAT16;
-  load.outputs[0].mem.position = ascir::POSITION_VECIN;
-  load.outputs[0].mem.tensor_id = 0;
-  load.outputs[0].mem.position = ascir::POSITION_VECIN;
-  load.outputs[0].mem.alloc_type = ascir::ALLOC_TYPE_QUEUE;
-  load.outputs[0].que.id = 1;
-  load.outputs[0].opt.merge_scope = ascir::ID_NONE;
+  auto store = graph.Find("store");
 
-  codegen::Tiler tiler;
-  codegen::TPipe tpipe("tpipe", tiler);
-  tpipe.AddTensor(load.outputs[0]);
+  x.outputs[0].mem.alloc_type = ascir::ALLOC_TYPE_GLOBAL;
+  x.outputs[0].mem.tensor_id = 0;
+  load.outputs[0].mem.alloc_type = ascir::ALLOC_TYPE_BUFFER;
+  load.outputs[0].mem.tensor_id = 1;
+  store.outputs[0].mem.alloc_type = ascir::ALLOC_TYPE_GLOBAL;
+  store.outputs[0].mem.tensor_id = 2;
 
-  codegen::Stage stage(ascir::UNIT_MTE);
-  stage.AddCall(load);
+  auto kernel = codegen::Kernel::ParseGraph(graph);
 
-  EXPECT_EQ(stage.Generate(tpipe), std::string{
-    "{\n"
-    "LocalTensor<uint8_t> q1_buf = q1.AllocTensor<uint8_t>();\n"
-    "q1.EnQue(q1_buf);\n"
-    "}\n"
+  EXPECT_EQ(kernel.GlobalTensorInit(), std::string{
+    "GlobalTensor<half> x_y;\n"
+    "x_y.SetGlobalBuffer((__gm__ half*)x);\n"
+    "GlobalTensor<half> store_y;\n"
+    "store_y.SetGlobalBuffer((__gm__ half*)y);\n"
   });
 }
 
-TEST(CodegenKernel, Stage_WhenHasReadQue_WillDequeInStart_AndFreeInEnd) {
-  Data x_op("x");
-  Load load_op("load");
-  Abs abs_op("abs");
+TEST(CodegenKernel, Kernel_KernelFunctionDeclare) {
+  ascir::ops::Data x1("x1"), x2("x2"), x3("x3");
+  ascir::ops::Output y1("y1"), y2("y2"), y3("y3");
+  y1.x = x1;
+  y2.x = x2;
+  y3.x = x3;
+
+  ascir::ImplGraph graph("test_kernel");
+  graph.SetInputs({x1, x2, x3});
+  graph.SetOutputs({y1, y2, y3});
+
+  auto x1_node = graph.Find("x1");
+  auto x2_node = graph.Find("x2");
+  auto x3_node = graph.Find("x3");
+
+  x1_node.outputs[0].mem.alloc_type = ascir::ALLOC_TYPE_GLOBAL;
+  x1_node.outputs[0].mem.tensor_id = 0;
+  x2_node.outputs[0].mem.alloc_type = ascir::ALLOC_TYPE_GLOBAL;
+  x2_node.outputs[0].mem.tensor_id = 1;
+  x3_node.outputs[0].mem.alloc_type = ascir::ALLOC_TYPE_GLOBAL;
+  x3_node.outputs[0].mem.tensor_id = 2;
+
+  auto kernel = codegen::Kernel::ParseGraph(graph);
+  EXPECT_EQ(kernel.KernelFunctionDeclare(), std::string{
+    "extern \"C\" __global__ __aicore__ void test_kernel(GM_ADDR x1, GM_ADDR x2, GM_ADDR x3, GM_ADDR y1, GM_ADDR y2, GM_ADDR y3, GM_ADDR workspace, GM_ADDR tiling)"
+  });
+}
+
+TEST(CodegenKernel, Kernel_LocalTensorQueBufAlloc) {
+  ascir::ImplGraph graph("test_graph");
+  auto s0 = graph.CreateSizeVar("s0");
+  auto z0 = graph.CreateAxis("z0", ascir::SizeExpr({s0.id}));
+
+  ascir::ops::Data x_op("x");
+  ascir::ops::Load load_op("load");
+  ascir::ops::Store store_op("store");
+  ascir::ops::Output y_op("y");
 
   load_op.x = x_op;
-  abs_op.x = load_op;
+  load_op.y.dtype = ge::DT_FLOAT16;
+  store_op.x = load_op;
+  y_op.x = store_op;
 
-  ascir::Graph graph("test_graph");
   graph.SetInputs({x_op});
+  graph.SetOutputs({y_op});
 
+  auto x = graph.Find("x");
   auto load = graph.Find("load");
-  load.attr.api.unit = ascir::UNIT_MTE;
-  load.outputs[0].dtype = ge::DT_FLOAT16;
-  load.outputs[0].mem.position = ascir::POSITION_VECIN;
-  load.outputs[0].mem.tensor_id = 0;
+  auto store = graph.Find("store");
+  auto y = graph.Find("y");
+
+  x.outputs[0].mem.alloc_type = ascir::ALLOC_TYPE_GLOBAL;
+  x.outputs[0].mem.tensor_id = 0;
+
+  load.outputs[0].axis = {z0.id};
+  load.outputs[0].vectorized_axis = {z0.id};
+  load.outputs[0].repeats = {z0.size};
+  load.outputs[0].strides = {ascir::SizeExpr::One()};
   load.outputs[0].mem.position = ascir::POSITION_VECIN;
   load.outputs[0].mem.alloc_type = ascir::ALLOC_TYPE_QUEUE;
-  load.outputs[0].que.id = 1;
+  load.outputs[0].mem.tensor_id = 1;
+  load.outputs[0].que.id = 0;
+  load.outputs[0].que.depth = 2;
+  load.outputs[0].que.buf_num = 2;
   load.outputs[0].opt.merge_scope = ascir::ID_NONE;
 
-  auto abs = graph.Find("abs");
-  abs.attr.api.unit = ascir::UNIT_VECTOR;
-  abs.outputs[0].dtype = ge::DT_FLOAT16;
-  abs.outputs[0].mem.position = ascir::POSITION_VECOUT;
-  abs.outputs[0].mem.tensor_id = 1;
-  abs.outputs[0].mem.alloc_type = ascir::ALLOC_TYPE_QUEUE;
-  abs.outputs[0].que.id = 2;
-  abs.outputs[0].opt.merge_scope = ascir::ID_NONE;
+  store.outputs[0].mem.alloc_type = ascir::ALLOC_TYPE_GLOBAL;
+  store.outputs[0].mem.tensor_id = 2;
 
-  codegen::Tiler tiler;
-  codegen::TPipe tpipe("tpipe", tiler);
-  tpipe.AddTensor(load.outputs[0]);
-  tpipe.AddTensor(abs.outputs[0]);
+  auto kernel = codegen::Kernel::ParseGraph(graph);
 
-  codegen::Stage stage(ascir::UNIT_VECTOR);
-  stage.AddCall(abs);
-
-  EXPECT_EQ(stage.Generate(tpipe), std::string{
-    "{\n"
-    "LocalTensor<uint8_t> q1_buf = q1.DeQue<uint8_t>();\n"
-    "LocalTensor<uint8_t> q2_buf = q2.AllocTensor<uint8_t>();\n"
-    "q2.EnQue(q2_buf);\n"
-    "q1.FreeTensor(q1_buf);\n"
-    "}\n"
+  EXPECT_EQ(kernel.LocalTensorQueBufAlloc(), std::string{
+    "TPipe tpipe;\n"
+    "\n"
+    "const uint32_t load_y_size = (t.s0 - 1) + 1;\n"
+    "const uint32_t load_y_que_depth = 2;\n"
+    "const uint32_t load_y_que_buf_num = 2;\n"
+    "\n"
+    "\n"
+    "const uint32_t q0_size = utils::Max(load_y_size * sizeof(half));\n"
+    "const uint32_t q0_depth = utils::Max(load_y_que_depth);\n"
+    "const uint32_t q0_buf_num = utils::Max(load_y_que_buf_num);\n"
+    "TQue<TPosition::VECIN, q0_depth> q0;\n"
+    "tpipe.InitBuffer(q0, q0_buf_num, q0_size);\n"
+    "\n"
+    "\n"
   });
 }

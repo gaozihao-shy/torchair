@@ -153,7 +153,10 @@ class Tiler : public Code {
 
   std::string Str() const override;
   std::string Size(const ascir::SizeExpr& size) const;
-  std::string TensorVectorizedSize(const Tensor& tensor) const;
+  std::string Offset(const std::vector<ascir::AxisId> &current_axis, const std::vector<ascir::AxisId> &axis,
+                     const std::vector<ascir::SizeExpr> &strides) const;
+  std::string TensorVectorizedOffset(const std::vector<ascir::AxisId> &current_axis, const Tensor &tensor) const;
+  std::string TensorVectorizedSize(const Tensor &tensor) const;
   const Axis& GetAxis(const ascir::AxisId id) const;
   std::string AxisSize(const ascir::AxisId id) const;
   std::string AxisSize(const Axis& axis) const;
@@ -181,11 +184,14 @@ class TPipe : public Variable {
   Tensor& AddTensor(const Tensor &tensor);
   Tensor& AddTensor(const ascir::TensorAttr &tensor, const std::string& name = "");
 
-  const TQue& GetQue(const ascir::QueId id) const;
+  const TQue &GetQue(const ascir::QueId id) const;
+  const TBuf &GetBuf(const ascir::BufId id) const;
+  const Tensor &GetTensor(const ascir::TensorId id) const;
 
   std::string InitTQueBuffers(const TQue &que) const;
   std::string InitTBufBuffer(const TBuf &buf) const;
 
+  std::string TensorAlloc(const Tensor& tensor) const;
   std::string TensorSizeCalc() const;
   std::string MergeScopeSizeCalc() const;
   std::string LocalTBufAlloc() const;
@@ -194,12 +200,14 @@ class TPipe : public Variable {
 };
 
 struct ApiCall {
-  ascir::AxisId loop_axis;
+  std::string type;
   std::vector<ascir::TensorId> inputs;
   std::vector<ascir::TensorId> outputs;
-  std::string api;
 
-  ApiCall(const ascir::NodeView &node);
+  explicit ApiCall(const ascir::NodeView &node);
+  std::string Generate(const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis,
+                       const std::vector<std::reference_wrapper<const Tensor>> &inputs,
+                       const std::vector<std::reference_wrapper<const Tensor>> &outputs) const;
 };
 
 struct Stage {
@@ -210,9 +218,9 @@ struct Stage {
   std::set<ascir::TensorId> writes;
   std::vector<ApiCall> calls;
 
-  Stage(ascir::ComputeUnit unit);
+  explicit Stage(ascir::ComputeUnit unit);
   void AddCall(const ascir::NodeView &node);
-  std::string Generate(const TPipe& tpipe) const;
+  std::string Generate(const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis) const;
 };
 
 struct Loop {
@@ -224,7 +232,7 @@ struct Loop {
   ascir::AxisId axis;
   std::vector<std::pair<LoopOrStageType, LoopOrStageId>> body;
 
-  Loop(ascir::AxisId axis);
+  explicit Loop(ascir::AxisId axis);
 
   void AddLoop(LoopId loop);
   void AddStage(StageId stage);
@@ -270,7 +278,7 @@ private:
    *   - current:{1}, axis{1,2}, vectorized_axis:2 --> 1
    */
   int LoopAxisDistance(const std::vector<ascir::AxisId> &axis, const ascir::AxisId vectorized_axis);
-  void __GenerateLoop(const Tiler& tiler, const TPipe& tpipe, const Loop& loop, std::stringstream& ss) const;
+  void GenerateLoop(const Tiler& tiler, const TPipe& tpipe, std::vector<ascir::AxisId>& current_axis, const Loop& loop, std::stringstream& ss) const;
 };
 
 class KernelUtils {
