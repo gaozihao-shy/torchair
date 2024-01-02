@@ -94,8 +94,8 @@ void LoadAbsStore_AfterScheduler(ascir::ImplGraph &graph) {
   auto z1 = graph.axis[1].id;
   auto z2 = graph.axis[2].id;
 
-  auto [z0B, z0b] = graph.BlockSplit(z0);
   auto [z1T, z1t] = graph.TileSplit(z1);
+  auto [z0B, z0b] = graph.BlockSplit(z0);
   vector<AxisId> vectorized_axis{z1t.id, z2};
 
   // ApplySplit on load, abs, store

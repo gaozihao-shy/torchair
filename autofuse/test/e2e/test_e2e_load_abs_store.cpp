@@ -60,7 +60,7 @@ TEST_F(E2E_LoadAbsStore, AutoScheduler) {
   expect_optimize_graph.CopyFrom(expect_graph);
   LoadAbsStore_AfterGetApiInfo(expect_optimize_graph);
 
-  ascir::ImplGraph expect_impl_graph("expect_impl_graph");
+  ascir::ImplGraph expect_impl_graph("test_optimize_graph_tiling1");
   expect_impl_graph.CopyFrom(expect_optimize_graph);
   LoadAbsStore_AfterScheduler(expect_impl_graph);
 
@@ -75,7 +75,7 @@ TEST_F(E2E_LoadAbsStore, AutoScheduler) {
   std::vector<ascir::ImplGraph> test_impl_graphs;
   optimizer.AutoScheduler(test_graph, test_optimize_graph, test_impl_graphs);
 
-  GTEST_SKIP() << "Compare scheduler info here";
+  EXPECT_EQ(ascir::utils::DebugHintGraphStr(expect_impl_graph), ascir::utils::DebugHintGraphStr(test_impl_graphs[0]));
 }
 
 TEST_F(E2E_LoadAbsStore, BufQueAlloc) {
