@@ -19,14 +19,11 @@ void LoadAbsStore_BeforeAutofuse(ascir::HintGraph &graph) {
   x.attr.sched.axis = {z0.id, z1.id, z2.id};
   x.y.dtype = ge::DT_FLOAT16;
   x.y.axis = {z0.id, z1.id, z2.id};
-  x.y.repeats = {s0, s1, s2};
-  x.y.strides = {s1*s2, s2, {}};
 
   ops::Load load("load");
   load.x = x;
   load.attr.sched.exec_order = 1;
   load.attr.sched.axis = {z0.id, z1.id, z2.id};
-  load.y.dtype = ge::DT_FLOAT16;
   load.y.axis = {z0.id, z1.id, z2.id};
   load.y.repeats = {s0, s1, s2};
   load.y.strides = {s1*s2, s2, {}};
@@ -35,10 +32,6 @@ void LoadAbsStore_BeforeAutofuse(ascir::HintGraph &graph) {
   abs.x = load.y;
   abs.attr.sched.exec_order = 2;
   abs.attr.sched.axis = {z0.id, z1.id, z2.id};
-  abs.y.dtype = ge::DT_FLOAT16;
-  abs.y.axis = {z0.id, z1.id, z2.id};
-  abs.y.repeats = {s0, s1, s2};
-  abs.y.strides = {s1*s2, s2, {}};
 
   ops::Store store("store");
   store.x = abs.y;
@@ -55,11 +48,23 @@ void LoadAbsStore_BeforeAutofuse(ascir::HintGraph &graph) {
   y.attr.sched.axis = {z0.id, z1.id, z2.id};
   y.y.dtype = ge::DT_FLOAT16;
   y.y.axis = {z0.id, z1.id, z2.id};
-  y.y.repeats = {s0, s1, s2};
-  y.y.strides = {s1*s2, s2, {}};
 
   graph.SetInputs({x});
   graph.SetOutputs({y});
+}
+
+void LoadAbsStore_AfterInfer(ascir::HintGraph &graph) {
+  auto load = graph.Find("load");
+  load.outputs[0].dtype = ge::DT_FLOAT16;
+
+  auto abs = graph.Find("abs");
+  abs.outputs[0].dtype =(ge::DataType)load.outputs[0].dtype;
+  abs.outputs[0].axis = load.outputs[0].axis();
+  abs.outputs[0].repeats = load.outputs[0].repeats();
+  abs.outputs[0].strides = load.outputs[0].strides();
+
+  auto store = graph.Find("store");
+  store.outputs[0].dtype = (ge::DataType)abs.outputs[0].dtype;
 }
 
 void LoadAbsStore_AfterGetApiInfo(ascir::ImplGraph &graph) {
@@ -93,13 +98,7 @@ void LoadAbsStore_AfterScheduler(ascir::ImplGraph &graph) {
   auto [z1T, z1t] = graph.TileSplit(z1);
   vector<AxisId> vectorized_axis{z1t.id, z2};
 
-  // ApplySplit on x, load, abs, store
-  auto x = graph.Find("x");
-  graph.ApplySplit(x, z0B.id, z0b.id, z0);
-  graph.ApplySplit(x, z1T.id, z1t.id, z1);
-  x.attr.sched.loop_axis = z1T.id;
-  x.outputs[0].vectorized_axis = vectorized_axis;
-
+  // ApplySplit on load, abs, store
   auto load = graph.Find("load");
   graph.ApplySplit(load, z0B.id, z0b.id, z0);
   graph.ApplySplit(load, z1T.id, z1t.id, z1);
