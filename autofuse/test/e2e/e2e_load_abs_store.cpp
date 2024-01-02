@@ -53,7 +53,7 @@ void LoadAbsStore_BeforeAutofuse(ascir::HintGraph &graph) {
   graph.SetOutputs({y});
 }
 
-void LoadAbsStore_AfterInfer(ascir::HintGraph &graph) {
+void LoadAbsStore_AfterInferOutput(ascir::HintGraph &graph) {
   auto load = graph.Find("load");
   load.outputs[0].dtype = ge::DT_FLOAT16;
 

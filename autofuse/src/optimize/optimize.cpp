@@ -1,16 +1,26 @@
 #include "optimize.h"
 
+#include "ascir_ops.h"
 #include "autoschedule/autoschedule.h"
 
+using namespace ascir;
 using namespace optimize;
 
 Optimizer::Optimizer(const OptimizerOptions &options) {}
 
 int Optimizer::Optimize(ascir::HintGraph &graph, std::vector<ascir::ImplGraph> &optimize_graphs) {
-  ascir::ImplGraph optimize_graph((graph.GetName() + "_optmize").c_str());
+  // 对dtype和stride的推导要放在原图上
+  // 这样原图自身才是dtype和stirde连续的
+  // 这一步本身不是优化而是图的完整性准备。
+  int ret = this->InferOutput(graph);
+  if (ret != 0) {
+    return ret;
+  }
+
+  ascir::ImplGraph optimize_graph(graph.GetName().c_str());
   optimize_graph.CopyFrom(graph);
 
-  int ret = this->GetApiInfo(graph, optimize_graph);
+  ret = this->GetApiInfo(graph, optimize_graph);
   if (ret != 0) {
     return ret;
   }
@@ -24,6 +34,42 @@ int Optimizer::Optimize(ascir::HintGraph &graph, std::vector<ascir::ImplGraph> &
   if (ret != 0) {
     return ret;
   }
+  return 0;
+}
+
+static void NopInferOutput(ascir::NodeView &node) {}
+
+static void ElemwiseUniaryInferOutput(ascir::NodeView &node) {
+  node.outputs[0].dtype = (ge::DataType)node.inputs[0]->dtype;
+  node.outputs[0].axis = node.inputs[0]->axis();
+  node.outputs[0].repeats = node.inputs[0]->repeats();
+  node.outputs[0].strides = node.inputs[0]->strides();
+}
+
+static void LoadInferOutput(ascir::NodeView &node) {
+  node.outputs[0].dtype = (ge::DataType)node.inputs[0]->dtype;
+}
+
+static void StoreInferOutput(ascir::NodeView &node) {
+  node.outputs[0].dtype = (ge::DataType)node.inputs[0]->dtype;
+}
+
+int Optimizer::InferOutput(ascir::HintGraph &graph) {
+  const map<std::string, std::function<void(NodeView&)>> infer_funcs = {
+    {ops::Data::Type, &NopInferOutput},
+    {ops::Output::Type, &NopInferOutput},
+    {ops::Load::Type, &LoadInferOutput},
+    {ops::Store::Type, &StoreInferOutput},
+    {ops::Abs::Type, &ElemwiseUniaryInferOutput}
+  };
+
+  for (auto node : graph.GetAllNodes()) {
+    auto it = infer_funcs.find(node->GetType().c_str());
+    if (it != infer_funcs.end()) {
+      it->second(node);
+    }
+  }
+
   return 0;
 }
 

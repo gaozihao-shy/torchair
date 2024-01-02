@@ -21,6 +21,18 @@ TEST_F(E2E_LoadAbsStore, ConstructGraphWithAscir) {
   GTEST_SKIP() << "Compare expect graph ir info here";
 }
 
+TEST_F(E2E_LoadAbsStore, InferOutput) {
+  ascir::HintGraph test_graph("test_load_abs_store");
+  LoadAbsStore_BeforeAutofuse(test_graph);
+  LoadAbsStore_AfterInferOutput(test_graph);
+
+  ascir::HintGraph expected_graph("test_load_abs_store");
+  LoadAbsStore_BeforeAutofuse(expected_graph);
+  this->optimizer.InferOutput(expected_graph);
+
+  EXPECT_EQ(ascir::utils::DebugHintGraphStr(test_graph), ascir::utils::DebugHintGraphStr(expected_graph));
+}
+
 TEST_F(E2E_LoadAbsStore, GetApiInfo) {
   ascir::HintGraph expect_graph("expect_graph");
   LoadAbsStore_BeforeAutofuse(expect_graph);
@@ -42,7 +54,7 @@ TEST_F(E2E_LoadAbsStore, GetApiInfo) {
 TEST_F(E2E_LoadAbsStore, AutoScheduler) {
   ascir::HintGraph expect_graph("expect_graph");
   LoadAbsStore_BeforeAutofuse(expect_graph);
-  LoadAbsStore_AfterInfer(expect_graph);
+  LoadAbsStore_AfterInferOutput(expect_graph);
 
   ascir::ImplGraph expect_optimize_graph("expect_optimize_graph");
   expect_optimize_graph.CopyFrom(expect_graph);
@@ -54,7 +66,7 @@ TEST_F(E2E_LoadAbsStore, AutoScheduler) {
 
   ascir::HintGraph test_graph("test_graph");
   LoadAbsStore_BeforeAutofuse(test_graph);
-  LoadAbsStore_AfterInfer(test_graph);
+  LoadAbsStore_AfterInferOutput(test_graph);
 
   ascir::ImplGraph test_optimize_graph("test_optimize_graph");
   test_optimize_graph.CopyFrom(test_graph);
@@ -69,7 +81,7 @@ TEST_F(E2E_LoadAbsStore, AutoScheduler) {
 TEST_F(E2E_LoadAbsStore, BufQueAlloc) {
   ascir::HintGraph expect_graph("expect_graph");
   LoadAbsStore_BeforeAutofuse(expect_graph);
-  LoadAbsStore_AfterInfer(expect_graph);
+  LoadAbsStore_AfterInferOutput(expect_graph);
 
   ascir::ImplGraph expect_optimize_graph("expect_optimize_graph");
   expect_optimize_graph.CopyFrom(expect_graph);
@@ -82,7 +94,7 @@ TEST_F(E2E_LoadAbsStore, BufQueAlloc) {
 
   ascir::HintGraph test_graph("test_graph");
   LoadAbsStore_BeforeAutofuse(test_graph);
-  LoadAbsStore_AfterInfer(test_graph);
+  LoadAbsStore_AfterInferOutput(test_graph);
 
   std::vector<ascir::ImplGraph> test_impl_graphs = {ascir::ImplGraph("test_impl_graph")};
   test_impl_graphs[0].CopyFrom(test_graph);
@@ -124,7 +136,7 @@ TEST_F(E2E_LoadAbsStore, Codegen_TilingData)
 {
   ascir::HintGraph test_graph("test_graph");
   LoadAbsStore_BeforeAutofuse(test_graph);
-  LoadAbsStore_AfterInfer(test_graph);
+  LoadAbsStore_AfterInferOutput(test_graph);
 
   std::vector<ascir::ImplGraph> test_impl_graphs = {ascir::ImplGraph("test_impl_graph")};
   test_impl_graphs[0].CopyFrom(test_graph);
@@ -142,7 +154,7 @@ TEST_F(E2E_LoadAbsStore, Codegen_Tiling)
 {
   ascir::HintGraph test_graph("test_graph");
   LoadAbsStore_BeforeAutofuse(test_graph);
-  LoadAbsStore_AfterInfer(test_graph);
+  LoadAbsStore_AfterInferOutput(test_graph);
 
   std::vector<ascir::ImplGraph> test_impl_graphs = {ascir::ImplGraph("test_impl_graph")};
   test_impl_graphs[0].CopyFrom(test_graph);
@@ -160,7 +172,7 @@ TEST_F(E2E_LoadAbsStore, Codegen_Kernel)
 {
   ascir::HintGraph test_graph("test_graph");
   LoadAbsStore_BeforeAutofuse(test_graph);
-  LoadAbsStore_AfterInfer(test_graph);
+  LoadAbsStore_AfterInferOutput(test_graph);
 
   std::vector<ascir::ImplGraph> test_impl_graphs = {ascir::ImplGraph("load_abs_store")};
   test_impl_graphs[0].CopyFrom(test_graph);
