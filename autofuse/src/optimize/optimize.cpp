@@ -73,7 +73,36 @@ int Optimizer::InferOutput(ascir::HintGraph &graph) {
   return 0;
 }
 
+static void DataGetApiInfo(ascir::NodeView &node) {
+  node.attr.api.type = API_TYPE_BUFFER;
+  node.attr.api.unit = UNIT_NONE;
+}
+
+static void VectorGetApiInfo(ascir::NodeView &node) {
+  node.attr.api.type = API_TYPE_COMPUTE;
+  node.attr.api.unit = UNIT_VECTOR;
+}
+
+static void MteGetApiInfo(ascir::NodeView &node) {
+  node.attr.api.type = API_TYPE_COMPUTE;
+  node.attr.api.unit = UNIT_MTE;
+}
+
 int Optimizer::GetApiInfo(const ascir::HintGraph &graph, ascir::ImplGraph &optimize_graph) {
+  const map<std::string, std::function<void(NodeView &)>> get_funcs = {
+    {ops::Data::Type, &DataGetApiInfo},
+    {ops::Output::Type, &DataGetApiInfo},
+    {ops::Load::Type, &MteGetApiInfo},
+    {ops::Store::Type, &MteGetApiInfo},
+    {ops::Abs::Type, &VectorGetApiInfo}
+  };
+
+  for (auto node : graph.GetAllNodes()) {
+    auto it = get_funcs.find(node->GetType().c_str());
+    if (it!= get_funcs.end()) {
+      it->second(node);
+    }
+  }
   return 0;
 }
 

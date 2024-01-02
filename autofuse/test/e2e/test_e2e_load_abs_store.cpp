@@ -34,7 +34,7 @@ TEST_F(E2E_LoadAbsStore, InferOutput) {
 }
 
 TEST_F(E2E_LoadAbsStore, GetApiInfo) {
-  ascir::HintGraph expect_graph("expect_graph");
+  ascir::HintGraph expect_graph("test_graph");
   LoadAbsStore_BeforeAutofuse(expect_graph);
 
   ascir::ImplGraph expect_optimize_graph("expect_optimize_graph");
@@ -48,7 +48,7 @@ TEST_F(E2E_LoadAbsStore, GetApiInfo) {
   test_optimize_graph.CopyFrom(test_graph);
   optimizer.GetApiInfo(test_graph, test_optimize_graph);
 
-  GTEST_SKIP() << "Compare Api info here";
+  EXPECT_EQ(ascir::utils::DebugHintGraphStr(test_graph), ascir::utils::DebugHintGraphStr(expect_graph));
 }
 
 TEST_F(E2E_LoadAbsStore, AutoScheduler) {
