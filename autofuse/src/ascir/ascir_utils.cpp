@@ -257,7 +257,7 @@ static std::stringstream &NodeOutputStr(std::stringstream &ss, const ascir::Grap
   return ss;
 }
 
-std::string ascir::utils::DebugStr(ascir::Graph &graph, bool verbose) {
+std::string ascir::utils::DebugStr(const ascir::Graph &graph, bool verbose) {
   std::stringstream ss;
 
   GraphNameStr(ss, graph);
@@ -285,10 +285,10 @@ std::string ascir::utils::DebugStr(ascir::Graph &graph, bool verbose) {
   return ss.str();
 }
 
-std::string ascir::utils::DebugHintGraphStr(ascir::HintGraph &graph) {
+std::string ascir::utils::DebugHintGraphStr(const ascir::HintGraph &graph) {
   return DebugStr(graph, false);
 }
 
-std::string ascir::utils::DebugImplGraphStr(ascir::ImplGraph &graph) {
+std::string ascir::utils::DebugImplGraphStr(const ascir::ImplGraph &graph) {
   return DebugStr(graph, true);
 }
