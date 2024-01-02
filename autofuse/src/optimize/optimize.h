@@ -33,6 +33,8 @@ class Optimizer {
    */
   int AutoScheduler(const ascir::HintGraph& graph, const ascir::ImplGraph& optimizer_graph, std::vector<ascir::ImplGraph> &impl_graphs);
 
+  int SelectLoopAxis(const ascir::HintGraph& graph, std::vector<ascir::ImplGraph> &impl_graphs);
+
   /**
    * Buf/Que 分配
    * @param [in] graph 原始图

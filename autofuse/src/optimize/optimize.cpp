@@ -30,6 +30,11 @@ int Optimizer::Optimize(ascir::HintGraph &graph, std::vector<ascir::ImplGraph> &
     return ret;
   }
 
+  ret = this->SelectLoopAxis(graph,  optimize_graphs);
+  if (ret != 0) {
+    return ret;
+  }
+
   ret = this->BufQueAlloc(graph, optimize_graphs);
   if (ret != 0) {
     return ret;
@@ -116,6 +121,40 @@ int Optimizer::AutoScheduler(const ascir::HintGraph& graph, const ascir::ImplGra
   impl1.CopyFrom(optimizer_graph);
   auto scheduler = autoschedule::AutoSchedule(optimizer_graph, impl_graphs);
   scheduler.DoAutoSchedule();
+  return 0;
+}
+
+int Optimizer::SelectLoopAxis(const ascir::HintGraph& graph, std::vector<ascir::ImplGraph> &impl_graphs) {
+  for (auto impl_graph : impl_graphs) {
+    for (auto node : impl_graph.GetAllNodes()) {
+      node.attr.sched.loop_axis = ID_NONE;
+      if (node.attr.hint.compute_type == COMPUTE_DATA) {
+        continue;
+      }
+
+      auto axis = node.attr.sched.axis();
+      for (auto output : node.outputs()) {
+        for (auto vectorize_axis : output.vectorized_axis()) {
+          auto it = std::find(axis.begin(), axis.end(), vectorize_axis);
+          if (it != axis.end()) {
+            *it = ID_NONE;
+          }
+        }
+      }
+
+      for (auto a = axis.rbegin(); a != axis.rend(); ++a) {
+        if (*a != ID_NONE) {
+          node.attr.sched.loop_axis = *a;
+          break;
+        }
+      }
+
+      if (node.attr.sched.loop_axis == ID_NONE) {
+        throw std::runtime_error("Can not find loop axis");
+      }
+    }
+  }
+
   return 0;
 }
 
