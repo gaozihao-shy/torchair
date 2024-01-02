@@ -11,13 +11,13 @@ Codegen::Codegen(const CodegenOptions &options) {}
 
 CodegenResult Codegen::Generate(const ascir::HintGraph &graph, const std::vector<ascir::ImplGraph> &impl_graphs) const {
   CodegenResult result;
+  result.proto = GenerateProto(graph);
   return result;
 }
 
 std::string Codegen::GenerateProto(const ascir::HintGraph &graph) const {
   OpProto op = OpProto::FromGraph(graph);
-  nlohmann::json j;
-  j.push_back(op);
+  nlohmann::json j = op;
   return j.dump();
 }
 

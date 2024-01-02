@@ -98,7 +98,7 @@ TEST_F(E2E_LoadAbsStore, Codegen_Proto)
   std::cout << proto_code << std::endl;
 
   auto result = nlohmann::json::parse(proto_code);
-  auto op = result[0];
+  auto op = result;
   EXPECT_EQ(op["op"], "LoadAbsStore");
   EXPECT_EQ(op["language"], "cpp");
 
