@@ -758,7 +758,7 @@ int Looper::LoopAxisDistance(const std::vector<ascir::AxisId> &axis, const ascir
   }
 
   if (loop_axis_pos < 0) {
-    throw std::runtime_error("Vectorized axis not found in axis.");
+    throw std::runtime_error("Node loop axis not found in axis.");
   }
 
   if (same_axis_num < this->current_axis.size()) {
