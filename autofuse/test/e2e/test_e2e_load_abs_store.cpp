@@ -87,7 +87,7 @@ TEST_F(E2E_LoadAbsStore, BufQueAlloc) {
   expect_optimize_graph.CopyFrom(expect_graph);
   LoadAbsStore_AfterGetApiInfo(expect_optimize_graph);
 
-  ascir::ImplGraph expect_impl_graph("expect_impl_graph");
+  ascir::ImplGraph expect_impl_graph("test_impl_graph");
   expect_impl_graph.CopyFrom(expect_optimize_graph);
   LoadAbsStore_AfterScheduler(expect_impl_graph);
   LoadAbsStore_AfterQueBufAlloc(expect_impl_graph);
@@ -103,7 +103,7 @@ TEST_F(E2E_LoadAbsStore, BufQueAlloc) {
 
   optimizer.BufQueAlloc(test_graph, test_impl_graphs);
 
-  GTEST_SKIP() << "Compare buf/que info here";
+  EXPECT_EQ(ascir::utils::DebugHintGraphStr(expect_impl_graph), ascir::utils::DebugHintGraphStr(test_impl_graphs[0]));
 }
 
 TEST_F(E2E_LoadAbsStore, Codegen_Proto)

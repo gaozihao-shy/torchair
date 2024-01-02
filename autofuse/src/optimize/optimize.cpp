@@ -115,5 +115,61 @@ int Optimizer::AutoScheduler(const ascir::HintGraph& graph, const ascir::ImplGra
 }
 
 int Optimizer::BufQueAlloc(const ascir::HintGraph &graph, std::vector<ascir::ImplGraph> &optimize_graphs) {
+  int tensor_id = 0;
+  int que_id = 0;
+  int buf_id = 0;
+
+  for (auto impl_grpah : optimize_graphs) {
+    for (auto node : impl_grpah.GetAllNodes()) {
+      if (ops::IsOps<ops::Data>(node) || ops::IsOps<ops::Output>(node)) {
+        node.outputs[0].mem.tensor_id = tensor_id++;
+        node.outputs[0].mem.alloc_type = ALLOC_TYPE_GLOBAL;
+        node.outputs[0].mem.hardware = MEM_HARDWARE_UB;
+        node.outputs[0].mem.position = POSITION_GM;
+        node.outputs[0].buf.id = ID_NONE;
+        node.outputs[0].que.id = ID_NONE;
+        continue;
+      }
+
+      for (auto output : node.outputs()) {
+        output.mem.tensor_id = tensor_id++;
+        output.mem.hardware = MEM_HARDWARE_UB;
+        if (ops::IsOps<ops::Load>(node)) {
+          output.mem.position = POSITION_VECIN;
+        } else if (ops::IsOps<ops::Store>(node)) {
+          output.mem.position = POSITION_GM;
+        } else {
+          output.mem.position = POSITION_VECOUT;
+        }
+
+        // Using que/buf according to if tensor is used by other unit
+        bool output_use_by_other_unit = false;
+        for (auto input : output->GetPeerInDataAnchors()) {
+          auto peer = NodeView(input->GetOwnerNode());
+          if (node.attr.api.unit != peer.attr.api.unit) {
+            output_use_by_other_unit = true;
+            break;
+          }
+        }
+
+        if (output_use_by_other_unit) {
+          output.mem.alloc_type = ALLOC_TYPE_QUEUE;
+          output.buf.id = ID_NONE;
+          output.que.id = que_id++;
+          output.que.depth = 2;
+          output.que.buf_num = 2;
+        } else {
+          output.mem.alloc_type = ALLOC_TYPE_BUFFER;
+          output.buf.id = buf_id++;
+          output.que.id = ID_NONE;
+        }
+
+        // Currently, we don't support inplace/merge optimization
+        output.opt.ref_tensor = ID_NONE;
+        output.opt.merge_scope = ID_NONE;
+      }
+    }
+  }
+
   return 0;
 }
