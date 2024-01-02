@@ -37,9 +37,12 @@ int Optimizer::Optimize(ascir::HintGraph &graph, std::vector<ascir::ImplGraph> &
   return 0;
 }
 
-static void NopInferOutput(ascir::NodeView &node) {}
+static void DataInferOutput(ascir::NodeView &node) {
+  node.attr.hint.compute_type = COMPUTE_DATA;
+}
 
 static void ElemwiseUniaryInferOutput(ascir::NodeView &node) {
+  node.attr.hint.compute_type = COMPUTE_ELEWISE;
   node.outputs[0].dtype = (ge::DataType)node.inputs[0]->dtype;
   node.outputs[0].axis = node.inputs[0]->axis();
   node.outputs[0].repeats = node.inputs[0]->repeats();
@@ -47,17 +50,19 @@ static void ElemwiseUniaryInferOutput(ascir::NodeView &node) {
 }
 
 static void LoadInferOutput(ascir::NodeView &node) {
+  node.attr.hint.compute_type = COMPUTE_LOAD;
   node.outputs[0].dtype = (ge::DataType)node.inputs[0]->dtype;
 }
 
 static void StoreInferOutput(ascir::NodeView &node) {
+  node.attr.hint.compute_type = COMPUTE_STORE;
   node.outputs[0].dtype = (ge::DataType)node.inputs[0]->dtype;
 }
 
 int Optimizer::InferOutput(ascir::HintGraph &graph) {
   const map<std::string, std::function<void(NodeView&)>> infer_funcs = {
-    {ops::Data::Type, &NopInferOutput},
-    {ops::Output::Type, &NopInferOutput},
+    {ops::Data::Type, &DataInferOutput},
+    {ops::Output::Type, &DataInferOutput},
     {ops::Load::Type, &LoadInferOutput},
     {ops::Store::Type, &StoreInferOutput},
     {ops::Abs::Type, &ElemwiseUniaryInferOutput}
