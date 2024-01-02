@@ -107,7 +107,7 @@ int Optimizer::GetApiInfo(const ascir::HintGraph &graph, ascir::ImplGraph &optim
     {ops::Abs::Type, &VectorGetApiInfo}
   };
 
-  for (auto node : graph.GetAllNodes()) {
+  for (auto node : optimize_graph.GetAllNodes()) {
     auto it = get_funcs.find(node->GetType().c_str());
     if (it!= get_funcs.end()) {
       it->second(node);
