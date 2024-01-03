@@ -62,7 +62,7 @@ class ASCGraph:
         for size_var in self.size_vars:
             graph.writeline(f'{size_var} = {self.name}.create_size("{size_var}")')
         for axis, range_expr in self.axis_vars.items():
-            graph.writeline(f'{axis} = {self.name}.create_axis("{axis}", {AscExpr(range_expr)})')
+            graph.writeline(f'{axis} = {self.name}.create_axis("{axis}", {repr(AscExpr(range_expr))})')
         # Ops codegen
         for op in self.ops:
             graph.splice(op.codegen())

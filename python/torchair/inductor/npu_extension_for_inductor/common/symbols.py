@@ -1,6 +1,7 @@
 from typing import List
 
 import sympy
+from npu_extension_for_inductor.common.utils import StrRep
 
 
 class AscSymbol:
@@ -71,17 +72,16 @@ class Loop:
 
     @property
     def asc_offset(self):
-        return f"[{AscExpr(self.offset)}]"
+        return AscExpr(self.offset)
 
     @property
     def asc_axis(self):
-        axis = ', '.join([f"{s.name}" for s in self.axis])
-        return f"[{axis}]"
+        return [StrRep(s.name) for s in self.axis]
 
     @property
     def asc_stride(self):
-        return f"[{', '.join([str(AscExpr(exp)) for exp in self.stride])}]"
+        return [AscExpr(exp) for exp in self.stride]
 
     @property
     def asc_size(self):
-        return f"[{', '.join([str(AscExpr(exp)) for exp in self.size])}]"
+        return [AscExpr(exp) for exp in self.size]
