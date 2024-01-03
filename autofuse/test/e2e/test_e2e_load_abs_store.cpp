@@ -197,7 +197,7 @@ TEST_F(E2E_LoadAbsStore, Codegen_Kernel)
   LoadAbsStore_BeforeAutofuse(test_graph);
   LoadAbsStore_AfterInferOutput(test_graph);
 
-  std::vector<ascir::ImplGraph> test_impl_graphs = {ascir::ImplGraph("load_abs_store")};
+  std::vector<ascir::ImplGraph> test_impl_graphs = {ascir::ImplGraph("LoadAbsStore")};
   test_impl_graphs[0].CopyFrom(test_graph);
   LoadAbsStore_AfterGetApiInfo(test_impl_graphs[0]);
   LoadAbsStore_AfterScheduler(test_impl_graphs[0]);
@@ -234,7 +234,7 @@ TEST_F(E2E_LoadAbsStore, Codegen_Kernel)
     "}\n"
     "}\n"
     "\n"
-    "extern \"C\" __global__ __aicore__ void load_abs_store(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) {\n"
+    "extern \"C\" __global__ __aicore__ void LoadAbsStore(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) {\n"
     "GET_TILING_DATA(t, tiling);\n"
     "\n"
     "int block_dim = GetBlockIdx();\n"

@@ -1,7 +1,9 @@
+#include "codegen_kernel.h"
+
 #include <sstream>
 
 #include "ascir_ops.h"
-#include "codegen_kernel.h"
+#include "codegen_common.h"
 
 using namespace std;
 using namespace ascir::ops;
@@ -1055,7 +1057,7 @@ std::string Kernel::IncludeAndDefines() const {
     std::stringstream ss;
     ss << "#ifdef __CCE_KT_TEST__" << std::endl;
     ss << "#include \"tikicpulib.h\"" << std::endl;
-    ss << "#include \"load_abs_store_tiling.h\"" << std::endl;
+    ss << "#include \"" << CamelToLowerSneak(this->name) << "_tiling.h\"" << std::endl;
     ss << "#define GET_TILING_DATA(tiling_data, tiling) \\" << std::endl;
     ss << "    optiling::TilingData& tiling_data = *(optiling::TilingData*)(tiling);" << std::endl;
     ss << "#endif" << std::endl;
