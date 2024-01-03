@@ -4,6 +4,7 @@
 
 #include "codegen_proto.h"
 #include "codegen_kernel.h"
+#include "codegen_tiling_data.h"
 
 using namespace codegen;
 
@@ -13,6 +14,7 @@ CodegenResult Codegen::Generate(const ascir::HintGraph &graph, const std::vector
   CodegenResult result;
   result.proto = GenerateProto(graph);
   result.kernel = GenerateKernel(impl_graphs);
+  result.tiling_data = GenerateTilingData(graph, impl_graphs);
   return result;
 }
 
@@ -22,8 +24,12 @@ std::string Codegen::GenerateProto(const ascir::HintGraph &graph) const {
   return j.dump();
 }
 
-std::string Codegen::GenerateTilingData(const std::vector<ascir::ImplGraph>& impl_graphs) const {
-  return "";
+std::string Codegen::GenerateTilingData(const ascir::HintGraph& hint_graph, const std::vector<ascir::ImplGraph>& impl_graphs) const {
+  std::stringstream ss;
+  for (auto graph : impl_graphs) {
+      ss << TilingData(hint_graph.GetName()).Generate(graph);
+  }
+  return ss.str();
 }
 
 std::string Codegen::GenerateTiling(const std::vector<ascir::ImplGraph>& impl_graphs) const {

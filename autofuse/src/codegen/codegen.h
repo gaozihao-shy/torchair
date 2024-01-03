@@ -19,7 +19,7 @@ class Codegen {
   CodegenResult Generate(const ascir::HintGraph &graph, const std::vector<ascir::ImplGraph>& impl_graphs) const;
 
   std::string GenerateProto(const ascir::HintGraph& graph) const;
-  std::string GenerateTilingData(const std::vector<ascir::ImplGraph>& impl_graphs) const;
+  std::string GenerateTilingData(const ascir::HintGraph& graph, const std::vector<ascir::ImplGraph>& impl_graphs) const;
   std::string GenerateTiling(const std::vector<ascir::ImplGraph>& impl_graphs) const;
   std::string GenerateKernel(const std::vector<ascir::ImplGraph>& impl_graphs) const;
 };

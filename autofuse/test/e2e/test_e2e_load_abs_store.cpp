@@ -144,10 +144,34 @@ TEST_F(E2E_LoadAbsStore, Codegen_TilingData)
   LoadAbsStore_AfterScheduler(test_impl_graphs[0]);
   LoadAbsStore_AfterQueBufAlloc(test_impl_graphs[0]);
 
-  auto tiling_data_code = codegen.GenerateTilingData(test_impl_graphs);
-  std::cout << tiling_data_code << std::endl;
-
-  GTEST_SKIP() << "Compare tiling data code here";
+  auto tiling_data_code = codegen.GenerateTilingData(test_graph, test_impl_graphs);
+  EXPECT_EQ(tiling_data_code, string{
+    "#ifdef __CCE_KT_TEST__\n"
+    "#include <stdint.h>\n"
+    "#define BEGIN_TILING_DATA_DEF(name) struct name {\n"
+    "#define TILING_DATA_FIELD_DEF(type, name) \\\n"
+    "  type name; \\\n"
+    "  inline void set_##name(type value) { name = value; } \\\n"
+    "  inline type get_##name() { return name; }\n"
+    "#define END_TILING_DATA_DEF };\n"
+    "#define REGISTER_TILING_DATA_CLASS(op_type, tiling_type)\n"
+    "#else\n"
+    "#include \"register/tilingdata_base.h\"\n"
+    "#endif\n"
+    "\n"
+    "namespace optiling {\n"
+    "BEGIN_TILING_DATA_DEF(TilingData)\n"
+    "  TILING_DATA_FIELD_DEF(uint32_t, block_dim);\n"
+    "  TILING_DATA_FIELD_DEF(uint32_t, s0);\n"
+    "  TILING_DATA_FIELD_DEF(uint32_t, s1);\n"
+    "  TILING_DATA_FIELD_DEF(uint32_t, s2);\n"
+    "  TILING_DATA_FIELD_DEF(uint32_t, z1t_size);\n"
+    "  TILING_DATA_FIELD_DEF(uint32_t, z0b_size);\n"
+    "END_TILING_DATA_DEF;\n"
+    "\n"
+    "REGISTER_TILING_DATA_CLASS(test_graph, TilingData)\n"
+    "}\n"
+    });
 }
 
 TEST_F(E2E_LoadAbsStore, Codegen_Tiling)
@@ -163,7 +187,6 @@ TEST_F(E2E_LoadAbsStore, Codegen_Tiling)
   LoadAbsStore_AfterQueBufAlloc(test_impl_graphs[0]);
 
   auto tiling_code = codegen.GenerateTiling(test_impl_graphs);
-  std::cout << tiling_code << std::endl;
 
   GTEST_SKIP() << "Compare tiling code here";
 }
@@ -182,7 +205,6 @@ TEST_F(E2E_LoadAbsStore, Codegen_Kernel)
   LoadAbsStore_AfterQueBufAlloc(test_impl_graphs[0]);
 
   auto kernel_code = codegen.GenerateKernel(test_impl_graphs);
-  std::cout << kernel_code << std::endl;
   EXPECT_EQ(kernel_code, std::string{
     "#ifdef __CCE_KT_TEST__\n"
     "#include \"tikicpulib.h\"\n"
