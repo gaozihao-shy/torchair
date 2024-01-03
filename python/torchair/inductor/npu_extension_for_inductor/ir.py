@@ -57,6 +57,10 @@ class _Op(_Track):
     def mark_output_loop(self, output, loop):
         self.__dict__['_loop'][output] = loop
 
+    @property
+    def op_type(self):
+        return self._op
+
     def codegen(self):
         from torch._inductor.utils import IndentedBuffer
         buffer = IndentedBuffer()

@@ -19,6 +19,12 @@ class AscSymbol:
         return AscSymbol(self.s * power)
 
     def __str__(self):
+        multipliers = [str(s) for s in self.s if str(s) != "1"]
+        if len(multipliers) == 0:
+            return "1"
+        return "*".join(multipliers)
+
+    def __repr__(self):
         multipliers = [f"{s}" for s in self.s if str(s) != "1"]
         return f"ascir.SizeExpr([{','.join(multipliers)}])"
 
@@ -35,7 +41,7 @@ class AscExpr:
         return str(self.asc_expr)
 
     def __repr__(self):
-        return str(self.asc_expr)
+        return repr(self.asc_expr)
 
 
 class Loop:

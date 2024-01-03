@@ -3,6 +3,8 @@ import functools
 import os
 from collections import defaultdict
 from typing import List, Iterable, Dict
+
+from npu_extension_for_inductor.common.asc_graph import ASCGraph
 from sympy import symbols, simplify
 
 import sympy
@@ -19,9 +21,8 @@ from torch._inductor.codegen.common import (
     SizeArg, Kernel, OpOverrides,
 )
 from npu_extension_for_inductor.common.symbols import AscExpr, Loop
-from npu_extension_for_inductor.common.utils import TypeUtils, StrRep
+from npu_extension_for_inductor.common.utils import TypeUtils
 from npu_extension_for_inductor.ir import IR as ir
-from npu_extension_for_inductor.ir import _Op, _Tensor
 
 
 class NPUOverrides(OpOverrides):
@@ -53,72 +54,6 @@ class BufDesc:
         return TypeUtils.torch_to_asc(self._dtype)
 
 
-class ASCGraph:
-    def __init__(self, buffer: IndentedBuffer, name="graph"):
-        super().__init__()
-        self.buffer = buffer
-        self._name = name
-        self._op_count: Dict[str:int] = defaultdict(lambda: 0)
-        self.size_vars = set()
-        self.axis_vars = dict()
-        self.inputs = []
-        self.outputs = []
-        self.ops: List[_Op] = []
-
-    def add_op(self, type: str, name=None):
-        if name is None:
-            name = type.lower()
-            num = self._op_count[name]
-            self._op_count[name] += 1
-            name = f"{name}{'' if num == 0 else num}"
-        op = _Op(type, name)
-        op.attr.sched.exec_order = len(self.ops)
-        op.attr.sched.axis = sorted(list(self.axis_vars.keys()))
-        self.ops.append(op)
-        return self.ops[-1]
-
-    def input(self, name):
-        self.inputs.append(name)
-
-    def output(self, name):
-        self.outputs.append(name)
-
-    def size(self, name):
-        self.size_vars.add(StrRep(name))
-
-    def axis(self, name, range_expr):
-        self.axis_vars[StrRep(name)] = range_expr
-
-    def mark_iterable(self, buf: _Tensor, desc: Loop):
-        buf.as_loop(desc)
-
-    def build(self):
-        graph = IndentedBuffer()
-        graph.splice("""
-        if os.getenv('ASCIR_NOT_READY', None) == "1":
-            return None
-        """)  # TODO: remove this once ascir ready
-        # Head graph define
-        graph.writeline("from pyautofuse import ascir")
-        graph.writeline(f"{self._name} = ascir.HintGraph('{self._name}')")
-        # Size var and axis
-        for size_var in self.size_vars:
-            graph.writeline(f'{size_var} = {self._name}.create_size("{size_var}")')
-        for axis, range_expr in self.axis_vars.items():
-            graph.writeline(f'{axis} = {self._name}.create_axis("{axis}", {AscExpr(range_expr)})')
-        # Ops codegen
-        for op in self.ops:
-            graph.splice(op.codegen())
-        # Inputs and outputs
-        graph.splice(f"""
-        graph.set_inputs([{', '.join([s for s in self.inputs])}])
-        graph.set_outputs([{', '.join([s for s in self.outputs])}])
-        """)
-        graph.writeline("return graph")
-        print(graph.getvalue(), flush=True)
-        return graph
-
-
 @dataclasses.dataclass
 class Reduction:
     dtype: torch.dtype
@@ -143,10 +78,10 @@ class NPUKernel(Kernel):
 
     def __init__(self, *, var_ranges, indexing_exprs, buf_desc):
         super().__init__()
-        self.graph = ASCGraph(self.compute)
         self._buf_desc: Dict[str:BufDesc] = buf_desc
         self.dtype = next(iter(self._buf_desc.values())).asc_dtype
         self._kernel = NPUKernel.next_kernel_name()
+        self.graph = ASCGraph(name=f"{self._kernel}_graph")
         self._size_vars = set()
         self._axis_exprs = dict()
         for axis, expr in var_ranges.items():
@@ -208,9 +143,8 @@ class NPUKernel(Kernel):
         kw_args_val = ', '.join([f"{v}={v}" for v in kw_args])
 
         code.writeline(f"def {self._kernel}_graph():")
+        self.graph.view_dot()
         graph_code = self.graph.build()
-        from npu_extension_for_inductor.common.debug import draw_asc_graph_dot
-        draw_asc_graph_dot(graph_code.getvalue())
         with code.indent():
             code.splice(graph_code)
         code.writeline(
@@ -324,7 +258,6 @@ class NPUScheduling(BaseScheduling):
         for i, node in enumerate(nodes):
             with V.set_kernel_handler(kernel), kernel:
                 node.codegen(ranges)
-            kernel.compute.writeline(f"# end of node {node.node.name}")
 
         wrapper: WrapperCodeGen = V.graph.wrapper_code
         wrapper.header.splice("\n\n")
