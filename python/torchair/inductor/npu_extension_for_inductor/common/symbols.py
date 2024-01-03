@@ -34,6 +34,9 @@ class AscExpr:
     def __str__(self):
         return str(self.asc_expr)
 
+    def __repr__(self):
+        return str(self.asc_expr)
+
 
 class Loop:
     def __init__(self):

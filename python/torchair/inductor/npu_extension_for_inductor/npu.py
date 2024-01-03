@@ -19,8 +19,9 @@ from torch._inductor.codegen.common import (
     SizeArg, Kernel, OpOverrides,
 )
 from npu_extension_for_inductor.common.symbols import AscExpr, Loop
-from npu_extension_for_inductor.common.utils import TypeUtils
-from . import ir
+from npu_extension_for_inductor.common.utils import TypeUtils, StrRep
+from npu_extension_for_inductor.ir import IR as ir
+from npu_extension_for_inductor.ir import _Op, _Tensor
 
 
 class NPUOverrides(OpOverrides):
@@ -45,7 +46,7 @@ class BufDesc:
 
     @property
     def asc_size(self):
-        return [str(AscExpr(s)) for s in self._size]
+        return [AscExpr(s) for s in self._size]
 
     @property
     def asc_dtype(self):
@@ -58,11 +59,11 @@ class ASCGraph:
         self.buffer = buffer
         self._name = name
         self._op_count: Dict[str:int] = defaultdict(lambda: 0)
-        self.num_ops = 0
         self.size_vars = set()
-        self.axis_vars = set()
+        self.axis_vars = dict()
         self.inputs = []
         self.outputs = []
+        self.ops: List[_Op] = []
 
     def add_op(self, type: str, name=None):
         if name is None:
@@ -70,11 +71,11 @@ class ASCGraph:
             num = self._op_count[name]
             self._op_count[name] += 1
             name = f"{name}{'' if num == 0 else num}"
-        self.buffer.writeline(f"{name} = ascir.ops.{type}('{name}')")
-        self.buffer.writeline(f"{name}.attr.sched.exec_order = {self.num_ops}")
-        self.buffer.writeline(f"{name}.attr.sched.axis = [{', '.join([s for s in sorted(self.axis_vars)])}]")
-        self.num_ops += 1
-        return name
+        op = _Op(type, name)
+        op.attr.sched.exec_order = len(self.ops)
+        op.attr.sched.axis = sorted(list(self.axis_vars.keys()))
+        self.ops.append(op)
+        return self.ops[-1]
 
     def input(self, name):
         self.inputs.append(name)
@@ -83,17 +84,13 @@ class ASCGraph:
         self.outputs.append(name)
 
     def size(self, name):
-        self.size_vars.add(name)
-        self.buffer.writeline(f'{name} = {self._name}.create_size("{name}")')
+        self.size_vars.add(StrRep(name))
 
     def axis(self, name, range_expr):
-        self.axis_vars.add(name)
-        self.buffer.writeline(f'{name} = {self._name}.create_axis("{name}", {AscExpr(range_expr)})')
+        self.axis_vars[StrRep(name)] = range_expr
 
-    def mark_iterable(self, buf: str, desc: Loop):
-        self.buffer.writeline(f"{buf}.axis = {desc.asc_axis}")
-        self.buffer.writeline(f"{buf}.strides = {desc.asc_stride}")
-        self.buffer.writeline(f"{buf}.size = {desc.asc_size}")
+    def mark_iterable(self, buf: _Tensor, desc: Loop):
+        buf.as_loop(desc)
 
     def build(self):
         graph = IndentedBuffer()
@@ -101,16 +98,24 @@ class ASCGraph:
         if os.getenv('ASCIR_NOT_READY', None) == "1":
             return None
         """)  # TODO: remove this once ascir ready
-        graph.splice(f"""
-        from pyautofuse import ascir
-        {self._name} = ascir.HintGraph('{self._name}')
-        """)
-        graph.splice(self.buffer.getvalue())
+        # Head graph define
+        graph.writeline("from pyautofuse import ascir")
+        graph.writeline(f"{self._name} = ascir.HintGraph('{self._name}')")
+        # Size var and axis
+        for size_var in self.size_vars:
+            graph.writeline(f'{size_var} = {self._name}.create_size("{size_var}")')
+        for axis, range_expr in self.axis_vars.items():
+            graph.writeline(f'{axis} = {self._name}.create_axis("{axis}", {AscExpr(range_expr)})')
+        # Ops codegen
+        for op in self.ops:
+            graph.splice(op.codegen())
+        # Inputs and outputs
         graph.splice(f"""
         graph.set_inputs([{', '.join([s for s in self.inputs])}])
         graph.set_outputs([{', '.join([s for s in self.outputs])}])
-        return graph
         """)
+        graph.writeline("return graph")
+        print(graph.getvalue(), flush=True)
         return graph
 
 
@@ -140,6 +145,7 @@ class NPUKernel(Kernel):
         super().__init__()
         self.graph = ASCGraph(self.compute)
         self._buf_desc: Dict[str:BufDesc] = buf_desc
+        self.dtype = next(iter(self._buf_desc.values())).asc_dtype
         self._kernel = NPUKernel.next_kernel_name()
         self._size_vars = set()
         self._axis_exprs = dict()
@@ -220,7 +226,7 @@ class NPUKernel(Kernel):
         if not buf.src:
             self.args.input(name)
             self.graph.input(name)
-            data = ir.data(name, sizes=buf.asc_size, dtype=buf.asc_dtype)
+            data = ir.data(name=name, sizes=buf.asc_size, dtype=buf.asc_dtype)
             buf.src = data
         else:
             data = buf.src
@@ -234,7 +240,7 @@ class NPUKernel(Kernel):
 
     def _mark_buf_src(self, name, src):
         buf: BufDesc = self._buf_desc[name]
-        data = ir.data(name, input=src, sizes=buf.asc_size, dtype=buf.asc_dtype)
+        data = ir.data(name=name, input=src, sizes=buf.asc_size, dtype=buf.asc_dtype)
         buf.src = data
         if buf.is_output:
             self.args.output(name)
@@ -328,7 +334,7 @@ class NPUScheduling(BaseScheduling):
 
         # Manual combine size vars with tensor sizes
         used_sizes = list(sorted(kernel.graph.size_vars))
-        call_args.append(f"sym_vals=[{', '.join([s for s in used_sizes])}]")
+        call_args.append(f"sym_vals=[{', '.join([str(s) for s in used_sizes])}]")
 
         for node in output_bufs:
             node.mark_run()

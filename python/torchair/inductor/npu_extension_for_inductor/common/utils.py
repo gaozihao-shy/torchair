@@ -51,6 +51,23 @@ def _torch_type_to_type(torch_type, dst):
     return ret
 
 
+class StrRep:
+    def __init__(self, value):
+        self.value = value
+
+    def __str__(self):
+        return self.value
+
+    def __repr__(self):
+        return self.value
+
+    def __hash__(self):
+        return hash(self.value)
+
+    def __lt__(self, other):
+        return self.value < other.value
+
+
 class TypeUtils:
     @classmethod
     def torch_to_acl(cls, dtype):
@@ -60,4 +77,4 @@ class TypeUtils:
     def torch_to_asc(cls, dtype):
         if dtype is None:
             return dtype
-        return f"ascir.dtypes.{str(dtype).split('torch.')[1]}"
+        return StrRep(f"ascir.dtypes.{str(dtype).split('torch.')[1]}")
