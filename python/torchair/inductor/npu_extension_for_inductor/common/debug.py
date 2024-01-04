@@ -17,9 +17,15 @@ def draw_asc_graph_dot(asc_graph: ASCGraph, file_path=None):
     type_colors = {"Data": "AliceBlue", "Broadcast": "LightBlue"}
     for untyped_op in asc_graph.ops:
         n: _Op = untyped_op
+        style = {
+            "shape": "record",
+            "fillcolor": "#CAFFE3",
+            "style": '"filled,rounded"',
+            "fontcolor": "#000000",
+        }
+
         label = "{"
         label += f"name={n.name}|type={n.op_type}"
-
         inputs = []
         for attr, value in n.attrs.items():
             if isinstance(value, _Tensor):
@@ -27,17 +33,14 @@ def draw_asc_graph_dot(asc_graph: ASCGraph, file_path=None):
             else:
                 attr = attr.replace(f"{n.name}.attr.", '')
                 attr = attr.replace(f"{n.name}.", '')
+                if attr == "is_unsupported":
+                    style["fillcolor"] = "#FF0000"
+                    continue
                 if isinstance(value, (list, tuple)):
                     value = [StrRep(str(v)) for v in value]
                 label += f"|{attr}={str(value)}"
         label += "}"
 
-        style = {
-            "shape": "record",
-            "fillcolor": "#CAFFE3",
-            "style": '"filled,rounded"',
-            "fontcolor": "#000000",
-        }
         if n.op_type in type_colors:
             style["fillcolor"] = type_colors[n.op_type]
         dot_node = pydot.Node(n.name, label=label, **style)

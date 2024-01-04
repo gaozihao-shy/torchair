@@ -74,15 +74,6 @@ def reduction(x, *, dst_dtype, src_dtype, reduce_type):
     return op.y
 
 
-def const(*, v, sizes, dtype):
-    graph = V.kernel.graph
-    op = graph.add_op("Const")
-    op.attr.value = v
-    op.y.size = sizes
-    op.y.dtype = dtype
-    return op.y
-
-
 def data(*, name, input=None, sizes=(), dtype=None):
     graph = V.kernel.graph
     op = graph.add_op("Data", name)
