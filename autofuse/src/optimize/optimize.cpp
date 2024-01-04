@@ -165,7 +165,7 @@ int Optimizer::BufQueAlloc(const ascir::HintGraph &graph, std::vector<ascir::Imp
 
   for (auto impl_grpah : optimize_graphs) {
     for (auto node : impl_grpah.GetAllNodes()) {
-      if (ops::IsOps<ops::Data>(node) || ops::IsOps<ops::Output>(node)) {
+      if (ops::IsOps<ops::Data>(node) || ops::IsOps<ops::Output>(node) || ops::IsOps<ops::Store>(node)) {
         node.outputs[0].mem.tensor_id = tensor_id++;
         node.outputs[0].mem.alloc_type = ALLOC_TYPE_GLOBAL;
         node.outputs[0].mem.hardware = MEM_HARDWARE_UB;
@@ -177,11 +177,8 @@ int Optimizer::BufQueAlloc(const ascir::HintGraph &graph, std::vector<ascir::Imp
 
       for (auto output : node.outputs()) {
         output.mem.tensor_id = tensor_id++;
-        output.mem.hardware = MEM_HARDWARE_UB;
         if (ops::IsOps<ops::Load>(node)) {
           output.mem.position = POSITION_VECIN;
-        } else if (ops::IsOps<ops::Store>(node)) {
-          output.mem.position = POSITION_GM;
         } else {
           output.mem.position = POSITION_VECOUT;
         }
