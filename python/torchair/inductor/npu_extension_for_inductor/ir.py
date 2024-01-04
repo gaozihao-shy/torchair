@@ -74,10 +74,8 @@ class _Track:
 
 class _Tensor(CSEVariable):
     def __init__(self, v: _Track):
-        if isinstance(v, _Track):
-            assert isinstance(v.parent, _Op)
-        else:
-            v = IR.const(repr(v))
+        assert isinstance(v, _Track)
+        assert isinstance(v.parent, _Op)
         super().__init__(v.name, ValueRanges.unknown())
         self.op: _Op = v.parent
 
