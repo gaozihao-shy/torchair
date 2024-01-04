@@ -47,13 +47,21 @@ class ASCGraph:
 
     def view_dot(self):
         from npu_extension_for_inductor.common.debug import draw_asc_graph_dot
-        draw_asc_graph_dot(self)
+        draw_asc_graph_dot(self, f"./{self.name}.svg")
+        with open(f"./{self.name}.py", "w") as f:
+            graph_code = self.codegen(self.name)
+            graph_code.writelines(["\n"] * 2)
+            graph_code.writeline("if __name__ == '__main__':")
+            with graph_code.indent():
+                graph_code.writeline(f"{self.name}()")
+            f.write(graph_code.getvalue())
 
     def codegen(self, fn_name) -> IndentedBuffer:
         graph = IndentedBuffer()
         graph.writeline(f"def {fn_name}():")
         with graph.indent():
             graph.splice("""
+            import os
             if os.getenv('ASCIR_NOT_READY', None) == "1":
                 return None
             """)  # TODO: remove this once ascir ready
@@ -70,8 +78,8 @@ class ASCGraph:
                 graph.splice(op.codegen())
             # Inputs and outputs
             graph.splice(f"""
-            graph.set_inputs([{', '.join([s for s in self.inputs])}])
-            graph.set_outputs([{', '.join([s for s in self.outputs])}])
+            {self.name}.set_inputs([{', '.join([s for s in self.inputs])}])
+            {self.name}.set_outputs([{', '.join([s for s in self.outputs])}])
             """)
-            graph.writeline("return graph")
+            graph.writeline(f"return {self.name}")
         return graph

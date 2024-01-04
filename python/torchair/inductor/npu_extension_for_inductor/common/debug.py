@@ -6,7 +6,7 @@ from npu_extension_for_inductor.common.utils import StrRep
 from npu_extension_for_inductor.ir import _Op, _Tensor
 
 
-def draw_asc_graph_dot(asc_graph: ASCGraph):
+def draw_asc_graph_dot(asc_graph: ASCGraph, file_path=None):
     try:
         import pydot
     except ImportError:
@@ -56,4 +56,5 @@ def draw_asc_graph_dot(asc_graph: ASCGraph):
             cluster_nodes.clear()
         graph.add_subgraph(cluster)
 
-    graph.write_svg(f"./{asc_graph.name}.svg")
+    file_path = file_path if file_path else f"./{asc_graph.name}.svg"
+    graph.write_svg(file_path)
