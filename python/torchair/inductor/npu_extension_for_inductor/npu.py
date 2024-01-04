@@ -142,13 +142,11 @@ class NPUKernel(Kernel):
         kw_args_def = ', '.join(kw_args)
         kw_args_val = ', '.join([f"{v}={v}" for v in kw_args])
 
-        code.writeline(f"def {self._kernel}_graph():")
         self.graph.view_dot()
-        graph_code = self.graph.build()
-        with code.indent():
-            code.splice(graph_code)
+        graph_fn = f"{self._kernel}_graph"
+        code.splice(self.graph.codegen(graph_fn))
         code.writeline(
-            f"{self._kernel}_compiled = npu_compiler.aclnn(npu_codegen.aclnn({self._kernel}_graph()))")
+            f"{self._kernel}_compiled = npu_compiler.aclnn(npu_codegen.aclnn({graph_fn}()))")
         code.writeline(f"def {self._kernel}({arg_def}, *, {kw_args_def}):")
         with code.indent():
             code.writeline(f"{self._kernel}_compiled({arg_def}, {kw_args_val})")

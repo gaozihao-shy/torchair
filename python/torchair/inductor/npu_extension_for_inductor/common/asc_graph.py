@@ -49,27 +49,29 @@ class ASCGraph:
         from npu_extension_for_inductor.common.debug import draw_asc_graph_dot
         draw_asc_graph_dot(self)
 
-    def build(self):
+    def codegen(self, fn_name) -> IndentedBuffer:
         graph = IndentedBuffer()
-        graph.splice("""
-        if os.getenv('ASCIR_NOT_READY', None) == "1":
-            return None
-        """)  # TODO: remove this once ascir ready
-        # Head graph define
-        graph.writeline("from pyautofuse import ascir")
-        graph.writeline(f"{self.name} = ascir.HintGraph('{self.name}')")
-        # Size var and axis
-        for size_var in self.size_vars:
-            graph.writeline(f'{size_var} = {self.name}.create_size("{size_var}")')
-        for axis, range_expr in self.axis_vars.items():
-            graph.writeline(f'{axis} = {self.name}.create_axis("{axis}", {repr(AscExpr(range_expr))})')
-        # Ops codegen
-        for op in self.ops:
-            graph.splice(op.codegen())
-        # Inputs and outputs
-        graph.splice(f"""
-        graph.set_inputs([{', '.join([s for s in self.inputs])}])
-        graph.set_outputs([{', '.join([s for s in self.outputs])}])
-        """)
-        graph.writeline("return graph")
+        graph.writeline(f"def {fn_name}():")
+        with graph.indent():
+            graph.splice("""
+            if os.getenv('ASCIR_NOT_READY', None) == "1":
+                return None
+            """)  # TODO: remove this once ascir ready
+            # Head graph define
+            graph.writeline("from pyautofuse import ascir")
+            graph.writeline(f"{self.name} = ascir.HintGraph('{self.name}')")
+            # Size var and axis
+            for size_var in self.size_vars:
+                graph.writeline(f'{size_var} = {self.name}.create_size("{size_var}")')
+            for axis, range_expr in self.axis_vars.items():
+                graph.writeline(f'{axis} = {self.name}.create_axis("{axis}", {repr(AscExpr(range_expr))})')
+            # Ops codegen
+            for op in self.ops:
+                graph.splice(op.codegen())
+            # Inputs and outputs
+            graph.splice(f"""
+            graph.set_inputs([{', '.join([s for s in self.inputs])}])
+            graph.set_outputs([{', '.join([s for s in self.outputs])}])
+            """)
+            graph.writeline("return graph")
         return graph
