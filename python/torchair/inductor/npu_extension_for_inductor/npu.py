@@ -72,7 +72,7 @@ class NPUKernel(Kernel):
 
     @classmethod
     def next_kernel_name(cls):
-        name = f"npu_kernel_{cls._index}"
+        name = f"NpuKernel{cls._index}"
         cls._index += 1
         return name
 
@@ -81,7 +81,9 @@ class NPUKernel(Kernel):
         self._buf_desc: Dict[str:BufDesc] = buf_desc
         self.dtype = next(iter(self._buf_desc.values())).asc_dtype
         self._kernel = NPUKernel.next_kernel_name()
-        self.graph = ASCGraph(name=f"{self._kernel}_graph")
+        self._kernel_def = IndentedBuffer()
+        self._graph_def = IndentedBuffer()
+        self.graph = ASCGraph(name=f"{self._kernel}Graph")
         self._size_vars = set()
         self._axis_exprs = dict()
         for axis, expr in var_ranges.items():
@@ -132,8 +134,7 @@ class NPUKernel(Kernel):
     def kernel_name(self):
         return self._kernel
 
-    @property
-    def code(self):
+    def codegen(self):
         code = IndentedBuffer()
         args, _, _ = self.args.python_argdefs()
         arg_def = ', '.join(args)
@@ -144,14 +145,39 @@ class NPUKernel(Kernel):
 
         self.graph.view_dot()
         graph_fn = self.graph.name
-        code.splice(self.graph.codegen(graph_fn))
-        code.writeline(
+        self._graph_def = self.graph.codegen(graph_fn)
+        code.splice(self._graph_def)
+
+        self._kernel_def.clear()
+        self._kernel_def.writeline(
             f"{self._kernel}_compiled = npu_compiler.aclnn(npu_codegen.aclnn({graph_fn}()))")
-        code.writeline(f"def {self._kernel}({arg_def}, *, {kw_args_def}):")
-        with code.indent():
-            code.writeline(f"{self._kernel}_compiled({arg_def}, {kw_args_val})")
+        self._kernel_def.writeline(f"def {self._kernel}({arg_def}, *, {kw_args_def}):")
+        with self._kernel_def.indent():
+            self._kernel_def.writeline(f"{self._kernel}_compiled({arg_def}, {kw_args_val})")
+        code.splice(self._kernel_def)
 
         return code.getvalue()
+
+    def benchmark(self, file_path=None):
+        file_path = file_path if file_path else f"./{self._kernel}_benchmark.py"
+        if not self._kernel_def.getvalue():
+            self.codegen()
+        with open(file_path, "w") as f:
+            becnhmark_code = IndentedBuffer()
+            becnhmark_code.splice(self._graph_def)
+            becnhmark_code.writelines(["\n"] * 2)
+
+            becnhmark_code.writeline("if __name__ == '__main__':")
+            with becnhmark_code.indent():
+                becnhmark_code.writeline("# Test asc graph build not raise")
+                becnhmark_code.writeline(f"graph = {self.graph.name}()")
+                becnhmark_code.splice("""
+                from npu_extension_for_inductor import compiler as npu_compiler
+                from npu_extension_for_inductor import codegen as npu_codegen
+                """)
+                becnhmark_code.splice(self._kernel_def.getvalue().replace(f"{self.graph.name}()", "graph"))
+                becnhmark_code.writeline(f"# Add your test code here")
+            f.write(becnhmark_code.getvalue())
 
     def load(self, name: str, index: sympy.Expr):
         buf: BufDesc = self._buf_desc[name]
@@ -259,7 +285,8 @@ class NPUScheduling(BaseScheduling):
 
         wrapper: WrapperCodeGen = V.graph.wrapper_code
         wrapper.header.splice("\n\n")
-        wrapper.header.splice(kernel.code)
+        wrapper.header.splice(kernel.codegen())
+        kernel.benchmark()  # TODO: Make this work under config
 
         _, call_args, _ = kernel.args.python_argdefs()
 

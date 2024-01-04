@@ -48,13 +48,6 @@ class ASCGraph:
     def view_dot(self):
         from npu_extension_for_inductor.common.debug import draw_asc_graph_dot
         draw_asc_graph_dot(self, f"./{self.name}.svg")
-        with open(f"./{self.name}.py", "w") as f:
-            graph_code = self.codegen(self.name)
-            graph_code.writelines(["\n"] * 2)
-            graph_code.writeline("if __name__ == '__main__':")
-            with graph_code.indent():
-                graph_code.writeline(f"{self.name}()")
-            f.write(graph_code.getvalue())
 
     def codegen(self, fn_name) -> IndentedBuffer:
         graph = IndentedBuffer()
