@@ -60,7 +60,7 @@ TEST_F(E2E_LoadAbsStore, AutoScheduler) {
   expect_optimize_graph.CopyFrom(expect_graph);
   LoadAbsStore_AfterGetApiInfo(expect_optimize_graph);
 
-  ascir::ImplGraph expect_impl_graph("test_optimize_graph_tiling1");
+  ascir::ImplGraph expect_impl_graph("test_optimize_graph");
   expect_impl_graph.CopyFrom(expect_optimize_graph);
   LoadAbsStore_AfterScheduler(expect_impl_graph);
 
