@@ -38,7 +38,7 @@ class NPUOverrides(OpOverrides):
     def constant(value, dtype):
         return ir.constant(value, dtype)
 
-    @classmethod
+    @staticmethod
     def masked(mask, body, other):
         return ir.masked(mask, body(), other)
 
@@ -244,7 +244,7 @@ class NPUKernel(Kernel):
     def assert_function(self):
         return "ascir.Assert"
 
-    def index_to_expr(self, index):
+    def index_to_str(self, index):
         return str(index)
 
 
