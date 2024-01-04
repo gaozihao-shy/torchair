@@ -169,9 +169,15 @@ class NPUKernel(Kernel):
 
             becnhmark_code.writeline("if __name__ == '__main__':")
             with becnhmark_code.indent():
-                becnhmark_code.writeline("# Test asc graph build not raise")
+                becnhmark_code.splice("""
+                import os
+                # os.environ['ASCIR_NOT_READY'] = "1"
+                os.environ["NPU_CORE_TYPE"] = "ai_core-ascend910B1"
+                """)
+                becnhmark_code.writeline("# Construct asc graph")
                 becnhmark_code.writeline(f"graph = {self.graph.name}()")
                 becnhmark_code.splice("""
+                # Compile and run npu kernel
                 from npu_extension_for_inductor import compiler as npu_compiler
                 from npu_extension_for_inductor import codegen as npu_codegen
                 """)
