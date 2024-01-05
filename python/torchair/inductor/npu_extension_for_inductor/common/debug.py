@@ -42,10 +42,10 @@ class OpSummary:
                 self.supported[op_type] += count
             for op_type, count in sub.unsupported.items():
                 self.unsupported[op_type] += count
-        summary = f"Summary {self.name}:\n"
-        summary += f"  Supported op nums: {self.num_supported}/{self.num_unsupported + self.num_supported}\n"
-        summary += f"  Supported op type: {len(self.supported)}/{len(self.unsupported) + len(self.supported)}\n"
-        summary += f"  Unsupported ops:\n"
+        summary = f"Summary %{self.name}%:\n"
+        summary += f"Supported op nums: {self.num_supported}/{self.num_unsupported + self.num_supported}\n"
+        summary += f"Supported op type: {len(self.supported)}/{len(self.unsupported) + len(self.supported)}\n"
+        summary += f"Unsupported ops:\n"
         sorted_unsupported = sorted(self.unsupported.items(), key=lambda x: x[1], reverse=True)
         for op_type, count in sorted_unsupported:
             summary += f"    {op_type}: {count}\n"
@@ -57,7 +57,7 @@ OP_SUMMARY = OpSummary("Model")
 atexit.register(lambda: OP_SUMMARY.print())
 
 
-def draw_asc_graph_dot(asc_graph: ASCGraph, file_path=None):
+def make_graph_dot(asc_graph: ASCGraph):
     try:
         import pydot
     except ImportError:
@@ -114,7 +114,11 @@ def draw_asc_graph_dot(asc_graph: ASCGraph, file_path=None):
             cluster_nodes.clear()
         graph.add_subgraph(cluster)
 
-    graph.add_node(pydot.Node("_summary", label=str(summary), shape="plaintext"))
+    graph.add_node(pydot.Node("_summary", label=str(summary), shape="plaintext", fontname="Courier"))
+    return graph
 
+
+def draw_asc_graph_dot(asc_graph: ASCGraph, file_path=None):
+    graph = make_graph_dot(asc_graph)
     file_path = file_path if file_path else f"./{asc_graph.name}.svg"
     graph.write_svg(file_path)
