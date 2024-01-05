@@ -1,7 +1,6 @@
 import dataclasses
 import functools
 import os
-from collections import defaultdict
 from typing import List, Iterable, Dict
 
 from npu_extension_for_inductor.common.asc_graph import ASCGraph
@@ -32,11 +31,11 @@ class NPUOverrides(OpOverrides):
     def to_dtype(x, dst_dtype, src_dtype=None):
         dst = TypeUtils.torch_to_asc(dst_dtype)
         src = TypeUtils.torch_to_asc(src_dtype)
-        return getattr(ir, "to_dtype")(x, dst, src)
+        return ir.to_dtype(x, dst=dst, src=src)
 
     @staticmethod
     def constant(value, dtype):
-        return ir.constant(value, dtype)
+        return ir.constant(value=value, dtype=TypeUtils.torch_to_asc(dtype))
 
     @staticmethod
     def masked(mask, body, other):
