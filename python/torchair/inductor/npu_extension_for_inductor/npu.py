@@ -5,6 +5,7 @@ import os
 from typing import List, Iterable, Dict, Union
 
 from npu_extension_for_inductor.common.asc_graph import ASCGraph
+from npu_extension_for_inductor.common.debug import _left_align_lines
 from sympy import symbols, simplify
 
 import sympy
@@ -178,9 +179,7 @@ class NPUKernel(Kernel):
             dot_graph = self.graph.as_dot()
             labels = [_node_label(node) + ['-' * 20] for node in nodes]
             lines = list(itertools.chain(*labels))
-            max_len = max([len(l) for l in lines])
-            for i, l in enumerate(lines):
-                lines[i] = l.ljust(max_len)
+            lines = _left_align_lines(lines)
             dot_graph.add_node(
                 pydot.Node(f"{self.graph.name}_body", shape="plaintext", label='\n'.join(lines),
                            fontname="Courier"))
