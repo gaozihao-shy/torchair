@@ -15,6 +15,7 @@ from torch._inductor.codegen.triton import TritonScheduling
 from torch._inductor.codegen.wrapper import WrapperCodeGen
 from torch._inductor.ir import LoopBody
 from torch._inductor.scheduler import BaseSchedulerNode, BaseScheduling, SchedulerNode
+from torch._inductor.utils import sympy_symbol
 from torch._inductor.virtualized import V
 from torch._inductor.codegen.common import (
     IndentedBuffer,
@@ -41,6 +42,10 @@ class NPUOverrides(OpOverrides):
     @staticmethod
     def masked(mask, body, other):
         return ir.masked(mask, body(), other)
+
+    @staticmethod
+    def indirect_indexing(index_var, size, check=True):
+        return sympy_symbol(str(index_var))
 
     def __getattr__(self, item):
         return getattr(ir, item)
