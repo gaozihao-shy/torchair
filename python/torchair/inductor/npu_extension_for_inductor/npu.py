@@ -269,9 +269,13 @@ class NPUKernel(Kernel):
 
 
 def _node_label(node: SchedulerNode):
-    lines = node._body.debug_str().split("\n")
+    origin_str, detailed_origin_str = get_kernel_metadata([node], V.graph.wrapper_code)
+    lines = [f"<Node %{node.node.name}% body>:"]
+    if origin_str:
+        lines.append(origin_str)
+        lines.extend(detailed_origin_str.split("\n"))
+    lines.extend(node._body.debug_str().split("\n"))
     lines = [l for l in lines if l]
-    lines.insert(0, f"<Node %{node.node.name}% body>:")
     return lines
 
 
