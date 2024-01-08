@@ -2,7 +2,7 @@ import dataclasses
 import functools
 import itertools
 import os
-from typing import List, Iterable, Dict
+from typing import List, Iterable, Dict, Union
 
 from npu_extension_for_inductor.common.asc_graph import ASCGraph
 from sympy import symbols, simplify
@@ -89,10 +89,11 @@ class NPUKernel(Kernel):
         cls._index += 1
         return name
 
-    def __init__(self, *, var_ranges, indexing_exprs, buf_desc):
+    def __init__(self, *, var_ranges, indexing_exprs, buf_desc, comments=None):
         super().__init__()
         self._buf_desc: Dict[str:BufDesc] = buf_desc
         self.dtype = next(iter(self._buf_desc.values())).asc_dtype
+        self._comments: List[str] = comments
         self._kernel = NPUKernel.next_kernel_name()
         self._kernel_def = IndentedBuffer()
         self._graph_def = IndentedBuffer()
@@ -163,6 +164,7 @@ class NPUKernel(Kernel):
         self._kernel_def.clear()
         self._kernel_def.writeline(
             f"{self._kernel}_compiled = npu_compiler.aclnn(npu_codegen.aclnn({graph_fn}()))")
+        self._kernel_def.writelines(self._comments)
         self._kernel_def.writeline(f"def {self._kernel}({signature_args}):")
         with self._kernel_def.indent():
             self._kernel_def.writeline(f"{self._kernel}_compiled({call_args})")
@@ -268,12 +270,19 @@ class NPUKernel(Kernel):
         return str(index)
 
 
-def _node_label(node: SchedulerNode):
-    origin_str, detailed_origin_str = get_kernel_metadata([node], V.graph.wrapper_code)
-    lines = [f"<Node %{node.node.name}% body>:"]
+def _node_comment(node: Union[BaseSchedulerNode, List[BaseSchedulerNode]]):
+    node = node if isinstance(node, (list, tuple)) else [node]
+    origin_str, detailed_origin_str = get_kernel_metadata(node, V.graph.wrapper_code)
+    lines = []
     if origin_str:
         lines.append(origin_str)
         lines.extend(detailed_origin_str.split("\n"))
+    return lines
+
+
+def _node_label(node: SchedulerNode):
+    lines = [f"<Node %{node.node.name}% body>:"]
+    lines.extend(_node_comment(node))
     lines.extend(node._body.debug_str().split("\n"))
     lines = [l for l in lines if l]
     return lines
@@ -329,13 +338,12 @@ class NPUScheduling(BaseScheduling):
                     buf_desc[buf.name] = BufDesc(size=buf.size, dtype=V.graph.get_dtype(buf.name))
 
         ranges = [[sympy.Symbol(f"{k}")] for k in dict(var_ranges).keys()]
-        kernel = NPUKernel(var_ranges=var_ranges, indexing_exprs=indexing_exprs, buf_desc=buf_desc)
-        wrapper: WrapperCodeGen = V.graph.wrapper_code
 
-        origin_str, detailed_origin_str = get_kernel_metadata(nodes, wrapper)
-        if origin_str:
-            wrapper.writeline(origin_str)
-            wrapper.writeline(detailed_origin_str)
+        wrapper: WrapperCodeGen = V.graph.wrapper_code
+        comments = _node_comment(nodes)
+        kernel = NPUKernel(var_ranges=var_ranges, indexing_exprs=indexing_exprs, buf_desc=buf_desc, comments=comments)
+        for comment in comments:
+            wrapper.writeline(comment)
 
         for i, node in enumerate(nodes):
             with V.set_kernel_handler(kernel), kernel:
