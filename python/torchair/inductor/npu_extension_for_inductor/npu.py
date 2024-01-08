@@ -15,7 +15,7 @@ from torch._inductor.codegen.triton import TritonScheduling
 from torch._inductor.codegen.wrapper import WrapperCodeGen
 from torch._inductor.ir import LoopBody
 from torch._inductor.scheduler import BaseSchedulerNode, BaseScheduling, SchedulerNode
-from torch._inductor.utils import sympy_symbol
+from torch._inductor.utils import sympy_symbol, get_kernel_metadata
 from torch._inductor.virtualized import V
 from torch._inductor.codegen.common import (
     IndentedBuffer,
@@ -326,12 +326,17 @@ class NPUScheduling(BaseScheduling):
 
         ranges = [[sympy.Symbol(f"{k}")] for k in dict(var_ranges).keys()]
         kernel = NPUKernel(var_ranges=var_ranges, indexing_exprs=indexing_exprs, buf_desc=buf_desc)
+        wrapper: WrapperCodeGen = V.graph.wrapper_code
+
+        origin_str, detailed_origin_str = get_kernel_metadata(nodes, wrapper)
+        if origin_str:
+            wrapper.writeline(origin_str)
+            wrapper.writeline(detailed_origin_str)
 
         for i, node in enumerate(nodes):
             with V.set_kernel_handler(kernel), kernel:
                 node.codegen(ranges)
 
-        wrapper: WrapperCodeGen = V.graph.wrapper_code
         wrapper.header.splice("\n\n")
         wrapper.header.splice(kernel.codegen())
 
