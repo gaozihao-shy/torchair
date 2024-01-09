@@ -30,6 +30,7 @@ std::string codegen::TilingData::Generate(const ascir::ImplGraph &graph) {
 
     ss << this->ClassBegin() << std::endl;
     ss << "  TILING_DATA_FIELD_DEF(uint32_t, block_dim);" << std::endl;
+    ss << "  TILING_DATA_FIELD_DEF(uint32_t, tiling_case);" << std::endl;
     for (auto size : graph.size_var()) {
         ss << "  " << this->DataFieldDefine(size) << std::endl;
     }

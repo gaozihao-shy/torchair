@@ -162,6 +162,7 @@ TEST_F(E2E_LoadAbsStore, Codegen_TilingData)
     "namespace optiling {\n"
     "BEGIN_TILING_DATA_DEF(TilingData)\n"
     "  TILING_DATA_FIELD_DEF(uint32_t, block_dim);\n"
+    "  TILING_DATA_FIELD_DEF(uint32_t, tiling_case);\n"
     "  TILING_DATA_FIELD_DEF(uint32_t, s0);\n"
     "  TILING_DATA_FIELD_DEF(uint32_t, s1);\n"
     "  TILING_DATA_FIELD_DEF(uint32_t, s2);\n"
