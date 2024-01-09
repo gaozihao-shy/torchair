@@ -15,6 +15,7 @@ try:
     from torch._dynamo.allowed_functions import is_builtin_callable
 except ModuleNotFoundError:
     from torch._dynamo.trace_rules import is_builtin_callable
+from torch._dynamo.utils import detect_fake_mode
 from torchair.core.concrete_graph import ConcreteGraphBase, ValuePack, _is_symlist
 from torchair.core.utils import logger
 from torchair.ge_concrete_graph.fx2ge_converter import GeConcreteGraph as ConcreteGraph
@@ -127,7 +128,9 @@ def summarize_fx_graph(graph, example_inputs, csv_file: str = None):
         return
 
     interpreter = _SummarizeFxGraph(graph)
-    interpreter.run(*example_inputs)
+    fake_mode = detect_fake_mode(None)
+    with fake_mode:
+        interpreter.run(*example_inputs)
 
     assert csv_file.endswith(".csv"), "file must be a csv file"
     try:
