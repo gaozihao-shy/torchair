@@ -32,6 +32,12 @@ class ASCGraph:
         self.ops.append(op)
         return self.ops[-1]
 
+    def get_op(self, name):
+        for op in self.ops:
+            if op.name == name:
+                return op
+        return None
+
     def input(self, name):
         self.inputs.append(name)
 
