@@ -308,7 +308,7 @@ class NPUKernel(Kernel):
         return Reduction(dtype, src_dtype, reduction_type, value, '')
 
     def rename_indexing(self, index) -> sympy.Expr:
-        if index.name.startswith("s"):
+        if isinstance(index, sympy.Symbol) and index.name.startswith("s"):
             self.graph.size(index.name)
             return index
         return super().rename_indexing(index)
