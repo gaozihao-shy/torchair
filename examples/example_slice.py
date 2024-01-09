@@ -20,7 +20,6 @@ class Model(torch.nn.Module):
     def forward(self, x):
         return x[:, 1:2]
 
-
 model = Model()
 model = torch.compile(model, backend=npu_backend, dynamic=True)
-model(torch.randn(3, 2))
+model(torch.randn(4, 3))
