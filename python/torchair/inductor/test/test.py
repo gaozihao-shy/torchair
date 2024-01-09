@@ -108,8 +108,7 @@ class InductorNpuBackendTest(unittest.TestCase):
             return x
 
         x = torch.ones(1, 96, 2048, 128, dtype=torch.float16)
-        with disable_npu_fallback():
-            y = test_softmax(x)
+        y = test_softmax(x)
 
         self.assertTrue(torch.allclose(y, torch.softmax(x, dim=3)))
 
@@ -124,8 +123,7 @@ class InductorNpuBackendTest(unittest.TestCase):
             return x
 
         x = torch.ones(2, dtype=torch.float16)
-        with disable_npu_fallback():
-            y = test_constant(x)
+        y = test_constant(x)
 
         self.assertTrue(torch.allclose(y, torch.add(x, 3.0)))
 

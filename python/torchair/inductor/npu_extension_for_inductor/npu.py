@@ -14,7 +14,7 @@ import torch  # noqa
 from torch._inductor.codegen.triton import TritonScheduling
 
 from torch._inductor.codegen.wrapper import WrapperCodeGen
-from torch._inductor.ir import LoopBody
+from torch._inductor.ir import LoopBody, TensorBox, IRNode, Loops, StorageBox, FlexibleLayout
 from torch._inductor.scheduler import BaseSchedulerNode, BaseScheduling, SchedulerNode
 from torch._inductor.utils import sympy_symbol, get_kernel_metadata
 from torch._inductor.virtualized import V
@@ -445,17 +445,59 @@ def as_default_inductor_backend():
     from torch._inductor.lowering import fallback_handler
     from torch._inductor.lowering import lowerings
     def _wrap_npu(op, f):
-        suffix = str(op).split('.')
-        # TODO: implicit assumption that aten or prims ops are supported
-        if len(suffix) > 1 and hasattr(ir, suffix[1]):
-            return f
+        class _OpsWatcher:
+            def __init__(self):
+                self._loaded_scalar = set()
+                self._indirect_expr = set()
+                self._parent = V.ops
+
+            def __getattr__(self, item):
+                return getattr(self._parent, item)
+
+            def load(self, data, index):
+                if isinstance(index, (sympy.Symbol, sympy.Expr)):
+                    if any([str(s) in self._loaded_scalar for s in index.free_symbols]):
+                        self._indirect_expr.add(index)
+                scalar = self._parent.load(data, index)
+                self._loaded_scalar.add(f"({scalar})")
+                return scalar
+
+            def unsupported_index(self):
+                return self._indirect_expr
+
+        def is_supported_box(box, watcher=None):
+            if not isinstance(box, TensorBox):
+                return True
+            if not isinstance(box.data, StorageBox):
+                return True
+            ir_node: IRNode = box.data.data
+            if not isinstance(ir_node, Loops):
+                return True
+
+            watcher = _OpsWatcher() if watcher is None else watcher
+            from unittest.mock import patch
+            with patch.object(FlexibleLayout, "allow_indexing", True):
+                with V.set_ops_handler(watcher):
+                    ir_node.make_loader()(ir_node.ranges)
+
+            if len(watcher.unsupported_index()) > 0:
+                return False
+
+            return True
 
         @functools.wraps(f)
         def wrapper(*args, **kwargs):
+            tensor_box = f(*args, **kwargs)
+
             if os.getenv("DISABLE_NPU_FALLBACK", None) == "1":
-                return f(*args, **kwargs)
-            print(f"Inductor npu fallback: {op}", flush=True)
-            return fallback_handler(op, add_to_fallback_set=False)(*args, **kwargs)
+                return tensor_box
+
+            watcher = _OpsWatcher()
+            if not is_supported_box(tensor_box, watcher):
+                print(f"Fallback {op} as lowering generate indirect index: {watcher.unsupported_index()}", flush=True)
+                return fallback_handler(op, add_to_fallback_set=False)(*args, **kwargs)
+
+            return tensor_box
 
         return wrapper
 
