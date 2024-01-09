@@ -8,13 +8,15 @@
 
 using namespace codegen;
 
-Codegen::Codegen(const CodegenOptions &options) {}
+Codegen::Codegen(const CodegenOptions &options)
+    : tiling_lib_(options.tiling_lib_path, options.tiling_lib_codegen_symbol) {}
 
 CodegenResult Codegen::Generate(const ascir::HintGraph &graph, const std::vector<ascir::ImplGraph> &impl_graphs) const {
   CodegenResult result;
   result.proto = GenerateProto(graph);
   result.kernel = GenerateKernel(impl_graphs);
   result.tiling_data = GenerateTilingData(graph, impl_graphs);
+  result.tiling = GenerateTiling(graph, impl_graphs);
   return result;
 }
 
@@ -32,8 +34,9 @@ std::string Codegen::GenerateTilingData(const ascir::HintGraph& hint_graph, cons
   return ss.str();
 }
 
-std::string Codegen::GenerateTiling(const std::vector<ascir::ImplGraph>& impl_graphs) const {
-  return "";
+std::string Codegen::GenerateTiling(const ascir::HintGraph &graph,
+                                    const std::vector<ascir::ImplGraph> &impl_graphs) const {
+  return this->tiling_lib_.Generate(graph, impl_graphs);
 }
 
 std::string Codegen::GenerateKernel(const std::vector<ascir::ImplGraph>& impl_graphs) const {
