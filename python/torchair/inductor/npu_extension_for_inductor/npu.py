@@ -504,7 +504,7 @@ def as_default_inductor_backend():
                 body(*ranges)
 
             if kernel.graph.unsupported_reason:
-                state.fallback(f"Lower generate unsupported ops {kernel.graph.unsupported_reason}")
+                state.fallback(kernel.graph.unsupported_reason)
                 return False
 
             return True
