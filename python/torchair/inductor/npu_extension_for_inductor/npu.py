@@ -3,6 +3,7 @@ import functools
 import itertools
 import os
 from typing import List, Iterable, Dict, Union
+from unittest.mock import patch
 
 from npu_extension_for_inductor.common.asc_graph import ASCGraph
 from npu_extension_for_inductor.common.debug import _left_align_lines, OP_SUMMARY
@@ -476,7 +477,7 @@ def as_default_inductor_backend():
             kernel.node_to_bounds = body.bounds().get_bounds()
 
             ranges = [[sympy.Symbol(f"{k}")] for k in dict(body.var_ranges).keys()]
-            with kernel:
+            with patch.object(FlexibleLayout, "allow_indexing", True), kernel:
                 body(*ranges)
 
             if len(kernel.graph.unsupported_ops):
