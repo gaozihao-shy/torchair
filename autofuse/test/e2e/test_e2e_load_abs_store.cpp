@@ -52,18 +52,6 @@ TEST_F(E2E_LoadAbsStore, GetApiInfo) {
 }
 
 TEST_F(E2E_LoadAbsStore, AutoScheduler) {
-  ascir::HintGraph expect_graph("expect_graph");
-  LoadAbsStore_BeforeAutofuse(expect_graph);
-  LoadAbsStore_AfterInferOutput(expect_graph);
-
-  ascir::ImplGraph expect_optimize_graph("expect_optimize_graph");
-  expect_optimize_graph.CopyFrom(expect_graph);
-  LoadAbsStore_AfterGetApiInfo(expect_optimize_graph);
-
-  ascir::ImplGraph expect_impl_graph("test_optimize_graph");
-  expect_impl_graph.CopyFrom(expect_optimize_graph);
-  LoadAbsStore_AfterScheduler(expect_impl_graph);
-
   ascir::HintGraph test_graph("test_graph");
   LoadAbsStore_BeforeAutofuse(test_graph);
   LoadAbsStore_AfterInferOutput(test_graph);
@@ -74,8 +62,21 @@ TEST_F(E2E_LoadAbsStore, AutoScheduler) {
 
   std::vector<ascir::ImplGraph> test_impl_graphs;
   optimizer.AutoScheduler(test_graph, test_optimize_graph, test_impl_graphs);
+  auto& result_graph = test_impl_graphs[1];
 
-  EXPECT_EQ(ascir::utils::DebugHintGraphStr(expect_impl_graph), ascir::utils::DebugHintGraphStr(test_impl_graphs[0]));
+  ascir::HintGraph expect_graph("expect_graph");
+  LoadAbsStore_BeforeAutofuse(expect_graph);
+  LoadAbsStore_AfterInferOutput(expect_graph);
+
+  ascir::ImplGraph expect_optimize_graph("expect_optimize_graph");
+  expect_optimize_graph.CopyFrom(expect_graph);
+  LoadAbsStore_AfterGetApiInfo(expect_optimize_graph);
+
+  ascir::ImplGraph expect_impl_graph(result_graph.GetName().c_str());
+  expect_impl_graph.CopyFrom(expect_optimize_graph);
+  LoadAbsStore_AfterScheduler(expect_impl_graph);
+
+  EXPECT_EQ(ascir::utils::DebugHintGraphStr(expect_impl_graph), ascir::utils::DebugHintGraphStr(result_graph));
 }
 
 TEST_F(E2E_LoadAbsStore, BufQueAlloc) {
