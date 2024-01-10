@@ -1,7 +1,3 @@
-import contextlib
-import os
-import logging
-import sys
 import unittest
 
 from npu_extension_for_inductor.common.symbols import AscSymbol
