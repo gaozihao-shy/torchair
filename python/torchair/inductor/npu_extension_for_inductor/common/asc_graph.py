@@ -21,6 +21,12 @@ class ASCGraph:
         self.unsupported_ops: Set[str] = set()
         self.size_vars_holder = self.add_op("Data", name="size_vars")
 
+    @property
+    def unsupported_reason(self):
+        if len(self.unsupported_ops):
+            return f"Unsupported ops: {', '.join(self.unsupported_ops)}"
+        return None
+
     def add_op(self, type: str, *, name=None, is_unsupported=False):
         if name is None:
             name = type.lower()

@@ -449,12 +449,27 @@ def as_default_inductor_backend():
     from torch._inductor.lowering import lowerings
     def _wrap_npu(op, f):
         class _OpState:
+            CACHED_STATE: Dict[str, "_OpState"] = dict()
+
+            @classmethod
+            def get_cached_state(cls, op, tensor_box) -> "_OpState":
+                if op not in cls.CACHED_STATE:
+                    state = _OpState(op)
+                    with patch.object(FlexibleLayout, "allow_indexing", True):
+                        is_supported_box(tensor_box, state)
+                    cls.CACHED_STATE[op] = state
+                return cls.CACHED_STATE[op]
+
             def __init__(self, op):
                 self.op = op
                 self.fallback_reason: str = ""
 
             def fallback(self, reason: str):
                 self.fallback_reason = reason
+
+            @property
+            def is_supported(self):
+                return not self.fallback_reason
 
         def is_supported_box(tensor_box, state: _OpState):
             if not isinstance(tensor_box, TensorBox):
@@ -488,8 +503,8 @@ def as_default_inductor_backend():
             with kernel:
                 body(*ranges)
 
-            if len(kernel.graph.unsupported_ops):
-                state.fallback(f"Lower generate unsupported ops {kernel.graph.unsupported_ops}")
+            if kernel.graph.unsupported_reason:
+                state.fallback(f"Lower generate unsupported ops {kernel.graph.unsupported_reason}")
                 return False
 
             return True
@@ -501,12 +516,11 @@ def as_default_inductor_backend():
             if os.getenv("DISABLE_NPU_FALLBACK", None) == "1":
                 return tensor_box
 
-            with patch.object(FlexibleLayout, "allow_indexing", True):
-                state = _OpState(op)
-                if not is_supported_box(tensor_box, state):
-                    print(f"Fallback {op} as: {state.fallback_reason}", flush=True)
-                    OP_SUMMARY.fallback(op, state.fallback_reason)
-                    return fallback_handler(op, add_to_fallback_set=False)(*args, **kwargs)
+            state: _OpState = _OpState.get_cached_state(op, tensor_box)
+            if not state.is_supported:
+                print(f"Fallback {op} as: {state.fallback_reason}", flush=True)
+                OP_SUMMARY.fallback(op, state.fallback_reason)
+                return fallback_handler(op, add_to_fallback_set=False)(*args, **kwargs)
 
             return tensor_box
 
