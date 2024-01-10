@@ -15,7 +15,7 @@ import torch  # noqa
 from torch._inductor.codegen.triton import TritonScheduling
 
 from torch._inductor.codegen.wrapper import WrapperCodeGen
-from torch._inductor.ir import LoopBody, TensorBox, IRNode, Loops, StorageBox, FlexibleLayout, ComputedBuffer
+from torch._inductor.ir import LoopBody, TensorBox, IRNode, Loops, StorageBox, FlexibleLayout, ComputedBuffer, Pointwise
 from torch._inductor.scheduler import BaseSchedulerNode, BaseScheduling, SchedulerNode
 from torch._inductor.utils import sympy_symbol, get_kernel_metadata
 from torch._inductor.virtualized import V
@@ -378,8 +378,8 @@ class NPUScheduling(BaseScheduling):
                 var_ranges = body.var_ranges
                 indexing_exprs = body.indexing_exprs
             else:
-                assert str(var_ranges) == str(body.var_ranges)
-                assert str(indexing_exprs) == str(body.indexing_exprs)
+                assert str(var_ranges) == str(body.var_ranges), f"{var_ranges} != {body.var_ranges}"
+                assert str(indexing_exprs) == str(body.indexing_exprs), f"{indexing_exprs} != {body.indexing_exprs}"
             is_output = any([isinstance(v.node, torch._inductor.scheduler.OutputNode) for v in node.users])
             if is_output:
                 output_bufs.append(node)
@@ -456,20 +456,27 @@ def as_default_inductor_backend():
             def fallback(self, reason: str):
                 self.fallback_reason = reason
 
-        def is_supported_box(box, state: _OpState):
-            if not isinstance(box, TensorBox):
+        def is_supported_box(tensor_box, state: _OpState):
+            if not isinstance(tensor_box, TensorBox):
                 return True
-            if not isinstance(box.data, StorageBox):
+            if not isinstance(tensor_box.data, StorageBox):
                 return True
-            box.data.realize()
-            if not isinstance(box.data.data, ComputedBuffer):
+            if not isinstance(tensor_box.data.data, (Pointwise, Reduction)):
                 return True
-            buffer: ComputedBuffer = box.data.data
+
+            box: StorageBox = tensor_box.data
+            buffer = ComputedBuffer(
+                name=str(op),
+                layout=FlexibleLayout(
+                    device=box.data.get_device(),
+                    dtype=box.data.get_dtype(),
+                    size=box.data.get_size(),
+                ).as_fixed(),
+                data=box.data)
 
             _, body = buffer.simplify_and_reorder()
             buf_desc = dict()
-            buf_desc[buffer.name] = BufDesc(size=buffer.layout.size, dtype=V.graph.get_dtype(buffer.name),
-                                            is_output=True)
+            buf_desc[buffer.name] = BufDesc(size=buffer.layout.size, dtype=box.data.get_dtype(), is_output=True)
             for buf in buffer.get_reads():
                 if buf.name not in buf_desc:
                     buf_desc[buf.name] = BufDesc(size=buf.size, dtype=V.graph.get_dtype(buf.name))
@@ -477,7 +484,8 @@ def as_default_inductor_backend():
             kernel.node_to_bounds = body.bounds().get_bounds()
 
             ranges = [[sympy.Symbol(f"{k}")] for k in dict(body.var_ranges).keys()]
-            with patch.object(FlexibleLayout, "allow_indexing", True), kernel:
+
+            with kernel:
                 body(*ranges)
 
             if len(kernel.graph.unsupported_ops):
@@ -493,11 +501,12 @@ def as_default_inductor_backend():
             if os.getenv("DISABLE_NPU_FALLBACK", None) == "1":
                 return tensor_box
 
-            state = _OpState(op)
-            if not is_supported_box(tensor_box, state):
-                print(f"Fallback {op} as: {state.fallback_reason}", flush=True)
-                OP_SUMMARY.fallback(op, state.fallback_reason)
-                return fallback_handler(op, add_to_fallback_set=False)(*args, **kwargs)
+            with patch.object(FlexibleLayout, "allow_indexing", True):
+                state = _OpState(op)
+                if not is_supported_box(tensor_box, state):
+                    print(f"Fallback {op} as: {state.fallback_reason}", flush=True)
+                    OP_SUMMARY.fallback(op, state.fallback_reason)
+                    return fallback_handler(op, add_to_fallback_set=False)(*args, **kwargs)
 
             return tensor_box
 
