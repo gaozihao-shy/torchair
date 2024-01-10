@@ -14,7 +14,7 @@ Codegen::Codegen(const CodegenOptions &options)
 CodegenResult Codegen::Generate(const ascir::HintGraph &graph, const std::vector<ascir::ImplGraph> &impl_graphs) const {
   CodegenResult result;
   result.proto = GenerateProto(graph);
-  result.kernel = GenerateKernel(impl_graphs);
+  result.kernel = GenerateKernel(graph, impl_graphs);
   result.tiling_data = GenerateTilingData(graph, impl_graphs);
   result.tiling = GenerateTiling(graph, impl_graphs);
   return result;
@@ -39,13 +39,11 @@ std::string Codegen::GenerateTiling(const ascir::HintGraph &graph,
   return this->tiling_lib_.Generate(graph, impl_graphs);
 }
 
-std::string Codegen::GenerateKernel(const std::vector<ascir::ImplGraph>& impl_graphs) const {
-  std::stringstream ss;
+std::string Codegen::GenerateKernel(const ascir::HintGraph &graph, const std::vector<ascir::ImplGraph>& impl_graphs) const {
+  // Currently select the first impl graph as the kernel graph.
+  ascir::ImplGraph kernel_graph(graph.GetName().c_str());
+  kernel_graph.CopyFrom(impl_graphs[0]);
 
-  for (auto &impl_graph : impl_graphs) {
-    auto kernel = Kernel::ParseGraph(impl_graph);
-    ss << kernel.Generate();
-  }
-
-  return ss.str();
+  auto kernel = Kernel::ParseGraph(kernel_graph);
+  return kernel.Generate();
 }

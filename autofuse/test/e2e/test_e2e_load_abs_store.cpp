@@ -257,18 +257,18 @@ TEST_F(E2E_LoadAbsStore, Codegen_Tiling)
 
 TEST_F(E2E_LoadAbsStore, Codegen_Kernel)
 {
-  ascir::HintGraph test_graph("test_graph");
+  ascir::HintGraph test_graph("LoadAbsStore");
   LoadAbsStore_BeforeAutofuse(test_graph);
   LoadAbsStore_AfterInferOutput(test_graph);
 
-  std::vector<ascir::ImplGraph> test_impl_graphs = {ascir::ImplGraph("LoadAbsStore")};
+  std::vector<ascir::ImplGraph> test_impl_graphs = {ascir::ImplGraph("LoadAbsStore_1")};
   test_impl_graphs[0].CopyFrom(test_graph);
   LoadAbsStore_AfterGetApiInfo(test_impl_graphs[0]);
   LoadAbsStore_AfterScheduler(test_impl_graphs[0]);
   std::cout << ascir::utils::DebugImplGraphStr(test_impl_graphs[0]);
   LoadAbsStore_AfterQueBufAlloc(test_impl_graphs[0]);
 
-  auto kernel_code = codegen.GenerateKernel(test_impl_graphs);
+  auto kernel_code = codegen.GenerateKernel(test_graph, test_impl_graphs);
   EXPECT_EQ(kernel_code, std::string{
     "#ifdef __CCE_KT_TEST__\n"
     "#include \"tikicpulib.h\"\n"

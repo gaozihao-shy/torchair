@@ -25,7 +25,7 @@ class Codegen {
   std::string GenerateProto(const ascir::HintGraph& graph) const;
   std::string GenerateTilingData(const ascir::HintGraph& graph, const std::vector<ascir::ImplGraph>& impl_graphs) const;
   std::string GenerateTiling(const ascir::HintGraph &graph, const std::vector<ascir::ImplGraph> &impl_graphs) const;
-  std::string GenerateKernel(const std::vector<ascir::ImplGraph> &impl_graphs) const;
+  std::string GenerateKernel(const ascir::HintGraph &graph, const std::vector<ascir::ImplGraph> &impl_graphs) const;
 
  private:
   TilingLib tiling_lib_;
