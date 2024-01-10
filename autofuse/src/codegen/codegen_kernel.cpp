@@ -1077,7 +1077,7 @@ std::string Kernel::KernelFunctionDeclare() const {
       ss << flag << " ";
     }
     ss << return_type << " ";
-    ss << this->name << "(";
+    ss << CamelToLowerSneak(this->name) << "(";
     for (auto& input : this->inputs) {
       ss << input.AsArg() << ", ";
     }

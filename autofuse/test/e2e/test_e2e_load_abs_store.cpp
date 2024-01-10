@@ -298,7 +298,7 @@ TEST_F(E2E_LoadAbsStore, Codegen_Kernel)
     "}\n"
     "}\n"
     "\n"
-    "extern \"C\" __global__ __aicore__ void LoadAbsStore(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) {\n"
+    "extern \"C\" __global__ __aicore__ void load_abs_store(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) {\n"
     "GET_TILING_DATA(t, tiling);\n"
     "\n"
     "int block_dim = GetBlockIdx();\n"
