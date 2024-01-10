@@ -17,6 +17,8 @@ std::string DebugStr(const ascir::Graph &graph, bool verbose = false);
 
 std::string DebugHintGraphStr(const ascir::HintGraph &graph);
 std::string DebugImplGraphStr(const ascir::ImplGraph &graph);
+
+std::string IdentifierToStr(ascir::Identifier id);
 };  // namespace ascir::utils
 
 #endif
