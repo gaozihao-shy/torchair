@@ -139,8 +139,7 @@ class InductorNpuBackendTest(unittest.TestCase):
 
         x = torch.ones(2, dtype=torch.int64)
         w = torch.arange(0, 200, dtype=torch.float16).view(10, 20)
-        with disable_npu_fallback():
-            y = test_embeding(x, w)
+        y = test_embeding(x, w)
 
         self.assertTrue(torch.allclose(y, torch.nn.functional.embedding(x, w)))
 

@@ -132,7 +132,7 @@ def reduction(x, *, dst_dtype, src_dtype, reduce_type):
 
 def data(*, name, input=None, sizes=(), dtype=None):
     graph = V.kernel.graph
-    op = graph.add_op("Data", name)
+    op = graph.add_op("Data", name=name)
     op.y.size = sizes
     op.y.dtype = dtype
     if input:

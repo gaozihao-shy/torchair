@@ -5,7 +5,7 @@ import os
 from typing import List, Iterable, Dict, Union
 
 from npu_extension_for_inductor.common.asc_graph import ASCGraph
-from npu_extension_for_inductor.common.debug import _left_align_lines
+from npu_extension_for_inductor.common.debug import _left_align_lines, OP_SUMMARY
 from sympy import symbols, simplify
 
 import sympy
@@ -14,7 +14,7 @@ import torch  # noqa
 from torch._inductor.codegen.triton import TritonScheduling
 
 from torch._inductor.codegen.wrapper import WrapperCodeGen
-from torch._inductor.ir import LoopBody, TensorBox, IRNode, Loops, StorageBox, FlexibleLayout
+from torch._inductor.ir import LoopBody, TensorBox, IRNode, Loops, StorageBox, FlexibleLayout, ComputedBuffer
 from torch._inductor.scheduler import BaseSchedulerNode, BaseScheduling, SchedulerNode
 from torch._inductor.utils import sympy_symbol, get_kernel_metadata
 from torch._inductor.virtualized import V
@@ -441,46 +441,46 @@ def as_default_inductor_backend():
     from torch._inductor.codegen.common import register_backend_for_device
     register_backend_for_device("cpu", NPUScheduling, NpuWrapperCodeGen)
     register_backend_for_device("npu", NPUScheduling, NpuWrapperCodeGen)
+    import atexit
+    atexit.register(lambda: OP_SUMMARY.print())
 
     from torch._inductor.lowering import fallback_handler
     from torch._inductor.lowering import lowerings
     def _wrap_npu(op, f):
-        class _OpsWatcher:
-            def __init__(self):
-                self._loaded_scalar = set()
-                self._indirect_expr = set()
-                self._parent = V.ops
+        class _OpState:
+            def __init__(self, op):
+                self.op = op
+                self.fallback_reason: str = ""
 
-            def __getattr__(self, item):
-                return getattr(self._parent, item)
+            def fallback(self, reason: str):
+                self.fallback_reason = reason
 
-            def load(self, data, index):
-                if isinstance(index, (sympy.Symbol, sympy.Expr)):
-                    if any([str(s) in self._loaded_scalar for s in index.free_symbols]):
-                        self._indirect_expr.add(index)
-                scalar = self._parent.load(data, index)
-                self._loaded_scalar.add(f"({scalar})")
-                return scalar
-
-            def unsupported_index(self):
-                return self._indirect_expr
-
-        def is_supported_box(box, watcher=None):
+        def is_supported_box(box, state: _OpState):
             if not isinstance(box, TensorBox):
                 return True
             if not isinstance(box.data, StorageBox):
                 return True
-            ir_node: IRNode = box.data.data
-            if not isinstance(ir_node, Loops):
+            box.data.realize()
+            if not isinstance(box.data.data, ComputedBuffer):
                 return True
+            buffer: ComputedBuffer = box.data.data
 
-            watcher = _OpsWatcher() if watcher is None else watcher
-            from unittest.mock import patch
-            with patch.object(FlexibleLayout, "allow_indexing", True):
-                with V.set_ops_handler(watcher):
-                    ir_node.make_loader()(ir_node.ranges)
+            _, body = buffer.simplify_and_reorder()
+            buf_desc = dict()
+            buf_desc[buffer.name] = BufDesc(size=buffer.layout.size, dtype=V.graph.get_dtype(buffer.name),
+                                            is_output=True)
+            for buf in buffer.get_reads():
+                if buf.name not in buf_desc:
+                    buf_desc[buf.name] = BufDesc(size=buf.size, dtype=V.graph.get_dtype(buf.name))
+            kernel = NPUKernel(var_ranges=body.var_ranges, indexing_exprs=body.indexing_exprs, buf_desc=buf_desc)
+            kernel.node_to_bounds = body.bounds().get_bounds()
 
-            if len(watcher.unsupported_index()) > 0:
+            ranges = [[sympy.Symbol(f"{k}")] for k in dict(body.var_ranges).keys()]
+            with kernel:
+                body(*ranges)
+
+            if len(kernel.graph.unsupported_ops):
+                state.fallback(f"Lower generate unsupported ops {kernel.graph.unsupported_ops}")
                 return False
 
             return True
@@ -492,9 +492,10 @@ def as_default_inductor_backend():
             if os.getenv("DISABLE_NPU_FALLBACK", None) == "1":
                 return tensor_box
 
-            watcher = _OpsWatcher()
-            if not is_supported_box(tensor_box, watcher):
-                print(f"Fallback {op} as lowering generate indirect index: {watcher.unsupported_index()}", flush=True)
+            state = _OpState(op)
+            if not is_supported_box(tensor_box, state):
+                print(f"Fallback {op} as: {state.fallback_reason}", flush=True)
+                OP_SUMMARY.fallback(op, state.fallback_reason)
                 return fallback_handler(op, add_to_fallback_set=False)(*args, **kwargs)
 
             return tensor_box

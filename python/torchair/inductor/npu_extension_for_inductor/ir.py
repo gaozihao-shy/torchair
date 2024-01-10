@@ -27,8 +27,7 @@ def underline_to_camelcase(s):
 
 def unsupported(*args, op_type, **kwargs):
     graph = V.kernel.graph
-    op = graph.add_op(underline_to_camelcase(op_type))
-    op.is_unsupported = True
+    op = graph.add_op(underline_to_camelcase(op_type), is_unsupported=True)
     for i, arg in enumerate(args):
         setattr(op, f"x{i}", arg)
     for k, v in kwargs.items():
