@@ -36,9 +36,11 @@ class NPUOverrides(OpOverrides):
 
     @staticmethod
     def to_dtype(x, dst_dtype, src_dtype=None):
+        if dst_dtype == src_dtype:
+            return x
         dst = TypeUtils.torch_to_asc(dst_dtype)
         src = TypeUtils.torch_to_asc(src_dtype)
-        return ir.to_dtype(x, dst=dst, src=src)
+        return ir.cast(x, dst=dst, src=src)
 
     @staticmethod
     def constant(value, dtype):
@@ -299,9 +301,9 @@ class NPUKernel(Kernel):
 
     def store_reduction(self, name, index, value: Reduction):
         reduce_dims, loop = self._get_reduce_dims_and_loop(index)
-        reduction = ir.reduction(value.value, dst_dtype=TypeUtils.torch_to_asc(value.dtype),
-                                 src_dtype=TypeUtils.torch_to_asc(value.src_dtype), reduce_type=value.reduction_type,
-                                 loop=loop)
+        reduction = ir.reduction(value.value, reduce_type=value.reduction_type, loop=loop)
+        reduction = NPUOverrides.to_dtype(reduction, dst_dtype=value.dtype, src_dtype=value.src_dtype)
+
         store = ir.store(reduction, loop=loop)
         value.src = self._mark_buf_src(name, store)
         self.cse.store_cache.pop(name)  # Inductor cse always cache value, but we don't want to cache it
