@@ -12,7 +12,7 @@ add_custom_target(run_torchair_py_cases ALL
         VERBATIM)
 
 add_custom_target(install_npu_inductor ALL
-        COMMAND cd ${CMAKE_CURRENT_LIST_DIR}/npu_inductor && pip3 install -e .
+        COMMAND cd ${CMAKE_CURRENT_LIST_DIR}/npu_inductor && ${PYTHON_BIN_PATH} -m pip install -e .
         VERBATIM)
 
 add_custom_command(OUTPUT NPU_INDUCTOR_ST_TESTCASES
