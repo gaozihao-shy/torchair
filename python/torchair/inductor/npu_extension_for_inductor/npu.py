@@ -92,9 +92,8 @@ class NpuCSEProxy:
     @staticmethod
     def indirect_indexing(index_var, size, check=True) -> sympy.Symbol:
         # 这里在处理内存加载进来的index值
-        indirect = V.ops._parent.indirect_indexing(index_var, size, check=check)
         kernel: NPUKernel = V.kernel
-        return kernel.add_indirect(indirect)
+        return kernel.add_indirect(index_var)
 
 
 class NPUKernel(Kernel):
@@ -152,8 +151,8 @@ class NPUKernel(Kernel):
     def __enter__(self):
         super().__enter__()
         assert self.overrides
-        handler = self.overrides(V.get_ops_handler())
-        self.exit_stack.enter_context(V.set_ops_handler(NpuCSEProxy(handler._parent)))
+        self.overrides(V.get_ops_handler())
+        self.exit_stack.enter_context(V.set_ops_handler(NpuCSEProxy(V.get_ops_handler())))
         self.exit_stack.enter_context(V.set_kernel_handler(self))
         return self
 

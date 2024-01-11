@@ -47,6 +47,7 @@ class KernelCapture:
 
     def __exit__(self, exc_type, exc_val, exc_tb):
         V.set_kernel_handler = self.origin
+        print(f"Capture message:\n{exc_val}", flush=True)
         return True
 
 
