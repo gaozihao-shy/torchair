@@ -1,11 +1,12 @@
 import copy
+import warnings
 from typing import Any, Dict, List, Tuple, Union, Callable
 import torch
 from torchair.core.utils import logger
 from torchair.ge_concrete_graph.ge_ir_pb2 import GraphDef, TensorDescriptor, TensorDef, OpDef
-from torchair.ge_concrete_graph.ge_graph import _ge_proto_dtype_to_ge_dtype
+from torchair.ge_concrete_graph.ge_graph import _ge_proto_dtype_to_ge_dtype, torch_type_to_ge_type, GeGraph
 from torchair.ge_concrete_graph.ge_graph import Tensor as GeTensor
-from torchair.ge_concrete_graph.utils import Placement
+from torchair.ge_concrete_graph.utils import _get_generalized_shape, Placement
 
 from . import ge_apis as ge
 
@@ -121,3 +122,83 @@ def optimize_sym_pack(graph: GraphDef, inputs: List, placements: List, fx_inputs
         return all_fx_inputs
 
     return pack_fx_input_for_data
+
+
+def _arg_is_frozen(fx_inputs_mapping: Dict, *args: Any):
+    data_index = 0
+    frozen_flag_list = []
+    frozen_fx_inputs_mapping = dict()
+
+    for idx, arg in enumerate(args):
+        if isinstance(arg, torch.nn.Parameter):
+            frozen_flag_list.append(True)
+        else:
+            frozen_flag_list.append(False)
+            if idx in fx_inputs_mapping:
+                frozen_fx_inputs_mapping[idx] = data_index
+                data_index += 1
+    return frozen_flag_list, frozen_fx_inputs_mapping
+
+
+def _parse_constplaceholder(graph: GeGraph, fx_inputs_mapping: Dict, frozen_flag_list: List, inputs:List, *args: Any):
+    frozen_data_op_list = []
+    name_mapping_data_to_constplaceholder = dict()
+    fx_inputs_mapping_reverse = {value : key for key, value in fx_inputs_mapping.items()}
+
+    for op in graph.op:
+        if op.type == "Data" and frozen_flag_list[fx_inputs_mapping_reverse[op.attr["index"].i]]:
+            frozen_data_op_list.append(op)
+
+    for op in frozen_data_op_list:
+        args_index = fx_inputs_mapping_reverse[op.attr["index"].i]
+        name = f"ConstPlaceHolder_{args_index}_{args[args_index].data_ptr()}"
+        name_mapping_data_to_constplaceholder[op.name] = name
+        origin_shape, storage_shape = _get_generalized_shape(args[args_index]), \
+                                      _get_generalized_shape(args[args_index])
+        dtype = torch_type_to_ge_type(args[args_index].dtype)
+        addr = args[args_index].data_ptr()
+        size = args[args_index].numel() * args[args_index].element_size()
+        with graph:
+            constplaceholder = ge.ConstPlaceHolder(origin_shape=origin_shape, origin_format=2,
+                                storage_shape=storage_shape, storage_format=2, expand_dim_rules="",
+                                dtype=dtype, addr=addr, size=size, node_name=name)
+            constplaceholder.set_meta(inputs[op.attr["index"].i].meta)
+
+    return frozen_data_op_list, name_mapping_data_to_constplaceholder, fx_inputs_mapping_reverse
+
+
+def freeze_prameters(graph: GeGraph, inputs: List, input_placements: List, fx_inputs_mapping: Dict, *args: Any):
+    warnings.warn(f'When enable frozen_parameter, Parameters will be considered frozen.'
+                    'Please make sure that the Parameters data address remain the same '
+                    'throughout the program runtime.')
+
+    frozen_flag_list, frozen_fx_inputs_mapping = _arg_is_frozen(fx_inputs_mapping, *args)
+
+    frozen_data_op_list, name_mapping_data_to_constplaceholder, fx_inputs_mapping_reverse = \
+        _parse_constplaceholder(graph, fx_inputs_mapping, frozen_flag_list, inputs, *args)
+    for frozen_data_op in frozen_data_op_list:
+        for i, op in enumerate(graph.op):
+            if op.type == "Data" and op.attr["index"].i == frozen_data_op.attr["index"].i:
+                del graph.op[i]
+    for op in graph.op:
+        if op.type == "Data":
+            args_index = fx_inputs_mapping_reverse[op.attr["index"].i]
+            op.attr["index"].i = frozen_fx_inputs_mapping.get(args_index)
+            continue
+        for idx, op_input in enumerate(op.input):
+            for key in name_mapping_data_to_constplaceholder.keys():
+                if key in op_input:
+                    op.input[idx] = f"{name_mapping_data_to_constplaceholder[key]}:{op.input[idx][-1]}"
+                    break
+
+    frozen_inputs, frozen_input_placements, frozen_graph_indexed_inputs = [], [], {}
+    for idx in range(len(args)):
+        if idx in fx_inputs_mapping:
+            if not frozen_flag_list[idx]:
+                frozen_input_placements.append(input_placements[fx_inputs_mapping[idx]])
+                frozen_inputs.append(inputs[fx_inputs_mapping[idx]])
+                frozen_graph_indexed_inputs.update({frozen_fx_inputs_mapping.get(idx) : \
+                                                     graph.indexed_inputs().get(fx_inputs_mapping.get(idx))})
+    graph.set_indexed_inputs(frozen_graph_indexed_inputs)
+
+    return frozen_inputs, frozen_input_placements, frozen_fx_inputs_mapping

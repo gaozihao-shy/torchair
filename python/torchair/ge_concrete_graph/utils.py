@@ -138,3 +138,16 @@ def dump_graph(path: str, graph):
                 f.write(str(convert_to_tensorboard(graph)))
         except Exception as e:
             print(f"dump pbtxt failed {e}", flush=True)
+
+
+def _get_generalized_shape(fake: torch.Tensor) -> List[int]:
+    generalized_shape = []
+    for dim in fake.size():
+        if not isinstance(dim, torch.SymInt):
+            generalized_shape.append(dim)
+        else:
+            try:
+                generalized_shape.append(int(str(dim)))
+            except:
+                generalized_shape.append(-1)
+    return generalized_shape
