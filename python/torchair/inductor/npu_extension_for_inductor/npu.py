@@ -272,10 +272,10 @@ class NPUKernel(Kernel):
 
         load = ir.load(data)
         loop = self._index_to_loop(index)
-        self.graph.mark_iterable(load, loop)
+        load.as_loop(loop)
         if not loop.is_contiguous():
             load = ir.broadcast(load)
-            self.graph.mark_iterable(load, loop.contiguous())
+            load.as_loop(loop.contiguous())
         return load
 
     def _mark_buf_src(self, name, src):
@@ -294,16 +294,16 @@ class NPUKernel(Kernel):
         reduce_dims, loop = self._get_reduce_dims_and_loop(index)
         reduction = ir.reduction(value.value, dst_dtype=TypeUtils.torch_to_asc(value.dtype),
                                  src_dtype=TypeUtils.torch_to_asc(value.src_dtype), reduce_type=value.reduction_type)
-        self.graph.mark_iterable(reduction, loop)
+        reduction.as_loop(loop)
         store = ir.store(reduction)
-        self.graph.mark_iterable(store, loop)
+        store.as_loop(loop)
         value.src = self._mark_buf_src(name, store)
         self.cse.store_cache.pop(name)  # Inductor cse always cache value, but we don't want to cache it
         return store
 
     def store(self, name, index, value, mode=None):
         store = ir.store(value)
-        self.graph.mark_iterable(store, self._index_to_loop(index))
+        store.as_loop(self._index_to_loop(index))
         self._mark_buf_src(name, store)
         self.cse.store_cache.pop(name)  # Inductor cse always cache value, but we don't want to cache it
         return store

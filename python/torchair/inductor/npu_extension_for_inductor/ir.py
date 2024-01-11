@@ -99,7 +99,6 @@ class _Op(_Track):
     def __init__(self, type, name):
         super().__init__(name)
         self.__dict__['_op'] = type
-        self.__dict__['_loop'] = {}
 
     @property
     def op_type(self):
