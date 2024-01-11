@@ -8,7 +8,7 @@ extern "C" void load_abs_store_AutoTiling(optiling::TilingData& tiling_data);
 TEST(E2E_LoadAbsStore_Code, CalculateCorrect)
 {
     uint32_t block_dim = 48;
-    int test_shape[3] = {96, 16, 16};
+    int test_shape[3] = {96, 17, 16};
     int test_size = test_shape[0] * test_shape[1] * test_shape[2];
 
     optiling::TilingData tiling_data;
@@ -35,9 +35,11 @@ TEST(E2E_LoadAbsStore_Code, CalculateCorrect)
     // Count difference
     uint32_t diff_count = 0;
     for (int i = 0; i < test_size; i++) {
+
         half diff = y[i] - expect[i];
         if (diff > (half)0.0001 || diff < (half)-0.0001) {
             diff_count++;
+            std::cout<<i<<"  ";//std::cout<<"diff   :"<<int32_t(diff)<<std::endl;
         }
     }
 
