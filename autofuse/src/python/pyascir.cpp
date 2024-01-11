@@ -183,10 +183,82 @@ class AttrFieldGetSet<ATTR_NAME, std::vector<ascir::AxisId>> {
     return 0;
   }
 };
+
+template <>
+class AttrFieldGetSet<ascir::NodeAttr::HINT_COMPUTETYPE, std::string> {
+ public:
+  static PyObject *get(PyObject *self, void *closure) {
+    auto attr_struct = (AttrHolder::Object*)self;
+    if (!ge::AttrUtils::HasAttr(attr_struct->holder, ascir::NodeAttr::HINT_COMPUTETYPE)) {
+        return PyUnicode_FromString("unknown");
+    }
+
+    int64_t value = 0;
+    ge::AttrUtils::GetInt(attr_struct->holder, ascir::NodeAttr::HINT_COMPUTETYPE, value);
+
+    static const string names[] = {
+      [ascir::COMPUTE_DATA] = "data",
+      [ascir::COMPUTE_LOAD] = "load",
+      [ascir::COMPUTE_STORE] = "store",
+      [ascir::COMPUTE_ELEWISE] = "elemwise",
+      [ascir::COMPUTE_BROADCAST] = "broadcast",
+      [ascir::COMPUTE_REDUCE] = "reduce",
+      [ascir::COMPUTE_TRANPOSE] = "transpose"
+    };
+
+    if (value < sizeof(names) / sizeof(names[0])) {
+        return PyUnicode_FromString(names[value].c_str());
+    } else {
+        return PyUnicode_FromString("unknown");
+    }
+  }
+
+  static int set(PyObject *self, PyObject *value, void *closure) {
+    const char* val = PyUnicode_AsUTF8(value);
+    static const map<string, ascir::ComputeType> name_to_type = {
+      {"data", ascir::COMPUTE_DATA},
+      {"load", ascir::COMPUTE_LOAD},
+      {"store", ascir::COMPUTE_STORE},
+      {"elemwise", ascir::COMPUTE_ELEWISE},
+      {"broadcast", ascir::COMPUTE_BROADCAST},
+      {"reduce", ascir::COMPUTE_REDUCE},
+      {"transpose", ascir::COMPUTE_TRANPOSE}
+    };
+
+    auto type = name_to_type.find(string(val));
+    if (type == name_to_type.end()) {
+      PyErr_SetString(PyExc_ValueError, "unknown compute type");
+      return -1;
+    }
+
+    auto attr_struct = (AttrHolder::Object *)self;
+    ge::AttrUtils::SetInt(attr_struct->holder, ascir::NodeAttr::HINT_COMPUTETYPE, type->second);
+    return 0;
+  }
+};
 } // namespace pyascir for AttrFieldGetSet
 
 /** OpsOperatorAttr include sched hint */
 namespace pyascir {
+class OpsOperatorAttrHint {
+ public:
+  static PyTypeObject Type;
+  static PyGetSetDef GetSetters[];
+  static PyObject* FromOp(ge::Operator* op);
+};
+
+PyGetSetDef OpsOperatorAttrHint::GetSetters[] = {
+    AttrHolderGetSetDef<ascir::NodeAttr::HINT_COMPUTETYPE, std::string>("compute_type", "Compute type."),
+    {NULL} /* Sentinel */
+};
+
+PyTypeObject OpsOperatorAttrHint::Type = AttrHolder::CreateType(
+    "OpsOperatorAttrHint", OpsOperatorAttrHint::GetSetters, "Operator hint attributes.");
+
+PyObject *OpsOperatorAttrHint::FromOp(ge::Operator *op) {
+  return AttrHolder::FromOp(&OpsOperatorAttrHint::Type, op);
+}
+
 class OpsOperatorAttrSched {
  public:
   static PyTypeObject Type;
@@ -211,6 +283,7 @@ class OpsOperatorAttr {
  public:
   struct Object{
     PyObject_HEAD
+    PyObject* hint; // OpsOperatorAttrHint
     PyObject* sched; // OpsOperatorAttrSched
   };
 
@@ -222,6 +295,7 @@ class OpsOperatorAttr {
 };
 
 PyMemberDef OpsOperatorAttr::Members[] = {
+  {"hint", T_OBJECT_EX, offsetof(Object, hint), 0, nullptr},
   {"sched", T_OBJECT_EX, offsetof(Object, sched), 0, nullptr},
   {nullptr}
 };
@@ -256,7 +330,9 @@ PyObject *OpsOperatorAttr::FromOp(ge::Operator *op) {
     return nullptr;
   }
 
+  attr->hint = OpsOperatorAttrHint::FromOp(op);
   attr->sched = OpsOperatorAttrSched::FromOp(op);
+
   Py_IncRef((PyObject*)attr);
   return (PyObject *)attr;
 }
@@ -637,6 +713,7 @@ static int OpsModule_init(PyObject* ascir_module) {
 
       std::pair{"OperatorOutput", &pyascir::OpsOperatorOutput::Type},
       std::pair{"OpsOperatorAttr", &pyascir::OpsOperatorAttr::Type},
+      std::pair{"OpsOperatorAttrHint", &pyascir::OpsOperatorAttrHint::Type},
       std::pair{"OpsOperatorAttrSched", &pyascir::OpsOperatorAttrSched::Type},
       std::pair{"Operator", &pyascir::Operator::Type},
 
