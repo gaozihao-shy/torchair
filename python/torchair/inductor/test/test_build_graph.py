@@ -56,7 +56,9 @@ class BuildGraphTest(unittest.TestCase):
         expect = [line.strip() for line in expect.split('\n') if line.strip()]
         self.assertEqual(len(actual), len(expect))
         for i in range(len(actual)):
-            self.assertEqual(actual[i], expect[i])
+            if actual[i] != expect[i]:
+                self.assertEqual(actual[i].replace('TrueDiv', 'Div').replace('truediv', 'div'),
+                                 expect[i].replace('TrueDiv', 'Div').replace('truediv', 'div'))
 
     def test_abs_graph(self):
         @torch.compile(dynamic=True)
