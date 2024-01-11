@@ -264,6 +264,12 @@ PyObject *OpsOperatorAttr::FromOp(ge::Operator *op) {
 
 /** OpsOperator and input/output */
 namespace pyascir {
+template<typename AttrType>
+class OpsOperatorIrAttr {
+ public:
+  static int _setter(PyObject *self, PyObject *value, void *closure);
+};
+
 class OpsOperatorInput {
  public:
   static int _setter(PyObject *self, PyObject *value, void *closure);
@@ -344,6 +350,40 @@ PyMemberDef OpsOperatorOutput::CreateMember(const char *name, Py_ssize_t offset)
   return {name, T_OBJECT_EX, offset, 0, nullptr};
 }
 
+struct OpsOperatorTypeObject {
+public:
+  std::string op_type;
+  std::vector<string> ir_attr_names;
+  std::vector<string> ir_attr_types;
+  std::vector<string> input_names;
+  std::vector<string> output_names;
+
+  newfunc tp_new;
+  initproc tp_init;
+  destructor tp_dealloc;
+
+  Py_ssize_t object_size;
+  Py_ssize_t member_attr_offset;
+  Py_ssize_t member_input_output_offset;
+
+public:
+  void InitPyType();
+
+  /**
+   * Get PyType
+   * @warning Init before get
+   */
+  PyTypeObject& GetPyType();
+  static OpsOperatorTypeObject& GetOpsType(PyTypeObject* type);
+
+private:
+  static const map<std::string, setter> attr_setters;
+  PyTypeObject pytype;
+  std::vector<PyMemberDef> members;
+  std::vector<PyMethodDef> methods;
+  std::vector<PyGetSetDef> getsetters;
+};
+
 template <typename OpType>
 class OpsOperator {
 public:
@@ -411,58 +451,35 @@ public:
     return 0;
   }
 
-  static PyTypeObject CreateTypeObject() {
-    static PyMethodDef methods[] = {{nullptr}};
+  static OpsOperatorTypeObject CreateTypeObject() {
+    OpsOperatorTypeObject ops_type;
 
-    auto members = new vector<PyMemberDef>{
-        {"attr", T_OBJECT_EX, offsetof(OpsOperator<OpType>::Object, attr), 0, "Operator attributes."},
-    };
-    auto getsetters = new vector<PyGetSetDef>{};
-
-    // Alloc  *never* free vector to save input/output names
-    // So that can set it to members
-    auto input_names = std::vector<std::string>();
-    auto output_names = std::vector<std::string>();
+    ops_type.member_attr_offset = offsetof(OpsOperator<OpType>::Object, attr);
+    ops_type.member_input_output_offset = offsetof(OpsOperator<OpType>::Object, input_outputs);
 
     OpType sample_op("sample");
+    std::map<ge::AscendString, ge::AscendString> attr_name_types;
+    sample_op.GetAllIrAttrNamesAndTypes(attr_name_types);
+    for (auto [attr_name, attr_type] : attr_name_types) {
+      ops_type.ir_attr_names.push_back(attr_name.GetString());
+      ops_type.ir_attr_types.push_back(attr_type.GetString());
+    }
+
     auto sample_op_desc = ge::OpDescUtils::GetOpDescFromOperator(sample_op);
     for (int i = 0; i < sample_op_desc->GetOutputsSize(); i++) {
-        output_names.push_back(sample_op_desc->GetOutputNameByIndex(i));
+      ops_type.output_names.push_back(sample_op_desc->GetOutputNameByIndex(i));
     }
     for (int i = 0; i < sample_op_desc->GetInputsSize(); i++) {
-        input_names.push_back(sample_op_desc->GetInputNameByIndex(i));
+      ops_type.input_names.push_back(sample_op_desc->GetInputNameByIndex(i));
     }
 
-    int input_output_num = 0;
-    for (auto &name : output_names) {
-        members->push_back(OpsOperatorOutput::CreateMember(
-            name.c_str(),
-            offsetof(Object, input_outputs) + input_output_num * sizeof(PyObject *)));
-        input_output_num++;
-    }
-    members->push_back({nullptr});
+    ops_type.op_type = OpType::Type;
+    ops_type.object_size = sizeof(OpsOperator<OpType>::Object);
+    ops_type.tp_new = OpsOperator_new;
+    ops_type.tp_init = OpsOperator_init;
+    ops_type.tp_dealloc = OpsOperator_dealloc;
 
-    for (int i = 0; i < input_names.size(); ++i) {
-        getsetters->push_back(
-            {input_names[i].c_str(), nullptr, (setter)OpsOperatorInput::_setter, "", PyLong_FromLong(i)});
-    }
-    getsetters->push_back({nullptr});
-
-    PyTypeObject type_object = {PyVarObject_HEAD_INIT(nullptr, 0)};
-    type_object.tp_name = OpType::Type;
-    type_object.tp_doc = OpType::Type;
-    type_object.tp_base = &Operator::Type;
-    type_object.tp_basicsize = sizeof(Object) + input_output_num * sizeof(PyObject *);
-    type_object.tp_itemsize = 0;
-    type_object.tp_flags = Py_TPFLAGS_DEFAULT | Py_TPFLAGS_BASETYPE;
-    type_object.tp_new = OpsOperator_new;
-    type_object.tp_init = OpsOperator_init;
-    type_object.tp_dealloc = OpsOperator_dealloc;
-    type_object.tp_members = members->data();
-    type_object.tp_methods = methods;
-    type_object.tp_getset = getsetters->data();
-
-    return type_object;
+    return ops_type;
   }
 };
 
@@ -483,6 +500,67 @@ int OpsOperatorInput::_setter(PyObject *self, PyObject *value, void *closure) {
 
   return 0;
 }
+
+template<>
+int OpsOperatorIrAttr<int>::_setter(PyObject *self, PyObject *value, void *closure) {
+  auto self_ = (OpsOperator<ge::Operator>::Object*)self;
+  int index = PyLong_AsLong((PyObject*)closure);
+  int32_t int_value = PyLong_AsLong(value);
+
+  auto ops_type = OpsOperatorTypeObject::GetOpsType(Py_TYPE(self));
+  self_->op->SetAttr(ops_type.ir_attr_names[index], int_value);
+  return 0;
+}
+
+const map<string, setter> OpsOperatorTypeObject::attr_setters = {
+    {"VT_INT", (setter)OpsOperatorIrAttr<int>::_setter},
+};
+
+PyTypeObject &OpsOperatorTypeObject::GetPyType() {
+  return pytype;
+}
+
+OpsOperatorTypeObject &OpsOperatorTypeObject::GetOpsType(PyTypeObject *type) {
+  return *(OpsOperatorTypeObject*)(((char*)type) - offsetof(OpsOperatorTypeObject, pytype));
+}
+
+void OpsOperatorTypeObject::InitPyType() {
+  members.push_back({"attr", T_OBJECT_EX, member_attr_offset, 0, "Operator attributes."});
+  for (int i = 0; i < output_names.size(); ++i) {
+    members.push_back(
+        OpsOperatorOutput::CreateMember(output_names[i].c_str(), member_input_output_offset + i * sizeof(PyObject *)));
+  }
+
+  for (int i = 0; i < input_names.size(); ++i) {
+    getsetters.push_back({input_names[i].c_str(), nullptr, (setter)OpsOperatorInput::_setter, "", PyLong_FromLong(i)});
+  }
+  for (int i = 0; i < ir_attr_names.size(); i++) {
+    auto setter = attr_setters.find(ir_attr_types[i]);
+    if (setter == attr_setters.end()) {
+      throw std::runtime_error(ir_attr_names[i] + " type \"" + ir_attr_types[i] + "\" is not supported.");
+    }
+    getsetters.push_back({ir_attr_names[i].c_str(), nullptr, setter->second, "", PyLong_FromLong(i)});
+  }
+
+  methods.push_back({nullptr});
+  members.push_back({nullptr});
+  getsetters.push_back({nullptr});
+
+  this->pytype = {PyVarObject_HEAD_INIT(nullptr, 0)};
+  pytype.tp_name = op_type.c_str();
+  pytype.tp_doc = op_type.c_str();
+  pytype.tp_base = &Operator::Type;
+  pytype.tp_basicsize = object_size + output_names.size() * sizeof(PyObject *);
+  pytype.tp_itemsize = 0;
+  pytype.tp_flags = Py_TPFLAGS_DEFAULT | Py_TPFLAGS_BASETYPE;
+  pytype.tp_new = tp_new;
+  pytype.tp_init = tp_init;
+  pytype.tp_dealloc = tp_dealloc;
+  pytype.tp_members = members.data();
+  pytype.tp_methods = methods.data();
+  pytype.tp_getset = getsetters.data();
+}
+
 } // namespace pyascir for OpsOperator
 
 static PyModuleDef GraphModule = {
@@ -606,12 +684,14 @@ PyMODINIT_FUNC PyInit_ascir(void) {
     return nullptr;
   }
 
-  static PyTypeObject ops_operators[] = {
+  static pyascir::OpsOperatorTypeObject ops_operators[] = {
     pyascir::OpsOperator<ascir::ops::Data>::CreateTypeObject(),
+    pyascir::OpsOperator<ascir::ops::Workspace>::CreateTypeObject(),
     pyascir::OpsOperator<ascir::ops::Output>::CreateTypeObject(),
     pyascir::OpsOperator<ascir::ops::Load>::CreateTypeObject(),
     pyascir::OpsOperator<ascir::ops::Broadcast>::CreateTypeObject(),
     pyascir::OpsOperator<ascir::ops::Store>::CreateTypeObject(),
+    pyascir::OpsOperator<ascir::ops::Cast>::CreateTypeObject(),
     pyascir::OpsOperator<ascir::ops::Abs>::CreateTypeObject(),
     pyascir::OpsOperator<ascir::ops::Max>::CreateTypeObject(),
     pyascir::OpsOperator<ascir::ops::Sum>::CreateTypeObject(),
@@ -619,12 +699,14 @@ PyMODINIT_FUNC PyInit_ascir(void) {
     pyascir::OpsOperator<ascir::ops::Div>::CreateTypeObject(),
     pyascir::OpsOperator<ascir::ops::Exp>::CreateTypeObject(),
   };
+
   for (auto &type : ops_operators) {
-    if (PyType_Ready(&type) < 0) {
+    type.InitPyType();
+    if (PyType_Ready(&type.GetPyType()) < 0) {
       return nullptr;
     }
-    Py_INCREF(&type);
-    PyModule_AddObject(ops_module, type.tp_name, (PyObject*)&type);
+    Py_INCREF(&type.GetPyType());
+    PyModule_AddObject(ops_module, type.op_type.c_str(), (PyObject*)&type.GetPyType());
   }
 
   PyModule_AddObject(ascir_module, "ops", ops_module);

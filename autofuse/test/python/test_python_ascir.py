@@ -78,6 +78,43 @@ class TestAscir():
         ])
 
     @staticmethod
+    def test_graph_create_node_with_attr():
+        graph = ascir.HintGraph("test")
+
+        x = ascir.ops.Data("x")
+        cast = ascir.ops.Cast("cast")
+        cast.x = x
+        cast.dst_type = 10
+
+        graph.set_inputs([x])
+        graph.set_outputs([])
+
+        debug_str = ascir.utils.debug_str(graph)
+        assert debug_str == "".join([
+            "Graph: test\n",
+            "Sizes:\n",
+            "Axis:\n",
+            "Nodes:\n",
+            "  x: Data (0)\n",
+            "    .axis = {}\n",
+            "    .x = nil\n"
+            "    .y.dtype = float32\n",
+            "    .y.axis = {}\n",
+            "    .y.repeats = {}\n",
+            "    .y.strides = {}\n",
+            "    .y.vectorized_axis = {}\n"
+            "  cast: Cast (0)\n",
+            "    .dst_type = 10\n",
+            "    .axis = {}\n",
+            "    .x = x.y\n"
+            "    .y.dtype = float32\n",
+            "    .y.axis = {}\n",
+            "    .y.repeats = {}\n",
+            "    .y.strides = {}\n",
+            "    .y.vectorized_axis = {}\n"
+        ])
+
+    @staticmethod
     def test_graph_create_node_with_axis():
         graph = ascir.HintGraph("test")
 

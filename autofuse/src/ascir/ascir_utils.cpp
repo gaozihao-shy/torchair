@@ -180,6 +180,20 @@ static std::stringstream &GraphAxisStr(std::stringstream &ss, const ascir::Graph
 
 static std::stringstream &NodeAttrStr(std::stringstream &ss, const ascir::Graph &graph, ascir::NodeView &node,
                                       bool verbose = false) {
+  // Node ir attrs
+  for (auto attr_name : node->GetOpDesc()->GetIrAttrNames()) {
+    ss << "    ." << attr_name << " = ";
+    ge::AnyValue value;
+    node->GetOpDesc()->GetAttr(attr_name, value);
+
+    if (value.GetValueType() == ge::AnyValue::VT_INT) {
+      ss << *value.Get<int64_t>();
+    } else {
+      ss << "Value of " << value.GetValueType();
+    }
+    ss << std::endl;
+  }
+
   // Node sched axis
   ss << "    .axis = "
      << "{";
