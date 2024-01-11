@@ -1,7 +1,9 @@
+#include "codegen_kernel.h"
+
 #include <sstream>
 
 #include "ascir_ops.h"
-#include "codegen_kernel.h"
+#include "codegen_common.h"
 
 using namespace std;
 using namespace ascir::ops;
@@ -793,7 +795,7 @@ int Looper::LoopAxisDistance(const std::vector<ascir::AxisId> &axis, const ascir
   }
 
   if (loop_axis_pos < 0) {
-    throw std::runtime_error("Vectorized axis not found in axis.");
+    throw std::runtime_error("Node loop axis not found in axis.");
   }
 
   if (same_axis_num < this->current_axis.size()) {
@@ -832,7 +834,14 @@ std::string ApiCall::Generate(const TPipe &tpipe, const std::vector<ascir::AxisI
                               const std::vector<std::reference_wrapper<const Tensor>> &outputs,
                               bool is_ubtail) const {
   stringstream ss;
-
+  std::set<std::string> unary_ops{Abs::Type, Exp::Type};
+  std::set<std::string> binary_ops{Sub::Type, Div::Type, Max::Type};
+  map<std::string, std::string> type2apiname_unary {
+          {Abs::Type, "Abs"}, {Exp::Type, "Exp"}
+  };
+  map<std::string, std::string> type2apiname_binary {
+          {Sub::Type, "Sub"}, {Div::Type, "Div"}, {Max::Type, "Max"}
+  };
   if (this->type == Load::Type) {
     auto gm = inputs[0].get();
     auto ub = outputs[0].get();
@@ -851,6 +860,22 @@ std::string ApiCall::Generate(const TPipe &tpipe, const std::vector<ascir::AxisI
     std::string ub_size = is_ubtail ? (x.size.name + "_tail") : x.size.name;
     ss << "Abs(" << y << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, y) << "], " << x << "["
        << tpipe.tiler.TensorVectorizedOffset(current_axis, x) << "], " << ub_size << ");" << std::endl;
+  } else if (unary_ops.find(this->type) != unary_ops.end()) {
+    //UniaryApiCall<Abs::Type>(inputs, outputs);
+    auto x = inputs[0].get();
+    auto y = outputs[0].get();
+    std::string ub_size = is_ubtail ? (x.size.name + "_tail") : x.size.name;
+    ss << type2apiname_unary[this->type] << "(" << y << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, y) << "], " << x << "["
+       << tpipe.tiler.TensorVectorizedOffset(current_axis, x) << "], " << ub_size << ");" << std::endl;
+  } else if (binary_ops.find(this->type) != binary_ops.end()) {
+      auto x1 = inputs[0].get();
+      auto x2 = inputs[1].get();
+      auto y = outputs[0].get();
+      std::string ub_size = is_ubtail ? (x1.size.name + "_tail") : x1.size.name;
+      ss << type2apiname_binary[this->type] << "(" << y << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, y) << "], "
+         << x1 << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, x1) << "], "
+         << x2 << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, x2) << "], "
+         << ub_size << ");" << std::endl;
   } else {
     throw std::runtime_error("Unsupported API call: " + this->type);
   }
@@ -1115,7 +1140,7 @@ std::string Kernel::IncludeAndDefines() const {
     std::stringstream ss;
     ss << "#ifdef __CCE_KT_TEST__" << std::endl;
     ss << "#include \"tikicpulib.h\"" << std::endl;
-    ss << "#include \"load_abs_store_tiling.h\"" << std::endl;
+    ss << "#include \"" << CamelToLowerSneak(this->name) << "_tiling.h\"" << std::endl;
     ss << "#define GET_TILING_DATA(tiling_data, tiling) \\" << std::endl;
     ss << "    optiling::TilingData& tiling_data = *(optiling::TilingData*)(tiling);" << std::endl;
     ss << "#endif" << std::endl;
@@ -1135,7 +1160,7 @@ std::string Kernel::KernelFunctionDeclare() const {
       ss << flag << " ";
     }
     ss << return_type << " ";
-    ss << this->name << "(";
+    ss << CamelToLowerSneak(this->name) << "(";
     for (auto& input : this->inputs) {
       ss << input.AsArg() << ", ";
     }

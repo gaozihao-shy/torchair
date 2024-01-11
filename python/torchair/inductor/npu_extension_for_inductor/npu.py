@@ -1,8 +1,12 @@
 import dataclasses
 import functools
+import itertools
 import os
-from collections import defaultdict
-from typing import List, Iterable, Dict
+from typing import List, Iterable, Dict, Union
+from unittest.mock import patch
+
+from npu_extension_for_inductor.common.asc_graph import ASCGraph
+from npu_extension_for_inductor.common.debug import _left_align_lines, OP_SUMMARY
 from sympy import symbols, simplify
 
 import sympy
@@ -11,8 +15,9 @@ import torch  # noqa
 from torch._inductor.codegen.triton import TritonScheduling
 
 from torch._inductor.codegen.wrapper import WrapperCodeGen
-from torch._inductor.ir import LoopBody
+from torch._inductor.ir import LoopBody, TensorBox, IRNode, Loops, StorageBox, FlexibleLayout, ComputedBuffer, Pointwise
 from torch._inductor.scheduler import BaseSchedulerNode, BaseScheduling, SchedulerNode
+from torch._inductor.utils import sympy_symbol, get_kernel_metadata
 from torch._inductor.virtualized import V
 from torch._inductor.codegen.common import (
     IndentedBuffer,
@@ -20,17 +25,28 @@ from torch._inductor.codegen.common import (
 )
 from npu_extension_for_inductor.common.symbols import AscExpr, Loop
 from npu_extension_for_inductor.common.utils import TypeUtils
-from . import ir
+from npu_extension_for_inductor.ir import IR as ir, _Tensor
 
 
 class NPUOverrides(OpOverrides):
     """Map element-wise ops to NPU Triton backend"""
 
+    def __init__(self, parent):
+        super().__init__(parent)
+
     @staticmethod
     def to_dtype(x, dst_dtype, src_dtype=None):
         dst = TypeUtils.torch_to_asc(dst_dtype)
         src = TypeUtils.torch_to_asc(src_dtype)
-        return getattr(ir, "to_dtype")(x, dst, src)
+        return ir.to_dtype(x, dst=dst, src=src)
+
+    @staticmethod
+    def constant(value, dtype):
+        return ir.constant(value=value, dtype=TypeUtils.torch_to_asc(dtype))
+
+    @staticmethod
+    def masked(mask, body, other):
+        return ir.masked(mask, body(), other)
 
     def __getattr__(self, item):
         return getattr(ir, item)
@@ -45,73 +61,11 @@ class BufDesc:
 
     @property
     def asc_size(self):
-        return [str(AscExpr(s)) for s in self._size]
+        return [AscExpr(s) for s in self._size]
 
     @property
     def asc_dtype(self):
         return TypeUtils.torch_to_asc(self._dtype)
-
-
-class ASCGraph:
-    def __init__(self, buffer: IndentedBuffer, name="graph"):
-        super().__init__()
-        self.buffer = buffer
-        self._name = name
-        self._op_count: Dict[str:int] = defaultdict(lambda: 0)
-        self.num_ops = 0
-        self.size_vars = set()
-        self.axis_vars = set()
-        self.inputs = []
-        self.outputs = []
-
-    def add_op(self, type: str, name=None):
-        if name is None:
-            name = type.lower()
-            num = self._op_count[name]
-            self._op_count[name] += 1
-            name = f"{name}{'' if num == 0 else num}"
-        self.buffer.writeline(f"{name} = ascir.ops.{type}('{name}')")
-        self.buffer.writeline(f"{name}.attr.sched.exec_order = {self.num_ops}")
-        self.buffer.writeline(f"{name}.attr.sched.axis = [{', '.join([s for s in sorted(self.axis_vars)])}]")
-        self.num_ops += 1
-        return name
-
-    def input(self, name):
-        self.inputs.append(name)
-
-    def output(self, name):
-        self.outputs.append(name)
-
-    def size(self, name):
-        self.size_vars.add(name)
-        self.buffer.writeline(f'{name} = {self._name}.create_size("{name}")')
-
-    def axis(self, name, range_expr):
-        self.axis_vars.add(name)
-        self.buffer.writeline(f'{name} = {self._name}.create_axis("{name}", {AscExpr(range_expr)})')
-
-    def mark_iterable(self, buf: str, desc: Loop):
-        self.buffer.writeline(f"{buf}.axis = {desc.asc_axis}")
-        self.buffer.writeline(f"{buf}.strides = {desc.asc_stride}")
-        self.buffer.writeline(f"{buf}.size = {desc.asc_size}")
-
-    def build(self):
-        graph = IndentedBuffer()
-        graph.splice("""
-        if os.getenv('ASCIR_NOT_READY', None) == "1":
-            return None
-        """)  # TODO: remove this once ascir ready
-        graph.splice(f"""
-        from pyautofuse import ascir
-        {self._name} = ascir.HintGraph('{self._name}')
-        """)
-        graph.splice(self.buffer.getvalue())
-        graph.splice(f"""
-        graph.set_inputs([{', '.join([s for s in self.inputs])}])
-        graph.set_outputs([{', '.join([s for s in self.outputs])}])
-        return graph
-        """)
-        return graph
 
 
 @dataclasses.dataclass
@@ -126,21 +80,41 @@ class Reduction:
         return self.src
 
 
+class NpuCSEProxy:
+    def __init__(self, parent):
+        self._parent = parent
+
+    def __getattr__(self, item):
+        return getattr(self._parent, item)
+
+    @staticmethod
+    def indirect_indexing(index_var, size, check=True) -> sympy.Symbol:
+        # 这里在处理内存加载进来的index值
+        indirect = V.ops._parent.indirect_indexing(index_var, size, check=check)
+        kernel: NPUKernel = V.kernel
+        return kernel.add_indirect(indirect)
+
+
 class NPUKernel(Kernel):
     overrides = NPUOverrides
     _index = 0
 
     @classmethod
     def next_kernel_name(cls):
-        name = f"npu_kernel_{cls._index}"
+        name = f"NpuKernel{cls._index}"
         cls._index += 1
         return name
 
-    def __init__(self, *, var_ranges, indexing_exprs, buf_desc):
+    def __init__(self, *, var_ranges, indexing_exprs, buf_desc, comments=None):
         super().__init__()
-        self.graph = ASCGraph(self.compute)
         self._buf_desc: Dict[str:BufDesc] = buf_desc
+        self.dtype = next(iter(self._buf_desc.values())).asc_dtype
+        self._comments: List[str] = comments
         self._kernel = NPUKernel.next_kernel_name()
+        self._kernel_def = IndentedBuffer()
+        self._graph_def = IndentedBuffer()
+        self.graph = ASCGraph(name=f"{self._kernel}Graph")
+        self._indirect_to_ces: Dict[str, _Tensor] = dict()
         self._size_vars = set()
         self._axis_exprs = dict()
         for axis, expr in var_ranges.items():
@@ -148,13 +122,32 @@ class NPUKernel(Kernel):
             self._axis_exprs[sympy.Symbol(axis.name)] = expr
         for index, expr in indexing_exprs.items():
             self._size_vars.update(
-                [s for s in V.graph.sizevars.simplify(expr).free_symbols if not s.name.startswith('z')])
+                [s for s in V.graph.sizevars.simplify(expr).free_symbols if s.name.startswith('s')])
         self._size_vars = sorted(self._size_vars, key=lambda x: x.name)
         for size in self._size_vars:
             self.graph.size(size.name)
         self._axis_exprs = dict(sorted(self._axis_exprs.items(), key=lambda item: item[0].name))
         for axis, range_expr in self._axis_exprs.items():
             self.graph.axis(axis.name, range_expr)
+
+    def add_indirect(self, scalar_expr: sympy.Expr):
+        indirect_sym = sympy_symbol(f"npu_scalar{len(self._indirect_to_ces)}")
+        op_name, output_name = str(scalar_expr).split('.')
+        src = self.graph.get_op(op_name)
+        assert src is not None
+        self._indirect_to_ces[str(indirect_sym)] = _Tensor(getattr(src, output_name))
+        return indirect_sym
+
+    def __enter__(self):
+        super().__enter__()
+        assert self.overrides
+        handler = self.overrides(V.get_ops_handler())
+        self.exit_stack.enter_context(V.set_ops_handler(NpuCSEProxy(handler._parent)))
+        self.exit_stack.enter_context(V.set_kernel_handler(self))
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        super().__exit__(exc_type, exc_val, exc_tb)
 
     def _buf_size(self, buf):
         return [str(AscExpr(s)) for s in self._buf_desc[buf].size]
@@ -191,39 +184,92 @@ class NPUKernel(Kernel):
     def kernel_name(self):
         return self._kernel
 
-    @property
-    def code(self):
+    def codegen(self):
         code = IndentedBuffer()
         args, _, _ = self.args.python_argdefs()
-        arg_def = ', '.join(args)
-
         kw_args = ['sym_vals']
-        kw_args_def = ', '.join(kw_args)
-        kw_args_val = ', '.join([f"{v}={v}" for v in kw_args])
 
-        code.writeline(f"def {self._kernel}_graph():")
-        graph_code = self.graph.build()
-        from npu_extension_for_inductor.common.debug import draw_asc_graph_dot
-        draw_asc_graph_dot(graph_code.getvalue())
-        with code.indent():
-            code.splice(graph_code)
-        code.writeline(
-            f"{self._kernel}_compiled = npu_compiler.aclnn(npu_codegen.aclnn({self._kernel}_graph()))")
-        code.writeline(f"def {self._kernel}({arg_def}, *, {kw_args_def}):")
-        with code.indent():
-            code.writeline(f"{self._kernel}_compiled({arg_def}, {kw_args_val})")
+        signature_args = ', '.join(args + ["*"] + kw_args)
+        call_args = ', '.join(args + [f"{v}={v}" for v in kw_args])
+
+        graph_fn = self.graph.name
+        self._graph_def = self.graph.codegen(graph_fn)
+
+        code.splice(self._graph_def)
+
+        self._kernel_def.clear()
+        self._kernel_def.writeline(
+            f"{self._kernel}_compiled = npu_compiler.aclnn(npu_codegen.aclnn({graph_fn}()))")
+        self._kernel_def.writelines(self._comments)
+        self._kernel_def.writeline(f"def {self._kernel}({signature_args}):")
+        with self._kernel_def.indent():
+            self._kernel_def.writeline(f"{self._kernel}_compiled({call_args})")
+        code.splice(self._kernel_def)
 
         return code.getvalue()
+
+    def view_dot(self, nodes):
+        try:
+            import pydot
+            dot_graph = self.graph.as_dot()
+            labels = [_node_label(node) + ['-' * 20] for node in nodes]
+            lines = list(itertools.chain(*labels))
+            lines = _left_align_lines(lines)
+            dot_graph.add_node(
+                pydot.Node(f"{self.graph.name}_body", shape="plaintext", label='\n'.join(lines),
+                           fontname="Courier"))
+            dot_graph.write_svg(f"./{self.graph.name}.svg")
+        except ImportError:
+            print(f"Unable to save dot for kernel {self.kernel_name} as pydot not installed", flush=True)
+
+    def benchmark(self, file_path=None):
+        file_path = file_path if file_path else f"./{self._kernel}_benchmark.py"
+        if not self._kernel_def.getvalue():
+            self.codegen()
+        with open(file_path, "w") as f:
+            becnhmark_code = IndentedBuffer()
+            becnhmark_code.splice(self._graph_def)
+            becnhmark_code.writelines(["\n"] * 2)
+
+            becnhmark_code.writeline("if __name__ == '__main__':")
+            with becnhmark_code.indent():
+                becnhmark_code.splice("""
+                import os
+                # os.environ['ASCIR_NOT_READY'] = "1"
+                os.environ["NPU_CORE_TYPE"] = "ai_core-ascend910B1"
+                """)
+                becnhmark_code.writeline("# Construct asc graph")
+                becnhmark_code.writeline(f"graph = {self.graph.name}()")
+                becnhmark_code.splice("""
+                # Compile and run npu kernel
+                from npu_extension_for_inductor import compiler as npu_compiler
+                from npu_extension_for_inductor import codegen as npu_codegen
+                """)
+                becnhmark_code.splice(self._kernel_def.getvalue().replace(f"{self.graph.name}()", "graph"))
+                becnhmark_code.writeline(f"# Add your test code here")
+            f.write(becnhmark_code.getvalue())
+
+    def _get_npu_scalar(self, index: sympy.Expr):
+        scalars = dict()
+        for s in index.free_symbols:
+            if str(s) in self._indirect_to_ces:
+                scalars[s] = self._indirect_to_ces[str(s)]
+        return scalars
 
     def load(self, name: str, index: sympy.Expr):
         buf: BufDesc = self._buf_desc[name]
         if not buf.src:
             self.args.input(name)
             self.graph.input(name)
-            data = ir.data(name, sizes=buf.asc_size, dtype=buf.asc_dtype)
+            data = ir.data(name=name, sizes=buf.asc_size, dtype=buf.asc_dtype)
             buf.src = data
         else:
             data = buf.src
+
+        scalars = self._get_npu_scalar(index)
+        if len(scalars):
+            return ir.load_indrect(data, *scalars.values(), expr=str(index), syms=[str(k) for k in scalars.keys()])
+
         load = ir.load(data)
         loop = self._index_to_loop(index)
         self.graph.mark_iterable(load, loop)
@@ -234,7 +280,10 @@ class NPUKernel(Kernel):
 
     def _mark_buf_src(self, name, src):
         buf: BufDesc = self._buf_desc[name]
-        data = ir.data(name, input=src, sizes=buf.asc_size, dtype=buf.asc_dtype)
+        if buf.is_output:
+            data = ir.output(name=name, input=src, sizes=buf.asc_size, dtype=buf.asc_dtype)
+        else:
+            data = ir.workspace(name=name, input=src, sizes=buf.asc_size, dtype=buf.asc_dtype)
         buf.src = data
         if buf.is_output:
             self.args.output(name)
@@ -261,6 +310,43 @@ class NPUKernel(Kernel):
 
     def reduction(self, dtype, src_dtype, reduction_type, value):
         return Reduction(dtype, src_dtype, reduction_type, value, '')
+
+    def rename_indexing(self, index) -> sympy.Expr:
+        if isinstance(index, sympy.Symbol) and index.name.startswith("s"):
+            self.graph.size(index.name)
+            return index
+        return super().rename_indexing(index)
+
+    @property
+    def assert_function(self):
+        return "ascir.Assert"
+
+    def index_to_str(self, index):
+        return str(index)
+
+
+class DummyKernel(NPUKernel):
+    def __init__(self, *args, **kwargs):
+        with patch.object(NPUKernel, "next_kernel_name", lambda: "DummyKernel"):
+            super().__init__(*args, **kwargs)
+
+
+def _node_comment(node: Union[BaseSchedulerNode, List[BaseSchedulerNode]]):
+    node = node if isinstance(node, (list, tuple)) else [node]
+    origin_str, detailed_origin_str = get_kernel_metadata(node, V.graph.wrapper_code)
+    lines = []
+    if origin_str:
+        lines.append(origin_str)
+        lines.extend(detailed_origin_str.split("\n"))
+    return lines
+
+
+def _node_label(node: SchedulerNode):
+    lines = [f"<Node %{node.node.name}% body>:"]
+    lines.extend(_node_comment(node))
+    lines.extend(node._body.debug_str().split("\n"))
+    lines = [l for l in lines if l]
+    return lines
 
 
 class NPUScheduling(BaseScheduling):
@@ -301,8 +387,8 @@ class NPUScheduling(BaseScheduling):
                 var_ranges = body.var_ranges
                 indexing_exprs = body.indexing_exprs
             else:
-                assert str(var_ranges) == str(body.var_ranges)
-                assert str(indexing_exprs) == str(body.indexing_exprs)
+                assert str(var_ranges) == str(body.var_ranges), f"{var_ranges} != {body.var_ranges}"
+                assert str(indexing_exprs) == str(body.indexing_exprs), f"{indexing_exprs} != {body.indexing_exprs}"
             is_output = any([isinstance(v.node, torch._inductor.scheduler.OutputNode) for v in node.users])
             if is_output:
                 output_bufs.append(node)
@@ -313,26 +399,32 @@ class NPUScheduling(BaseScheduling):
                     buf_desc[buf.name] = BufDesc(size=buf.size, dtype=V.graph.get_dtype(buf.name))
 
         ranges = [[sympy.Symbol(f"{k}")] for k in dict(var_ranges).keys()]
-        kernel = NPUKernel(var_ranges=var_ranges, indexing_exprs=indexing_exprs, buf_desc=buf_desc)
-
-        for i, node in enumerate(nodes):
-            with V.set_kernel_handler(kernel), kernel:
-                node.codegen(ranges)
-            kernel.compute.writeline(f"# end of node {node.node.name}")
 
         wrapper: WrapperCodeGen = V.graph.wrapper_code
+        comments = _node_comment(nodes)
+        kernel = NPUKernel(var_ranges=var_ranges, indexing_exprs=indexing_exprs, buf_desc=buf_desc, comments=comments)
+        for comment in comments:
+            wrapper.writeline(comment)
+
+        for i, node in enumerate(nodes):
+            with kernel:
+                node.codegen(ranges)
+
         wrapper.header.splice("\n\n")
-        wrapper.header.splice(kernel.code)
+        wrapper.header.splice(kernel.codegen())
+
+        kernel.benchmark()  # TODO: Make this work under config
+        kernel.view_dot(nodes)  # TODO: Make this work under config
 
         _, call_args, _ = kernel.args.python_argdefs()
 
         # Manual combine size vars with tensor sizes
         used_sizes = list(sorted(kernel.graph.size_vars))
-        call_args.append(f"sym_vals=[{', '.join([s for s in used_sizes])}]")
+        call_args.append(f"sym_vals=[{', '.join([str(s) for s in used_sizes])}]")
 
         for node in output_bufs:
             node.mark_run()
-        wrapper.writeline(wrapper.wrap_kernel_call(kernel.kernel_name, call_args))
+        wrapper.writeline(wrapper.wrap_kernel_call(kernel.kernel_name, [str(v) for v in call_args]))
 
     def codegen_sync(self):
         raise NotImplementedError()
@@ -358,21 +450,88 @@ class NpuWrapperCodeGen(WrapperCodeGen):
 def as_default_inductor_backend():
     from torch._inductor.codegen.common import register_backend_for_device
     register_backend_for_device("cpu", NPUScheduling, NpuWrapperCodeGen)
+    register_backend_for_device("npu", NPUScheduling, NpuWrapperCodeGen)
+    import atexit
+    atexit.register(lambda: OP_SUMMARY.print())
 
     from torch._inductor.lowering import fallback_handler
     from torch._inductor.lowering import lowerings
     def _wrap_npu(op, f):
-        suffix = str(op).split('.')
-        # TODO: implicit assumption that aten or prims ops are supported
-        if len(suffix) > 1 and hasattr(ir, suffix[1]):
-            return f
+        class _OpState:
+            CACHED_STATE: Dict[str, "_OpState"] = dict()
+
+            @classmethod
+            def get_cached_state(cls, op, tensor_box) -> "_OpState":
+                if op not in cls.CACHED_STATE:
+                    state = _OpState(op)
+                    with patch.object(FlexibleLayout, "allow_indexing", True):
+                        is_supported_box(tensor_box, state)
+                    cls.CACHED_STATE[op] = state
+                return cls.CACHED_STATE[op]
+
+            def __init__(self, op):
+                self.op = op
+                self.fallback_reason: str = ""
+
+            def fallback(self, reason: str):
+                self.fallback_reason = reason
+
+            @property
+            def is_supported(self):
+                return not self.fallback_reason
+
+        def is_supported_box(tensor_box, state: _OpState):
+            if not isinstance(tensor_box, TensorBox):
+                return True
+            if not isinstance(tensor_box.data, StorageBox):
+                return True
+            if not isinstance(tensor_box.data.data, (Pointwise, Reduction)):
+                return True
+
+            box: StorageBox = tensor_box.data
+            buffer = ComputedBuffer(
+                name=str(op),
+                layout=FlexibleLayout(
+                    device=box.data.get_device(),
+                    dtype=box.data.get_dtype(),
+                    size=box.data.get_size(),
+                ).as_fixed(),
+                data=box.data)
+
+            _, body = buffer.simplify_and_reorder()
+            buf_desc = dict()
+            buf_desc[buffer.name] = BufDesc(size=buffer.layout.size, dtype=box.data.get_dtype(), is_output=True)
+            for buf in buffer.get_reads():
+                if buf.name not in buf_desc:
+                    buf_desc[buf.name] = BufDesc(size=buf.size, dtype=V.graph.get_dtype(buf.name))
+            kernel = DummyKernel(var_ranges=body.var_ranges, indexing_exprs=body.indexing_exprs, buf_desc=buf_desc)
+            kernel.node_to_bounds = body.bounds().get_bounds()
+
+            ranges = [[sympy.Symbol(f"{k}")] for k in dict(body.var_ranges).keys()]
+
+            with kernel:
+                body(*ranges)
+
+            if kernel.graph.unsupported_reason:
+                state.fallback(kernel.graph.unsupported_reason)
+                return False
+
+            return True
 
         @functools.wraps(f)
         def wrapper(*args, **kwargs):
+            tensor_box = f(*args, **kwargs)
+
             if os.getenv("DISABLE_NPU_FALLBACK", None) == "1":
-                return f(*args, **kwargs)
-            print(f"Inductor npu fallback: {op}", flush=True)
-            return fallback_handler(op, add_to_fallback_set=False)(*args, **kwargs)
+                return tensor_box
+
+            state: _OpState = _OpState.get_cached_state(op, tensor_box)
+            if not state.is_supported:
+                print(f"Fallback {op} as: {state.fallback_reason}", flush=True)
+                OP_SUMMARY.fallback(op, state.fallback_reason)
+                return fallback_handler(op, add_to_fallback_set=False)(*args, **kwargs)
+
+            return tensor_box
 
         return wrapper
 
