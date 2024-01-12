@@ -61,6 +61,18 @@ class BuildGraphTest(unittest.TestCase):
                 self.assertEqual(actual[i].replace('TrueDiv', 'Div').replace('truediv', 'div'),
                                  expect[i].replace('TrueDiv', 'Div').replace('truediv', 'div'))
 
+    def test_recompile_kernel_graph(self):
+        @torch.compile(dynamic=True)
+        def test_abs(x):
+            x = torch.abs(x)
+            return x
+
+        with KernelCapture() as kernel_capture:
+            test_abs(torch.ones(6, dtype=torch.float16))
+            test_abs(torch.ones(2, 4, dtype=torch.float16))
+
+        self.assertEqual(len(kernel_capture.kernels), 2)
+
     def test_abs_graph(self):
         @torch.compile(dynamic=True)
         def test_abs(x):
