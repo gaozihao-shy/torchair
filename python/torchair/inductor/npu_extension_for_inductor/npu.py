@@ -271,9 +271,9 @@ class NPUKernel(Kernel):
                                    syms=[f"{str(k)}={str(v.cse)}(\\<{v.max_value})" for k, v in scalars.items()])
 
         loop = self._index_to_loop(index)
-        load = ir.load(data, loop=loop)
+        load = ir.load(data.as_loop(loop=loop), loop=loop)
         if not loop.is_contiguous():
-            load = ir.broadcast(load, loop=loop.contiguous_())
+            load = ir.broadcast(load, loop=self.contiguous_loop)
         return load
 
     def _mark_buf_src(self, name, src):
