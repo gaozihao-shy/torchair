@@ -74,7 +74,7 @@ class BuildGraphTest(unittest.TestCase):
         self.assertEqual(len(kernel_capture.kernels), 1)
         self.assert_graph_equal(kernel_capture.graph_str(0, "NpuKernel0Graph"), f"""
             def NpuKernel0Graph():
-            
+
                 import os
                 if os.getenv('ASCIR_NOT_READY', None) == "1":
                     return None
@@ -92,6 +92,8 @@ class BuildGraphTest(unittest.TestCase):
                 arg2_1.attr.sched.axis = [z0]
                 arg2_1.y.size = [ascir.SizeExpr([s0,s1])]
                 arg2_1.y.dtype = ascir.dtypes.float16
+                arg2_1.y.axis = [z0]
+                arg2_1.y.strides = [ascir.SizeExpr([])]
                 load = ascir.ops.Load('load')
                 load.attr.sched.exec_order = 2
                 load.attr.sched.axis = [z0]
