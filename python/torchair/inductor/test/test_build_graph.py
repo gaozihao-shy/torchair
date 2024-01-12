@@ -8,6 +8,8 @@ from npu_extension_for_inductor.npu import NPUKernel
 import torch
 from torch._inductor.virtualized import V
 
+os.environ['ASCIR_NOT_READY'] = '1'
+
 
 @contextlib.contextmanager
 def disable_npu_fallback(disable=True):
