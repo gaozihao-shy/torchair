@@ -1,0 +1,126 @@
+import functools
+from typing import Iterable
+
+from npu_extension_for_inductor.common.symbols import Loop
+from torch._inductor.codegen.common import CSEVariable
+from torch._inductor.virtualized import V
+from torch.utils._sympy.value_ranges import ValueRanges
+
+from . import asc_ops
+
+
+class _NpuOverride:
+    def __init__(self, op, f, dtype=None):
+        self._op = op
+        self._f = f
+        self._dtype = dtype
+
+    def _set_loop(self, tensors, loop=None):
+        if self._op in ["data", "output", "workspace"]:
+            return
+        loop = loop if loop else V.kernel.contiguous_loop
+        tensors = tensors if isinstance(tensors, (list, tuple)) else [tensors]
+        for tensor in tensors:
+            tensor.as_loop(loop)
+
+    def __call__(self, *args, loop=None, **kwargs):
+        tensors = self._f(*args, **kwargs)
+        if isinstance(tensors, (list, tuple)):
+            tensors = (_Tensor(t) if not isinstance(t, _Tensor) else t for t in tensors)
+            self._set_loop(tensors, loop)
+            return tensors
+        tensor = _Tensor(tensors) if not isinstance(tensors, _Tensor) else tensors
+        self._set_loop(tensor, loop)
+        return tensor
+
+
+def underline_to_camelcase(s):
+    return ''.join(word.title() for word in s.split('_'))
+
+
+def unsupported(*args, op_type, **kwargs):
+    graph = V.kernel.graph
+    op = graph.add_op(underline_to_camelcase(op_type), is_unsupported=True)
+    for i, arg in enumerate(args):
+        setattr(op, f"x{i}", arg)
+    for k, v in kwargs.items():
+        setattr(op, k, v)
+    return op.y
+
+
+class _IRStore:
+    def __init__(self):
+        pass
+
+    def __getattr__(self, item):
+        if hasattr(asc_ops, item):
+            self.__dict__[item] = _NpuOverride(item, getattr(asc_ops, item))
+        else:
+            self.__dict__[item] = _NpuOverride(item, functools.partial(unsupported, op_type=item))
+        return self.__dict__[item]
+
+
+IR = _IRStore()
+
+
+class _Track:
+    def __init__(self, name, parent=None):
+        self.__dict__["name"] = f"{parent.name}.{name}" if parent else name
+        self.__dict__["_parent"] = parent
+        self.__dict__["_root"] = parent.root if parent else self
+        if not parent:
+            self.__dict__["attrs"] = {}
+
+    def __getattr__(self, item):
+        self.__dict__[item] = _Track(item, self)
+        return self.__dict__[item]
+
+    def __setattr__(self, key, value):
+        self.__dict__[key] = _Track(key, self)
+        self._root.attrs[self.__dict__[key].name] = value
+
+    @property
+    def parent(self):
+        return self._parent
+
+    @property
+    def root(self):
+        return self._root
+
+
+class _Tensor(CSEVariable):
+    def __init__(self, v: _Track):
+        assert isinstance(v, _Track)
+        assert isinstance(v.parent, _Op)
+        super().__init__(v.name, ValueRanges.unknown())
+        self.op: _Op = v.parent
+        self._v = v
+
+    def as_loop(self, loop: Loop):
+        self._v.axis = loop.asc_axis
+        self._v.strides = loop.asc_stride
+        self._v.size = loop.asc_size
+
+    def __str__(self):
+        return self.name
+
+    def __repr__(self):
+        return self.name
+
+
+class _Op(_Track):
+    def __init__(self, type, name):
+        super().__init__(name)
+        self.__dict__['_op'] = type
+
+    @property
+    def op_type(self):
+        return self._op
+
+    def codegen(self):
+        from torch._inductor.utils import IndentedBuffer
+        buffer = IndentedBuffer()
+        buffer.writeline(f"{self.name} = ascir.ops.{self._op}('{self.name}')")
+        for k, v in self.attrs.items():
+            buffer.writeline(f"{k} = {repr(v)}")
+        return buffer.getvalue()
