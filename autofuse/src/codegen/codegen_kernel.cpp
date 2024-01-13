@@ -806,7 +806,14 @@ std::string ApiCall::Generate(const TPipe &tpipe, const std::vector<ascir::AxisI
                               const std::vector<std::reference_wrapper<const Tensor>> &inputs,
                               const std::vector<std::reference_wrapper<const Tensor>> &outputs) const {
   stringstream ss;
-
+  std::set<std::string> unary_ops{Abs::Type, Exp::Type};
+  std::set<std::string> binary_ops{Sub::Type, Div::Type, Max::Type};
+  map<std::string, std::string> type2apiname_unary {
+      {Abs::Type, "Abs"}, {Exp::Type, "Exp"}
+  };
+  map<std::string, std::string> type2apiname_binary {
+      {Sub::Type, "Sub"}, {Div::Type, "Div"}
+  };
   if (this->type == Load::Type) {
     auto gm = inputs[0].get();
     auto ub = outputs[0].get();
@@ -817,11 +824,20 @@ std::string ApiCall::Generate(const TPipe &tpipe, const std::vector<ascir::AxisI
     auto ub = inputs[0].get();
     ss << "DataCopy(" << gm << "[" << tpipe.tiler.Offset(current_axis, ub.axis, ub.axis_strides) << "], " << ub << "["
        << tpipe.tiler.TensorVectorizedOffset(current_axis, ub) << "], " << ub.size << ");" << std::endl;
-  } else if (this->type == Abs::Type) {
-    auto x = inputs[0].get();
-    auto y = outputs[0].get();
-    ss << "Abs(" << y << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, y) << "], " << x << "["
-       << tpipe.tiler.TensorVectorizedOffset(current_axis, x) << "], " << x.size << ");" << std::endl;
+  } else if (unary_ops.find(this->type) != unary_ops.end()) {
+      //UniaryApiCall<Abs::Type>(inputs, outputs);
+      auto x = inputs[0].get();
+      auto y = outputs[0].get();
+      ss << type2apiname_unary[this->type] << "(" << y << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, y) << "], " << x << "["
+         << tpipe.tiler.TensorVectorizedOffset(current_axis, x) << "], " << x.size << ");" << std::endl;
+  } else if (binary_ops.find(this->type) != binary_ops.end()) {
+      auto x1 = inputs[0].get();
+      auto x2 = inputs[1].get();
+      auto y = outputs[0].get();
+      ss << type2apiname_binary[this->type] << "(" << y << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, y) << "], "
+         << x1 << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, x1) << "], "
+         << x2 << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, x2) << "], "
+         << x1.size << ");" << std::endl;
   } else {
     throw std::runtime_error("Unsupported API call: " + this->type);
   }
