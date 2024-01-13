@@ -812,7 +812,7 @@ std::string ApiCall::Generate(const TPipe &tpipe, const std::vector<ascir::AxisI
       {Abs::Type, "Abs"}, {Exp::Type, "Exp"}
   };
   map<std::string, std::string> type2apiname_binary {
-      {Sub::Type, "Sub"}, {Div::Type, "Div"}, {Max::Type, "Max"}
+      {Sub::Type, "Sub"}, {Div::Type, "Div"}
   };
   if (this->type == Load::Type) {
     auto gm = inputs[0].get();

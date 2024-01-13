@@ -3,10 +3,7 @@
 
 #include "load_abs_store_tiling.h"
 extern "C" __global__ __aicore__ void load_abs_store(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling);
-extern "C" __global__ __aicore__ void load_sub_store(GM_ADDR x1, GM_ADDR x2, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling);
 extern "C" void GetTiling(optiling::TilingData& tiling_data);
-extern "C" void load_sub_store_AutoTiling(optiling::TilingData& tiling_data);
-
 TEST(E2E_LoadAbsStore_Code, CalculateCorrect)
 {
     uint32_t block_dim = 48;
