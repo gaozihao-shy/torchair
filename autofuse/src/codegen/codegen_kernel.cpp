@@ -802,6 +802,12 @@ ApiCall::ApiCall(const ascir::NodeView &node) {
   }
 }
 
+std::string NopApicall(std::string func, const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis,
+                       const std::vector<std::reference_wrapper<const Tensor>> &inputs,
+                       const std::vector<std::reference_wrapper<const Tensor>> &outputs) {
+    return "";
+}
+
 std::string UnaryApicall(std::string unaryname, const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis,
                          const std::vector<std::reference_wrapper<const Tensor>> &inputs,
                          const std::vector<std::reference_wrapper<const Tensor>> &outputs) {
@@ -839,6 +845,7 @@ std::string ApiCall::Generate(const TPipe &tpipe, const std::vector<ascir::AxisI
           {Exp::Type, {"Exp", UnaryApicall}},
           {Div::Type, {"Div", BinaryApicall}},
           {Sub::Type, {"Sub", BinaryApicall}},
+          {Nop::Type, {"Nop", NopApicall}},
   };
   if (this->type == Load::Type) {
     auto gm = inputs[0].get();
