@@ -859,38 +859,115 @@ std::string BinaryApicall(std::string binaryname, const TPipe &tpipe, const std:
     return ss.str();
 }
 
+std::vector<uint32_t> NonZeroVecAxisPos(const Tensor& tensor) {
+  std::vector<uint32_t> axis_pos;
+  for (auto pos : tensor.vectorized_axis_pos) {
+    if (tensor.axis_strides[pos] == 0 || tensor.axis_size[pos] == 0) {
+        continue;
+    }
+    axis_pos.push_back(pos);
+  }
+  return axis_pos;
+}
+
+std::string LoadApiCall(const std::string &api_name, const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis,
+                        const std::vector<std::reference_wrapper<const Tensor>> &inputs,
+                        const std::vector<std::reference_wrapper<const Tensor>> &outputs)
+{
+    std::stringstream ss;
+    auto gm = inputs[0].get();
+    auto ub = outputs[0].get();
+
+    auto ub_non0_pos = NonZeroVecAxisPos(ub);
+    if ((ub_non0_pos.size() == 1 && ub.axis_strides[ub_non0_pos[0]] == 1)
+        || (ub_non0_pos.size() == 2 && ub.axis_strides[ub_non0_pos[0]] == ub.axis_size[ub_non0_pos[1]])) {
+      ss << "DataCopy("
+          << ub << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, ub) << "], "
+          << gm << "[" << tpipe.tiler.Offset(current_axis, ub.axis, ub.axis_strides) << "], "
+          << ub.size << ");" << std::endl;
+    } else if (ub_non0_pos.size() == 2 && ub.axis_strides[ub_non0_pos[1]] == 1) {
+      // Set last axis as stride axis
+      auto out = ub.vectorized_axis_pos[0];
+      auto in = ub.vectorized_axis_pos[1];
+      auto& tiler = tpipe.tiler;
+      ss << "DataCopy("
+          << ub << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, ub) << "], "
+          << gm << "[" << tpipe.tiler.Offset(current_axis, ub.axis, ub.axis_strides) << "], "
+          << "DataCopyParams("
+            << tiler.Size(ub.axis_size[out]) << ", "
+            << tiler.BlkLen(ub.dtype, ub.axis_size[in]) << ", "
+            << tiler.BlkLenDiff(ub.dtype, ub.axis_strides[out], ub.axis_size[in]) << ", "
+            << "0" // Assert UB is continously, only decide src stride
+          << ")"
+          << ");" << std::endl;
+    } else {
+      throw std::runtime_error("Not support load api call.");
+    }
+    return ss.str();
+}
+
+std::string StoreApiCall(const std::string &api_name, const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis,
+                         const std::vector<std::reference_wrapper<const Tensor>> &inputs,
+                         const std::vector<std::reference_wrapper<const Tensor>> &outputs)
+{
+    std::stringstream ss;
+    auto gm = outputs[0].get();
+    auto ub = inputs[0].get();
+
+    auto ub_non0_pos = NonZeroVecAxisPos(ub);
+
+    // Assert UB is continously, only decide dst stride
+    if ((ub_non0_pos.size() == 1 && ub.axis_strides[ub_non0_pos[0]] == 1)
+        || (ub_non0_pos.size() == 2 && ub.axis_strides[ub_non0_pos[0]] == ub.axis_size[ub_non0_pos[1]])) {
+      ss << "DataCopy("
+          << gm << "[" << tpipe.tiler.Offset(current_axis, ub.axis, ub.axis_strides) << "], "
+          << ub << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, ub) << "], "
+          << ub.size << ");" << std::endl;
+    } else if (ub_non0_pos.size() == 2 && ub.axis_strides[ub_non0_pos[1]] == 1) {
+      // Set last axis as stride axis
+      auto out = ub.vectorized_axis_pos[0];
+      auto in = ub.vectorized_axis_pos[1];
+      auto& tiler = tpipe.tiler;
+      ss << "DataCopy("
+          << gm << "[" << tpipe.tiler.Offset(current_axis, ub.axis, ub.axis_strides) << "], "
+          << ub << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, ub) << "], "
+          << "DataCopyParams("
+            << tiler.Size(ub.axis_size[out]) << ", "
+            << tiler.BlkLen(ub.dtype, ub.axis_size[in]) << ", "
+            << "0, " // Assert UB is continously, only decide dst stride
+            << tiler.BlkLenDiff(ub.dtype, ub.axis_strides[out], ub.axis_size[in])
+          << ")"
+          << ");" << std::endl;
+    } else {
+      throw std::runtime_error("Not support store api call.");
+    }
+    return ss.str();
+}
+
 std::string ApiCall::Generate(const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis,
                               const std::vector<std::reference_wrapper<const Tensor>> &inputs,
                               const std::vector<std::reference_wrapper<const Tensor>> &outputs) const {
-  stringstream ss;
   using Funcptr = std::function<std::string(std::string, const TPipe&, const std::vector<ascir::AxisId>&,
                                             const std::vector<std::reference_wrapper<const Tensor>>&,
                                             const std::vector<std::reference_wrapper<const Tensor>>&)>;
   map<std::string, pair<std::string, Funcptr>> type2apicall = {
-          {Abs::Type, {"Abs", UnaryApicall}},
-          {Exp::Type, {"Exp", UnaryApicall}},
-          {Div::Type, {"Div", BinaryApicall}},
-          {Sub::Type, {"Sub", BinaryApicall}},
-          {Nop::Type, {"Nop", NopApicall}},
+      {Load::Type, {"Load", LoadApiCall}},
+      {Store::Type, {"Store", StoreApiCall}},
+      {Nop::Type, {"Nop", NopApicall}},
+      {Abs::Type, {"Abs", UnaryApicall}},
+      {Exp::Type, {"Exp", UnaryApicall}},
+      {Div::Type, {"Div", BinaryApicall}},
+      {Sub::Type, {"Sub", BinaryApicall}},
   };
-  if (this->type == Load::Type) {
-    auto gm = inputs[0].get();
-    auto ub = outputs[0].get();
-    ss << "DataCopy(" << ub << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, ub) << "], " << gm << "["
-       << tpipe.tiler.Offset(current_axis, ub.axis, ub.axis_strides) << "], " << ub.size << ");" << std::endl;
-  } else if (this->type == Store::Type) {
-    auto gm = outputs[0].get();
-    auto ub = inputs[0].get();
-    ss << "DataCopy(" << gm << "[" << tpipe.tiler.Offset(current_axis, ub.axis, ub.axis_strides) << "], " << ub << "["
-       << tpipe.tiler.TensorVectorizedOffset(current_axis, ub) << "], " << ub.size << ");" << std::endl;
-  } else {
-    auto it = type2apicall.find(this->type);
-    if (it == type2apicall.end()) {
+
+  stringstream ss;
+  auto it = type2apicall.find(this->type);
+  if (it == type2apicall.end()) {
       throw std::runtime_error("Unsupported API call: " + this->type);
-    }
-    auto& [api_name, func] = it->second;
-    ss << func(api_name, tpipe, current_axis, inputs, outputs);
   }
+
+  auto &[api_name, func] = it->second;
+  ss << func(api_name, tpipe, current_axis, inputs, outputs);
   return ss.str();
 }
 
