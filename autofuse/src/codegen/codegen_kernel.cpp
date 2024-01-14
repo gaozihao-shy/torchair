@@ -944,6 +944,34 @@ std::string StoreApiCall(const std::string &api_name, const TPipe &tpipe, const 
     return ss.str();
 }
 
+std::string BroadcastApiCall(const std::string& api_name, const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis,
+                             const std::vector<std::reference_wrapper<const Tensor>> &inputs,
+                             const std::vector<std::reference_wrapper<const Tensor>> &outputs)
+{
+    auto x = inputs[0].get();
+    auto y = outputs[0].get();
+
+    if (x.vectorized_axis.size() != 2 || y.vectorized_axis.size() != 2 || x.vectorized_axis != y.vectorized_axis) {
+    throw std::runtime_error("Broadcast only support 2D vectorized axis.");
+    }
+
+    auto& src_m_size = x.axis_size[x.vectorized_axis_pos[0]];
+    auto& src_k_size = x.axis_size[x.vectorized_axis_pos[1]];
+    auto& dst_m_size = y.axis_size[y.vectorized_axis_pos[0]];
+    auto& dst_k_size = y.axis_size[y.vectorized_axis_pos[1]];
+
+    std::stringstream ss;
+    ss << "BroadCastLastImpl("
+       << y << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, y) << "], "
+       << x << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, x) << "], "
+       << "BroadCastLastND{"
+         << tpipe.tiler.Size(dst_m_size) << ", " << tpipe.tiler.Size(dst_k_size) << ", "
+         << tpipe.tiler.Size(src_m_size) << ", " << tpipe.tiler.Size(src_k_size)
+         << "}"
+       << ");" << std::endl;
+    return ss.str();
+}
+
 std::string ApiCall::Generate(const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis,
                               const std::vector<std::reference_wrapper<const Tensor>> &inputs,
                               const std::vector<std::reference_wrapper<const Tensor>> &outputs) const {
@@ -953,6 +981,7 @@ std::string ApiCall::Generate(const TPipe &tpipe, const std::vector<ascir::AxisI
   map<std::string, pair<std::string, Funcptr>> type2apicall = {
       {Load::Type, {"Load", LoadApiCall}},
       {Store::Type, {"Store", StoreApiCall}},
+      {Broadcast::Type, {"Broadcast", BroadcastApiCall}},
       {Nop::Type, {"Nop", NopApicall}},
       {Abs::Type, {"Abs", UnaryApicall}},
       {Exp::Type, {"Exp", UnaryApicall}},
