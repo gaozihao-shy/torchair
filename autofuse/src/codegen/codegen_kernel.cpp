@@ -106,7 +106,16 @@ Tensor::Tensor(const ascir::TensorAttr &tensor, const std::string &name)
       que_buf_num(this->name + "_que_buf_num"),
       que_depth_value(tensor.que.depth),
       que_buf_num_value(tensor.que.buf_num),
-      merge_scope(tensor.opt.merge_scope) {}
+      merge_scope(tensor.opt.merge_scope) {
+  for (auto vec_axis : this->vectorized_axis) {
+    auto pos = std::find(this->axis.begin(), this->axis.end(), vec_axis);
+    if (pos == this->axis.end()) {
+      throw std::runtime_error("Vectorized axis " + to_string(vec_axis) + " not found.");
+    }
+
+    this->vectorized_axis_pos.push_back(pos - this->axis.begin());
+  }
+}
 
 std::string Tensor::SetGlobalBuffer(GM_ADDR global) const {
   std::stringstream ss;
@@ -310,22 +319,16 @@ std::string Tiler::TensorVectorizedSize(const Tensor &tensor) const {
   stringstream ss;
   bool first = true;
 
-  for (auto axis : tensor.vectorized_axis) {
-    auto iter = std::find(tensor.axis.begin(), tensor.axis.end(), axis);
-    if (iter == tensor.axis.end()) {
-      throw std::runtime_error("Vectorized axis " + to_string(axis) + " not found in tensor " + tensor.name);
-    }
-
+  for (auto axis_pos : tensor.vectorized_axis_pos) {
     if (first) {
       first = false;
     } else {
       ss << " + ";
     }
 
-    auto index = iter - tensor.axis.begin();
-    ss << "(" + this->Size(tensor.axis_size[index]) + " - 1)";
-    if (!(tensor.axis_strides[index] == 1)) {
-        ss << " * " << this->Size(tensor.axis_strides[index]);
+    ss << "(" + this->Size(tensor.axis_size[axis_pos]) + " - 1)";
+    if (!(tensor.axis_strides[axis_pos] == 1)) {
+        ss << " * " << this->Size(tensor.axis_strides[axis_pos]);
     }
   }
 

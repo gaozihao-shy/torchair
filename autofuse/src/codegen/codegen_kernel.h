@@ -70,6 +70,7 @@ class Tensor : public Variable {
 
   vector<ascir::AxisId> axis;
   vector<ascir::AxisId> vectorized_axis;
+  vector<uint32_t> vectorized_axis_pos;
   vector<ascir::SizeExpr> axis_size;
   vector<ascir::SizeExpr> axis_strides;
 
