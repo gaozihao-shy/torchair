@@ -221,6 +221,18 @@ std::string Tiler::Offset(const std::vector<ascir::AxisId> &current_axis, const 
   return ss.str();
 }
 
+std::string Tiler::BlkLen(ge::DataType dtype, const ascir::SizeExpr &size) const {
+  std::stringstream ss;
+  ss << KernelUtils::BlkLen(dtype) << "(" << this->Size(size) << ")";
+  return ss.str();
+}
+
+std::string Tiler::BlkLenDiff(ge::DataType dtype, const ascir::SizeExpr &size_a, const ascir::SizeExpr &size_b) const {
+  std::stringstream ss;
+  ss << KernelUtils::BlkLen(dtype) << "(" << this->Size(size_a) << " - " << this->Size(size_b) << ")";
+  return ss.str();
+}
+
 std::string Tiler::TensorVectorizedOffset(const std::vector<ascir::AxisId> &current_axis, const Tensor &tensor) const {
   std::vector<ascir::AxisId> current_vectorized_axis;
   for (auto a : current_axis) {
@@ -387,6 +399,11 @@ std::string KernelUtils::FunctionDefines() {
   ss << "constexpr inline __aicore__ T Sum(const T a, const Ts... ts) {" << std::endl;
   ss << "  return (a + ... + ts);" << std::endl;
   ss << "}" << std::endl;
+  ss << std::endl;
+  ss << "template<typename DataType>" << std::endl;
+  ss << "constexpr inline __ai_core__ uint16_t BlkLen(uint32_t size) {" << std::endl;
+  ss << "  return size / (ONE_BLK_SIZE / sizeof(DataType));" << std::endl;
+  ss << "}" << std::endl;
   ss << "}" << std::endl;
 
   return ss.str();
@@ -398,6 +415,12 @@ std::string KernelUtils::Max() {
 
 std::string KernelUtils::Sum() {
   return "utils::Sum";
+}
+
+std::string KernelUtils::BlkLen(ge::DataType dtype) {
+  std::stringstream ss;
+  ss << "utils::BlkLen<" << Tensor::DtypeName(dtype) << ">";
+  return ss.str();
 }
 
 TPipe::TPipe(const std::string &name, const Tiler &tiler)
