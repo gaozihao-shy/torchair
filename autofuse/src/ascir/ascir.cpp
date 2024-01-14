@@ -81,7 +81,7 @@ SizeExpr &SizeExpr::operator*=(const SizeExpr &rhs) {
 }
 
 bool SizeExpr::operator==(const SizeExpr &rhs) const {
-  if (rhs.is_zero == this->is_zero) {
+  if (rhs.is_zero && this->is_zero) {
     return true;
   }
 
