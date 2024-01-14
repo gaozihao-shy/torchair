@@ -206,7 +206,7 @@ std::string Tiler::Offset(const std::vector<ascir::AxisId> &current_axis, const 
 
     auto stride = strides[iter - axis.begin()];
     if (stride == 0) {
-      continue;
+      ss << "0";
     } else if (stride == 1) {
       ss << this->GetAxis(a);
     } else {
