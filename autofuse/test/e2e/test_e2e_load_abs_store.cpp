@@ -189,6 +189,7 @@ TEST_F(E2E_LoadAbsStore, Codegen_Tiling)
 
   auto tiling_code = codegen.GenerateTiling(test_graph, test_impl_graphs);
   EXPECT_EQ(tiling_code, std::string{
+      "#include <stdexcept>\n"
       "#include \"test_graph_tiling.h\"\n"
       "#ifndef __CCE_KT_TEST__\n"
       "#include \"register/op_def_registry.h\"\n"
