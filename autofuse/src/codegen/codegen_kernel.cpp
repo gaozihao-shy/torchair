@@ -915,8 +915,6 @@ std::string StoreApiCall(const std::string &api_name, const TPipe &tpipe, const 
     auto ub = inputs[0].get();
 
     auto ub_non0_pos = NonZeroVecAxisPos(ub);
-
-    // Assert UB is continously, only decide dst stride
     if ((ub_non0_pos.size() == 1 && ub.axis_strides[ub_non0_pos[0]] == 1)
         || (ub_non0_pos.size() == 2 && ub.axis_strides[ub_non0_pos[0]] == ub.axis_size[ub_non0_pos[1]])) {
       ss << "DataCopy("
@@ -950,9 +948,8 @@ std::string BroadcastApiCall(const std::string& api_name, const TPipe &tpipe, co
 {
     auto x = inputs[0].get();
     auto y = outputs[0].get();
-
     if (x.vectorized_axis.size() != 2 || y.vectorized_axis.size() != 2 || x.vectorized_axis != y.vectorized_axis) {
-    throw std::runtime_error("Broadcast only support 2D vectorized axis.");
+      throw std::runtime_error("Broadcast only support 2D vectorized axis.");
     }
 
     auto& src_m_size = x.axis_size[x.vectorized_axis_pos[0]];
