@@ -126,6 +126,10 @@ class _Op(_Track):
     def op_type(self):
         return self._op
 
+    @property
+    def order(self):
+        return self.attrs[f'{self.name}.attr.sched.exec_order']
+
     def codegen(self):
         from torch._inductor.utils import IndentedBuffer
         buffer = IndentedBuffer()

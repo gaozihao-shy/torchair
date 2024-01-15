@@ -76,10 +76,12 @@ class ASCGraph:
             graph.splice("""
             import os
             if os.getenv('ASCIR_NOT_READY', None) == "1":
-                return None
+                from npu_extension_for_inductor.common.revert_ascir import RevertAscir
+                ascir = RevertAscir()
+            else:
+                from pyautofuse import ascir
             """)  # TODO: remove this once ascir ready
             # Head graph define
-            graph.writeline("from pyautofuse import ascir")
             graph.writeline(f"{self.name} = ascir.HintGraph('{self.name}')")
             # Size var and axis
             self.size_vars = sorted(list(self.size_vars))

@@ -53,8 +53,15 @@ class KernelCapture:
 
 class BuildGraphTest(unittest.TestCase):
     def assert_graph_equal(self, actual, expect):
-        actual = [line.strip() for line in actual.split('\n') if line.strip()]
-        expect = [line.strip() for line in expect.split('\n') if line.strip()]
+        def str_to_graph_lines(s: str):
+            lines = [line.strip() for line in s.split('\n') if line.strip()]
+            for start, line in enumerate(lines):
+                if "ascir.HintGraph" in line:
+                    return lines[start:]
+            assert False, "Can't find graph definition"
+
+        actual = str_to_graph_lines(actual)
+        expect = str_to_graph_lines(expect)
         self.assertEqual(len(actual), len(expect))
         for i in range(len(actual)):
             if actual[i] != expect[i]:
