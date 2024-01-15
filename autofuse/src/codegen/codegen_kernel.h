@@ -144,8 +144,11 @@ class TBuf : public Variable {
 class Tiler : public Code {
  public:
   Variable tiling_data;
-
   Int block_dim;
+
+  // former and tail block define
+  Int main_core_cnt;
+  Int tail_core_cnt;
   std::map<ascir::AxisId, codegen::Axis> axis;
   std::map<ascir::SizeVarId, ascir::SizeVar> sizes;
 
@@ -159,7 +162,7 @@ class Tiler : public Code {
   std::string Offset(const std::vector<ascir::AxisId> &current_axis, const std::vector<ascir::AxisId> &axis,
                      const std::vector<ascir::SizeExpr> &strides) const;
   std::string TensorVectorizedOffset(const std::vector<ascir::AxisId> &current_axis, const Tensor &tensor) const;
-  std::string TensorVectorizedSize(const Tensor &tensor) const;
+  std::string TensorVectorizedSize(const Tensor &tensor, bool is_ubtail=false) const;
   const Axis& GetAxis(const ascir::AxisId id) const;
   std::string AxisSize(const ascir::AxisId id) const;
   std::string AxisSize(const Axis& axis) const;
@@ -172,6 +175,7 @@ class Tiler : public Code {
    * 定义Block外轴，并用blockidx初始化。
    */
   std::string BlockOutterAxisDefine();
+  std::string TailBlockParamInit();
 };
 
 class TPipe : public Variable {
@@ -210,7 +214,8 @@ struct ApiCall {
   explicit ApiCall(const ascir::NodeView &node);
   std::string Generate(const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis,
                        const std::vector<std::reference_wrapper<const Tensor>> &inputs,
-                       const std::vector<std::reference_wrapper<const Tensor>> &outputs) const;
+                       const std::vector<std::reference_wrapper<const Tensor>> &outputs,
+                       bool is_ubtail=false) const;
 };
 
 struct Stage {
@@ -223,7 +228,7 @@ struct Stage {
 
   explicit Stage(ascir::ComputeUnit unit);
   void AddCall(const ascir::NodeView &node);
-  std::string Generate(const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis) const;
+  std::string Generate(const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis, bool is_ubtail=false) const;
 };
 
 struct Loop {
@@ -281,7 +286,8 @@ private:
    *   - current:{1}, axis{1,2}, vectorized_axis:2 --> 1
    */
   int LoopAxisDistance(const std::vector<ascir::AxisId> &axis, const ascir::AxisId vectorized_axis);
-  void GenerateLoop(const Tiler& tiler, const TPipe& tpipe, std::vector<ascir::AxisId>& current_axis, const Loop& loop, std::stringstream& ss) const;
+  void GenerateLoop(const Tiler& tiler, const TPipe& tpipe, std::vector<ascir::AxisId>& current_axis,
+                    const Loop& loop, std::stringstream& ss, bool is_ubtail=false) const;
 };
 
 class KernelUtils {

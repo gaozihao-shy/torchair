@@ -9,6 +9,12 @@ extern "C" void GetTiling(optiling::TilingData& tiling_data) {
     tiling_data.set_z1t_size(4);
 }
 
+extern "C" void load_sub_store_AutoTiling(optiling::TilingData& tiling_data) {
+    tiling_data.set_block_dim(48);
+    tiling_data.set_z0b_size(2);
+    tiling_data.set_z1t_size(4);
+}
+
 #ifndef __CCE_KT_TEST__
 namespace optiling {
 static ge::graphStatus TilingFunc(gert::TilingContext* context)

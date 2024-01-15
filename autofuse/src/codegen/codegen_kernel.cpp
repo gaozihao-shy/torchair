@@ -184,7 +184,9 @@ std::string TBuf::AllocBuf() const {
 
 Tiler::Tiler(const std::string &tiling_data_name)
     : tiling_data(Type{"optiling::TilingData"}, tiling_data_name),
-      block_dim("block_dim")
+      block_dim("block_dim"),
+      main_core_cnt("main_core_cnt"),
+      tail_core_cnt("tail_core_cnt")
 {}
 
 std::string Tiler::Offset(const std::vector<ascir::AxisId> &current_axis, const std::vector<ascir::AxisId> &axis,
@@ -294,7 +296,7 @@ std::string codegen::Tiler::Size(const ascir::SizeExpr &size) const {
   return ss.str();
 }
 
-std::string Tiler::TensorVectorizedSize(const Tensor &tensor) const {
+std::string Tiler::TensorVectorizedSize(const Tensor &tensor, bool is_ubtail) const {
   stringstream ss;
   bool first = true;
 
@@ -311,7 +313,11 @@ std::string Tiler::TensorVectorizedSize(const Tensor &tensor) const {
     }
 
     auto index = iter - tensor.axis.begin();
-    ss << "(" + this->Size(tensor.axis_size[index]) + " - 1)";
+    if (is_ubtail && GetAxis(tensor.axis[index]).type == ascir::Axis::AXIS_TYPE_TILE_INNER) {
+      ss << "0";
+    } else {
+      ss << "(" + this->Size(tensor.axis_size[index]) + " - 1)";
+    }
     if (!(tensor.axis_strides[index] == 1)) {
         ss << " * " << this->Size(tensor.axis_strides[index]);
     }
@@ -357,6 +363,7 @@ std::string codegen::Tiler::BlockOutterAxisDefine() {
     if (axis.type != ascir::Axis::AXIS_TYPE_BLOCK_OUTER) {
       continue;
     }
+    std::cout<<"axis size == "<<this->AxisSize(axis)<<std::endl;
 
     stringstream axis_value;
     axis_value << this->block_dim.name << " % (" << this->AxisSize(axis) << ")";
@@ -369,6 +376,32 @@ std::string codegen::Tiler::BlockOutterAxisDefine() {
 
   return code.str();
 }
+
+std::string codegen::Tiler::TailBlockParamInit() {
+    std::stringstream code;
+    // first axis which is not block_outer
+    ascir::AxisId axis_id_inner;
+    for (auto& [id, axis] : this->axis) {
+        if (axis.type == ascir::Axis::AXIS_TYPE_BLOCK_INNER) {
+            axis_id_inner = id;
+            std::cout<<"xxxxxx   "<<axis.Str()<<std::endl;
+            break;
+        }
+    }
+
+    // judge in tail cores
+    ascir::AxisId axis_id_origin = GetAxis(axis_id_inner).from[0];
+    code << "int all_cores = " << AxisSize(axis_id_origin) <<" % "<<AxisSize(axis_id_inner)<<" == 0 ? "<<
+    AxisSize(axis_id_origin) <<" / "<<AxisSize(axis_id_inner) << " : ("<<
+    AxisSize(axis_id_origin) <<" / "<<AxisSize(axis_id_inner) << " + 1);" << std::endl;
+    code << "int main_cores = " <<AxisSize(axis_id_origin) <<" / "<<AxisSize(axis_id_inner) <<";"<< std::endl;
+    code << "int main_tail_block_cnt = " << AxisSize(axis_id_inner) << ";" << std::endl;
+    code << "if (" << this->block_dim.name << " >= main_cores) {";
+    code << std::endl;
+    code << "main_tail_block_cnt = " << AxisSize(axis_id_origin) << " - main_cores * " << AxisSize(axis_id_inner) << ";";
+    code << std::endl << "}" <<std::endl;
+    return code.str();
+};
 
 std::string KernelUtils::FunctionDefines() {
   std::stringstream ss;
@@ -552,6 +585,8 @@ std::string TPipe::TensorSizeCalc() const {
   for (auto& [id, t] : this->tensors) {
     if (t.alloc_type == ascir::ALLOC_TYPE_QUEUE) {
       ss << t.size.DefineConst(this->tiler.TensorVectorizedSize(t)) << std::endl;
+      Variable tail(t.size.type, t.size.name + "_tail");
+      ss << tail.DefineConst(this->tiler.TensorVectorizedSize(t, true)) << std::endl;
       ss << t.que_depth.DefineConst(to_string(t.que_depth_value)) << std::endl;
       ss << t.que_buf_num.DefineConst(to_string(t.que_buf_num_value)) << std::endl;
     } else if (t.alloc_type == ascir::ALLOC_TYPE_BUFFER) {
@@ -804,24 +839,51 @@ ApiCall::ApiCall(const ascir::NodeView &node) {
 
 std::string ApiCall::Generate(const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis,
                               const std::vector<std::reference_wrapper<const Tensor>> &inputs,
-                              const std::vector<std::reference_wrapper<const Tensor>> &outputs) const {
+                              const std::vector<std::reference_wrapper<const Tensor>> &outputs,
+                              bool is_ubtail) const {
   stringstream ss;
-
+  std::set<std::string> unary_ops{Abs::Type, Exp::Type};
+  std::set<std::string> binary_ops{Sub::Type, Div::Type, Max::Type};
+  map<std::string, std::string> type2apiname_unary {
+          {Abs::Type, "Abs"}, {Exp::Type, "Exp"}
+  };
+  map<std::string, std::string> type2apiname_binary {
+          {Sub::Type, "Sub"}, {Div::Type, "Div"}, {Max::Type, "Max"}
+  };
   if (this->type == Load::Type) {
     auto gm = inputs[0].get();
     auto ub = outputs[0].get();
+    std::string ub_size = is_ubtail ? (ub.size.name + "_tail") : ub.size.name;
     ss << "DataCopy(" << ub << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, ub) << "], " << gm << "["
-       << tpipe.tiler.Offset(current_axis, ub.axis, ub.axis_strides) << "], " << ub.size << ");" << std::endl;
+       << tpipe.tiler.Offset(current_axis, ub.axis, ub.axis_strides) << "], " << ub_size << ");" << std::endl;
   } else if (this->type == Store::Type) {
     auto gm = outputs[0].get();
     auto ub = inputs[0].get();
+    std::string ub_size = is_ubtail ? (ub.size.name + "_tail") : ub.size.name;
     ss << "DataCopy(" << gm << "[" << tpipe.tiler.Offset(current_axis, ub.axis, ub.axis_strides) << "], " << ub << "["
-       << tpipe.tiler.TensorVectorizedOffset(current_axis, ub) << "], " << ub.size << ");" << std::endl;
+       << tpipe.tiler.TensorVectorizedOffset(current_axis, ub) << "], " << ub_size << ");" << std::endl;
   } else if (this->type == Abs::Type) {
     auto x = inputs[0].get();
     auto y = outputs[0].get();
+    std::string ub_size = is_ubtail ? (x.size.name + "_tail") : x.size.name;
     ss << "Abs(" << y << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, y) << "], " << x << "["
-       << tpipe.tiler.TensorVectorizedOffset(current_axis, x) << "], " << x.size << ");" << std::endl;
+       << tpipe.tiler.TensorVectorizedOffset(current_axis, x) << "], " << ub_size << ");" << std::endl;
+  } else if (unary_ops.find(this->type) != unary_ops.end()) {
+    //UniaryApiCall<Abs::Type>(inputs, outputs);
+    auto x = inputs[0].get();
+    auto y = outputs[0].get();
+    std::string ub_size = is_ubtail ? (x.size.name + "_tail") : x.size.name;
+    ss << type2apiname_unary[this->type] << "(" << y << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, y) << "], " << x << "["
+       << tpipe.tiler.TensorVectorizedOffset(current_axis, x) << "], " << ub_size << ");" << std::endl;
+  } else if (binary_ops.find(this->type) != binary_ops.end()) {
+      auto x1 = inputs[0].get();
+      auto x2 = inputs[1].get();
+      auto y = outputs[0].get();
+      std::string ub_size = is_ubtail ? (x1.size.name + "_tail") : x1.size.name;
+      ss << type2apiname_binary[this->type] << "(" << y << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, y) << "], "
+         << x1 << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, x1) << "], "
+         << x2 << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, x2) << "], "
+         << ub_size << ");" << std::endl;
   } else {
     throw std::runtime_error("Unsupported API call: " + this->type);
   }
@@ -861,7 +923,7 @@ void Stage::AddCall(const ascir::NodeView &node) {
   this->calls.emplace_back(ApiCall(node));
 }
 
-std::string Stage::Generate(const TPipe &tpipe, const std::vector<ascir::AxisId>& current_axis) const {
+std::string Stage::Generate(const TPipe &tpipe, const std::vector<ascir::AxisId>& current_axis, bool is_ubtail) const {
   stringstream ss;
   ss << "{" << std::endl;
 
@@ -893,7 +955,7 @@ std::string Stage::Generate(const TPipe &tpipe, const std::vector<ascir::AxisId>
       }
     }
 
-    ss << call.Generate(tpipe, current_axis, input_tensors, output_tensors);
+    ss << call.Generate(tpipe, current_axis, input_tensors, output_tensors, is_ubtail);
 
     // Not need to free tensor, all tensor will be free when Enque/Free buffer
   }
@@ -1024,7 +1086,8 @@ void Looper::AddNode(const ascir::NodeView node) {
   stage.AddCall(node);
 }
 
-void Looper::GenerateLoop(const Tiler &tiler, const TPipe& tpipe, std::vector<ascir::AxisId>& current_axis, const Loop &loop, std::stringstream &ss) const {
+void Looper::GenerateLoop(const Tiler &tiler, const TPipe& tpipe, std::vector<ascir::AxisId>& current_axis,
+                          const Loop &loop, std::stringstream &ss, bool is_ubtail) const {
   for (auto& [type, body] : loop.body) {
     if (type == Loop::LOOP) {
         auto loop = this->loops[body];
@@ -1034,15 +1097,35 @@ void Looper::GenerateLoop(const Tiler &tiler, const TPipe& tpipe, std::vector<as
         if (axis.type == Axis::AXIS_TYPE_BLOCK_OUTER) {
             this->GenerateLoop(tiler, tpipe, current_axis, loop, ss);
         } else {
-            ss << "for (" << axis.AsArg() << " = 0; " << axis << " < " << tiler.Size(axis.size) << "; " << axis << "++) {" << std::endl;
+            std::cout<<"axis.type == "<<static_cast<int>(axis.type)<<std::endl;
+            std::string main_size = axis.type == ascir::Axis::AXIS_TYPE_BLOCK_INNER ? "main_tail_block_cnt" : tiler.Size(axis.size);
+            ss << "for (" << axis.AsArg() << " = 0; " << axis << " < " << main_size << "; " << axis << "++) {" << std::endl;
             this->GenerateLoop(tiler, tpipe,  current_axis, loop, ss);
             ss << "}" << std::endl;
+
+            // tile inner tail block
+            if (axis.type == ascir::Axis::AXIS_TYPE_TILE_OUTER) {
+                ascir::AxisId inner_axis_id;
+                std::cout<<"111111111111111111"<<std::endl;
+                for (auto [id, ax] : tiler.axis) {
+                    if (ax.type == ascir::Axis::AXIS_TYPE_TILE_INNER) {
+                        inner_axis_id = id;
+                        break;
+                    }
+                }
+                std::string tail_size = tiler.Size(tiler.GetAxis(inner_axis_id).size) + " * " + tiler.Size(axis.size) + " - "
+                                        + tiler.Size(axis.size) + " * " + tiler.Size(tiler.GetAxis(inner_axis_id).size);
+                ss << "int "<<axis.Str() << " = " <<tiler.Size(axis.size)<<";"<<std::endl;
+                ss << "for (int " << axis.Str() + "_tail" << " = 0; " << axis.Str() + "_tail" << " < " << tail_size << "; " << axis.Str() + "_tail" << "++) {" << std::endl;
+                this->GenerateLoop(tiler, tpipe,  current_axis, loop, ss, true);
+                ss << "}" << std::endl;
+            }
         }
 
         current_axis.pop_back();
     } else if (type == Loop::STAGE) {
         auto stage = this->stages[body];
-        ss << stage.Generate(tpipe, current_axis);
+        ss << stage.Generate(tpipe, current_axis, is_ubtail);
     } else {
         throw std::runtime_error("Unknown body type.");
     }
@@ -1208,6 +1291,7 @@ std::string Kernel::Generate() {
   ss << this->tiler.TilingDataDefine(this->tiling_data_arg);
   ss << std::endl;
   ss << this->tiler.BlockOutterAxisDefine();
+  ss << this->tiler.TailBlockParamInit();
   ss << std::endl;
   ss << this->GlobalTensorInit();
   ss << std::endl;
