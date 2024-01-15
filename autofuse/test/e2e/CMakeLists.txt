@@ -1,3 +1,5 @@
+include(e2e.cmake)
+
 add_library(e2e SHARED
     ./e2e_load_abs_store.cpp
     ./e2e_load_sub_store.cpp
@@ -23,6 +25,11 @@ target_link_libraries(test_e2e
     )
 
 set(CMAKE_PREFIX_PATH ${CMAKE_PREFIX_PATH} ${ASCEND_ROOT}/tools/tikicpulib/lib)
-find_package(tikicpulib)
-add_subdirectory(load_abs_store_expect_code)
-add_subdirectory(load_sub_store_expect_code)
+find_package(tikicpulib QUIET)
+string(REGEX MATCH "NOTFOUND$" tikicpulib_not_found "${tikicpulib_DIR}")
+if("${tikicpulib_not_found}" STREQUAL "NOTFOUND")
+    message(WARNING "tikicpulib not found, skip e2e calculate testcase.")
+else()
+    add_subdirectory(load_abs_store_expect_code)
+    add_subdirectory(load_sub_store_expect_code)
+endif()
