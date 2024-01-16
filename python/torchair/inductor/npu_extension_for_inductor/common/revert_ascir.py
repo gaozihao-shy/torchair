@@ -288,7 +288,7 @@ class HintGraph:
         self.outputs: List[AscIO] = []
         self.ordered_op: Dict[int, AscOp] = {}
 
-        for op in self._graph.ops[1:]:
+        for op in self._graph.ops:
             assert op.order not in self.ordered_op, f"Duplicate order {op.order} from {op}"
             asc_op = AscOp(op)
             self.ordered_op[op.order] = asc_op
