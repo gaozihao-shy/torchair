@@ -26,7 +26,8 @@ class AscOpBase:
         self.op_type = op.op_type
         self.order = op.order
         torch_dtype = getattr(op, f'{op.name}.y.dtype')
-        if isinstance(torch_dtype, _Track) or torch_dtype == torch.float:
+        assert isinstance(torch_dtype, type(torch.float)), f"Unsupported dtype {torch_dtype}"
+        if torch_dtype == torch.float:
             torch_dtype = torch.float32
         self.str_type = str(torch_dtype).replace('torch.', '')
         self.type = self.str_type.replace('float16', 'half').replace('float32', 'float')
@@ -87,7 +88,7 @@ class AscIO(AscOpBase):
         self.format = 'ND'
         self.is_input = is_input
         self.proto_type = self.str_type.replace('float', 'fp')
-        self.def_type = f"ge::DT_{self.str_type.upper().replace('FLOAT32', 'FLOAT')}"
+        self.def_type = f"ge::DT_{self.str_type.replace('float32', 'float').upper()}"
 
     def desc(self):
         desc = {}
