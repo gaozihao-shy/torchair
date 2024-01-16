@@ -59,6 +59,8 @@ class AscOp(AscOpBase):
         code.writeline(f"{td.pipe}.InitBuffer({self.q}, {td.size} * sizeof({self.type}));")
         code.writeline(f"auto {self.local} = {self.q}.Get<{self.type}>({td.size});")
         code.writeline(f"{self.op_type.capitalize()}({', '.join([str(v) for v in [self.local] + vals + [td.size]])});")
+        for v in vals:
+            code.writeline(v.free())
         return StackVal(f"{self.local}")
 
     def load(self, vals, td: Tiling, code: IndentedBuffer):
@@ -67,15 +69,21 @@ class AscOp(AscOpBase):
         with code.indent():
             code.writeline(f"auto {self.local} = {data.q}.AllocTensor<{data.type}>();")
             code.writeline(f"DataCopy({self.local}, {vals[0]}, {td.size});")
+            code.writeline(f"{vals[0].free()}")
             code.writeline(f"{data.q}.EnQue({self.local});")
         code.writeline('}')
         code.writeline(f"auto {self.local} = {data.q}.DeQue<{self.type}>();")
-        return StackVal(f"{self.local}")
+        return StackVal(f"{self.local}", free=f"{data.q}.FreeTensor({self.local});")
 
     def store(self, vals, td: Tiling, code: IndentedBuffer):
+        buf = self.outputs[0]
+        code.writeline(f"{buf.q}.EnQue({vals[0]});")
+        code.writeline(vals[0].free())
         code.writeline('{')
         with code.indent():
-            code.writeline(f"DataCopy({self.outputs[0].gm}[{td.offset}], {vals[0]}, {td.size});")
+            code.writeline(f"auto {self.local} = {buf.q}.DeQue<{self.type}>();")
+            code.writeline(f"DataCopy({buf.gm}[{td.offset}], {self.local}, {td.size});")
+            code.writeline(f"{buf.q}.FreeTensor({self.local});")
         code.writeline('}')
 
     def global_memory(self, vals, td: Tiling, code: IndentedBuffer):
@@ -121,11 +129,20 @@ class AscIO(AscOpBase):
 
 
 class StackVal:
-    def __init__(self, val):
-        self.val = val
+    def __init__(self, val, *, free=None, ref=1):
+        self._val = val
+        self._free = free if free else f'// No need free {self._val}'
+        self._ref = ref
 
     def __str__(self):
-        return self.val
+        return self._val
+
+    def free(self):
+        self._ref -= 1
+        if self._ref == 0:
+            return self._free
+        assert self._ref > 0, f"Error ref {self._ref} for {self._val}"
+        return f'// Ref count of {self._val} is now {self._ref}'
 
 
 class AscDtypes:
