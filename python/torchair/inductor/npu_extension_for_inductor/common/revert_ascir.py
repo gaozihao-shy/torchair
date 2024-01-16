@@ -77,7 +77,9 @@ class AscOp(AscOpBase):
 
     def store(self, vals, td: Tiling, code: IndentedBuffer):
         buf = self.outputs[0]
-        code.writeline(f"{buf.q}.EnQue({vals[0]});")
+        code.writeline(f"auto {self.local} = {buf.q}.AllocTensor<{self.type}>();")
+        code.writeline(f"{self.local} = {vals[0]};")
+        code.writeline(f"{buf.q}.EnQue({self.local});")
         code.writeline(vals[0].free())
         code.writeline('{')
         with code.indent():
