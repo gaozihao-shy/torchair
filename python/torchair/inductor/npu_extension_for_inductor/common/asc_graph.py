@@ -21,7 +21,7 @@ class ASCGraph:
         self.ops: List[_Op] = []
         self.unsupported_ops: Set[str] = set()
         self.size_vars_holder = self.add_op("Data", name="size_vars")
-        self.size_vars_holder.y.dtype = TypeUtils.torch_to_asc(torch.float16)
+        self.size_vars_holder.y.dtype = TypeUtils.torch_to_asc(torch.float32)
         self.inputs.append("size_vars")
 
     @property
