@@ -408,8 +408,16 @@ class DummyNpuInductorKernel:
 _compile_cache = dict()
 
 
+def _compiler_validate():
+    try:
+        subprocess.run(["msopgen", "-h"], check=True)
+        return True
+    except FileNotFoundError:
+        return False
+
+
 def _compile(src: OpCode):
-    if os.environ.get('ASCIR_NOT_READY', None) == "1":
+    if os.environ.get('ASCIR_NOT_READY', None) == "1" and not _compiler_validate():
         kernel = DummyNpuInductorKernel(src.proto.name)
         _compile_cache[src.proto.name] = kernel
         return kernel
