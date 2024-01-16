@@ -25,7 +25,7 @@ class AscOpBase:
         self.name = op.name
         self.op_type = op.op_type
         self.order = op.order
-        torch_dtype = getattr(op, f'{op.name}.y.dtype')
+        torch_dtype = op.attrs[f'{op.name}.y.dtype']
         assert isinstance(torch_dtype, type(torch.float)), f"Unsupported dtype {torch_dtype}"
         if torch_dtype == torch.float:
             torch_dtype = torch.float32
