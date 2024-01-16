@@ -172,13 +172,13 @@ class HintGraph:
         # include "register/tilingdata_base.h"
         namespace optiling {{
             BEGIN_TILING_DATA_DEF(TilingData)
-            TILING_DATA_FIELD_DEF(uint32_t, data_size); // 数据总量
-            TILING_DATA_FIELD_DEF(uint32_t, block_size); // 数据内存块大小
-            TILING_DATA_FIELD_DEF(uint32_t, block_num); // 数据内存块数量
-            TILING_DATA_FIELD_DEF(uint32_t, block_num_per_core); // 单个核心处理的内存块数量 = (block_num / core_num(=8))
+            TILING_DATA_FIELD_DEF(uint32_t, total_size); // 数据总量
+            TILING_DATA_FIELD_DEF(uint32_t, blob_size); // 数据内存块大小
+            TILING_DATA_FIELD_DEF(uint32_t, blob_num); // 数据内存块数量
+            TILING_DATA_FIELD_DEF(uint32_t, blob_num_per_core); // 单个核心处理的内存块数量 = (blob_num / core_num(=8))
     
             TILING_DATA_FIELD_DEF(uint32_t, tile_size); // 单指令操作数据量
-            TILING_DATA_FIELD_DEF(uint32_t, tile_num_per_core); // 单个核心指令数量 = block_num_per_core * block_size / tile_size
+            TILING_DATA_FIELD_DEF(uint32_t, tile_num_per_core); // 单个核心指令数量 = blob_num_per_core * blob_size / tile_size
     
             END_TILING_DATA_DEF;
             REGISTER_TILING_DATA_CLASS({self.name}, TilingData)
@@ -208,16 +208,18 @@ class HintGraph:
                 for (int i = 0; i < syms.GetDimNum(); ++i) {{
                     data_size *= syms.GetDim(i);
                 }}
-                tiling.set_data_size(data_size);
-                tiling.set_block_size(BLOCK_SIZE);
-                tiling.set_block_num((data_size + BLOCK_SIZE - 1) / BLOCK_SIZE);
-                tiling.set_block_num_per_core(tiling.get_block_num() / BLOCK_DIM);
+                tiling.set_total_size(data_size);
+                tiling.set_blob_size(BLOCK_SIZE);
+                tiling.set_blob_num((data_size + BLOCK_SIZE - 1) / BLOCK_SIZE);
+                tiling.set_blob_num_per_core(tiling.get_blob_num() / BLOCK_DIM);
                 tiling.set_tile_size(TILE_SIZE);
-                tiling.set_tile_num_per_core(tiling.get_block_num_per_core() * BLOCK_SIZE / TILE_SIZE);
+                tiling.set_tile_num_per_core(tiling.get_blob_num_per_core() * BLOCK_SIZE / TILE_SIZE);
         
                 ctx->SetBlockDim({HintGraph.BLOCK_DIM});
                 tiling.SaveToBuffer(ctx->GetRawTilingData()->GetData(), ctx->GetRawTilingData()->GetCapacity());
                 ctx->GetRawTilingData()->SetDataSize(tiling.GetDataSize());
+                
+                return ge::GRAPH_SUCCESS;
             }}
         }}
         namespace ops {{
@@ -245,7 +247,7 @@ class HintGraph:
     def kernel(self):
         pipe = "tpipe"
         td = "tiling_data"
-        buffer_size = f"{td}.block_num_per_core * {td}.block_size"
+        buffer_size = f"{td}.blob_num_per_core * {td}.blob_size"
         offset = "offset"
         tile_size = f"{td}.tile_size"
         tile_num = f"{td}.tile_num_per_core"
