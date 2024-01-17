@@ -2,7 +2,9 @@ import functools
 from typing import Iterable
 
 import sympy
+import torch
 from npu_extension_for_inductor.common.symbols import Loop
+from npu_extension_for_inductor.common.utils import TypeUtils
 from torch._inductor.codegen.common import CSEVariable
 from torch._inductor.virtualized import V
 from torch.utils._sympy.value_ranges import ValueRanges
@@ -46,6 +48,7 @@ def unsupported(*args, op_type, **kwargs):
         setattr(op, f"x{i}", arg)
     for k, v in kwargs.items():
         setattr(op, k, v)
+    op.y.dtype = TypeUtils.torch_to_asc(torch.float16)
     return op.y
 
 

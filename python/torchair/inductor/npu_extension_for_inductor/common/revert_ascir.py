@@ -38,10 +38,6 @@ class AscOpBase:
         self.inputs: List[AscOpBase] = []
         self.outputs: List[AscOpBase] = []
 
-    def compute(self, vals: List["StackVal"], td: Tiling, code: IndentedBuffer) -> "StackVal":
-        code.writeline(f"auto &{self.local} = {self.op_type.capitalize()}({', '.join([str(v) for v in vals])});")
-        return StackVal(f"{self.local}")
-
 
 class AscOp(AscOpBase):
     def __init__(self, op: _Op):
@@ -70,7 +66,7 @@ class AscOp(AscOpBase):
                 f"{self.op_type.capitalize()}({', '.join([str(v) for v in [self.local] + vals + [td.size]])});")
         for v in vals:
             code.writeline(v.free())
-        return StackVal(f"{self.local}")
+        return StackVal(f"{self.local}", ref=len(self.outputs))
 
     def load(self, vals, td: Tiling, code: IndentedBuffer):
         data = self.inputs[0]
@@ -82,7 +78,7 @@ class AscOp(AscOpBase):
             code.writeline(f"{data.q}.EnQue({self.local});")
         code.writeline('}')
         code.writeline(f"auto {self.local} = {data.q}.DeQue<{self.type}>();")
-        return StackVal(f"{self.local}", free=f"{data.q}.FreeTensor({self.local});")
+        return StackVal(f"{self.local}", free=f"{data.q}.FreeTensor({self.local});", ref=len(self.outputs))
 
     def store(self, vals, td: Tiling, code: IndentedBuffer):
         buf = self.outputs[0]
@@ -136,7 +132,9 @@ class AscIO(AscOpBase):
 
 
 class StackVal:
-    def __init__(self, val, *, free=None, ref=1):
+    def __init__(self, val, *, free=None, ref=None):
+        if free:
+            assert ref is not None, f"Error ref {ref} for {val} with free {free}"
         self._val = val
         self._free = free if free else f'// No need free {self._val}'
         self._ref = ref
@@ -145,6 +143,8 @@ class StackVal:
         return self._val
 
     def free(self):
+        if self._ref is None:
+            return ''
         self._ref -= 1
         if self._ref == 0:
             return self._free
