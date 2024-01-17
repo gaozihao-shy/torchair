@@ -55,10 +55,19 @@ class AscOp(AscOpBase):
         if hasattr(self, self.op.op_type.lower()):
             return getattr(self, self.op.op_type.lower())(vals, td, code)
 
-        code.writeline(f"TBuf<TPosition::VECCALC> {self.q};")
-        code.writeline(f"{td.pipe}.InitBuffer({self.q}, {td.size} * sizeof({self.type}));")
-        code.writeline(f"auto {self.local} = {self.q}.Get<{self.type}>({td.size});")
-        code.writeline(f"{self.op_type.capitalize()}({', '.join([str(v) for v in [self.local] + vals + [td.size]])});")
+        output = self.outputs[0]
+        if output.op_type == "Store":
+            buf = output.outputs[0]
+            code.writeline(f"auto {self.local} = {buf.q}.AllocTensor<{self.type}>();")
+            code.writeline(
+                f"{self.op_type.capitalize()}({', '.join([str(v) for v in [self.local] + vals + [td.size]])});")
+            code.writeline(f"{buf.q}.EnQue({self.local});")
+        else:
+            code.writeline(f"TBuf<TPosition::VECCALC> {self.q};")
+            code.writeline(f"{td.pipe}.InitBuffer({self.q}, {td.size} * sizeof({self.type}));")
+            code.writeline(f"auto {self.local} = {self.q}.Get<{self.type}>({td.size});")
+            code.writeline(
+                f"{self.op_type.capitalize()}({', '.join([str(v) for v in [self.local] + vals + [td.size]])});")
         for v in vals:
             code.writeline(v.free())
         return StackVal(f"{self.local}")
@@ -77,10 +86,6 @@ class AscOp(AscOpBase):
 
     def store(self, vals, td: Tiling, code: IndentedBuffer):
         buf = self.outputs[0]
-        code.writeline(f"auto {self.local} = {buf.q}.AllocTensor<{self.type}>();")
-        code.writeline(f"{self.local} = {vals[0]};")
-        code.writeline(f"{buf.q}.EnQue({self.local});")
-        code.writeline(vals[0].free())
         code.writeline('{')
         with code.indent():
             code.writeline(f"auto {self.local} = {buf.q}.DeQue<{self.type}>();")
