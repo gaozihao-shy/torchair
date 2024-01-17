@@ -633,8 +633,7 @@ struct OperatorAttr {
   ge::Operator *op;
 
  public:
-  template<typename T>
-  void operator=(const T &value) {
+  void operator=(const Type &value) {
     this->op->SetAttr(Name, value);
   }
 };
