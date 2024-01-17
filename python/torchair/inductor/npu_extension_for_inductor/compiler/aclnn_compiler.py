@@ -153,8 +153,9 @@ struct Tensor {
 
 
 class AclnnKernelBin:
-    def __init__(self, proto: OpProto):
+    def __init__(self, proto: OpProto, *, aclnn_lib):
         self.name = proto.name
+        self.aclnn_lib = aclnn_lib
         self.lib_file = f'{camel_to_snake(self.name)}.so'
 
         self.header_file = None
@@ -165,11 +166,49 @@ class AclnnKernelBin:
         self.all_args = [self.sym_vals] + self.inputs + self.outputs + [self.stream]
 
         code = IndentedBuffer()
+
+        ws_fn_type = f"T_{self.name}GetWorkspaceSize"
+        ke_fn_type = f"T_{self.name}"
+        ws_fn_signature = ', '.join(['aclTensor*'] * len(proto.inputs) + ['uint64_t*', 'aclOpExecutor**'])
+        ke_fn_signature = ', '.join(['void*', 'uint64_t', 'aclOpExecutor*', 'const aclrtStream'])
+        code.writeline(f'typedef aclnnStatus (*{ws_fn_type})({ws_fn_signature});')
+        code.writeline(f'typedef aclnnStatus (*{ke_fn_type})({ke_fn_signature});')
+
+        code.splice(f"""
+        static void *handle = nullptr;
+        static bool initialized = false;
+        static {ws_fn_type} WorkspaceFn = nullptr;
+        static {ke_fn_type} KernelFn = nullptr;
+        __attribute__((constructor)) void Init{self.name}() {{
+            if (initialized) return;
+            handle = dlopen("{self.aclnn_lib}", RTLD_NOW | RTLD_LOCAL);
+            if (!handle) {{
+                std::cerr << "Failed to load {self.aclnn_lib}: " << dlerror() << std::endl;
+                return;
+            }}
+            WorkspaceFn = reinterpret_cast<{ws_fn_type}>(dlsym(handle, "aclnn{self.name}GetWorkspaceSize"));
+            KernelFn = reinterpret_cast<{ke_fn_type}>(dlsym(handle, "aclnn{self.name}"));
+            if (!WorkspaceFn || !KernelFn) {{
+                std::cerr << "Failed to load api func: " << dlerror() << std::endl;
+                return;
+            }}
+            initialized = true;
+        }}
+        __attribute__((destructor)) void DeInit{self.name}() {{
+            if (handle) {{
+                dlclose(handle);
+                handle = nullptr;
+            }}
+            initialized = false;
+        }}
+        """)
+
         signature = ', '.join([v.signature for v in self.all_args])
         signature = f'extern "C" aclError wrapper({signature})'
         code.writeline(signature)
         code.writeline('{')
         with code.indent():
+            code.writeline("if (!initialized) return ACL_FAILED;")
             for arg in self.all_args:
                 arg.pre(code)
 
@@ -178,8 +217,8 @@ class AclnnKernelBin:
                 uint64_t workspace_size = 0U;
                 void *workspace = nullptr;
                 aclOpExecutor *handle = nullptr;
-                ASSERT_ACL_SUCCESS(aclnn{self.name}GetWorkspaceSize({workspace_args}, &workspace_size, &handle));
-                ASSERT_ACL_SUCCESS(aclnn{self.name}(workspace, workspace_size, handle, {self.stream.inner}));
+                ASSERT_ACL_SUCCESS(WorkspaceFn({workspace_args}, &workspace_size, &handle));
+                ASSERT_ACL_SUCCESS(KernelFn(workspace, workspace_size, handle, {self.stream.inner}));
                 #ifdef CPU_ONLY
                 ASSERT_ACL_SUCCESS(aclrtSynchronizeStream({self.stream.inner}));
                 #endif
@@ -196,7 +235,7 @@ class AclnnKernelBin:
     def compile(self, *, cwd, compile_flags):
         wrapper = IndentedBuffer()
         wrapper.writeline(f'#include "acl/acl.h"')
-        wrapper.writeline(f'#include "aclnn_{camel_to_snake(self.name)}.h"')
+        wrapper.writeline(f'#include "dlfcn.h"')
         wrapper.writeline(f'#include <iostream>')
         wrapper.writeline(f'#include <sstream>')
         wrapper.writeline(f'#include <vector>')
@@ -360,14 +399,11 @@ class AclnnPrj:
         subprocess.run([f"{pkgs[0]}"], cwd=os.path.join(self.root, "build_out"), check=True)
 
         compile_flags = [f"-I{self.ascend_path}/include"]
-        compile_flags.append(f"-I{self.opp_path}/vendors/{self.vendor}/op_api/include")
         compile_flags.append(f"-L{self.ascend_path}/lib64")
-        compile_flags.append(f"-Wl,-rpath,{self.opp_path}/vendors/{self.vendor}/op_api/lib")
-        compile_flags.append(f"-L{self.opp_path}/vendors/{self.vendor}/op_api/lib")
-        compile_flags.append(f"-lcust_opapi")
         compile_flags.append(f"-lascendcl")
 
-        kernel = AclnnKernelBin(self.proto)
+        aclnn_lib = f"{self.opp_path}/vendors/{self.vendor}/op_api/lib/libcust_opapi.so"
+        kernel = AclnnKernelBin(self.proto, aclnn_lib=aclnn_lib)
         kernel_bin = kernel.compile(cwd=self.kernel_path, compile_flags=compile_flags)
         return AclnnKernel(kernel_bin)
 
