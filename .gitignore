@@ -7,3 +7,13 @@ coverage
 *.csv
 cmake-*
 .vscode
+__pycache__
+*.egg-info
+*.svg
+_debug_kernel
+torch_compile_debug
+*.gv
+*.gv.pdf
+NpuKernel*benchmark.py
+npu_kernel*benchmark.py
+.*
