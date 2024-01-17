@@ -187,6 +187,9 @@ class AclnnKernelBin:
                 std::cerr << "Failed to load api func: " << dlerror() << std::endl;
                 return;
             }}
+            #ifdef INDUCTOR_DEBUG
+            std::cerr << "Kernel {self.name} api lib {self.aclnn_lib} load succeed" << std::endl;
+            #endif
             initialized = true;
         }}
         __attribute__((destructor)) void DeInit{self.name}() {{
