@@ -164,16 +164,50 @@ class AclnnKernelBin:
         self.sym_vals = SymValsArg("sym_vals")
         self.stream = StreamArg("stream")
         self.all_args = [self.sym_vals] + self.inputs + self.outputs + [self.stream]
+        self.tiling_fn = "WorkspaceFn"
+        self.kernel_fn = "KernelFn"
 
         code = IndentedBuffer()
+        code.splice(self.init_func_handle)
+        signature = ', '.join([v.signature for v in self.all_args])
+        signature = f'extern "C" aclError wrapper({signature})'
+        code.writeline(signature)
+        code.writeline('{')
+        with code.indent():
+            code.writeline("if (!initialized) return ACL_ERROR_UNINITIALIZE;")
+            for arg in self.all_args:
+                arg.pre(code)
 
+            workspace_args = ', '.join([v.inner for v in itertools.chain([self.sym_vals], self.inputs, self.outputs)])
+            code.splice(f"""
+                uint64_t workspace_size = 0U;
+                void *workspace = nullptr;
+                aclOpExecutor *handle = nullptr;
+                ASSERT_ACL_SUCCESS({self.tiling_fn}({workspace_args}, &workspace_size, &handle));
+                ASSERT_ACL_SUCCESS({self.kernel_fn}(workspace, workspace_size, handle, {self.stream.inner}));
+                #ifdef CPU_ONLY
+                ASSERT_ACL_SUCCESS(aclrtSynchronizeStream({self.stream.inner}));
+                #endif
+            """)
+
+            for arg in self.all_args:
+                arg.post(code)
+
+            code.writeline("return ACL_SUCCESS;")
+
+        code.writeline('}')
+        self.kernel_code = code
+
+    @property
+    def init_func_handle(self):
+        code = IndentedBuffer()
         code.splice(f"""
         static void *handle = nullptr;
         static bool initialized = false;
         using T_W = decltype(aclnn{self.name}GetWorkspaceSize);
         using T_K = decltype(aclnn{self.name});
-        static T_W *WorkspaceFn = nullptr;
-        static T_K *KernelFn = nullptr;
+        static T_W *{self.tiling_fn} = nullptr;
+        static T_K *{self.kernel_fn} = nullptr;
         __attribute__((constructor)) void Init{self.name}() {{
             if (initialized) return;
             handle = dlopen("{self.aclnn_lib}", RTLD_NOW | RTLD_LOCAL);
@@ -181,9 +215,9 @@ class AclnnKernelBin:
                 std::cerr << "Failed to load {self.aclnn_lib}: " << dlerror() << std::endl;
                 return;
             }}
-            WorkspaceFn = reinterpret_cast<T_W *>(dlsym(handle, "aclnn{self.name}GetWorkspaceSize"));
-            KernelFn = reinterpret_cast<T_K *>(dlsym(handle, "aclnn{self.name}"));
-            if (!WorkspaceFn || !KernelFn) {{
+            {self.tiling_fn} = reinterpret_cast<T_W *>(dlsym(handle, "aclnn{self.name}GetWorkspaceSize"));
+            {self.kernel_fn} = reinterpret_cast<T_K *>(dlsym(handle, "aclnn{self.name}"));
+            if (!{self.tiling_fn} || !{self.kernel_fn}) {{
                 std::cerr << "Failed to load api func: " << dlerror() << std::endl;
                 return;
             }}
@@ -200,35 +234,7 @@ class AclnnKernelBin:
             initialized = false;
         }}
         """)
-
-        signature = ', '.join([v.signature for v in self.all_args])
-        signature = f'extern "C" aclError wrapper({signature})'
-        code.writeline(signature)
-        code.writeline('{')
-        with code.indent():
-            code.writeline("if (!initialized) return ACL_ERROR_UNINITIALIZE;")
-            for arg in self.all_args:
-                arg.pre(code)
-
-            workspace_args = ', '.join([v.inner for v in itertools.chain([self.sym_vals], self.inputs, self.outputs)])
-            code.splice(f"""
-                uint64_t workspace_size = 0U;
-                void *workspace = nullptr;
-                aclOpExecutor *handle = nullptr;
-                ASSERT_ACL_SUCCESS(WorkspaceFn({workspace_args}, &workspace_size, &handle));
-                ASSERT_ACL_SUCCESS(KernelFn(workspace, workspace_size, handle, {self.stream.inner}));
-                #ifdef CPU_ONLY
-                ASSERT_ACL_SUCCESS(aclrtSynchronizeStream({self.stream.inner}));
-                #endif
-            """)
-
-            for arg in self.all_args:
-                arg.post(code)
-
-            code.writeline("return ACL_SUCCESS;")
-
-        code.writeline('}')
-        self.kernel_code = code
+        return code.getvalue()
 
     def compile(self, *, cwd, compile_flags):
         wrapper = IndentedBuffer()
