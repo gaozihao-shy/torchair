@@ -53,7 +53,7 @@ def _get_converter_status(converter):
     if hasattr(converter, '__wrapped__') and _contain_statement(converter.__wrapped__, 'raise NotImplementedError'):
         somecase_unsupported = True
 
-    if _contain_statement(converter, 'return ') or _contain_statement(converter.__wrapped__, 'raise RuntimeError'):
+    if _contain_statement(converter, 'return '):
         somecase_supported = True
 
     if somecase_unsupported and somecase_supported:
