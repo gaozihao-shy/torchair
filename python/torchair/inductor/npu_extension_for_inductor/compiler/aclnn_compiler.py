@@ -167,18 +167,13 @@ class AclnnKernelBin:
 
         code = IndentedBuffer()
 
-        ws_fn_type = f"T_{self.name}GetWorkspaceSize"
-        ke_fn_type = f"T_{self.name}"
-        ws_fn_signature = ', '.join(['aclTensor*'] * len(proto.inputs) + ['uint64_t*', 'aclOpExecutor**'])
-        ke_fn_signature = ', '.join(['void*', 'uint64_t', 'aclOpExecutor*', 'const aclrtStream'])
-        code.writeline(f'typedef aclnnStatus (*{ws_fn_type})({ws_fn_signature});')
-        code.writeline(f'typedef aclnnStatus (*{ke_fn_type})({ke_fn_signature});')
-
         code.splice(f"""
         static void *handle = nullptr;
         static bool initialized = false;
-        static {ws_fn_type} WorkspaceFn = nullptr;
-        static {ke_fn_type} KernelFn = nullptr;
+        using T_W = decltype(aclnn{self.name}GetWorkspaceSize);
+        using T_K = decltype(aclnn{self.name});
+        static T_W *WorkspaceFn = nullptr;
+        static T_K *KernelFn = nullptr;
         __attribute__((constructor)) void Init{self.name}() {{
             if (initialized) return;
             handle = dlopen("{self.aclnn_lib}", RTLD_NOW | RTLD_LOCAL);
@@ -186,8 +181,8 @@ class AclnnKernelBin:
                 std::cerr << "Failed to load {self.aclnn_lib}: " << dlerror() << std::endl;
                 return;
             }}
-            WorkspaceFn = reinterpret_cast<{ws_fn_type}>(dlsym(handle, "aclnn{self.name}GetWorkspaceSize"));
-            KernelFn = reinterpret_cast<{ke_fn_type}>(dlsym(handle, "aclnn{self.name}"));
+            WorkspaceFn = reinterpret_cast<T_W *>(dlsym(handle, "aclnn{self.name}GetWorkspaceSize"));
+            KernelFn = reinterpret_cast<T_K *>(dlsym(handle, "aclnn{self.name}"));
             if (!WorkspaceFn || !KernelFn) {{
                 std::cerr << "Failed to load api func: " << dlerror() << std::endl;
                 return;
@@ -208,7 +203,7 @@ class AclnnKernelBin:
         code.writeline(signature)
         code.writeline('{')
         with code.indent():
-            code.writeline("if (!initialized) return ACL_FAILED;")
+            code.writeline("if (!initialized) return ACL_ERROR_UNINITIALIZE;")
             for arg in self.all_args:
                 arg.pre(code)
 
@@ -235,6 +230,7 @@ class AclnnKernelBin:
     def compile(self, *, cwd, compile_flags):
         wrapper = IndentedBuffer()
         wrapper.writeline(f'#include "acl/acl.h"')
+        wrapper.writeline(f'#include "aclnn_{camel_to_snake(self.name)}.h"')
         wrapper.writeline(f'#include "dlfcn.h"')
         wrapper.writeline(f'#include <iostream>')
         wrapper.writeline(f'#include <sstream>')
@@ -399,8 +395,10 @@ class AclnnPrj:
         subprocess.run([f"{pkgs[0]}"], cwd=os.path.join(self.root, "build_out"), check=True)
 
         compile_flags = [f"-I{self.ascend_path}/include"]
+        compile_flags.append(f"-I{self.opp_path}/vendors/{self.vendor}/op_api/include")
         compile_flags.append(f"-L{self.ascend_path}/lib64")
         compile_flags.append(f"-lascendcl")
+        compile_flags.append(f"-lnnopbase")
 
         aclnn_lib = f"{self.opp_path}/vendors/{self.vendor}/op_api/lib/libcust_opapi.so"
         kernel = AclnnKernelBin(self.proto, aclnn_lib=aclnn_lib)
