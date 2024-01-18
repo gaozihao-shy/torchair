@@ -881,10 +881,17 @@ std::string LoadApiCall(const std::string &api_name, const TPipe &tpipe, const s
     auto ub_non0_pos = NonZeroVecAxisPos(ub);
     if ((ub_non0_pos.size() == 1 && ub.axis_strides[ub_non0_pos[0]] == 1)
         || (ub_non0_pos.size() == 2 && ub.axis_strides[ub_non0_pos[0]] == ub.axis_size[ub_non0_pos[1]])) {
-      ss << "DataCopy("
+      ss << "DataCopyPad("
           << ub << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, ub) << "], "
           << gm << "[" << tpipe.tiler.Offset(current_axis, ub.axis, ub.axis_strides) << "], "
-          << ub.size << ");" << std::endl;
+          << "DataCopyParams("
+            << "1, "
+            << "(uint16_t)(" << ub.size << " * sizeof(" <<  Tensor::DtypeName(ub.dtype) << ")), "
+            << "0, "
+            << "0"
+          << "), "
+          << "DataCopyPadParams()"
+          << ");" << std::endl;
     } else if (ub_non0_pos.size() == 2 && ub.axis_strides[ub_non0_pos[1]] == 1) {
       // Set last axis as stride axis
       auto out = ub.vectorized_axis_pos[0];
@@ -917,10 +924,16 @@ std::string StoreApiCall(const std::string &api_name, const TPipe &tpipe, const 
     auto ub_non0_pos = NonZeroVecAxisPos(ub);
     if ((ub_non0_pos.size() == 1 && ub.axis_strides[ub_non0_pos[0]] == 1)
         || (ub_non0_pos.size() == 2 && ub.axis_strides[ub_non0_pos[0]] == ub.axis_size[ub_non0_pos[1]])) {
-      ss << "DataCopy("
+      ss << "DataCopyPad("
           << gm << "[" << tpipe.tiler.Offset(current_axis, ub.axis, ub.axis_strides) << "], "
           << ub << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, ub) << "], "
-          << ub.size << ");" << std::endl;
+          << "DataCopyParams("
+            << "1, "
+            << "(uint16_t)(" << ub.size << " * sizeof(" <<  Tensor::DtypeName(ub.dtype) << ")), "
+            << "0, "
+            << "0"
+          << ")"
+          << ");" << std::endl;
     } else if (ub_non0_pos.size() == 2 && ub.axis_strides[ub_non0_pos[1]] == 1) {
       // Set last axis as stride axis
       auto out = ub.vectorized_axis_pos[0];
