@@ -295,6 +295,7 @@ class KernelUtils {
   static std::string Max();
   static std::string Sum();
   static std::string BlkLen(ge::DataType dtype);
+  static std::string BlkAlign();
 };
 
 class Kernel {

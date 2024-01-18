@@ -407,6 +407,10 @@ std::string KernelUtils::FunctionDefines() {
   ss << "constexpr inline __ai_core__ uint16_t BlkLen(uint32_t size) {" << std::endl;
   ss << "  return size / (ONE_BLK_SIZE / sizeof(DataType));" << std::endl;
   ss << "}" << std::endl;
+  ss << std::endl;
+  ss << "constexpr inline __ai_core__ uint16_t BlkAlign(uint32_t size) {" << std::endl;
+  ss << "  return (size + ONE_BLK_SIZE - 1) / ONE_BLK_SIZE * ONE_BLK_SIZE;" << std::endl;
+  ss << "}" << std::endl;
   ss << "}" << std::endl;
 
   return ss.str();
@@ -424,6 +428,10 @@ std::string KernelUtils::BlkLen(ge::DataType dtype) {
   std::stringstream ss;
   ss << "utils::BlkLen<" << Tensor::DtypeName(dtype) << ">";
   return ss.str();
+}
+
+std::string KernelUtils::BlkAlign() {
+  return "utils::BlkAlign";
 }
 
 TPipe::TPipe(const std::string &name, const Tiler &tiler)
@@ -561,14 +569,14 @@ std::string TPipe::TensorAlloc(const Tensor& tensor) const {
 std::string TPipe::InitTQueBuffers(const TQue &que) const {
   stringstream ss;
   ss << this->name << "."
-     << "InitBuffer(" << que << ", " << que.buf_num << ", " << que.size << ");";
+     << "InitBuffer(" << que << ", " << que.buf_num << ", " << KernelUtils::BlkAlign() << "(" << que.size << "));";
   return ss.str();
 }
 
 std::string TPipe::InitTBufBuffer(const TBuf &buf) const {
   stringstream ss;
   ss << this->name << "."
-     << "InitBuffer(" << buf << ", " << buf.size << ");";
+     << "InitBuffer(" << buf << ", " << KernelUtils::BlkAlign() << "(" << buf.size << "));";
   return ss.str();
 }
 
