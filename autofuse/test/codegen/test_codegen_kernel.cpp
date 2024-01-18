@@ -628,7 +628,7 @@ TEST(CodegenKernel, Stage_WhenVecInputIsOtherOutput_WillInsertPipeV) {
   stage.AddCall(nop1);
   stage.AddCall(nop2);
 
-  EXPECT_EQ(stage.Generate(tpipe, vector<ascir::AxisId>{}), std::string{
+  EXPECT_EQ(stage.Generate("", tpipe, vector<ascir::AxisId>{}), std::string{
     "{\n"
     "LocalTensor<half> t0;\n"
     "t0.SetAddrWithOffset(b1_buf, 0);\n"
@@ -663,7 +663,7 @@ TEST(CodegenKernel, Stage_WhenHasWriteQue_WillAllocInStart_AndEnqueInEnd) {
   codegen::Stage stage(ascir::UNIT_MTE);
   stage.AddCall(nop);
 
-  EXPECT_EQ(stage.Generate(tpipe, vector<ascir::AxisId>{}), std::string{
+  EXPECT_EQ(stage.Generate("", tpipe, vector<ascir::AxisId>{}), std::string{
     "{\n"
     "LocalTensor<uint8_t> q1_buf = q1.AllocTensor<uint8_t>();\n"
     "LocalTensor<half> t0;\n"
@@ -711,7 +711,7 @@ TEST(CodegenKernel, Stage_WhenHasReadQue_WillDequeInStart_AndFreeInEnd) {
   codegen::Stage stage(ascir::UNIT_VECTOR);
   stage.AddCall(abs);
 
-  EXPECT_EQ(stage.Generate(tpipe, vector<ascir::AxisId>{}), std::string{
+  EXPECT_EQ(stage.Generate("", tpipe, vector<ascir::AxisId>{}), std::string{
     "{\n"
     "LocalTensor<uint8_t> q1_buf = q1.DeQue<uint8_t>();\n"
     "LocalTensor<uint8_t> q2_buf = q2.AllocTensor<uint8_t>();\n"

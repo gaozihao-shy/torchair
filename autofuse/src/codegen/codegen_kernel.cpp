@@ -193,7 +193,9 @@ std::string TBuf::AllocBuf() const {
 
 Tiler::Tiler(const std::string &tiling_data_name)
     : tiling_data(Type{"optiling::TilingData"}, tiling_data_name),
-      block_dim("block_dim")
+      block_dim("block_dim"),
+      main_core_cnt("main_core_cnt"),
+      main_tail_core_cnt("main_tail_core_cnt")
 {}
 
 std::string Tiler::Offset(const std::vector<ascir::AxisId> &current_axis, const std::vector<ascir::AxisId> &axis,
@@ -387,54 +389,78 @@ std::string codegen::Tiler::BlockOutterAxisDefine() {
 
 std::string AscendCApiExtend::GetSetTmp() {
   return std::string {
-    "LocalTensor<uint8_t> g_local_tmp;\n"
-    "void SetTmp(LocalTensor<uint8_t> tmp){\n"
-    "    g_local_tmp = tmp;\n"
-    "};\n"
-    "\n"
-    "template <typename T>\n"
-    "LocalTensor<T> GetTmp() {\n"
-    "    LocalTensor<T> tmp;\n"
-    "    tmp.SetAddrWithOffset(g_local_tmp, 0);\n"
-    "    return tmp;\n"
-    "}\n"
+      "LocalTensor<uint8_t> g_local_tmp;\n"
+      "void SetTmp(LocalTensor<uint8_t> tmp){\n"
+      "    g_local_tmp = tmp;\n"
+      "};\n"
+      "\n"
+      "template <typename T>\n"
+      "LocalTensor<T> GetTmp() {\n"
+      "    LocalTensor<T> tmp;\n"
+      "    tmp.SetAddrWithOffset(g_local_tmp, 0);\n"
+      "    return tmp;\n"
+      "}\n"
   };
 }
 
 std::string codegen::AscendCApiExtend::ReduceLast() {
   return std::string{
-    "template<typename T>\n"
-    "void WholeReduceSumAdapt(const LocalTensor<T> &dstLocal, const LocalTensor<T> &srcLocal, const int32_t mask,\n"
-    "                         const int32_t repeatTimes, const int32_t dstRepStride, const int32_t srcBlkStride,\n"
-    "                         const int32_t srcRepStride, ReduceOrder order){\n"
-    "    WholeReduceSum(dstLocal, srcLocal, mask, repeatTimes, dstRepStride, srcBlkStride, srcRepStride);\n"
-    "}\n"
-    "\n"
-    "template <typename T,\n"
-    "          void (*WholeReduceFunc)(const LocalTensor<T> &dstLocal, const LocalTensor<T> &srcLocal, const int32_t mask,\n"
-    "                                  const int32_t repeatTimes, const int32_t dstRepStride, const int32_t srcBlkStride,\n"
-    "                                  const int32_t srcRepStride, ReduceOrder order),\n"
-    "          void (*BinaryFunc)(const LocalTensor<T> &dstLocal, const LocalTensor<T> &src0Local,\n"
-    "                             const LocalTensor<T> &src1Local, const int32_t &calCount)>\n"
-    "void ReduceLast(const LocalTensor<T> &dst, const LocalTensor<T> &src, const int32_t m, const int32_t k) {\n"
-    "    if (k <= FULL_MASK_LEN && (k * sizeof(half) % ONE_BLK_SIZE == 0)) {\n"
-    "      int32_t srcRepStride = (k * sizeof(T) + ONE_BLK_SIZE - 1) / ONE_BLK_SIZE;\n"
-    "      WholeReduceFunc(dst, src, k, m, 1, 1, srcRepStride, ReduceOrder::ORDER_ONLY_VALUE);\n"
-    "    } else if (k > FULL_MASK_LEN && k % FULL_MASK_LEN == 0 && m < FULL_MASK_LEN) {\n"
-    "      WholeReduceFunc(dst, src, FULL_MASK_LEN, m, 1, 1, utils::BlkLen<T>(k), ReduceOrder::ORDER_ONLY_VALUE);\n"
-    "\n"
-    "      auto tmp_buf = GetTmp<T>();\n"
-    "      for (int i = FULL_MASK_LEN; i < k; i += FULL_MASK_LEN) {\n"
-    "        pipe_barrier(PIPE_V);\n"
-    "        WholeReduceFunc(tmp_buf, src[i], FULL_MASK_LEN, m, 1, 1, utils::BlkLen<T>(k), ReduceOrder::ORDER_ONLY_VALUE);\n"
-    "        pipe_barrier(PIPE_V);\n"
-    "        BinaryFunc(dst, dst, tmp_buf, m);\n"
-    "      }\n"
-    "    } else {\n"
-    "      ASSERT(false && \"Reduce k size not support.\");\n"
-    "    }\n"
-    "}\n"
+      "template<typename T>\n"
+      "void WholeReduceSumAdapt(const LocalTensor<T> &dstLocal, const LocalTensor<T> &srcLocal, const int32_t mask,\n"
+      "                         const int32_t repeatTimes, const int32_t dstRepStride, const int32_t srcBlkStride,\n"
+      "                         const int32_t srcRepStride, ReduceOrder order){\n"
+      "    WholeReduceSum(dstLocal, srcLocal, mask, repeatTimes, dstRepStride, srcBlkStride, srcRepStride);\n"
+      "}\n"
+      "\n"
+      "template <typename T,\n"
+      "          void (*WholeReduceFunc)(const LocalTensor<T> &dstLocal, const LocalTensor<T> &srcLocal, const int32_t mask,\n"
+      "                                  const int32_t repeatTimes, const int32_t dstRepStride, const int32_t srcBlkStride,\n"
+      "                                  const int32_t srcRepStride, ReduceOrder order),\n"
+      "          void (*BinaryFunc)(const LocalTensor<T> &dstLocal, const LocalTensor<T> &src0Local,\n"
+      "                             const LocalTensor<T> &src1Local, const int32_t &calCount)>\n"
+      "void ReduceLast(const LocalTensor<T> &dst, const LocalTensor<T> &src, const int32_t m, const int32_t k) {\n"
+      "    if (k <= FULL_MASK_LEN && (k * sizeof(half) % ONE_BLK_SIZE == 0)) {\n"
+      "      int32_t srcRepStride = (k * sizeof(T) + ONE_BLK_SIZE - 1) / ONE_BLK_SIZE;\n"
+      "      WholeReduceFunc(dst, src, k, m, 1, 1, srcRepStride, ReduceOrder::ORDER_ONLY_VALUE);\n"
+      "    } else if (k > FULL_MASK_LEN && k % FULL_MASK_LEN == 0 && m < FULL_MASK_LEN) {\n"
+      "      WholeReduceFunc(dst, src, FULL_MASK_LEN, m, 1, 1, utils::BlkLen<T>(k), ReduceOrder::ORDER_ONLY_VALUE);\n"
+      "\n"
+      "      auto tmp_buf = GetTmp<T>();\n"
+      "      for (int i = FULL_MASK_LEN; i < k; i += FULL_MASK_LEN) {\n"
+      "        pipe_barrier(PIPE_V);\n"
+      "        WholeReduceFunc(tmp_buf, src[i], FULL_MASK_LEN, m, 1, 1, utils::BlkLen<T>(k), ReduceOrder::ORDER_ONLY_VALUE);\n"
+      "        pipe_barrier(PIPE_V);\n"
+      "        BinaryFunc(dst, dst, tmp_buf, m);\n"
+      "      }\n"
+      "    } else {\n"
+      "      ASSERT(false && \"Reduce k size not support.\");\n"
+      "    }\n"
+      "}\n"
   };
+}
+
+std::string codegen::Tiler::TailBlockParamInit() {
+  std::stringstream code;
+  // first axis which is not block_outer
+  ascir::AxisId axis_id_inner;
+  for (auto &[id, axis] : this->axis) {
+    if (axis.type == ascir::Axis::AXIS_TYPE_BLOCK_INNER) {
+      axis_id_inner = id;
+      std::cout << "xxxxxx   " << axis.Str() << std::endl;
+      break;
+    }
+  }
+
+  // judge in tail cores
+  ascir::AxisId axis_id_origin = GetAxis(axis_id_inner).from[0];
+  //"for (" << axis.AsArg() << " = 0; "
+  code << main_core_cnt.AsArg() << " = " << AxisSize(axis_id_origin) << " / " << AxisSize(axis_id_inner) << ";" << std::endl;
+  code << main_tail_core_cnt.AsArg() << " = " << AxisSize(axis_id_inner) << ";" << std::endl;
+  code << "if (" << this->block_dim.name << " >= " << main_core_cnt.name <<") {";
+  code << std::endl;
+  code << main_tail_core_cnt.name << " = " << AxisSize(axis_id_origin) << " - " << main_core_cnt.name << " * " << AxisSize(axis_id_inner) << ";";
+  code << std::endl << "}" <<std::endl;
+  return code.str();
 }
 
 std::string AscendCApiExtend::FunctionDefines() {
@@ -476,6 +502,7 @@ std::string KernelUtils::FunctionDefines() {
 
   return ss.str();
 }
+
 
 std::string KernelUtils::Max() {
   return "utils::Max";
@@ -568,7 +595,6 @@ Tensor& TPipe::AddTensor(const Tensor& tensor) {
         buf->not_merge_tensors.insert(t.id);
     }
   }
-
   return t;
 }
 
@@ -748,7 +774,6 @@ std::string TPipe::LocalTQueAlloc() const {
       if (tensor == this->tensors.end()) {
         throw std::runtime_error("Tensor not found: " + std::to_string(tid));
       }
-
       if (is_first) {
         is_first = false;
       } else {
@@ -805,7 +830,6 @@ std::string TPipe::LocalTBufAlloc() const {
       if (tensor == this->tensors.end()) {
         throw std::runtime_error("Tensor not found: " + std::to_string(tid));
       }
-
       if (is_first) {
         is_first = false;
       } else {
@@ -897,70 +921,82 @@ ApiCall::ApiCall(const ascir::NodeView &node) {
   }
 }
 
-std::string NopApicall(std::string func, const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis,
+std::string NopApicall(std::string func, std::string cal_size, const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis,
                        const std::vector<std::reference_wrapper<const Tensor>> &inputs,
                        const std::vector<std::reference_wrapper<const Tensor>> &outputs) {
     return "";
 }
 
-std::string UnaryApicall(std::string unaryname, const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis,
+std::string ApiCallSize(std::string ub_size, std::string cal_size) {
+  std::string size = ub_size;
+  if (cal_size == "") {
+    size = ub_size;
+  } else if (cal_size != "0") {
+    size = "std::min(" + ub_size + ", " + ub_size + " * " + cal_size + " * " + ub_size + ")";
+  }
+  return size;
+}
+
+std::string UnaryApicall(std::string unaryname, std::string cal_size, const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis,
                          const std::vector<std::reference_wrapper<const Tensor>> &inputs,
                          const std::vector<std::reference_wrapper<const Tensor>> &outputs) {
     auto x = inputs[0].get();
     auto y = outputs[0].get();
     stringstream ss;
+    std::string size = ApiCallSize(x.size.Str(), cal_size);
     ss << unaryname << "(" << y << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, y) << "], " << x << "["
-       << tpipe.tiler.TensorVectorizedOffset(current_axis, x) << "], " << x.size << ");" << std::endl;
+       << tpipe.tiler.TensorVectorizedOffset(current_axis, x) << "], " << size << ");" << std::endl;
     return ss.str();
 }
 
-std::string BinaryApicall(std::string binaryname, const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis,
+std::string BinaryApicall(std::string binaryname, const std::string& cal_size, const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis,
                           const std::vector<std::reference_wrapper<const Tensor>> &inputs,
                           const std::vector<std::reference_wrapper<const Tensor>> &outputs) {
     auto x1 = inputs[0].get();
     auto x2 = inputs[1].get();
     auto y = outputs[0].get();
+    std::string size = ApiCallSize(x1.size.Str(), cal_size);
     stringstream ss;
     ss << binaryname << "(" << y << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, y) << "], "
        << x1 << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, x1) << "], "
        << x2 << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, x2) << "], "
-       << x1.size << ");" << std::endl;
+       << size << ");" << std::endl;
     return ss.str();
 }
 
-std::string ReduceApicall(std::string api_name, const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis,
+std::string ReduceApicall(std::string api_name, std::string cal_size, const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis,
                           const std::vector<std::reference_wrapper<const Tensor>> &inputs,
                           const std::vector<std::reference_wrapper<const Tensor>> &outputs) {
-    std::map<std::string, pair<std::string, std::string>> api_names = {
-        {"Max", {"WholeReduceMax", "Max"}},
-        {"Min", {"WholeReduceMin", "Min"}},
-        {"Sum", {"WholeReduceSumAdapt", "Add"}},
-    };
-    auto iter = api_names.find(api_name);
-    if (iter == api_names.end()) {
-        throw std::runtime_error("Unsupported reduce api: " + api_name);
-    }
+  std::map<std::string, pair<std::string, std::string>> api_names = {
+      {"Max", {"WholeReduceMax", "Max"}},
+      {"Min", {"WholeReduceMin", "Min"}},
+      {"Sum", {"WholeReduceSumAdapt", "Add"}},
+  };
+  auto iter = api_names.find(api_name);
+  if (iter == api_names.end()) {
+    throw std::runtime_error("Unsupported reduce api: " + api_name);
+  }
 
-    auto& [reduce_func, binary_func] = iter->second;
+  auto& [reduce_func, binary_func] = iter->second;
 
-    auto x = inputs[0].get();
-    auto y = outputs[0].get();
+  auto x = inputs[0].get();
+  auto y = outputs[0].get();
 
-    auto m_pos = x.vectorized_axis_pos[0];
-    auto k_pos = x.vectorized_axis_pos[1];
+  auto m_pos = x.vectorized_axis_pos[0];
+  auto k_pos = x.vectorized_axis_pos[1];
 
-    stringstream ss;
-    ss << "ReduceLast<"
-            << Tensor::DtypeName(y.dtype) << ", "
-            << reduce_func << ", "
-            << binary_func
-        << ">" << "("
-        << y << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, y) << "], "
-        << x << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, x) << "], "
-        << tpipe.tiler.Size(x.axis_size[m_pos]) << ", "
-        << tpipe.tiler.Size(x.axis_size[k_pos])
-        << ");" << std::endl;
-    return ss.str();
+  stringstream ss;
+  ss << "ReduceLast<"
+     << Tensor::DtypeName(y.dtype) << ", "
+     << reduce_func << ", "
+     << binary_func
+     << ">" << "("
+     << y << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, y) << "], "
+     << x << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, x) << "], "
+     << tpipe.tiler.Size(x.axis_size[m_pos]) << ", "
+     << tpipe.tiler.Size(x.axis_size[k_pos])
+     << ");" << std::endl;
+  return ss.str();
 }
 
 std::vector<uint32_t> NonZeroVecAxisPos(const Tensor& tensor) {
@@ -974,7 +1010,7 @@ std::vector<uint32_t> NonZeroVecAxisPos(const Tensor& tensor) {
   return axis_pos;
 }
 
-std::string LoadApiCall(const std::string &api_name, const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis,
+std::string LoadApiCall(const std::string &api_name, const std::string& cal_size, const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis,
                         const std::vector<std::reference_wrapper<const Tensor>> &inputs,
                         const std::vector<std::reference_wrapper<const Tensor>> &outputs)
 {
@@ -1017,7 +1053,7 @@ std::string LoadApiCall(const std::string &api_name, const TPipe &tpipe, const s
     return ss.str();
 }
 
-std::string StoreApiCall(const std::string &api_name, const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis,
+std::string StoreApiCall(const std::string &api_name, const std::string& cal_size, const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis,
                          const std::vector<std::reference_wrapper<const Tensor>> &inputs,
                          const std::vector<std::reference_wrapper<const Tensor>> &outputs)
 {
@@ -1059,7 +1095,7 @@ std::string StoreApiCall(const std::string &api_name, const TPipe &tpipe, const 
     return ss.str();
 }
 
-std::string BroadcastApiCall(const std::string& api_name, const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis,
+std::string BroadcastApiCall(const std::string& api_name, const std::string& cal_size, const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis,
                              const std::vector<std::reference_wrapper<const Tensor>> &inputs,
                              const std::vector<std::reference_wrapper<const Tensor>> &outputs)
 {
@@ -1086,10 +1122,11 @@ std::string BroadcastApiCall(const std::string& api_name, const TPipe &tpipe, co
     return ss.str();
 }
 
-std::string ApiCall::Generate(const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis,
+std::string ApiCall::Generate(std::string cal_size, const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis,
                               const std::vector<std::reference_wrapper<const Tensor>> &inputs,
                               const std::vector<std::reference_wrapper<const Tensor>> &outputs) const {
-  using Funcptr = std::function<std::string(std::string, const TPipe&, const std::vector<ascir::AxisId>&,
+  stringstream ss;
+  using Funcptr = std::function<std::string(std::string, std::string, const TPipe&, const std::vector<ascir::AxisId>&,
                                             const std::vector<std::reference_wrapper<const Tensor>>&,
                                             const std::vector<std::reference_wrapper<const Tensor>>&)>;
   map<std::string, pair<std::string, Funcptr>> type2apicall = {
@@ -1105,14 +1142,13 @@ std::string ApiCall::Generate(const TPipe &tpipe, const std::vector<ascir::AxisI
       {Sum::Type, {"Sum", ReduceApicall}},
   };
 
-  stringstream ss;
   auto it = type2apicall.find(this->type);
   if (it == type2apicall.end()) {
       throw std::runtime_error("Unsupported API call: " + this->type);
   }
 
   auto &[api_name, func] = it->second;
-  ss << func(api_name, tpipe, current_axis, inputs, outputs);
+  ss << func(api_name, cal_size, tpipe, current_axis, inputs, outputs);
   return ss.str();
 }
 
@@ -1148,7 +1184,7 @@ void Stage::AddCall(const ascir::NodeView &node) {
   this->calls.emplace_back(ApiCall(node));
 }
 
-std::string Stage::GenerateApiCalls(const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis) const
+std::string Stage::GenerateApiCalls(std::string cal_size, const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis) const
 {
   std::stringstream ss;
 
@@ -1179,7 +1215,7 @@ std::string Stage::GenerateApiCalls(const TPipe &tpipe, const std::vector<ascir:
       }
     }
 
-    ss << call.Generate(tpipe, current_axis, input_tensors, output_tensors);
+    ss << call.Generate(cal_size, tpipe, current_axis, input_tensors, output_tensors);
 
     for (auto o: call.outputs) {
       unsynced_tensors.insert(o);
@@ -1191,7 +1227,7 @@ std::string Stage::GenerateApiCalls(const TPipe &tpipe, const std::vector<ascir:
   return ss.str();
 }
 
-std::string Stage::Generate(const TPipe &tpipe, const std::vector<ascir::AxisId>& current_axis) const {
+std::string Stage::Generate(std::string cal_size, const TPipe &tpipe, const std::vector<ascir::AxisId>& current_axis) const {
   stringstream ss;
   ss << "{" << std::endl;
 
@@ -1205,7 +1241,7 @@ std::string Stage::Generate(const TPipe &tpipe, const std::vector<ascir::AxisId>
     ss << que.AllocBuf() << std::endl;
   }
 
-  ss << this->GenerateApiCalls(tpipe, current_axis);
+  ss << this->GenerateApiCalls(cal_size, tpipe, current_axis);
 
   // Read/Write que/buf Enque/free
   for (auto write_que_id : this->write_ques) {
@@ -1333,7 +1369,8 @@ void Looper::AddNode(const ascir::NodeView node) {
   stage.AddCall(node);
 }
 
-void Looper::GenerateLoop(const Tiler &tiler, const TPipe& tpipe, std::vector<ascir::AxisId>& current_axis, const Loop &loop, std::stringstream &ss) const {
+void Looper::GenerateLoop(Axis out_axis, std::string extent_size, std::string cal_size, const Tiler &tiler, const TPipe&
+                          tpipe, std::vector<ascir::AxisId>& current_axis, const Loop &loop, std::stringstream &ss) const {
   for (auto& [type, body] : loop.body) {
     if (type == Loop::LOOP) {
         auto loop = this->loops[body];
@@ -1341,17 +1378,31 @@ void Looper::GenerateLoop(const Tiler &tiler, const TPipe& tpipe, std::vector<as
 
         auto axis = tiler.GetAxis(loop.axis);
         if (axis.type == Axis::AXIS_TYPE_BLOCK_OUTER) {
-            this->GenerateLoop(tiler, tpipe, current_axis, loop, ss);
+            this->GenerateLoop(axis, extent_size, cal_size, tiler, tpipe, current_axis, loop, ss);
         } else {
-            ss << "for (" << axis.AsArg() << " = 0; " << axis << " < " << tiler.Size(axis.size) << "; " << axis << "++) {" << std::endl;
-            this->GenerateLoop(tiler, tpipe,  current_axis, loop, ss);
+            std::string main_size = axis.type == ascir::Axis::AXIS_TYPE_BLOCK_INNER ? tiler.main_tail_core_cnt.name : tiler.Size(axis.size);
+            // if only ceildiv, change api's size
+            // if ceildiv has n for's axis, change extent
+            if (main_size.find("/") != string::npos) {
+              cal_size = main_size + " - " + axis.Str();
+              main_size = "ceil(1.0 * " + main_size + ")";
+            } else {
+              if (axis.type != ascir::Axis::AXIS_TYPE_BLOCK_INNER) {
+                cal_size = "0";//do not change
+                extent_size = "std::min(" + main_size + ", " + main_size + " * " + tiler.Size(out_axis.size) + " - " +
+                    main_size + " * " + out_axis.Str() + ")";
+                main_size = extent_size;
+              }
+            }
+            ss << "for (" << axis.AsArg() << " = 0; " << axis << " < " << main_size << "; " << axis << "++) {" << std::endl;
+            this->GenerateLoop(axis, extent_size, cal_size, tiler, tpipe,  current_axis, loop, ss);
             ss << "}" << std::endl;
         }
 
         current_axis.pop_back();
     } else if (type == Loop::STAGE) {
         auto stage = this->stages[body];
-        ss << stage.Generate(tpipe, current_axis);
+        ss << stage.Generate(cal_size, tpipe, current_axis);
     } else {
         throw std::runtime_error("Unknown body type.");
     }
@@ -1361,7 +1412,7 @@ void Looper::GenerateLoop(const Tiler &tiler, const TPipe& tpipe, std::vector<as
 std::string Looper::GenerateLoop(const Tiler &tiler, const TPipe& tpipe) const {
   stringstream ss;
   std::vector<ascir::AxisId> current_axis;
-  this->GenerateLoop(tiler, tpipe, current_axis, this->loops[this->root_loop], ss);
+  this->GenerateLoop(tiler.GetAxis(0), "", "", tiler, tpipe, current_axis, this->loops[this->root_loop], ss);
   return ss.str();
 }
 
@@ -1380,6 +1431,7 @@ std::string Kernel::IncludeAndDefines() const {
     ss << "#endif" << std::endl;
     ss << std::endl;
     ss << "#include \"kernel_operator.h\"" << std::endl;
+    ss << "#include <math.h>" << std::endl;
     ss << std::endl;
     ss << "using namespace AscendC;" << std::endl;
     return ss.str();
@@ -1448,9 +1500,9 @@ std::string Kernel::LocalTensorQueBufAlloc() const {
 std::string Kernel::TmpBufAlloc() const {
   stringstream ss;
   ss << "TBuf<TPosition::VECCALC> tmp;" << std::endl
-   << "tpipe.InitBuffer(tmp, 8 * 1024);" << std::endl
-   << "LocalTensor<uint8_t> tmp_buf = tmp.Get<uint8_t>();" << std::endl
-   << "SetTmp(tmp_buf);" << std::endl;
+     << "tpipe.InitBuffer(tmp, 8 * 1024);" << std::endl
+     << "LocalTensor<uint8_t> tmp_buf = tmp.Get<uint8_t>();" << std::endl
+     << "SetTmp(tmp_buf);" << std::endl;
   return ss.str();
 }
 
@@ -1494,9 +1546,17 @@ Kernel Kernel::ParseGraph(const ascir::ImplGraph &graph) {
     auto desc = node->GetOpDesc();
     for (auto output : node.outputs()) {
       auto tensor_name = node->GetName() + "_" + desc->GetOutputNameByIndex(output.Index());
+      std::cout<<"tensor_name == "<<tensor_name<<std::endl;
       kernel.tpipe.AddTensor(output, tensor_name);
+      /*if (output.mem.position == ascir::POSITION_VECIN) {
+        std::cout<<"q111111"<<std::endl;
+        tensor_name = node->GetName() + "_" + desc->GetOutputNameByIndex(output.Index()) + "_tail";
+        std::cout<<"vecin tail tensor_name == "<<tensor_name<<std::endl;
+        kernel.tpipe.AddTensor(output, tensor_name);
+      }*/
     }
   }
+  std::cout<<"finishhhhhhhh";
 
   // Parse for loop
   kernel.looper.InitRootLoop();
@@ -1530,10 +1590,11 @@ std::string Kernel::Generate() {
   ss << std::endl;
   ss << this->tiler.BlockOutterAxisDefine();
   ss << std::endl;
+  ss << this->tiler.TailBlockParamInit();
+  ss << std::endl;
   ss << this->GlobalTensorInit();
   ss << std::endl;
   ss << this->LocalTensorQueBufAlloc();
-
   ss << this->TmpBufAlloc();
 
   ss << this->looper.GenerateLoop(this->tiler, this->tpipe);
