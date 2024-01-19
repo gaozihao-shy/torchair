@@ -147,6 +147,9 @@ class Tiler : public Code {
   Variable tiling_data;
 
   Int block_dim;
+  // former and tail block define
+  Int main_core_cnt;
+  Int main_tail_core_cnt;
   std::map<ascir::AxisId, codegen::Axis> axis;
   std::map<ascir::SizeVarId, ascir::SizeVar> sizes;
 
@@ -175,6 +178,7 @@ class Tiler : public Code {
    * 定义Block外轴，并用blockidx初始化。
    */
   std::string BlockOutterAxisDefine();
+  std::string TailBlockParamInit();
 };
 
 class TPipe : public Variable {
@@ -211,7 +215,7 @@ struct ApiCall {
   std::vector<ascir::TensorId> outputs;
 
   explicit ApiCall(const ascir::NodeView &node);
-  std::string Generate(const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis,
+  std::string Generate(std::string cal_size, const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis,
                        const std::vector<std::reference_wrapper<const Tensor>> &inputs,
                        const std::vector<std::reference_wrapper<const Tensor>> &outputs) const;
 };
@@ -227,8 +231,8 @@ struct Stage {
   explicit Stage(ascir::ComputeUnit unit);
   void AddCall(const ascir::NodeView &node);
 
-  std::string GenerateApiCalls(const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis) const;
-  std::string Generate(const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis) const;
+  std::string GenerateApiCalls(std::string cal_size, const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis) const;
+  std::string Generate(std::string cal_size, const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis) const;
 };
 
 struct Loop {
@@ -286,7 +290,8 @@ private:
    *   - current:{1}, axis{1,2}, vectorized_axis:2 --> 1
    */
   int LoopAxisDistance(const std::vector<ascir::AxisId> &axis, const ascir::AxisId vectorized_axis);
-  void GenerateLoop(const Tiler& tiler, const TPipe& tpipe, std::vector<ascir::AxisId>& current_axis, const Loop& loop, std::stringstream& ss) const;
+  void GenerateLoop(Axis out_axis, std::string extent_size, std::string cal_size, const Tiler& tiler, const TPipe& tpipe,
+                    std::vector<ascir::AxisId>& current_axis, const Loop& loop, std::stringstream& ss) const;
 };
 
 class AscendCApiExtend {
