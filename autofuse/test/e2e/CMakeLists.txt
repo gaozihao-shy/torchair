@@ -6,6 +6,7 @@ add_library(e2e SHARED
     ./e2e_softmax.cpp
     ./e2e_broadcast.cpp
     ./e2e_rmax.cpp
+    ./e2e_abs_exp_with_workspace.cpp
     )
 target_link_libraries(e2e PUBLIC
     autofuse
@@ -36,4 +37,5 @@ else()
     add_subdirectory(load_sub_store_expect_code)
     add_subdirectory(load_broadcast_store_expect_code)
     add_subdirectory(load_rmax_store)
+    add_subdirectory(abs_exp_with_workspace)
 endif()

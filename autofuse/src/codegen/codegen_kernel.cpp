@@ -1501,7 +1501,7 @@ Kernel Kernel::ParseGraph(const ascir::ImplGraph &graph) {
   // Parse for loop
   kernel.looper.InitRootLoop();
   for (auto node : graph.GetAllNodes()) {
-    if (IsOps<Data>(node) || IsOps<Output>(node)) {
+    if (node.attr.api.type != ascir::API_TYPE_COMPUTE) {
       continue;
     }
 
