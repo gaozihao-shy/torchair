@@ -47967,12 +47967,12 @@ def RmsNorm(x: Tensor,
 # This api is auto-generated from IR AddRmsNorm
 @auto_convert_to_tensor([False, False, False], [False, False, False])
 def AddRmsNorm(x1: Tensor,
-            x2: Tensor,
-            gamma: Tensor,
-            *,
-            epsilon: float = 0.000001,
-            dependencies=[],
-            node_name=None):
+               x2: Tensor,
+               gamma: Tensor,
+               *,
+               epsilon: float = 0.000001,
+               dependencies=[],
+               node_name=None):
     """REG_OP(AddRmsNorm)\n
 .INPUT(x1, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
 .INPUT(x2, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
