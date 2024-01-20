@@ -15,9 +15,12 @@ int main(int argc, char *argv[]) {
   Graph graph("load_rmax_store");
   LoadRmaxStore_BeforeAutofuse(graph);
 
-  Graph impl_graph("load_rmax_store");
-  impl_graph.CopyFrom(graph);
-  LoadRmaxStore_AfterAutofuse(impl_graph);
+  //Graph impl_graph("load_rmax_store");
+  //impl_graph.CopyFrom(graph);
+  //LoadRmaxStore_AfterAutofuse(impl_graph);
+  std::vector<ascir::ImplGraph> impl_graph;
+  optimize::Optimizer optimizer{optimize::OptimizerOptions{}};
+  optimizer.Optimize(graph, impl_graph);
 
   std::cout << ascir::utils::DebugImplGraphStr(impl_graph) << std::endl;
 

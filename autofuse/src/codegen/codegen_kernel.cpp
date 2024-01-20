@@ -1304,7 +1304,16 @@ void Looper::EndRootLoop() {
 void Looper::AddNode(const ascir::NodeView node) {
   auto axis = node.attr.sched.axis();
   auto loop_axis = node.attr.sched.loop_axis();
-
+  std::cout<<"node:"<<static_cast<int>(node.attr.hint.compute_type)<<"   "<<
+  node->GetName()<<std::endl<<"axis   ";
+  for (auto a : axis) {
+    std::cout<<static_cast<int>(a)<<"   ";
+  }
+  std::cout<<std::endl<<"loop_axis === "<<static_cast<int>(loop_axis)<<std::endl<<"current_aixs   ";
+  for (auto a : this->current_axis) {
+    std::cout<<static_cast<int>(a)<<"   ";
+  }
+  std::cout<<std::endl;
   int loop_distance = this->LoopAxisDistance(axis, loop_axis);
   while (loop_distance != 0) {
     if (loop_distance > 0) {
@@ -1329,8 +1338,25 @@ void Looper::AddNode(const ascir::NodeView node) {
   }
 
   auto& stage = this->stages[this->current_stage];
-
   stage.AddCall(node);
+  // if node's vectorized axis contain loop_axis, should exit loop:
+  for (auto output : node.outputs()) {
+    auto vectorized_axis = output.vectorized_axis();
+    std::cout<<"vectorized axis === ";
+    for(auto a : vectorized_axis) {
+      std::cout<<static_cast<int>(a)<<"   ";
+    }
+    std::cout<<std::endl;
+    for (int i=0;i<static_cast<int>(vectorized_axis.size()); ++i) {
+      if (vectorized_axis[i] == loop_axis) {
+        loop_distance = -(vectorized_axis.size() - i) + 1;
+        break;
+      }
+    }
+  }
+  if (loop_distance < 0) {
+    this->ExitLoop();
+  }
 }
 
 void Looper::GenerateLoop(const Tiler &tiler, const TPipe& tpipe, std::vector<ascir::AxisId>& current_axis, const Loop &loop, std::stringstream &ss) const {
@@ -1428,7 +1454,14 @@ std::string Kernel::GlobalTensorInit() const {
     ss << tensor->second.Define() << std::endl;
     ss << tensor->second.SetGlobalBuffer(this->outputs[i]) << std::endl;
   }
-
+  for (int i = 0; i < this->workspace_tensors.size(); i++) {
+    auto tensor = this->tpipe.tensors.find(this->workspace_tensors[i]);
+    if (tensor == this->tpipe.tensors.end()) {
+      throw std::runtime_error("Input tensor not found: " + std::to_string(this->workspace_tensors[i]));
+    }
+    ss << tensor->second.Define() << std::endl;
+    ss << tensor->second.SetGlobalBuffer(this->workspace[i]) << std::endl;
+  }
   return ss.str();
 }
 
@@ -1475,7 +1508,13 @@ Kernel Kernel::ParseGraph(const ascir::ImplGraph &graph) {
     kernel.outputs.emplace_back(GM_ADDR(output->GetName()));
     kernel.output_tensors.emplace_back(output.inputs[0]->mem.tensor_id);
   }
-
+  // parse workspace
+  for (auto node : graph.GetAllNodes()) {
+    if (node.attr.hint.compute_type == ascir::COMPUTE_WORKSPACE) {
+      kernel.workspace.emplace_back(GM_ADDR(node->GetName()));
+      kernel.workspace_tensors.emplace_back(node.inputs[0]->mem.tensor_id);
+    }
+  }
   // Parse for tiler
   for (auto axis : graph.axis()) {
     kernel.tiler.AddAxis(axis);
@@ -1492,8 +1531,16 @@ Kernel Kernel::ParseGraph(const ascir::ImplGraph &graph) {
     }
 
     auto desc = node->GetOpDesc();
+    int workspace_idx = 0;
     for (auto output : node.outputs()) {
       auto tensor_name = node->GetName() + "_" + desc->GetOutputNameByIndex(output.Index());
+      if (node.attr.hint.compute_type == ascir::COMPUTE_WORKSPACE) {
+        auto iter = kernel.tpipe.tensors.find(kernel.workspace_tensors[workspace_idx++]);
+        if (iter == kernel.tpipe.tensors.end()) {
+          throw std::runtime_error("Unsupported workspace tensor");
+        }
+        tensor_name = iter->second.name;
+      }
       kernel.tpipe.AddTensor(output, tensor_name);
     }
   }

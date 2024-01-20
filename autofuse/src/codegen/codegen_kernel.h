@@ -314,7 +314,8 @@ class Kernel {
   std::vector<ascir::TensorId> input_tensors;
   std::vector<GM_ADDR> outputs;
   std::vector<ascir::TensorId> output_tensors;
-
+  std::vector<ascir::TensorId> workspace_tensors;
+  std::vector<GM_ADDR> workspace;
   std::string name;
 
   Tiler tiler;

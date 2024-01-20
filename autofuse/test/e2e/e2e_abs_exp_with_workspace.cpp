@@ -154,6 +154,10 @@ void AbsExpWorkspace_AfterAutofuse(ascir::ImplGraph& graph) {
       continue;
     }
 
+    /*ss << "  tiling_data.set_z0Tb_size(1);" << std::endl;
+    ss << "  tiling_data.set_z0t_size(32);" << std::endl;
+    ss << "  tiling_data.set_z1t_size(32);" << std::endl;*/
+
     graph.ApplySplit(node, z0T.id, z0t.id);
     graph.ApplySplit(node, z0TB.id, z0Tb.id);
     graph.ApplySplit(node, z1T.id, z1t.id);
@@ -168,10 +172,7 @@ void AbsExpWorkspace_AfterAutofuse(ascir::ImplGraph& graph) {
   abs.outputs[0].vectorized_axis = {z0t.id, z1t.id};
 
   store.attr.sched.loop_axis = z1T.id;
-  store.outputs[0].vectorized_axis = {z0t.id, z1t.id};
-
-  workspace.attr.sched.loop_axis = z1T.id;
-  workspace.outputs[0].vectorized_axis = {z0t.id, z1t.id};
+  store.outputs[0].vectorized_axis = {z1T.id, z0t.id, z1t.id};
 
   load1.attr.sched.loop_axis = z1T.id;
   load1.outputs[0].vectorized_axis = {z0t.id, z1t.id};
@@ -263,4 +264,3 @@ void AbsExpWorkspace_AfterAutofuse(ascir::ImplGraph& graph) {
   store1.outputs[0].opt.ref_tensor = ID_NONE;
   store1.outputs[0].opt.merge_scope = ID_NONE;
 }
-

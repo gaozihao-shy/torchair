@@ -21,8 +21,9 @@ int main(int argc, char *argv[]) {
 
   std::cout << ascir::utils::DebugImplGraphStr(impl_graph) << std::endl;
 
+  std::string path = "/mnt/c/code/wxd/torchair/autofuse/build/test/e2e/abs_exp_with_workspace/libtest_abs_exp_workspace_tiling_gen.so";
   codegen::Codegen c(codegen::CodegenOptions{
-      .tiling_lib_path = "./libtest_abs_exp_workspace_codegen_tiling_gen.so",
+      .tiling_lib_path = path,
       .tiling_lib_codegen_symbol = "CodegenTiling",
   });
   auto result = c.Generate(graph, {impl_graph});

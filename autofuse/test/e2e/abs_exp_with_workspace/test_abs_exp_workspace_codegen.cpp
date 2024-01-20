@@ -53,4 +53,3 @@ TEST_P(E2E_LoadAbsStore_Code, CalculateCorrect) {
 
 INSTANTIATE_TEST_SUITE_P(CalcWithDifferentShape, E2E_LoadAbsStore_Code,
     ::testing::Values(std::vector<int>{96, 16, 16}));
-
