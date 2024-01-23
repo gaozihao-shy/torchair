@@ -1,5 +1,7 @@
 #include "optimize.h"
 
+#include "attr_utils.h"
+
 #include "ascir_ops.h"
 #include "autoschedule/autoschedule.h"
 
@@ -46,12 +48,45 @@ static void DataInferOutput(ascir::NodeView &node) {
   node.attr.hint.compute_type = COMPUTE_DATA;
 }
 
+static void WorkspaceInferOutput(ascir::NodeView &node) {
+  node.attr.hint.compute_type = COMPUTE_WORKSPACE;
+}
+
+static void CastInferOutput(ascir::NodeView &node) {
+  node.attr.hint.compute_type = COMPUTE_ELEWISE;
+
+  int64_t dtype;
+  ge::AttrUtils::GetInt(node->GetOpDesc(), ops::Cast::ATTR_dst_type, dtype);
+  node.outputs[0].dtype = (ge::DataType)dtype;
+  node.outputs[0].axis = node.inputs[0]->axis();
+  node.outputs[0].repeats = node.inputs[0]->repeats();
+  node.outputs[0].strides = node.inputs[0]->strides();
+}
+
 static void ElemwiseUniaryInferOutput(ascir::NodeView &node) {
   node.attr.hint.compute_type = COMPUTE_ELEWISE;
   node.outputs[0].dtype = (ge::DataType)node.inputs[0]->dtype;
   node.outputs[0].axis = node.inputs[0]->axis();
   node.outputs[0].repeats = node.inputs[0]->repeats();
   node.outputs[0].strides = node.inputs[0]->strides();
+}
+
+static void ElemwiseBinaryInferOutput(ascir::NodeView &node) {
+  node.attr.hint.compute_type = COMPUTE_ELEWISE;
+  node.outputs[0].dtype = (ge::DataType)node.inputs[0]->dtype;
+  node.outputs[0].axis = node.inputs[0]->axis();
+  node.outputs[0].repeats = node.inputs[0]->repeats();
+  node.outputs[0].strides = node.inputs[0]->strides();
+}
+
+static void ReduceInferOutput(ascir::NodeView &node) {
+  node.attr.hint.compute_type = COMPUTE_REDUCE;
+  node.outputs[0].dtype = (ge::DataType)node.inputs[0]->dtype;
+}
+
+static void BroadcastInferOutput(ascir::NodeView &node) {
+  node.attr.hint.compute_type = COMPUTE_BROADCAST;
+  node.outputs[0].dtype = (ge::DataType)node.inputs[0]->dtype;
 }
 
 static void LoadInferOutput(ascir::NodeView &node) {
@@ -67,17 +102,27 @@ static void StoreInferOutput(ascir::NodeView &node) {
 int Optimizer::InferOutput(ascir::HintGraph &graph) {
   const map<std::string, std::function<void(NodeView&)>> infer_funcs = {
     {ops::Data::Type, &DataInferOutput},
+    {ops::Workspace::Type, &WorkspaceInferOutput},
     {ops::Output::Type, &DataInferOutput},
     {ops::Load::Type, &LoadInferOutput},
+    {ops::Broadcast::Type, &BroadcastInferOutput},
     {ops::Store::Type, &StoreInferOutput},
-    {ops::Abs::Type, &ElemwiseUniaryInferOutput}
+    {ops::Cast::Type, &CastInferOutput},
+    {ops::Abs::Type, &ElemwiseUniaryInferOutput},
+    {ops::Max::Type, &ReduceInferOutput},
+    {ops::Sum::Type, &ReduceInferOutput},
+    {ops::Sub::Type, &ElemwiseBinaryInferOutput},
+    {ops::Div::Type, &ElemwiseBinaryInferOutput},
+    {ops::Exp::Type, &ElemwiseUniaryInferOutput},
   };
 
   for (auto node : graph.GetAllNodes()) {
     auto it = infer_funcs.find(node->GetType().c_str());
-    if (it != infer_funcs.end()) {
-      it->second(node);
+    if (it == infer_funcs.end()) {
+      throw std::runtime_error("Infer for " + node->GetType() + " is not supported yet.");
     }
+
+    it->second(node);
   }
 
   return 0;
@@ -101,17 +146,26 @@ static void MteGetApiInfo(ascir::NodeView &node) {
 int Optimizer::GetApiInfo(const ascir::HintGraph &graph, ascir::ImplGraph &optimize_graph) {
   const map<std::string, std::function<void(NodeView &)>> get_funcs = {
     {ops::Data::Type, &DataGetApiInfo},
+    {ops::Workspace::Type, &DataGetApiInfo},
     {ops::Output::Type, &DataGetApiInfo},
     {ops::Load::Type, &MteGetApiInfo},
     {ops::Store::Type, &MteGetApiInfo},
-    {ops::Abs::Type, &VectorGetApiInfo}
+    {ops::Broadcast::Type, &VectorGetApiInfo},
+    {ops::Cast::Type, &VectorGetApiInfo},
+    {ops::Abs::Type, &VectorGetApiInfo},
+    {ops::Max::Type, &VectorGetApiInfo},
+    {ops::Sum::Type, &VectorGetApiInfo},
+    {ops::Sub::Type, &VectorGetApiInfo},
+    {ops::Div::Type, &VectorGetApiInfo},
+    {ops::Exp::Type, &VectorGetApiInfo},
   };
 
   for (auto node : optimize_graph.GetAllNodes()) {
     auto it = get_funcs.find(node->GetType().c_str());
-    if (it!= get_funcs.end()) {
-      it->second(node);
+    if (it == get_funcs.end()) {
+      throw std::runtime_error("Can not find api info for node " + node->GetName());
     }
+    it->second(node);
   }
   return 0;
 }
