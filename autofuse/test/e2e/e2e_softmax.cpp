@@ -20,186 +20,538 @@ void Softmax_BeforeAutofuse(ascir::HintGraph &graph) {
 
   int exec_order = 0;
 
+  // buf0
+  Data size_vars("size_vars");
+  size_vars.attr.sched.exec_order = exec_order++;
+
   Data arg4_1("arg4_1");
   arg4_1.attr.sched.exec_order = exec_order++;
+  arg4_1.attr.sched.axis = axis;
   arg4_1.y.dtype = ge::DT_FLOAT16;
 
-  // buf0
-  Data buf0("buf0");
-  Load b0_load("b0_load");
-  b0_load.x = arg4_1;
-  b0_load.attr.sched.exec_order = exec_order++;
-  b0_load.attr.sched.axis = axis;
-  b0_load.y.dtype = ge::DT_FLOAT16;
-  b0_load.y.axis = axis;
-  b0_load.y.repeats = {s0*s1*s2, s3};
-  b0_load.y.strides = {s3, ONE};
+  Load load("load");
+  load.attr.sched.exec_order = exec_order++;
+  load.attr.sched.axis = axis;
+  load.x = arg4_1;
+  load.y.axis = axis;
+  load.y.strides = {s3, ONE};
+  load.y.repeats = {s0*s1*s2, s3};
 
-  Max b0_max("b0_max");
-  b0_max.x = b0_load.y;
-  b0_max.attr.sched.exec_order = exec_order++;
-  b0_max.attr.sched.axis = axis;
-  b0_max.y.dtype = ge::DT_FLOAT16;
-  b0_max.y.axis = axis;
-  b0_max.y.repeats = {s0*s1*s2, s3};
-  b0_max.y.strides = {ONE, ZERO};
+  Cast cast("cast");
+  cast.attr.sched.exec_order = exec_order++;
+  cast.attr.sched.axis = axis;
+  cast.x = load;
+  cast.dst_type = ge::DT_FLOAT;
+  cast.y.axis = axis;
+  cast.y.strides = {s3, ONE};
+  cast.y.repeats = {s0*s1*s2, s3};
 
-  Store b0_store("b0_store");
-  b0_store.x = b0_max.y;
-  b0_store.attr.sched.exec_order = exec_order++;
-  b0_store.attr.sched.axis = axis;
-  b0_store.y.dtype = ge::DT_FLOAT16;
-  b0_store.y.axis = axis;
-  b0_store.y.repeats = {s0*s1*s2, s3};
-  b0_store.y.strides = {ONE, ZERO};
+  Max max("max");
+  max.attr.sched.exec_order = exec_order++;
+  max.attr.sched.axis = axis;
+  max.x = cast.y;
+  max.attr.hint.compute_type = ascir::COMPUTE_REDUCE;
+  max.y.axis = axis;
+  max.y.strides = {ONE, ZERO};
+  max.y.repeats = {s0*s1*s2, s3};
 
-  buf0.x = b0_store.y;
+  Store store("store");
+  store.attr.sched.exec_order = exec_order++;
+  store.attr.sched.axis = axis;
+  store.x = max.y;
+  store.y.axis = axis;
+  store.y.strides = {ONE, ZERO};
+  store.y.repeats = {s0*s1*s2, s3};
+
+  Workspace buf0("buf0");
   buf0.attr.sched.exec_order = exec_order++;
-  buf0.y.dtype = ge::DT_FLOAT16;
 
-  Data buf1("buf1");
-  Load b1_load("b1_load");
-  b1_load.x = arg4_1;
-  b1_load.attr.sched.exec_order = exec_order++;
-  b1_load.attr.sched.axis = axis;
-  b1_load.y.dtype = ge::DT_FLOAT16;
-  b1_load.y.axis = axis;
-  b1_load.y.repeats = {s0*s1*s2, s3};
-  b1_load.y.strides = {s3, ONE};
+  buf0.attr.sched.axis = axis;
+  buf0.x = store.y;
+  buf0.y.dtype = ge::DT_FLOAT;
+  buf0.y.repeats = {s0*s1*s2, s3};
 
-  Load b1_load1("b1_load1");
-  b1_load1.x = buf0.y;
-  b1_load1.attr.sched.exec_order = exec_order++;
-  b1_load1.attr.sched.axis = axis;
-  b1_load1.y.dtype = ge::DT_FLOAT16;
-  b1_load1.y.axis = axis;
-  b1_load1.y.repeats = {s0*s1*s2, s3};
-  b1_load1.y.strides = {ONE, ZERO};
+  // buf1
+  Load load1("load1");
+  load1.attr.sched.exec_order = exec_order++;
+  load1.attr.sched.axis = axis;
+  load1.x = arg4_1;
+  load1.y.axis = axis;
+  load1.y.strides = {s3, ONE};
+  load1.y.repeats = {s0*s1*s2, s3};
 
-  Broadcast b1_broadcast("b1_broadcast");
-  b1_broadcast.x = b1_load1.y;
-  b1_broadcast.attr.sched.exec_order = exec_order++;
-  b1_broadcast.attr.sched.axis = axis;
-  b1_broadcast.y.dtype = ge::DT_FLOAT16;
-  b1_broadcast.y.axis = axis;
-  b1_broadcast.y.repeats = {s0*s1*s2, s3};
-  b1_broadcast.y.strides = {s3, ONE};
+  Cast cast1("cast1");
+  cast1.attr.sched.exec_order = exec_order++;
+  cast1.attr.sched.axis = axis;
+  cast1.x = load1;
+  cast1.dst_type = ge::DT_FLOAT;
+  cast1.y.axis = axis;
+  cast1.y.strides = {s3, ONE};
+  cast1.y.repeats = {s0*s1*s2, s3};
 
-  Sub b1_sub("b1_sub");
-  b1_sub.x1 = b1_load.y;
-  b1_sub.x2 = b1_broadcast.y;
-  b1_sub.attr.sched.exec_order = exec_order++;
-  b1_sub.attr.sched.axis = axis;
-  b1_sub.y.dtype = ge::DT_FLOAT16;
-  b1_sub.y.axis = axis;
-  b1_sub.y.repeats = {s0*s1*s2, s3};
-  b1_sub.y.strides = {s3, ONE};
+  Load load2("load2");
+  load2.attr.sched.exec_order = exec_order++;
+  load2.attr.sched.axis = axis;
+  load2.x = buf0.y;
+  load2.y.axis = axis;
+  load2.y.strides = {ONE, ZERO};
+  load2.y.repeats = {s0*s1*s2, s3};
 
-  Exp b1_exp("b1_exp");
-  b1_exp.x = b1_sub.y;
-  b1_exp.attr.sched.exec_order = exec_order++;
-  b1_exp.attr.sched.axis = axis;
-  b1_exp.y.dtype = ge::DT_FLOAT16;
-  b1_exp.y.axis = axis;
-  b1_exp.y.repeats = {s0*s1*s2, s3};
-  b1_exp.y.strides = {s3, ONE};
+  Broadcast broadcast("broadcast");
+  broadcast.attr.sched.exec_order = exec_order++;
+  broadcast.attr.sched.axis = axis;
+  broadcast.x = load2.y;
+  broadcast.y.axis = axis;
+  broadcast.y.strides = {s3, ONE};
+  broadcast.y.repeats = {s0*s1*s2, s3};
 
-  Store b1_store("b1_store");
-  b1_store.x = b1_exp.y;
-  b1_store.attr.sched.exec_order = exec_order++;
-  b1_store.attr.sched.axis = axis;
-  b1_store.y.dtype = ge::DT_FLOAT16;
-  b1_store.y.axis = axis;
-  b1_store.y.repeats = {s0*s1*s2, s3};
-  b1_store.y.strides = {s3, ONE};
+  Sub sub("sub");
+  sub.attr.sched.exec_order = exec_order++;
+  sub.attr.sched.axis = axis;
+  sub.x1 = cast1.y;
+  sub.x2 = broadcast.y;
+  sub.y.axis = axis;
+  sub.y.strides = {s3, ONE};
+  sub.y.repeats = {s0*s1*s2, s3};
 
-  buf1.x = b1_store.y;
+  Exp exp("exp");
+  exp.attr.sched.exec_order = exec_order++;
+  exp.attr.sched.axis = axis;
+  exp.x = sub.y;
+  exp.y.axis = axis;
+  exp.y.strides = {s3, ONE};
+  exp.y.repeats = {s0*s1*s2, s3};
+
+  Store store1("store1");
+  store1.attr.sched.exec_order = exec_order++;
+  store1.attr.sched.axis = axis;
+  store1.x = exp.y;
+  store1.y.axis = axis;
+  store1.y.strides = {s3, ONE};
+  store1.y.repeats = {s0*s1*s2, s3};
+
+  Workspace buf1("buf1");
   buf1.attr.sched.exec_order = exec_order++;
-  buf1.y.dtype = ge::DT_FLOAT16;
+  buf1.attr.sched.axis = axis;
+  buf1.x = store1.y;
+  buf1.y.dtype = ge::DT_FLOAT;
 
-  Data buf2("buf2");
-  Load b2_load("b2_load");
-  b2_load.x = buf1;
-  b2_load.attr.sched.exec_order = exec_order++;
-  b2_load.attr.sched.axis = axis;
-  b2_load.y.dtype = ge::DT_FLOAT16;
-  b2_load.y.axis = axis;
-  b2_load.y.repeats = {s0*s1*s2, s3};
-  b2_load.y.strides = {s3, ONE};
+  Load load3("load3");
+  load3.attr.sched.exec_order = exec_order++;
+  load3.attr.sched.axis = axis;
+  load3.x = buf1;
+  load3.y.axis = axis;
+  load3.y.strides = {s3, ONE};
+  load3.y.repeats = {s0*s1*s2, s3};
 
-  Sum b2_sum("b2_sum");
-  b2_sum.x = b2_load.y;
-  b2_sum.attr.sched.exec_order = exec_order++;
-  b2_sum.attr.sched.axis = axis;
-  b2_sum.y.dtype = ge::DT_FLOAT16;
-  b2_sum.y.axis = axis;
-  b2_sum.y.repeats = {s0*s1*s2, s3};
-  b2_sum.y.strides = {ONE, ZERO};
+  Sum sum("sum");
+  sum.attr.sched.exec_order = exec_order++;
+  sum.attr.sched.axis = axis;
+  sum.x = load3.y;
+  sum.attr.hint.compute_type = ascir::COMPUTE_REDUCE;
+  sum.y.axis = axis;
+  sum.y.strides = {ONE, ZERO};
+  sum.y.repeats = {s0*s1*s2, s3};
 
-  Store b2_store("b2_store");
-  b2_store.x = b2_sum.y;
-  b2_store.attr.sched.exec_order = exec_order++;
-  b2_store.attr.sched.axis = axis;
-  b2_store.y.dtype = ge::DT_FLOAT16;
-  b2_store.y.axis = axis;
-  b2_store.y.repeats = {s0*s1*s2, s3};
-  b2_store.y.strides = {ONE, ZERO};
+  Store store2("store2");
+  store2.attr.sched.exec_order = exec_order++;
+  store2.attr.sched.axis = axis;
+  store2.x = sum.y;
+  store2.y.axis = axis;
+  store2.y.strides = {ONE, ZERO};
+  store2.y.repeats = {s0*s1*s2, s3};
 
-  buf2.x = b2_store.y;
+  Workspace buf2("buf2");
   buf2.attr.sched.exec_order = exec_order++;
-  buf2.y.dtype = ge::DT_FLOAT16;
+  buf2.attr.sched.axis = axis;
+  buf2.x = store2.y;
+  buf2.y.dtype = ge::DT_FLOAT;
 
-  Data buf3("buf3");
-  Load b3_load("b3_load");
-  b3_load.x = buf1;
-  b3_load.attr.sched.exec_order = exec_order++;
-  b3_load.attr.sched.axis = axis;
-  b3_load.y.dtype = ge::DT_FLOAT16;
-  b3_load.y.axis = axis;
-  b3_load.y.repeats = {s0*s1*s2, s3};
-  b3_load.y.strides = {s3, ONE};
+  Load load4("load4");
+  load4.attr.sched.exec_order = exec_order++;
+  load4.attr.sched.axis = axis;
+  load4.x = buf1;
+  load4.y.axis = axis;
+  load4.y.strides = {s3, ONE};
+  load4.y.repeats = {s0*s1*s2, s3};
 
-  Load b3_load1("b3_load1");
-  b3_load1.x = buf2;
-  b3_load1.attr.sched.exec_order = exec_order++;
-  b3_load1.attr.sched.axis = axis;
-  b3_load1.y.dtype = ge::DT_FLOAT16;
-  b3_load1.y.axis = axis;
-  b3_load1.y.repeats = {s0*s1*s2, s3};
-  b3_load1.y.strides = {ONE, ZERO};
+  Load load5("load5");
+  load5.attr.sched.exec_order = exec_order++;
+  load5.attr.sched.axis = axis;
+  load5.x = buf2;
+  load5.y.axis = axis;
+  load5.y.strides = {ONE, ZERO};
+  load5.y.repeats = {s0*s1*s2, s3};
 
-  Broadcast b3_broadcast("b3_broadcast");
-  b3_broadcast.x = b3_load1.y;
-  b3_broadcast.attr.sched.exec_order = exec_order++;
-  b3_broadcast.attr.sched.axis = axis;
-  b3_broadcast.y.dtype = ge::DT_FLOAT16;
-  b3_broadcast.y.axis = axis;
-  b3_broadcast.y.repeats = {s0 * s1 * s2, s3};
-  b3_broadcast.y.strides = {s3, ONE};
+  Broadcast broadcast1("broadcast1");
+  broadcast1.attr.sched.exec_order = exec_order++;
+  broadcast1.attr.sched.axis = axis;
+  broadcast1.x = load5.y;
+  broadcast1.y.axis = axis;
+  broadcast1.y.strides = {s3, ONE};
+  broadcast1.y.repeats = {s0 * s1 * s2, s3};
 
-  Div b3_div("b3_div");
-  b3_div.x1 = b3_load.y;
-  b3_div.x2 = b3_broadcast.y;
-  b3_div.attr.sched.exec_order = exec_order++;
-  b3_div.attr.sched.axis = axis;
-  b3_div.y.dtype = ge::DT_FLOAT16;
-  b3_div.y.axis = axis;
-  b3_div.y.repeats = {s0*s1*s2, s3};
-  b3_div.y.strides = {s3, ONE};
+  Div div("div");
+  div.attr.sched.exec_order = exec_order++;
+  div.attr.sched.axis = axis;
+  div.x1 = load4.y;
+  div.x2 = broadcast1.y;
+  div.y.axis = axis;
+  div.y.strides = {s3, ONE};
+  div.y.repeats = {s0*s1*s2, s3};
 
-  Store b3_store("b3_store");
-  b3_store.x = b3_div.y;
-  b3_store.attr.sched.exec_order = exec_order++;
-  b3_store.attr.sched.axis = axis;
-  b3_store.y.dtype = ge::DT_FLOAT16;
-  b3_store.y.axis = axis;
-  b3_store.y.repeats = {s0*s1*s2, s3};
-  b3_store.y.strides = {s3, ONE};
+  Cast cast2("cast2");
+  cast2.attr.sched.exec_order = exec_order++;
+  cast2.attr.sched.axis = axis;
+  cast2.x = div.y;
+  cast2.dst_type = ge::DT_FLOAT16;
+  cast2.y.axis = axis;
+  cast2.y.strides = {s3, ONE};
+  cast2.y.repeats = {s0*s1*s2, s3};
 
-  buf3.x = b3_store.y;
+  Store store3("store3");
+  store3.attr.sched.exec_order = exec_order++;
+  store3.attr.sched.axis = axis;
+  store3.x = cast2.y;
+  store3.y.axis = axis;
+  store3.y.strides = {s3, ONE};
+  store3.y.repeats = {s0*s1*s2, s3};
+
+  Output buf3("buf3");
+  buf3.attr.sched.axis = axis;
   buf3.attr.sched.exec_order = exec_order++;
+  buf3.x = store3.y;
+  buf3.y.dtype = ge::DT_FLOAT16;
+
+  graph.SetInputs({size_vars, arg4_1});
+  graph.SetOutputs({buf3});
+}
+
+void Softmax_AfterGetApiInfo(ascir::ImplGraph &graph) {
+  auto load = graph.Find("load");
+  load.attr.api.type = API_TYPE_COMPUTE;
+  load.attr.api.unit = UNIT_MTE;
+  load.attr.hint.compute_type = COMPUTE_LOAD;
+
+  auto cast = graph.Find("cast");
+  cast.attr.api.type = API_TYPE_COMPUTE;
+  cast.attr.api.unit = UNIT_VECTOR;
+  cast.attr.hint.compute_type = COMPUTE_ELEWISE;
+
+  auto max = graph.Find("max");
+  max.attr.api.type = API_TYPE_COMPUTE;
+  max.attr.api.unit = UNIT_VECTOR;
+  max.attr.hint.compute_type = COMPUTE_REDUCE;
+
+  auto store = graph.Find("store");
+  store.attr.api.type = API_TYPE_COMPUTE;
+  store.attr.api.unit = UNIT_MTE;
+  store.attr.hint.compute_type = COMPUTE_STORE;
+
+  auto workspace = graph.Find("buf0");
+  workspace.attr.api.type = API_TYPE_BUFFER;
+  workspace.attr.api.unit = UNIT_NONE;
+  workspace.attr.hint.compute_type = COMPUTE_WORKSPACE;
+
+  auto load1 = graph.Find("load1");
+  load1.attr.api.type = API_TYPE_COMPUTE;
+  load1.attr.api.unit = UNIT_MTE;
+  load1.attr.hint.compute_type = COMPUTE_LOAD;
+
+  auto cast1 = graph.Find("cast1");
+  cast1.attr.api.type = API_TYPE_COMPUTE;
+  cast1.attr.api.unit = UNIT_VECTOR;
+  cast1.attr.hint.compute_type = COMPUTE_ELEWISE;
+
+  auto load2 = graph.Find("load2");
+  load2.attr.api.type = API_TYPE_COMPUTE;
+  load2.attr.api.unit = UNIT_MTE;
+  load2.attr.hint.compute_type = COMPUTE_LOAD;
+
+  auto broadcast = graph.Find("broadcast");
+  broadcast.attr.api.type = API_TYPE_COMPUTE;
+  broadcast.attr.api.unit = UNIT_VECTOR;
+  broadcast.attr.hint.compute_type = COMPUTE_BROADCAST;
+
+  auto sub = graph.Find("sub");
+  sub.attr.api.type = API_TYPE_COMPUTE;
+  sub.attr.api.unit = UNIT_VECTOR;
+  sub.attr.hint.compute_type = COMPUTE_ELEWISE;
+
+  auto exp = graph.Find("exp");
+  exp.attr.api.type = API_TYPE_COMPUTE;
+  exp.attr.api.unit = UNIT_VECTOR;
+  exp.attr.hint.compute_type = COMPUTE_ELEWISE;
+
+  auto store1 = graph.Find("store1");
+  store1.attr.api.type = API_TYPE_COMPUTE;
+  store1.attr.api.unit = UNIT_MTE;
+  store1.attr.hint.compute_type = COMPUTE_STORE;
+
+  auto workspace1 = graph.Find("buf1");
+  workspace1.attr.api.type = API_TYPE_BUFFER;
+  workspace1.attr.api.unit = UNIT_NONE;
+  workspace1.attr.hint.compute_type = COMPUTE_WORKSPACE;
+
+  auto load3 = graph.Find("load3");
+  load3.attr.api.type = API_TYPE_COMPUTE;
+  load3.attr.api.unit = UNIT_MTE;
+  load3.attr.hint.compute_type = COMPUTE_LOAD;
+
+  auto sum = graph.Find("sum");
+  sum.attr.api.type = API_TYPE_COMPUTE;
+  sum.attr.api.unit = UNIT_VECTOR;
+  sum.attr.hint.compute_type = COMPUTE_REDUCE;
+
+  auto store2 = graph.Find("store2");
+  store2.attr.api.type = API_TYPE_COMPUTE;
+  store2.attr.api.unit = UNIT_MTE;
+  store2.attr.hint.compute_type = COMPUTE_STORE;
+
+  auto workspace2 = graph.Find("buf2");
+  workspace2.attr.api.type = API_TYPE_BUFFER;
+  workspace2.attr.api.unit = UNIT_NONE;
+  workspace2.attr.hint.compute_type = COMPUTE_WORKSPACE;
+
+  auto load4 = graph.Find("load4");
+  load4.attr.api.type = API_TYPE_COMPUTE;
+  load4.attr.api.unit = UNIT_MTE;
+  load4.attr.hint.compute_type = COMPUTE_LOAD;
+
+  auto load5 = graph.Find("load5");
+  load5.attr.api.type = API_TYPE_COMPUTE;
+  load5.attr.api.unit = UNIT_MTE;
+  load5.attr.hint.compute_type = COMPUTE_LOAD;
+
+  auto broadcast1 = graph.Find("broadcast1");
+  broadcast1.attr.api.type = API_TYPE_COMPUTE;
+  broadcast1.attr.api.unit = UNIT_VECTOR;
+  broadcast1.attr.hint.compute_type = COMPUTE_BROADCAST;
+
+  auto div = graph.Find("div");
+  div.attr.api.type = API_TYPE_COMPUTE;
+  div.attr.api.unit = UNIT_VECTOR;
+  div.attr.hint.compute_type = COMPUTE_ELEWISE;
+
+  auto cast2 = graph.Find("cast2");
+  cast2.attr.api.type = API_TYPE_COMPUTE;
+  cast2.attr.api.unit = UNIT_VECTOR;
+  cast2.attr.hint.compute_type = COMPUTE_ELEWISE;
+  std::cout<<"333333333"<<std::endl;
+
+  auto store3 = graph.Find("store3");
+  store3.attr.api.type = API_TYPE_COMPUTE;
+  store3.attr.api.unit = UNIT_MTE;
+  store3.attr.hint.compute_type = COMPUTE_STORE;
+}
+
+void Softmax_BeforeAutofuse_no_workspace(ascir::HintGraph &graph) {
+  auto ONE = SizeExpr::One();
+  auto ZERO = SizeExpr::Zero();
+
+  auto s0 = graph.CreateSizeVar("s0");
+  auto s1 = graph.CreateSizeVar("s1");
+  auto s2 = graph.CreateSizeVar("s2");
+  auto s3 = graph.CreateSizeVar("s3");
+
+  auto z0 = graph.CreateAxis("z0", s0 * s1 * s2);
+  auto z1 = graph.CreateAxis("z1", s3);
+
+  auto axis = {z0.id, z1.id};
+
+  int exec_order = 0;
+
+  // buf0
+  Data arg4_1("arg4_1");
+  arg4_1.attr.sched.exec_order = exec_order++;
+  arg4_1.attr.sched.axis = axis;
+  arg4_1.y.dtype = ge::DT_FLOAT16;
+
+  Load load("load");
+  load.attr.sched.exec_order = exec_order++;
+  load.attr.sched.axis = axis;
+  load.x = arg4_1;
+  load.y.axis = axis;
+  load.y.strides = {s3, ONE};
+  load.y.repeats = {s0*s1*s2, s3};
+
+  Cast cast("cast");
+  cast.attr.sched.exec_order = exec_order++;
+  cast.attr.sched.axis = axis;
+  cast.x = load;
+  cast.dst_type = ge::DT_FLOAT;
+  cast.y.axis = axis;
+  cast.y.strides = {s3, ONE};
+  cast.y.repeats = {s0*s1*s2, s3};
+
+  Max max("max");
+  max.attr.sched.exec_order = exec_order++;
+  max.attr.sched.axis = axis;
+  max.x = cast.y;
+  max.attr.hint.compute_type = ascir::COMPUTE_REDUCE;
+  max.y.axis = axis;
+  max.y.strides = {ONE, ZERO};
+  max.y.repeats = {s0*s1*s2, s3};
+
+  // buf1
+  Load load1("load1");
+  load1.attr.sched.exec_order = exec_order++;
+  load1.attr.sched.axis = axis;
+  load1.x = arg4_1;
+  load1.y.axis = axis;
+  load1.y.strides = {s3, ONE};
+  load1.y.repeats = {s0*s1*s2, s3};
+
+  Cast cast1("cast1");
+  cast1.attr.sched.exec_order = exec_order++;
+  cast1.attr.sched.axis = axis;
+  cast1.x = load1;
+  cast1.dst_type = ge::DT_FLOAT;
+  cast1.y.axis = axis;
+  cast1.y.strides = {s3, ONE};
+  cast1.y.repeats = {s0*s1*s2, s3};
+
+  Broadcast broadcast("broadcast");
+  broadcast.attr.sched.exec_order = exec_order++;
+  broadcast.attr.sched.axis = axis;
+  broadcast.x = max.y;
+  broadcast.y.axis = axis;
+  broadcast.y.strides = {s3, ONE};
+  broadcast.y.repeats = {s0*s1*s2, s3};
+
+  Sub sub("sub");
+  sub.attr.sched.exec_order = exec_order++;
+  sub.attr.sched.axis = axis;
+  sub.x1 = cast1.y;
+  sub.x2 = broadcast.y;
+  sub.y.axis = axis;
+  sub.y.strides = {s3, ONE};
+  sub.y.repeats = {s0*s1*s2, s3};
+
+  Exp exp("exp");
+  exp.attr.sched.exec_order = exec_order++;
+  exp.attr.sched.axis = axis;
+  exp.x = sub.y;
+  exp.y.axis = axis;
+  exp.y.strides = {s3, ONE};
+  exp.y.repeats = {s0*s1*s2, s3};
+
+  Sum sum("sum");
+  sum.attr.sched.exec_order = exec_order++;
+  sum.attr.sched.axis = axis;
+  sum.x = exp.y;
+  sum.attr.hint.compute_type = ascir::COMPUTE_REDUCE;
+  sum.y.axis = axis;
+  sum.y.strides = {ONE, ZERO};
+  sum.y.repeats = {s0*s1*s2, s3};
+
+  Broadcast broadcast1("broadcast1");
+  broadcast1.attr.sched.exec_order = exec_order++;
+  broadcast1.attr.sched.axis = axis;
+  broadcast1.x = sum.y;
+  broadcast1.y.axis = axis;
+  broadcast1.y.strides = {s3, ONE};
+  broadcast1.y.repeats = {s0 * s1 * s2, s3};
+
+  Div div("div");
+  div.attr.sched.exec_order = exec_order++;
+  div.attr.sched.axis = axis;
+  div.x1 = exp.y;
+  div.x2 = broadcast1.y;
+  div.y.axis = axis;
+  div.y.strides = {s3, ONE};
+  div.y.repeats = {s0*s1*s2, s3};
+
+  Cast cast2("cast2");
+  cast2.attr.sched.exec_order = exec_order++;
+  cast2.attr.sched.axis = axis;
+  cast2.x = div.y;
+  cast2.dst_type = ge::DT_FLOAT16;
+  cast2.y.axis = axis;
+  cast2.y.strides = {s3, ONE};
+  cast2.y.repeats = {s0*s1*s2, s3};
+
+  Store store3("store3");
+  store3.attr.sched.exec_order = exec_order++;
+  store3.attr.sched.axis = axis;
+  store3.x = cast2.y;
+  store3.y.axis = axis;
+  store3.y.strides = {s3, ONE};
+  store3.y.repeats = {s0*s1*s2, s3};
+
+  Output buf3("buf3");
+  buf3.attr.sched.axis = axis;
+  buf3.attr.sched.exec_order = exec_order++;
+  buf3.x = store3.y;
   buf3.y.dtype = ge::DT_FLOAT16;
 
   graph.SetInputs({arg4_1});
   graph.SetOutputs({buf3});
+}
+
+void Softmax_AfterGetApiInfo_no_workspace(ascir::ImplGraph &graph) {
+  auto load = graph.Find("load");
+  load.attr.api.type = API_TYPE_COMPUTE;
+  load.attr.api.unit = UNIT_MTE;
+  load.attr.hint.compute_type = COMPUTE_LOAD;
+
+  auto cast = graph.Find("cast");
+  cast.attr.api.type = API_TYPE_COMPUTE;
+  cast.attr.api.unit = UNIT_VECTOR;
+  cast.attr.hint.compute_type = COMPUTE_ELEWISE;
+
+  auto max = graph.Find("max");
+  max.attr.api.type = API_TYPE_COMPUTE;
+  max.attr.api.unit = UNIT_VECTOR;
+  max.attr.hint.compute_type = COMPUTE_REDUCE;
+
+  auto load1 = graph.Find("load1");
+  load1.attr.api.type = API_TYPE_COMPUTE;
+  load1.attr.api.unit = UNIT_MTE;
+  load1.attr.hint.compute_type = COMPUTE_LOAD;
+
+  auto cast1 = graph.Find("cast1");
+  cast1.attr.api.type = API_TYPE_COMPUTE;
+  cast1.attr.api.unit = UNIT_VECTOR;
+  cast1.attr.hint.compute_type = COMPUTE_ELEWISE;
+
+  auto broadcast = graph.Find("broadcast");
+  broadcast.attr.api.type = API_TYPE_COMPUTE;
+  broadcast.attr.api.unit = UNIT_VECTOR;
+  broadcast.attr.hint.compute_type = COMPUTE_BROADCAST;
+
+  auto sub = graph.Find("sub");
+  sub.attr.api.type = API_TYPE_COMPUTE;
+  sub.attr.api.unit = UNIT_VECTOR;
+  sub.attr.hint.compute_type = COMPUTE_ELEWISE;
+
+  auto exp = graph.Find("exp");
+  exp.attr.api.type = API_TYPE_COMPUTE;
+  exp.attr.api.unit = UNIT_VECTOR;
+  exp.attr.hint.compute_type = COMPUTE_ELEWISE;
+
+  auto sum = graph.Find("sum");
+  sum.attr.api.type = API_TYPE_COMPUTE;
+  sum.attr.api.unit = UNIT_VECTOR;
+  sum.attr.hint.compute_type = COMPUTE_REDUCE;
+
+  auto broadcast1 = graph.Find("broadcast1");
+  broadcast1.attr.api.type = API_TYPE_COMPUTE;
+  broadcast1.attr.api.unit = UNIT_VECTOR;
+  broadcast1.attr.hint.compute_type = COMPUTE_BROADCAST;
+
+  auto div = graph.Find("div");
+  div.attr.api.type = API_TYPE_COMPUTE;
+  div.attr.api.unit = UNIT_VECTOR;
+  div.attr.hint.compute_type = COMPUTE_ELEWISE;
+
+  auto cast2 = graph.Find("cast2");
+  cast2.attr.api.type = API_TYPE_COMPUTE;
+  cast2.attr.api.unit = UNIT_VECTOR;
+  cast2.attr.hint.compute_type = COMPUTE_ELEWISE;
+
+  auto store3 = graph.Find("store3");
+  store3.attr.api.type = API_TYPE_COMPUTE;
+  store3.attr.api.unit = UNIT_MTE;
+  store3.attr.hint.compute_type = COMPUTE_STORE;
 }

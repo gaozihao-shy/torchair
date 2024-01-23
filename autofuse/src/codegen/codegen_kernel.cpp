@@ -906,12 +906,17 @@ std::string NopApicall(std::string func, const TPipe &tpipe, const std::vector<a
 std::string UnaryApicall(std::string unaryname, const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis,
                          const std::vector<std::reference_wrapper<const Tensor>> &inputs,
                          const std::vector<std::reference_wrapper<const Tensor>> &outputs) {
-    auto x = inputs[0].get();
-    auto y = outputs[0].get();
-    stringstream ss;
+  auto x = inputs[0].get();
+  auto y = outputs[0].get();
+  stringstream ss;
+  if (unaryname == "Cast") {
+    ss << "Cast" << "(" << y << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, y) << "], " << x << "["
+       << tpipe.tiler.TensorVectorizedOffset(current_axis, x) << "], " << "RoundMode::CAST_NONE, " << x.size << ");" << std::endl;
+  } else {
     ss << unaryname << "(" << y << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, y) << "], " << x << "["
        << tpipe.tiler.TensorVectorizedOffset(current_axis, x) << "], " << x.size << ");" << std::endl;
-    return ss.str();
+  }
+  return ss.str();
 }
 
 std::string BinaryApicall(std::string binaryname, const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis,
@@ -1080,7 +1085,8 @@ std::string BroadcastApiCall(const std::string& api_name, const TPipe &tpipe, co
        << x << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, x) << "], "
        << "BroadCastLastND{"
          << tpipe.tiler.Size(dst_m_size) << ", " << tpipe.tiler.Size(dst_k_size) << ", "
-         << tpipe.tiler.Size(src_m_size) << ", " << tpipe.tiler.Size(src_k_size)
+         // last axis broadcast, src'shape is (m, k), and k can only be 1
+         << tpipe.tiler.Size(src_m_size) << ", " << 1
          << "}"
        << ");" << std::endl;
     return ss.str();
@@ -1099,6 +1105,7 @@ std::string ApiCall::Generate(const TPipe &tpipe, const std::vector<ascir::AxisI
       {Nop::Type, {"Nop", NopApicall}},
       {Abs::Type, {"Abs", UnaryApicall}},
       {Exp::Type, {"Exp", UnaryApicall}},
+      {Cast::Type, {"Cast", UnaryApicall}},
       {Div::Type, {"Div", BinaryApicall}},
       {Sub::Type, {"Sub", BinaryApicall}},
       {Max::Type, {"Max", ReduceApicall}},
@@ -1504,7 +1511,6 @@ Kernel Kernel::ParseGraph(const ascir::ImplGraph &graph) {
     if (IsOps<Data>(node) || IsOps<Output>(node)) {
       continue;
     }
-
     kernel.looper.AddNode(node);
   }
   kernel.looper.EndRootLoop();
