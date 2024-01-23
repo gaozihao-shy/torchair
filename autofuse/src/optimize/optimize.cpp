@@ -48,6 +48,10 @@ static void DataInferOutput(ascir::NodeView &node) {
   node.attr.hint.compute_type = COMPUTE_DATA;
 }
 
+static void WorkspaceInferOutput(ascir::NodeView &node) {
+  node.attr.hint.compute_type = COMPUTE_WORKSPACE;
+}
+
 static void CastInferOutput(ascir::NodeView &node) {
   node.attr.hint.compute_type = COMPUTE_ELEWISE;
 
@@ -98,7 +102,7 @@ static void StoreInferOutput(ascir::NodeView &node) {
 int Optimizer::InferOutput(ascir::HintGraph &graph) {
   const map<std::string, std::function<void(NodeView&)>> infer_funcs = {
     {ops::Data::Type, &DataInferOutput},
-    {ops::Workspace::Type, &DataInferOutput},
+    {ops::Workspace::Type, &WorkspaceInferOutput},
     {ops::Output::Type, &DataInferOutput},
     {ops::Load::Type, &LoadInferOutput},
     {ops::Broadcast::Type, &BroadcastInferOutput},

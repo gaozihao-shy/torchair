@@ -914,6 +914,20 @@ std::string UnaryApicall(std::string unaryname, const TPipe &tpipe, const std::v
     return ss.str();
 }
 
+std::string CastApicall(std::string unaryname, const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis,
+                         const std::vector<std::reference_wrapper<const Tensor>> &inputs,
+                         const std::vector<std::reference_wrapper<const Tensor>> &outputs) {
+    auto x = inputs[0].get();
+    auto y = outputs[0].get();
+    stringstream ss;
+    ss << unaryname << "("
+        << y << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, y) << "], "
+        << x << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, x) << "], "
+        << "RoundMode::CAST_NONE, "
+        << x.size << ");" << std::endl;
+    return ss.str();
+}
+
 std::string BinaryApicall(std::string binaryname, const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis,
                           const std::vector<std::reference_wrapper<const Tensor>> &inputs,
                           const std::vector<std::reference_wrapper<const Tensor>> &outputs) {
@@ -1103,6 +1117,7 @@ std::string ApiCall::Generate(const TPipe &tpipe, const std::vector<ascir::AxisI
       {Sub::Type, {"Sub", BinaryApicall}},
       {Max::Type, {"Max", ReduceApicall}},
       {Sum::Type, {"Sum", ReduceApicall}},
+      {Cast::Type, {"Cast", CastApicall}},
   };
 
   stringstream ss;
@@ -1501,7 +1516,7 @@ Kernel Kernel::ParseGraph(const ascir::ImplGraph &graph) {
   // Parse for loop
   kernel.looper.InitRootLoop();
   for (auto node : graph.GetAllNodes()) {
-    if (IsOps<Data>(node) || IsOps<Output>(node)) {
+    if (node.attr.api.type != ascir::API_TYPE_COMPUTE) {
       continue;
     }
 

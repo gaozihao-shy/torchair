@@ -55,21 +55,6 @@ void Softmax_BeforeAutofuse(ascir::HintGraph &graph) {
   max.y.strides = {ONE, ZERO};
   max.y.repeats = {s0*s1*s2, s3};
 
-  Store store("store");
-  store.attr.sched.exec_order = exec_order++;
-  store.attr.sched.axis = axis;
-  store.x = max.y;
-  store.y.axis = axis;
-  store.y.strides = {ONE, ZERO};
-  store.y.repeats = {s0*s1*s2, s3};
-
-  Workspace buf0("buf0");
-  buf0.attr.sched.exec_order = exec_order++;
-  buf0.attr.sched.axis = axis;
-  buf0.x = store.y;
-  buf0.y.dtype = ge::DT_FLOAT;
-  buf0.y.repeats = {s0*s1*s2, s3};
-
   // buf1
   Load load1("load1");
   load1.attr.sched.exec_order = exec_order++;
@@ -88,18 +73,10 @@ void Softmax_BeforeAutofuse(ascir::HintGraph &graph) {
   cast1.y.strides = {s3, ONE};
   cast1.y.repeats = {s0*s1*s2, s3};
 
-  Load load2("load2");
-  load2.attr.sched.exec_order = exec_order++;
-  load2.attr.sched.axis = axis;
-  load2.x = buf0.y;
-  load2.y.axis = axis;
-  load2.y.strides = {ONE, ZERO};
-  load2.y.repeats = {s0*s1*s2, s3};
-
   Broadcast broadcast("broadcast");
   broadcast.attr.sched.exec_order = exec_order++;
   broadcast.attr.sched.axis = axis;
-  broadcast.x = load2.y;
+  broadcast.x = max.y;
   broadcast.y.axis = axis;
   broadcast.y.strides = {s3, ONE};
   broadcast.y.repeats = {s0*s1*s2, s3};
@@ -152,20 +129,6 @@ void Softmax_BeforeAutofuse(ascir::HintGraph &graph) {
   sum.y.strides = {ONE, ZERO};
   sum.y.repeats = {s0*s1*s2, s3};
 
-  Store store2("store2");
-  store2.attr.sched.exec_order = exec_order++;
-  store2.attr.sched.axis = axis;
-  store2.x = sum.y;
-  store2.y.axis = axis;
-  store2.y.strides = {ONE, ZERO};
-  store2.y.repeats = {s0*s1*s2, s3};
-
-  Workspace buf2("buf2");
-  buf2.attr.sched.exec_order = exec_order++;
-  buf2.attr.sched.axis = axis;
-  buf2.x = store2.y;
-  buf2.y.dtype = ge::DT_FLOAT;
-
   Load load4("load4");
   load4.attr.sched.exec_order = exec_order++;
   load4.attr.sched.axis = axis;
@@ -177,7 +140,7 @@ void Softmax_BeforeAutofuse(ascir::HintGraph &graph) {
   Load load5("load5");
   load5.attr.sched.exec_order = exec_order++;
   load5.attr.sched.axis = axis;
-  load5.x = buf2;
+  load5.x = sum;
   load5.y.axis = axis;
   load5.y.strides = {ONE, ZERO};
   load5.y.repeats = {s0*s1*s2, s3};
