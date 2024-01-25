@@ -43,7 +43,7 @@ def conveter_aten_expand_default(
 ):
     """NB: aten::expand(Tensor(a) self, SymInt[] size, *, bool implicit=False) -> Tensor(a)"""
     if implicit:
-        raise NotImplementedError(
+        raise RuntimeError(
             "torch.ops.aten.expand.default ge_converter is not implemented, " "when param implicit is True."
         )
     # performance optimization: if the input and output symbolic shape is equal, do not broadcast
