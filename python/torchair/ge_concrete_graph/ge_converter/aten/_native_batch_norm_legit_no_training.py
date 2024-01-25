@@ -24,6 +24,7 @@ from torchair.ge_concrete_graph.utils import specific_op_input_layout, \
     specific_op_output_layout
 from torchair.ge_concrete_graph.supported_declaration import F32, Support
 
+
 @declare_supported(
     [
         Support(F32(2, 2, 2), F32(2), F32(2), F32(2), F32(2), momentum=0.9, eps=1e-5),

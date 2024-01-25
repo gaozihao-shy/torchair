@@ -27,9 +27,12 @@ from torchair.ge_concrete_graph.supported_declaration import F32, F16, Support
 
 @declare_supported(
     [
-        Support(F32(2, 2, 2), F32(2, 2, 2), F32(2), F32(2), F32(2), F32(2), F32(2), train=True, eps=1e-5, output_mask=[True, True, True]),
-        Support(F32(2, 2, 2, 2), F32(2, 2, 2, 2), F32(2), F32(2), F32(2), F32(2), F32(2), train=True, eps=1e-5, output_mask=[True, True, True]),
-        Support(F32(2, 2, 2, 2, 2), F32(2, 2, 2, 2, 2), F32(2), F32(2), F32(2), F32(2), F32(2), train=True, eps=1e-5, output_mask=[True, True, True]),
+        Support(F32(2, 2, 2), F32(2, 2, 2), F32(2), F32(2), F32(2), F32(2), F32(2), \
+                train=True, eps=1e-5, output_mask=[True, True, True]),
+        Support(F32(2, 2, 2, 2), F32(2, 2, 2, 2), F32(2), F32(2), F32(2), F32(2), F32(2), \
+                train=True, eps=1e-5, output_mask=[True, True, True]),
+        Support(F32(2, 2, 2, 2, 2), F32(2, 2, 2, 2, 2), F32(2), F32(2), F32(2), F32(2), F32(2), \
+                train=True, eps=1e-5, output_mask=[True, True, True]),
     ]
 )
 @register_fx_node_ge_converter(torch.ops.aten.native_batch_norm_backward.default)
@@ -53,13 +56,11 @@ def conveter_aten_native_batch_norm_backward_default(
             "torch.ops.aten.native_batch_norm_backward.default ge_converter is not implemented while train is False!"
         )
     if save_mean is None or save_invstd is None:
-        raise RuntimeError(
-            "torch.ops.aten.native_batch_norm_backward.default ge_converter is not implemented while save_mean is None or save_invstd is None!"
-        )
+        raise RuntimeError("torch.ops.aten.native_batch_norm_backward.default "
+                           "ge_converter is not implemented while save_mean is None or save_invstd is None!")
     if not all(output_mask):
-        raise RuntimeError(
-            "torch.ops.aten.native_batch_norm_backward.default ge_converter is not implemented while output_mask are not all True!"
-        )
+        raise RuntimeError("torch.ops.aten.native_batch_norm_backward.default "
+                           "ge_converter is not implemented while output_mask are not all True!")
     dim = input.rank
     if dim > 5 or dim < 2:
         raise RuntimeError("torch.ops.aten.native_batch_norm_backward.default "
@@ -84,12 +85,13 @@ def conveter_aten_native_batch_norm_backward_default(
         grad_in = ge.BNTrainingReduceGrad(grad_out, input, diff_scale, diff_offset, weight, save_mean, save_invstd, epsilon=eps)
         specific_op_input_layout(grad_in, indices=list(range(7)), layout="NCHW")
         specific_op_output_layout(grad_in, indices=0, layout="NCHW")
+        result = (grad_in, diff_scale, diff_offset)
         if dim == 2:
             grad_in = ge.Squeeze(grad_in, axes=[3])
             grad_in = ge.Squeeze(grad_in, axes=[2])
         if dim == 3:
             grad_in = ge.squeeze(grad_in, axes=[3])
-        return grad_in, diff_scale, diff_offset
+        return result
     
     diff_scale, diff_offset = ge.BNTrainingUpdateGrad(grad_out, input, save_mean, save_invstd, epsilon=eps)
     specific_op_input_layout(diff_scale, indices=list(range(4)), layout="NCDHW")
@@ -97,7 +99,8 @@ def conveter_aten_native_batch_norm_backward_default(
     grad_in = ge.BNTrainingReduceGrad(grad_out, input, diff_scale, diff_offset, weight, save_mean, save_invstd, epsilon=eps)
     specific_op_input_layout(grad_in, indices=list(range(7)), layout="NCDHW")
     specific_op_output_layout(grad_in, indices=0, layout="NCDHW")
-    return grad_in, diff_scale, diff_offset
+    result = (grad_in, diff_scale, diff_offset)
+    return result
 
 
 @register_fx_node_ge_converter(torch.ops.aten.native_batch_norm_backward.out)
