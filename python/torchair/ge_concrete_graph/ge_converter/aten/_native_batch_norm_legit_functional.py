@@ -85,7 +85,8 @@ def conveter_aten__native_batch_norm_legit_functional_default(
             output = ge.Squeeze(output, axes=[2])
         if dim == 3:
             output = ge.squeeze(output, axes=[3])
-        return output, batch_mean, batch_variance, mean, variance
+        result = (output, batch_mean, batch_variance, mean, variance)
+        return result
     
     sum_output, square_sum = ge.BNTrainingReduce(input)
     specific_op_input_layout(sum_output, indices=0, layout="NCDHW")
@@ -94,4 +95,5 @@ def conveter_aten__native_batch_norm_legit_functional_default(
         square_sum, weight, bias, running_mean, running_var, factor=momentum, epsilon=eps)
     specific_op_input_layout(output, indices=list(range(7)), layout="NCDHW")
     specific_op_output_layout(output, indices=list(range(5)), layout="NCDHW")
-    return output, batch_mean, batch_variance, mean, variance
+    result = (output, batch_mean, batch_variance, mean, variance)
+    return result

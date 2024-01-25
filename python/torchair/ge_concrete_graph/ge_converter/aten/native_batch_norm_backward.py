@@ -82,25 +82,25 @@ def conveter_aten_native_batch_norm_backward_default(
         diff_scale, diff_offset = ge.BNTrainingUpdateGrad(grad_out, input, save_mean, save_invstd, epsilon=eps)
         specific_op_input_layout(diff_scale, indices=list(range(4)), layout="NCHW")
         specific_op_output_layout(diff_scale, indices=[0, 1], layout="NCHW")
-        grad_in = ge.BNTrainingReduceGrad(grad_out, input, diff_scale, diff_offset, weight, save_mean, save_invstd, epsilon=eps)
+        grad_in = ge.BNTrainingReduceGrad(grad_out, input, diff_scale, diff_offset, 
+                                          weight, save_mean, save_invstd, epsilon=eps)
         specific_op_input_layout(grad_in, indices=list(range(7)), layout="NCHW")
         specific_op_output_layout(grad_in, indices=0, layout="NCHW")
-        result = (grad_in, diff_scale, diff_offset)
         if dim == 2:
             grad_in = ge.Squeeze(grad_in, axes=[3])
             grad_in = ge.Squeeze(grad_in, axes=[2])
         if dim == 3:
             grad_in = ge.squeeze(grad_in, axes=[3])
-        return result
+        return grad_in, diff_scale, diff_offset
     
     diff_scale, diff_offset = ge.BNTrainingUpdateGrad(grad_out, input, save_mean, save_invstd, epsilon=eps)
     specific_op_input_layout(diff_scale, indices=list(range(4)), layout="NCDHW")
     specific_op_output_layout(diff_scale, indices=[0, 1], layout="NCDHW")
-    grad_in = ge.BNTrainingReduceGrad(grad_out, input, diff_scale, diff_offset, weight, save_mean, save_invstd, epsilon=eps)
+    grad_in = ge.BNTrainingReduceGrad(grad_out, input, diff_scale, diff_offset, 
+                                      weight, save_mean, save_invstd, epsilon=eps)
     specific_op_input_layout(grad_in, indices=list(range(7)), layout="NCDHW")
     specific_op_output_layout(grad_in, indices=0, layout="NCDHW")
-    result = (grad_in, diff_scale, diff_offset)
-    return result
+    return grad_in, diff_scale, diff_offset
 
 
 @register_fx_node_ge_converter(torch.ops.aten.native_batch_norm_backward.out)
