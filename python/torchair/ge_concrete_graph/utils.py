@@ -71,9 +71,10 @@ class _GraphPbtxt:
         return ctx()
 
     def set(self, k, v):
-        rep = repr(v)
-        if rep.startswith('b'):
-            rep = rep[1:]
+        if isinstance(v, bytes):
+            rep = repr(v)[1:]
+        else:
+            rep = f'"{v}"'
         self.buffer.writeline(f'{k}: {rep}')
 
     def attr(self, k, v):
