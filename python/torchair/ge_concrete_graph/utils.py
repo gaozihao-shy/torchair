@@ -86,26 +86,29 @@ class _GraphPbtxt:
     def input(self, v):
         self.set('input', v)
 
+    def add_op(self, op):
+        with self.block('node'):
+            self.set('name', op.name)
+            self.set('op', op.type)
+            for op_input in op.input:
+                input_name_list = op_input.split(":")
+                if len(input_name_list) > 1 and input_name_list[1] == "-1":
+                    self.input(f'^{input_name_list[0]}')
+                else:
+                    self.input(op_input)
+            for k, v in op.attr.items():
+                self.attr(k, compat_as_bytes(str(v)))
+            for desc in op.input_desc:
+                self.attr(f'[i]{desc.name}', compat_as_bytes(str(desc)))
+            for desc in op.output_desc:
+                self.attr(f'[o]{desc.name}', compat_as_bytes(str(desc)))
+
 
 def convert_to_pbtxt(ge_graph: GraphDef):
     from torch._inductor.utils import IndentedBuffer
     graph = _GraphPbtxt(IndentedBuffer())
     for op in ge_graph.op:
-        with graph.block('node'):
-            graph.set('name', op.name)
-            graph.set('op', op.type)
-            for input in op.input:
-                input_name_list = input.split(":")
-                if len(input_name_list) > 1 and input_name_list[1] == "-1":
-                    graph.input(f'^{input_name_list[0]}')
-                else:
-                    graph.input(input)
-            for k, v in op.attr.items():
-                graph.attr(k, compat_as_bytes(str(v)))
-            for desc in op.input_desc:
-                graph.attr(f'[i]{desc.name}', compat_as_bytes(str(desc)))
-            for desc in op.output_desc:
-                graph.attr(f'[o]{desc.name}', compat_as_bytes(str(desc)))
+        graph.add_op(op)
     return graph.buffer.getvalue()
 
 
