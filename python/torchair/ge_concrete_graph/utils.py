@@ -1,3 +1,5 @@
+import contextlib
+
 import torch
 from torchair.ge_concrete_graph.ge_ir_pb2 import GraphDef
 from torchair.ge_concrete_graph.ge_graph import compat_as_bytes, DataType, is_sym, Tensor, torch_type_to_ge_type
@@ -54,6 +56,58 @@ def convert_to_tensorboard(ge_graph: GraphDef):
     return graph
 
 
+class _GraphPbtxt:
+    def __init__(self, buffer):
+        self.buffer = buffer
+
+    def block(self, name):
+        @contextlib.contextmanager
+        def ctx():
+            self.buffer.writeline(f'{name} {{')
+            with self.buffer.indent():
+                yield
+            self.buffer.writeline('}')
+
+        return ctx()
+
+    def set(self, k, v):
+        rep = repr(v)
+        if rep.startswith('b'):
+            rep = rep[1:]
+        self.buffer.writeline(f'{k}: {rep}')
+
+    def attr(self, k, v):
+        with self.block('attr'):
+            self.set('key', k)
+            with self.block('value'):
+                self.set('s', v)
+
+    def input(self, v):
+        self.set('input', v)
+
+
+def convert_to_pbtxt(ge_graph: GraphDef):
+    from torch._inductor.utils import IndentedBuffer
+    graph = _GraphPbtxt(IndentedBuffer())
+    for op in ge_graph.op:
+        with graph.block('node'):
+            graph.set('name', op.name)
+            graph.set('op', op.type)
+            for input in op.input:
+                input_name_list = input.split(":")
+                if len(input_name_list) > 1 and input_name_list[1] == "-1":
+                    graph.input(f'^{input_name_list[0]}')
+                else:
+                    graph.input(input)
+            for k, v in op.attr.items():
+                graph.attr(k, compat_as_bytes(str(v)))
+            for desc in op.input_desc:
+                graph.attr(f'[i]{desc.name}', compat_as_bytes(str(desc)))
+            for desc in op.output_desc:
+                graph.attr(f'[o]{desc.name}', compat_as_bytes(str(desc)))
+    return graph.buffer.getvalue()
+
+
 def dtype_promote(*tensors: Any, target_dtype: Union[torch.dtype, DataType]) -> Any:
     # Promote each input to the specified dtype, and convert non tensor inputs to Const.
     assert len(tensors) != 0, "No object to dtype promotion."
@@ -74,21 +128,21 @@ def dtype_promote(*tensors: Any, target_dtype: Union[torch.dtype, DataType]) -> 
 
 
 def specific_op_input_layout(
-    op: Tensor,
-    indices: Union[int, List[int]],
-    layout: str = "ND"
+        op: Tensor,
+        indices: Union[int, List[int]],
+        layout: str = "ND"
 ):
     # Update the layout information of input op into the attribute through index.
     indices = [indices] if not isinstance(indices, List) else indices
     for index in indices:
         op.node.attr['input_layout_info'].list.i.append(index)
         op.node.attr['input_layout_info'].list.s.append(compat_as_bytes(layout))
-        
+
 
 def specific_op_output_layout(
-    op: Tensor,
-    indices: Union[int, List[int]],
-    layout: str = "ND"
+        op: Tensor,
+        indices: Union[int, List[int]],
+        layout: str = "ND"
 ):
     # Update the layout information of output op into the attribute through index.
     indices = [indices] if not isinstance(indices, List) else indices
@@ -135,6 +189,6 @@ def dump_graph(path: str, graph):
     else:
         try:
             with open(path, "w+") as f:
-                f.write(str(convert_to_tensorboard(graph)))
+                f.write(str(convert_to_pbtxt(graph)))
         except Exception as e:
             print(f"dump pbtxt failed {e}", flush=True)
