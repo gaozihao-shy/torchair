@@ -88,7 +88,7 @@ def conveter_aten_div_Scalar_mode(
     meta_outputs: TensorSpec = None
 ):
     """NB: aten::div.Scalar_mode(Tensor self, Scalar other, *, str? rounding_mode) -> Tensor"""
-    raise NotImplementedError("torch.ops.aten.div.Scalar_mode ge_converter is not implemented!")
+    raise AssertionError("torch.ops.aten.div.Scalar_mode is redundant! Please use torch.ops.aten.div.Tensor instead")
 
 
 @register_fx_node_ge_converter(torch.ops.aten.div.out)
@@ -96,7 +96,9 @@ def conveter_aten_div_out(
     self: Tensor, other: Tensor, *, out: Tensor = None, meta_outputs: TensorSpec = None
 ):
     """NB: aten::div.out(Tensor self, Tensor other, *, Tensor(a!) out) -> Tensor(a!)"""
-    raise NotImplementedError("torch.ops.aten.div.out ge_converter is not implemented!")
+    raise AssertionError(
+        "torch.ops.aten.div.out is redundant while pytorch <=2.1.0, might be support in future vision")
+
 
 
 @register_fx_node_ge_converter(torch.ops.aten.div.out_mode)
@@ -109,7 +111,8 @@ def conveter_aten_div_out_mode(
     meta_outputs: TensorSpec = None
 ):
     """NB: aten::div.out_mode(Tensor self, Tensor other, *, str? rounding_mode, Tensor(a!) out) -> Tensor(a!)"""
-    raise NotImplementedError("torch.ops.aten.div.out_mode ge_converter is not implemented!")
+    raise AssertionError(
+        "ttorch.ops.aten.div.out_mode is redundant while pytorch <=2.1.0, might be support in future vision")
 
 
 @register_fx_node_ge_converter(torch.ops.aten.div.Scalar_out)
@@ -121,7 +124,9 @@ def conveter_aten_div_Scalar_out(
     meta_outputs: TensorSpec = None
 ):
     """NB: aten::div.Scalar_out(Tensor self, Scalar other, *, Tensor(a!) out) -> Tensor(a!)"""
-    raise NotImplementedError("torch.ops.aten.div.Scalar_out ge_converter is not implemented!")
+    raise AssertionError(
+        "ttorch.ops.aten.div.Scalar_out is redundant while pytorch <=2.1.0, might be support in future vision")
+
 
 
 @register_fx_node_ge_converter(torch.ops.aten.div.Scalar_mode_out)
@@ -134,25 +139,26 @@ def conveter_aten_div_Scalar_mode_out(
     meta_outputs: TensorSpec = None
 ):
     """NB: aten::div.Scalar_mode_out(Tensor self, Scalar other, *, str? rounding_mode, Tensor(a!) out) -> Tensor(a!)"""
-    raise NotImplementedError("torch.ops.aten.div.Scalar_mode_out ge_converter is not implemented!")
+    raise AssertionError(
+        "ttorch.ops.aten.div.Scalar_mode_out is redundant while pytorch <=2.1.0, might be support in future vision")
 
 
 @register_fx_node_ge_converter(torch.ops.aten.div.int)
 def conveter_aten_div_int(a: int, b: int, meta_outputs: TensorSpec = None):
     """NB: aten::div.int(int a, int b) -> float"""
-    raise NotImplementedError("torch.ops.aten.div.int ge_converter is not implemented!")
+    raise AssertionError("torch.ops.aten.div.int is redundant! Please use torch.ops.aten.div.Tensor instead")
 
 
 @register_fx_node_ge_converter(torch.ops.aten.div.complex)
 def conveter_aten_div_complex(a: complex, b: complex, meta_outputs: TensorSpec = None):
     """NB: aten::div.complex(complex a, complex b) -> complex"""
-    raise NotImplementedError("torch.ops.aten.div.complex ge_converter is not implemented!")
+    raise AssertionError("torch.ops.aten.div.complex is redundant! Please use torch.ops.aten.div.Tensor instead")
 
 
 @register_fx_node_ge_converter(torch.ops.aten.div.float)
 def conveter_aten_div_float(a: float, b: float, meta_outputs: TensorSpec = None):
     """NB: aten::div.float(float a, float b) -> float"""
-    raise NotImplementedError("torch.ops.aten.div.float ge_converter is not implemented!")
+    raise AssertionError("torch.ops.aten.div.float is redundant! Please use torch.ops.aten.div.Tensor instead")
 
 
 @register_fx_node_ge_converter(torch.ops.aten.div.default)
@@ -160,4 +166,4 @@ def conveter_aten_div_default(
     a: Union[Number, Tensor], b: Union[Number, Tensor], meta_outputs: TensorSpec = None
 ):
     """NB: aten::div(Scalar a, Scalar b) -> float"""
-    raise NotImplementedError("torch.ops.aten.div.default ge_converter is not implemented!")
+    raise AssertionError("torch.ops.aten.div.default is redundant! Please use torch.ops.aten.div.Tensor instead")

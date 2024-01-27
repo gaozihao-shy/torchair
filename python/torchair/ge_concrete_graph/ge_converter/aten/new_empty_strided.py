@@ -44,7 +44,7 @@ def conveter_aten_new_empty_strided_default(
         dtype = torch_type_to_ge_type(dtype)
     size = dtype_promote(size, target_dtype=DataType.DT_INT32)
     if layout is not None and layout != torch.strided:
-        raise NotImplementedError("torch.ops.aten.new_empty_strided.default ge_converter is only supported on dense tensor now!")
+        raise AssertionError("torch.ops.aten.new_empty_strided.default ge_converter is only supported on dense tensor now!")
     result = ge.Empty(size, dtype=dtype)
     result = ge.AsStrided(result, size, stride, 0)
     return result
@@ -60,4 +60,5 @@ def conveter_aten_new_empty_strided_out(
     meta_outputs: TensorSpec = None
 ):
     """NB: aten::new_empty_strided.out(Tensor self, SymInt[] size, SymInt[] stride, *, Tensor(a!) out) -> Tensor(a!)"""
-    raise NotImplementedError("torch.ops.aten.new_empty_strided.out ge_converter is not implemented!")
+    raise AssertionError(
+        "torch.ops.aten.new_empty_strided.out is redundant while pytorch <=2.1.0, might be support in future vision")
