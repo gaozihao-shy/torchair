@@ -37,5 +37,4 @@ def conveter_aten_permute_default(
     self: Tensor, dims: List[int], meta_outputs: TensorSpec = None
 ):
     """NB: aten::permute(Tensor(a) self, int[] dims) -> Tensor(a)"""
-    dims = dtype_promote(dims, target_dtype=DataType.DT_INT64)
     return ge.Transpose(self, dims)
