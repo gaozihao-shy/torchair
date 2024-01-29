@@ -14,8 +14,7 @@ op_all_to_all_single = npu_define_lib.define(
      SymInt[]? input_split_sizes, str tag, int[] ranks, int group_size) -> Tensor")
 # 待确认原型
 op_all_to_all = npu_define_lib.define(
-    "all_to_all(Tensor[] input, SymInt[]? output_split_sizes, \
-     SymInt[]? input_split_sizes, str tag, int[] ranks, int group_size) -> Tensor[]")
+    "all_to_all(Tensor[] input, str tag, int[] ranks, int group_size) -> Tensor[]")
 
 def npu_all_to_all_single(
         input: torch.Tensor,
@@ -29,7 +28,7 @@ def npu_all_to_all_single(
 
     if output_split_sizes is not None:
         if input.dim() == 0:
-            raise ValueError("Expected all_to_all input have at least 1 dim.")
+            raise ValueError("Expected all_to_all_single input have at least 1 dim.")
         out_size = list(input.size())
         out_size[0] = sum(output_split_sizes)
         out_tensor = input.new_empty(out_size)
@@ -60,8 +59,6 @@ def npu_all_to_all_single_meta(
 
 def npu_all_to_all(
         input_tensor_list: List[torch.Tensor],
-        output_split_sizes: Optional[List[int]],
-        input_split_sizes: Optional[List[int]],
         tag: str,
         ranks: List[int],
         group_size: int,
@@ -77,14 +74,14 @@ def npu_all_to_all(
     return output_tensor_list
 
 def npu_all_to_all_meta(
-        output_tensor_list: List[torch.Tensor],
         input_tensor_list: List[torch.Tensor],
-        group=None,
-        async_op=False,
+        tag: str,
+        ranks: List[int],
+        group_size: int,
 ):
     meta_output_list = []
-    for output_tensor in output_tensor_list:
-        meta_output_list.append(torch.new_empty(output_tensor))
+    for input_tensor in input_tensor_list:
+        meta_output_list.append(torch.new_empty(input_tensor))
     return meta_output_list
 
 npu_define_lib.impl(op_all_to_all_single, npu_all_to_all_single, 'CPU')
@@ -93,7 +90,7 @@ npu_define_lib.impl(op_all_to_all_single, npu_all_to_all_single_meta, 'Meta')
 
 npu_define_lib.impl(op_all_to_all, npu_all_to_all, 'CPU')
 npu_define_lib.impl(op_all_to_all, npu_all_to_all, 'PrivateUse1')
-npu_define_lib.impl(op_all_to_all, npu_all_to_all_single, 'Meta')
+npu_define_lib.impl(op_all_to_all, npu_all_to_all_meta, 'Meta')
 
 @register_fx_node_ge_converter(torch.ops.npu_define.all_to_all_single.default)
 def convert_all_to_all_single(
@@ -122,7 +119,7 @@ def convert_all_to_all_single(
     for i in range(output_size):
         recv_counts.append(output_split_sizes[i])
         if i > 0:
-            send_displacements.append(recv_displacements[i - 1] + recv_counts[i - 1])
+            recv_displacements.append(recv_displacements[i - 1] + recv_counts[i - 1])
 
     send_counts, send_displacements, recv_counts, recv_displacements = dtype_promote(send_counts,
         send_displacements, recv_counts, recv_displacements, target_dtype=DataType.DT_INT64)
@@ -140,6 +137,7 @@ def convert_all_to_all_single(
     else:
         raise ValueError("The initialized aggregate communication backend is not a CPU or NPU.")
     y._node.attr["ranklist"].list.i.extend(ranklist)
+    return y
 
 def npu_all_to_all_single_patch_dist(
         output,
@@ -169,26 +167,17 @@ def npu_all_to_all_patch_dist(
     ranklist = torch.distributed.get_process_group_ranks(group)
     tag = c10d._get_group_tag(group)
     # TODO 校验所有input\output tensor在同一个device上？output_tensor_list和input_tensor_list len相同？
-    output_split_sizes = []
-    input_split_sizes = []
-    for i in range(len(output_tensor_list)):
-        output_split_sizes.append(output_tensor_list[i].numel())
-        output_split_sizes.append(input_tensor_list[i].numel())
-
-    npu_out_list = torch.ops.npu_define.all_to_all(input, output_split_sizes, input_split_sizes,
-                                                   tag, ranklist, len(ranklist))
+    npu_out_list = torch.ops.npu_define.all_to_all(input_tensor_list, tag, ranklist, len(ranklist))
     if len(npu_out_list) != len(output_tensor_list):
         raise ValueError(f'The expect npu_out_list len {len(output_tensor_list)}, but got {len(npu_out_list)}.')
     
     for i in range(len(output_tensor_list)):
-        output_split_sizes[i].copy_(npu_out_list[i])
+        output_tensor_list[i].copy_(npu_out_list[i])
 
 
 @register_fx_node_ge_converter(torch.ops.npu_define.all_to_all.default)
 def convert_all_to_all(
     input_tensor_list: List[torch.Tensor],
-    output_split_sizes,
-    input_split_sizes, # TODO标识类型
     tag: str,
     ranklist: List,
     group_size: int,
@@ -201,6 +190,15 @@ def convert_all_to_all(
     recv_counts=[]
     recv_displacements=[0]
     # TODO:不传split_size的校验、生成，以及为了高性能使用hcomalltoall IR
+
+    output_split_sizes = []
+    input_split_sizes = []
+    for i in range(len(input_tensor_list)):
+        # input_split_sizes.append(input_tensor_list[i].numel()) # 动态shape无法实现
+        # output_split_sizes.append(input_tensor_list[i].numel())
+        input_split_sizes.append(input_tensor_list[i].Size()) # 动态shape无法实现
+        output_split_sizes.append(input_tensor_list[i].Size())
+
     input_size = len(input_split_sizes)
     for i in range(input_size):
         send_counts.append(input_split_sizes[i])
@@ -211,7 +209,7 @@ def convert_all_to_all(
     for i in range(output_size):
         recv_counts.append(output_split_sizes[i])
         if i > 0:
-            send_displacements.append(recv_displacements[i - 1] + recv_counts[i - 1])
+            recv_displacements.append(recv_displacements[i - 1] + recv_counts[i - 1])
 
     send_counts, send_displacements, recv_counts, recv_displacements = dtype_promote(send_counts,
         send_displacements, recv_counts, recv_displacements, target_dtype=DataType.DT_INT64)
@@ -237,7 +235,8 @@ def convert_all_to_all(
     else:
         raise ValueError("The initialized aggregate communication backend is not a CPU or NPU.")
     y._node.attr["ranklist"].list.i.extend(ranklist)
+    return y
 
 
-torch.distributed.all_to_all_single = npu_all_to_all_single
-torch.distributed.all_to_all = npu_all_to_all
+torch.distributed.all_to_all_single = npu_all_to_all_single_patch_dist
+torch.distributed.all_to_all = npu_all_to_all_patch_dist
