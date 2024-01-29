@@ -144,7 +144,6 @@ TEST(CodegenKernel, Tiler_BlockOutterAxisDefine) {
   tiler.AddAxis(z2);
 
   auto result_code = tiler.BlockOutterAxisDefine();
-  std::cout<<"result_code:::\n"<<result_code<<std::endl;
   EXPECT_EQ(result_code, std::string{
      "int block_dim = GetBlockIdx();\n"
      "const int z0 = block_dim % (utils::Ceil(1.0 * t.s0)); block_dim /= t.s0;\n"
