@@ -12,7 +12,7 @@ from .hcom_allreduce import npu_define_lib
 op_all_to_all_single = npu_define_lib.define(
     "all_to_all_single(Tensor input, SymInt[]? output_split_sizes, \
      SymInt[]? input_split_sizes, str tag, int[] ranks, int group_size) -> Tensor")
-# 待确认原型
+
 op_all_to_all = npu_define_lib.define(
     "all_to_all(Tensor[] input, str tag, int[] ranks, int group_size) -> Tensor[]")
 
@@ -67,7 +67,7 @@ def npu_all_to_all(
 
     output_tensor_list = []
     for input_tensor in input_tensor_list:
-        output_tensor_list.append(input_tensor.new_empty())
+        output_tensor_list.append(input_tensor.new_empty(input_tensor.size()))
 
     work = c10d.all_to_all(output_tensor_list, input_tensor_list, group=pg, async_op=False)
 
@@ -81,7 +81,7 @@ def npu_all_to_all_meta(
 ):
     meta_output_list = []
     for input_tensor in input_tensor_list:
-        meta_output_list.append(torch.new_empty(input_tensor))
+        meta_output_list.append(torch.empty_like(input_tensor))
     return meta_output_list
 
 npu_define_lib.impl(op_all_to_all_single, npu_all_to_all_single, 'CPU')
@@ -191,13 +191,15 @@ def convert_all_to_all(
     recv_displacements=[0]
     # TODO:不传split_size的校验、生成，以及为了高性能使用hcomalltoall IR
 
+    input_shape_list = []
     output_split_sizes = []
     input_split_sizes = []
     for i in range(len(input_tensor_list)):
         # input_split_sizes.append(input_tensor_list[i].numel()) # 动态shape无法实现
         # output_split_sizes.append(input_tensor_list[i].numel())
-        input_split_sizes.append(input_tensor_list[i].Size()) # 动态shape无法实现
-        output_split_sizes.append(input_tensor_list[i].Size())
+        input_shape_list.append(ge.Shape(input_tensor_list[i]))
+        input_split_sizes.append(1) # 动态shape无法实现
+        output_split_sizes.append(1)
 
     input_size = len(input_split_sizes)
     for i in range(input_size):
@@ -235,7 +237,9 @@ def convert_all_to_all(
     else:
         raise ValueError("The initialized aggregate communication backend is not a CPU or NPU.")
     y._node.attr["ranklist"].list.i.extend(ranklist)
-    return y
+    output_results = ge.SplitV(y, recv_counts, split_dim=0, num_split=len(input_tensor_list))
+    # TODO: reshape 回来
+    return output_results
 
 
 torch.distributed.all_to_all_single = npu_all_to_all_single_patch_dist
