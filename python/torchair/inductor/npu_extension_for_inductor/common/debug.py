@@ -68,7 +68,7 @@ class OpSummary:
         with open(fn, 'w+', newline='', encoding='utf-8-sig') as f:
             writer = csv.writer(f)
             print(f"Save summary to {fn}")
-            writer.writerow(["Kernel名", "类型", "不支持的符号表达式", "计算指令统计", "Loop信息"])
+            writer.writerow(["Kernel名", "类型", "不支持的操作符", "不支持的表达式", "计算指令统计", "Loop信息"])
             for name, untyped_sub in self.subs.items():
                 sub: OpSummary = untyped_sub
                 mte_ops = [_OpVisitor(op) for op in sub.graph.ops if op.op_type in ["Load", "Store"]]
@@ -84,16 +84,19 @@ class OpSummary:
                         typed_ops_count[op.op_type] = 0
                     typed_ops_count[op.op_type] += 1
 
-                unsupported_exprs = []
+                unsupported_exprs = set()
+                unsupported_operators = set()
                 supported_operators = [operator.mul]
                 size_exp = [op.output_size() + op.output_stride() for op in mte_ops]
                 for expr in [v for k in size_exp for v in k]:
-                    unsupported_operators = [v for v in expr.asc_expr.operators(True) if v not in supported_operators]
-                    if len(unsupported_operators):
-                        unsupported_exprs.append(str(expr.expr))
+                    used_operators = [v for v in expr.asc_expr.operators(True) if v not in supported_operators]
+                    if len(used_operators):
+                        unsupported_operators.update(used_operators)
+                        unsupported_exprs.add(str(expr.expr))
                 unsupported_exprs = '\n'.join(set(unsupported_exprs))
                 typed_ops_count = '\n'.join([f"{k}: {v}" for k, v in typed_ops_count.items()])
-                writer.writerow([name, graph_type, unsupported_exprs, typed_ops_count, sub.loop])
+                unsupported_operators = '\n'.join(unsupported_operators)
+                writer.writerow([name, graph_type, unsupported_operators, unsupported_exprs, typed_ops_count, sub.loop])
 
     def __str__(self):
         for name, sub in self.subs.items():
