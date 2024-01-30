@@ -88,7 +88,7 @@ class OpSummary:
                 supported_operators = [operator.mul]
                 size_exp = [op.output_size() + op.output_stride() for op in mte_ops]
                 for expr in [v for k in size_exp for v in k]:
-                    unsupported_operators = [v for v in expr.asc_expr.operators() if v not in supported_operators]
+                    unsupported_operators = [v for v in expr.asc_expr.operators(True) if v not in supported_operators]
                     if len(unsupported_operators):
                         unsupported_exprs.append(str(expr.expr))
                 unsupported_exprs = '\n'.join(set(unsupported_exprs))
