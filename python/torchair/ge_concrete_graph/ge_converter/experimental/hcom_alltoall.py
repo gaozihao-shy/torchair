@@ -52,7 +52,7 @@ def npu_all_to_all_single_meta(
     if output_split_sizes is None:
         return input.new_empty(input.size())
     else:
-        # check 非负 2.3有接口，2.1暂未实现
+        #TODO check 非负 2.3有接口，2.1暂未实现
         out_size = list(input.size())
         out_size[0] = sum(output_split_sizes)
         return input.new_empty(out_size)
@@ -108,7 +108,18 @@ def convert_all_to_all_single(
     send_displacements=[0]
     recv_counts=[]
     recv_displacements=[0]
-    # TODO:不传split_size的校验、生成，以及为了高性能使用hcomalltoall IR
+    # TO DO:为了高性能等分场景使用hcomalltoall(约有10%的收益，待hccl补充hcomalltoall lowering)
+    if input_split_sizes is None and output_split_sizes is None:
+        input_split_sizes = []
+        output_split_sizes = []
+        # assert [0] % group_size == 0
+        dims_0_tensor = ge.Gather(input_size, ge.Cast(0, dst_type=DataType.DT_INT64))
+        spilt_size = ge.Div(dims_0_tensor, ge.Cast(group_size, dst_type=DataType.DT_INT64))
+        for i in range(group_size):
+            input_split_sizes.append(spilt_size)
+            output_split_sizes.append(spilt_size)
+
+    assert len(input_split_sizes) == len(output_split_sizes)
     input_size = len(input_split_sizes)
     for i in range(input_size):
         send_counts.append(input_split_sizes[i])
