@@ -212,6 +212,10 @@ class NPUKernel(Kernel):
 
         return code.getvalue()
 
+    def record_summary(self, nodes):
+        labels = [_node_label(node) for node in nodes]
+        OP_SUMMARY.add_graph_summary(self.graph, loop='\n'.join(itertools.chain(*labels)))
+
     def view_dot(self, nodes):
         try:
             import pydot
@@ -417,6 +421,7 @@ class NPUScheduling(BaseScheduling):
 
         kernel.benchmark()  # TODO: Make this work under config
         kernel.view_dot(nodes)  # TODO: Make this work under config
+        kernel.record_summary(nodes)
 
         _, call_args, _ = kernel.args.python_argdefs()
 
@@ -454,7 +459,7 @@ def as_default_inductor_backend():
     register_backend_for_device("cpu", NPUScheduling, NpuWrapperCodeGen)
     register_backend_for_device("npu", NPUScheduling, NpuWrapperCodeGen)
     import atexit
-    atexit.register(lambda: OP_SUMMARY.print())
+    atexit.register(lambda: OP_SUMMARY.save())
 
     from torch._inductor.lowering import fallback_handler
     from torch._inductor.lowering import lowerings
