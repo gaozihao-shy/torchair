@@ -1,4 +1,5 @@
 import os
+import sys
 import operator
 from functools import wraps, reduce, lru_cache
 from typing import Callable, Optional
@@ -338,3 +339,9 @@ def add_npu_patch():
     register_matmul_backward_decomp()
     npu_patch_meta()
     npu_patch_break_graph()
+
+def get_default_decompositions():
+    default_decompositions = []
+    if "torchair.ge_concrete_graph.ge_converter.experimental.hcom_alltoall" in sys.modules:
+        default_decompositions.append(torch.ops.npu_define.all_to_all_single)
+    return default_decompositions
