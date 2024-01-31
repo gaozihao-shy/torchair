@@ -842,6 +842,7 @@ struct OutputsView {
 
 class NodeView : public ge::NodePtr {
  public:
+  double init_value{0.0};
   NodeAttr attr;
   InputsView inputs;
   OutputsView outputs;

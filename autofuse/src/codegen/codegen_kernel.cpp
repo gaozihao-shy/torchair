@@ -938,13 +938,15 @@ ApiCall::ApiCall(const ascir::NodeView &node) {
 
 std::string NopApicall(std::string func, const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis,
                        const std::vector<std::reference_wrapper<const Tensor>> &inputs,
-                       const std::vector<std::reference_wrapper<const Tensor>> &outputs) {
+                       const std::vector<std::reference_wrapper<const Tensor>> &outputs,
+                       const CallAttr& call_attr) {
     return "";
 }
 
 std::string CastApicall(std::string unaryname, const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis,
                         const std::vector<std::reference_wrapper<const Tensor>> &inputs,
-                        const std::vector<std::reference_wrapper<const Tensor>> &outputs) {
+                        const std::vector<std::reference_wrapper<const Tensor>> &outputs,
+                        const CallAttr& call_attr) {
   auto x = inputs[0].get();
   auto y = outputs[0].get();
   stringstream ss;
@@ -954,9 +956,21 @@ std::string CastApicall(std::string unaryname, const TPipe &tpipe, const std::ve
   return ss.str();
 }
 
+std::string DupApicall(std::string unaryname, const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis,
+                       const std::vector<std::reference_wrapper<const Tensor>> &inputs,
+                       const std::vector<std::reference_wrapper<const Tensor>> &outputs,
+                       const CallAttr& call_attr) {
+  auto y = outputs[0].get();
+  stringstream ss;
+  ss << unaryname << "(" << y << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, y) << "], "
+  << Tensor::DtypeName(y.dtype) << "(" <<call_attr.init_value << "), " << y.size << ");" << std::endl;
+  return ss.str();
+}
+
 std::string UnaryApicall(std::string unaryname, const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis,
                          const std::vector<std::reference_wrapper<const Tensor>> &inputs,
-                         const std::vector<std::reference_wrapper<const Tensor>> &outputs) {
+                         const std::vector<std::reference_wrapper<const Tensor>> &outputs,
+                         const CallAttr& call_attr) {
     auto x = inputs[0].get();
     auto y = outputs[0].get();
     stringstream ss;
@@ -967,7 +981,8 @@ std::string UnaryApicall(std::string unaryname, const TPipe &tpipe, const std::v
 
 std::string BinaryApicall(std::string binaryname, const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis,
                           const std::vector<std::reference_wrapper<const Tensor>> &inputs,
-                          const std::vector<std::reference_wrapper<const Tensor>> &outputs) {
+                          const std::vector<std::reference_wrapper<const Tensor>> &outputs,
+                          const CallAttr& call_attr) {
     auto x1 = inputs[0].get();
     auto x2 = inputs[1].get();
     auto y = outputs[0].get();
@@ -981,7 +996,8 @@ std::string BinaryApicall(std::string binaryname, const TPipe &tpipe, const std:
 
 std::string ReduceApicall(std::string api_name, const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis,
                           const std::vector<std::reference_wrapper<const Tensor>> &inputs,
-                          const std::vector<std::reference_wrapper<const Tensor>> &outputs) {
+                          const std::vector<std::reference_wrapper<const Tensor>> &outputs,
+                          const CallAttr& call_attr) {
     std::map<std::string, pair<std::string, std::string>> api_names = {
         {"Max", {"WholeReduceMax", "Max"}},
         {"Min", {"WholeReduceMin", "Min"}},
@@ -1027,7 +1043,8 @@ std::vector<uint32_t> NonZeroVecAxisPos(const Tensor& tensor) {
 
 std::string LoadApiCall(const std::string &api_name, const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis,
                         const std::vector<std::reference_wrapper<const Tensor>> &inputs,
-                        const std::vector<std::reference_wrapper<const Tensor>> &outputs)
+                        const std::vector<std::reference_wrapper<const Tensor>> &outputs,
+                        const CallAttr& call_attr)
 {
     std::stringstream ss;
     auto gm = inputs[0].get();
@@ -1070,7 +1087,8 @@ std::string LoadApiCall(const std::string &api_name, const TPipe &tpipe, const s
 
 std::string StoreApiCall(const std::string &api_name, const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis,
                          const std::vector<std::reference_wrapper<const Tensor>> &inputs,
-                         const std::vector<std::reference_wrapper<const Tensor>> &outputs)
+                         const std::vector<std::reference_wrapper<const Tensor>> &outputs,
+                         const CallAttr& call_attr)
 {
     std::stringstream ss;
     auto gm = outputs[0].get();
@@ -1112,7 +1130,8 @@ std::string StoreApiCall(const std::string &api_name, const TPipe &tpipe, const 
 
 std::string BroadcastApiCall(const std::string& api_name, const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis,
                              const std::vector<std::reference_wrapper<const Tensor>> &inputs,
-                             const std::vector<std::reference_wrapper<const Tensor>> &outputs)
+                             const std::vector<std::reference_wrapper<const Tensor>> &outputs,
+                             const CallAttr& call_attr)
 {
     auto x = inputs[0].get();
     auto y = outputs[0].get();
@@ -1139,10 +1158,12 @@ std::string BroadcastApiCall(const std::string& api_name, const TPipe &tpipe, co
 
 std::string ApiCall::Generate(const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis,
                               const std::vector<std::reference_wrapper<const Tensor>> &inputs,
-                              const std::vector<std::reference_wrapper<const Tensor>> &outputs) const {
+                              const std::vector<std::reference_wrapper<const Tensor>> &outputs,
+                              const CallAttr& call_attr) const {
   using Funcptr = std::function<std::string(std::string, const TPipe&, const std::vector<ascir::AxisId>&,
                                             const std::vector<std::reference_wrapper<const Tensor>>&,
-                                            const std::vector<std::reference_wrapper<const Tensor>>&)>;
+                                            const std::vector<std::reference_wrapper<const Tensor>>&,
+                                            const CallAttr&)>;
   map<std::string, pair<std::string, Funcptr>> type2apicall = {
       {Load::Type, {"Load", LoadApiCall}},
       {Store::Type, {"Store", StoreApiCall}},
@@ -1155,6 +1176,9 @@ std::string ApiCall::Generate(const TPipe &tpipe, const std::vector<ascir::AxisI
       {Sub::Type, {"Sub", BinaryApicall}},
       {Max::Type, {"Max", ReduceApicall}},
       {Sum::Type, {"Sum", ReduceApicall}},
+      {AssignAdd::Type, {"Add", BinaryApicall}},
+      {AssignMax::Type, {"Max", BinaryApicall}},
+      {TmpBuffer::Type, {"Duplicate", DupApicall}},
   };
 
   stringstream ss;
@@ -1164,7 +1188,7 @@ std::string ApiCall::Generate(const TPipe &tpipe, const std::vector<ascir::AxisI
   }
 
   auto &[api_name, func] = it->second;
-  ss << func(api_name, tpipe, current_axis, inputs, outputs);
+  ss << func(api_name, tpipe, current_axis, inputs, outputs, call_attr);
   return ss.str();
 }
 
@@ -1198,6 +1222,10 @@ void Stage::AddCall(const ascir::NodeView &node) {
   }
 
   this->calls.emplace_back(ApiCall(node));
+  // if node have other attr which will influence apicall, also add in thisi position
+  if (IsOps<TmpBuffer>(node)) {
+    this->calls.end()->call_attr.init_value = node.init_value;
+  }
 }
 
 std::string Stage::GenerateApiCalls(const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis) const
@@ -1231,7 +1259,7 @@ std::string Stage::GenerateApiCalls(const TPipe &tpipe, const std::vector<ascir:
       }
     }
 
-    ss << call.Generate(tpipe, current_axis, input_tensors, output_tensors);
+    ss << call.Generate(tpipe, current_axis, input_tensors, output_tensors, call.call_attr);
 
     for (auto o: call.outputs) {
       unsynced_tensors.insert(o);

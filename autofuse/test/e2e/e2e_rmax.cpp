@@ -154,3 +154,201 @@ void LoadRmaxStore_AfterAutofuse(ascir::ImplGraph& graph) {
   store.outputs[0].opt.merge_scope = ID_NONE;
 }
 
+void LoadRmaxKStore_BeforeAutofuse(ascir::HintGraph &graph) {
+  auto ONE = SizeExpr::One();
+  auto ZERO = SizeExpr::Zero();
+
+  auto s0 = graph.CreateSizeVar("s0");
+  auto s1 = graph.CreateSizeVar("s1");
+
+  auto z0 = graph.CreateAxis("z0", s0);
+  auto z1 = graph.CreateAxis("z1", s1);
+
+  int exec_order = 0;
+
+  Data x("x");
+  x.attr.sched.exec_order = exec_order++;
+  x.y.dtype = ge::DT_FLOAT16;
+
+  TmpBuffer tmp("tmp");
+  tmp.attr.sched.exec_order = exec_order++;
+  tmp.attr.sched.axis = {z0.id, z1.id};
+  tmp.y.axis = {z0.id, z1.id};
+  tmp.y.repeats = {s0, s1};
+  tmp.y.strides = {ONE, ZERO};
+
+  Load load("load");
+  load.x = x;
+  load.attr.sched.exec_order = exec_order++;
+  load.attr.sched.axis = {z0.id, z1.id};
+  load.y.axis = {z0.id, z1.id};
+  load.y.repeats = {s0, s1};
+  load.y.strides = {s1, ONE};
+
+  Max rmax("rmax");
+  rmax.x = load.y;
+  rmax.attr.sched.exec_order = exec_order++;
+  rmax.attr.sched.axis = {z0.id, z1.id};
+  rmax.y.axis = {z0.id, z1.id};
+  rmax.y.repeats = {s0, ONE};
+  rmax.y.strides = {ONE, ZERO};
+
+  AssignMax assign_max("assign_max");
+  assign_max.attr.sched.exec_order = exec_order++;
+  assign_max.x1 = tmp.y;
+  assign_max.x2 = rmax.y;
+  assign_max.attr.sched.axis = {z0.id, z1.id};
+  assign_max.y.axis = {z0.id, z1.id};
+  assign_max.y.repeats = {s0, s1};
+  assign_max.y.strides = {ONE, ZERO};
+
+  Store store("store");
+  store.x = assign_max.y;
+  store.attr.sched.exec_order = exec_order++;
+  store.attr.sched.axis = {z0.id, z1.id};
+  store.y.axis = {z0.id, z1.id};
+  store.y.repeats = {s0, s1};
+  store.y.strides = {ONE, ZERO};
+
+  Output y("y");
+  y.x = store.y;
+  y.y.dtype = ge::DT_FLOAT16;
+
+  graph.SetInputs({x});
+  graph.SetOutputs({y});
+}
+
+void LoadRmaxKStore_AfterAutofuse(ascir::ImplGraph& graph) {
+  auto x = graph.Find("x");
+  x.attr.hint.compute_type = COMPUTE_DATA;
+  x.attr.api.type = API_TYPE_BUFFER;
+  x.attr.api.unit = UNIT_NONE;
+
+  auto tmp = graph.Find("tmp");
+  tmp.init_value = 0.0;
+  tmp.attr.hint.compute_type = COMPUTE_ELEWISE;
+  tmp.outputs[0].dtype = ge::DT_FLOAT16;
+  tmp.attr.api.type = API_TYPE_COMPUTE;
+  tmp.attr.api.unit = UNIT_VECTOR;
+
+  auto load = graph.Find("load");
+  load.outputs[0].dtype = ge::DT_FLOAT16;
+  load.attr.hint.compute_type = COMPUTE_LOAD;
+  load.attr.api.type = API_TYPE_COMPUTE;
+  load.attr.api.unit = UNIT_MTE;
+
+  auto rmax = graph.Find("rmax");
+  rmax.attr.hint.compute_type = COMPUTE_REDUCE;
+  rmax.outputs[0].dtype = ge::DT_FLOAT16;
+  rmax.attr.api.type = API_TYPE_COMPUTE;
+  rmax.attr.api.unit = UNIT_VECTOR;
+
+  auto assign_max = graph.Find("assign_max");
+  assign_max.attr.hint.compute_type = COMPUTE_ELEWISE;
+  assign_max.outputs[0].dtype = ge::DT_FLOAT16;
+  assign_max.attr.api.type = API_TYPE_COMPUTE;
+  assign_max.attr.api.unit = UNIT_VECTOR;
+
+  auto store = graph.Find("store");
+  store.attr.hint.compute_type = COMPUTE_STORE;
+  store.outputs[0].dtype = ge::DT_FLOAT16;
+  store.attr.api.type = API_TYPE_COMPUTE;
+  store.attr.api.unit = UNIT_MTE;
+
+  auto y = graph.Find("y");
+  y.attr.hint.compute_type = COMPUTE_DATA;
+  y.attr.api.type = API_TYPE_BUFFER;
+  y.attr.api.unit = UNIT_NONE;
+  // Scheduler
+  auto z0 = load.attr.sched.axis[0];
+  auto z1 = load.attr.sched.axis[1];
+
+  auto [z0T, z0t] = graph.TileSplit(z0);
+  auto [z0TB, z0Tb] = graph.BlockSplit(z0T.id);
+  auto [z1T, z1t] = graph.TileSplit(z1);
+
+  for (auto node : graph.GetAllNodes()) {
+    if (IsOps<Data>(node) || IsOps<Output>(node)) {
+      continue;
+    }
+
+    graph.ApplySplit(node, z0T.id, z0t.id);
+    graph.ApplySplit(node, z0TB.id, z0Tb.id);
+    graph.ApplySplit(node, z1T.id, z1t.id);
+    graph.ApplyReorder(node, {z0TB.id, z0Tb.id, z1T.id, z0t.id, z1t.id});
+  }
+
+  // Vectorized/Loop axis
+  load.attr.sched.loop_axis = z1T.id;
+  load.outputs[0].vectorized_axis = {z0t.id, z1t.id};
+
+  rmax.attr.sched.loop_axis = z1T.id;
+  rmax.outputs[0].vectorized_axis = {z0t.id, z1t.id};
+
+  assign_max.attr.sched.loop_axis = z1T.id;
+  assign_max.outputs[0].vectorized_axis = {z0t.id};
+
+  tmp.attr.sched.loop_axis = z0Tb.id;
+  tmp.outputs[0].vectorized_axis = {z0t.id, z1t.id};
+
+  store.attr.sched.loop_axis = z0Tb.id;
+  store.outputs[0].vectorized_axis = {z0t.id, z1t.id};
+
+  // Que/Buf alloc
+  int tensor_id = 0;
+  x.outputs[0].mem.tensor_id = tensor_id++;
+  x.outputs[0].mem.alloc_type = ALLOC_TYPE_GLOBAL;
+  x.outputs[0].mem.hardware = MEM_HARDWARE_GM;
+  x.outputs[0].mem.position = POSITION_GM;
+  x.outputs[0].buf.id = ID_NONE;
+  x.outputs[0].que.id = ID_NONE;
+  x.outputs[0].opt.ref_tensor = ID_NONE;
+  x.outputs[0].opt.merge_scope = ID_NONE;
+
+  tmp.outputs[0].mem.tensor_id = tensor_id++;
+  tmp.outputs[0].mem.alloc_type = ALLOC_TYPE_BUFFER;
+  tmp.outputs[0].mem.hardware = MEM_HARDWARE_UB;
+  tmp.outputs[0].mem.position = POSITION_VECOUT;
+  tmp.outputs[0].buf.id = 2;
+  tmp.outputs[0].que.id = ID_NONE;
+  tmp.outputs[0].opt.ref_tensor = ID_NONE;
+  tmp.outputs[0].opt.merge_scope = ID_NONE;
+
+  load.outputs[0].mem.tensor_id = tensor_id++;
+  load.outputs[0].mem.alloc_type = ALLOC_TYPE_QUEUE;
+  load.outputs[0].mem.hardware = MEM_HARDWARE_UB;
+  load.outputs[0].mem.position = POSITION_VECIN;
+  load.outputs[0].buf.id = ID_NONE;
+  load.outputs[0].que.id = 1;
+  load.outputs[0].que.depth = 2;
+  load.outputs[0].que.buf_num = 2;
+  load.outputs[0].opt.ref_tensor = ID_NONE;
+  load.outputs[0].opt.merge_scope = ID_NONE;
+
+  rmax.outputs[0].mem.tensor_id = tensor_id++;
+  rmax.outputs[0].mem.alloc_type = ALLOC_TYPE_BUFFER;
+  rmax.outputs[0].mem.hardware = MEM_HARDWARE_UB;
+  rmax.outputs[0].mem.position = POSITION_VECOUT;
+  rmax.outputs[0].buf.id = 0;
+  rmax.outputs[0].que.id = ID_NONE;
+  rmax.outputs[0].opt.ref_tensor = ID_NONE;
+  rmax.outputs[0].opt.merge_scope = ID_NONE;
+
+  assign_max.outputs[0].mem.tensor_id = tensor_id++;
+  assign_max.outputs[0].mem.alloc_type = ALLOC_TYPE_BUFFER;
+  assign_max.outputs[0].mem.hardware = MEM_HARDWARE_UB;
+  assign_max.outputs[0].mem.position = POSITION_VECOUT;
+  assign_max.outputs[0].buf.id = 2;
+  assign_max.outputs[0].que.id = ID_NONE;
+  assign_max.outputs[0].opt.ref_tensor = tmp.outputs[0].mem.tensor_id;
+  assign_max.outputs[0].opt.merge_scope = ID_NONE;
+
+  store.outputs[0].mem.tensor_id = tensor_id++;
+  store.outputs[0].mem.alloc_type = ALLOC_TYPE_GLOBAL;
+  store.outputs[0].mem.hardware = MEM_HARDWARE_GM;
+  store.outputs[0].mem.position = POSITION_GM;
+  store.outputs[0].buf.id = ID_NONE;
+  store.outputs[0].que.id = ID_NONE;
+  store.outputs[0].opt.ref_tensor = ID_NONE;
+  store.outputs[0].opt.merge_scope = ID_NONE;
+}

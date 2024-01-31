@@ -987,7 +987,6 @@ TEST(CodegenKernel, Kernel_GlobalTensorInit) {
   store.outputs[0].mem.tensor_id = 2;
 
   auto kernel = codegen::Kernel::ParseGraph(graph);
-
   EXPECT_EQ(kernel.GlobalTensorInit(), std::string{
     "GlobalTensor<half> x_y;\n"
     "x_y.SetGlobalBuffer((__gm__ half*)x);\n"

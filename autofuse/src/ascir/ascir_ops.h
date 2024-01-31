@@ -25,6 +25,20 @@ END_OPS(Data)
 }
 
 namespace ge {
+REG_OP(TmpBuffer)
+    .INPUT(x, TensorType::ALL())
+    .OUTPUT(y, TensorType::ALL())
+    .OP_END_FACTORY_REG(TmpBuffer)
+}
+
+namespace ascir::ops {
+REG_OPS(TmpBuffer)
+    OPS_INPUT(0, x)
+    OPS_OUTPUT(0, y)
+END_OPS(TmpBuffer)
+}
+
+namespace ge {
 REG_OP(Workspace)
     .INPUT(x, TensorType::ALL())
     .OUTPUT(y, TensorType::ALL())
@@ -143,6 +157,20 @@ END_OPS(Abs)
 }  // namespace ascir::ops
 
 namespace ge {
+REG_OP(Dup)
+    .INPUT(x, TensorType::ALL())
+    .OUTPUT(y, TensorType::ALL())
+    .OP_END_FACTORY_REG(Dup);
+}
+
+namespace ascir::ops {
+REG_OPS(Dup)
+    OPS_INPUT(0, x)
+    OPS_OUTPUT(0, y)
+END_OPS(Dup)
+}  // namespace ascir::ops
+
+namespace ge {
 REG_OP(Max)
     .INPUT(x, TensorType::ALL())
     .OUTPUT(y, TensorType::ALL())
@@ -184,6 +212,38 @@ REG_OPS(Sub)
   OPS_INPUT(1, x2)
   OPS_OUTPUT(0, y)
 END_OPS(Sub)
+}  // namespace ascir::ops
+
+namespace ge {
+REG_OP(AssignMax)
+    .INPUT(x1, TensorType::ALL())
+    .INPUT(x2, TensorType::ALL())
+    .OUTPUT(y, TensorType::ALL())
+    .OP_END_FACTORY_REG(AssignMax);
+}
+
+namespace ascir::ops {
+REG_OPS(AssignMax)
+    OPS_INPUT(0, x1)
+    OPS_INPUT(1, x2)
+    OPS_OUTPUT(0, y)
+END_OPS(AssignMax)
+}  // namespace ascir::ops
+
+namespace ge {
+REG_OP(AssignAdd)
+    .INPUT(x1, TensorType::ALL())
+    .INPUT(x2, TensorType::ALL())
+    .OUTPUT(y, TensorType::ALL())
+    .OP_END_FACTORY_REG(AssignAdd);
+}
+
+namespace ascir::ops {
+REG_OPS(AssignAdd)
+    OPS_INPUT(0, x1)
+    OPS_INPUT(1, x2)
+    OPS_OUTPUT(0, y)
+END_OPS(AssignAdd)
 }  // namespace ascir::ops
 
 namespace ge {
