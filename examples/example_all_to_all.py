@@ -10,11 +10,6 @@ import torch.distributed.distributed_c10d as c10d
 from torch._decomp import register_decomposition
 # import torchair.ge_concrete_graph.ge_converter.experimental.patch_for_hcom_allreduce
 import torchair.ge_concrete_graph.ge_converter.experimental.hcom_alltoall
-from torch._decomp import get_decompositions
-
-custom_decompositions=get_decompositions([
-    torch.ops.npu_define.all_to_all_single,
-])
 
 
 class All2allsinge(torch.nn.Module):
@@ -43,7 +38,7 @@ def test_alltoall_single_dynamic(rank, world_size):
     # logger.setLevel(logging.DEBUG)
     config.debug.graph_dump.type = "pbtxt"
     # config.experimental_config.static_model_ops_lower_limit = 4
-    npu_backend = torchair.get_npu_backend(compiler_config=config, custom_decompositions=custom_decompositions)
+    npu_backend = torchair.get_npu_backend(compiler_config=config)
     dist.all_to_all_single(output, input, output_split_sizes=[1,1,1,1], input_split_sizes=[1,1,1,1])
     model = torch.compile(model, backend=npu_backend, dynamic=True, fullgraph=True)
     # dist.all_to_all_single(output, input, output_split_sizes=[3, 1], input_split_sizes=[1, 3])
@@ -102,7 +97,7 @@ def test_alltoall_single_dynamic_split_size(rank, world_size):
     # logger.setLevel(logging.DEBUG)
     config.debug.graph_dump.type = "pbtxt"
     # config.experimental_config.static_model_ops_lower_limit = 4
-    npu_backend = torchair.get_npu_backend(compiler_config=config, custom_decompositions=custom_decompositions)
+    npu_backend = torchair.get_npu_backend(compiler_config=config)
     # dist.all_to_all_single(output, input, output_split_sizes=[1,1,1,1], input_split_sizes=[1,1,1,1])
     model = torch.compile(model, backend=npu_backend, dynamic=True, fullgraph=True)
     # dist.all_to_all_single(output, input, output_split_sizes=[3, 1], input_split_sizes=[1, 3])
@@ -150,7 +145,7 @@ def test_alltoall_single_static_split_size(rank, world_size):
     # logger.setLevel(logging.DEBUG)
     config.debug.graph_dump.type = "pbtxt"
     # config.experimental_config.static_model_ops_lower_limit = 4
-    npu_backend = torchair.get_npu_backend(compiler_config=config, custom_decompositions=custom_decompositions)
+    npu_backend = torchair.get_npu_backend(compiler_config=config)
     # dist.all_to_all_single(output, input, output_split_sizes=[1,1,1,1], input_split_sizes=[1,1,1,1])
     model = torch.compile(model, backend=npu_backend, dynamic=False, fullgraph=True)
     # dist.all_to_all_single(output, input, output_split_sizes=[3, 1], input_split_sizes=[1, 3])
@@ -179,7 +174,7 @@ def test_alltoall_single_static(rank, world_size):
     config = CompilerConfig()
     # logger.setLevel(logging.DEBUG)
     config.debug.graph_dump.type = "pbtxt"
-    npu_backend = torchair.get_npu_backend(compiler_config=config, custom_decompositions=custom_decompositions)
+    npu_backend = torchair.get_npu_backend(compiler_config=config)
     model = torch.compile(model, backend=npu_backend, dynamic=False, fullgraph=True)
     # dist.all_to_all_single(output, input, output_split_sizes=[3, 1], input_split_sizes=[1, 3])
     with torch.no_grad():
@@ -215,7 +210,7 @@ def test_alltoall_single_NoSplit(rank, world_size):
     config = CompilerConfig()
     # logger.setLevel(logging.DEBUG)
     config.debug.graph_dump.type = "pbtxt"
-    npu_backend = torchair.get_npu_backend(compiler_config=config, custom_decompositions=custom_decompositions)
+    npu_backend = torchair.get_npu_backend(compiler_config=config)
     # dist.all_to_all_single(output, input, output_split_sizes=[1,1,1,1], input_split_sizes=[1,1,1,1])
     model = torch.compile(model, backend=npu_backend, dynamic=True, fullgraph=True)
     # dist.all_to_all_single(output, input, output_split_sizes=[3, 1], input_split_sizes=[1, 3])
@@ -245,7 +240,7 @@ def test_alltoall_single_NoSplit_static(rank, world_size):
     config = CompilerConfig()
     # logger.setLevel(logging.DEBUG)
     config.debug.graph_dump.type = "pbtxt"
-    npu_backend = torchair.get_npu_backend(compiler_config=config, custom_decompositions=custom_decompositions)
+    npu_backend = torchair.get_npu_backend(compiler_config=config)
     dist.all_to_all_single(output, input, output_split_sizes=[1,1,1,1], input_split_sizes=[1,1,1,1])
     model = torch.compile(model, backend=npu_backend, dynamic=False, fullgraph=True)
     # dist.all_to_all_single(output, input, output_split_sizes=[3, 1], input_split_sizes=[1, 3])
@@ -284,7 +279,7 @@ def test_alltoall_single_NoSplit_static_inoutput(rank, world_size):
     config = CompilerConfig()
     # logger.setLevel(logging.DEBUG)
     config.debug.graph_dump.type = "pbtxt"
-    npu_backend = torchair.get_npu_backend(compiler_config=config, custom_decompositions=custom_decompositions)
+    npu_backend = torchair.get_npu_backend(compiler_config=config)
     dist.all_to_all_single(output, input, output_split_sizes=[1,1,1,1], input_split_sizes=[1,1,1,1])
     model = torch.compile(model, backend=npu_backend, dynamic=False, fullgraph=True)
     # dist.all_to_all_single(output, input, output_split_sizes=[3, 1], input_split_sizes=[1, 3])
@@ -313,7 +308,7 @@ def test_alltoall_single_export(rank, world_size):
     config = CompilerConfig()
     # logger.setLevel(logging.DEBUG)
     config.debug.graph_dump.type = "pbtxt"
-    npu_backend = torchair.get_npu_backend(compiler_config=config, custom_decompositions=custom_decompositions)
+    npu_backend = torchair.get_npu_backend(compiler_config=config)
 
     torchair.dynamo_export(input, output, model=model, dynamic=True)
     # output = all_to_all_single(input, output_split_sizes=[2, 2], input_split_sizes=[2, 2], group=distributed_c10d._get_default_group()) # 会报错。也不提示是size给错了，这个有问题
@@ -350,7 +345,7 @@ def test_alltoall(rank, world_size):
     # logger.setLevel(logging.DEBUG)
     # config.experimental_config.static_model_ops_lower_limit = 4
     config.debug.graph_dump.type = "pbtxt"
-    npu_backend = torchair.get_npu_backend(compiler_config=config, custom_decompositions=custom_decompositions)
+    npu_backend = torchair.get_npu_backend(compiler_config=config)
     model = torch.compile(model, backend=npu_backend, dynamic=True, fullgraph=True)
     with torch.no_grad():
         output = model(input, output)

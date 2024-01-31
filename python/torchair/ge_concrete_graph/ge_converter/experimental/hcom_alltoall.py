@@ -168,11 +168,6 @@ def npu_all_to_all_single_patch_dist(
     c10d._check_single_tensor(input, "input")
     c10d._ensure_all_tensors_same_dtype(output, input)
 
-    if input.is_complex():
-        input = torch.view_as_real(input)
-    if output.is_complex():
-        output = torch.view_as_real(output)
-
     if group is None:
         group = c10d._world.default_pg
     ranklist = torch.distributed.get_process_group_ranks(group)
