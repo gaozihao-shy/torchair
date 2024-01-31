@@ -31,7 +31,7 @@ from torchair.configs.aot_config import AotConfig
 from torchair.fx_summary import summarize_fx_graph
 from torchair.fx_dumper import NpuFxDumper
 from torchair.utils.custom_aot_functions import aot_module_simplified_joint
-from torchair.utils import add_npu_patch
+from torchair.utils import add_npu_patch, get_default_decompositions
 aten = torch.ops.aten
 
 
@@ -402,7 +402,7 @@ def get_compiler(compiler_config: CompilerConfig = None):
 def _npu_backend(gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor],
                  compiler_config: CompilerConfig = None, aot_config: AotConfig = None,
                  custom_decompositions: Dict = {}):
-    decompositions = get_decompositions([])
+    decompositions = get_decompositions(get_default_decompositions())
     decompositions.update(custom_decompositions)
     compiler = get_compiler(compiler_config)
     if aot_config is not None and aot_config.enable_joint_graph:
