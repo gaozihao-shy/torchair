@@ -68,7 +68,7 @@ class OpSummary:
         with open(fn, 'w+', newline='', encoding='utf-8-sig') as f:
             writer = csv.writer(f)
             print(f"Save summary to {fn}")
-            writer.writerow(["Kernel名", "类型", "不支持的操作符", "不支持的表达式", "计算指令统计", "Loop信息"])
+            writer.writerow(["融合节点名", "融合类型", "不支持的操作符", "不支持的表达式", "计算指令统计", "Loop表达"])
             for name, untyped_sub in self.subs.items():
                 sub: OpSummary = untyped_sub
                 mte_ops = [_OpVisitor(op) for op in sub.graph.ops if op.op_type in ["Load", "Store"]]
