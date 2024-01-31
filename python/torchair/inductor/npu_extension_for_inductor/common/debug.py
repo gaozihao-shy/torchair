@@ -95,7 +95,8 @@ class OpSummary:
                         unsupported_exprs.add(str(expr.expr))
                 unsupported_exprs = '\n'.join(set(unsupported_exprs))
                 typed_ops_count = '\n'.join([f"{k}: {v}" for k, v in typed_ops_count.items()])
-                unsupported_operators = '\n'.join(unsupported_operators)
+                unsupported_operators = '\n'.join(
+                    [v.__name__ if hasattr(v, '__name__') else str(v) for v in unsupported_operators])
                 writer.writerow([name, graph_type, unsupported_operators, unsupported_exprs, typed_ops_count, sub.loop])
 
     def __str__(self):
