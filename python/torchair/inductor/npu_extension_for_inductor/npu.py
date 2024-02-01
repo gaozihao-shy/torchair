@@ -202,8 +202,12 @@ class NPUKernel(Kernel):
         code.splice(self._graph_def)
 
         self._kernel_def.clear()
-        self._kernel_def.writeline(
-            f"{self._kernel}_compiled = npu_compiler.aclnn(npu_codegen.aclnn({graph_fn}()))")
+        if os.getenv("NPU_INDUCTOR_DUMMY_KERNEL", None) == "1":
+            self._kernel_def.writeline(
+                "from npu_extension_for_inductor.compiler.aclnn_compiler import DummyNpuInductorKernel")
+            self._kernel_def.writeline(f"{self._kernel}_compiled = DummyNpuInductorKernel({graph_fn})")
+        else:
+            self._kernel_def.writeline(f"{self._kernel}_compiled = npu_compiler.aclnn(npu_codegen.aclnn({graph_fn}()))")
         self._kernel_def.writelines(self._comments)
         self._kernel_def.writeline(f"def {self._kernel}({signature_args}):")
         with self._kernel_def.indent():
@@ -530,6 +534,9 @@ def as_default_inductor_backend():
 
         @functools.wraps(f)
         def wrapper(*args, **kwargs):
+            if os.getenv("ALWAYS_NPU_FALLBACK", None) == "1":
+                return fallback_handler(op, add_to_fallback_set=False)(*args, **kwargs)
+
             tensor_box = f(*args, **kwargs)
 
             if os.getenv("DISABLE_NPU_FALLBACK", None) == "1":
