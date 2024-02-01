@@ -502,9 +502,6 @@ def as_default_inductor_backend():
             if not isinstance(tensor_box.data.data, (Pointwise, Reduction)):
                 return True
 
-            if os.getenv("ALWAYS_NPU_FALLBACK", None) == "1":
-                return False
-
             box: StorageBox = tensor_box.data
             buffer = ComputedBuffer(
                 name=str(op),
@@ -554,3 +551,6 @@ def as_default_inductor_backend():
 
     for op, lower_fn in lowerings.items():
         lowerings[op] = _wrap_npu(op, lower_fn)
+
+    if os.getenv("ALWAYS_NPU_FALLBACK", None) == "1":
+        lowerings.clear()
