@@ -124,7 +124,7 @@ def optimize_sym_pack(graph: GraphDef, inputs: List, placements: List, fx_inputs
     return pack_fx_input_for_data
 
 
-ref_op_info = namedtuple("ref_op_info", ["op_def", "output_id", "ref_input_name", "output_ref_count", "is_net_output"])
+ref_op_info = namedtuple("ref_op_info", ["op_def", "output_id", "ref_input_name", "output_ref_count", "net_output"])
 
 
 def _get_output_to_input_ref_idx(op: OpDef) -> Dict[int, int]:
@@ -181,7 +181,7 @@ def _find_ref_ops_and_io_ops(graph: GraphDef):
                                               output_id=ref_ops[op_tenosr][1],
                                               ref_input_name=ref_ops[op_tenosr][2],
                                               output_ref_count=ref_output_count[op_tenosr],
-                                              is_net_output=True if op_tenosr in net_output.input else False)
+                                              net_output=net_output)
 
     return data_output_count, tensormove_ops, assign_ops, ref_op_infos
 
@@ -241,21 +241,21 @@ def optimize_reference_op_redundant_copy(graph: GraphDef):
                          f"which means the current Data op cannot be modified inplace, skip TensorMove optimization.")
             continue
 
-        ref_out_count, is_net_output = ref_op_infos[assign_op.input[1]].output_ref_count, \
-                                       ref_op_infos[assign_op.input[1]].is_net_output
-        if is_net_output or ref_out_count == 1:
-            logger.debug(f"Assign op: {assign_tensor} is used to copy {assign_op.input[1]} to {assign_op.input[0]}, "
-                         f"update ref_op ref_input_{ref_idx} from {ref_op_input} to {tensormove_op.input[0]}.")
-            logger.debug(f"Ref_op ref_output_{ref_idx} is a net_output, Assign op can not be removed, "
-                         f"only remove TensorMove op: {ref_op_input}.")
-            ref_op.input[ref_idx] = tensormove_op.input[0]
-            graph.op.remove(tensormove_op)
+        # Start to remove redundant copy
+        logger.debug(f"Assign op: {assign_tensor} is used to copy {assign_op.input[1]} to {assign_op.input[0]}, "
+                     f"update ref_op ref_input_{ref_idx} from {ref_op_input} to {tensormove_op.input[0]}.")
+        ref_op.input[ref_idx] = assign_op.input[0]
+        graph.op.remove(tensormove_op)
+
+        net_output = ref_op_infos[assign_op.input[1]].net_output
+        if assign_op.input[1] in net_output.input:
+            logger.info(f"Only remove TensorMove op: {ref_op_input}, because ref_op ref_output_{ref_idx} is a output.")
         else:
-            logger.debug(f"Assign op: {assign_tensor} is used to copy {assign_op.input[1]} to {assign_op.input[0]}, "
-                         f"update ref_op ref_input_{ref_idx} from {ref_op_input} to {tensormove_op.input[0]}, "
-                         f"and remove Assign op: {assign_tensor} and TensorMove op: {ref_op_input}.")
-            ref_op.input[ref_idx] = tensormove_op.input[0]
+            if ref_op_infos[assign_op.input[1]].output_ref_count == 1:
+                logger.info(f"Ref_op ref_output_{ref_idx} is not used by other ops, except for Assign."
+                            f"Need to add control edge to net_output.")
+                net_output.input.append(GeTensor(ref_op, ref_idx).controller)
+            logger.info(f"Remove Assign op: {assign_tensor} and TensorMove op: {ref_op_input}.")
             graph.op.remove(assign_op)
-            graph.op.remove(tensormove_op)
 
     return ref_data_idx
