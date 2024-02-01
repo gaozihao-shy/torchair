@@ -3,6 +3,7 @@ import operator
 import copy
 from typing import List, Callable, Any, Dict, Tuple, Union
 import logging
+import sys
 
 import torch
 from torch._C import DispatchKey
@@ -31,8 +32,16 @@ from torchair.configs.aot_config import AotConfig
 from torchair.fx_summary import summarize_fx_graph
 from torchair.fx_dumper import NpuFxDumper
 from torchair.utils.custom_aot_functions import aot_module_simplified_joint
-from torchair.utils import add_npu_patch, get_default_decompositions
+from torchair.utils import add_npu_patch
 aten = torch.ops.aten
+
+
+def get_default_decompositions():
+    default_decompositions = []
+    if "torchair.ge_concrete_graph.ge_converter.experimental.hcom_alltoall" in sys.modules:
+        default_decompositions.append(torch.ops.npu_define.all_to_all_single)
+        default_decompositions.append(torch.ops.npu_define.all_to_all)
+    return default_decompositions
 
 
 def _unpack_meta_list(args):

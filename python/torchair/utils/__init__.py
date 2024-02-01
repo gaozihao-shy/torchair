@@ -1,5 +1,4 @@
 import os
-import sys
 import operator
 from functools import wraps, reduce, lru_cache
 from typing import Callable, Optional
@@ -9,7 +8,7 @@ from torch._ops import OpOverload, OpOverloadPacket
 from torch._subclasses import fake_tensor as _subclasses_fake_tensor
 from torch._C import DispatchKey
 from torch._prims_common.wrappers import out_wrapper
-from torch._decomp import get_decompositions, decomposition_table
+from torch._decomp import decomposition_table
 from torch._dynamo.symbolic_convert import break_graph_if_unsupported, InstructionTranslatorBase, stack_op
 from torch._dynamo.exc import Unsupported
 from torch._dynamo.variables.lists import TupleVariable
@@ -339,10 +338,3 @@ def add_npu_patch():
     register_matmul_backward_decomp()
     npu_patch_meta()
     npu_patch_break_graph()
-
-
-def get_default_decompositions():
-    default_decompositions = []
-    if "torchair.ge_concrete_graph.ge_converter.experimental.hcom_alltoall" in sys.modules:
-        default_decompositions.append(torch.ops.npu_define.all_to_all_single)
-    return default_decompositions

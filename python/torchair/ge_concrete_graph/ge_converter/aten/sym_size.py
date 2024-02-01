@@ -47,7 +47,6 @@ def conveter_aten_sym_size_int(self: Tensor, dim: int, meta_outputs: TensorSpec 
 @register_fx_node_ge_converter(torch.ops.aten.sym_numel)
 def convert_aten_sym_numel(
     self,
-    *,
     out: Tensor = None,
     meta_outputs: TensorSpec = None,
 ):
