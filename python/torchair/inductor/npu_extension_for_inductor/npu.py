@@ -502,6 +502,9 @@ def as_default_inductor_backend():
             if not isinstance(tensor_box.data.data, (Pointwise, Reduction)):
                 return True
 
+            if os.getenv("ALWAYS_NPU_FALLBACK", None) == "1":
+                return False
+
             box: StorageBox = tensor_box.data
             buffer = ComputedBuffer(
                 name=str(op),
@@ -534,9 +537,6 @@ def as_default_inductor_backend():
 
         @functools.wraps(f)
         def wrapper(*args, **kwargs):
-            if os.getenv("ALWAYS_NPU_FALLBACK", None) == "1":
-                return fallback_handler(op, add_to_fallback_set=False)(*args, **kwargs)
-
             tensor_box = f(*args, **kwargs)
 
             if os.getenv("DISABLE_NPU_FALLBACK", None) == "1":
