@@ -13,6 +13,7 @@ import torch
 from torch.fx.node import Argument, Target
 from torch import Tensor
 from torch._subclasses.fake_tensor import FakeTensor, is_fake
+from torch._ops import OpOverload, OpOverloadPacket
 import torch.utils._pytree as pytree
 
 from torchair.configs.compiler_config import CompilerConfig
@@ -25,13 +26,16 @@ from torchair.ge_concrete_graph.ge_ir_pb2 import DataType as ProtoDataType
 from torchair.ge_concrete_graph.ge_graph import Tensor as GeTensor
 from torchair.ge_concrete_graph.ge_graph import torch_type_to_ge_type, default_ge_graph, \
     GeGraph, attr_scope, compat_as_bytes, DataType, TensorSpec, is_sym, sym_to_ge_dtype
-from torchair.ge_concrete_graph.graph_pass import optimize_sym_pack, freeze_prameters
+from torchair.ge_concrete_graph.graph_pass import optimize_sym_pack, optimize_reference_op_redundant_copy, freeze_prameters
 from torchair.ge_concrete_graph.utils import convert_to_tensorboard, dump_graph, force_op_unknown_shape, \
     is_host_data_tensor, _get_generalized_shape, Placement
 from torchair.ge_concrete_graph.supported_declaration import Support
 from torchair.ge_concrete_graph.export_config_generete import generate_config
 from torchair.utils.export_utils import make_export_graph, get_export_file_name
 from . import ge_apis as ge
+
+FORMAT_NCHW_INT = 0
+FORMAT_FRACTAL_Z_INT = 4
 
 
 def _mapping_assign_op_to_graph_output(graph: GraphDef):
@@ -80,6 +84,43 @@ def _mapping_assign_op_to_graph_output(graph: GraphDef):
 
 _CONVERTERS = defaultdict(lambda: None)
 _DECLARED_SUPPORTED_CONVERTERS = defaultdict(lambda: None)
+_CHECKPOINT_MAP_FUNC = dict()
+
+
+def _add_op_to_checkpoint_map(op, fn):
+    if isinstance(op, (list, tuple)):
+        for each in op:
+            _add_op_to_checkpoint_map(each, fn)
+        return
+
+    overloads = []
+    if isinstance(op, OpOverload):
+        overloads.append(op)
+    else:
+        assert isinstance(op, OpOverloadPacket)
+        for ol in op.overloads():
+            overloads.append(getattr(op, ol))
+
+    for op_overload in overloads:
+        if op_overload in _CHECKPOINT_MAP_FUNC:
+            raise RuntimeError(f"duplicate registrations for checkpoint map func {op}")
+        _CHECKPOINT_MAP_FUNC[op] = fn
+    return
+
+
+def register_checkpoint_func(ops):
+    def checkpoint_decorator(fn: Callable):
+        _add_op_to_checkpoint_map(ops, fn)
+        return fn
+
+    return checkpoint_decorator
+
+
+def get_checkpoint_func(op: OpOverload):
+    if op not in _CHECKPOINT_MAP_FUNC.keys():
+        raise RuntimeError(f"Target op {op} not registered in _CHECKPOINT_MAP_FUNC.",
+            "Maybe you should check if using unsupported rng ops in torch.utils.checkpoint.checkpoint.")
+    return _CHECKPOINT_MAP_FUNC[op]
 
 
 def _get_converter(name: Callable):
@@ -237,8 +278,60 @@ def _update_internal_format_from_inputs(graph: GraphDef, runtime_inputs):
             continue
 
         # attr "format_for_int" in proto::TensorDescriptor will be be deserialized as TensorDesc Format in ge.
-        input_index_mapping_graph_op[idx].output_desc[0].attr["format_for_int"].i = \
-            torch_npu_module.get_npu_format(runtime_inputs[idx])
+        npu_format = torch_npu_module.get_npu_format(runtime_inputs[idx])
+        input_index_mapping_graph_op[idx].output_desc[0].attr["format_for_int"].i = npu_format
+        '''
+           * **********************************************************************************
+           *       ***********    ***********                  *************    *************
+           *       *   Fmap  *    *  Filter *                  *    Fmap   *    *   Filter  *
+           *       *origin:ND*    *origin:ND*                  *origin:NCHW*    *origin:NCHW*
+           *       *layout:ND*    *layout:FZ*                  *layout:NCHW*    *layout:NCHW*
+           *       ***********    ***********                  *************    *************
+           *           \               /                            \               /
+           *      ***************************                  ***************************
+           *      * origin:ND  *  origin:ND *                  *origin:NCHW * origin:NCHW*
+           *      *layout:NCHW * layout:NCHW*                  *layout:NCHW * layout:NCHW*
+           *      ***************************        ===>      ***************************
+           *             *  Conv2D   *                                *  Conv2D   *
+           *             *************                                *************
+           *             * origin:ND *                                *origin:NCHW*
+           *             *layout:NCHW*                                *layout:NCHW*
+           *             *************                                *************
+           *                  |                                             |
+           *              netoutput                                     netoutput
+           *
+           *  Figure 1. Filter's origin is ND. After GE::REfreshOriginFormatOfAnchor processing
+           * ************************************************************************************
+           *       ***********    *************                *************    *************
+           *       *   Fmap  *    *  Filter   *                *    Fmap   *    *   Filter  *
+           *       *origin:ND*    *origin:NCHW*                *origin:NCHW*    *origin:NCHW*
+           *       *layout:ND*    *layout:FZ  *                *layout:NCHW*    *layout:FZ  *
+           *       ***********    *************                *************    *************
+           *           \               /                            \               /
+           *      ***************************                  ***************************
+           *      * origin:ND  *  origin:ND *                  *origin:NCHW * origin:NCHW*
+           *      *layout:NCHW * layout:NCHW*                  *layout:NCHW * layout:NCHW*
+           *      ***************************        ===>      ***************************
+           *             *  Conv2D   *                                *  Conv2D   *
+           *             *************                                *************
+           *             * origin:ND *                                *origin:NCHW*
+           *             *layout:NCHW*                                *layout:NCHW*
+           *             *************                                *************
+           *                  |                                             |
+           *              netoutput                                     netoutput
+           *
+           *  Figure 2. Filter's origin is NCHW. After GE::REfreshOriginFormatOfAnchor processing
+           * ************************************************************************************
+           As shown in Figure 1, when the input of filter node origin_fmt of conv2d is ND, 
+           the operator cannot get the C axis. So, GE can flood storage_fmt NCHW of input1 of 
+           the Conv2d to filter node storage_fmt for Conv2d's constraints. 
+           As a result, filter node storage_fmt FZ changes to NCHW. 
+           
+           Therefore, to enable the internal format FZ of the filter, 
+           you need to specify origin_fmt NCHW of the filter node, as shown in Figure 2.
+        '''
+        if npu_format == FORMAT_FRACTAL_Z_INT:
+            input_index_mapping_graph_op[idx].output_desc[0].attr["origin_format_for_int"].i = FORMAT_NCHW_INT
         logger.debug(f'update the Format of output TensorDesc for input_{idx} '
                     f'to Format {torch_npu_module.get_npu_format(runtime_inputs[idx])}')
 
@@ -264,6 +357,7 @@ class GeConcreteGraph(ConcreteGraphBase):
         self._fx_inputs_mapping = dict()
         self._input_placements = []
         self._graph_output_ref_input = {}
+        self._ref_data_idx = []
         self._executor = TorchNpuGraph(name)
         self._config = config
         self._auto_tune_times = 0
@@ -289,6 +383,8 @@ class GeConcreteGraph(ConcreteGraphBase):
 
         inputs = self._consume_data_into_inputs(inputs)
 
+        self.common_graph_optimization()
+
         if self.config.export.export_mode:
             self.export(inputs)
             raise ExportSuccess("export graph over")
@@ -306,10 +402,13 @@ class GeConcreteGraph(ConcreteGraphBase):
                 assigned_outputs[output_index] = inputs[input_index]
             ge_outputs = self._executor.run(inputs, assigned_outputs)
 
-            for index_tuple in self._fx_input_mapping_cloned_ge_input:
-                args[index_tuple[0]].copy_(inputs[index_tuple[1]])
         else:
             ge_outputs = self._executor.run(inputs)
+
+        if len(self._ref_data_idx) != 0:
+            for index_tuple in self._fx_input_mapping_cloned_ge_input:
+                if index_tuple[1] in self._ref_data_idx:
+                    args[index_tuple[0]].copy_(inputs[index_tuple[1]])
 
         assert len(ge_outputs) == len(self.graph.attr["_output_dtypes"].list.i),\
             f"output size mismatch, expect {len(self.graph.attr['_output_dtypes'].list.i)}, got {len(ge_outputs)}"
@@ -322,6 +421,18 @@ class GeConcreteGraph(ConcreteGraphBase):
         del ge_outputs
 
         return tuple(fx_outputs)
+
+    def common_graph_optimization(self) -> Any:
+        if self._is_compiled:
+            return
+
+        self.graph.attr["_input_placements"].list.i.extend(self._input_placements)
+        self.graph.attr["_output_dtypes"].list.i.extend([output.dtype for output in self.outputs])
+        self.graph.attr["_executor_type"].i = _get_executor_type()
+        self._complement_graph_attr()
+
+        self._ref_data_idx = optimize_reference_op_redundant_copy(self.graph)
+        self._graph_output_ref_input = _mapping_assign_op_to_graph_output(self.graph)
 
     def load(self, runtime_inputs) -> Any:
         if self._is_compiled:
@@ -336,14 +447,7 @@ class GeConcreteGraph(ConcreteGraphBase):
 
         initialize_graph_engine(global_compile_options)
 
-        # Update graph attr part1
-        self.graph.attr["_input_placements"].list.i.extend(self._input_placements)
-        self.graph.attr["_output_dtypes"].list.i.extend([output.dtype for output in self.outputs])
-        self.graph.attr["_executor_type"].i = _get_executor_type()
-        self._complement_graph_attr()
-
-        # Update local options and graph attr part2
-        self._graph_output_ref_input = _mapping_assign_op_to_graph_output(self.graph)
+        # Update local options
         output_reuse_indexes = [x for x in range(len(self.outputs)) if x not in self._graph_output_ref_input.keys()]
         if len(output_reuse_indexes) != 0:
             # support output memory reuse while output is not ref to input
@@ -358,7 +462,7 @@ class GeConcreteGraph(ConcreteGraphBase):
         _update_internal_format_from_inputs(self.graph, runtime_inputs)
 
         if self.config.debug.graph_dump.enabled:
-            self.dump(f'dynamo_optimized_graph_{datetime.now().strftime("%Y%m%d%H%M%S%f")}.pbtxt')
+            self.dump(self.config.debug.graph_dump.full_path("dynamo_optimized_graph"))
         self._executor.load(self.graph.SerializeToString(), local_compile_options)
 
     def compile(self) -> Any:

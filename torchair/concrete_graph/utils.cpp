@@ -218,7 +218,7 @@ Status AssembleDataToGe(const at::Tensor &tensor, ge::Tensor &ge_tensor) {
   // The input at tensor must be contiguous(), but not necessarily matched.
   // Therefore, when getting data_ptr, the calculation of the data_ptr address needs to skip storage_offset,
   // and the calculation of nbytes needs to be based on the shape after view.
-  auto as_ge_tensor = ge::TensorAdapter::AsGeTensor(ge_tensor);
+  auto as_ge_tensor = ge::TensorAdapter::AsGeTensorShared(ge_tensor);
   auto aligned_ptr = as_ge_tensor.GetAlignedPtr();
   if (aligned_ptr == nullptr) {
     TNG_ASSERT_GE_OK(ge_tensor.SetData(static_cast<uint8_t *>(tensor.data_ptr()),
@@ -299,7 +299,7 @@ Status GeTensorToAtTensor(ge::Tensor &ge_tensor, at::Tensor &tensor) {
 Status CloneGraph(const ge::Graph &old_graph, ge::Graph &new_graph) {
   const auto old_compute_graph_ptr = ge::GraphUtilsEx::GetComputeGraph(old_graph);
   TNG_ASSERT(old_compute_graph_ptr != nullptr, "Get compute graph failed");
-  std::string aoe_copied_graph = "aoe_copied_graph";
+  const char* aoe_copied_graph = "aoe_copied_graph";
   ge::ComputeGraphPtr new_compute_graph_ptr = std::make_shared<ge::ComputeGraph>(aoe_copied_graph);
   TNG_ASSERT(new_compute_graph_ptr != nullptr, "Create new compute graph failed");
 

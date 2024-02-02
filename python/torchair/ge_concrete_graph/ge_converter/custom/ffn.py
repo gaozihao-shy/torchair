@@ -51,7 +51,8 @@ def conveter_npu_npu_ffn(
     antiquant_scale2: Optional[Tensor] = None,
     antiquant_offset1: Optional[Tensor] = None,
     antiquant_offset2: Optional[Tensor] = None,
-    inner_precise: Optional[int] = 0
+    inner_precise: Optional[int] = 0,
+    meta_outputs: TensorSpec = None
 ):
     """NB: npu::npu_ffn(Tensor x, Tensor weight1, Tensor weight2, str activation, *, int[]? expert_tokens=None,
                         Tensor? bias1=None, Tensor? bias2=None, Tensor? scale=None, Tensor? offset=None,
@@ -62,7 +63,8 @@ def conveter_npu_npu_ffn(
     if expert_tokens is not None and isinstance(expert_tokens, Tensor):
         raise NotImplementedError("FFN is not implemented while expert_tokens is Tensor!")
 
-    expert_tokens = dtype_promote(expert_tokens, target_dtype=torch.int64)
+    if expert_tokens is not None:
+        expert_tokens = dtype_promote(expert_tokens, target_dtype=torch.int64)
     return ge.FFN(x, weight1, weight2, expert_tokens=expert_tokens, bias1=bias1, bias2=bias2, scale=scale,
         offset=offset, deq_scale1=deq_scale1, deq_scale2=deq_scale2, antiquant_scale1=antiquant_scale1,
         antiquant_scale2=antiquant_scale2, antiquant_offset1=antiquant_offset1, antiquant_offset2=antiquant_offset2,

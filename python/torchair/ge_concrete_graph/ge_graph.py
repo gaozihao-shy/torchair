@@ -343,12 +343,12 @@ class _GraphRngState:
 
 
     def get_idx_and_offset(self):
-        return self._feed_index, self._offsets
+        return self._offsets.node.attr["index"].i, self._offsets
 
     def consume(self):
         offset = self._gen.get_offset()
         self._gen.set_offset(offset + self._offset_count)
-        return self._feed_index, torch.tensor(self._offset_lists) + offset
+        return self._offsets.node.attr["index"].i, torch.tensor(self._offset_lists) + offset
 
     def next(self, philox_num: int = -1):
         self._unpack_offset.output_desc.add().name = "y" + str(self._consumed)
@@ -509,7 +509,12 @@ def next_unique_name(name: str, op: str):
 class TensorSpec:
     def __init__(self, meta_output):
         self._meta = meta_output
-        if isinstance(meta_output, torch.Tensor):
+        if meta_output is None:
+            self._torch_dtype = None
+            self._ge_dtype = None
+            self._symsize = None
+            self._size = None
+        elif isinstance(meta_output, torch.Tensor):
             self._torch_dtype = meta_output.dtype
             self._ge_dtype = torch_type_to_ge_type(self._torch_dtype)
             self._symsize = list(meta_output.size())

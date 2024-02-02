@@ -1,4 +1,4 @@
-from torchair.configs.option_base import OptionValue
+from torchair.configs.option_base import OptionValue, MustExistedPathValue, FileValue
 from torchair.configs.option_base import NpuBaseConfig
 
 
@@ -7,8 +7,8 @@ class AoeConfig(NpuBaseConfig):
 
     def __init__(self):
         self.aoe_mode = OptionValue(None, ["2"])
-        self.work_path = OptionValue("./", None)
-        self.aoe_config_file = OptionValue(None, None)
+        self.work_path = MustExistedPathValue("./")
+        self.aoe_config_file = FileValue(None)
 
         super(AoeConfig, self).__init__()
 

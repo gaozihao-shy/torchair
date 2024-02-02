@@ -20274,7 +20274,7 @@ def _ScatterList(var: List[Tensor],
 def IncreFlashAttention(query: Tensor,
                         key: List[Tensor],
                         value: List[Tensor],
-                        padding_mask: Optional[Tensor],
+                        pse_shift: Optional[Tensor],
                         atten_mask: Optional[Tensor],
                         actual_seq_lengths: Optional[Tensor],
                         dequant_scale1: Optional[Tensor],
@@ -20298,7 +20298,7 @@ def IncreFlashAttention(query: Tensor,
 .INPUT(query, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT32, DT_INT8}))\n
 .DYNAMIC_INPUT(key, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT32, DT_INT8}))\n
 .DYNAMIC_INPUT(value, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT32, DT_INT8}))\n
-.OPTIONAL_INPUT(padding_mask, TensorType({DT_FLOAT16, DT_FLOAT32}))\n
+.OPTIONAL_INPUT(pse_shift, TensorType({DT_FLOAT16, DT_BF16}))\n
 .OPTIONAL_INPUT(atten_mask, TensorType({DT_FLOAT16, DT_BOOL, DT_FLOAT32}))\n
 .OPTIONAL_INPUT(actual_seq_lengths, TensorType({DT_INT64}))\n
 .OPTIONAL_INPUT(dequant_scale1, TensorType({DT_UINT64}))\n
@@ -20340,14 +20340,14 @@ def IncreFlashAttention(query: Tensor,
         op.input.append(v.tensor)
         op.input_desc.add().CopyFrom(v.desc)
         op.input_desc[-1].name = "value" + str(i)
-    if padding_mask is not None:
-        op.input.append(padding_mask.tensor)
-        op.input_desc.add().CopyFrom(padding_mask.desc)
-        op.input_desc[-1].name = "padding_mask"
+    if pse_shift is not None:
+        op.input.append(pse_shift.tensor)
+        op.input_desc.add().CopyFrom(pse_shift.desc)
+        op.input_desc[-1].name = "pse_shift"
     else:
         op.input.append('')
         op.input_desc.add().CopyFrom(get_invalid_desc())
-        op.input_desc[-1].name = "padding_mask"
+        op.input_desc[-1].name = "pse_shift"
     if atten_mask is not None:
         op.input.append(atten_mask.tensor)
         op.input_desc.add().CopyFrom(atten_mask.desc)
@@ -20453,7 +20453,7 @@ def IncreFlashAttention(query: Tensor,
 def PromptFlashAttention(query: Tensor,
                          key: Tensor,
                          value: Tensor,
-                         padding_mask: Optional[Tensor],
+                         pse_shift: Optional[Tensor],
                          atten_mask: Optional[Tensor],
                          actual_seq_lengths: Optional[Tensor],
                          actual_seq_lengths_kv: Optional[Tensor],
@@ -20476,7 +20476,7 @@ def PromptFlashAttention(query: Tensor,
     .INPUT(query, TensorType({DT_FLOAT16, DT_FLOAT32, DT_BF16, DT_INT8, DT_INT8}))\n
     .INPUT(key, TensorType({DT_FLOAT16, DT_FLOAT32, DT_BF16, DT_INT8, DT_INT8}))\n
     .INPUT(value, TensorType({DT_FLOAT16, DT_FLOAT32, DT_BF16, DT_INT8, DT_INT8}))\n
-    .OPTIONAL_INPUT(padding_mask, TensorType({DT_FLOAT16, DT_FLOAT32, DT_BF16, DT_FLOAT16, DT_FLOAT16}))\n
+    .OPTIONAL_INPUT(pse_shift, TensorType({DT_FLOAT16, DT_FLOAT32}))\n
     .OPTIONAL_INPUT(atten_mask, TensorType({DT_FLOAT16, DT_FLOAT32, DT_BOOL, DT_BOOL, DT_BOOL}))\n
     .OPTIONAL_INPUT(actual_seq_lengths, TensorType({DT_INT64}))\n
     .OPTIONAL_INPUT(actual_seq_lengths_kv, TensorType({DT_INT64}))\n
@@ -20514,14 +20514,14 @@ def PromptFlashAttention(query: Tensor,
     op.input.append(value.tensor)
     op.input_desc.add().CopyFrom(value.desc)
     op.input_desc[-1].name = "value"
-    if padding_mask is not None:
-        op.input.append(padding_mask.tensor)
-        op.input_desc.add().CopyFrom(padding_mask.desc)
-        op.input_desc[-1].name = "padding_mask"
+    if pse_shift is not None:
+        op.input.append(pse_shift.tensor)
+        op.input_desc.add().CopyFrom(pse_shift.desc)
+        op.input_desc[-1].name = "pse_shift"
     else:
         op.input.append('')
         op.input_desc.add().CopyFrom(get_invalid_desc())
-        op.input_desc[-1].name = "padding_mask"
+        op.input_desc[-1].name = "pse_shift"
     if atten_mask is not None:
         op.input.append(atten_mask.tensor)
         op.input_desc.add().CopyFrom(atten_mask.desc)
@@ -47964,6 +47964,62 @@ def RmsNorm(x: Tensor,
     return y, rstd
 
 
+# This api is auto-generated from IR AddRmsNorm
+@auto_convert_to_tensor([False, False, False], [False, False, False])
+def AddRmsNorm(x1: Tensor,
+               x2: Tensor,
+               gamma: Tensor,
+               *,
+               epsilon: float = 0.000001,
+               dependencies=[],
+               node_name=None):
+    """REG_OP(AddRmsNorm)\n
+.INPUT(x1, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
+.INPUT(x2, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
+.INPUT(gamma, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
+.OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
+.OUTPUT(rstd, TensorType({DT_FLOAT, DT_FLOAT, DT_FLOAT}))\n
+.OUTPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
+.ATTR(epsilon, Float, 1e-6)\n
+"""
+
+    op = get_default_ge_graph().op.add()
+    op.type = "AddRmsNorm"
+    op.name = next_unique_name(node_name, "AddRmsNorm")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    op.input.append(x1.tensor)
+    op.input_desc.add().CopyFrom(x1.desc)
+    op.input_desc[-1].name = "x1"
+    op.input.append(x2.tensor)
+    op.input_desc.add().CopyFrom(x2.desc)
+    op.input_desc[-1].name = "x2"
+    op.input.append(gamma.tensor)
+    op.input_desc.add().CopyFrom(gamma.desc)
+    op.input_desc[-1].name = "gamma"
+
+    # process attrs
+    op.attr["epsilon"].f = epsilon
+
+    # process outputs
+    output_index = 0
+    op.output_desc.add().name = "y"
+    y = Tensor(op, output_index)
+    output_index += 1
+    op.output_desc.add().name = "rstd"
+    rstd = Tensor(op, output_index)
+    output_index += 1
+    op.output_desc.add().name = "x"
+    x = Tensor(op, output_index)
+    output_index += 1
+
+    return y, rstd, x
+
+
 # This api is auto-generated from IR Renorm
 @auto_convert_to_tensor([False], [False])
 def Renorm(x: Tensor,
@@ -62671,10 +62727,10 @@ def Dequantize(x: Tensor,
 
 
 # This api is auto-generated from IR Quantize
-@auto_convert_to_tensor([False, False, False], [False, False, False])
+@auto_convert_to_tensor([False, False, False], [False, False, True])
 def Quantize(x: Tensor,
              scales: Tensor,
-             zero_points: Tensor,
+             zero_points: Optional[Tensor],
              *,
              dtype: str,
              axis: int = 1,
@@ -62683,7 +62739,7 @@ def Quantize(x: Tensor,
     """REG_OP(Quantize)\n
 .INPUT(x, TensorType({DT_FLOAT16,DT_FLOAT}))\n
 .INPUT(scales, TensorType({DT_FLOAT}))\n
-.INPUT(zero_points, TensorType({DT_INT8,DT_UINT8,DT_INT32}))\n
+.OPTIONAL_INPUT(zero_points, TensorType({DT_INT8,DT_UINT8,DT_INT32}))\n
 .OUTPUT(y, TensorType({DT_INT8,DT_UINT8,DT_INT32}))\n
 .REQUIRED_ATTR(dtype, String)\n
 .ATTR(axis, Int, 1)\n
@@ -62704,9 +62760,14 @@ def Quantize(x: Tensor,
     op.input.append(scales.tensor)
     op.input_desc.add().CopyFrom(scales.desc)
     op.input_desc[-1].name = "scales"
-    op.input.append(zero_points.tensor)
-    op.input_desc.add().CopyFrom(zero_points.desc)
-    op.input_desc[-1].name = "zero_points"
+    if zero_points is not None:
+        op.input.append(zero_points.tensor)
+        op.input_desc.add().CopyFrom(zero_points.desc)
+        op.input_desc[-1].name = "zero_points"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "zero_points"
 
     # process attrs
     op.attr["dtype"].s = compat_as_bytes(dtype)
@@ -62868,6 +62929,62 @@ def AscendAntiQuant(x: Tensor,
     output_index += 1
 
     
+    return y
+
+
+# This api is auto-generated from IR AscendAntiQuantV2
+@auto_convert_to_tensor([False, False, False], [False, False, True])
+def AscendAntiQuantV2(x: Tensor,
+                      scale: Tensor,
+                      offset: Optional[Tensor],
+                      *,
+                      dst_type: int = 1,
+                      sqrt_mode: bool = False,
+                      dependencies=[],
+                      node_name=None):
+    """REG_OP(AscendAntiQuantV2)\n
+.INPUT(x, TensorType({DT_INT8, DT_INT4}))\n
+.INPUT(scale, TensorType({DT_FLOAT, DT_BFLOAT16}))\n
+.OPTIONAL_INPUT(offset, TensorType({DT_FLOAT, DT_BFLOAT16}))\n
+.OUTPUT(y, TensorType({DT_FLOAT16, DT_BFLOAT16}))\n
+.ATTR(dst_type, Int, DT_FLOAT16)\n
+.ATTR(sqrt_mode, Bool, false)\n
+"""
+  
+    op = get_default_ge_graph().op.add()
+    op.type = "AscendAntiQuantV2"
+    op.name = next_unique_name(node_name, "AscendAntiQuantV2")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    op.input.append(x.tensor)
+    op.input_desc.add().CopyFrom(x.desc)
+    op.input_desc[-1].name = "x"
+    op.input.append(scale.tensor)
+    op.input_desc.add().CopyFrom(scale.desc)
+    op.input_desc[-1].name = "scale"
+    if offset is not None:
+        op.input.append(offset.tensor)
+        op.input_desc.add().CopyFrom(offset.desc)
+        op.input_desc[-1].name = "offset"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "offset"
+
+    # process attrs
+    op.attr["dst_type"].i = dst_type
+    op.attr["sqrt_mode"].b = sqrt_mode
+
+    # process outputs
+    output_index = 0
+    op.output_desc.add().name = "y"
+    y = Tensor(op, output_index)
+    output_index += 1
+
     return y
 
 
@@ -84793,14 +84910,16 @@ def ConstPlaceHolder(*,
 # This api is auto-generated from IR QuantBatchMatmulV3
 @auto_convert_to_tensor([False, False, False, False, False], [False, False, False, True, True])
 def QuantBatchMatmulV3(x1: Tensor, x2: Tensor, scale: Tensor, offset: Optional[Tensor], bias: Optional[Tensor], *,
-                       transpose_x1: bool=False, transpose_x2: bool=False, dependencies=[], node_name=None):
+                       dtype: int, transpose_x1: bool = False, transpose_x2: bool = False, dependencies=[],
+                       node_name=None):
     """REG_OP(QuantBatchMatmulV3)\n
     .INPUT(x1, TensorType({DT_INT8}))\n
     .INPUT(x2, TensorType({DT_INT8}))\n
-    .INPUT(scale, TensorType({DT_UINT64, DT_FLOAT}))\n
+    .INPUT(scale, TensorType({DT_UINT64, DT_FLOAT, DT_BF16}))\n
     .OPTIONAL_INPUT(offset, TensorType({DT_FLOAT}))\n
     .OPTIONAL_INPUT(bias, TensorType({DT_INT32}))\n
-    .OUTPUT(y, TensorType({DT_FLOAT16}))\n
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_INT8, DT_BF16}))\n
+    .REQUIRED_ATTR(dtype, Int)\n
     .ATTR(transpose_x1, Bool, false)\n
     .ATTR(transpose_x2, Bool, false)\n
     """
@@ -84841,6 +84960,7 @@ def QuantBatchMatmulV3(x1: Tensor, x2: Tensor, scale: Tensor, offset: Optional[T
         op.input_desc[-1].name = "bias"
   
     # process attrs
+    op.attr["dtype"].i = dtype
     op.attr["transpose_x1"].b = transpose_x1
     op.attr["transpose_x2"].b = transpose_x2
   
