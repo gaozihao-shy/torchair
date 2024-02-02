@@ -534,9 +534,13 @@ def as_default_inductor_backend():
 
         @functools.wraps(f)
         def wrapper(*args, **kwargs):
+            if os.getenv("NPU_INDUCTOR_ALWAYS_FALLBACK", None) == "1" and isinstance(op, torch._ops.OpOverload):
+                print(f"Fallback {op} as: env NPU_INDUCTOR_ALWAYS_FALLBACK=1", flush=True)
+                return fallback_handler(op, add_to_fallback_set=False)(*args, **kwargs)
+
             tensor_box = f(*args, **kwargs)
 
-            if os.getenv("DISABLE_NPU_FALLBACK", None) == "1":
+            if os.getenv("NPU_INDUCTOR_DISABLE_FALLBACK", None) == "1":
                 return tensor_box
 
             state: _OpState = _OpState.get_cached_state(op, tensor_box)
@@ -551,6 +555,3 @@ def as_default_inductor_backend():
 
     for op, lower_fn in lowerings.items():
         lowerings[op] = _wrap_npu(op, lower_fn)
-
-    if os.getenv("ALWAYS_NPU_FALLBACK", None) == "1":
-        lowerings.clear()
