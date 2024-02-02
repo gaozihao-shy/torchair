@@ -366,9 +366,13 @@ class NPUScheduling(BaseScheduling):
         self._fuse_judge = TritonScheduling(scheduler)
 
     def can_fuse_vertical(self, node1: BaseSchedulerNode, node2: BaseSchedulerNode):
+        if os.getenv("NPU_INDUCTOR_DUMMY_KERNEL", None) == "1":
+            return False
         return self._fuse_judge.can_fuse_vertical(node1, node2)
 
     def can_fuse_horizontal(self, node1: BaseSchedulerNode, node2: BaseSchedulerNode):
+        if os.getenv("NPU_INDUCTOR_DUMMY_KERNEL", None) == "1":
+            return False
         return self._fuse_judge.can_fuse_vertical(node1, node2)
 
     def group_fn(self, sizes):
