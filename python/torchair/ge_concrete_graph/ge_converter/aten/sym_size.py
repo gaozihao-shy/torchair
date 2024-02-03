@@ -50,5 +50,6 @@ def convert_aten_sym_numel(
     out: Tensor = None,
     meta_outputs: TensorSpec = None,
 ):
+    """NB: aten::sym_size.sym_numel(Tensor self) -> SymInt"""
     return ge.Cast(ge.ReduceProdD(ge.Shape(self), axes=[0]), dst_type=DataType.DT_INT64)
 

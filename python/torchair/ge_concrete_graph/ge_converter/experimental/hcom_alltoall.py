@@ -12,21 +12,12 @@ from torchair.core.utils import logger
 from .hcom_allreduce import npu_define_lib
 
 
-def warning_no_line(message, category, filename, lineno, file=None, line=None):
-    return 'hcom_alltoall warning: {}'.format(message)
-
-
-warnings.formatwarning = warning_no_line
-warnings.warn(f'all_to_all, all_to_all_single in torchair graph does not support the private format. \
-If private format tensor in all_to_all atc, the precision is affected.')
-
-
 op_all_to_all_single = npu_define_lib.define(
     "all_to_all_single(Tensor input, SymInt[]? output_split_sizes, \
      SymInt[]? input_split_sizes, str tag, int[] ranks, int group_size) -> Tensor")
 
-op_all_to_all_single_npu_affine = npu_define_lib.define(
-    "all_to_all_single_npu_affine(Tensor input, SymInt[] send_counts, SymInt[] send_displacements, \
+op_all_to_all_single_npu = npu_define_lib.define(
+    "all_to_all_single_npu(Tensor input, SymInt[] send_counts, SymInt[] send_displacements, \
      SymInt[] recv_counts, SymInt[] recv_displacements, str tag, int[] ranks, int group_size) -> Tensor")
 
 
@@ -62,23 +53,22 @@ def all_to_all_single_decomposition(
         if i > 0:
             recv_displacements.append(recv_displacements[i - 1] + recv_counts[i - 1])
 
-    return torch.ops.npu_define.all_to_all_single_npu_affine(input_tensor,
+    return torch.ops.npu_define.all_to_all_single_npu(input_tensor,
         send_counts, send_displacements, recv_counts, recv_displacements, tag, ranks, group_size)
 
 
 def npu_all_to_all_single(
-        input_tensor: torch.Tensor,
-        output_split_sizes: Optional[List[int]],
-        input_split_sizes: Optional[List[int]],
-        tag: str,
-        ranks: List[int],
-        group_size: int,
+    input_tensor: torch.Tensor,
+    output_split_sizes: Optional[List[int]],
+    input_split_sizes: Optional[List[int]],
+    tag: str,
+    ranks: List[int],
+    group_size: int,
 ):
     pg = c10d._find_or_create_pg_by_ranks_and_tag(tag, ranks, group_size)
 
     if output_split_sizes is not None:
-        if input_tensor.dim() == 0:
-            raise ValueError("Expected all_to_all_single input have at least 1 dim.")
+        assert input_tensor.dim() != 0, input_tensor.dim()
         out_size = list(input_tensor.size())
         out_size[0] = sum(output_split_sizes)
         out_tensor = input_tensor.new_empty(out_size)
@@ -93,12 +83,12 @@ def npu_all_to_all_single(
 
 
 def npu_all_to_all_single_meta(
-        input_tensor,
-        output_split_sizes,
-        input_split_sizes,
-        tag,
-        ranks,
-        group_size
+    input_tensor,
+    output_split_sizes,
+    input_split_sizes,
+    tag,
+    ranks,
+    group_size
 ):
     if output_split_sizes is None:
         return input_tensor.new_empty(input_tensor.size())
@@ -114,7 +104,7 @@ npu_define_lib.impl(op_all_to_all_single, npu_all_to_all_single, 'PrivateUse1')
 npu_define_lib.impl(op_all_to_all_single, npu_all_to_all_single_meta, 'Meta')
 
 
-def npu_all_to_all_single_npu_affine_meta(
+def npu_all_to_all_single_npu_meta(
     input_tensor: Tensor,
     send_counts: List[int],
     send_displacements: List[int],
@@ -129,11 +119,11 @@ def npu_all_to_all_single_npu_affine_meta(
     return input_tensor.new_empty(out_size)
 
 
-npu_define_lib.impl(op_all_to_all_single_npu_affine, npu_all_to_all_single_npu_affine_meta, 'Meta')
+npu_define_lib.impl(op_all_to_all_single_npu, npu_all_to_all_single_npu_meta, 'Meta')
 
 
-@register_fx_node_ge_converter(torch.ops.npu_define.all_to_all_single_npu_affine.default)
-def convert_all_to_all_single_npu_affine(
+@register_fx_node_ge_converter(torch.ops.npu_define.all_to_all_single_npu.default)
+def convert_all_to_all_single_npu(
     input_tensor: Tensor,
     send_counts: Union[Tensor, List[int]],
     send_displacements: Union[Tensor, List[int]],
@@ -145,6 +135,8 @@ def convert_all_to_all_single_npu_affine(
     out: Tensor = None,
     meta_outputs: Any = None,
 ):
+    """NB: npu_define::all_to_all_single_npu(Tensor input, SymInt[] send_counts, SymInt[] send_displacements, \
+        SymInt[] recv_counts, SymInt[] recv_displacements, str tag, int[] ranks, int group_size) -> Tensor"""
     rank = torch.distributed.get_rank()
     pg = c10d._find_or_create_pg_by_ranks_and_tag(tag, ranklist, group_size)
     device = torch.distributed.distributed_c10d._get_pg_default_device(pg)
@@ -253,7 +245,7 @@ def all_to_all_decomposition(
         input_tensor_list[i] = input_tensor.flatten()
     input_tensor = torch.cat(input_tensor_list, dim=0)
 
-    output_tensor = torch.ops.npu_define.all_to_all_single_npu_affine(input_tensor,
+    output_tensor = torch.ops.npu_define.all_to_all_single_npu(input_tensor,
         send_counts, send_displacements, recv_counts, recv_displacements, tag, ranks, group_size)
 
     npu_output_tensor_list = list(torch.split(output_tensor, recv_counts, dim=0))
@@ -279,8 +271,8 @@ def npu_all_to_all_patch_dist(
     c10d._ensure_all_tensors_same_dtype(output_tensor_list, input_tensor_list)
 
     npu_out_list = torch.ops.npu_define.all_to_all(input_tensor_list, output_tensor_list, tag, ranklist, len(ranklist))
-    if len(npu_out_list) != len(output_tensor_list):
-        raise ValueError(f'The expect npu_out_list len {len(output_tensor_list)}, but got {len(npu_out_list)}.')
+    assert len(npu_out_list) == len(output_tensor_list), f'The expect npu_out_list len {len(output_tensor_list)}, \
+        but got {len(npu_out_list)}.'
 
     for i, _ in enumerate(output_tensor_list):
         output_tensor_list[i].copy_(npu_out_list[i])
