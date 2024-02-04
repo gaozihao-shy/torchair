@@ -69,7 +69,7 @@ class OpSummary:
             writer = csv.writer(f)
             print(f"Save summary to {fn}")
             writer.writerow(
-                ["融合节点名", "融合类型", "计算指令统计", "不支持的计算指令", "不支持的操作符", "不支持的表达式",
+                ["融合节点名", "融合类型", "计算指令统计", "待支持的计算指令", "待支持的操作符", "待支持的表达式",
                  "Loop表达"])
             for name, untyped_sub in self.subs.items():
                 sub: OpSummary = untyped_sub
