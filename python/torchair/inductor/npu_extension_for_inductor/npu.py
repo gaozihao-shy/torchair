@@ -281,8 +281,8 @@ class NPUKernel(Kernel):
 
         scalars: Dict[str, _Scalar] = self._get_npu_scalar(index)
         if len(scalars):
-            return ir.load_indrect(data, *[v.cse for v in scalars.values()], expr=str(index),
-                                   syms=[f"{str(k)}={str(v.cse)}(\\<{v.max_value})" for k, v in scalars.items()])
+            return ir.load_indirect(data, *[v.cse for v in scalars.values()], expr=str(index),
+                                    syms=[f"{str(k)}={str(v.cse)}(\\<{v.max_value})" for k, v in scalars.items()])
 
         loop = self._index_to_loop(index)
         load = ir.load(data.as_loop(loop=loop), loop=loop)
