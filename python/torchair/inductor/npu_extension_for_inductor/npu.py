@@ -530,8 +530,8 @@ def as_default_inductor_backend():
             with kernel:
                 body(*ranges)
 
-            if kernel.graph.unsupported_reason:
-                state.fallback(kernel.graph.unsupported_reason)
+            if kernel.graph.fallback_reason:
+                state.fallback(kernel.graph.fallback_reason)
                 return False
 
             return True
