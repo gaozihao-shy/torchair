@@ -64,6 +64,10 @@ size_t GetBlockSize(const void *handle) {
   return iter->second;
 }
 
+bool GetDeviceShutDownStatusByHandle(const void *handle) {
+  return true;
+}
+
 } // namespace NPUCachingAllocator
 }  // namespace c10_npu
 
