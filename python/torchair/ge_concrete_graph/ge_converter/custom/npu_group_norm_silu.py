@@ -25,8 +25,8 @@ from torchair.ge_concrete_graph.utils import dtype_promote
 
 
 @declare_supported([
-    Support(F32(24, 320, 48, 48), F32(48), F32(48), group=32, eps=0.000100),
-    Support(F16(1, 32, 128, 64), F16(32), F16(32), group=32, eps=0.000100),
+    Support(F32(24, 320, 48, 48), F32(48), F32(48), group=32, eps=0.000100, activate_silu=True),
+    Support(F16(1, 32, 128, 64), F16(32), F16(32), group=32, eps=0.000100, activate_silu=True),
 ])
 @register_fx_node_ge_converter(torch.ops.npu.npu_group_norm_silu.default)
 def conveter_npu_group_norm_silu_default(
@@ -35,8 +35,9 @@ def conveter_npu_group_norm_silu_default(
     bias: Optional[Tensor],
     group: int,
     eps: float = 0.000100,
+    activate_silu: bool = True,
     meta_outputs: TensorSpec = None,
 ):
-    """NB: aten::native_group_norm_silu(Tensor self, Tensor? weight, Tensor? bias, int group,
-                                        float eps) -> (Tensor, Tensor, Tensor)"""
-    return ge.GroupNormSilu(self, weight, bias, num_groups=group, eps=eps)
+    """NB: aten::native_group_norm_silu(Tensor self, Tensor? weight, Tensor? bias, int group, 
+                                        float eps, bool activate_silu) -> (Tensor, Tensor, Tensor)"""
+    return ge.GroupNormSilu(self, weight, bias, num_groups=group, eps=eps, activate_silu=activate_silu)
