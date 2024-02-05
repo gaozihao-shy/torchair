@@ -35,10 +35,10 @@ def _get_logger(*, level=logging.ERROR, output=sys.stdout, file=None, name=None)
         logger.addHandler(file_handler)
 
     @lru_cache
-    def _warn_once(msg):
+    def _warning_once(msg):
         logger.warning(msg)
     
-    logger.warn_once = _warn_once
+    logger.warning_once = _warning_once
 
     return logger
 
