@@ -95,6 +95,12 @@ Status NpuAllocator::FreeFeatureMemory(ge::MemBlock *block) {
     TNG_LOG(INFO) << "Can not find block = " << block << " from feature map memory pool in current allocator";
     return Status::Success();
   }
+  const bool device_is_shutdown = GetDeviceShutDownStatusByHandle(dynamic_cast<NpuMemBlock *>(block)->handle_);
+  if (device_is_shutdown) {
+    TNG_LOG(INFO) << "Device is shut down, No need to free. mem_block = " << block
+                  << ", addr = " << GetBlockPtr(dynamic_cast<NpuMemBlock *>(block)->handle_);
+    return Status::Success();
+  }
   aclrtContext free_ctx;
   auto ret = aclrtGetCurrentContext(&free_ctx);
   // use malloc context to free
