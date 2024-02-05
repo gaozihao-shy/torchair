@@ -29,6 +29,7 @@ class Variable : public Code {
 public:
   const Type type;
   const std::string name;
+  std::string tail_size;
 
   Variable(const Type &type, const std::string &name);
   std::string Str() const override;
@@ -213,6 +214,7 @@ struct ApiCall {
   std::vector<ascir::TensorId> inputs;
   std::vector<ascir::TensorId> outputs;
 
+  std::string tail_size;
   explicit ApiCall(const ascir::NodeView &node);
   std::string Generate(const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis,
                        const std::vector<std::reference_wrapper<const Tensor>> &inputs,
@@ -226,6 +228,7 @@ struct Stage {
   std::set<ascir::TensorId> reads;
   std::set<ascir::TensorId> writes;
   std::vector<ApiCall> calls;
+  std::string tail_size;
 
   explicit Stage(ascir::ComputeUnit unit);
   void AddCall(const ascir::NodeView &node);
@@ -269,7 +272,11 @@ struct Looper {
   void EnterStage(ascir::ComputeUnit unit);
   void ExitStage();
 
-  std::string GenerateLoop(const Tiler& tiler, const TPipe& tpipe) const;
+  std::string GenerateLoop(const Tiler& tiler, const TPipe& tpipe);
+
+  // record out axis and tail size
+  ascir::AxisId out_axis_id;
+  std::string tail_size;
 
 private:
   /**
@@ -289,7 +296,7 @@ private:
    *   - current:{1}, axis{1,2}, vectorized_axis:2 --> 1
    */
   int LoopAxisDistance(const std::vector<ascir::AxisId> &axis, const ascir::AxisId vectorized_axis);
-  void GenerateLoop(const Tiler& tiler, const TPipe& tpipe, std::vector<ascir::AxisId>& current_axis, const Loop& loop, std::stringstream& ss) const;
+  void GenerateLoop(const Tiler& tiler, const TPipe& tpipe, std::vector<ascir::AxisId>& current_axis, const Loop& loop, std::stringstream& ss);
 };
 
 class AscendCApiExtend {

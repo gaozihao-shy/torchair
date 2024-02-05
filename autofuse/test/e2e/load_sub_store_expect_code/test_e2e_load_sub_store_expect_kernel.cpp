@@ -9,7 +9,7 @@ extern "C" void GetTiling(optiling::TilingData& tiling_data);
 TEST(E2E_LoadSubStore_Code, CalculateCorrect_Sub)
 {
     uint32_t block_dim = 48;
-    int test_shape[3] = {96, 16, 16};
+    int test_shape[3] = {96, 15, 16};
     int test_size = test_shape[0] * test_shape[1] * test_shape[2];
 
     optiling::TilingData tiling_data;

@@ -489,6 +489,16 @@ std::string KernelUtils::FunctionDefines() {
   ss << "}" << std::endl;
   ss << std::endl;
   ss << "template <typename T>" << std::endl;
+  ss << "constexpr inline __aicore__ T Min(const T a) {" << std::endl;
+  ss << "  return a;" << std::endl;
+  ss << "}" << std::endl;
+  ss << std::endl;
+  ss << "template <typename T, typename... Ts>" << std::endl;
+  ss << "constexpr inline __aicore__ T Min(const T a, const Ts... ts) {" << std::endl;
+  ss << "  return a > Min(ts...) ? Min(ts...) : a;" << std::endl;
+  ss << "}" << std::endl;
+  ss << std::endl;
+  ss << "template <typename T>" << std::endl;
   ss << "constexpr inline __aicore__ T Max(const T a) {" << std::endl;
   ss << "  return a;" << std::endl;
   ss << "}" << std::endl;
@@ -960,8 +970,9 @@ std::string UnaryApicall(std::string unaryname, const TPipe &tpipe, const std::v
     auto x = inputs[0].get();
     auto y = outputs[0].get();
     stringstream ss;
+    std::string size = x.tail_size.empty() ? x.size.name : x.tail_size;
     ss << unaryname << "(" << y << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, y) << "], " << x << "["
-       << tpipe.tiler.TensorVectorizedOffset(current_axis, x) << "], " << x.size << ");" << std::endl;
+       << tpipe.tiler.TensorVectorizedOffset(current_axis, x) << "], " << size << ");" << std::endl;
     return ss.str();
 }
 
@@ -971,11 +982,13 @@ std::string BinaryApicall(std::string binaryname, const TPipe &tpipe, const std:
     auto x1 = inputs[0].get();
     auto x2 = inputs[1].get();
     auto y = outputs[0].get();
+    std::string size = x1.tail_size.empty() ? x1.size.name : x1.tail_size;
+
     stringstream ss;
     ss << binaryname << "(" << y << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, y) << "], "
        << x1 << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, x1) << "], "
        << x2 << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, x2) << "], "
-       << x1.size << ");" << std::endl;
+       << size << ");" << std::endl;
     return ss.str();
 }
 
@@ -1032,6 +1045,7 @@ std::string LoadApiCall(const std::string &api_name, const TPipe &tpipe, const s
     std::stringstream ss;
     auto gm = inputs[0].get();
     auto ub = outputs[0].get();
+    std::string size = ub.tail_size.empty() ? ub.size.name : ub.tail_size;
 
     auto ub_non0_pos = NonZeroVecAxisPos(ub);
     if ((ub_non0_pos.size() == 1 && ub.axis_strides[ub_non0_pos[0]] == 1)
@@ -1041,7 +1055,7 @@ std::string LoadApiCall(const std::string &api_name, const TPipe &tpipe, const s
           << gm << "[" << tpipe.tiler.Offset(current_axis, ub.axis, ub.axis_strides) << "], "
           << "DataCopyParams("
             << "1, "
-            << "(uint16_t)(" << ub.size << " * sizeof(" <<  Tensor::DtypeName(ub.dtype) << ")), "
+            << "(uint16_t)(" << size << " * sizeof(" <<  Tensor::DtypeName(ub.dtype) << ")), "
             << "0, "
             << "0"
           << "), "
@@ -1077,6 +1091,7 @@ std::string StoreApiCall(const std::string &api_name, const TPipe &tpipe, const 
     auto ub = inputs[0].get();
 
     auto ub_non0_pos = NonZeroVecAxisPos(ub);
+    std::string size = ub.tail_size.empty() ? ub.size.name : ub.tail_size;
     if ((ub_non0_pos.size() == 1 && ub.axis_strides[ub_non0_pos[0]] == 1)
         || (ub_non0_pos.size() == 2 && ub.axis_strides[ub_non0_pos[0]] == ub.axis_size[ub_non0_pos[1]])) {
       ss << "DataCopyPad("
@@ -1084,7 +1099,7 @@ std::string StoreApiCall(const std::string &api_name, const TPipe &tpipe, const 
           << ub << "[" << tpipe.tiler.TensorVectorizedOffset(current_axis, ub) << "], "
           << "DataCopyParams("
             << "1, "
-            << "(uint16_t)(" << ub.size << " * sizeof(" <<  Tensor::DtypeName(ub.dtype) << ")), "
+            << "(uint16_t)(" << size << " * sizeof(" <<  Tensor::DtypeName(ub.dtype) << ")), "
             << "0, "
             << "0"
           << ")"
@@ -1221,7 +1236,10 @@ std::string Stage::GenerateApiCalls(const TPipe &tpipe, const std::vector<ascir:
     std::vector<reference_wrapper<const Tensor>> output_tensors;
     for (auto &[ids, tensors] : {pair{call.inputs, &input_tensors}, {call.outputs, &output_tensors}}) {
       for (auto id : ids) {
-        auto& tensor = tpipe.GetTensor(id);
+        Tensor& tensor = const_cast<Tensor&>(tpipe.GetTensor(id));
+        tensor.tail_size = tail_size == "" ? tensor.size.Str() :
+                           "utils::Min(" + tensor.size.Str() + ", " + tensor.size.Str() + " * " + tail_size + " * " + tensor.size.Str() + ")";
+
         tensors->emplace_back(ref(tensor));
 
         if (tensor.alloc_type != ascir::ALLOC_TYPE_GLOBAL && alloced_tensors.find(id) == alloced_tensors.end()) {
@@ -1385,7 +1403,7 @@ void Looper::AddNode(const ascir::NodeView node) {
   stage.AddCall(node);
 }
 
-void Looper::GenerateLoop(const Tiler &tiler, const TPipe& tpipe, std::vector<ascir::AxisId>& current_axis, const Loop &loop, std::stringstream &ss) const {
+void Looper::GenerateLoop(const Tiler &tiler, const TPipe& tpipe, std::vector<ascir::AxisId>& current_axis, const Loop &loop, std::stringstream &ss) {
   for (auto& [type, body] : loop.body) {
     if (type == Loop::LOOP) {
         auto loop = this->loops[body];
@@ -1396,14 +1414,29 @@ void Looper::GenerateLoop(const Tiler &tiler, const TPipe& tpipe, std::vector<as
             this->GenerateLoop(tiler, tpipe, current_axis, loop, ss);
         } else {
             std::string loop_size = axis.type == ascir::Axis::AXIS_TYPE_BLOCK_INNER ? axis.loop_size.name : tiler.Size(axis.size);
+
+            if (loop_size.find('/') != string::npos) {
+              tail_size = loop_size + " - " + axis.Str();
+              loop_size = "utils::Ceil(1.0 * " + loop_size + ")";
+            } else {
+              if (axis.type != ascir::Axis::AXIS_TYPE_BLOCK_INNER) {
+                tail_size = "";
+                std::string all_cal_cnt = loop_size + " * " + tiler.Size(tiler.GetAxis(out_axis_id).size);
+                std::string not_tail_cnt = loop_size + " * " + tiler.GetAxis(out_axis_id).Str();
+                loop_size = "utils::Min(" + loop_size + ", " + all_cal_cnt + " - " + not_tail_cnt + ")";
+              }
+            }
+
             ss << "for (" << axis.AsArg() << " = 0; " << axis << " < " << loop_size << "; " << axis << "++) {" << std::endl;
             this->GenerateLoop(tiler, tpipe,  current_axis, loop, ss);
             ss << "}" << std::endl;
+            out_axis_id = loop.axis;
         }
 
         current_axis.pop_back();
     } else if (type == Loop::STAGE) {
         auto stage = this->stages[body];
+        stage.tail_size = tail_size;
         ss << stage.Generate(tpipe, current_axis);
     } else {
         throw std::runtime_error("Unknown body type.");
@@ -1411,7 +1444,7 @@ void Looper::GenerateLoop(const Tiler &tiler, const TPipe& tpipe, std::vector<as
   }
 }
 
-std::string Looper::GenerateLoop(const Tiler &tiler, const TPipe& tpipe) const {
+std::string Looper::GenerateLoop(const Tiler &tiler, const TPipe& tpipe) {
   stringstream ss;
   std::vector<ascir::AxisId> current_axis;
   this->GenerateLoop(tiler, tpipe, current_axis, this->loops[this->root_loop], ss);
@@ -1433,6 +1466,7 @@ std::string Kernel::IncludeAndDefines() const {
     ss << "#endif" << std::endl;
     ss << std::endl;
     ss << "#include \"kernel_operator.h\"" << std::endl;
+    ss << "#include <math.h>" << std::endl;
     ss << std::endl;
     ss << "using namespace AscendC;" << std::endl;
     return ss.str();
