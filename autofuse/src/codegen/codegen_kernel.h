@@ -208,15 +208,21 @@ class TPipe : public Variable {
   std::string LocalTensorQueBufAlloc() const;
 };
 
+struct CallAttr {
+  double init_value{0.0};
+};
+
 struct ApiCall {
   std::string type;
   std::vector<ascir::TensorId> inputs;
   std::vector<ascir::TensorId> outputs;
+  CallAttr call_attr;
 
   explicit ApiCall(const ascir::NodeView &node);
   std::string Generate(const TPipe &tpipe, const std::vector<ascir::AxisId> &current_axis,
                        const std::vector<std::reference_wrapper<const Tensor>> &inputs,
-                       const std::vector<std::reference_wrapper<const Tensor>> &outputs) const;
+                       const std::vector<std::reference_wrapper<const Tensor>> &outputs,
+                       const CallAttr& call_attr) const;
 };
 
 struct Stage {

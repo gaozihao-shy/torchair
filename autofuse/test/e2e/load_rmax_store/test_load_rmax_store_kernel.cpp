@@ -16,8 +16,8 @@ TEST_P(E2E_LoadRmaxStore_Code, CalculateCorrect) {
 
   optiling::TilingData tiling_data;
   half *x = (half *)AscendC::GmAlloc(test_size * sizeof(half) + 32);
-  half *y = (half *)AscendC::GmAlloc(test_shape[1] * sizeof(half) + 32);
-  half *expect = (half *)AscendC::GmAlloc(test_shape[1] * sizeof(half) + 32);
+  half *y = (half *)AscendC::GmAlloc(test_shape[0] * sizeof(half) + 32);
+  half *expect = (half *)AscendC::GmAlloc(test_shape[0] * sizeof(half) + 32);
 
   // Prepare test and expect data
   for (int i = 0; i < test_shape[0]; i++) {
@@ -46,7 +46,7 @@ TEST_P(E2E_LoadRmaxStore_Code, CalculateCorrect) {
     }
   }
 
-  EXPECT_EQ(diff_count, 0) << " of " << test_size;
+  EXPECT_EQ(diff_count, 0) << " of " << test_shape[0];
 
   AscendC::GmFree(x);
   AscendC::GmFree(y);
@@ -57,4 +57,5 @@ INSTANTIATE_TEST_SUITE_P(CalcWithDifferentShape, E2E_LoadRmaxStore_Code,
     ::testing::Values(
         std::vector<int>{96*2, 32},
         std::vector<int>{96*2, 128},
-        std::vector<int>{96*2, 256}));
+        std::vector<int>{96*2, 256}
+        ));
