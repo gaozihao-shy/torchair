@@ -423,7 +423,7 @@ class NPUScheduling(BaseScheduling):
 
         for i, node in enumerate(nodes):
             with kernel:
-                node.codegen(ranges)
+                node.run(*ranges)
 
         wrapper.header.splice("\n\n")
         wrapper.header.splice(kernel.codegen())
@@ -439,9 +439,6 @@ class NPUScheduling(BaseScheduling):
         # Manual combine size vars with tensor sizes
         used_sizes = list(sorted(kernel.graph.size_vars))
         call_args.append(f"sym_vals=[{', '.join([str(s) for s in used_sizes])}]")
-
-        for node in output_bufs:
-            node.mark_run()
         wrapper.writeline(wrapper.wrap_kernel_call(kernel.kernel_name, [str(v) for v in call_args]))
 
     def codegen_sync(self):
