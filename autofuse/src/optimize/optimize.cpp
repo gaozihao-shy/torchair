@@ -195,12 +195,12 @@ int Optimizer::BufQueAlloc(const ascir::HintGraph &graph, std::vector<ascir::Imp
         if (output_use_by_other_unit) {
           output.mem.alloc_type = ALLOC_TYPE_QUEUE;
           output.buf.id = ID_NONE;
-          output.que.id = que_id++;
+          output.que.id = output.opt.reuse_id;
           output.que.depth = 2;
           output.que.buf_num = 2;
         } else {
           output.mem.alloc_type = ALLOC_TYPE_BUFFER;
-          output.buf.id = buf_id++;
+          output.buf.id = output.opt.reuse_id;
           output.que.id = ID_NONE;
         }
 
