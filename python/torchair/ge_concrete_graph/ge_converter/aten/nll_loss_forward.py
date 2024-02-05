@@ -14,7 +14,6 @@ from typing import (
     overload,
 )
 
-import warnings
 import torch
 from torch import Generator, contiguous_format, inf, strided, SymInt
 from torch.types import Device, Number, _bool, _complex, _device, _dtype, _float, _int, _layout, _qscheme, _size
@@ -22,7 +21,7 @@ from torchair.ge_concrete_graph import ge_apis as ge
 from torchair.ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter
 from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec, DataType
 from torchair.ge_concrete_graph.utils import dtype_promote
-
+from torchair.core.utils import logger
 
 
 @register_fx_node_ge_converter(torch.ops.aten.nll_loss_forward.default)
@@ -38,7 +37,7 @@ def conveter_aten_nll_loss_forward_default(
     reduction_str = ['none', 'mean', 'sum']
     self = dtype_promote(self, target_dtype=meta_outputs[0].dtype)
     if target.dtype == DataType.DT_INT64:
-        warnings.warn("Target shouldn't be the type of int64, it has been changed to int32 automatically.")
+        logger.warn_once("Target shouldn't be the type of int64, it has been changed to int32 automatically.")
         target = dtype_promote(target, target_dtype=DataType.DT_INT32)
     output, total_weight = ge.NLLLoss(self, target, weight, reduction=reduction_str[reduction], ignore_index=ignore_index)
     return output, total_weight
