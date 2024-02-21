@@ -332,9 +332,27 @@ def register_matmul_backward_decomp():
         return grad_self, grad_other
 
 
+def patch_register_fast_op_impl():
+    # torch community makes some ops in torch/_subclass/fake_tensor.py step
+    # into fast_op_impl instead of decomposition, which will make infer dtype
+    # error when SymInt in args. So patch it to make sure some ops like
+    # aten.div.Tensor enter decomposition correctly.
+    def npu_register_fast_op_impl(func: OpOverload):
+        disable_ops = [aten.div.Tensor]
+        def impl_decorator(op_impl):
+            if func not in disable_ops:
+                _subclasses_fake_tensor.FAST_OP_IMPLEMENTATIONS[func] = op_impl
+            return op_impl
+
+        return impl_decorator
+    _subclasses_fake_tensor.register_fast_op_impl = npu_register_fast_op_impl
+
+
 @run_once
 def add_npu_patch():
     disable_implicit_decomposition()
     register_matmul_backward_decomp()
     npu_patch_meta()
     npu_patch_break_graph()
+    patch_register_fast_op_impl()
+
