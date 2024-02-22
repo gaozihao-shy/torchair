@@ -20,7 +20,7 @@ elseif(CMAKE_BUILD_TYPE STREQUAL "GCOV")
     set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -g -O0 --coverage -fprofile-arcs -ftest-coverage")
 elseif(CMAKE_BUILD_TYPE STREQUAL "RELEASE")
     message("Configuring for RELEASE build")
-    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -O2 -DNDEBUG")
+    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -g -O0")
 endif()
 
 set(TORCHAIR_SRC_DIR ${CMAKE_CURRENT_LIST_DIR})
