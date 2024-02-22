@@ -116,7 +116,7 @@ Status Session::AutoTuneGraph(const ge::Graph &graph, const std::map<ge::AscendS
                               const std::vector<ge::Tensor> &example_inputs, void *stream) {
   TNG_RETURN_IF_ERROR(EnsureInitialized());
 
-  TNG_LOG(INFO) << "Auto tuning graph";
+  TNG_LOG(INFO) << "Auto tuning graph1111";
   TNG_RETURN_IF_ERROR(NpuAoe::GetInstance().AoeTuningInitialize(options.at("work_path"), options.at("aoe_mode")));
   auto_tune_init_ = true;
   ge::Graph clone_graph;
