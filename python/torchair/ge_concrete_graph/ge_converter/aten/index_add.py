@@ -33,7 +33,8 @@ def conveter_aten_index_add_default(
     meta_outputs: TensorSpec = None
 ):
     """NB: aten::index_add(Tensor self, int dim, Tensor index, Tensor source, *, Scalar alpha=1) -> Tensor"""
-    raise NotImplementedError("torch.ops.aten.index_add.default ge_converter is not implemented!")
+    return ge.InplaceIndexAdd(var=self, indices=index, updates=source, alpha=ge.Cast(alpha, dst_type=self.dtype),
+                              axis=dim)
 
 
 @register_fx_node_ge_converter(torch.ops.aten.index_add.out)
