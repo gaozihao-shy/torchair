@@ -253,6 +253,37 @@ REG_OP(MultiHeadAttention)
     .OP_END_FACTORY_REG(MultiHeadAttention)
 
 /**
+ * @brief TomeUnmerge.
+ * @par Inputs:
+ * thirteen input, including:
+ * @li atten_out: A Tensor. Support float16
+ * @li Ori_IndiceA: A Tensor. Support int64
+ * @li Ori_IndiceB: A Tensor. Support int64
+ * @li TOPK_Indice: A Tensor. Support int64
+ * @li Arg_Max: A Tensor. Support float16 \n
+
+ * @par Attributes:
+ * @li topRRate: Support float
+ * @li attn_dim_per_head: Attention dim of a Head, Support int\n
+
+ * @par Outputs:
+ * Eight output, including:
+ * @li unZipToken: A Tensor. Result of Attention. Support float16
+
+ * @par Restrictions:
+ * Warning: THIS FUNCTION IS EXPERIMENTAL. Please do not use.
+ */
+REG_OP(TomeUnmerge)
+    .INPUT(atten_out, TensorType({DT_FLOAT16}))
+    .INPUT(Ori_IndiceA, TensorType({DT_INT64}))
+    .INPUT(Ori_IndiceB, TensorType({DT_INT64}))
+    .INPUT(TOPK_Indice, TensorType({DT_INT64}))
+    .INPUT(Arg_Max, TensorType({DT_FLOAT16}))
+    .OUTPUT(unZipToken, TensorType({DT_FLOAT16}))
+    .ATTR(top_r_rate, Float, 0.5)
+    .OP_END_FACTORY_REG(TomeUnmerge)
+
+/**
  * @brief MultiHeadAttentionGrad.
  * @par Inputs:
  * thirteen input, including:
