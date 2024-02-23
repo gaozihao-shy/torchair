@@ -408,15 +408,25 @@ class NPUScheduling(BaseScheduling):
         self.scheduler = scheduler
         self._fuse_judge = TritonScheduling(scheduler)
 
+    def can_fuse_npu(self, node1: BaseSchedulerNode, node2: BaseSchedulerNode):
+        body1 = getattr(node1, "_body", None)
+        body2 = getattr(node2, "_body", None)
+        assert body1 and body2, f"Node {node1.node.name} or {node2.node.name} has no body"
+        if str(body1.var_ranges) != str(body2.var_ranges):
+            return False
+        if str(body1.indexing_exprs) != str(body2.indexing_exprs):
+            return False
+        return True
+
     def can_fuse_vertical(self, node1: BaseSchedulerNode, node2: BaseSchedulerNode):
         if os.getenv("NPU_INDUCTOR_NO_FUSE", None) == "1":
             return False
-        return self._fuse_judge.can_fuse_vertical(node1, node2)
+        return self._fuse_judge.can_fuse_vertical(node1, node2) and self.can_fuse_npu(node1, node2)
 
     def can_fuse_horizontal(self, node1: BaseSchedulerNode, node2: BaseSchedulerNode):
         if os.getenv("NPU_INDUCTOR_NO_FUSE", None) == "1":
             return False
-        return self._fuse_judge.can_fuse_vertical(node1, node2)
+        return self._fuse_judge.can_fuse_vertical(node1, node2) and self.can_fuse_npu(node1, node2)
 
     def group_fn(self, sizes):
         return self._fuse_judge.group_fn(sizes)
