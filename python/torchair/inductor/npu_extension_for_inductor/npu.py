@@ -474,7 +474,7 @@ class NPUScheduling(BaseScheduling):
             wrapper.writeline(comment)
 
         for i, node in enumerate(nodes):
-            with kernel:
+            with kernel, kernel.set_current_node(node):
                 node.run(*ranges)
 
         wrapper.header.splice("\n\n")

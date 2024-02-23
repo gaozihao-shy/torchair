@@ -7,6 +7,7 @@ from npu_extension_for_inductor.common.symbols import Loop, AscExpr
 from npu_extension_for_inductor.common.utils import StrRep, TypeUtils
 from npu_extension_for_inductor.ir import _Op, _Tensor
 from torch._inductor.utils import IndentedBuffer
+from torch._inductor.virtualized import V
 
 
 class ASCGraph:
@@ -48,8 +49,14 @@ class ASCGraph:
         op.attr.sched.exec_order = len(self.ops)
         op.attr.sched.axis = sorted(list(self.axis_vars.keys()))
         self.ops.append(op)
+        if type == "Data":
+            op.private.buffer_name = name
+        elif V.kernel.current_node:
+            op.private.buffer_name = V.kernel.current_node.node.name
+        else:
+            op.private.buffer_name = name
         if is_unsupported:
-            op.is_unsupported = True
+            op.private.is_unsupported = True
             self.unsupported_ops.add(op.op_type)
         return self.ops[-1]
 

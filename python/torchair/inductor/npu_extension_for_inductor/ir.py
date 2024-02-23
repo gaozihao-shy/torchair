@@ -147,10 +147,21 @@ class _Op(_Track):
     def order(self):
         return self.attrs[f'{self.name}.attr.sched.exec_order']
 
+    @property
+    def supported(self):
+        return self.private_attr('is_supported') is None
+
+    def private_attr(self, name):
+        if f'{self.name}.private.{name}' in self.attrs:
+            return self.attrs[f'{self.name}.private.{name}']
+        return None
+
     def codegen(self):
         from torch._inductor.utils import IndentedBuffer
         buffer = IndentedBuffer()
         buffer.writeline(f"{self.name} = ascir.ops.{self._op}('{self.name}')")
         for k, v in self.attrs.items():
+            if str(k).startswith(f"{self.name}.private."):
+                continue
             buffer.writeline(f"{k} = {repr(v)}")
         return buffer.getvalue()

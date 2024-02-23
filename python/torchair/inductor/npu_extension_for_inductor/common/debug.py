@@ -42,7 +42,7 @@ class OpSummary:
         self.num_supported: int = 0
         self.num_unsupported: int = 0
         for op in self.graph.ops:
-            self.record(op.op_type, f"{op.name}.attr.is_unsupported" not in op.attrs)
+            self.record(op.op_type, op.supported)
 
     def record(self, op, is_supported):
         if is_supported:
@@ -168,7 +168,7 @@ def make_graph_dot(asc_graph: ASCGraph):
         print("Please install pydot first.")
         return
     graph: pydot.Dot = pydot.Dot(rankdir="TB")
-    cluster_nodes = []
+    clusters: Dict[str, pydot.Cluster] = {}
     type_colors = {"Data": "AliceBlue", "Workspace": "Gray", "Output": "AliceBlue", "Broadcast": "LightBlue"}
     for untyped_op in asc_graph.ops:
         n: _Op = untyped_op
@@ -188,7 +188,7 @@ def make_graph_dot(asc_graph: ASCGraph):
             else:
                 attr = attr.replace(f"{n.name}.attr.", '')
                 attr = attr.replace(f"{n.name}.", '')
-                if attr == "is_unsupported":
+                if not n.supported:
                     style["fillcolor"] = "#FF0000"
                     continue
                 if isinstance(value, (list, tuple)):
@@ -202,17 +202,13 @@ def make_graph_dot(asc_graph: ASCGraph):
         for name, src in inputs:
             graph.add_edge(pydot.Edge(src, n.name, label=str(name)))
 
-        if n.op_type not in ["Data", "Output", "Workspace"]:
-            cluster_nodes.append(dot_node)
-            continue
+        buffer_name = n.private_attr("buffer_name")
+        if buffer_name not in clusters:
+            clusters[buffer_name] = pydot.Cluster(buffer_name, label=buffer_name, labeljust='c')
+            graph.add_subgraph(clusters[buffer_name])
 
-        cluster = pydot.Cluster(n.name, label=n.name, labeljust='c')
+        cluster = clusters[buffer_name]
         cluster.add_node(dot_node)
-        if n.name.startswith("buf"):
-            for node in cluster_nodes:
-                cluster.add_node(node)
-            cluster_nodes.clear()
-        graph.add_subgraph(cluster)
 
     return graph
 
