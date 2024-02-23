@@ -447,6 +447,9 @@ class GeGraph(object):
 
     def indexed_inputs(self):
         return self._indexed_inputs
+    
+    def set_indexed_inputs(self, indexed_inputs):
+        self._indexed_inputs = indexed_inputs
 
 
 class _GeGraphStack(threading.local):
@@ -577,6 +580,10 @@ class Tensor:
     @property
     def desc(self):
         return self._desc
+    
+    @property
+    def meta(self):
+        return self._meta
 
     @property
     def rank(self):

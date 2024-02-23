@@ -8,7 +8,6 @@ from contextlib import contextmanager
 import inspect
 import sys
 import os
-import warnings
 
 import torch
 from torch.fx.node import Argument, Target
@@ -25,11 +24,11 @@ from torchair.core.utils import logger
 from torchair.ge_concrete_graph.ge_ir_pb2 import GraphDef, TensorDescriptor, TensorDef, OpDef
 from torchair.ge_concrete_graph.ge_ir_pb2 import DataType as ProtoDataType
 from torchair.ge_concrete_graph.ge_graph import Tensor as GeTensor
-from torchair.ge_concrete_graph.ge_graph import torch_type_to_ge_type, torch_type_to_ge_proto_type, default_ge_graph, \
+from torchair.ge_concrete_graph.ge_graph import torch_type_to_ge_type, default_ge_graph, \
     GeGraph, attr_scope, compat_as_bytes, DataType, TensorSpec, is_sym, sym_to_ge_dtype
-from torchair.ge_concrete_graph.graph_pass import optimize_sym_pack, optimize_reference_op_redundant_copy
+from torchair.ge_concrete_graph.graph_pass import optimize_sym_pack, optimize_reference_op_redundant_copy, freeze_prameters
 from torchair.ge_concrete_graph.utils import convert_to_tensorboard, dump_graph, force_op_unknown_shape, \
-    is_host_data_tensor, Placement
+    is_host_data_tensor, _get_generalized_shape, Placement
 from torchair.ge_concrete_graph.supported_declaration import Support
 from torchair.ge_concrete_graph.export_config_generete import generate_config
 from torchair.utils.export_utils import make_export_graph, get_export_file_name
@@ -237,19 +236,6 @@ def register_fx_node_ge_converter(aten_op):
     return Converter(aten_op)
 
 
-def _get_generalized_shape(fake: torch.Tensor) -> List[int]:
-    generalized_shape = []
-    for dim in fake.size():
-        if not isinstance(dim, torch.SymInt):
-            generalized_shape.append(dim)
-        else:
-            try:
-                generalized_shape.append(int(str(dim)))
-            except:
-                generalized_shape.append(-1)
-    return generalized_shape
-
-
 def _normalize_ge_graph(graph: GraphDef):
     for op in graph.op:
         if op.type == "Data":
@@ -377,8 +363,6 @@ class GeConcreteGraph(ConcreteGraphBase):
         self._inputs = []
         self._fx_inputs_mapping = dict()
         self._input_placements = []
-        self._frozen_flag_list = []
-        self._data_index_after_forozen = dict()
         self._graph_output_ref_input = {}
         self._ref_data_idx = []
         self._executor = TorchNpuGraph(name)
@@ -391,14 +375,9 @@ class GeConcreteGraph(ConcreteGraphBase):
         self._pack_input_processing = None
 
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
-        if self._config.experimental_config.frozen_parameter:
-            if not self._is_compiled:
-                warnings.warn(f'When enable frozen_parameter, Parameters will be considered frozen.'
-                              'Please make sure that the Parameters data address remain the same '
-                              'throughout the program runtime.')
-                self._arg_is_frozen(*args)
-                self._process_data_to_constplaceholder(*args)
-                self._process_fx_inputs_mapping_and_input_placements(len(args))
+        if self._config.experimental_config.frozen_parameter and not self._is_compiled:
+            self._inputs, self._input_placements, self._fx_inputs_mapping = \
+                freeze_prameters(self.graph, self.inputs, self._input_placements, self._fx_inputs_mapping, *args)
 
         if self._pack_input_processing is None:
             self._pack_input_processing = optimize_sym_pack(self.graph, self.inputs, self._input_placements,
@@ -732,74 +711,3 @@ class GeConcreteGraph(ConcreteGraphBase):
                 return inputs
 
         return inputs_processing
-
-    def _arg_is_frozen(self, *args: Any):
-        data_num = 0
-        for idx, arg in enumerate(args):
-            if isinstance(arg, torch.nn.Parameter):
-                self._frozen_flag_list.append(True)
-                logger.info(f"No.{idx} arg is ConstPlaceHolder")
-            else:
-                self._frozen_flag_list.append(False)
-                logger.info(f"No.{idx} arg is Data")
-                if idx in self._fx_inputs_mapping:
-                    self._data_index_after_forozen[idx] = data_num
-                    data_num += 1
-
-    def _process_fx_inputs_mapping_and_input_placements(self, args_len):
-        new_input_placements = []
-        new_inputs = []
-        new_graph_indexed_inputs = {}
-        for idx in range(args_len):
-            if idx in self._fx_inputs_mapping:
-                if not self._frozen_flag_list[idx]:
-                    new_input_placements.append(self._input_placements[self._fx_inputs_mapping[idx]])
-                    new_inputs.append(self._inputs[self._fx_inputs_mapping[idx]])
-                    new_graph_indexed_inputs[self._data_index_after_forozen[idx]] = \
-                        self.graph._indexed_inputs[self._fx_inputs_mapping[idx]]
-        self._inputs = new_inputs
-        self._input_placements = new_input_placements
-        self.graph._indexed_inputs = new_graph_indexed_inputs
-        self._fx_inputs_mapping = self._data_index_after_forozen
-
-    def _process_data_to_constplaceholder(self, *args: Any):
-        name_mapping_data_to_constplaceholder = dict()
-        fx_inputs_mapping_reverse = {value : key for key, value in self._fx_inputs_mapping.items()}
-        frozen_data_op_list = []
-        for op in self.graph.op:
-            if op.type == "Data":
-                args_index = fx_inputs_mapping_reverse[op.attr["index"].i]
-                if self._frozen_flag_list[args_index]:
-                    frozen_data_op_list.append(op)
-        for op in frozen_data_op_list:
-            args_index = fx_inputs_mapping_reverse[op.attr["index"].i]
-            name = f"ConstPlaceHolder_{args_index}_{args[args_index].data_ptr()}"
-            name_mapping_data_to_constplaceholder[op.name] = name
-            origin_shape = _get_generalized_shape(args[args_index])
-            storage_shape = _get_generalized_shape(args[args_index])
-            dtype = torch_type_to_ge_type(args[args_index].dtype)
-            addr = args[args_index].data_ptr()
-            size = args[args_index].numel() * args[args_index].element_size()
-            with self.graph:
-                constplaceholder = ge.ConstPlaceHolder(origin_shape=origin_shape, origin_format=2,
-                                    storage_shape=storage_shape, storage_format=2, expand_dim_rules="",
-                                    dtype=dtype, addr=addr, size=size, node_name=name)
-                constplaceholder.set_meta(self.inputs[op.attr["index"].i]._meta)
-        # 删除是constplaceholder的Data节点
-        for frozen_data_op in frozen_data_op_list:
-            for i, op in enumerate(self.graph.op):
-                if op.type == "Data" and op.attr["index"].i == frozen_data_op.attr["index"].i:
-                    del self.graph.op[i]
-        # 修改不是constplaceholder的Data节点的index
-        for op in self.graph.op:
-            if op.type == "Data":
-                args_index = fx_inputs_mapping_reverse[op.attr["index"].i]
-                assert args_index in self._data_index_after_forozen
-                op.attr["index"].i = self._data_index_after_forozen[args_index]
-        # 处理边
-        for op in self.graph.op:
-            for idx, op_input in enumerate(op.input):
-                for key in name_mapping_data_to_constplaceholder.keys():
-                    if key in op_input:
-                        op.input[idx] = f"{name_mapping_data_to_constplaceholder[key]}:{op.input[idx][-1]}"
-                        break
