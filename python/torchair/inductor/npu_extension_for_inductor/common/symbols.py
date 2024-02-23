@@ -184,6 +184,7 @@ class Loop:
         loop.stride = swap(self.stride, dim0, dim1)
         loop.size = swap(self.size, dim0, dim1)
         loop.offset = self.offset
+        return loop
 
     @property
     def hint_size(self):
@@ -198,7 +199,7 @@ class Loop:
         return V.graph.sizevars.size_hint(self.offset)
 
     def __str__(self):
-        return f"{self.axis}|{self.stride}|{self.size}|{self.offset}"
+        return f"{self.axis}|{self.size}|{self.stride}|{self.offset}"
 
     def is_contiguous(self):
         if len(self.axis) == 0:

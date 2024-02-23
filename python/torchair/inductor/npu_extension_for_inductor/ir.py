@@ -28,7 +28,7 @@ class _NpuOverride:
 
     def __call__(self, *args, loop=None, **kwargs):
         graph = V.kernel.graph
-        cache_key = f"{self._op}({args},loop,{kwargs})"
+        cache_key = f"{self._op}({args},{loop},{kwargs})"
         if cache_key in graph.op_cache:
             return graph.op_cache[cache_key]
         tensors = self._f(*args, **kwargs)

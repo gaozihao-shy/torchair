@@ -69,7 +69,7 @@ class OpSummary:
         print(str(self))
 
     @contextlib.contextmanager
-    def open_model_csv_writer(self):
+    def open_model_csv_writers(self):
         import csv
         fhs = []
         try:
@@ -88,7 +88,7 @@ class OpSummary:
     def save_csv(self, fn: str):
         assert fn.endswith(".csv")
         self.models.add(fn)
-        with self.open_model_csv_writer() as writers:
+        with self.open_model_csv_writers() as writers:
             writer = writers[fn]
             for name, untyped_sub in self.subs.items():
                 sub: OpSummary = untyped_sub
