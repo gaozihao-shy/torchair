@@ -173,6 +173,10 @@ class Loop:
         self.size: List[sympy.Expr] = []
         self.offset: sympy.Expr = sympy.Symbol("0")
 
+
+    def __str__(self):
+        return f"{self.axis}|{self.stride}|{self.size}|{self.offset}"
+
     def is_contiguous(self):
         if len(self.axis) == 0:
             return True

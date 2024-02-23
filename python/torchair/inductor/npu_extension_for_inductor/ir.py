@@ -27,13 +27,19 @@ class _NpuOverride:
             tensor.as_loop(loop)
 
     def __call__(self, *args, loop=None, **kwargs):
+        graph = V.kernel.graph
+        cache_key = f"{self._op}({args},loop,{kwargs})"
+        if cache_key in graph.op_cache:
+            return graph.op_cache[cache_key]
         tensors = self._f(*args, **kwargs)
         if isinstance(tensors, (list, tuple)):
             tensors = (_Tensor(t) if not isinstance(t, _Tensor) else t for t in tensors)
             self._set_loop(tensors, loop)
+            graph.op_cache[cache_key] = tensors
             return tensors
         tensor = _Tensor(tensors) if not isinstance(tensors, _Tensor) else tensors
         self._set_loop(tensor, loop)
+        graph.op_cache[cache_key] = tensor
         return tensor
 
 

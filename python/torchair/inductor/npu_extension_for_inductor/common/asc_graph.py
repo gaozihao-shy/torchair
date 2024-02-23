@@ -1,5 +1,5 @@
 from collections import defaultdict
-from typing import Dict, List, Set
+from typing import Dict, List, Set, Any
 
 import sympy
 import torch
@@ -19,6 +19,7 @@ class ASCGraph:
         self.inputs = []
         self.outputs = []
         self.ops: List[_Op] = []
+        self.op_cache: Dict[str, Any] = dict()
         self.unsupported_ops: Set[str] = set()
         self.fallback_ops: Set[str] = set()
         self.size_vars_holder = self.add_op("Data", name="size_vars")
