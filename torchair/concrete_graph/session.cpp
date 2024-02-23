@@ -121,9 +121,10 @@ Status Session::AutoTuneGraph(const ge::Graph &graph, const std::map<ge::AscendS
   auto_tune_init_ = true;
   ge::Graph clone_graph("aoe_aopied_graph");
   TNG_ASSERT_GE_OK(clone_graph.CopyFrom(graph));
-  ge::session::AddGraph(1, clone_graph);
+  std::map<ge::AscendString, ge::AscendString> optionsTmp;
+  AddGraph(1, clone_graph, optionsTmp);
   (void)NpuAoe::GetInstance().RunAoeTuning(clone_graph, options, example_inputs, stream, global_ge_session.get());
-  ge::session::RemoveGraph(1);
+  RemoveGraph(1);
   return Status::Success();
 }
 
