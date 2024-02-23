@@ -6,6 +6,7 @@ from typing import List, Iterable, Dict, Union
 from unittest.mock import patch
 
 from npu_extension_for_inductor.common.asc_graph import ASCGraph
+from npu_extension_for_inductor.common.symbols import Axis
 from npu_extension_for_inductor.common.debug import _left_align_lines, OP_SUMMARY
 from sympy import symbols, simplify, Eq
 
@@ -269,6 +270,41 @@ class NPUKernel(Kernel):
                 scalars[s] = self._indirect_to_scalar[str(s)]
         return scalars
 
+    def _get_view_road(self, src: Loop, dst: Loop):
+        num_axis = len(src.axis)
+        hint_to_axis = []
+        for hint, axis, size, order in zip(src.hint_stride, src.axis, src.size, range(num_axis)):
+            if hint != 0:
+                hint_to_axis.append((hint, Axis(axis, size, order)))
+        ordered_axis = [axis for _, axis in sorted(hint_to_axis, reverse=True)]
+        non1_order = [axis.order for axis in ordered_axis]
+        iter_non1_order = iter(non1_order)
+        order = [i if i not in non1_order else next(iter_non1_order) for i in range(num_axis)]
+
+        class MoveOp:
+            def __init__(self, *, kind, src, dst):
+                self.kind = kind
+                self.src = src
+                self.dst = dst
+
+        road = []
+        dst_loop = dst
+        for i, j in zip(range(len(order)), order):
+            if i != j:
+                src_loop = dst_loop.transpose(i, j).contiguous_()
+                src = src.transpose(i, j)
+                road.insert(0, MoveOp(kind="transpose", src=src_loop, dst=dst_loop))
+                dst_loop = src_loop
+                order[i], order[j] = order[j], order[i]
+
+        if [str(v) for v in src.size] != [str(v) for v in dst_loop.size]:
+            road.insert(0, MoveOp(kind="broadcast", src=src, dst=dst_loop))
+
+        if len(road) == 0:
+            road.append(MoveOp(kind="unsupported_view", src=src, dst=dst))
+
+        return road
+
     def load(self, name: str, index: sympy.Expr):
         buf: BufDesc = self._buf_desc[name]
         if not buf.src:
@@ -285,9 +321,16 @@ class NPUKernel(Kernel):
                                     syms=[f"{str(k)}={str(v.cse)}(\\<{v.max_value})" for k, v in scalars.items()])
 
         loop = self._index_to_loop(index)
-        load = ir.load(data.as_loop(loop=loop), loop=loop)
-        if not loop.is_contiguous():
-            load = ir.broadcast(load, loop=self.contiguous_loop)
+        if loop.is_contiguous():
+            load = ir.load(data.as_loop(loop=loop), loop=loop)
+        else:
+            road = self._get_view_road(loop, self._contiguous_loop)
+            loop = road[0].src
+            load = ir.load(data.as_loop(loop=loop), loop=loop)
+            print(f"Road for index {index} from {loop} to {self.contiguous_loop}", flush=True)
+            for op in road:
+                print(f"  {op.kind} from {op.src} to {op.dst}", flush=True)
+                load = getattr(ir, op.kind)(load, loop=op.dst)
         return load
 
     def _mark_buf_src(self, name, src):
