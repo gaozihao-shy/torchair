@@ -122,7 +122,7 @@ class NPUKernel(Kernel):
             expr = V.graph.sizevars.simplify(expr)
             self._size_vars.update(expr.free_symbols)
             self._axis_exprs[sympy.Symbol(axis.name)] = expr
-        for index, expr in indexing_exprs.items():
+        for expr in indexing_exprs:
             expr = V.graph.sizevars.simplify(expr)
             self._size_vars.update([s for s in expr.free_symbols if s.name.startswith('s')])
         for desc in self._buf_desc.values():
@@ -409,12 +409,13 @@ class NPUScheduling(BaseScheduling):
         self._fuse_judge = TritonScheduling(scheduler)
 
     def can_fuse_npu(self, node1: BaseSchedulerNode, node2: BaseSchedulerNode):
-        body1 = getattr(node1, "_body", None)
-        body2 = getattr(node2, "_body", None)
+        if len(node1.get_nodes()) == 0 or len(node2.get_nodes()) == 0:
+            return True
+        body1 = getattr(node1.get_nodes()[0], "_body", None)
+        body2 = getattr(node2.get_nodes()[0], "_body", None)
         assert body1 and body2, f"Node {node1.node.name} or {node2.node.name} has no body"
         if str(body1.var_ranges) != str(body2.var_ranges):
-            return False
-        if str(body1.indexing_exprs) != str(body2.indexing_exprs):
+            print(f"Cannot fuse {node1.debug_str()} and {node2.debug_str()} due to different var_ranges", flush=True)
             return False
         return True
 
@@ -443,19 +444,17 @@ class NPUScheduling(BaseScheduling):
         print(f"Codegen for {'Fused' if len(nodes) > 1 else ''}SchedulerNode", flush=True)
         buf_desc = dict()
         var_ranges = None
-        indexing_exprs = None
+        indexing_exprs = []
         output_bufs = []
         for i, node in enumerate(nodes):
             body: LoopBody = getattr(node, "_body")
-            print(f"Codegen for node {node.node.name}", flush=True)
-            print(f"{body.debug_str()}", flush=True)
 
+            print(f"Body of {node.node.name}: {body.debug_str()}", flush=True)
             if i == 0:
                 var_ranges = body.var_ranges
-                indexing_exprs = body.indexing_exprs
             else:
                 assert str(var_ranges) == str(body.var_ranges), f"{var_ranges} != {body.var_ranges}"
-                assert str(indexing_exprs) == str(body.indexing_exprs), f"{indexing_exprs} != {body.indexing_exprs}"
+            indexing_exprs += list(body.indexing_exprs.values())
             inner_user_num = sum([user.node in nodes for user in node.users])
             is_output = inner_user_num != len(node.users)
             if is_output:
@@ -572,7 +571,9 @@ def as_default_inductor_backend():
             for buf in buffer.get_reads():
                 if buf.name not in buf_desc:
                     buf_desc[buf.name] = BufDesc(size=buf.size, dtype=V.graph.get_dtype(buf.name))
-            kernel = DummyKernel(var_ranges=body.var_ranges, indexing_exprs=body.indexing_exprs, buf_desc=buf_desc)
+            ranges = body.var_ranges
+            indexes = list(body.indexing_exprs.values())
+            kernel = DummyKernel(var_ranges=ranges, indexing_exprs=indexes, buf_desc=buf_desc)
             kernel.node_to_bounds = body.bounds().get_bounds()
 
             ranges = [[sympy.Symbol(f"{k}")] for k in dict(body.var_ranges).keys()]
