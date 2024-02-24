@@ -125,7 +125,7 @@ Status Session::AutoTuneGraph(const ge::Graph &graph, const std::map<ge::AscendS
     ge::Graph clone_graph("aoe_aopied_graph");
     TNG_ASSERT_GE_OK(clone_graph.CopyFrom(graph));
     std::map<ge::AscendString, ge::AscendString> optionsTmp;
-    AddGraph(id, clone_graph, optionsTmp);
+    TNG_RETURN_IF_ERROR(AddGraph(id, clone_graph, optionsTmp));
     auto compute_graph = ge::GraphUtilsEx::GetComputeGraph(clone_graph);
     bool graph_has_been_added = false;
     if (ge::AttrUtils::GetBool(*compute_graph, ge::ATTR_NAME_GRAPH_HAS_BEEN_ADDED, graph_has_been_added)
