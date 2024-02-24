@@ -116,8 +116,11 @@ class _Tensor(CSEVariable):
 
     def as_loop(self, loop: Loop):
         self._v.axis = loop.asc_axis
-        self._v.strides = loop.asc_stride
         self._v.size = loop.asc_size
+        self._v.strides = loop.asc_stride
+
+        self._v.private.size = loop.hint_size
+        self._v.private.strides = loop.hint_stride
         return self
 
     def __str__(self):
