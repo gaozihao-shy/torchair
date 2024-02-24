@@ -134,8 +134,7 @@ Status Session::AutoTuneGraph(const ge::Graph &graph, const std::map<ge::AscendS
     }
     (void)NpuAoe::GetInstance().RunAoeTuning(clone_graph, options, example_inputs, stream, global_ge_session.get());
   }
-  RemoveGraph(id);
-  return Status::Success();
+  return RemoveGraph(id);
 }
 
 Status Session::RemoveGraph(uint32_t id) {
