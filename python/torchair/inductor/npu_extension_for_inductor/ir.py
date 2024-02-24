@@ -149,7 +149,7 @@ class _Op(_Track):
 
     @property
     def supported(self):
-        return self.private_attr('is_supported') is None
+        return self.private_attr('is_unsupported') is None
 
     def private_attr(self, name):
         if f'{self.name}.private.{name}' in self.attrs:

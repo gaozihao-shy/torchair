@@ -186,11 +186,12 @@ def make_graph_dot(asc_graph: ASCGraph):
             if isinstance(value, _Tensor):
                 inputs.append((attr, value.op.name))
             else:
+                if attr.startswith(f"{n.name}.private."):
+                    if attr == f"{n.name}.private.is_unsupported":
+                        style["fillcolor"] = "#FF0000"
+                    continue
                 attr = attr.replace(f"{n.name}.attr.", '')
                 attr = attr.replace(f"{n.name}.", '')
-                if not n.supported:
-                    style["fillcolor"] = "#FF0000"
-                    continue
                 if isinstance(value, (list, tuple)):
                     value = [StrRep(str(v)) for v in value]
                 label += f"|{attr}={str(value)}"
