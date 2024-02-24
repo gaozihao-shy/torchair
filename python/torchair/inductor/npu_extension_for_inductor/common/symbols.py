@@ -179,6 +179,7 @@ class Loop:
             swapped = arr.copy()
             swapped[i], swapped[j] = swapped[j], swapped[i]
             return swapped
+
         loop = Loop()
         loop.axis = swap(self.axis, dim0, dim1)
         loop.stride = swap(self.stride, dim0, dim1)
@@ -237,6 +238,7 @@ class Loop:
     @property
     def asc_size(self):
         return [AscExpr(exp) for exp in self.size]
+
 
 class Axis:
     def __init__(self, name, size, order):
