@@ -119,12 +119,21 @@ Status Session::AutoTuneGraph(const ge::Graph &graph, const std::map<ge::AscendS
   TNG_LOG(INFO) << "Auto tuning graph";
   TNG_RETURN_IF_ERROR(NpuAoe::GetInstance().AoeTuningInitialize(options.at("work_path"), options.at("aoe_mode")));
   auto_tune_init_ = true;
-  ge::Graph clone_graph("aoe_aopied_graph");
-  TNG_ASSERT_GE_OK(clone_graph.CopyFrom(graph));
-  std::map<ge::AscendString, ge::AscendString> optionsTmp;
-  //AddGraph(11111, clone_graph, optionsTmp);
-  (void)NpuAoe::GetInstance().RunAoeTuning(clone_graph, options, example_inputs, stream, global_ge_session.get());
-  //RemoveGraph(11111);
+  {
+    ge::Graph clone_graph("aoe_aopied_graph");
+    TNG_ASSERT_GE_OK(clone_graph.CopyFrom(graph));
+    std::map<ge::AscendString, ge::AscendString> optionsTmp;
+    uint32_t id = 9999;
+    AddGraph(id, clone_graph, optionsTmp);
+    auto compute_graph = GraphUtilsEx::GetComputeGraph(clone_graph);
+    bool graph_has_been_added = false;
+    if (ge::AttrUtils::GetBool(*compute_graph, ge::ATTR_NAME_GRAPH_HAS_BEEN_ADDED, graph_has_been_added)
+            && graph_has_been_added) {
+        (void)AttrUtils::SetBool(*compute_graph, ge::ATTR_NAME_GRAPH_HAS_BEEN_ADDED, false);
+    }
+    (void)NpuAoe::GetInstance().RunAoeTuning(clone_graph, options, example_inputs, stream, global_ge_session.get());
+  }
+  RemoveGraph(id);
   return Status::Success();
 }
 
