@@ -182,17 +182,21 @@ def make_graph_dot(asc_graph: ASCGraph):
         label = "{"
         label += f"name={n.name}|type={n.op_type}"
         inputs = []
+        if not n.supported:
+            style["fillcolor"] = "#FF0000"
         for attr, value in n.attrs.items():
             if isinstance(value, _Tensor):
                 inputs.append((attr, value.op.name))
             else:
-                if attr == f"{n.name}.private.is_unsupported":
-                    style["fillcolor"] = "#FF0000"
                 attr = attr.replace(f"{n.name}.attr.", '')
                 attr = attr.replace(f"{n.name}.", '')
                 if isinstance(value, (list, tuple)):
                     value = [StrRep(str(v)) for v in value]
                 label += f"|{attr}={str(value)}"
+        for attr, value in n.private_attrs.items():
+            if isinstance(value, (list, tuple)):
+                value = [StrRep(str(v)) for v in value]
+            label += f"|private.{attr}={str(value)}"
         label += "}"
 
         if n.op_type in type_colors:
@@ -201,7 +205,7 @@ def make_graph_dot(asc_graph: ASCGraph):
         for name, src in inputs:
             graph.add_edge(pydot.Edge(src, n.name, label=str(name)))
 
-        buffer_name = n.private_attr("buffer_name")
+        buffer_name = n.get_private_attr("buffer_name")
         if buffer_name not in clusters:
             clusters[buffer_name] = pydot.Cluster(buffer_name, label=buffer_name, labeljust='c')
             graph.add_subgraph(clusters[buffer_name])

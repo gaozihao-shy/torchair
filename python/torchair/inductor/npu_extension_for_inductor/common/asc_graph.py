@@ -49,14 +49,12 @@ class ASCGraph:
         op.attr.sched.exec_order = len(self.ops)
         op.attr.sched.axis = sorted(list(self.axis_vars.keys()))
         self.ops.append(op)
-        if type == "Data":
-            op.private.buffer_name = name
-        elif V.kernel.current_node:
-            op.private.buffer_name = V.kernel.current_node.node.name
-        else:
-            op.private.buffer_name = name
+        buffer_name = name
+        if type != "Data" and hasattr(V.kernel, "current_node") and V.kernel.current_node:
+            buffer_name = V.kernel.current_node.node.name
+        op.set_private_attr("buffer_name", buffer_name)
         if is_unsupported:
-            op.private.is_unsupported = True
+            op.set_private_attr("is_unsupported", True)
             self.unsupported_ops.add(op.op_type)
         return self.ops[-1]
 

@@ -116,11 +116,12 @@ class _Tensor(CSEVariable):
 
     def as_loop(self, loop: Loop):
         self._v.axis = loop.asc_axis
-        self._v.size = loop.asc_size
         self._v.strides = loop.asc_stride
+        self._v.size = loop.asc_size
 
-        self._v.private.size = loop.hint_size
-        self._v.private.strides = loop.hint_stride
+        private_name = self.name.replace(f'{self.op.name}.', '')
+        self.op.set_private_attr(f'{private_name}.size', loop.hint_size)
+        self.op.set_private_attr(f'{private_name}.strides', loop.hint_stride)
         return self
 
     def __str__(self):
@@ -141,6 +142,7 @@ class _Op(_Track):
     def __init__(self, type, name):
         super().__init__(name)
         self.__dict__['_op'] = type
+        self.__dict__['private_attrs'] = {}
 
     @property
     def op_type(self):
@@ -152,19 +154,20 @@ class _Op(_Track):
 
     @property
     def supported(self):
-        return self.private_attr('is_unsupported') is None
+        return not self.get_private_attr('is_unsupported')
 
-    def private_attr(self, name):
-        if f'{self.name}.private.{name}' in self.attrs:
-            return self.attrs[f'{self.name}.private.{name}']
+    def get_private_attr(self, name):
+        if name in self.private_attrs:
+            return self.private_attrs[name]
         return None
+
+    def set_private_attr(self, name, value):
+        self.private_attrs[name] = value
 
     def codegen(self):
         from torch._inductor.utils import IndentedBuffer
         buffer = IndentedBuffer()
         buffer.writeline(f"{self.name} = ascir.ops.{self._op}('{self.name}')")
         for k, v in self.attrs.items():
-            if str(k).startswith(f"{self.name}.private."):
-                continue
             buffer.writeline(f"{k} = {repr(v)}")
         return buffer.getvalue()
