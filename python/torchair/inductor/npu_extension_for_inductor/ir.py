@@ -122,6 +122,7 @@ class _Tensor(CSEVariable):
         private_name = self.name.replace(f'{self.op.name}.', '')
         self.op.set_private_attr(f'{private_name}.size', loop.hint_size)
         self.op.set_private_attr(f'{private_name}.strides', loop.hint_stride)
+        self.op.set_private_attr(f'{private_name}.offset', loop.hint_offset)
         return self
 
     def __str__(self):

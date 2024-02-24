@@ -315,12 +315,11 @@ class NPUKernel(Kernel):
         else:
             data = buf.src
 
+        loop = self._index_to_loop(index)
         scalars: Dict[str, _Scalar] = self._get_npu_scalar(index)
         if len(scalars):
-            return ir.load_indirect(data, *[v.cse for v in scalars.values()], expr=str(index),
+            return ir.load_indirect(data.as_loop(loop), *[v.cse for v in scalars.values()], expr=str(index),
                                     syms=[f"{str(k)}={str(v.cse)}(\\<{v.max_value})" for k, v in scalars.items()])
-
-        loop = self._index_to_loop(index)
         if loop.is_contiguous():
             load = ir.load(data.as_loop(loop=loop), loop=loop)
         else:

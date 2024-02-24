@@ -187,17 +187,24 @@ class Loop:
         loop.offset = self.offset
         return loop
 
+    @staticmethod
+    def get_hint(sym):
+        try:
+            return V.graph.sizevars.size_hint(sym)
+        except Exception:
+            return sym
+
     @property
     def hint_size(self):
-        return [V.graph.sizevars.size_hint(x) for x in self.size]
+        return [self.get_hint(x) for x in self.size]
 
     @property
     def hint_stride(self):
-        return [V.graph.sizevars.size_hint(x) for x in self.stride]
+        return [self.get_hint(x) for x in self.stride]
 
     @property
     def hint_offset(self):
-        return V.graph.sizevars.size_hint(self.offset)
+        return self.get_hint(self.offset)
 
     def __str__(self):
         return f"{self.axis}|{self.size}|{self.stride}|{self.offset}"
