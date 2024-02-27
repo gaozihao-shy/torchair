@@ -30,7 +30,9 @@ def conveter_aten_threshold_default(
     meta_outputs: TensorSpec = None,
 ):
     """NB: aten::threshold(Tensor self, Scalar threshold, Scalar value) -> Tensor"""
-    raise NotImplementedError("torch.ops.aten.threshold.default ge_converter is not implemented!")
+    if threshold == 0.:
+        return ge.Relu(self)
+    return ge.ThresholdV2D(self, threshold=threshold, value=value)
 
 
 @register_fx_node_ge_converter(torch.ops.aten.threshold.out)

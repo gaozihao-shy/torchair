@@ -49,7 +49,7 @@ def conveter_aten_empty_like_default(
         raise RuntimeError("torch.ops.aten.empty_like.default is only supported "
                 "contiguous_format and preserve_format now.")
     
-    return ge.Empty(ge.Shape(self), dtype=dtype)
+    return ge.Fill(ge.Shape(self), ge.Cast(0., dst_type=meta_outputs.dtype))
 
 
 @register_fx_node_ge_converter(torch.ops.aten.empty_like.out)
