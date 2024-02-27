@@ -783,9 +783,33 @@ class GeConcreteGraph(ConcreteGraphBase):
             addr = args[args_index].data_ptr()
             size = args[args_index].numel() * args[args_index].element_size()
             with self.graph:
-                constplaceholder = ge.ConstPlaceHolder(origin_shape=origin_shape, origin_format=2,
-                                    storage_shape=storage_shape, storage_format=2, expand_dim_rules="",
-                                    dtype=dtype, addr=addr, size=size, node_name=name)
+                if 'torch_npu' in sys.modules:
+                    _torch_npu_module = sys.modules['torch_npu']
+                    from torchair.core import _npu_graph_executor as _npu_executor
+
+                    constplaceholder = ge.ConstPlaceHolder(
+                        origin_shape=origin_shape,
+                        origin_format=2 if len(origin_shape) != 4 else 0,
+                        storage_shape=_npu_executor.GetNpuStorageSizes(args[args_index]),
+                        storage_format=_torch_npu_module.get_npu_format(args[args_index]),
+                        expand_dim_rules="", dtype=dtype, addr=addr,
+                        size=_torch_npu_module.get_storage_size(args[args_index]) * args[args_index].element_size(),
+                        node_name=name)
+                    logger.debug(f'ConstPlaceHolder {op.attr["index"].i} is npu tensor,'
+                                 f'format={_torch_npu_module.get_npu_format(args[args_index])},'
+                                 f'shape={_npu_executor.GetNpuStorageSizes(args[args_index])}.')
+                else:
+                    constplaceholder = ge.ConstPlaceHolder(
+                        origin_shape=origin_shape,
+                        origin_format=2,
+                        storage_shape=storage_shape,
+                        storage_format=2,
+                        expand_dim_rules="", dtype=dtype, addr=addr,
+                        size=size,
+                        node_name=name)
+                    logger.debug(f'ConstPlaceHolder {op.attr["index"].i} is cpu tensor,'
+                                 f'format={2},'
+                                 f'shape={storage_shape}.')
                 constplaceholder.set_meta(self.inputs[op.attr["index"].i]._meta)
         # 删除是constplaceholder的Data节点
         for frozen_data_op in frozen_data_op_list:
