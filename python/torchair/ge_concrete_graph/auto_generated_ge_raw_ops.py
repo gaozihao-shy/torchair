@@ -49193,6 +49193,7 @@ def GroupNormSilu(x: Tensor,
                   *,
                   num_groups: int,
                   eps: float = 0.000100,
+                  activate_silu: bool = True,
                   dependencies=[],
                   node_name=None):
     """REG_OP(GroupNormSilu)\n
@@ -49238,7 +49239,7 @@ def GroupNormSilu(x: Tensor,
     # process attrs
     op.attr["num_groups"].i = num_groups
     op.attr["eps"].f = eps
-
+    op.attr["activate_silu"].b = activate_silu
     # process outputs
     output_index = 0
     op.output_desc.add().name = "y"
