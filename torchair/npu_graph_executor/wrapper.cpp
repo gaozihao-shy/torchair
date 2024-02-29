@@ -21,7 +21,7 @@
 #include "torch_npu/inc/core/NPUFormat.h"
 
 namespace tng {
-std::vector <int64_t> GetNpuStorageSizes(const at::Tensor &tensor) {
+std::vector<int64_t> GetNpuStorageSizes(const at::Tensor &tensor) {
   const pybind11::gil_scoped_release release;
   const std::vector <int64_t> &storage_size = at_npu::native::get_npu_storage_sizes(tensor);
   const pybind11::gil_scoped_acquire acquire;
@@ -35,5 +35,4 @@ PYBIND11_MODULE(_npu_graph_executor, m) {
 
   (void)m.def("GetNpuStorageSizes", &tng::GetNpuStorageSizes);
 };
-
 }  // namespace npu
