@@ -39,9 +39,7 @@ namespace ep {
     TNG_LOG(INFO) << "export air file path and name is : " << save_air_path;
 
     ge::GraphPtr graph = nullptr;
-    static std::atomic<size_t> suffix{0};
-    const std::string name = "compute_graph_" + std::to_string(suffix.fetch_add(1));
-    TNG_RETURN_IF_ERROR(compat::ParseGraphFromArray(serialized_proto, proto_size, graph, name.c_str()));
+    TNG_RETURN_IF_ERROR(compat::ParseGraphFromArray(serialized_proto, proto_size, graph));
     TNG_ASSERT_NOTNULL(graph);
     TNG_ASSERT(graph->SaveToFile(save_air_path.c_str()) == ge::GRAPH_SUCCESS);
 

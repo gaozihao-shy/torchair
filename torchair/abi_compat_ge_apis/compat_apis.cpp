@@ -3,7 +3,6 @@
 #include "checker.h"
 #include "external/graph/types.h"
 #include "ge/ge_api.h"
-#include "ge_ir.pb.h"
 #include "graph/detail/model_serialize_imp.h"
 #include "graph/model_serialize.h"
 #include "graph/tensor.h"
@@ -24,37 +23,12 @@ Name2Index GetDescName2Index(const T &descs) {
   return name2index;
 }
 
-Status ParseGraphFromArray(const void *serialized_proto, size_t proto_size, ge::GraphPtr &graph,
-                           const char *graph_name) {
-  ge::proto::GraphDef graph_def;
-  TNG_ASSERT(graph_def.ParseFromArray(serialized_proto, proto_size));
-
-  ge::ModelSerializeImp serializer;
-  ge::ComputeGraphPtr compute_graph = nullptr;
-  TNG_ASSERT(serializer.UnserializeGraph(compute_graph, graph_def));
-  TNG_ASSERT_NOTNULL(compute_graph, "Failed to get compute graph from model");
-  compute_graph->SetName(graph_name);
-
-  std::unordered_map<std::string, std::pair<Name2Index, Name2Index>> op_to_name2index;
-  for (auto &op : graph_def.op()) {
-    TNG_ASSERT(
-        op_to_name2index
-            .emplace(op.name(), std::make_pair(GetDescName2Index(op.input_desc()), GetDescName2Index(op.output_desc())))
-            .second,
-        "Dumplicated op name: %s", op.name().c_str());
+Status ParseGraphFromArray(const void *serialized_proto, size_t proto_size, ge::GraphPtr &graph) {
+  TNG_ASSERT_NOTNULL(serialized_proto, "Given serialized proto is nullptr.");
+  if (graph == nullptr) {
+    graph = std::make_shared<ge::Graph>();
   }
-
-  for (auto &node : compute_graph->GetAllNodes()) {
-    TNG_ASSERT_NOTNULL(node);
-    auto op_desc = node->GetOpDesc();
-    TNG_ASSERT_NOTNULL(op_desc);
-    auto &io_desc_name2index = op_to_name2index[op_desc->GetName()];
-    TNG_ASSERT(op_desc->UpdateInputName(io_desc_name2index.first));
-    TNG_ASSERT(op_desc->UpdateOutputName(io_desc_name2index.second));
-  }
-
-  graph = ge::GraphUtilsEx::CreateGraphPtrFromComputeGraph(compute_graph);
-  TNG_ASSERT_NOTNULL(graph, "Failed to create graph from compute graph");
+  TNG_ASSERT(graph->LoadFromSerializedModelArray(serialized_proto, proto_size) == ge::GRAPH_SUCCESS);
   return Status::Success();
 }
 

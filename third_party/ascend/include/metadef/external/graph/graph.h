@@ -89,6 +89,8 @@ class GE_FUNC_DEV_VISIBILITY GE_FUNC_HOST_VISIBILITY Graph {
 
   graphStatus LoadFromFile(const char_t *file_name);
 
+  graphStatus LoadFromSerializedModelArray(const void *serialized_model, size_t size);
+
   ATTRIBUTED_DEPRECATED(graphStatus GetName(AscendString &) const)
   const std::string &GetName() const;
 

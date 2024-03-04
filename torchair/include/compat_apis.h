@@ -16,8 +16,7 @@ Status GeErrorStatus();
 Status DebugString(const ge::Shape &shape);
 Status DebugString(const ge::Tensor &tensor);
 ge::AscendString DebugString(const ge::DataType &dtype);
-Status ParseGraphFromArray(const void *serialized_proto, size_t proto_size, ge::GraphPtr &graph,
-                           const char *graph_name = "");
+Status ParseGraphFromArray(const void *serialized_proto, size_t proto_size, ge::GraphPtr &graph);
 }  // namespace compat
 }  // namespace tng
 
