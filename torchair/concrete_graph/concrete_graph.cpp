@@ -5,7 +5,6 @@
 #include "external/graph/types.h"
 #include "framework/common/ge_types.h"
 #include "ge/ge_api.h"
-#include "ge_ir.pb.h"
 #include "graph/detail/model_serialize_imp.h"
 #include "graph/model_serialize.h"
 #include "graph/utils/graph_utils_ex.h"
@@ -54,15 +53,11 @@ Status NpuConcreteGraph::Create(const void *serialized_proto, size_t proto_size,
   TNG_ASSERT(ge::IntegerChecker<int32_t>::Compat(proto_size), "Proto size %zu exceed 2G limit.", proto_size);
 
   auto graph_data = std::make_unique<GraphData>();
+  TNG_RETURN_IF_ERROR(compat::ParseGraphFromArray(serialized_proto, proto_size, graph_data->graph));
 
-  TNG_ASSERT(graph_data->graph_def.ParseFromArray(serialized_proto, proto_size));
-  TNG_LOG(INFO) << "Graph parsed successfully and " << graph_data->graph_def.op_size() << " ops parsed.";
-
-  TNG_RETURN_IF_ERROR(compat::ConvertGraphDefToGraph(graph_data->graph_def, graph_data->graph));
-
-  graph_data->input_placements = compat::GetGraphInputPlacemnts(graph_data->graph_def);
-  graph_data->output_dtypes = compat::GetGraphOutputDtypes(graph_data->graph_def);
-  graph_data->executor_type = compat::GetGraphExecutorType(graph_data->graph_def);
+  // graph_data->input_placements = compat::GetGraphInputPlacemnts(graph_data->graph_def);
+  // graph_data->output_dtypes = compat::GetGraphOutputDtypes(graph_data->graph_def);
+  // graph_data->executor_type = compat::GetGraphExecutorType(graph_data->graph_def);
   TNG_ASSERT(graph_data->executor_type != ExecutorType::UNKNOWN, "Executor type is unknown.");
 
   TNG_RETURN_IF_ERROR(NormalizeCompileOptions(options, graph_data->compile_options));
@@ -76,7 +71,7 @@ Status NpuConcreteGraph::Create(const void *serialized_proto, size_t proto_size,
     graph_data->deterministic_value = (iter->second == static_cast<ge::AscendString>("1")) ? 1 : 0;
   }
 
-  static std::atomic_uint32_t uuid = 0U;
+  static std::atomic_uint32_t uuid{0U};
   graph_data->id = uuid++;
 
   TNG_LOG(INFO) << DebugString(*graph_data);
