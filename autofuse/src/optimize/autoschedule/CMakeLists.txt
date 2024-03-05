@@ -1,5 +1,6 @@
 add_library(autoschedule OBJECT
-    autoschedule.cpp)
+    autoschedule.cpp
+    memory_adapter.cpp)
 target_compile_options(autoschedule PRIVATE -fPIC)
 
 target_include_directories(autoschedule PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
