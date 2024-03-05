@@ -499,11 +499,7 @@ class GeConcreteGraph(ConcreteGraphBase):
 
         if self.config.debug.graph_dump.enabled:
             self.dump(self.config.debug.graph_dump.full_path("dynamo_optimized_graph"))
-        input_placements = self.graph.attr["_input_placements"].list.i
-        output_dtypes = self.graph.attr["_output_dtypes"].list.i
-        executor_type = self.graph.attr["_executor_type"].i
-        self._executor.load(self.graph.SerializeToString(), options=local_compile_options,
-                            input_placements=input_placements, output_dtypes=output_dtypes, executor_type=executor_type)
+        self._executor.load(self.graph, local_compile_options)
 
     def compile(self) -> Any:
         if self._is_compiled:
