@@ -249,6 +249,11 @@ def _get_generalized_shape(fake: torch.Tensor) -> List[int]:
 
 def _normalize_ge_graph(graph: GraphDef):
     for op in graph.op:
+        op.attr["_input_name_key"].list.s[:] = [compat_as_bytes(desc.name) for desc in op.input_desc]
+        op.attr["_input_name_value"].list.i[:] = list(range(len(op.input_desc)))
+        op.attr["_output_name_key"].list.s[:] = [compat_as_bytes(desc.name) for desc in op.output_desc]
+        op.attr["_output_name_value"].list.i[:] = list(range(len(op.output_desc)))
+
         if op.type == "Data":
             continue
         for desc in op.input_desc:
