@@ -9,6 +9,7 @@ from torch.fx.node import Argument, Target
 
 from torchair.core.concrete_graph import ConcreteGraphBase, ValuePack
 from torchair.configs.compiler_config import CompilerConfig
+from torchair.utils.error_code import ErrCode, graph_error
 
 import tensorflow
 tf = tensorflow.compat.v1
@@ -45,7 +46,7 @@ def _torch_type_to_tf_type(dtype):
     elif dtype == torch.bool:
         return tf.bool
     else:
-        raise RuntimeError(f"Unsupported torch type {dtype} by tf")
+        raise RuntimeError(f"Unsupported torch type {dtype} by tf" + graph_error(ErrCode.NOT_SUPPORT))
 
 
 class TfConcreteGraph(ConcreteGraphBase):
@@ -100,7 +101,7 @@ class TfConcreteGraph(ConcreteGraphBase):
     def parse_node(self, target: 'Target', args: Tuple[Argument, ...], kwargs: Dict[str, Any], meta_outputs: Any):
         converter = _get_converter(target)
         if converter is None:
-            raise RuntimeError(f"Unsupported torch op {target} by tf")
+            raise RuntimeError(f"Unsupported torch op {target} by tf" + graph_error(ErrCode.NOT_SUPPORT))
         return converter(args, kwargs, meta_outputs)
 
     def dump(self, path: str):

@@ -33,6 +33,7 @@ from torchair.ge_concrete_graph.utils import convert_to_tensorboard, dump_graph,
     is_host_data_tensor, get_all_sym_value_mapping, get_used_syms_in_meta, Placement
 from torchair.ge_concrete_graph.supported_declaration import Support
 from torchair.ge_concrete_graph.export_config_generete import generate_config
+from torchair.utils.error_code import ErrCode, graph_error
 from torchair.utils.export_utils import make_export_graph, get_export_file_name
 from . import ge_apis as ge
 
@@ -109,7 +110,8 @@ def _add_op_to_checkpoint_map(op, fn):
 
     for op_overload in overloads:
         if op_overload in _CHECKPOINT_MAP_FUNC:
-            raise RuntimeError(f"duplicate registrations for checkpoint map func {op}")
+            raise RuntimeError(f"duplicate registrations for checkpoint map func {op}"
+                               + graph_error(ErrCode.INTERNAL))
         _CHECKPOINT_MAP_FUNC[op] = fn
     return
 
@@ -125,7 +127,8 @@ def register_checkpoint_func(ops):
 def get_checkpoint_func(op: OpOverload):
     if op not in _CHECKPOINT_MAP_FUNC.keys():
         raise RuntimeError(f"Target op {op} not registered in _CHECKPOINT_MAP_FUNC.",
-            "Maybe you should check if using unsupported rng ops in torch.utils.checkpoint.checkpoint.")
+            "Maybe you should check if using unsupported rng ops in torch.utils.checkpoint.checkpoint."
+            + graph_error(ErrCode.INTERNAL))
     return _CHECKPOINT_MAP_FUNC[op]
 
 
@@ -299,7 +302,8 @@ def _update_internal_format_from_inputs(graph: GraphDef, runtime_inputs):
         npu_format = torch_npu_module.get_npu_format(runtime_inputs[idx])
         if npu_format > Format.FORMAT_FRACTAL_Z.value \
                 and npu_format != Format.FORMAT_FRACTAL_NZ.value and npu_format != Format.FORMAT_NCDHW.value:
-            raise RuntimeError(f"Unsupported input tensor with format {Format(npu_format).name}.")
+            raise RuntimeError(f"Unsupported input tensor with format {Format(npu_format).name}."
+                               + graph_error(ErrCode.TYPE))
 
         # attr "format_for_int" in proto::TensorDescriptor will be be deserialized as TensorDesc Format in ge.
         input_index_mapping_graph_op[idx].output_desc[0].attr["format_for_int"].i = npu_format
@@ -637,9 +641,14 @@ class GeConcreteGraph(ConcreteGraphBase):
         else:
             converter = _get_converter(target)
         if converter is None:
-            raise RuntimeError(f"Unsupported torch op {target} by ge")
+            raise RuntimeError(f"Unsupported torch op {target} by ge" + graph_error(ErrCode.NOT_SUPPORT))
         if converter.require_meta:
-            ge_outputs = converter(*args, **kwargs, meta_outputs=meta_outputs)
+            try:
+                ge_outputs = converter(*args, **kwargs, meta_outputs=meta_outputs)
+            except (NotImplementedError, RuntimeError, AssertionError) as e:
+                raise type(e)(str(e) + graph_error(ErrCode.NOT_SUPPORT))
+            except Exception as e:
+                raise type(e)(str(e) + graph_error(ErrCode.INTERNAL))
             if meta_outputs is not None and hasattr(self._converter_ctx, 'node') and self._converter_ctx.node:
                 fx_tensor_prefix = f'{self._converter_ctx.node.name}-{self._converter_ctx.node.target}.OUTPUT'
                 if isinstance(ge_outputs, ge.Tensor):

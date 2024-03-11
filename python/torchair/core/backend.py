@@ -10,6 +10,8 @@ from collections import defaultdict
 from typing import Dict
 
 import torch
+from torchair.utils.error_code import ErrCode, graph_error
+
 from . import _torchair
 
 
@@ -55,7 +57,7 @@ def _try_get_global_init_compile_option(global_options: Dict = None):
                 raise ValueError(
                     'Unsupport different initialization options twice, new option value [{}] is different from init '
                     'option value [{}] while option key is [{}], please check your compile config when use '
-                    'torch.compile()'.format(value, superset[key], key))
+                    'torch.compile()'.format(value, superset[key], key) + graph_error(ErrCode.INTERNAL))
         return True
 
     global _GLOBAL_COMPILE_OPTION

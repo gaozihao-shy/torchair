@@ -1,5 +1,6 @@
 """NPU basic configurations"""
 import os
+from torchair.utils.error_code import ErrCode, graph_error
 
 
 class OptionValue:
@@ -38,7 +39,8 @@ class OptionValue:
     def value(self, v):
         if isinstance(self.__optional, (tuple, list,)) and v not in self.__optional:
             raise ValueError(
-                "'" + str(v) + "' not in optional list " + str(self.__optional))
+                "'" + str(v) + "' not in optional list " + str(self.__optional)
+                + graph_error(ErrCode.PARAM))
         self._value = v
 
 
@@ -55,10 +57,12 @@ class IntRangeValue(OptionValue):
     @value.setter
     def value(self, v):
         if not isinstance(v, int):
-            raise ValueError(f'Please set integer type, but got {type(v)}')
+            raise ValueError(f'Please set integer type, but got {type(v)}'
+                             + graph_error(ErrCode.PARAM))
         if v < self.__min or v > self.__max:
             raise ValueError(f'Please set value in [{self.__min}' + ', '
-                             + f'{self.__max}], {str(v)} is out of range.')
+                             + f'{self.__max}], {str(v)} is out of range.'
+                             + graph_error(ErrCode.PARAM))
         self._value = v
 
 
@@ -72,7 +76,8 @@ class FileValue(OptionValue):
         if v is not None:
             if not (os.path.exists(v) and os.path.isfile(v)):
                 raise FileNotFoundError('Please set legal file path, '
-                                        + f'{str(v)} is not found or is not a file!')
+                                        + f'{str(v)} is not found or is not a file!'
+                                        + graph_error(ErrCode.NOT_FOUND))
         self._value = v
 
 
@@ -85,7 +90,8 @@ class MustExistedPathValue(OptionValue):
     def value(self, v):
         if v is None or not (os.path.exists(v) and os.path.isdir(v)):
             raise FileNotFoundError('Please set legal dir path, '
-                                    + f'{str(v)} is not found or is not a file directory!')
+                                    + f'{str(v)} is not found or is not a file directory!'
+                                    + graph_error(ErrCode.NOT_FOUND))
         self._value = v
 
 
@@ -108,7 +114,7 @@ class NpuBaseConfig:
         if hasattr(self, '_fixed_attrs'):
             if key not in self._fixed_attrs:
                 raise ValueError(self.__class__.__name__ + " has no option " + key + ", all options " +
-                                 str(self._fixed_attrs))
+                                 str(self._fixed_attrs) + graph_error(ErrCode.PARAM))
             if isinstance(getattr(self, key), OptionValue):
                 getattr(self, key).value = value
             else:
