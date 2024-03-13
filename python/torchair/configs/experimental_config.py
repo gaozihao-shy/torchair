@@ -12,7 +12,7 @@ class ExperimentalConfig(NpuBaseConfig):
         self.separate_atomic_clean = OptionValue(True, [True, False])
         self.frozen_parameter = OptionValue(False, [True, False])
         self.static_model_ops_lower_limit = IntRangeValue(None, -1, 9223372036854775807)
-        self.jit_compile = OptionValue("auto", ["true", "false", "auto"])
+        self.jit_compile = OptionValue("auto", ["auto"])
         self.npu_fx_pass = OptionValue(False, [True, False])
 
         super(ExperimentalConfig, self).__init__()
