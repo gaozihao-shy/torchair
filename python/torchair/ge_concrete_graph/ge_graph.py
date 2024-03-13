@@ -14,6 +14,7 @@ from torch.utils._mode_utils import no_dispatch
 from torchair.core.utils import logger
 from torchair.ge_concrete_graph.ge_ir_pb2 import GraphDef, OpDef, AttrDef, TensorDescriptor
 from torchair.ge_concrete_graph.ge_ir_pb2 import DataType as ProtoDataType
+from torchair.utils.error_code import ErrCode, graph_error
 
 local_variable = threading.local()
 
@@ -128,7 +129,7 @@ def torch_type_to_ge_type(dtype, m=DataType):
     if dtype == torch.qint32:
         return m.DT_QINT32
 
-    raise RuntimeError(f"Unsupported torch type {dtype} by ge")
+    raise RuntimeError(f"Unsupported torch type {dtype} by ge" + graph_error(ErrCode.TYPE))
 
 
 def _ge_dtype_to_np_dtype(dtype: DataType) -> np.dtype:
@@ -161,7 +162,7 @@ def _ge_dtype_to_np_dtype(dtype: DataType) -> np.dtype:
     if dtype == DataType.DT_COMPLEX128:
         return np.complex128
 
-    raise ValueError(f"Unsupported ge dtype {dtype}")
+    raise ValueError(f"Unsupported ge dtype {dtype}" + graph_error(ErrCode.TYPE))
 
 
 def _is_supported_ge_dtype_by_numpy(ge_dtype: DataType) -> bool:
@@ -209,7 +210,7 @@ def _ge_dtype_to_ge_proto_dtype(dtype: DataType) -> np.dtype:
     if dtype == DataType.DT_QINT32:
         return ProtoDataType.DT_QINT32
 
-    raise ValueError(f"Unsupported ge dtype {dtype}")
+    raise ValueError(f"Unsupported ge dtype {dtype}" + graph_error(ErrCode.TYPE))
 
 
 def _ge_proto_dtype_to_ge_dtype(dtype: ProtoDataType):
@@ -248,7 +249,7 @@ def _ge_proto_dtype_to_ge_dtype(dtype: ProtoDataType):
     if dtype == ProtoDataType.DT_QINT32:
         return DataType.DT_QINT32
 
-    raise ValueError(f"Unsupported ge proto dtype {dtype}")
+    raise ValueError(f"Unsupported ge proto dtype {dtype}" + graph_error(ErrCode.TYPE))
 
 
 def _ge_proto_dtype_str(dtype: ProtoDataType) -> str:
@@ -306,7 +307,7 @@ def _np_dtype_to_ge_dtype(dtype: np.dtype) -> ProtoDataType:
     if dtype == np.complex128:
         return DataType.DT_COMPLEX128
 
-    raise ValueError(f"Unsupported numpy dtype {dtype}")
+    raise ValueError(f"Unsupported numpy dtype {dtype}" + graph_error(ErrCode.TYPE))
 
 
 def is_sym(v):
@@ -320,7 +321,7 @@ def sym_to_ge_proto_dtype(v):
         return ProtoDataType.DT_FLOAT
     if isinstance(v, torch.SymBool):
         return ProtoDataType.DT_BOOL
-    raise RuntimeError(f"Unsupported sym type {type(v)}")
+    raise RuntimeError(f"Unsupported sym type {type(v)}" + graph_error(ErrCode.TYPE))
 
 
 def sym_to_ge_dtype(v):
@@ -330,7 +331,7 @@ def sym_to_ge_dtype(v):
         return DataType.DT_FLOAT
     if isinstance(v, torch.SymBool):
         return DataType.DT_BOOL
-    raise RuntimeError(f"Unsupported sym type {type(v)}")
+    raise RuntimeError(f"Unsupported sym type {type(v)}" + graph_error(ErrCode.TYPE))
 
 
 def sym_to_torch_dtype(v):
@@ -340,7 +341,7 @@ def sym_to_torch_dtype(v):
         return torch.float32
     if isinstance(v, torch.SymBool):
         return torch.bool
-    raise RuntimeError(f"Unsupported sym type {type(v)}")
+    raise RuntimeError(f"Unsupported sym type {type(v)}" + graph_error(ErrCode.TYPE))
 
 
 def torch_type_to_ge_proto_type(dtype):

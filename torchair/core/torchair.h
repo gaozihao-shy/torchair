@@ -22,6 +22,7 @@
 #include "torch/csrc/autograd/utils/wrap_outputs.h"
 
 #include "concrete_graph.h"
+#include "error_code.h"
 
 namespace tng {
 void Export(const std::string &serialized_proto, const std::map<std::string, std::string> &options);

@@ -6,6 +6,7 @@ from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec, DataType
 from torchair.ge_concrete_graph.ge_graph import compat_as_bytes, compat_as_bytes_list
 from torchair.ge_concrete_graph.ge_graph import trans_to_list_list_int, trans_to_list_list_float
 from torchair.ge_concrete_graph import auto_generated_ge_raw_ops as raw_ops
+from torchair.utils.error_code import ErrCode, graph_error
 
 
 # Auto infer num outputs for IR IdentityN
@@ -87,7 +88,7 @@ def Batch(x_tensors: List[Tensor], *, num_batch_threads: int, max_batch_size: in
   """
 
     size_of_y_tensors = 0
-    raise RuntimeError("Fix this by determine num outputs of Batch")
+    raise RuntimeError("Fix this by determine num outputs of Batch" + graph_error(ErrCode.NOT_SUPPORT))
     return raw_ops._Batch(x_tensors, size_of_y_tensors=size_of_y_tensors, num_batch_threads=num_batch_threads, max_batch_size=max_batch_size, batch_timeout_micros=batch_timeout_micros, grad_timeout_micros=grad_timeout_micros, max_enqueued_batches=max_enqueued_batches, allowed_batch_sizes=allowed_batch_sizes, container=container, shared_name=shared_name, batching_queue=batching_queue, dependencies=dependencies, node_name=node_name)
 
 
@@ -103,7 +104,7 @@ def BoostedTreesBucketize(float_values: List[Tensor], bucket_boundaries: List[Te
 
     size_of_y = 0
     raise RuntimeError(
-        "Fix this by determine num outputs of BoostedTreesBucketize")
+        "Fix this by determine num outputs of BoostedTreesBucketize" + graph_error(ErrCode.NOT_SUPPORT))
     return raw_ops._BoostedTreesBucketize(float_values, bucket_boundaries, size_of_y=size_of_y, num_features=num_features, dependencies=dependencies, node_name=node_name)
 
 
@@ -118,7 +119,7 @@ def SwitchN(data: Tensor, pred_value: Tensor, *, dependencies=[], node_name=None
 
     size_of_output = 0
     raise RuntimeError(
-        "Fix this by determine num outputs of BoostedTreesBucketize")
+        "Fix this by determine num outputs of BoostedTreesBucketize" + graph_error(ErrCode.NOT_SUPPORT))
     return raw_ops._SwitchN(data, pred_value, size_of_output=size_of_output, dependencies=dependencies, node_name=node_name)
 
 
@@ -141,7 +142,7 @@ def CTCBeamSearchDecoder(inputs: Tensor, sequence_length: Tensor, *, beam_width:
     size_of_decoded_values = 0
     size_of_decoded_shape = 0
     raise RuntimeError(
-        "Fix this by determine num outputs of CTCBeamSearchDecoder")
+        "Fix this by determine num outputs of CTCBeamSearchDecoder" + graph_error(ErrCode.NOT_SUPPORT))
     return raw_ops._CTCBeamSearchDecoder(inputs, sequence_length, size_of_decoded_indices=size_of_decoded_indices, size_of_decoded_values=size_of_decoded_values, size_of_decoded_shape=size_of_decoded_shape, beam_width=beam_width, top_paths=top_paths, merge_repeated=merge_repeated, dependencies=dependencies, node_name=node_name)
 
 

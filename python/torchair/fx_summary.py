@@ -23,6 +23,7 @@ from torchair.core.concrete_graph import ConcreteGraphBase, ValuePack, _is_symli
 from torchair.core.utils import logger
 from torchair.ge_concrete_graph.fx2ge_converter import GeConcreteGraph as ConcreteGraph
 from torchair.configs.compiler_config import CompilerConfig
+from torchair.utils.error_code import ErrCode, graph_error
 from torch._decomp import core_aten_decompositions, get_decompositions
 from torchair.ge_concrete_graph.fx2ge_converter import _get_converter
 from torch._subclasses.fake_tensor import FakeTensor
@@ -140,7 +141,7 @@ def summarize_fx_graph(graph, example_inputs, csv_file: str = None):
         import csv
     except ImportError:
         raise ImportError(
-            "Please install csv to use csv file to save summary")
+            "Please install csv to use csv file to save summary", graph_error(ErrCode.INTERNAL))
     with open(csv_file, 'w+', newline='', encoding='utf-8-sig') as f:
         writer = csv.writer(f)
         writer.writerow(["目标函数", "函数类型", "支持状态", "调用次数", "输入统计", "输出统计"])

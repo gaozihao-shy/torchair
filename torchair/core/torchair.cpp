@@ -78,12 +78,12 @@ struct TngRuntimeError : public torch::PyTorchError {
   PyObject *python_type() override { return PyExc_RuntimeError; }
 };
 
-#define TNG_RAISE_IF_ERROR(expr)                       \
-  do {                                                 \
-    const auto &status = (expr);                       \
-    if (!status.IsSuccess()) {                         \
-      throw TngRuntimeError(status.GetErrorMessage()); \
-    }                                                  \
+#define TNG_RAISE_IF_ERROR(expr, errCode)                          \
+  do {                                                             \
+    const auto &status = (expr);                                   \
+    if (!status.IsSuccess()) {                                     \
+      throw TngRuntimeError(status.GetErrorMessage() + (errCode)); \
+    }                                                              \
   } while (false)
 
 #define TNG_RAISE_ASSERT(expr, msg) \
@@ -103,7 +103,8 @@ void Export(const std::string &serialized_proto, const std::map<std::string, std
     compat_options[ge::AscendString(option.first.c_str())] = ge::AscendString(option.second.c_str());
   }
   TNG_RAISE_IF_ERROR(
-    tng::ep::Export(serialized_proto.c_str(), serialized_proto.size(), compat_options));
+    tng::ep::Export(serialized_proto.c_str(), serialized_proto.size(), compat_options),
+    GRAPH_ERROR(ErrCode::INTERNAL));
   const pybind11::gil_scoped_acquire acquire;
 }
 
@@ -117,14 +118,15 @@ void TorchNpuGraphBase::Load(const std::string &serialized_proto, const std::map
     compat_options[ge::AscendString(option.first.c_str())] = ge::AscendString(option.second.c_str());
   }
   TNG_RAISE_IF_ERROR(
-    tng::NpuConcreteGraph::Create(serialized_proto.c_str(), serialized_proto.size(), compat_options, concrete_graph_));
+    tng::NpuConcreteGraph::Create(serialized_proto.c_str(), serialized_proto.size(), compat_options, concrete_graph_),
+    GRAPH_ERROR(ErrCode::INTERNAL));
   const pybind11::gil_scoped_acquire acquire;
 }
 
 void TorchNpuGraphBase::Compile() {
   RECORD_FUNCTION("TorchNpuGraphBase::Compile", {});
   const pybind11::gil_scoped_release release;
-  TNG_RAISE_IF_ERROR(concrete_graph_->Compile());
+  TNG_RAISE_IF_ERROR(concrete_graph_->Compile(), GRAPH_ERROR(ErrCode::INTERNAL));
   const pybind11::gil_scoped_acquire acquire;
 }
 
@@ -136,16 +138,17 @@ void TorchNpuGraphBase::AutoTune(py::object obj) {
   PyObject *example_inputs = nullptr;
   PyObject *c10_stream = nullptr;
   TNG_RAISE_ASSERT(PyArg_ParseTuple(args, "OO", &example_inputs, &c10_stream),
-                   "Parse arg with signature AutoTune(TensorList example_inputs, c10::Stream) failed");
+                   "Parse arg with signature AutoTune(TensorList example_inputs, c10::Stream) failed" +
+                   GRAPH_ERROR(ErrCode::PARAM));
 
   void *stream = nullptr;
-  TNG_RAISE_IF_ERROR(ParseStream(c10_stream, stream));
+  TNG_RAISE_IF_ERROR(ParseStream(c10_stream, stream), GRAPH_ERROR(ErrCode::PARAM));
 
   std::vector<at::Tensor> input_tensors;
-  TNG_RAISE_IF_ERROR(ParseListTensors(example_inputs, input_tensors));
+  TNG_RAISE_IF_ERROR(ParseListTensors(example_inputs, input_tensors), GRAPH_ERROR(ErrCode::PARAM));
 
   const pybind11::gil_scoped_release release;
-  TNG_RAISE_IF_ERROR(concrete_graph_->AutoTune(input_tensors, stream));
+  TNG_RAISE_IF_ERROR(concrete_graph_->AutoTune(input_tensors, stream), GRAPH_ERROR(ErrCode::INTERNAL));
   const pybind11::gil_scoped_acquire acquire;
 }
 
@@ -158,16 +161,19 @@ py::object TorchNpuGraphBase::Run(py::object obj) {
   PyObject *args = handle.ptr();
   TNG_RAISE_ASSERT(
     PyArg_ParseTuple(args, "OOO", &inputs, &assigned_outputs, &stream),
-    "Parse arg with signature Run(TensorList inputs, c10::List<c10::optional<Tensor>> outputs, c10::Stream) failed");
+    "Parse arg with signature Run(TensorList inputs, c10::List<c10::optional<Tensor>> outputs, c10::Stream) failed" +
+    GRAPH_ERROR(ErrCode::PARAM));
 
   std::vector<at::Tensor> input_tensors;
-  TNG_RAISE_IF_ERROR(ParseListTensors(inputs, input_tensors));
+  TNG_RAISE_IF_ERROR(ParseListTensors(inputs, input_tensors), GRAPH_ERROR(ErrCode::PARAM));
   std::vector<c10::optional<at::Tensor>> output_optional_tensors;
-  TNG_RAISE_IF_ERROR(ParseListOptionalTensors(assigned_outputs, output_optional_tensors));
+  TNG_RAISE_IF_ERROR(ParseListOptionalTensors(assigned_outputs, output_optional_tensors),
+                     GRAPH_ERROR(ErrCode::PARAM));
 
   const pybind11::gil_scoped_release release;
   std::vector<at::Tensor> outputs;
-  TNG_RAISE_IF_ERROR(concrete_graph_->Run(input_tensors, output_optional_tensors, outputs, nullptr));
+  TNG_RAISE_IF_ERROR(concrete_graph_->Run(input_tensors, output_optional_tensors, outputs, nullptr),
+                     GRAPH_ERROR(ErrCode::INTERNAL));
 
   const pybind11::gil_scoped_acquire acquire;
   return py::cast(outputs);
@@ -177,13 +183,13 @@ std::string TorchNpuGraphBase::Summary() const { return ""; }
 
 void TorchNpuGraphBase::InitializeGraphEngine(const std::map<std::string, std::string> &options) {
   const pybind11::gil_scoped_release release;
-  TNG_RAISE_IF_ERROR(tng::NpuConcreteGraph::InitializeResource(options));
+  TNG_RAISE_IF_ERROR(tng::NpuConcreteGraph::InitializeResource(options), GRAPH_ERROR(ErrCode::INTERNAL));
   const pybind11::gil_scoped_acquire acquire;
 }
 
 void TorchNpuGraphBase::FinalizeGraphEngine() {
   const pybind11::gil_scoped_release release;
-  TNG_RAISE_IF_ERROR(tng::NpuConcreteGraph::ReleaseResource());
+  TNG_RAISE_IF_ERROR(tng::NpuConcreteGraph::ReleaseResource(), GRAPH_ERROR(ErrCode::INTERNAL));
   const pybind11::gil_scoped_acquire acquire;
 }
 }  // namespace tng

@@ -1,6 +1,7 @@
 import sys
 import torch
 from torchair.core.utils import logger
+from torchair.utils.error_code import ErrCode, graph_error
 
 _TORCH_NPU_MODULE = None
 _DEEPSPEED_MODULE = None
@@ -34,7 +35,8 @@ def _weight_format_cast(model: torch.nn.Module):
             if module.weight.data.is_cpu:
                 raise RuntimeError(f'Cpu weight is not supported.'
                                    f'The format cast to FRACTAL_Z only supports npu tensor.'
-                                   f'You should call model to npu, before calling this API.')
+                                   f'You should call model to npu, before calling this API.'
+                                   + graph_error(ErrCode.PARAM))
             if module.groups > 1 or module.weight.dtype != torch.float16:
                 return
 
@@ -44,7 +46,8 @@ def _weight_format_cast(model: torch.nn.Module):
             if module.weight.data.is_cpu:
                 raise RuntimeError(f'Cpu weight is not supported.'
                                    f'The format cast to FRACTAL_NZ only supports npu tensor.'
-                                   f'You should call model to npu, before calling this API.')
+                                   f'You should call model to npu, before calling this API.'
+                                   + graph_error(ErrCode.PARAM))
 
             module.weight.data = _TORCH_NPU_MODULE.npu_format_cast(module.weight.data, 29)  # ACL_FORMAT_FRACTAL_NZ
 
@@ -54,7 +57,8 @@ def _weight_format_cast(model: torch.nn.Module):
                 if module.weight.data.is_cpu:
                     raise RuntimeError(f'Cpu weight is not supported.'
                                        f'The format cast to FRACTAL_NZ only supports npu tensor.'
-                                       f'You should call model to npu, before calling this API.')
+                                       f'You should call model to npu, before calling this API.'
+                                       + graph_error(ErrCode.PARAM))
                 module.weight.data = _TORCH_NPU_MODULE.npu_format_cast(module.weight.data, 29)  # ACL_FORMAT_FRACTAL_NZ
 
         if isinstance(module, _TORCH_NPU_MODULE.contrib.module.linear_a8w8_quant.LinearA8W8Quant):

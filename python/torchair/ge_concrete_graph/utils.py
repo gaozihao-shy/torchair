@@ -5,6 +5,7 @@ import torch
 from torchair.ge_concrete_graph.ge_ir_pb2 import GraphDef
 from torchair.ge_concrete_graph.ge_graph import compat_as_bytes, DataType, is_sym, Tensor, torch_type_to_ge_type
 from torchair.ge_concrete_graph import ge_apis as ge
+from torchair.utils.error_code import ErrCode, graph_error
 from typing import Any, Dict, List, Tuple, Union, Callable
 
 
@@ -179,9 +180,9 @@ def normalize_reduceop_type(op):
         elif norm_op == 'PRODUCT':
             ge_reduceop_type = 'prod'
         else:
-            raise ValueError(f'ge unsupport reduce type {norm_op}')
+            raise ValueError(f'ge unsupport reduce type {norm_op}' + graph_error(ErrCode.NOT_SUPPORT))
     else:
-        raise ValueError(f'Invalid reduce operation {norm_op}')
+        raise ValueError(f'Invalid reduce operation {norm_op}' + graph_error(ErrCode.NOT_SUPPORT))
     return ge_reduceop_type
 
 

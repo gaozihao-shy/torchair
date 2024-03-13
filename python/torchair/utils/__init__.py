@@ -14,7 +14,7 @@ from torch._dynamo.symbolic_convert import break_graph_if_unsupported, Instructi
 from torch._dynamo.exc import Unsupported
 from torch._dynamo.variables.lists import TupleVariable
 from torch._dynamo.variables.nn_module import NNModuleVariable
-
+from torchair.utils.error_code import ErrCode, graph_error
 aten = torch.ops.aten
 
 
@@ -49,7 +49,8 @@ def _add_op_to_meta_table(op, fn):
 
     for op_overload in overloads:
         if op_overload in npu_meta_table:
-            raise RuntimeError(f"duplicate registrations for npu_meta_table {op_overload}")
+            raise RuntimeError(f"duplicate registrations for npu_meta_table {op_overload}"
+                               + graph_error(ErrCode.INTERNAL))
         npu_meta_table[op_overload] = fn
 
 
@@ -147,7 +148,7 @@ def break_fn_slice(self, inst):
     if isinstance(self.stack[1], TupleVariable):
         for var in self.stack[1].as_proxy():
             if isinstance(var, slice):
-                raise Unsupported(f"Unsupported slice op !")
+                raise Unsupported(f"Unsupported slice op !" + graph_error(ErrCode.NOT_SUPPORT))
             
             
 @register_break_fn('STORE_SUBSCR', 'SETITEM')
@@ -158,7 +159,7 @@ def break_fn_setitem(self, inst):
         x[:10] = 1 # slice_scatter
         x[[1, 3, 4]] = 1 # index_put
     """
-    raise Unsupported(f"Unsupported setitem op !")
+    raise Unsupported(f"Unsupported setitem op !" + graph_error(ErrCode.NOT_SUPPORT))
             
             
 @register_break_fn('CALL_FUNCTION', 'NN.CONV3D')
@@ -170,7 +171,7 @@ def break_fn_conv3d(self, inst):
     """
     if isinstance(self.stack[0], NNModuleVariable):
         if self.stack[0].module_type == torch.nn.Conv3d:
-            raise Unsupported(f"Unsupported conv3d module !")
+            raise Unsupported(f"Unsupported conv3d module !" + graph_error(ErrCode.NOT_SUPPORT))
 
 
 def add_break_graph(op_table):
@@ -247,7 +248,8 @@ def npu_patch_break_graph():
                 f"Setting BREAK_GRAPH_OP_LIST ERROR: "
                 f"Invalid break op `{op_name}`, please register "
                 f"break fn for `{op_name}` first. The available options "
-                f"are: {list(break_mapping_table.keys())}")
+                f"are: {list(break_mapping_table.keys())}"
+                 + graph_error(ErrCode.INTERNAL))
             
     add_break_graph(op_table)
 
