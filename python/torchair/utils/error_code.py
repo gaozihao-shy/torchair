@@ -1,4 +1,5 @@
 import os
+import sys
 import time
 from enum import Enum
 
@@ -40,10 +41,22 @@ class ErrCode(Enum):
 
 def format_error_msg(submodule, error_code):
     def get_device_id():
-        return -1
+        if 'torch_npu' not in sys.modules:
+            return -1
+        try:
+            from torch_npu.npu import current_device
+            device = current_device()
+            return device
+        except Exception:
+            return -1
 
     def get_rank_id():
-        return -1
+        try:
+            import torch.distributed as dist
+            rank = dist.get_rank()
+            return rank
+        except Exception:
+            return -1
 
     error_msg = "\n[ERROR] {time} (PID:{pid}, Device:{device}, RankID:{rank}) " \
                 "{error_code} {submodule_name} {error_code_msg}"
