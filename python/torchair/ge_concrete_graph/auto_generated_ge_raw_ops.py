@@ -75381,3 +75381,63 @@ def TransQuantParamV2(scale: Tensor, offset: Optional[Tensor], *, dependencies=[
 
     # return outputs
     return y
+
+
+# This api is auto-generated from IR GroupedMatmul
+@auto_convert_to_tensor([True, True, True, False], [False, False, False, True])
+def GroupedMatmul(x: List[Tensor], weight: List[Tensor], bias: List[Tensor], group_list: Optional[Tensor], *, size_of_y: int, split_item: int=0, dependencies=[], node_name=None):
+  """REG_OP(GroupedMatmul)\n
+.DYNAMIC_INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))\n
+.DYNAMIC_INPUT(weight, TensorType({DT_FLOAT16, DT_BF16}))\n
+.DYNAMIC_INPUT(bias, TensorType({DT_FLOAT16, DT_FLOAT}))\n
+.OPTIONAL_INPUT(group_list, TensorType({DT_INT64}))\n
+.DYNAMIC_OUTPUT(y, TensorType({DT_FLOAT16, DT_BF16}))\n
+.ATTR(split_item, Int, 0)\n
+"""
+
+  op = get_default_ge_graph().op.add()
+  op.type = "GroupedMatmul"
+  op.name = next_unique_name(node_name, "GroupedMatmul")
+
+  # process dependices
+  for dependency in dependencies:
+    op.input.append(dependency.controller)
+
+  # process inputs
+  assert isinstance(x, (tuple, list))
+  for i, v in enumerate(x):
+    op.input.append(v.tensor)
+    op.input_desc.add().CopyFrom(v.desc)
+    op.input_desc[-1].name = "x" + str(i)
+  assert isinstance(weight, (tuple, list))
+  for i, v in enumerate(weight):
+    op.input.append(v.tensor)
+    op.input_desc.add().CopyFrom(v.desc)
+    op.input_desc[-1].name = "weight" + str(i)
+  assert isinstance(bias, (tuple, list))
+  for i, v in enumerate(bias):
+    op.input.append(v.tensor)
+    op.input_desc.add().CopyFrom(v.desc)
+    op.input_desc[-1].name = "bias" + str(i)
+  if group_list is not None:
+    op.input.append(group_list.tensor)
+    op.input_desc.add().CopyFrom(group_list.desc)
+    op.input_desc[-1].name = "group_list"
+  else:
+    op.input.append('')
+    op.input_desc.add().CopyFrom(get_invalid_desc())
+    op.input_desc[-1].name = "group_list"
+
+  # process attrs
+  op.attr["split_item"].i = split_item
+
+  # process outputs
+  output_index = 0
+  y = []
+  for i in range(output_index, output_index + size_of_y):
+    op.output_desc.add().name = "y" + str(i - output_index)
+    y.append(Tensor(op, i))
+  output_index += size_of_y
+
+  # return outputs
+  return y
