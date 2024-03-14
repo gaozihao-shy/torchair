@@ -24,16 +24,9 @@ from torchair.ge_concrete_graph.utils import dtype_promote
 from torchair.ge_concrete_graph.supported_declaration import F32, F16, Support
 
 
-
 def is_support_nd_out():
-    soc_version_number = torch.npu.utils.get_soc_version()
-    # The soc version must greater than Ascend 910B
-    version_number_910b1 = 220
-    if soc_version_number >= version_number_910b1:
-        return True
-    else:
-        return False
-    
+    return True if torch.npu.utils.get_soc_version() >= 220 else False
+
 
 @declare_supported(
     [
