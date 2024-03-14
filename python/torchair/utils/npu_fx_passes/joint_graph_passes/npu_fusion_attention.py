@@ -42,26 +42,6 @@ def rotate_half(x):
 
 
 def apply_rotary_pos_emb(q, k, cos, sin, position_ids, unsqueeze_dim=1):
-    """Applies Rotary Position Embedding to the query and key tensors.
-
-    Args:
-        q (`torch.Tensor`): The query tensor.
-        k (`torch.Tensor`): The key tensor.
-        cos (`torch.Tensor`): The cosine part of the rotary embedding.
-        sin (`torch.Tensor`): The sine part of the rotary embedding.
-        position_ids (`torch.Tensor`):
-            The position indices of the tokens corresponding to the query and key tensors. For example, this can be
-            used to pass offsetted position ids when working with a KV-cache.
-        unsqueeze_dim (`int`, *optional*, defaults to 1):
-            The 'unsqueeze_dim' argument specifies the dimension along which to unsqueeze cos[position_ids] and
-            sin[position_ids] so that they can be properly broadcasted to the dimensions of q and k. For example, note
-            that cos[position_ids] and sin[position_ids] have the shape [batch_size, seq_len, head_dim]. Then, if q and
-            k have the shape [batch_size, heads, seq_len, head_dim], then setting unsqueeze_dim=1 makes
-            cos[position_ids] and sin[position_ids] broadcastable to the shapes of q and k. Similarly, if q and k have
-            the shape [batch_size, seq_len, heads, head_dim], then set unsqueeze_dim=2.
-    Returns:
-        `tuple(torch.Tensor)` comprising of the query and key tensors rotated using the Rotary Position Embedding.
-    """
     cos = cos[position_ids].unsqueeze(unsqueeze_dim)
     sin = sin[position_ids].unsqueeze(unsqueeze_dim)
     q_embed = (q * cos) + (rotate_half(q) * sin)
@@ -175,7 +155,7 @@ def _npu_fusion_attention_replace_2(
 
 @register_joint_graph_pass('npu_fusion_attention')
 @functools.lru_cache(None)
-def _npu_fusion_attention_init1():
+def _npu_fusion_attention_init():
     if 'torch_npu' not in sys.modules:
         logger.info(f'The npu_fusion_attention fx pass will only be enabled in a torch npu env.'
                     'When there is no torch_npu in the env, skip npu_fusion_attention fx pass.')
@@ -184,11 +164,20 @@ def _npu_fusion_attention_init1():
     
     # sizes/values don't actually matter for initial trace
     # once we get a possible match we re-trace with the actual values and verify the match still holds
-    q1 = functools.partial(torch.empty, (4, 32, 2048, 128), dtype=torch.bfloat16, device=device, requires_grad=True)
-    k1 = functools.partial(torch.empty, (4, 32, 2048, 128), dtype=torch.bfloat16, device=device, requires_grad=True)
-    v1 = functools.partial(torch.empty, (4, 32, 2048, 128), dtype=torch.bfloat16, device=device, requires_grad=True)
-    am1 = functools.partial(torch.empty, (4, 1, 2048, 2048), dtype=torch.float32, device=device, requires_grad=False)
+    q1 = functools.partial(torch.empty, (2, 32, 2048, 128), dtype=torch.bfloat16, device=device, requires_grad=True)
+    k1 = functools.partial(torch.empty, (2, 32, 2048, 128), dtype=torch.bfloat16, device=device, requires_grad=True)
+    v1 = functools.partial(torch.empty, (2, 32, 2048, 128), dtype=torch.bfloat16, device=device, requires_grad=True)
+    am1 = functools.partial(torch.empty, (2, 1, 2048, 2048), dtype=torch.float32, device=device, requires_grad=False)
     d1 = {"head_dim":128}
+
+    q2 = functools.partial(torch.empty, (2, 2048, 4096), dtype=torch.bfloat16, device=device, requires_grad=True)
+    k2 = functools.partial(torch.empty, (2, 2048, 4096), dtype=torch.bfloat16, device=device, requires_grad=True)
+    v2 = functools.partial(torch.empty, (2, 2048, 4096), dtype=torch.bfloat16, device=device, requires_grad=True)
+    am2 = functools.partial(torch.empty, (2, 1, 2048, 2048), dtype=torch.float32, device=device, requires_grad=False)
+    position_ids = functools.partial(torch.empty, (1, 2048), dtype=torch.int64, device=device, requires_grad=False)
+    cos_cached = functools.partial(torch.empty, (4096, 128), dtype=torch.float32, device=device, requires_grad=False)
+    sin_cached = functools.partial(torch.empty, (4096, 128), dtype=torch.float32, device=device, requires_grad=False)
+    d2 = {"num_heads":32, "head_dim":128}
 
     for pattern, replacement, args, workaround, extra_check in [
         (
@@ -198,49 +187,6 @@ def _npu_fusion_attention_init1():
             d1,
             _return_true,
         ),
-    ]:
-        args = [*args, *workaround.values()]
-        register_replacement(
-            pattern,
-            replacement,
-            args,
-            training_graph,
-            patterns,
-            extra_check=extra_check,
-            scalar_workaround=workaround,
-        )
-        register_replacement(
-            pattern,
-            replacement,
-            args,
-            inference_graph,
-            patterns,
-            extra_check=extra_check,
-            scalar_workaround=workaround,
-        )
-        
-
-@register_joint_graph_pass('npu_fusion_attention')
-@functools.lru_cache(None)
-def _npu_fusion_attention_init2():
-    if 'torch_npu' not in sys.modules:
-        logger.info(f'The npu_fusion_attention fx pass will only be enabled in a torch npu env.'
-                    'When there is no torch_npu in the env, skip npu_fusion_attention fx pass.')
-        return
-    device = "npu"
-    
-    # sizes/values don't actually matter for initial trace
-    # once we get a possible match we re-trace with the actual values and verify the match still holds
-    q2 = functools.partial(torch.empty, (4, 2048, 4096), dtype=torch.bfloat16, device=device, requires_grad=True)
-    k2 = functools.partial(torch.empty, (4, 2048, 4096), dtype=torch.bfloat16, device=device, requires_grad=True)
-    v2 = functools.partial(torch.empty, (4, 2048, 4096), dtype=torch.bfloat16, device=device, requires_grad=True)
-    am2 = functools.partial(torch.empty, (4, 1, 2048, 2048), dtype=torch.float32, device=device, requires_grad=False)
-    position_ids = functools.partial(torch.empty, (1, 2048), dtype=torch.int64, device=device, requires_grad=False)
-    cos_cached = functools.partial(torch.empty, (4096, 128), dtype=torch.float32, device=device, requires_grad=False)
-    sin_cached = functools.partial(torch.empty, (4096, 128), dtype=torch.float32, device=device, requires_grad=False)
-    d2 = {"num_heads":32, "head_dim":128}
-    
-    for pattern, replacement, args, workaround, extra_check in [
         (
             _npu_fusion_attention_pattern_2,
             _npu_fusion_attention_replace_2,
@@ -259,12 +205,4 @@ def _npu_fusion_attention_init2():
             extra_check=extra_check,
             scalar_workaround=workaround,
         )
-        register_replacement(
-            pattern,
-            replacement,
-            args,
-            inference_graph,
-            patterns,
-            extra_check=extra_check,
-            scalar_workaround=workaround,
-        )
+        
