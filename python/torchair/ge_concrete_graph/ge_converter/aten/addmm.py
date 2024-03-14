@@ -22,7 +22,19 @@ from torchair.ge_concrete_graph.fx2ge_converter import register_fx_node_ge_conve
 from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec, DataType
 from torchair.ge_concrete_graph.utils import dtype_promote
 from torchair.ge_concrete_graph.supported_declaration import F32, F16, Support
+from torch_npu.npu.utils import get_soc_version
+from torchair.core.utils import logger
 
+
+def is_support_nd_out():
+    SOC_VERSION_NUMBER = get_soc_version()
+    # The soc version must greater than Ascend 910B
+    VERSION_NUMBER_910B = 220
+    if SOC_VERSION_NUMBER >= VERSION_NUMBER_910B:
+        return True
+    else:
+        return False
+    
 
 @declare_supported(
     [
@@ -60,13 +72,16 @@ def conveter_aten_addmm_default(
     
     # If self dtype is float16 and self rank is 1, use Matmul to speed up the calculation.
     self_rank = len(self.symsize)
-    if self.dtype == DataType.DT_FLOAT16 and self_rank == 1:
+    if_support_nd_out = is_support_nd_out()
+    # Case 1, use matmul with bias
+    if self.dtype == DataType.DT_FLOAT16 and self_rank == 1 and if_support_nd_out:
         if beta_is_one:
             self = ge.Mul(self, beta)
         if alpha_is_one:
             mat1 = ge.Mul(mat1, alpha)
 
         return ge.MatMul(mat1, mat2, self)
+    # Case 2, use mm+add/axpyv2
     else:
         mm_res = ge.MatMul(mat1, mat2, None)
         mm_res = dtype_promote(mm_res, target_dtype=meta_outputs.dtype)
