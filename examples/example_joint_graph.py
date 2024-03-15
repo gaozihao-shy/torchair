@@ -15,9 +15,8 @@ torch_npu.npu.set_device(0)
 config = CompilerConfig()
 config.debug.graph_dump.type = "pbtxt"
 
-aot_config = config.experimental_config.aot_config
-aot_config['enable_joint_graph'] = True
-aot_config['output_loss_index'] = 0
+config.experimental_config.aot_config_enable_joint_graph = True
+config.experimental_config.aot_config_output_loss_index = 0
 
 npu_backend = tng.get_npu_backend(compiler_config=config)
 

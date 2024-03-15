@@ -484,8 +484,8 @@ def _npu_backend(gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor],
     compiler = get_compiler(compiler_config)
     fw_compiler, inference_compiler, joint_compiler = wrap_compiler(compiler, compiler_config)
     partition_fn = get_partition_fn(compiler_config)
-    if compiler_config.experimental_config.aot_config.get('enable_joint_graph'):
-        output_loss_index = int(compiler_config.experimental_config.aot_config.get('output_loss_index').value)
+    if compiler_config.experimental_config.aot_config_enable_joint_graph:
+        output_loss_index = int(compiler_config.experimental_config.aot_config_output_loss_index.value)
         return aot_module_simplified_joint(gm, example_inputs,
                                            compiler=joint_compiler, decompositions=decompositions,
                                            output_loss_index=output_loss_index)
