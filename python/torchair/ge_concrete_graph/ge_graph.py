@@ -579,6 +579,10 @@ class TensorSpec:
     def rank(self):
         return len(self._symsize)
 
+    @property
+    def symsize(self):
+        return self._symsize
+
     def __repr__(self) -> str:
         return f'TensorSpec(dtype={_ge_proto_dtype_str(_ge_dtype_to_ge_proto_dtype(self._ge_dtype))}, size={self._symsize})'
 
