@@ -61,7 +61,8 @@ def conveter_npu_npu_quant_matmul(
     return ge.QuantBatchMatmulV3(x1,
                                  x2,
                                  scale,
-                                 offset=offset, # todo：算子支持后这里再增加pertoken_scale
+                                 offset=offset,
+                                 pertoken_scale = pertoken_scale,
                                  bias=bias,
                                  dtype=dtype,
                                  transpose_x1=False,
