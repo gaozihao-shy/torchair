@@ -22,7 +22,7 @@ int main(int argc, char** argv) {
   std::fstream file;
   file.open(argv[1], std::ios::out);
 
-  if (file.fail()) {
+  if (!file.is_open()) {
     std::cerr << "[Error]: Open file " << argv[1] << " failed." << kEnd;
     return 1;
   }
