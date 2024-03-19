@@ -23,7 +23,7 @@ int main(int argc, char** argv) {
   file.open(argv[1], std::ios::out);
 
   if (file.fail()) {
-    std::cerr << "[Error]: Open file" << argv[1] << " failed." << kEnd;
+    std::cerr << "[Error]: Open file " << argv[1] << " failed." << kEnd;
     return 1;
   }
 

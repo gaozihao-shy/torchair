@@ -49,6 +49,9 @@ def dynamo_export(*args, model: torch.nn.Module, export_path: str = "export_file
     # get last name
     export_name = os.path.split(export_name)[-1]
     # check symbolic link
+    if os.path.islink(export_path):
+        logger.error(f"Target file path {export_path} should not be an symbolic link.")
+        return
     target_path = os.path.join(export_path, export_name) + ".air"
     target_path = os.path.abspath(target_path)
     if os.path.islink(target_path):
