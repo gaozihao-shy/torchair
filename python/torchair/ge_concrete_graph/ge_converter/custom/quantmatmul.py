@@ -28,6 +28,7 @@ from torchair.ge_concrete_graph.ge_graph import DataType
             I8(320, 2560),
             F32(1),
             offset=None,
+            pertoken_scale=None,
             bias=None,
             output_dtype="int8",
             transpose_x1=False,
