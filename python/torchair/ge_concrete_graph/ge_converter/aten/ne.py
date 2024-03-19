@@ -21,30 +21,43 @@ from torchair.ge_concrete_graph import ge_apis as ge
 from torchair.ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter
 from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec, torch_type_to_ge_type
 from torchair.ge_concrete_graph.fx2ge_converter import declare_supported
-from torchair.ge_concrete_graph.supported_declaration import _TypedTensor, F32, F16, F64, I32, I16, I64, I8, U8, BOOL, \
-    Support
+from torchair.ge_concrete_graph.supported_declaration import F32, F16, I32, I64, BOOL, Support
 from torchair.ge_concrete_graph.utils import dtype_promote
 
 @declare_supported([
-    Support(F32(2,2), F32(2,2)),
+    Support(F32(1024, 1024), F32(1024, 1024)),
+    Support(F32(1024, 1024), F16(1024, 1024)),
+    Support(F32(1024, 1024), I64(1024, 1024)),
+    Support(F32(1024, 1024), BOOL(1024, 1024)),
+    Support(I32(1024, 1024), BOOL(1024, 1024)),
 ])
 @register_fx_node_ge_converter(torch.ops.aten.ne.Tensor)
 def conveter_aten_ne_Tensor(self: Tensor, other: Tensor, meta_outputs: TensorSpec = None):
     """NB: aten::ne.Tensor(Tensor self, Tensor other) -> Tensor"""
+    # Getting the result type and prompt self, other should occured in operator,
+    # but it is not finished now, the following 3 lines could be deleted after that adaption.
     if self.dtype != other.dtype:
-        value = ge.Cast(ge.Const(0.), dst_type=torch_type_to_ge_type(torch.bool))
-        return ge.Fill(ge.Shape(self), value)
+        result_type = torch.result_type(self.meta, other.meta)
+        self, other = dtype_promote(self, other, target_dtype=result_type)
     return ge.NotEqual(self, other)
 
 
 @declare_supported([
-    Support(F32(12, 384), 1),
+    Support(F32(1024, 1024), 0),
+    Support(F32(1024, 1024), 2.5),
+    Support(I32(1024, 1024), 2.5),
+    Support(BOOL(1024, 1024), 0.5),
 ])
 @register_fx_node_ge_converter(torch.ops.aten.ne.Scalar)
 def conveter_aten_ne_Scalar(
     self: Tensor, other: Union[Number, Tensor], meta_outputs: TensorSpec = None
 ):
     """NB: aten::ne.Scalar(Tensor self, Scalar other) -> Tensor"""
+        # Getting the result type and prompt self, other should occured in operator,
+    # but it is not finished now, the following 2 lines could be deleted after that adaption.
+    result_type = torch.result_type(self.meta, other)
+    self, other = dtype_promote(self, other, target_dtype=result_type)
+
     return ge.NotEqual(self, other)
 
 
