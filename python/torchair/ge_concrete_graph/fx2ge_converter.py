@@ -250,6 +250,11 @@ def _get_generalized_shape(fake: torch.Tensor) -> List[int]:
 
 def _normalize_ge_graph(graph: GraphDef):
     for op in graph.op:
+        op.attr["_input_name_key"].list.s[:] = [compat_as_bytes(desc.name) for desc in op.input_desc]
+        op.attr["_input_name_value"].list.i[:] = list(range(len(op.input_desc)))
+        op.attr["_output_name_key"].list.s[:] = [compat_as_bytes(desc.name) for desc in op.output_desc]
+        op.attr["_output_name_value"].list.i[:] = list(range(len(op.output_desc)))
+
         if op.type == "Data":
             continue
         for desc in op.input_desc:
@@ -345,12 +350,12 @@ def _update_internal_format_from_inputs(graph: GraphDef, runtime_inputs):
            *
            *  Figure 2. Filter's origin is NCHW. After GE::REfreshOriginFormatOfAnchor processing
            * ************************************************************************************
-           As shown in Figure 1, when the input of filter node origin_fmt of conv2d is ND, 
-           the operator cannot get the C axis. So, GE can flood storage_fmt NCHW of input1 of 
-           the Conv2d to filter node storage_fmt for Conv2d's constraints. 
-           As a result, filter node storage_fmt FZ changes to NCHW. 
-           
-           Therefore, to enable the internal format FZ of the filter, 
+           As shown in Figure 1, when the input of filter node origin_fmt of conv2d is ND,
+           the operator cannot get the C axis. So, GE can flood storage_fmt NCHW of input1 of
+           the Conv2d to filter node storage_fmt for Conv2d's constraints.
+           As a result, filter node storage_fmt FZ changes to NCHW.
+
+           Therefore, to enable the internal format FZ of the filter,
            you need to specify origin_fmt NCHW of the filter node, as shown in Figure 2.
         '''
         if npu_format == Format.FORMAT_FRACTAL_Z.value or npu_format == Format.FORMAT_NC1HWC0.value:
@@ -373,16 +378,17 @@ class ViewOfInput:
     def __init__(self, index, meta_output, sym_value_mapping):
         self._fx_input_index = index
         self._sym_value_mapping = sym_value_mapping
-        self._output_shape = list(meta_output.size())
-        self._output_stride = list(meta_output.stride())
-        self._output_offset = meta_output.storage_offset()
+        self._meta_output_shape = list(meta_output.size())
+        self._meta_output_stride = list(meta_output.stride())
+        self._meta_output_offset = meta_output.storage_offset()
 
     def compute_output(self, *args):
         real_input = args[self._fx_input_index]
-        if self._sym_value_mapping is not None:
-            value_of_sym = self._compute_value_of_sym(*args)
-            self._compute_output_shape_stride_offset(value_of_sym)
-        return torch.as_strided(real_input, self._output_shape, self._output_stride, self._output_offset)
+        value_of_sym = self._compute_value_of_sym(*args)
+        output_shape, output_stride, output_offset \
+            = self._compute_output_shape_stride_offset(value_of_sym)
+        return torch.as_strided(real_input, output_shape, output_stride, output_offset)
+
 
     def _compute_value_of_sym(self, *args):
         value_of_sym = {}
@@ -394,11 +400,15 @@ class ViewOfInput:
         return value_of_sym
 
     def _compute_output_shape_stride_offset(self, value_of_sym):
-        for idx, output_shape in enumerate(self._output_shape):
-            self._output_shape[idx] = sympy.simplify(str(output_shape)).subs(value_of_sym)
-        for idx, output_stride in enumerate(self._output_stride):
-            self._output_stride[idx] = sympy.simplify(str(output_stride)).subs(value_of_sym)
-        self._output_offset = sympy.simplify(str(self._output_offset)).subs(value_of_sym)
+        if value_of_sym is None:
+            return self._meta_output_shape, self._meta_output_stride, self._meta_output_offset
+        output_shape, output_stride = [], []
+        for meta_output_shape in self._meta_output_shape:
+            output_shape.append(sympy.simplify(str(meta_output_shape)).subs(value_of_sym))
+        for meta_output_stride in self._meta_output_stride:
+            output_stride.append(sympy.simplify(str(meta_output_stride)).subs(value_of_sym))
+        output_offset = sympy.simplify(str(self._meta_output_offset)).subs(value_of_sym)
+        return output_shape, output_stride, output_offset
 
 
 class GeConcreteGraph(ConcreteGraphBase):
@@ -529,7 +539,7 @@ class GeConcreteGraph(ConcreteGraphBase):
 
         if self.config.debug.graph_dump.enabled:
             self.dump(self.config.debug.graph_dump.full_path("dynamo_optimized_graph"))
-        self._executor.load(self.graph.SerializeToString(), local_compile_options)
+        self._executor.load(self.graph, local_compile_options)
 
     def compile(self) -> Any:
         if self._is_compiled:

@@ -382,7 +382,7 @@ class TorchairSt(unittest.TestCase):
             assert output_in == 3, f"after optimize, assert output num failed, expect 3, get {output_in}"
 
             output_ref_input = _mapping_assign_op_to_graph_output(graph)
-            executor.load(graph.SerializeToString())
+            executor.load(graph)
             executor.compile()
 
         dst = torch.ones(3, 1, 16, 8).float().to(npu_device)
@@ -434,7 +434,7 @@ class TorchairSt(unittest.TestCase):
             output_num = _get_graph_output_num(graph)
             assert output_num == 2, f"after optimize, assert output num failed, expect 2, get {output_num}"
 
-            executor.load(graph.SerializeToString())
+            executor.load(graph)
             executor.compile()
 
         dst = torch.ones(3, 4).float().to(npu_device)
@@ -482,7 +482,7 @@ class TorchairSt(unittest.TestCase):
                 output_num = _get_graph_output_num(graph)
                 assert output_num == 1, f"after optimize, assert output num failed, expect 1, get {output_num}"
 
-                executor.load(graph.SerializeToString())
+                executor.load(graph)
                 executor.compile()
 
             dst = torch.ones(3, 4).float().to(npu_device)
@@ -512,7 +512,7 @@ class TorchairSt(unittest.TestCase):
             set_graph_output_dtypes(graph, [DataType.DT_INT32])
 
             executor = TorchNpuGraph()
-            executor.load(graph.SerializeToString())
+            executor.load(graph)
             executor.compile()
 
             x = torch.ones([2, 2], dtype=torch.int32)
@@ -535,7 +535,7 @@ class TorchairSt(unittest.TestCase):
             set_graph_output_dtypes(graph, [DataType.DT_INT32])
 
             executor = TorchNpuGraph()
-            executor.load(graph.SerializeToString())
+            executor.load(graph)
             executor.compile()
 
             x = torch.ones([2, 2], dtype=torch.int32, device='npu')
@@ -560,7 +560,7 @@ class TorchairSt(unittest.TestCase):
             set_graph_output_dtypes(graph, [DataType.DT_INT32])
 
             executor = TorchNpuGraph()
-            executor.load(graph.SerializeToString())
+            executor.load(graph)
             executor.compile()
 
             x = torch.ones([2, 2], dtype=torch.int32, device='npu')
@@ -642,12 +642,12 @@ class TorchairSt(unittest.TestCase):
             set_graph_output_dtypes(graph, [DataType.DT_INT32])
 
             executor = TorchNpuGraph()
-            executor.load(graph.SerializeToString())
+            executor.load(graph)
             executor.compile()
 
             npu_x = torch.ones([2, 2], dtype=torch.int32).to(npu_device)
             npu_y = torch.ones([], dtype=torch.int32).to(npu_device)
-            out = executor.run([npu_x, npu_y])                    
+            out = executor.run([npu_x, npu_y])
 
     def test_dynamic_npu_executor_with_internal_format(self):
         initialize_graph_engine()
@@ -668,7 +668,7 @@ class TorchairSt(unittest.TestCase):
             set_graph_output_dtypes(graph, [DataType.DT_INT32])
 
             executor = TorchNpuGraph()
-            executor.load(graph.SerializeToString())
+            executor.load(graph)
             executor.compile()
 
             cpu_x = torch.ones([2, 2], dtype=torch.int32)
@@ -695,7 +695,7 @@ class TorchairSt(unittest.TestCase):
         set_graph_output_dtypes(graph, [DataType.DT_INT32])
 
         executor = TorchNpuGraph()
-        executor.load(graph.SerializeToString())
+        executor.load(graph)
         executor.compile()
 
         x = torch.ones([1, 2], dtype=torch.int32)
@@ -713,7 +713,7 @@ class TorchairSt(unittest.TestCase):
         set_graph_output_dtypes(graph2, [DataType.DT_INT32])
 
         executor2 = TorchNpuGraph()
-        executor2.load(graph2.SerializeToString())
+        executor2.load(graph2)
         executor2.compile()
 
         x = torch.ones([1, 2], dtype=torch.int32)
@@ -741,7 +741,7 @@ class TorchairSt(unittest.TestCase):
         executor = TorchNpuGraph()
         local_options = {}
         local_options["ge.featureBaseRefreshable"] = "1"
-        executor.load(graph1.SerializeToString(), options=local_options)
+        executor.load(graph1, options=local_options)
         executor.compile()
 
         x = torch.ones([128, 128], dtype=torch.float16)
@@ -763,7 +763,7 @@ class TorchairSt(unittest.TestCase):
 
         set_graph_output_dtypes(graph2, [DataType.DT_FLOAT16])
         executor2 = TorchNpuGraph()
-        executor2.load(graph2.SerializeToString(), options=local_options)
+        executor2.load(graph2, options=local_options)
         executor2.compile()
 
         x = torch.ones([16, 16], dtype=torch.float16)
@@ -1019,40 +1019,40 @@ class TorchairSt(unittest.TestCase):
         config_error = CompilerConfig()
         with self.assertRaises(FileNotFoundError) as context:
             config_error.dump_config.dump_path = "./*****"
-        self.assertEqual(str(context.exception), 'Please set legal dir path, '
-                         + './***** is not found or is not a file directory!')
+        self.assertTrue('Please set legal dir path, ./***** is not found or is not a file directory!'
+                        in str(context.exception))
         with self.assertRaises(FileNotFoundError) as context:
             config_error.aoe_config.work_path = "./*****"
-        self.assertEqual(str(context.exception), 'Please set legal dir path, '
-                         + './***** is not found or is not a file directory!')
+        self.assertTrue('Please set legal dir path, ./***** is not found or is not a file directory!'
+                        in str(context.exception))
         with self.assertRaises(FileNotFoundError) as context:
             config_error.aoe_config.aoe_config_file = "./*****"
-        self.assertEqual(str(context.exception), 'Please set legal file path, '
-                         + './***** is not found or is not a file!')
+        self.assertTrue('Please set legal file path, ./***** is not found or is not a file!'
+                        in str(context.exception))
         with self.assertRaises(FileNotFoundError) as context:
             config_error.fusion_config.fusion_switch_file = "./*****"
-        self.assertEqual(str(context.exception), 'Please set legal file path, '
-                         + './***** is not found or is not a file!')
+        self.assertTrue('Please set legal file path, ./***** is not found or is not a file!'
+                        in str(context.exception))
 
         with self.assertRaises(FileNotFoundError) as context:
             config_error.dump_config.dump_path = None
-        self.assertEqual(str(context.exception), 'Please set legal dir path, '
-                         + 'None is not found or is not a file directory!')
+        self.assertTrue('Please set legal dir path, None is not found or is not a file directory!'
+                        in str(context.exception))
         with self.assertRaises(FileNotFoundError) as context:
             config_error.aoe_config.work_path = None
-        self.assertEqual(str(context.exception), 'Please set legal dir path, '
-                         + 'None is not found or is not a file directory!')
+        self.assertTrue('Please set legal dir path, None is not found or is not a file directory!'
+                        in str(context.exception))
 
     def test_set_error_static_model_ops_lower_limit(self):
         config_error1 = CompilerConfig()
         with self.assertRaises(ValueError) as context:
             config_error1.experimental_config.static_model_ops_lower_limit = "-1"
-        self.assertEqual(str(context.exception), "Please set integer type, but got <class 'str'>")
+        self.assertTrue("Please set integer type, but got <class 'str'>" in str(context.exception))
         config_error2 = CompilerConfig()
         with self.assertRaises(ValueError) as context:
             config_error2.experimental_config.static_model_ops_lower_limit = -2
-        self.assertEqual(str(context.exception),
-                         'Please set value in [-1, 9223372036854775807], -2 is out of range.')
+        self.assertTrue('Please set value in [-1, 9223372036854775807], -2 is out of range.'
+                        in str(context.exception))
 
     def test_set_option(self):
         if not os.path.exists("./dump"):
@@ -1064,7 +1064,11 @@ class TorchairSt(unittest.TestCase):
         self.assertEqual(config_option.aoe_config.work_path.value, "./dump")
         config_option.experimental_config.static_model_ops_lower_limit = 0
         self.assertEqual(config_option.experimental_config.static_model_ops_lower_limit.value, '0')
-        
+
+    def test_error_code(self):
+        with self.assertRaises(RuntimeError) as context:
+            torchair.core.backend.TorchNpuGraph().run(None)
+        self.assertTrue('ERR03005 GRAPH internal error' in str(context.exception))        
     
     def test_npu_fx_pass(self):
         fx_pass_config = CompilerConfig()
@@ -1095,11 +1099,14 @@ class TorchairSt(unittest.TestCase):
             def forward(self, x):
                 return x[0:2, 0:2].transpose(0, 1)
 
-        model_dynamo = torch.compile(Model(), backend=npu_backend, dynamic=True)
+        model = torch.compile(Model(), backend=npu_backend, dynamic=True)
 
         input1 = torch.randn(4, 4).float()
-        res_dynamo = model_dynamo(input1)
-        self.assertEqual(torch._C._is_alias_of(res_dynamo, input1), True)
+        res = model(input1)
+        self.assertEqual(torch._C._is_alias_of(res, input1), True)
+        self.assertEqual(res.size(), torch.Size([2, 2]))
+        self.assertEqual(res.stride(), (1, 4))
+        self.assertEqual(res.storage_offset(), 0)
 
     def test_viewofoutput_dynamic_symexpr(self):
         class Model(torch.nn.Module):
@@ -1109,11 +1116,14 @@ class TorchairSt(unittest.TestCase):
             def forward(self, x):
                 return x[1:4, 1:4].transpose(0, 1)
 
-        model_dynamo = torch.compile(Model(), backend=npu_backend, dynamic=True)
+        model = torch.compile(Model(), backend=npu_backend, dynamic=True)
 
         input1 = torch.randn(4, 4).float()
-        res_dynamo = model_dynamo(input1)
-        self.assertEqual(torch._C._is_alias_of(res_dynamo, input1), True)
+        res = model(input1)
+        self.assertEqual(torch._C._is_alias_of(res, input1), True)
+        self.assertEqual(res.size(), torch.Size([3, 3]))
+        self.assertEqual(res.stride(), (1, 4))
+        self.assertEqual(res.storage_offset(), 5)
 
     def test_viewofoutput_dynamic_sym_from_different_input(self):
         class Model(torch.nn.Module):
@@ -1123,12 +1133,18 @@ class TorchairSt(unittest.TestCase):
             def forward(self, x, a):
                 return torch.split(x[1:4, 1:4].transpose(0, 1), a)
 
-        model_dynamo = torch.compile(Model(), backend=npu_backend, dynamic=True)
+        model = torch.compile(Model(), backend=npu_backend, dynamic=True)
 
         input1 = torch.randn(4, 4).float()
-        res_dynamo = model_dynamo(input1, 2)
-        self.assertEqual(torch._C._is_alias_of(res_dynamo[0], input1), True)
-        self.assertEqual(torch._C._is_alias_of(res_dynamo[1], input1), True)
+        res = model(input1, 2)
+        self.assertEqual(torch._C._is_alias_of(res[0], input1), True)
+        self.assertEqual(res[0].size(), torch.Size([2, 3]))
+        self.assertEqual(res[0].stride(), (1, 4))
+        self.assertEqual(res[0].storage_offset(), 5)
+        self.assertEqual(torch._C._is_alias_of(res[1], input1), True)
+        self.assertEqual(res[1].size(), torch.Size([1, 3]))
+        self.assertEqual(res[1].stride(), (1, 4))
+        self.assertEqual(res[1].storage_offset(), 7)
 
     def test_viewofoutput_dynamic_input_changed(self):
         class Model(torch.nn.Module):
@@ -1138,16 +1154,22 @@ class TorchairSt(unittest.TestCase):
             def forward(self, x, a):
                 return torch.split(x[1:4, 1:4].transpose(0, 1), a)
 
-        model_dynamo = torch.compile(Model(), backend=npu_backend, dynamic=True)
+        model = torch.compile(Model(), backend=npu_backend, dynamic=True)
 
         input1 = torch.randn(4, 4).float()
-        res_dynamo = model_dynamo(input1, 2)
-        self.assertEqual(torch._C._is_alias_of(res_dynamo[0], input1), True)
-        self.assertEqual(torch._C._is_alias_of(res_dynamo[1], input1), True)
+        res = model(input1, 2)
+        self.assertEqual(torch._C._is_alias_of(res[0], input1), True)
+        self.assertEqual(torch._C._is_alias_of(res[1], input1), True)
         input1 = torch.randn(6, 6).float()
-        res_dynamo = model_dynamo(input1, 2)
-        self.assertEqual(torch._C._is_alias_of(res_dynamo[0], input1), True)
-        self.assertEqual(torch._C._is_alias_of(res_dynamo[1], input1), True)
+        res = model(input1, 2)
+        self.assertEqual(torch._C._is_alias_of(res[0], input1), True)
+        self.assertEqual(res[0].size(), torch.Size([2, 3]))
+        self.assertEqual(res[0].stride(), (1, 6))
+        self.assertEqual(res[0].storage_offset(), 7)
+        self.assertEqual(torch._C._is_alias_of(res[1], input1), True)
+        self.assertEqual(res[1].size(), torch.Size([1, 3]))
+        self.assertEqual(res[1].stride(), (1, 6))
+        self.assertEqual(res[1].storage_offset(), 9)
 
     def test_viewofoutput_static(self):
         class Model(torch.nn.Module):
@@ -1157,11 +1179,14 @@ class TorchairSt(unittest.TestCase):
             def forward(self, x):
                 return x[1:2, 1:3].transpose(0, 1)
 
-        model_dynamo = torch.compile(Model(), backend=npu_backend, dynamic=False)
+        model = torch.compile(Model(), backend=npu_backend, dynamic=False)
 
         input1 = torch.randn(4, 4).float()
-        res_dynamo = model_dynamo(input1)
-        self.assertEqual(torch._C._is_alias_of(res_dynamo, input1), True)
+        res = model(input1)
+        self.assertEqual(torch._C._is_alias_of(res, input1), True)
+        self.assertEqual(res.size(), torch.Size([2, 1]))
+        self.assertEqual(res.stride(), (1, 4))
+        self.assertEqual(res.storage_offset(), 5)
 
     def test_without_viewofoutput1(self):
         class Model(torch.nn.Module):
@@ -1171,13 +1196,13 @@ class TorchairSt(unittest.TestCase):
             def forward(self, x, y):
                 return x[0:2, 0:1].transpose(0, 1) + y[0:2, 0:1].transpose(0, 1)
 
-        model_dynamo = torch.compile(Model(), backend=npu_backend, dynamic=True)
+        model = torch.compile(Model(), backend=npu_backend, dynamic=True)
 
         input1 = torch.randn(4, 4).float()
         input2 = torch.randn(4, 4).float()
-        res_dynamo = model_dynamo(input1, input2)
-        self.assertEqual(torch._C._is_alias_of(res_dynamo, input1), False)
-        self.assertEqual(torch._C._is_alias_of(res_dynamo, input2), False)
+        res = model(input1, input2)
+        self.assertEqual(torch._C._is_alias_of(res, input1), False)
+        self.assertEqual(torch._C._is_alias_of(res, input2), False)
 
     def test_without_viewofoutput2(self):
         class Model(torch.nn.Module):
@@ -1188,14 +1213,13 @@ class TorchairSt(unittest.TestCase):
                 a = x[0:2, 0:1].transpose(0, 1) + y[0:2, 0:1].transpose(0, 1)
                 return a[0:1, 0:1].transpose(0, 1)
 
-        model_dynamo = torch.compile(Model(), backend=npu_backend, dynamic=True)
-        model_eager = Model()
+        model = torch.compile(Model(), backend=npu_backend, dynamic=True)
 
         input1 = torch.randn(4, 4).float()
         input2 = torch.randn(4, 4).float()
-        res_dynamo = model_dynamo(input1, input2)
-        self.assertEqual(torch._C._is_alias_of(res_dynamo, input1), False)
-        self.assertEqual(torch._C._is_alias_of(res_dynamo, input2), False)
+        res = model(input1, input2)
+        self.assertEqual(torch._C._is_alias_of(res, input1), False)
+        self.assertEqual(torch._C._is_alias_of(res, input2), False)
 
 
 if __name__ == '__main__':
