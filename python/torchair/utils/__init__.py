@@ -133,7 +133,8 @@ def npu_patch_meta():
     npu decompositions and meta func.
     '''
     for op_overload, fn in npu_meta_table.items():
-        assert isinstance(op_overload, OpOverload)
+        if not isinstance(op_overload, OpOverload):
+            raise AssertionError
         decomposition_table[op_overload] = fn
         op_overload.py_kernels.pop(DispatchKey.Meta, None)
         op_overload.py_impl(DispatchKey.Meta)(fn)
