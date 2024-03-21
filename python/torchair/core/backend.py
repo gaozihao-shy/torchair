@@ -57,15 +57,14 @@ def _try_get_global_init_compile_option(global_options: Dict = None):
                 raise ValueError(
                     'Unsupport different initialization options twice, new option value [{}] is different from init '
                     'option value [{}] while option key is [{}], please check your compile config when use '
-                    'torch.compile()'.format(value, superset[key], key))
+                    'torch.compile()!'.format(value, superset[key], key))
         return True
 
     global _GLOBAL_COMPILE_OPTION
     if _GLOBAL_COMPILE_OPTION is None:
         _GLOBAL_COMPILE_OPTION = global_options if global_options else {}
     else:
-        if not global_options is None or is_subset(global_options, _GLOBAL_COMPILE_OPTION):
-            raise AssertionError
+        assert global_options is None or is_subset(global_options, _GLOBAL_COMPILE_OPTION)
 
     return _GLOBAL_COMPILE_OPTION
 
