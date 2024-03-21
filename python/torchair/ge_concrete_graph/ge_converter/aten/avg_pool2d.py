@@ -21,36 +21,27 @@ from torchair.ge_concrete_graph import ge_apis as ge
 from torchair.ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter, declare_supported
 from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec, DataType
 from torchair.ge_concrete_graph.supported_declaration import _TypedTensor, F32, F16, F64, I32, I16, I64, I8, U8, BOOL, \
-     Support
+    Support
 
 
 @declare_supported([
-     Support(F32(16, 16, 4, 4), [1, 1], [2, 2], [0, 0], False, False),
-     Support(F32(96, 16, 4, 4), [4, 4]),
-     Support(F32(16, 4, 4), [4, 4])
+    Support(F32(16, 16, 4, 4), [1, 1], [2, 2], [0, 0], False, False),
+    Support(F32(96, 16, 4, 4), [4, 4]),
+    Support(F32(16, 4, 4), [4, 4])
 ])
 @register_fx_node_ge_converter(torch.ops.aten.avg_pool2d.default)
 def conveter_aten_avg_pool2d_default(
-    self: Tensor,
-    kernel_size: List[int],
-    stride: List[int] = [],
-    padding: List[int] = [0, 0],
-    ceil_mode: bool = False,
-    count_include_pad: bool = True,
-    divisor_override: Optional[int] = None,
-    meta_outputs: TensorSpec = None,
+        self: Tensor,
+        kernel_size: List[int],
+        stride: List[int] = [],
+        padding: List[int] = [0, 0],
+        ceil_mode: bool = False,
+        count_include_pad: bool = True,
+        divisor_override: Optional[int] = None,
+        meta_outputs: TensorSpec = None,
 ):
     """NB: aten::avg_pool2d(Tensor self, int[2] kernel_size, int[2] stride=[], int[2] padding=0, bool ceil_mode=False, bool count_include_pad=True, int? divisor_override=None) -> Tensor"""
-    assert not ceil_mode, "when ceil_mode is True, torch.ops.aten.avg_pool2d.default ge_converter is not supported!"
-    assert len(kernel_size) == 1 or len(kernel_size) == 2, \
-        "avg_pool2d: kernel_size must either be a single int, or a tuple of two ints"
-    assert len(stride) == 0 or len(stride) == 1 or len(stride) == 2, \
-        "avg_pool2d: stride must either be omitted, a single int, or a tuple of two ints"
-    assert len(padding) == 1 or len(padding) == 2, \
-        "avg_pool2d: padding must either be a single int, or a tuple of two ints"
-    assert self.rank == 3 or self.rank == 4, "non-empty 3D or 4D (batch mode) tensor expected for input"
-    assert divisor_override is None or (0 < divisor_override <= 255), \
-        f"The value of divisor_override = {divisor_override} is invalid, only support [1, 255] at present."
+    _assert_pool2d_args(ceil_mode, divisor_override, kernel_size, padding, self, stride)
     self_copy = self
     if self.rank == 3:
         self_copy = ge.Unsqueeze(self_copy, axes=[0])
@@ -74,25 +65,42 @@ def conveter_aten_avg_pool2d_default(
                               ceil_mode=ceil_mode, exclusive=True, divisor_override=divisor_override_value)
     else:
         result = ge.AvgPoolV2(self_copy, ksize=kernel_size_new, strides=strides_size_new, pads=pads,
-                              ceil_mode=ceil_mode, exclusive=not count_include_pad, 
+                              ceil_mode=ceil_mode, exclusive=not count_include_pad,
                               divisor_override=divisor_override_value)
     if self.rank == 3:
         result = ge.Squeeze(result, axis=[0])
     return result
-    
+
+
+def _assert_pool2d_args(ceil_mode, divisor_override, kernel_size, padding, self, stride):
+    if ceil_mode:
+        raise AssertionError(
+            "when ceil_mode is True, torch.ops.aten.avg_pool2d.default ge_converter is not supported!")
+    if not len(kernel_size) == 1 or len(kernel_size) == 2:
+        raise AssertionError("avg_pool2d: kernel_size must either be a single int, or a tuple of two ints")
+    if not len(stride) == 0 or len(stride) == 1 or len(stride) == 2:
+        raise AssertionError("avg_pool2d: stride must either be omitted, a single int, or a tuple of two ints")
+    if not len(padding) == 1 or len(padding) == 2:
+        raise AssertionError("avg_pool2d: padding must either be a single int, or a tuple of two ints")
+    if not self.rank == 3 or self.rank == 4:
+        raise AssertionError("non-empty 3D or 4D (batch mode) tensor expected for input")
+    if not divisor_override is None or (0 < divisor_override <= 255):
+        raise AssertionError(
+            f"The value of divisor_override = {divisor_override} is invalid, only support [1, 255] at present.")
+
 
 @register_fx_node_ge_converter(torch.ops.aten.avg_pool2d.out)
 def conveter_aten_avg_pool2d_out(
-    self: Tensor,
-    kernel_size: List[int],
-    stride: List[int] = [],
-    padding: List[int] = [0, 0],
-    ceil_mode: bool = False,
-    count_include_pad: bool = True,
-    divisor_override: Optional[int] = None,
-    *,
-    out: Tensor = None,
-    meta_outputs: TensorSpec = None
+        self: Tensor,
+        kernel_size: List[int],
+        stride: List[int] = [],
+        padding: List[int] = [0, 0],
+        ceil_mode: bool = False,
+        count_include_pad: bool = True,
+        divisor_override: Optional[int] = None,
+        *,
+        out: Tensor = None,
+        meta_outputs: TensorSpec = None
 ):
     """NB: aten::avg_pool2d.out(Tensor self, int[2] kernel_size, int[2] stride=[], int[2] padding=0, bool ceil_mode=False, bool count_include_pad=True, int? divisor_override=None, *, Tensor(a!) out) -> Tensor(a!)"""
     raise NotImplementedError("torch.ops.aten.avg_pool2d.out ge_converter is not implemented!")

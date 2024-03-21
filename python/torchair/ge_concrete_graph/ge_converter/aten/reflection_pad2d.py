@@ -33,14 +33,16 @@ from torchair.ge_concrete_graph.supported_declaration import _TypedTensor, F32, 
 )
 @register_fx_node_ge_converter(torch.ops.aten.reflection_pad2d.default)
 def conveter_aten_reflection_pad2d_default(
-    self: Tensor, padding: Union[List[int], Tensor], meta_outputs: TensorSpec = None
+        self: Tensor, padding: Union[List[int], Tensor], meta_outputs: TensorSpec = None
 ):
     """NB: aten::reflection_pad2d(Tensor self, SymInt[4] padding) -> Tensor"""
     if isinstance(padding, Tensor):
-        raise NotImplementedError("When padding is Tensor, torch.ops.aten.reflection_pad2d.default ge_converter is not implemented!")
-    assert len(padding) == 4, "padding size is expected to be 4"
+        raise NotImplementedError(
+            "When padding is Tensor, torch.ops.aten.reflection_pad2d.default ge_converter is not implemented!")
+    if not len(padding) == 4:
+        raise AssertionError("padding size is expected to be 4")
     self_cp = ge.Unsqueeze(self, axes=[0]) if self.rank == 3 else self
-    pads = [0] * (2 * 4) if self.rank ==3 else [0] * (2 * self.rank)
+    pads = [0] * (2 * 4) if self.rank == 3 else [0] * (2 * self.rank)
     if len(padding) <= len(pads):
         pads[0: len(padding)] = padding
     else:
@@ -59,11 +61,11 @@ def conveter_aten_reflection_pad2d_default(
 
 @register_fx_node_ge_converter(torch.ops.aten.reflection_pad2d.out)
 def conveter_aten_reflection_pad2d_out(
-    self: Tensor,
-    padding: Union[List[int], Tensor],
-    *,
-    out: Tensor = None,
-    meta_outputs: TensorSpec = None
+        self: Tensor,
+        padding: Union[List[int], Tensor],
+        *,
+        out: Tensor = None,
+        meta_outputs: TensorSpec = None
 ):
     """NB: aten::reflection_pad2d.out(Tensor self, SymInt[4] padding, *, Tensor(a!) out) -> Tensor(a!)"""
     raise NotImplementedError("torch.ops.aten.reflection_pad2d.out ge_converter is not implemented!")

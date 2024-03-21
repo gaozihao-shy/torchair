@@ -66,9 +66,7 @@ def aot_module_simplified_joint(
         for i, user_input in enumerate(user_args_flat)
         if user_input.requires_grad
     }
-    assert len(gradients_to_parameters) + len(gradients_to_user_inputs) == len(
-        backward_output_names
-    )
+    _assert_parameter_input(backward_output_names, gradients_to_parameters, gradients_to_user_inputs)
     parameters = list(named_parameters)
     buffers = list(named_buffers)
     inputs_buffers = list(range(len(parameters), (len(parameters) + len(buffers))))
@@ -122,3 +120,10 @@ def aot_module_simplified_joint(
     forward.named_buffers = mod.named_buffers
 
     return forward
+
+
+def _assert_parameter_input(backward_output_names, gradients_to_parameters, gradients_to_user_inputs):
+    if not len(gradients_to_parameters) + len(gradients_to_user_inputs) == len(
+            backward_output_names
+    ):
+        raise AssertionError
