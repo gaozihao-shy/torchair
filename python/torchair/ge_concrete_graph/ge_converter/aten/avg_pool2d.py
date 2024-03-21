@@ -41,18 +41,19 @@ def conveter_aten_avg_pool2d_default(
         meta_outputs: TensorSpec = None,
 ):
     """NB: aten::avg_pool2d(Tensor self, int[2] kernel_size, int[2] stride=[], int[2] padding=0, bool ceil_mode=False, bool count_include_pad=True, int? divisor_override=None) -> Tensor"""
-    if ceil_mode: raise AssertionError(
-        "when ceil_mode is True, torch.ops.aten.avg_pool2d.default ge_converter is not supported!")
-    if not len(kernel_size) == 1 or len(kernel_size) == 2: raise AssertionError( \
-        "avg_pool2d: kernel_size must either be a single int, or a tuple of two ints")
-    if not len(stride) == 0 or len(stride) == 1 or len(stride) == 2: raise AssertionError( \
-        "avg_pool2d: stride must either be omitted, a single int, or a tuple of two ints")
-    if not len(padding) == 1 or len(padding) == 2: raise AssertionError( \
-        "avg_pool2d: padding must either be a single int, or a tuple of two ints")
-    if not self.rank == 3 or self.rank == 4: raise AssertionError(
-        "non-empty 3D or 4D (batch mode) tensor expected for input")
-    if not divisor_override is None or (0 < divisor_override <= 255): raise AssertionError( \
-        f"The value of divisor_override = {divisor_override} is invalid, only support [1, 255] at present.")
+    if ceil_mode:
+        raise AssertionError(
+            "when ceil_mode is True, torch.ops.aten.avg_pool2d.default ge_converter is not supported!")
+    if not len(kernel_size) == 1 or len(kernel_size) == 2:
+        raise AssertionError("avg_pool2d: kernel_size must either be a single int, or a tuple of two ints")
+    if not len(stride) == 0 or len(stride) == 1 or len(stride) == 2:
+        raise AssertionError("avg_pool2d: stride must either be omitted, a single int, or a tuple of two ints")
+    if not len(padding) == 1 or len(padding) == 2:
+        raise AssertionError("avg_pool2d: padding must either be a single int, or a tuple of two ints")
+    if not self.rank == 3 or self.rank == 4:
+        raise AssertionError("non-empty 3D or 4D (batch mode) tensor expected for input")
+    if not divisor_override is None or (0 < divisor_override <= 255):
+        raise AssertionError(f"The value of divisor_override = {divisor_override} is invalid, only support [1, 255] at present.")
     self_copy = self
     if self.rank == 3:
         self_copy = ge.Unsqueeze(self_copy, axes=[0])

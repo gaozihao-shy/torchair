@@ -68,7 +68,8 @@ def aot_module_simplified_joint(
     }
     if not len(gradients_to_parameters) + len(gradients_to_user_inputs) == len(
             backward_output_names
-    ): raise AssertionError
+    ):
+        raise AssertionError
     parameters = list(named_parameters)
     buffers = list(named_buffers)
     inputs_buffers = list(range(len(parameters), (len(parameters) + len(buffers))))

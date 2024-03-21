@@ -14,24 +14,30 @@ npu_backend = tng.get_npu_backend(compiler_config=config)
 
 def run_fx_pass_test(func, example_inputs, rtol=1e-05, atol=1e-08, with_backward=True):
     if with_backward:
-        if not (any(x.requires_grad for x in example_inputs if isinstance(x, torch.Tensor))): raise AssertionError
+        if not (any(x.requires_grad for x in example_inputs if isinstance(x, torch.Tensor))):
+            raise AssertionError
     compiled_fn = torch.compile(func, backend=npu_backend)
     example_inputs_for_compile = copy.deepcopy(example_inputs)
     eager_res = func(*example_inputs)
     compiled_res = compiled_fn(*example_inputs_for_compile)
     if isinstance(eager_res, torch.Tensor):
-        if not torch.allclose(eager_res, compiled_res, rtol=rtol, atol=atol): raise AssertionError
+        if not torch.allclose(eager_res, compiled_res, rtol=rtol, atol=atol):
+            raise AssertionError
     else:
-        if not isinstance(eager_res, (list, tuple)): raise AssertionError
+        if not isinstance(eager_res, (list, tuple)):
+            raise AssertionError
         for (e_res, c_res) in zip(eager_res, compiled_res):
-            if not torch.allclose(e_res, c_res, rtol=rtol, atol=atol): raise AssertionError
+            if not torch.allclose(e_res, c_res, rtol=rtol, atol=atol):
+                raise AssertionError
     if with_backward:
-        if not isinstance(eager_res, torch.Tensor): raise AssertionError("output of test function must be a Tensor")
+        if not isinstance(eager_res, torch.Tensor):
+            raise AssertionError("output of test function must be a Tensor")
         eager_res.backward(torch.ones_like(eager_res))
         compiled_res.backward(torch.ones_like(compiled_res))
         for x, x_compile in zip(example_inputs, example_inputs_for_compile):
             if isinstance(x, torch.Tensor) and x.requires_grad:
-                if not torch.allclose(x.grad, x_compile.grad, rtol=rtol, atol=atol): raise AssertionError
+                if not torch.allclose(x.grad, x_compile.grad, rtol=rtol, atol=atol):
+                    raise AssertionError
 
 
 class FxPassTest(unittest.TestCase):
