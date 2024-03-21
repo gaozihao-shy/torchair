@@ -47,7 +47,7 @@ def _add_op_to_meta_table(op, fn):
         overloads.append(op)
     else:
         if not isinstance(op, OpOverloadPacket):
-            raise AssertionError
+            raise AssertionError("op must be an instance of OpOverloadPacket.")
         for ol in op.overloads():
             overloads.append(getattr(op, ol))
 
