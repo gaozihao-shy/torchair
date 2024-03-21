@@ -56,7 +56,7 @@ def _mapping_assign_op_to_graph_output(graph: GraphDef):
                 output_ref_index_list.append(i)
             elif name == value_tensor:
                 output_ref_index_list.append(i)
-        if len(output_ref_index_list) != 0 :
+        if len(output_ref_index_list) != 0:
             return output_ref_index_list
 
         graph_out.input.append(value_tensor)
@@ -72,7 +72,7 @@ def _mapping_assign_op_to_graph_output(graph: GraphDef):
             continue
         assign_node_out = GeTensor(op)
         logger.info(f"Found assign op {assign_node_out}")
-        if op.input[0] in net_inputs.keys(): # Assign在给输入赋值
+        if op.input[0] in net_inputs.keys():  # Assign在给输入赋值
             logger.info(
                 f"Replace assign op {op.name} assign value from {op.input[1]} to input {net_inputs[op.input[0]]} {op.input[0]}")
             output_ref_index_list = _mapping_to_graph_output(graph, net_output, assign_node_out, op.input[1])
@@ -87,6 +87,7 @@ def _mapping_assign_op_to_graph_output(graph: GraphDef):
         graph.op.remove(op)
 
     return output_refto_input
+
 
 _CONVERTERS = defaultdict(lambda: None)
 _DECLARED_SUPPORTED_CONVERTERS = defaultdict(lambda: None)
@@ -125,7 +126,7 @@ def register_checkpoint_func(ops):
 def get_checkpoint_func(op: OpOverload):
     if op not in _CHECKPOINT_MAP_FUNC.keys():
         raise RuntimeError(f"Target op {op} not registered in _CHECKPOINT_MAP_FUNC.",
-            "Maybe you should check if using unsupported rng ops in torch.utils.checkpoint.checkpoint.")
+                           "Maybe you should check if using unsupported rng ops in torch.utils.checkpoint.checkpoint.")
     return _CHECKPOINT_MAP_FUNC[op]
 
 
@@ -149,9 +150,9 @@ def set_ge_outputs(ge_outputs, meta_outputs):
     elif isinstance(ge_outputs, int):
         assert isinstance(meta_outputs, (torch.SymInt, int))
     else:
-        assert isinstance(ge_outputs, (list, tuple))
-        assert isinstance(meta_outputs, (list, tuple))
-        assert len(ge_outputs) == len(meta_outputs)
+        if not isinstance(ge_outputs, (list, tuple)): raise AssertionError
+        if not isinstance(meta_outputs, (list, tuple)): raise AssertionError
+        if not len(ge_outputs) == len(meta_outputs): raise AssertionError
         for meta_output, ge_output in zip(meta_outputs, ge_outputs):
             if meta_output is None:
                 continue
@@ -172,6 +173,7 @@ def _wrap_converter(converter: Callable):
             set_ge_outputs(ge_outputs, meta_outputs)
 
         return ge_outputs
+
     return wrapped_converter
 
 
@@ -205,7 +207,6 @@ class Converter:
             _CONVERTERS.update({self._aten_op: wrapped_converter})
         return self
 
-
     @property
     def supported_cases(self):
         return self._supported_cases
@@ -213,13 +214,14 @@ class Converter:
     @supported_cases.setter
     def supported_cases(self, supported_cases):
         for testcase in supported_cases:
-            assert isinstance(testcase, Support)
-        self._supported_cases = supported_cases
+            if not isinstance(testcase, Support): raise AssertionError
+
+    self._supported_cases = supported_cases
 
 
 def declare_supported(supported_cases: List[Support]):
     def add_testcase(converter):
-        assert isinstance(converter, Converter)
+        if not isinstance(converter, Converter): raise AssertionError
         converter.supported_cases = supported_cases
         _DECLARED_SUPPORTED_CONVERTERS.update({converter._aten_op: converter})
         return converter
@@ -294,7 +296,7 @@ def _update_internal_format_from_inputs(graph: GraphDef, runtime_inputs):
             input_index_mapping_graph_op[op.attr["index"].i] = op
 
     for idx in range(len(runtime_inputs)):
-        assert idx < len(input_index_mapping_graph_op), \
+        if not idx < len(input_index_mapping_graph_op): raise AssertionError, \
             f"GE graph input index {idx} out of Data ops index range {len(input_index_mapping_graph_op)}"
 
         if not runtime_inputs[idx].is_npu:
@@ -389,7 +391,6 @@ class ViewOfInput:
             = self._compute_output_shape_stride_offset(value_of_sym)
         return torch.as_strided(real_input, output_shape, output_stride, output_offset)
 
-
     def _compute_value_of_sym(self, *args):
         value_of_sym = {}
         for sym, index in self._sym_value_mapping.items():
@@ -445,7 +446,7 @@ class GeConcreteGraph(ConcreteGraphBase):
 
         if self._pack_input_processing is None:
             self._pack_input_processing = optimize_sym_pack(self.graph, self.inputs, self._input_placements,
-                                                             self._fx_inputs_mapping, len(args))
+                                                            self._fx_inputs_mapping, len(args))
         fx_inputs = self._pack_input_processing(*args)
 
         if self._inputs_processing is None:
@@ -481,8 +482,8 @@ class GeConcreteGraph(ConcreteGraphBase):
                 if index_tuple[1] in self._ref_data_idx:
                     args[index_tuple[0]].copy_(inputs[index_tuple[1]])
 
-        assert len(ge_outputs) == len(self.graph.attr["_output_dtypes"].list.i),\
-            f"output size mismatch, expect {len(self.graph.attr['_output_dtypes'].list.i)}, got {len(ge_outputs)}"
+        if not len(ge_outputs) == len(self.graph.attr["_output_dtypes"].list.i): raise AssertionError(
+            f"output size mismatch, expect {len(self.graph.attr['_output_dtypes'].list.i)}, got {len(ge_outputs)}")
 
         fx_outputs = [v for v in self._fx_outputs]
         for fx_idx, fx_output in enumerate(fx_outputs):
@@ -490,7 +491,8 @@ class GeConcreteGraph(ConcreteGraphBase):
                 fx_outputs[fx_idx] = fx_output.compute_output(*args)
 
         for fx_idx, ge_idx in self._fx_outputs_mapping.items():
-            assert ge_idx < len(ge_outputs), f"output index {ge_idx} out of range {len(ge_outputs)}"
+            if not ge_idx < len(ge_outputs): raise AssertionError(
+                f"output index {ge_idx} out of range {len(ge_outputs)}")
             fx_outputs[fx_idx] = ge_outputs[ge_idx]
 
         del ge_outputs
@@ -574,11 +576,11 @@ class GeConcreteGraph(ConcreteGraphBase):
             self._inputs.append(data)
             self._input_placements.append(Placement.HOST)
         else:
-            assert isinstance(meta_outputs, torch.Tensor)
+            if not isinstance(meta_outputs, torch.Tensor): raise AssertionError
             dtype = torch_type_to_ge_type(meta_outputs.dtype)
             shape = _get_generalized_shape(meta_outputs)
             placement = Placement.HOST if (
-                meta_outputs.device is None or meta_outputs.device.type == 'cpu') else Placement.DEVICE
+                    meta_outputs.device is None or meta_outputs.device.type == 'cpu') else Placement.DEVICE
             data = ge.Data(index=len(self._inputs), dtype=dtype,
                            shape=shape, placement='CPU' if (placement == Placement.HOST) else 'NPU', node_name=target)
             data.set_meta(meta_outputs)
@@ -587,9 +589,9 @@ class GeConcreteGraph(ConcreteGraphBase):
         return self._inputs[-1]
 
     def parse_output(self, target: 'Target', args: Tuple[Argument, ...], kwargs: Dict[str, Any], meta_outputs: Any):
-        assert isinstance(args, (list, tuple)) and len(args) == 1
+        if not isinstance(args, (list, tuple)) and len(args) == 1: raise AssertionError
         args = args[0]
-        fx_inputs_mapping_reverse = {value : key for key, value in self._fx_inputs_mapping.items()}
+        fx_inputs_mapping_reverse = {value: key for key, value in self._fx_inputs_mapping.items()}
         all_sym_value_mapping = get_all_sym_value_mapping(fx_inputs_mapping_reverse, self.inputs)
 
         for arg in args:
@@ -629,7 +631,7 @@ class GeConcreteGraph(ConcreteGraphBase):
             if isinstance(sym, ValuePack):
                 npu_syms.append(sym.npu)
             else:
-                assert isinstance(sym, int)
+                if not isinstance(sym, int): raise AssertionError
                 npu_syms.append(sym)
         if all([isinstance(sym, int) for sym in npu_syms]):
             return npu_syms
@@ -738,7 +740,7 @@ class GeConcreteGraph(ConcreteGraphBase):
         for gen in self.graph.generator_rng_state:
             rng_state = self.graph.get_graph_rng_state(gen)
             idx, offset_data = rng_state.get_idx_and_offset()
-            assert len(self._inputs) == len(self._input_placements)
+            if not len(self._inputs) == len(self._input_placements): raise AssertionError
             placement = Placement.HOST
             self._inputs[idx] = offset_data
             self._input_placements[idx] = placement
@@ -826,7 +828,7 @@ class GeConcreteGraph(ConcreteGraphBase):
 
     def _process_data_to_constplaceholder(self, *args: Any):
         name_mapping_data_to_constplaceholder = dict()
-        fx_inputs_mapping_reverse = {value : key for key, value in self._fx_inputs_mapping.items()}
+        fx_inputs_mapping_reverse = {value: key for key, value in self._fx_inputs_mapping.items()}
         frozen_data_op_list = []
         for op in self.graph.op:
             if op.type == "Data":
@@ -879,7 +881,7 @@ class GeConcreteGraph(ConcreteGraphBase):
         for op in self.graph.op:
             if op.type == "Data":
                 args_index = fx_inputs_mapping_reverse[op.attr["index"].i]
-                assert args_index in self._data_index_after_forozen
+                if not args_index in self._data_index_after_forozen: raise AssertionError
                 op.attr["index"].i = self._data_index_after_forozen[args_index]
         # 处理边
         for op in self.graph.op:
