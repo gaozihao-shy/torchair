@@ -285,7 +285,7 @@ def mp():
     torch.multiprocessing.spawn(test_allgather_reshape_1_4, args=(world_size,), nprocs=world_size, join=True)
     print("==================case 4 pass =============================", flush=True)
     # =================  case 5 allgather返回tensor集合每个tensor的size不一样，入参和返回的对应的tensor要size一致，否则不支持，cuda支持,目前单算子不支持======
-    # torch.multiprocessing.spawn(test_allgather_different_size, args=(world_size,), nprocs=world_size, join=True)
+    torch.multiprocessing.spawn(test_allgather_different_size, args=(world_size,), nprocs=world_size, join=True)
     print("==================case 5 pass =============================", flush=True)
     # =================  case 6 allgather_in_tensor动态入图==================
     torch.multiprocessing.spawn(test_allgather_in_tensor_dynamic, args=(world_size,), nprocs=world_size, join=True)
