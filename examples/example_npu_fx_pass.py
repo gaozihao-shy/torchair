@@ -20,15 +20,7 @@ def run_fx_pass_test(func, example_inputs, rtol=1e-05, atol=1e-08, with_backward
     example_inputs_for_compile = copy.deepcopy(example_inputs)
     eager_res = func(*example_inputs)
     compiled_res = compiled_fn(*example_inputs_for_compile)
-    if isinstance(eager_res, torch.Tensor):
-        if not torch.allclose(eager_res, compiled_res, rtol=rtol, atol=atol):
-            raise AssertionError
-    else:
-        if not isinstance(eager_res, (list, tuple)):
-            raise AssertionError
-        for (e_res, c_res) in zip(eager_res, compiled_res):
-            if not torch.allclose(e_res, c_res, rtol=rtol, atol=atol):
-                raise AssertionError
+    assert_eager_res(atol, compiled_res, eager_res, rtol)
     if with_backward:
         if not isinstance(eager_res, torch.Tensor):
             raise AssertionError("output of test function must be a Tensor")
@@ -38,6 +30,18 @@ def run_fx_pass_test(func, example_inputs, rtol=1e-05, atol=1e-08, with_backward
             if isinstance(x, torch.Tensor) and x.requires_grad:
                 if not torch.allclose(x.grad, x_compile.grad, rtol=rtol, atol=atol):
                     raise AssertionError
+
+
+def assert_eager_res(atol, compiled_res, eager_res, rtol):
+    if isinstance(eager_res, torch.Tensor):
+        if not torch.allclose(eager_res, compiled_res, rtol=rtol, atol=atol):
+            raise AssertionError
+    else:
+        if not isinstance(eager_res, (list, tuple)):
+            raise AssertionError
+        for (e_res, c_res) in zip(eager_res, compiled_res):
+            if not torch.allclose(e_res, c_res, rtol=rtol, atol=atol):
+                raise AssertionError
 
 
 class FxPassTest(unittest.TestCase):

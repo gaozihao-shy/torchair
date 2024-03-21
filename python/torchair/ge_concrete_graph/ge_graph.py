@@ -816,6 +816,12 @@ def _auto_type_promotion_for_const(bundle_inputs: list, inputs_dynamic: list, in
     f_dtypes, i_dtypes = _get_promoted_dtype(inputs)
 
     promoted_inputs = []
+    get_promoted_inputs(f_dtypes, func, i_dtypes, inputs, promoted_inputs)
+
+    return _inputs_to_bundle_inputs(promoted_inputs, input_start_end)
+
+
+def get_promoted_inputs(f_dtypes, func, i_dtypes, inputs, promoted_inputs):
     for i, input in enumerate(inputs):
         if isinstance(input, Tensor) or (input is None):
             promoted_inputs.append(input)
@@ -842,8 +848,6 @@ def _auto_type_promotion_for_const(bundle_inputs: list, inputs_dynamic: list, in
             promoted_inputs.append(_wrap_ge_tensor(input))
         logger.info(
             f"ge.{func} promote input {i} value {input} to dtype {_ge_proto_dtype_str(promoted_inputs[-1].desc.dtype)}")
-
-    return _inputs_to_bundle_inputs(promoted_inputs, input_start_end)
 
 
 def _set_extral_node_attrs(outputs):

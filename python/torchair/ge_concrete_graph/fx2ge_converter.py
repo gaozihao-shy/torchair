@@ -220,7 +220,7 @@ class Converter:
             if not isinstance(testcase, Support):
                 raise AssertionError
 
-    self._supported_cases = supported_cases
+        self._supported_cases = supported_cases
 
 
 def declare_supported(supported_cases: List[Support]):
@@ -884,6 +884,9 @@ class GeConcreteGraph(ConcreteGraphBase):
                                  f'storage format=FORMAT_ND, '
                                  f'storage shape={origin_shape}.')
                 constplaceholder.set_meta(self.inputs[op.attr["index"].i]._meta)
+        self._update_placeholder_index(frozen_data_op_list, fx_inputs_mapping_reverse, name_mapping_data_to_constplaceholder)
+
+    def _update_placeholder_index(self, frozen_data_op_list, fx_inputs_mapping_reverse, name_mapping_data_to_constplaceholder):
         # 删除是constplaceholder的Data节点
         for frozen_data_op in frozen_data_op_list:
             for i, op in enumerate(self.graph.op):
