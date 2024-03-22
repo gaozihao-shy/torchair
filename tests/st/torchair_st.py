@@ -1219,6 +1219,36 @@ class TorchairSt(unittest.TestCase):
         self.assertEqual(torch._C._is_alias_of(res, input1), False)
         self.assertEqual(torch._C._is_alias_of(res, input2), False)
 
+    def test_empty_tensor_static(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, a, b):
+                c = a[0:1, :]                
+                return torch.cat((b, c), 1)
+
+        model = Model()
+        model = torch.compile(model, backend=npu_backend, dynamic=False)
+        model(torch.randn(3, 0).to(torch.bfloat16), torch.randn(1, 1).to(torch.bfloat16))
+        model(torch.randn(3, 0).to(torch.float16), torch.randn(1, 1).to(torch.float16))
+        model(torch.randn(3, 0).to(torch.float32), torch.randn(1, 1).to(torch.float32))
+
+    def test_empty_tensor_dynamic(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, a, b):
+                c = a[0:1, :]                
+                return torch.cat((b, c), 1)
+
+        model = Model()
+        model = torch.compile(model, backend=npu_backend, dynamic=True)
+        model(torch.randn(3, 0).to(torch.bfloat16), torch.randn(1, 1).to(torch.bfloat16))
+        model(torch.randn(3, 0).to(torch.float16), torch.randn(1, 1).to(torch.float16))
+        model(torch.randn(3, 0).to(torch.float32), torch.randn(1, 1).to(torch.float32))
+
 
 if __name__ == '__main__':
     unittest.main()
