@@ -120,6 +120,394 @@ UT或ST执行通过后，会在coverage目录下生成覆盖率文件coverage.in
 genhtml coverage.info -o coverage_report
 ```
 
+# 特性介绍
+Torchair提供了NPU的图构造，图编译，图执行能力。相关能力全部集成到一个NPU图的后端，在使用torch.compile接口时，指定NPU图后端来使能。同时提供了开关和config来控制图的编译和执行流程。
+
+## 静态图/动态图功能
+在使用NPU图后端的适合，TorchAir提供了静态图和动态图两种图执行的能力。
+dynamic参数指定为False则为静态图，dynamic参数指定为True则为动态图。
+```python
+torch.compile(model, backend="npu"，dynamic=False)
+```
+### 静态图功能
+如果已知图结构，图输入shape等信息是不变的，那么建议优先使用静态图的功能。
+- 优势：静态图可以针对静态的图结构做更多的性能优化，整图可以全部下沉device执行，获得更好的调度性能和端到端的性能收益。
+- 劣势：当图结构，图输入变化时，基于静态图执行，则会在每次图变化时重新执行图编译，这会大大损害端到端的性能。
+
+### 动态图性能
+如果已知图结构，图输入会一直变化，那么建议直接使用动态图功能。
+- 优势：如果只是基础的图输入shape变化，那么使用动态图时，会对TorchAir输入的shape进行泛化，泛化后可以支持整图上部分轴的shape变化，此时只需要编译一张泛化后图。
+- 劣势：动态图假设输入的shape是泛化，因此整图一般无法全下沉device执行。遇到reshape、transpose这类需要有固定值的输入才能输出shape的算子，就必须同步等待前面的执行结果。
+  
+建议用户先直接使用静态图模式，如果发现每个step都存在新的graph编译和执行，再切换为动态图模式。
+
+
+## 日志与dump图功能
+除了CANN框架的plog日志，TorchAir框架还提供了pytorch成图的日志和C++图编译执行的日志，以及关键流程的dump图。
+
+### TorchAir C++层日志级别控制
+#### 功能简介
+TorchAir的debug日志开关方便调试定位
+环境变量TNG_LOG_LEVEL开启TorchAir C++的日志系统开关
+- TNG_LOG_LEVEL：0，日志级别DEBUG
+- TNG_LOG_LEVEL：1，日志级别INFO
+- TNG_LOG_LEVEL：2，日志级别WARNING
+- TNG_LOG_LEVEL：3，日志级别ERROR
+  
+#### 使用方法
+1、在shell环境或者shell脚本中设置环境变量
+```shell
+export TNG_LOG_LEVEL=0
+```
+2、python脚本中设置环境变量（注意：此方式设置环境变量需要早于import torch_npu）
+```python
+import os
+os.environ['TNG_LOG_LEVEL']=0
+```
+### TorchAir Python层日志级别控制
+#### 功能简介
+TorchAir的Python层日志是借助python的logging模来实现的，存在DEBUG、INFO、WARNING、ERROR四种级别。
+```python
+logging.setLevel(logging.DEBUG)
+```
+#### 使用方法
+```python
+import logging
+from torchair.core.utils import logger
+logging.setLevel(logging.DEBUG)
+```
+
+### TorchAir dump图功能
+#### 功能简介
+TorchAir使能graph dump查看probuf图信息方便定位。
+#### 使用方法
+当前graph_dump.type支持 ```['txt', 'pbtxt', 'py']``` 三种导出方式。<br>
+执行后，会生成以下两种文件:<br>dynamo_origin_graph_{timestamp}.{graph_dump.type}文件<br>dynamo_optimized_graph_{timestamp}.{graph_dump.type}文件
+- txt文件：导出的txt文件是cann最终接收到的torchair的构图结果，为protobuf格式，您可以通过vscode等查看
+- pbtxt文件：导出的pbtxt文件是可以被tensorboard读取的构图结果，您可以通过tensorboard等查看
+- py文件：导出的py文件是torch代码经由converter转化后的GEIR代码，支持运行，您可以通过vscode等查看
+
+`注意`，多次定义到处图方式时，以最后一次为准。不支持三种同时导出。
+```python
+from torchair.configs.compiler_config import CompilerConfig
+import torchair as tng
+config = CompilerConfig()
+config.debug.graph_dump.type = 'pbtxt'
+npu_backend = tng.get_npu_backend(compiler_config=config)
+```
+
+## export功能
+### 功能简介
+使用torchair.dynamo_export导出air格式的图，导出的推理模型可以不再依赖pytorch框架，直接由CANN软件栈加载执行。可以减少框架调度带来的性能损耗，也方便在不同部署环境上移植。
+
+> 导出时需要保证导出部分能够成一张图。
+> 
+> 导出支持单机和多机场景，能够支持导出后带allreduce等通信类算子。
+> 
+> 受dynamo功能约束，不支持动态控制流if/else。
+
+### 使用方法
+```
+def dynamo_export(*args, model: torch.nn.Module, export_path: str = "export_file",  export_name: str = "export", dynamic: bool = False,  config=CompilerConfig(), **kwargs)
+```
+表1 参数说明表
+
+| 参数名  | 说明 | 是否必选 | 
+| -----  | ---- | --------| 
+| model   | 需要导出的model。 | 是|
+| export_path  |导出的文件存放路径，默认值为当前路径下的"export_file"文件夹内。 | 否|
+| export_name  |设置导出的离线模型的名字，默认值为"export"。 | 否|
+| dynamic  |设置导出静态模型还是动态模型，默认是False，为静态。| 否|
+| config  |通过config可以设置功能开关。当前支持功能： <br> 1、前端切分场景下，自动生成atc的json配置文件样例模板。默认值为false，不生成config文件。 <br> 2、导出图中携带nn_module_stack信息，方便后端切分运用模板。| 否|
+| *args，**kwargs  |导出的文件存放路径，默认值为当前路径下的"export_file"文件夹内。 | 否|
+| || |
+
+config参数构造方法：
+```python
+from torchair.configs.compiler_config import CompilerConfig
+config = CompilerConfig()
+config.export.experimental.auto_atc_config_generated = True  #使能自动生成atc的json配置文件样例
+config.export.experimental.enable_record_nn_module_stack = True # 携带nn_module_stack信息
+```
+
+>- export_path：导出的文件存放路径，默认值为当前路径下的"export_file"文件夹内。由于导出air图时会将权重外置，权重也会被保存到该路径下，该路径同时被标记在air文件中的fileconst节点中。注意此处路径可以配置为相对路径与绝对路径两种，若选择相对路径，在atc编译、执行离线模型时也需要在相对路径的父路径中执行；若选择绝对路径，在atc编译、执行离线模型时无路径限制，但是当编译好的模型拷贝至其他服务器环境时需要保证绝对路径相同，否则会找不到权重文件。
+>- 对于导出的p1、p2的权重文件，若权重很小能被保存在export.air文件中，则不会在目录下生成额外的权重文件。若权重文件很大，导致生成的air文件过大则无法存在air文件中，权重将会转为额外的权重文件存储在导出路径中。通过查看dynamo.txt文件中是否存在FileConstant节点，确定是否生成了额外的权重文件。
+>- 携带nn_module_stack信息有如下约束：
+前端脚本定义layer时，需要以数组的形式，即类似layer[0] = xxx, layer[1] = xxx。若不以数组形式表现变量名，相同模型结构被重复执行，从栈信息中将无法看出模型的layer结构，后端也无法切分。
+record_nn_module_stack只有在model结构深度两层及以上才能获取到。
+
+
+示例1：
+```python
+import torch
+import torch_npu
+import torchair
+
+class Model(torch.nn.Module):
+
+    def __init__(self):
+        super().__init__()
+        self.p1 = torch.nn.Parameter(torch.randn(2, 4))
+        self.p2 = torch.nn.Parameter(torch.randn(2, 4))
+
+    def forward(self, x, y):
+        x = x + y + self.p1 + self.p2
+        return x
+
+model = Model()
+x = torch.randn(2, 4)
+y = torch.randn(2, 4)
+
+torchair.dynamo_export(x, y, model=model, export_path="./test_export_file_False", dynamic=False)
+```
+
+执行如下命令查看导出结果：
+```
+[root@localhost example_export]# tree
+.
+├── example1.py
+└── test_export_file_False  // 指定的导出文件夹，当文件夹不存在时会自动创建
+    ├── dynamo.pbtxt  // 导出的可读的导出图信息，只是留做debug用
+    ├── export.air  // 导出的模型文件，atc编译时的输入。其中通过fileconst节点记录了权重所在的路径与文件名
+    ├── p1  // 导出的权重文件
+    └── p2  // 导出的权重文件
+
+1 directory, 5 files
+```
+
+示例2：
+```python
+import torch
+import torch_npu
+import torchair
+from torchair.configs.compiler_config import CompilerConfig
+
+class AllReduceSingeGroup(torch.nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.p1 = torch.nn.Parameter(torch.tensor([[1.1, 1.1], [1.1, 1.1]]))
+        self.p2 = torch.nn.Parameter(torch.tensor([[2.2, 2.2], [3.3, 3.3]]))
+
+    def forward(self, x, y):
+        x = x + y + self.p1 + self.p2
+        torch.distributed.all_reduce(x)
+        return x
+
+def example(rank, world_size):
+       torch.distributed.init_process_group("gloo", rank=rank, world_size=world_size)
+       x = torch.ones([2, 2], dtype=torch.int32)
+       y = torch.ones([2, 2], dtype=torch.int32)
+       mod = AllReduceSingeGroup()
+       config = CompilerConfig()
+       config.export.experimental.auto_atc_config_generated = True
+       config.export.experimental.enable_record_nn_module_stack = True
+       torchair.dynamo_export(x, y, model=mod, dynamic=True, export_path="mp", export_name="mp_rank",
+                              config=config)
+
+def mp():
+    world_size = 2
+    torch.multiprocessing.spawn(example, args=(world_size, ), nprocs=world_size, join=True)
+
+if __name__ == '__main__':
+     os.environ["MASTER_ADDR"] = "localhost"
+     os.environ["MASTER_PORT"] = "29505"
+     mp()
+```
+
+前端切分多卡导出场景，用例中指定export_path与export_name，执行如下命令查看导出结果：
+```
+[root@localhost example_export]# tree
+.
+├── example1.py
+├── example2.py
+└── mp
+    ├── model_relation_config.json
+    ├── mp_rank0.air
+    ├── mp_rank1.air
+    ├── numa_config.json
+    ├── rank_0
+    │   ├── dynamo.pbtxt
+    │   ├── p1
+    │   └── p2
+    └── rank_1
+        ├── dynamo.pbtxt
+        ├── p1
+        └── p2
+
+3 directories, 12 files
+```
+
+- mp：定义的export_path路径。
+- mp_rank0/1：定义export_name加上rank id拼接而成。
+- model_relation_config.json、numa_config.json：前端切分场景，自动生成atc编译的配置文件模板。其中相关字段需要用户根据自己的需求修改，字段参数含义参考《ATC工具使用指导》中输入选项--model_relation_config与--cluster_config相关章节。针对多机场景，item节点被生成为node_id为0的表中，需要用户根据自己的需求手动划分至不同的node。
+- mp/rank_0：生成的子目录，里面存放着每张卡的权重（若权重没有被保存在air文件中），以及dynamo.pbtxt图信息。
+
+## data dump功能
+### 功能简介
+
+为了定位图模式精度问题，TorchAir给图模式提供一个dump数据接口，便于用户能方便的进行图模式数据dump。需要注意数据dump与图dump是不同的功能，二者可以单独使用，也可以共同使用用于定位精度问题。<br>
+data dump功能详情请参考《精度比对工具使用指南》《CANN 开发工具指南》中的“精度比对工具使用指南”章节《精度比对工具使用指南》《精度比对工具使用指南》的“准备基于昇腾AI处理器对应 AI处理器SoC运行生成的训练网络dump数据和计算图文件”章节。
+
+### 使用方法
+在设置config时使用下列开关进行相关配置：
+```python
+config = CompilerConfig()
+# dump开关：[必选] 开启dump
+config.dump_config.enable_dump = True
+# dump类型：[可选][input、output、all]分别代表dump输入、输出、所有数据，默认为dump所有数据
+config.dump_config.dump_mode = "all"
+# dump路径：[可选]默认为当前目录
+config.dump_config.dump_path = './dump'
+npu_backend= torchair.get_npu_backend(compiler_config=config)
+...
+model = Model()
+model = torch.compile(model, backend=npu_backend, dynamic=False)
+```
+
+- 数据生成在dump_path指定的目录下，即{dump_path}/{time}/{deviceid}/{model_name}/{model_id}/{data_index}目录下，以将{dump_path}配置为./dump为例，数据存放路径为“./dump/2024112145738/0/_0/1/0”。
+- 生成的dump数据，可以使用python3 /usr/local/Ascend/CANN-7.0/tools/operator_cmp/compare/msaccucmp.py convert -d ./dump/2024112145738/0/_0/1/0/ -out ./out/ -t npy  进行解析，得到npy文件。
+
+## graph fusion功能
+### 功能简介
+使用图模式运行模型时会自动融合算子，以降低推理的整体运行时间，算子融合是整网性能提升的一种关键手段。系统内置了一些算子融合规则，且均为自动开启。当前TorchAir在用户侧提供接口，允许用户自定义的选择关闭/开启部分融合算子。
+
+算子融合分为图融合（Graph Fusion）和UB融合（UB Fusion）两种功能。图融合是融合引擎（Fusion Engine）根据融合规则进行改图的过程，该过程主要通过拆分/合并计算图中的算子来提升计算效率，实现加速运算的目的，与硬件无关。UB即昇腾AI处理器上的Unified Buffer，UB融合是对图上算子进行硬件UB相关的融合。例如两个算子单独运行时，算子1的计算结果在UB上，需要搬移到DDR。算子2再执行时，需要将算子1的输出由DDR再搬移到UB，进行算子2的计算逻辑，计算完之后，又从UB搬移回DDR。
+
+### 使用方法
+步骤1 创建融合配置文件，文件名自定义（例如fusion_switch.cfg），文件内容示例如下，on表示开启，off表示关闭：
+```json
+{
+    "Switch":{
+        "GraphFusion":{
+            "ConvToFullyConnectionFusionPass":"on",
+            "SoftmaxFusionPass":"on",
+            "ConvConcatFusionPass":"on",
+            "MatMulBiasAddFusionPass":"on",
+            "PoolingFusionPass":"on",
+            "ZConcatv2dFusionPass":"on",
+            "ZConcatExt2FusionPass":"on",
+            "TfMergeSubFusionPass":"on"
+        },
+        "UBFusion":{
+            "FusionVirtualOpSetSwitch":"on"
+        }
+    }
+}
+```
+当前也支持用户一键关闭/开启融合规则，如下以关闭为例：
+```json
+{
+    "Switch":{
+        "GraphFusion":{
+            "ALL":"off"
+        },
+        "UBFusion":{
+            "ALL":"off"
+         }
+    }
+}
+```
+> 不是所有的融合算子都可以被禁用。即使在配置"All": "off"后，部分融合算子仍旧生效。如果想知道哪些算子无法关闭，可以通过在compiler/graphcompiler/engines/nneng/inc/common/fusion_pass_util.h里查找。
+
+步骤2 融合配置文件创建完成后，在设置config时使用“config.fusion_config.fusion_switch_file”增加融合配置文件路径：
+```python
+config = CompilerConfig()
+# 融合文件路径配置：
+config.fusion_config.fusion_switch_file = "/home/test/fusion_switch.cfg"
+npu_backend = tng.get_npu_backend(compiler_config=config)
+...
+model = Model()
+model = torch.compile(model, backend=npu_backend, dynamic=False)
+config = CompilerConfig()
+```
+
+若想确认用户配置本身是否生效，可以在运行前设置环境变量：export TNG_LOG_LEVEL=0，该环境变量会打印图初始化时的一些开关配置。若用户配置正确，通过搜索“ge.fusionSwitchFile:”关键字，则会看见下列的字段：
+```cpp
+concrete_graph/session.cpp:28   ge.fusionSwitchFile: /home/test/fusion_switch.cfg
+```
+
+步骤3 在融合开关生效的情况下，当前文件夹内会生成名为"fusion_result.json"的文件，结果示例如下：
+```json
+[{
+    "graph_fusion": {
+        "RefreshInt64ToInt32FusionPass": {
+            "effect_times": "1",
+            "match_times": "1"
+        }
+    },
+    "session_and_graph_id": "0_0"，
+    "ub_fusion": {
+        "MatmulAtomicAddUbFusion": {
+            "effect_times": "36",
+            "match_times": "72",
+            "repository_hit_times": "0"
+        }
+}
+}]
+```
+当前图的名字为"0_0"，找到1次满足“RefreshInt64ToInt32FusionPass”条件的情况，成功融合了1次。找到了72次满足“MatmulAtomicAddUbFusion”融合条件的情况，成功融合了36次。
+> 若用户未自定义配置融合算子文件，系统会采用默认配置运行图模式。通常来说默认的融合配置路径为/usr/local/Ascend/ascend-toolkit/7.0.RC1/opp/built-in/fusion_pass/config/fusion_config.json。
+
+## 性能提升experiment功能
+### 计算与通信并行功能
+#### 功能简介
+通过开启计算与通信并行功能，从而达到加速分布式推理的作用。该功能当前为实验性质的功能。
+
+#### 使用方法
+在设置config时使用下列开关进行配置：
+```python
+config = CompilerConfig()
+
+# 计算通信并行开关：[必选] 开启计算与通信并行
+config.experimental_config.cc_parallel_enable = True
+
+npu_backend = tng.get_npu_backend(compiler_config=config)
+...
+model = Model()
+model = torch.compile(model, backend=npu_backend, dynamic=False)
+```
+
+### 固定权重类输入地址功能
+#### 功能简介
+通过开启frozen_parameter功能，同时将模型执行期间地址不会变的tensor标识为parameter，从而达到提升下发性能的作用。该功能当前为实验性质的功能。
+#### 使用方法
+在设置config时使用下列开关进行配置：
+```python
+config = CompilerConfig()
+
+config.experimental_config.frozen_parameter = True
+
+npu_backend = tng.get_npu_backend(compiler_config=config)
+...
+model = Model()
+model = torch.compile(model, backend=npu_backend, dynamic=False)
+```
+> pytorch的to算子转换时会丢失parameter类型，因此需要先将cpu tensor转换为npu tensor，再通过torch.nn.Parameter(tensor)等方式，将普通tensor转换为Parameter类型的tensor。
+> 
+### 算子在线编译选项
+#### 功能简介
+模型编译时，选择优先在线编译算子，还是优先使用已编译好的算子二进制文件。
+#### 使用方法
+设置config时使用下列开关进行配置，“jit_compile”默认值为“auto”，且当前仅支持配置为“auto”：
+```python
+config = CompilerConfig()
+config.experimental_config.jit_compile = "auto"
+npu_backend = tng.get_npu_backend(compiler_config=config)
+...
+model = Model()
+model = torch.compile(model, backend=npu_backend, dynamic=False)
+```
+`“auto”`参数说明：
+
+> 针对静态shape网络，选择在线编译算子。<br>
+> 针对动态shape网络，优先查找系统中已编译好的算子二进制，如果查找不到对应的二进制，再使用编译算子。
+
+## TorchAir在非torchnpu环境下执行
+### 功能简介
+TorchAir可以非 torchnpu环境下运行。即环境不导入torchnpu包的时候，会自动以CPU tensor的形式去执行单算子，成图部分会全下沉在CANN上执行。执行流程类似于TensorFlow图的执行。
+### 使用方法
+在脚本使用TorchAir的时候，不导入torchnpu，直接导入TorchAir即可开始使用，其他方式不变。
+
 # 基于torchair调试pytorch模型
 
 ## 在合适的位置添加torch.compile，并指定npu后端
