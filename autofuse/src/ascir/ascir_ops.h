@@ -1,14 +1,7 @@
 #ifndef __ASCIR_OPS_H__
 #define __ASCIR_OPS_H__
 
-#include "ascir.h"
-
-namespace ascir::ops {
-template <typename T>
-bool IsOps(const ascir::NodeView &view) {
-  return view->GetType() == T::Type;
-}
-};
+#include "ascir_ops_utils.h"
 
 namespace ge {
 REG_OP(Data)
