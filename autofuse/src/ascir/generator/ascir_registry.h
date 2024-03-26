@@ -38,7 +38,7 @@ struct AscIrDef {
 class AscirRegistry {
  public:
   static AscirRegistry &GetInstance();
-  void RegisterAscIr(const std::string &type, AscIrDef &&def);
+  void RegisterAscIr(const std::string &type, const AscIrDef &def);
 
   const std::unordered_map<std::string, AscIrDef> &GetAll() const;
 

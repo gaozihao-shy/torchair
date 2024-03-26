@@ -20,22 +20,25 @@
 
 namespace ascir {
 AscirRegister::AscirRegister(const char *type, const char *def_file_path, int64_t line)
-    : type_(type), def_file_path_(def_file_path), line_(line) {}
+    : ir_def_{} {
+  ir_def_.type = type;
+  ir_def_.file_path = def_file_path;
+  ir_def_.line = line;
+}
 
 AscirRegister &AscirRegister::Inputs(std::vector<std::string> &&input_names) {
-  input_names_ = std::move(input_names);
+  ir_def_.input_defs = std::move(input_names);
   return *this;
 }
 AscirRegister &AscirRegister::Outputs(std::vector<std::string> &&output_names) {
-  output_names_ = std::move(output_names);
+  ir_def_.output_defs = std::move(output_names);
   return *this;
 }
 AscirRegister::AscirRegister(const AscirRegister &other) {
-  AscirRegistry::GetInstance().RegisterAscIr(other.type_, {other.def_file_path_, other.line_, other.type_,
-                                                           other.input_names_, other.output_names_, other.attrs_});
+  AscirRegistry::GetInstance().RegisterAscIr(other.ir_def_.type, other.ir_def_);
 }
 AscirRegister &AscirRegister::Attr(std::string name, std::string asc_type, std::string ge_type) {
-  attrs_.emplace_back(AscIrAttrDef{std::move(name), std::move(asc_type), std::move(ge_type)});
+  ir_def_.attr_defs.emplace_back(AscIrAttrDef{std::move(name), std::move(asc_type), std::move(ge_type)});
   return *this;
 }
 template <>

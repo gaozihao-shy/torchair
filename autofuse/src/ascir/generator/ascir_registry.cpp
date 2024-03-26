@@ -20,8 +20,8 @@ AscirRegistry &AscirRegistry::GetInstance() {
   static AscirRegistry registry;
   return registry;
 }
-void AscirRegistry::RegisterAscIr(const std::string &type, AscIrDef &&def) {
-  types_to_ascir_[type] = std::move(def);
+void AscirRegistry::RegisterAscIr(const std::string &type, const AscIrDef &def) {
+  types_to_ascir_[type] = def;
 }
 const std::unordered_map<std::string, AscIrDef> &AscirRegistry::GetAll() const {
   return types_to_ascir_;

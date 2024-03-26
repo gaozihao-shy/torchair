@@ -39,12 +39,7 @@ class AscirRegister {
   AscirRegister &Attr(std::string name, std::string asc_type, std::string ge_type);
 
  private:
-  std::string type_;
-  std::string def_file_path_;
-  int64_t line_;
-  std::vector<std::string> input_names_;
-  std::vector<std::string> output_names_;
-  std::vector<AscIrAttrDef> attrs_;
+  AscIrDef ir_def_;
 };
 
 #define REG_ASC_IR(type) static auto g_register_##type = AscirRegister(#type, __FILE__, __LINE__)
