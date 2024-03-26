@@ -106,6 +106,35 @@ TEST(TestAscir, AscirOperator_ShouldHas_Fields) {
   EXPECT_EQ(result_node.outputs[0].repeats[1].nums[0], 3);
 }
 
+TEST(TestAscir, ContiguousView_CreateOk) {
+  ascir::Graph graph("test_graph");
+
+  auto A = graph.CreateSizeVar("A");
+  auto B = graph.CreateSizeVar("B");
+  auto C = graph.CreateSizeVar("C");
+  auto D = graph.CreateSizeVar("D");
+
+  auto a = graph.CreateAxis("a", A);
+  auto b = graph.CreateAxis("b", B);
+  auto c = graph.CreateAxis("c", C);
+  auto d = graph.CreateAxis("d", D);
+
+  Data data("test_op1");
+  data.y.SetContiguousView({a, b, c, d});
+
+  graph.SetInputs({data});
+  auto result_y = ge::GraphUtilsEx::GetComputeGraph(graph)->FindNode("test_op1")->GetOpDesc()->GetOutputDesc(0);
+
+  AttrEq(result_y, data.y.AXIS, {a.id, b.id, c.id, d.id});
+  AttrEq(result_y, data.y.repeats.NUM_OF_FACTOR, 4);
+  AttrEq(result_y, data.y.repeats.NUMS, vector<vector<int64_t>>{{A.id}, {B.id}, {C.id}, {D.id}});
+  AttrEq(result_y, data.y.repeats.DENS, vector<vector<int64_t>>{{}, {}, {}, {}});
+
+  AttrEq(result_y, data.y.strides.NUM_OF_FACTOR, 4);
+  AttrEq(result_y, data.y.strides.NUMS, vector<vector<int64_t>>{{B.id,C.id,D.id}, {C.id,D.id}, {D.id}, {}});
+  AttrEq(result_y, data.y.strides.DENS, vector<vector<int64_t>>{{}, {}, {}, {}});
+}
+
 /** Create a graph ready for hold attributes */
 inline ascir::Graph CreateTestGraph() {
   ascir::Graph graph("test_graph");
