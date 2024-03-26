@@ -1,7 +1,7 @@
 add_library(test_ascir OBJECT
     test_ascir.cpp
     test_ascir_ops.cpp
-        test_header_generator.cpp
+    test_header_generator.cpp
 )
 target_include_directories(test_ascir PRIVATE
     ${ASCEND_ROOT}/x86_64-linux/include

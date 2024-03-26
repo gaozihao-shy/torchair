@@ -1,3 +1,5 @@
+add_subdirectory(generator)
+
 add_library(ascir SHARED
     ascir_utils.cpp
     ascir.cpp
@@ -6,6 +8,8 @@ add_library(ascir SHARED
 target_include_directories(ascir PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(ascir
     #ge_compiler # Currently only for ascir_utils to Dump graph
-    graph graph_base)
+PUBLIC
+        graph graph_base
+        ascir_ops_headers
+)
 
-add_subdirectory(generator)
