@@ -4,6 +4,8 @@
 
 #include "graph/operator_reg.h"
 
+#include "test_util.h"
+
 namespace ge {
 REG_OP(TestOp).INPUT(x, BasicType()).OP_END_FACTORY_REG(TestOp);
 };
@@ -13,4 +15,21 @@ TEST(AscirOps_Register, RegOp_WillCreateAscirOpFactory) {
 
   ascir::Graph graph("test");
   graph.SetInputs({op});
+}
+
+TEST(AscirCast, DataType_Attr_SetOk) {
+  ascir::Graph graph("test_graph");
+
+  ascir::ops::Data data("test_op1");
+
+  auto cast = ascir::cg::Cast("cast", data.y, ge::DT_FLOAT16);
+
+  graph.SetInputs({data});
+
+  auto cast_node = ge::GraphUtilsEx::GetComputeGraph(graph)->FindNode("cast");
+  EXPECT_EQ(cast_node->GetInDataAnchor(0)->GetPeerOutAnchor()->GetIdx(), 0);
+  EXPECT_EQ(cast_node->GetInDataAnchor(0)->GetPeerOutAnchor()->GetOwnerNode()->GetName(), "test_op1");
+
+  auto op_desc = cast_node->GetOpDesc();
+  AttrEq(op_desc, ascir::ops::Cast::ATTR_dst_type, ge::DT_FLOAT16);
 }

@@ -8,28 +8,9 @@
 #include "ascir.h"
 #include "ascir_utils.h"
 
+#include "test_util.h"
+
 using namespace ascir;
-
-template <typename T>
-void AttrEq(T &holder, const std::string attr_name, const int64_t &expect) {
-  int64_t value = -1;
-  ge::AttrUtils::GetInt(holder, attr_name, value);
-  EXPECT_EQ(value, expect);
-}
-
-template <typename T>
-void AttrEq(T &holder, const std::string attr_name, const vector<int64_t> &expect) {
-  vector<int64_t> value;
-  ge::AttrUtils::GetListInt(holder, attr_name, value);
-  EXPECT_EQ(value, expect);
-}
-
-template <typename T>
-void AttrEq(T &holder, const std::string attr_name, const vector<vector<int64_t>> &expect) {
-  vector<vector<int64_t>> value;
-  ge::AttrUtils::GetListListInt(holder, attr_name, value);
-  EXPECT_EQ(value, expect);
-}
 
 namespace ge {
 REG_OP(Data)

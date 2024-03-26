@@ -92,6 +92,51 @@ void GenGeIr(const AscIrDef &def, std::stringstream &ss) {
   ss << ".OP_END_FACTORY_REG(" << def.type << ")" << std::endl;
 }
 
+void GenBuildGraphFunction(const AscIrDef &def, std::stringstream &ss) {
+  // template <const int I1, const int I2>
+  ss << "template <";
+  for (size_t i = 0UL; i < def.input_defs.size(); ++i) {
+    if (i > 0UL) {
+      ss << ", ";
+    }
+    ss << "const int I" << i;
+  }
+  ss << ">" << std::endl;
+
+  // ascir::ops::OpType OpType(const char *name, const OperatorOutput<IndexN> &x_in, ...) {
+  ss << "ascir::ops::" << def.type << ' ' << def.type << "(const char *name";
+  for (size_t i = 0UL; i < def.input_defs.size(); ++i) {
+    const auto &input_def = def.input_defs[i];
+    ss << ", const OperatorOutput<I" << i << "> &" << input_def << "_in";
+  }
+  for (const auto &attr_def : def.attr_defs) {
+    ss << ", const " << attr_def.asc_ir_type << " &" << attr_def.name;
+  }
+  ss << ") {" << std::endl;
+
+  // ascir::ops::OpType op(name);
+  ss << "  ascir::ops::" << def.type << " op(name);" << std::endl << std::endl;
+
+  if (!def.input_defs.empty()) {
+    // op.x = x_in;
+    for (const auto &input_def : def.input_defs) {
+      ss << "  op." << input_def << " = " << input_def << "_in;" << std::endl;
+    }
+    ss << std::endl;
+  }
+
+  if (!def.attr_defs.empty()) {
+    // op.attr = attr;
+    for (const auto &attr_def : def.attr_defs) {
+      ss << "  op." << attr_def.name << " = " << attr_def.name << ';' << std::endl;
+    }
+    ss << std::endl;
+  }
+
+  ss << "  return op;" << std::endl;
+  ss << "}" << std::endl;
+}
+
 void GetHeaderGuarderFromPath(const char *path, std::stringstream &ss) {
   auto name = GetPureFileName(path);
 
@@ -134,6 +179,14 @@ void GenAll(std::stringstream &ss) {
     ss << "}" << std::endl;               // namespace ops
     ss << "}" << std::endl << std::endl;  // namespace ascir
   }
+
+  ss << "namespace ascir {" << std::endl;
+  ss << "namespace cg {" << std::endl;
+  for (const auto &key_and_def : ordered_keys_to_def) {
+    GenBuildGraphFunction(key_and_def.second, ss);
+  }
+  ss << "}" << std::endl;               // namespace cg
+  ss << "}" << std::endl << std::endl;  // namespace ascir
 }
 
 void GenHeaderFileToStream(const char *path, std::stringstream &ss) {
