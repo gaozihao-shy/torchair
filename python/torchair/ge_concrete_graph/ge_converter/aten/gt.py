@@ -20,46 +20,45 @@ from torch.types import Device, Number, _bool, _complex, _device, _dtype, _float
 from torchair.ge_concrete_graph import ge_apis as ge
 from torchair.ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter, declare_supported
 from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec
-from torchair.ge_concrete_graph.supported_declaration import _TypedTensor, F32, F16, F64, I32, I16, I64, I8, U8, BOOL, \
-    Support
+from torchair.ge_concrete_graph.supported_declaration import F32, F16, I32, I64, BOOL, Support
 from torchair.ge_concrete_graph.utils import dtype_promote
-
-
-def get_gt_dtype(self, other):
-    if self is None or other is None:
-        return None
-    target_dtype = torch.result_type(self, other)
-    if target_dtype == torch.bool:
-        target_dtype = torch.float
-    return target_dtype
 
 
 @declare_supported([
     Support(F32(1024, 1024), F32(1024, 1024)),
-    Support(F16(1024, 1024), I8(1024, 1024)),
-    Support(I8(1024, 1024), F32(1024, 1024)),
+    Support(F32(1024, 1024), F16(1024, 1024)),
+    Support(F32(1024, 1024), I64(1024, 1024)),
+    Support(F32(1024, 1024), BOOL(1024, 1024)),
+    Support(I32(1024, 1024), BOOL(1024, 1024)),
 ])
 @register_fx_node_ge_converter(torch.ops.aten.gt.Tensor)
 def conveter_aten_gt_Tensor(self: Tensor, other: Tensor, meta_outputs: TensorSpec = None):
     """NB: aten::gt.Tensor(Tensor self, Tensor other) -> Tensor"""
-    target_dtype = get_gt_dtype(self.meta, other.meta)
-    if target_dtype:
-        self, other = dtype_promote(self, other, target_dtype=target_dtype)
+    # Getting the result type and prompt self, other should occured in operator,
+    # but it is not finished now, the following 3 lines could be deleted after that adaption.
+    if self.dtype != other.dtype:
+        result_type = torch.result_type(self.meta, other.meta)
+        self, other = dtype_promote(self, other, target_dtype=result_type)
+        
     return ge.Greater(self, other)
 
 
 @declare_supported([
     Support(F32(1024, 1024), 0),
-    Support(F32(1024, 1024), 1.0),
+    Support(F32(1024, 1024), 2.5),
+    Support(I32(1024, 1024), 2.5),
+    Support(BOOL(1024, 1024), 0.5),
 ])
 @register_fx_node_ge_converter(torch.ops.aten.gt.Scalar)
 def conveter_aten_gt_Scalar(
     self: Tensor, other: Union[Number, Tensor], meta_outputs: TensorSpec = None
 ):
     """NB: aten::gt.Scalar(Tensor self, Scalar other) -> Tensor"""
-    target_dtype = get_gt_dtype(self.meta, other.meta if isinstance(other, torch.Tensor) else other)
-    if target_dtype:
-        self, other = dtype_promote(self, other, target_dtype=target_dtype)
+    # Getting the result type and prompt self, other should occured in operator,
+    # but it is not finished now, the following 2 lines could be deleted after that adaption.
+    result_type = torch.result_type(self.meta, other)
+    self, other = dtype_promote(self, other, target_dtype=result_type)
+
     return ge.Greater(self, other)
 
 
