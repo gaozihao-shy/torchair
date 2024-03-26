@@ -5,6 +5,7 @@ import torch
 from torchair.ge_concrete_graph.ge_ir_pb2 import GraphDef
 from torchair.ge_concrete_graph.ge_graph import compat_as_bytes, DataType, is_sym, Tensor, torch_type_to_ge_type
 from torchair.ge_concrete_graph import ge_apis as ge
+from torchair.utils.path_manager import PathManager
 from typing import Any, Dict, List, Tuple, Union, Callable
 
 
@@ -190,6 +191,7 @@ def dump_graph(path: str, graph):
     if path is None:
         return
 
+    PathManager.check_path_writeable_and_safety(path)
     if path.endswith(".txt"):
         with open(path, "w+") as f:
             f.write(str(graph))
@@ -231,3 +233,11 @@ def get_all_sym_value_mapping(fx_inputs_mapping_reverse, inputs):
             if is_sym(shape) and str(shape) not in sym_value_mapping:
                 sym_value_mapping[str(shape)] = (shape_i, fx_inputs_mapping_reverse[input_i])
     return sym_value_mapping
+
+
+def is_integral_type(dtype: torch.dtype, include_bool: bool):
+    if include_bool and dtype == torch.bool:
+        return True
+    if dtype in [torch.int8, torch.uint8, torch.int16, torch.int32, torch.int64]:
+        return True
+    return False
