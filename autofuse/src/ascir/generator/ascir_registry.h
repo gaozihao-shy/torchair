@@ -28,6 +28,8 @@ struct AscIrAttrDef {
 };
 struct AscIrDef {
   std::string file_path;
+  int64_t line;
+  std::string type;
   // 当前只有必选输入一种，没有其他类型，因此暂时简单处理，后续有复杂的optional后，defs的类型就不是string了
   std::vector<std::string> input_defs;
   std::vector<std::string> output_defs;

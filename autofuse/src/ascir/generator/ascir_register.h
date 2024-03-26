@@ -22,7 +22,7 @@
 namespace ascir {
 class AscirRegister {
  public:
-  AscirRegister(const char *type, const char *def_file_path);
+  AscirRegister(const char *type, const char *def_file_path, int64_t line);
   AscirRegister &Inputs(std::vector<std::string> &&input_names);
   AscirRegister &Outputs(std::vector<std::string> &&output_names);
 
@@ -41,12 +41,13 @@ class AscirRegister {
  private:
   std::string type_;
   std::string def_file_path_;
+  int64_t line_;
   std::vector<std::string> input_names_;
   std::vector<std::string> output_names_;
   std::vector<AscIrAttrDef> attrs_;
 };
 
-#define REG_ASC_IR(type) static auto g_register_##type = AscirRegister(#type, __FILE__)
+#define REG_ASC_IR(type) static auto g_register_##type = AscirRegister(#type, __FILE__, __LINE__)
 #define REG_ASC_IR_1IO(type) REG_ASC_IR(type).Inputs({"x"}).Outputs({"y"})
 #define REG_ASC_IR_2I1O(type) REG_ASC_IR(type).Inputs({"x1", "x2"}).Outputs({"y"})
 

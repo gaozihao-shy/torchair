@@ -19,7 +19,8 @@
 #include "graph/types.h"
 
 namespace ascir {
-AscirRegister::AscirRegister(const char *type, const char *def_file_path) : type_(type), def_file_path_(def_file_path){}
+AscirRegister::AscirRegister(const char *type, const char *def_file_path, int64_t line)
+    : type_(type), def_file_path_(def_file_path), line_(line) {}
 
 AscirRegister &AscirRegister::Inputs(std::vector<std::string> &&input_names) {
   input_names_ = std::move(input_names);
@@ -30,8 +31,8 @@ AscirRegister &AscirRegister::Outputs(std::vector<std::string> &&output_names) {
   return *this;
 }
 AscirRegister::AscirRegister(const AscirRegister &other) {
-  AscirRegistry::GetInstance().RegisterAscIr(
-      other.type_, {other.def_file_path_, other.input_names_, other.output_names_, other.attrs_});
+  AscirRegistry::GetInstance().RegisterAscIr(other.type_, {other.def_file_path_, other.line_, other.type_,
+                                                           other.input_names_, other.output_names_, other.attrs_});
 }
 AscirRegister &AscirRegister::Attr(std::string name, std::string asc_type, std::string ge_type) {
   attrs_.emplace_back(AscIrAttrDef{std::move(name), std::move(asc_type), std::move(ge_type)});

@@ -16,8 +16,7 @@
 
 #ifndef AUTOFUSE_GENERATOR_H
 #define AUTOFUSE_GENERATOR_H
-#include <sstream>
 namespace ascir {
-void GenAll(std::stringstream &ss);
+int GenHeaderFile(const char *path);
 }
 #endif  // AUTOFUSE_GENERATOR_H

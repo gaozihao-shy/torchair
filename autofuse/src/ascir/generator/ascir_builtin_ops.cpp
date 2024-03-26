@@ -24,10 +24,9 @@ REG_ASC_IR_1IO(Data);
 REG_ASC_IR_1IO(Workspace);
 REG_ASC_IR_1IO(Output);
 
-REG_ASC_IR_1IO(Broadcast);
 REG_ASC_IR_1IO(Load);
+REG_ASC_IR_1IO(Broadcast);
 REG_ASC_IR_1IO(Store);
-REG_ASC_IR_1IO(Cast).Attr<ge::DataType>("dst_type");
 /*
  * todo nop比较特别，不确定是不是缺陷，原定义中，GEIR与ASCIR是不同的，GEIR多了个必选属性
 namespace ge {
@@ -46,12 +45,12 @@ END_OPS(Nop)
 }
  */
 REG_ASC_IR_1IO(Nop);
+REG_ASC_IR_1IO(Cast).Attr<ge::DataType>("dst_type");
 
 REG_ASC_IR_1IO(Abs);
 REG_ASC_IR_1IO(Max);
 REG_ASC_IR_1IO(Sum);
-REG_ASC_IR_1IO(Exp);
-
 REG_ASC_IR_2I1O(Sub);
 REG_ASC_IR_2I1O(Div);
+REG_ASC_IR_1IO(Exp);
 }  // namespace ascir

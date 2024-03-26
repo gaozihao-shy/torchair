@@ -14,9 +14,11 @@
  * limitations under the License.
  */
 #include "generator.h"
-#include <sstream>
 #include <algorithm>
 #include <cstring>
+#include <fstream>
+#include <map>
+#include <sstream>
 #include <string>
 
 #include "ascir_registry.h"
@@ -32,63 +34,62 @@ const char *GetPureFileName(const char *path) {
   return name;
 }
 
-void GenAscIr(std::stringstream &ss_asc_ir) {
-  for (const auto &type_and_def : AscirRegistry::GetInstance().GetAll()) {
-    ss_asc_ir << "// Defined in file " << GetPureFileName(type_and_def.second.file_path.c_str()) << std::endl;
-    ss_asc_ir << "REG_OPS(" << type_and_def.first << ")" << std::endl;
-
-    // generate attr definitions
-    const auto &attr_defs = type_and_def.second.attr_defs;
-    if (!attr_defs.empty()) {
-      ss_asc_ir << "  OPS_ATTR_NAME_START()" << std::endl;
-      for (const auto &attr_def : attr_defs) {
-        ss_asc_ir << "    OPS_ATTR_NAME(" << attr_def.name << ")" << std::endl;
-      }
-      ss_asc_ir << "  OPS_ATTR_NAME_END()" << std::endl;
-
-      for (const auto &attr_def : attr_defs) {
-        ss_asc_ir << "  OPS_ATTR(" << attr_def.name << ", " << attr_def.asc_ir_type << ")" << std::endl;
-      }
-    }
-
-    // generate input output definitions
-    const auto &input_defs = type_and_def.second.input_defs;
-    for (size_t i = 0UL; i < input_defs.size(); ++i) {
-      ss_asc_ir << "  OPS_INPUT(" << i << ", " << input_defs[i] << ")" << std::endl;
-    }
-
-    const auto &output_defs = type_and_def.second.output_defs;
-    for (size_t i = 0UL; i < output_defs.size(); ++i) {
-      ss_asc_ir << "  OPS_OUTPUT(" << i << ", " << output_defs[i] << ")" << std::endl;
-    }
-
-    ss_asc_ir << "END_OPS(" << type_and_def.first << ")" << std::endl << std::endl;
+void GenAscIr(const AscIrDef &def, std::stringstream &ss) {
+  if (def.attr_defs.empty()) {
+    ss << "REG_OPS(" << def.type << ")" << std::endl;
+  } else {
+    ss << "REG_OPS_WITH_ATTR(" << def.type << ")" << std::endl;
   }
+
+  // generate attr definitions
+  const auto &attr_defs = def.attr_defs;
+  if (!attr_defs.empty()) {
+    ss << "  OPS_ATTR_NAME_START()" << std::endl;
+    for (const auto &attr_def : attr_defs) {
+      ss << "    OPS_ATTR_NAME(" << attr_def.name << ")" << std::endl;
+    }
+    ss << "  OPS_ATTR_NAME_END()" << std::endl;
+
+    for (const auto &attr_def : attr_defs) {
+      ss << "  OPS_ATTR(" << attr_def.name << ", " << attr_def.asc_ir_type << ")" << std::endl;
+    }
+  }
+
+  // generate input output definitions
+  const auto &input_defs = def.input_defs;
+  for (size_t i = 0UL; i < input_defs.size(); ++i) {
+    ss << "  OPS_INPUT(" << i << ", " << input_defs[i] << ")" << std::endl;
+  }
+
+  const auto &output_defs = def.output_defs;
+  for (size_t i = 0UL; i < output_defs.size(); ++i) {
+    ss << "  OPS_OUTPUT(" << i << ", " << output_defs[i] << ")" << std::endl;
+  }
+
+  ss << "END_OPS(" << def.type << ")" << std::endl;
 }
 
-void GenGeIr(std::stringstream &ss_ge_ir) {
-  for (const auto &type_and_def : AscirRegistry::GetInstance().GetAll()) {
-    ss_ge_ir << "REG_OP(" << type_and_def.first << ")" << std::endl;
+void GenGeIr(const AscIrDef &def, std::stringstream &ss) {
+  ss << "REG_OP(" << def.type << ")" << std::endl;
 
-    const auto &attr_defs = type_and_def.second.attr_defs;
-    if (!attr_defs.empty()) {
-      for (const auto &attr_def : attr_defs) {
-        ss_ge_ir << "  .REQUIRED_ATTR(" << attr_def.name << ", " << attr_def.ge_ir_type << ")" << std::endl;
-      }
+  const auto &attr_defs = def.attr_defs;
+  if (!attr_defs.empty()) {
+    for (const auto &attr_def : attr_defs) {
+      ss << "    .REQUIRED_ATTR(" << attr_def.name << ", " << attr_def.ge_ir_type << ")" << std::endl;
     }
-
-    const auto &input_defs = type_and_def.second.input_defs;
-    for (const auto &input_def : input_defs) {
-      ss_ge_ir << "  .INPUT(" << input_def << ", TensorType::ALL())" << std::endl;
-    }
-
-    const auto &output_defs = type_and_def.second.output_defs;
-    for (const auto &output_def : output_defs) {
-      ss_ge_ir << "  .OUTPUT(" << output_def << ", TensorType::ALL())" << std::endl;
-    }
-
-    ss_ge_ir << ".OP_END_FACTORY_REG(" << type_and_def.first << ")" << std::endl;
   }
+
+  const auto &input_defs = def.input_defs;
+  for (const auto &input_def : input_defs) {
+    ss << "    .INPUT(" << input_def << ", TensorType::ALL())" << std::endl;
+  }
+
+  const auto &output_defs = def.output_defs;
+  for (const auto &output_def : output_defs) {
+    ss << "    .OUTPUT(" << output_def << ", TensorType::ALL())" << std::endl;
+  }
+
+  ss << ".OP_END_FACTORY_REG(" << def.type << ")" << std::endl;
 }
 
 void GetHeaderGuarderFromPath(const char *path, std::stringstream &ss) {
@@ -111,20 +112,28 @@ void GetHeaderGuarderFromPath(const char *path, std::stringstream &ss) {
 
 void GenAll(std::stringstream &ss) {
   std::stringstream ss_asc_ir, ss_ge_ir;
-  GenAscIr(ss_asc_ir);
-  GenGeIr(ss_ge_ir);
 
   ss << R"(#include "ascir_ops_utils.h")" << std::endl << std::endl;
 
-  ss << "namespace ge {" << std::endl;
-  ss << ss_ge_ir.str();
-  ss << "}  // namespace ge" << std::endl << std::endl;
+  std::map<std::pair<std::string, int64_t>, AscIrDef> ordered_keys_to_def;
+  for (const auto &type_and_def : AscirRegistry::GetInstance().GetAll()) {
+    ordered_keys_to_def[std::make_pair(type_and_def.second.file_path, type_and_def.second.line)] = type_and_def.second;
+  }
 
-  ss << "namespace ascir {" << std::endl;
-  ss << "namespace ops {" << std::endl;
-  ss << ss_asc_ir.str();
-  ss << "}  // namespace ops" << std::endl;
-  ss << "}  // namespace ascir" << std::endl << std::endl;
+  for (const auto &key_and_def : ordered_keys_to_def) {
+    ss << "// Defined at " << GetPureFileName(key_and_def.second.file_path.c_str()) << ':' << key_and_def.second.line
+       << std::endl;
+
+    ss << "namespace ge {" << std::endl;
+    GenGeIr(key_and_def.second, ss);
+    ss << "}" << std::endl;  // namespace ge
+
+    ss << "namespace ascir {" << std::endl;
+    ss << "namespace ops {" << std::endl;
+    GenAscIr(key_and_def.second, ss);
+    ss << "}" << std::endl;               // namespace ops
+    ss << "}" << std::endl << std::endl;  // namespace ascir
+  }
 }
 
 void GenHeaderFileToStream(const char *path, std::stringstream &ss) {
@@ -133,7 +142,8 @@ void GenHeaderFileToStream(const char *path, std::stringstream &ss) {
   auto guarder = ss_header_guarder.str();
 
   ss << "// Generated from asc-ir definition files, "
-        "any modification made to this file may be overwritten after compile." << std::endl;
+        "any modification made to this file may be overwritten after compile."
+     << std::endl;
   ss << "// If you want to add self-defined asc-ir, please create a seperated header file." << std::endl;
   ss << "#ifndef " << guarder << std::endl;
   ss << "#define " << guarder << std::endl << std::endl;
@@ -143,11 +153,16 @@ void GenHeaderFileToStream(const char *path, std::stringstream &ss) {
   ss << "#endif  // " << guarder << std::endl;
 }
 
-
-void GenHeaderFile(const char *path) {
+int GenHeaderFile(const char *path) {
   std::stringstream ss;
   GenHeaderFileToStream(path, ss);
-  // todo save to file
+  std::ofstream fs(path);
+  if (!fs) {
+    return -1;
+  }
+  fs << ss.str();
+  fs.close();
+  return 0;
 }
 
 void PreventLinkerOptimizeForAscIrGenerator() {
