@@ -1,0 +1,44 @@
+/**
+ * Copyright (c) Huawei Technologies Co., Ltd. 2024 All rights reserved.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+#include "ascir_register.h"
+#include "ascir_registry.h"
+#include "graph/types.h"
+
+namespace ascir {
+AscirRegister::AscirRegister(const char *type, const char *def_file_path) : type_(type), def_file_path_(def_file_path){}
+
+AscirRegister &AscirRegister::Inputs(std::vector<std::string> &&input_names) {
+  input_names_ = std::move(input_names);
+  return *this;
+}
+AscirRegister &AscirRegister::Outputs(std::vector<std::string> &&output_names) {
+  output_names_ = std::move(output_names);
+  return *this;
+}
+AscirRegister::AscirRegister(const AscirRegister &other) {
+  AscirRegistry::GetInstance().RegisterAscIr(
+      other.type_, {other.def_file_path_, other.input_names_, other.output_names_, other.attrs_});
+}
+AscirRegister &AscirRegister::Attr(std::string name, std::string asc_type, std::string ge_type) {
+  attrs_.emplace_back(AscIrAttrDef{std::move(name), std::move(asc_type), std::move(ge_type)});
+  return *this;
+}
+template <>
+AscirRegister &AscirRegister::Attr<ge::DataType>(std::string name) {
+  return Attr(std::move(name), "ge::DataType", "Int");
+}
+}  // namespace ascir
