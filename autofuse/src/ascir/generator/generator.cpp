@@ -94,14 +94,18 @@ void GenGeIr(const AscIrDef &def, std::stringstream &ss) {
 
 void GenBuildGraphFunction(const AscIrDef &def, std::stringstream &ss) {
   // template <const int I1, const int I2>
-  ss << "template <";
-  for (size_t i = 0UL; i < def.input_defs.size(); ++i) {
-    if (i > 0UL) {
-      ss << ", ";
+  if (!def.input_defs.empty()) {
+    ss << "template <";
+    for (size_t i = 0UL; i < def.input_defs.size(); ++i) {
+      if (i > 0UL) {
+        ss << ", ";
+      }
+      ss << "const int I" << i;
     }
-    ss << "const int I" << i;
+    ss << ">" << std::endl;
+  } else {
+    ss << "inline ";
   }
-  ss << ">" << std::endl;
 
   // ascir::ops::OpType OpType(const char *name, const OperatorOutput<IndexN> &x_in, ...) {
   ss << "ascir::ops::" << def.type << ' ' << def.type << "(const char *name";
