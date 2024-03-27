@@ -967,7 +967,6 @@ class Graph : public ge::Graph {
   void SortByExecOrder();
 
  private:
-  ge::NamedAttrs tmp_attr_holder;
   NodeView FindImpl(const char *name) const;
   NodeViewVisitor GetAllNodesImpl() const;
   NodeViewVisitor GraphInputsImpl() const;

@@ -140,27 +140,28 @@ const char *Axis::TypeStr(Type type) {
 }
 
 Graph::Graph(const char *name) : ge::Graph(name) {
-  holder = &tmp_attr_holder;
+  // 当前没有直接设置本Graph的ComputeGraph指针的能力，通过构造一个新的加Copy来绕路完成该能力
+  auto compute_graph = std::make_shared<ge::ComputeGraph>(name);
+  auto tmp_graph = ge::GraphUtilsEx::CreateGraphFromComputeGraph(compute_graph);
+  ge::GraphUtilsEx::CopyGraph(tmp_graph, *this);
+
+  holder = ge::GraphUtilsEx::GetComputeGraph(*this).get();
 }
+
 
 Graph &Graph::SetInputs(const std::vector<ge::Operator> &inputs) {
   auto compute_graph = ge::GraphUtilsEx::GetComputeGraph(*this);
-  if (compute_graph != nullptr) {
-    ge::AttrUtils::ClearAllAttrs(this->tmp_attr_holder);
-    this->tmp_attr_holder.CopyAttrsFrom(*compute_graph);
-    this->holder = &this->tmp_attr_holder;
-  }
 
   // Will build new compute_graph after set inputs
   ge::Graph::SetInputs(inputs);
-  compute_graph = ge::GraphUtilsEx::GetComputeGraph(*this);
-  if (compute_graph == nullptr) {
+  auto new_compute_graph = ge::GraphUtilsEx::GetComputeGraph(*this);
+  if (new_compute_graph == nullptr) {
     return *this;
   }
 
-  compute_graph->CopyAttrsFrom(*this->holder);
+  new_compute_graph->CopyAttrsFrom(*this->holder);
 
-  this->holder = compute_graph.get();
+  this->holder = new_compute_graph.get();
   return *this;
 }
 
@@ -555,12 +556,9 @@ int Graph::CopyFrom(const ascir::Graph &graph) {
 
   auto compute_graph = ge::GraphUtilsEx::GetComputeGraph(*this);
   if (compute_graph == nullptr) {
-      this->tmp_attr_holder.CopyAttrsFrom(graph.tmp_attr_holder);
-      this->holder = &this->tmp_attr_holder;
-  } else {
-      ge::AttrUtils::ClearAllAttrs(this->tmp_attr_holder);
-      this->holder = compute_graph.get();
+    return 1;
   }
+  this->holder = compute_graph.get();
   return 0;
 }
 
