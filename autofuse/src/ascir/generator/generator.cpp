@@ -111,6 +111,9 @@ class FunctionGenerator {
       ss << std::endl;
     }
 
+    GenSchedInfo(ss);
+    ss << std::endl;
+
     if (GenOutputsAssignment(ss)) {
       ss << std::endl;
     }
@@ -122,6 +125,9 @@ class FunctionGenerator {
   virtual void GenInstantiation(std::stringstream &ss) const;
   virtual bool GenConnectInputs(std::stringstream &ss) const;
   virtual bool GenAttrAssignment(std::stringstream &ss) const;
+  virtual void GenSchedInfo(std::stringstream &ss) const {
+    ss << "  SET_SCHED_AXIS_IF_IN_CONTEXT();" << std::endl;
+  }
   virtual bool GenOutputsAssignment(std::stringstream &ss) const {
     bool generated = false;
 
@@ -295,6 +301,7 @@ void GenAll(std::stringstream &ss) {
   std::stringstream ss_asc_ir, ss_ge_ir;
 
   ss << R"(#include "ascir_ops_utils.h")" << std::endl << std::endl;
+  ss << R"(#include "cg_utils.h")" << std::endl << std::endl;
 
   std::map<std::pair<std::string, int64_t>, AscIrDef> ordered_keys_to_def;
   for (const auto &type_and_def : AscirRegistry::GetInstance().GetAll()) {

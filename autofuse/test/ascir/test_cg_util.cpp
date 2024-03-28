@@ -15,6 +15,7 @@
  */
 #include <gtest/gtest.h>
 #include "cg_utils.h"
+#include "ascir_ops.h"
 namespace ascir {
 namespace cg {
 TEST(CgUtils, LoopGuardContextOk) {
@@ -53,6 +54,28 @@ TEST(CgUtils, LoopGuardAxisOk) {
     EXPECT_EQ(CgContext::GetThreadLocalContext()->GetLoopAxes()[2].name, c.name);
     EXPECT_EQ(CgContext::GetThreadLocalContext()->GetLoopAxes()[2].id, c.id);
   }
+}
+TEST(CgUtils, LoopGuard_SchedAxis_Ok) {
+  Graph graph("test_graph");
+  auto A = graph.CreateSizeVar("A");
+  auto B = graph.CreateSizeVar("B");
+  auto C = graph.CreateSizeVar("C");
+  auto a = graph.CreateAxis("a", A);
+  auto b = graph.CreateAxis("b", B);
+  auto c = graph.CreateAxis("c", C);
+
+  LOOP(a, b, c) {
+    auto data0 = ContiguousData("data0", graph, ge::DT_FLOAT, {a, b});
+    auto data1 = ContiguousData("data1", graph, ge::DT_FLOAT, {b, c});
+    auto mm = MatMul("mm", data0.y, data1.y);
+  }
+
+  auto data0 = graph.Find("data0");
+  auto data1 = graph.Find("data1");
+  auto mm = graph.Find("mm");
+  ASSERT_EQ(std::vector<AxisId>(data0.attr.sched.axis), std::vector<AxisId>({a.id, b.id, c.id}));
+  ASSERT_EQ(std::vector<AxisId>(data1.attr.sched.axis), std::vector<AxisId>({a.id, b.id, c.id}));
+  ASSERT_EQ(std::vector<AxisId>(mm.attr.sched.axis), std::vector<AxisId>({a.id, b.id, c.id}));
 }
 }  // namespace cg
 }  // namespace ascir

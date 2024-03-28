@@ -26,10 +26,12 @@ class CgContext {
   static void SetThreadLocalContext(CgContext *context);
 
   const std::vector<Axis> &GetLoopAxes() const;
+  const std::vector<AxisId> &GetLoopAxisIds() const;
   void SetLoopAxes(std::vector<Axis> axes);
 
  private:
   std::vector<Axis> loop_axes_;
+  std::vector<AxisId> loop_axis_ids_cache_;  // 与 loop_axes_ 同源，避免反复创建
 };
 
 class LoopGuard {
@@ -48,6 +50,14 @@ class LoopGuard {
 };
 
 #define LOOP(...) for (auto guard = ascir::cg::LoopGuard::Create(__VA_ARGS__); guard != nullptr; guard = nullptr)
+
+#define SET_SCHED_AXIS_IF_IN_CONTEXT()                 \
+  do {                                                 \
+    auto context = CgContext::GetThreadLocalContext(); \
+    if (context != nullptr) {                          \
+      op.attr.sched.axis = context->GetLoopAxisIds();  \
+    }                                                  \
+  } while (0)
 }  // namespace cg
 }  // namespace ascir
 #endif  // AUTOFUSE_CG_UTILS_H

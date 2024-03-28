@@ -31,6 +31,14 @@ const std::vector<Axis> &CgContext::GetLoopAxes() const {
 }
 void CgContext::SetLoopAxes(std::vector<Axis> axes) {
   loop_axes_ = std::move(axes);
+  loop_axis_ids_cache_.clear();
+  loop_axis_ids_cache_.reserve(loop_axes_.size());
+  for (const auto &axis : loop_axes_) {
+    loop_axis_ids_cache_.emplace_back(axis.id);
+  }
+}
+const std::vector<AxisId> &CgContext::GetLoopAxisIds() const {
+  return loop_axis_ids_cache_;
 }
 LoopGuard::~LoopGuard() {
   CgContext::SetThreadLocalContext(nullptr);
