@@ -29,6 +29,11 @@ class AscirRegister {
   template <class T>
   AscirRegister &Attr(std::string name);
 
+  AscirRegister &InferDataType(AscIrDef::CodeGenerator infer_data_type_generator);
+  AscirRegister &UseFirstInputDataType() {
+    return InferDataType(SameDataTypeFromFirstInput);
+  }
+
   AscirRegister &StartNode();
 
   AscirRegister(const AscirRegister &);

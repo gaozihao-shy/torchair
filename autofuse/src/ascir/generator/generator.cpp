@@ -123,7 +123,14 @@ class FunctionGenerator {
   virtual bool GenConnectInputs(std::stringstream &ss) const;
   virtual bool GenAttrAssignment(std::stringstream &ss) const;
   virtual bool GenOutputsAssignment(std::stringstream &ss) const {
-    return false;
+    bool generated = false;
+
+    // generate infer data type code
+    if (def_.infer_data_type_generator != nullptr) {
+      generated = true;
+      def_.infer_data_type_generator(def_, ss);
+    }
+    return generated;
   }
   virtual void GenReturn(std::stringstream &ss) const {
     ss << "  return op;" << std::endl;

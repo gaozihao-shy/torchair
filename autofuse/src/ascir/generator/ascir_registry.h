@@ -19,6 +19,8 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+#include <functional>
+#include <sstream>
 namespace ascir {
 // todo c++的类ABI兼容性不好，后面考虑换成C接口实现
 struct AscIrAttrDef {
@@ -27,16 +29,29 @@ struct AscIrAttrDef {
   std::string ge_ir_type;
 };
 struct AscIrDef {
+  using CodeGenerator = std::function<void(const AscIrDef &def, std::stringstream &ss)>;
+
   std::string file_path;
   int64_t line;
   std::string type;
+
   // 当前只有必选输入一种，没有其他类型，因此暂时简单处理，后续有复杂的optional后，defs的类型就不是string了
   std::vector<std::string> input_defs;
   std::vector<std::string> output_defs;
   std::vector<AscIrAttrDef> attr_defs;
 
   bool start_node;
+  CodeGenerator infer_data_type_generator;
 };
+inline void SameDataTypeFromInput(const AscIrDef &def, std::stringstream &ss, const char *input_name) {
+  for (const auto &output_def : def.output_defs) {
+    ss << "  op." << output_def << ".dtype = static_cast<ge::DataType>(" << input_name << "_in.dtype);" << std::endl;
+  }
+}
+inline void SameDataTypeFromFirstInput(const AscIrDef &def, std::stringstream &ss) {
+  SameDataTypeFromInput(def, ss, def.input_defs[0].c_str());
+}
+
 class AscirRegistry {
  public:
   static AscirRegistry &GetInstance();
