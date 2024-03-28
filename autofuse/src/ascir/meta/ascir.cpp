@@ -3,6 +3,7 @@
 #include <string>
 
 #include "graph_utils_ex.h"
+#include "graph_utils.h"
 #include "node_utils_ex.h"
 
 using namespace ascir;
@@ -630,4 +631,18 @@ NodeViewIterConst NodeViewVisitorConst::begin() {
 NodeViewIterConst NodeViewVisitorConst::end() {
   auto tmp = NodeViewVisitor::end();
   return NodeViewIterConst(tmp);
+}
+
+namespace ascir {
+void AddEdgeForNode(const ge::Operator &src_op, int32_t src_index, const ge::Operator &dst_op, int32_t dst_index) {
+  auto src_node = ge::NodeUtilsEx::GetNodeFromOperator(src_op);
+  auto dst_node = ge::NodeUtilsEx::GetNodeFromOperator(dst_op);
+  if (src_node == nullptr || dst_node == nullptr) {
+    return;
+  }
+  auto ret = ge::GraphUtils::AddEdge(src_node->GetOutDataAnchor(src_index), dst_node->GetInDataAnchor(dst_index));
+  if (ret != ge::GRAPH_SUCCESS) {
+    throw std::invalid_argument("Invalid src or dst index");
+  }
+}
 }

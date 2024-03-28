@@ -24,6 +24,7 @@ AscirRegister::AscirRegister(const char *type, const char *def_file_path, int64_
   ir_def_.type = type;
   ir_def_.file_path = def_file_path;
   ir_def_.line = line;
+  ir_def_.start_node = false;
 }
 
 AscirRegister &AscirRegister::Inputs(std::vector<std::string> &&input_names) {
@@ -39,6 +40,10 @@ AscirRegister::AscirRegister(const AscirRegister &other) {
 }
 AscirRegister &AscirRegister::Attr(std::string name, std::string asc_type, std::string ge_type) {
   ir_def_.attr_defs.emplace_back(AscIrAttrDef{std::move(name), std::move(asc_type), std::move(ge_type)});
+  return *this;
+}
+AscirRegister &AscirRegister::StartNode() {
+  ir_def_.start_node = true;
   return *this;
 }
 template <>

@@ -29,6 +29,8 @@ class AscirRegister {
   template <class T>
   AscirRegister &Attr(std::string name);
 
+  AscirRegister &StartNode();
+
   AscirRegister(const AscirRegister &);
   AscirRegister &operator=(const AscirRegister &) = delete;
 
@@ -43,6 +45,7 @@ class AscirRegister {
 };
 
 #define REG_ASC_IR(type) static auto g_register_##type = AscirRegister(#type, __FILE__, __LINE__)
+#define REG_ASC_IR_START_NODE(type) REG_ASC_IR(type).Inputs({}).Outputs({"y"}).StartNode()
 #define REG_ASC_IR_1IO(type) REG_ASC_IR(type).Inputs({"x"}).Outputs({"y"})
 #define REG_ASC_IR_2I1O(type) REG_ASC_IR(type).Inputs({"x1", "x2"}).Outputs({"y"})
 

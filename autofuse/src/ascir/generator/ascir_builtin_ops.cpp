@@ -20,8 +20,8 @@ namespace ascir {
 EXPORT_GENERATOR()
 
 // todo: to be deleted，无输入节点需要图提供特别的接口
-REG_ASC_IR_1IO(Data);
-REG_ASC_IR_1IO(Workspace);
+REG_ASC_IR_1IO(Data).StartNode();
+REG_ASC_IR_1IO(Workspace).StartNode();
 REG_ASC_IR_1IO(Output);
 
 REG_ASC_IR_1IO(Load);
@@ -53,4 +53,14 @@ REG_ASC_IR_1IO(Sum);
 REG_ASC_IR_2I1O(Sub);
 REG_ASC_IR_2I1O(Div);
 REG_ASC_IR_1IO(Exp);
+
+REG_ASC_IR_2I1O(MatMul);
+REG_ASC_IR_2I1O(Muls);
+REG_ASC_IR_2I1O(Add);
+
+REG_ASC_IR_START_NODE(TbufData);
+
+REG_ASC_IR(FlashSoftmax).Inputs({"x1", "x2"}).Outputs({"y1", "y2", "y3"});
+REG_ASC_IR_2I1O(Dropout);
+REG_ASC_IR_2I1O(Select);
 }  // namespace ascir

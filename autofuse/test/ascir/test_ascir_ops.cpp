@@ -20,13 +20,14 @@ TEST(AscirOps_Register, RegOp_WillCreateAscirOpFactory) {
 TEST(AscirCast, DataType_Attr_SetOk) {
   ascir::Graph graph("test_graph");
 
-  ascir::ops::Data data("test_op1");
-
+  auto data = ascir::cg::Data("test_op1", graph);
   auto cast = ascir::cg::Cast("cast", data.y, ge::DT_FLOAT16);
-
   graph.SetInputs({data});
 
   auto cast_node = ge::GraphUtilsEx::GetComputeGraph(graph)->FindNode("cast");
+  ASSERT_NE(cast_node, nullptr);
+  ASSERT_NE(cast_node->GetInDataAnchor(0), nullptr);
+  ASSERT_NE(cast_node->GetInDataAnchor(0)->GetPeerOutAnchor(), nullptr);
   EXPECT_EQ(cast_node->GetInDataAnchor(0)->GetPeerOutAnchor()->GetIdx(), 0);
   EXPECT_EQ(cast_node->GetInDataAnchor(0)->GetPeerOutAnchor()->GetOwnerNode()->GetName(), "test_op1");
 

@@ -34,3 +34,16 @@ TEST(Ascir_Graph, AddStartNode_Ok) {
   ASSERT_NE(data_node_in_op, nullptr);
   ASSERT_EQ(data_node, data_node_in_op);
 }
+
+TEST(Ascir_Graph_Bg, AddStartNode_Ok) {
+  Graph g("graph");
+  auto data = cg::Data("data", g);
+
+  auto cg = ge::GraphUtilsEx::GetComputeGraph(g);
+  ASSERT_NE(cg, nullptr);
+  auto data_node = cg->FindNode("data");
+  ASSERT_NE(data_node, nullptr);
+  auto data_node_in_op = ge::NodeUtilsEx::GetNodeFromOperator(data);
+  ASSERT_NE(data_node_in_op, nullptr);
+  ASSERT_EQ(data_node, data_node_in_op);
+}

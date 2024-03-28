@@ -34,6 +34,8 @@ struct AscIrDef {
   std::vector<std::string> input_defs;
   std::vector<std::string> output_defs;
   std::vector<AscIrAttrDef> attr_defs;
+
+  bool start_node;
 };
 class AscirRegistry {
  public:

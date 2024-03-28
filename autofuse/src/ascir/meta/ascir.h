@@ -667,6 +667,8 @@ struct OperatorAttr {
   }
 };
 
+void AddEdgeForNode(const ge::Operator &src_op, int32_t src_index, const ge::Operator &dst_op, int32_t dst_index);
+
 template <int INPUT_INDEX>
 struct OperatorInput {
  protected:
@@ -676,10 +678,12 @@ struct OperatorInput {
   template <const int OUTPUT_INDEX>
   void operator=(const OperatorOutput<OUTPUT_INDEX> &output) {
     this->op->SetInput((uint32_t)INPUT_INDEX, *output.__op, OUTPUT_INDEX);
+    AddEdgeForNode(*output.__op, OUTPUT_INDEX, *this->op, INPUT_INDEX);
   }
 
   void operator=(const ge::Operator &op) {
     this->op->SetInput((uint32_t)INPUT_INDEX, op, 0);
+    AddEdgeForNode(op, 0, *this->op, INPUT_INDEX);
   }
 };
 

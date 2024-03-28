@@ -92,11 +92,23 @@ void GenGeIr(const AscIrDef &def, std::stringstream &ss) {
   ss << ".OP_END_FACTORY_REG(" << def.type << ")" << std::endl;
 }
 
-void GenBuildGraphFunction(const AscIrDef &def, std::stringstream &ss) {
+void GenFunctionDefinition(const AscIrDef &def, std::stringstream &ss) {
+  const std::vector<std::string> *input_defs;
+  std::vector<std::string> empty_input_defs;
+
+  if (def.start_node) {
+    // todo 由于历史原因，start_node（例如Data）仍然带有输入定义，但是这种输入实际是不连边的。
+    //      但是为了最小化修改，当前先不修改Data的定义，后续需要做调整，对与StartNode类型，不定义输入，
+    //      或者认为没有输入的op就是start node，在定义IR时不需要再显式指定start node标记
+    input_defs = &empty_input_defs;
+  } else {
+    input_defs = &def.input_defs;
+  }
+
   // template <const int I1, const int I2>
-  if (!def.input_defs.empty()) {
+  if (!input_defs->empty()) {
     ss << "template <";
-    for (size_t i = 0UL; i < def.input_defs.size(); ++i) {
+    for (size_t i = 0UL; i < input_defs->size(); ++i) {
       if (i > 0UL) {
         ss << ", ";
       }
@@ -109,18 +121,34 @@ void GenBuildGraphFunction(const AscIrDef &def, std::stringstream &ss) {
 
   // ascir::ops::OpType OpType(const char *name, const OperatorOutput<IndexN> &x_in, ...) {
   ss << "ascir::ops::" << def.type << ' ' << def.type << "(const char *name";
-  for (size_t i = 0UL; i < def.input_defs.size(); ++i) {
-    const auto &input_def = def.input_defs[i];
-    ss << ", const OperatorOutput<I" << i << "> &" << input_def << "_in";
+  if (!input_defs->empty()) {
+    for (size_t i = 0UL; i < input_defs->size(); ++i) {
+      const auto &input_def = input_defs->at(i);
+      ss << ", const OperatorOutput<I" << i << "> &" << input_def << "_in";
+    }
+  } else {
+    ss << ", ascir::Graph &graph";
   }
+
   for (const auto &attr_def : def.attr_defs) {
     ss << ", const " << attr_def.asc_ir_type << " &" << attr_def.name;
   }
   ss << ") {" << std::endl;
-
-  // ascir::ops::OpType op(name);
-  ss << "  ascir::ops::" << def.type << " op(name);" << std::endl << std::endl;
-
+}
+void GenFunctionInstance(const AscIrDef &def, std::stringstream &ss) {
+  ss << "  ascir::ops::" << def.type << " op(name);" << std::endl;
+  if (def.start_node) {
+    ss << "  graph.AddNode(op);" << std::endl;
+  } else {
+    ss << "  AddToGraphFollowOp(*(" << def.input_defs[0] << "_in.__op), op);" << std::endl;
+  }
+  ss << std::endl;
+}
+void GenFunctionEdgesConnection(const AscIrDef &def, std::stringstream &ss) {
+  // todo 这里与GenFunctionDefinition同理，后续删除
+  if (def.start_node) {
+    return;
+  }
   if (!def.input_defs.empty()) {
     // op.x = x_in;
     for (const auto &input_def : def.input_defs) {
@@ -128,7 +156,8 @@ void GenBuildGraphFunction(const AscIrDef &def, std::stringstream &ss) {
     }
     ss << std::endl;
   }
-
+}
+void GenFunctionAttrsAssignment(const AscIrDef &def, std::stringstream &ss) {
   if (!def.attr_defs.empty()) {
     // op.attr = attr;
     for (const auto &attr_def : def.attr_defs) {
@@ -136,6 +165,24 @@ void GenBuildGraphFunction(const AscIrDef &def, std::stringstream &ss) {
     }
     ss << std::endl;
   }
+}
+
+void GenBuildGraphFunction(const AscIrDef &def, std::stringstream &ss) {
+  // 非start node：
+  // template <const int I1, const int I2>
+  // ascir::ops::OpType OpType(const char *name, const OperatorOutput<IndexN> &x_in, ...) {
+  // start node:
+  // inline ascir::ops::OpType OpType(const char *name, ascir::Graph &graph, ...) {
+  GenFunctionDefinition(def, ss);
+
+  //   ascir::ops::OpType op(name);
+  //   graph.AddNode(op);
+  GenFunctionInstance(def, ss);
+
+  //    op.x = x_in;
+  GenFunctionEdgesConnection(def, ss);
+  //    op.attr = attr;
+  GenFunctionAttrsAssignment(def, ss);
 
   ss << "  return op;" << std::endl;
   ss << "}" << std::endl;
