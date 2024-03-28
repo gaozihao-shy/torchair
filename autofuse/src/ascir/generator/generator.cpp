@@ -92,17 +92,58 @@ void GenGeIr(const AscIrDef &def, std::stringstream &ss) {
   ss << ".OP_END_FACTORY_REG(" << def.type << ")" << std::endl;
 }
 
-void GenFunctionDefinition(const AscIrDef &def, std::stringstream &ss) {
+class FunctionGenerator {
+ public:
+  explicit FunctionGenerator(const AscIrDef &def) : def_(def) {}
+  virtual ~FunctionGenerator() = default;
+
+  virtual void Gen(std::stringstream &ss) const {
+    GenDefinition(ss);
+
+    GenInstantiation(ss);
+    ss << std::endl;
+
+    if (GenConnectInputs(ss)) {
+      ss << std::endl;
+    }
+
+    if (GenAttrAssignment(ss)) {
+      ss << std::endl;
+    }
+
+    if (GenOutputsAssignment(ss)) {
+      ss << std::endl;
+    }
+
+    GenReturn(ss);
+  }
+
+  virtual void GenDefinition(std::stringstream &ss) const;
+  virtual void GenInstantiation(std::stringstream &ss) const;
+  virtual bool GenConnectInputs(std::stringstream &ss) const;
+  virtual bool GenAttrAssignment(std::stringstream &ss) const;
+  virtual bool GenOutputsAssignment(std::stringstream &ss) const {
+    return false;
+  }
+  virtual void GenReturn(std::stringstream &ss) const {
+    ss << "  return op;" << std::endl;
+    ss << "}" << std::endl;
+  }
+
+ protected:
+  const AscIrDef &def_;
+};
+void ascir::FunctionGenerator::GenDefinition(std::stringstream &ss) const {
   const std::vector<std::string> *input_defs;
   std::vector<std::string> empty_input_defs;
 
-  if (def.start_node) {
+  if (def_.start_node) {
     // todo 由于历史原因，start_node（例如Data）仍然带有输入定义，但是这种输入实际是不连边的。
     //      但是为了最小化修改，当前先不修改Data的定义，后续需要做调整，对与StartNode类型，不定义输入，
     //      或者认为没有输入的op就是start node，在定义IR时不需要再显式指定start node标记
     input_defs = &empty_input_defs;
   } else {
-    input_defs = &def.input_defs;
+    input_defs = &def_.input_defs;
   }
 
   // template <const int I1, const int I2>
@@ -120,7 +161,7 @@ void GenFunctionDefinition(const AscIrDef &def, std::stringstream &ss) {
   }
 
   // ascir::ops::OpType OpType(const char *name, const OperatorOutput<IndexN> &x_in, ...) {
-  ss << "ascir::ops::" << def.type << ' ' << def.type << "(const char *name";
+  ss << "ascir::ops::" << def_.type << ' ' << def_.type << "(const char *name";
   if (!input_defs->empty()) {
     for (size_t i = 0UL; i < input_defs->size(); ++i) {
       const auto &input_def = input_defs->at(i);
@@ -130,118 +171,100 @@ void GenFunctionDefinition(const AscIrDef &def, std::stringstream &ss) {
     ss << ", ascir::Graph &graph";
   }
 
-  for (const auto &attr_def : def.attr_defs) {
+  for (const auto &attr_def : def_.attr_defs) {
     ss << ", const " << attr_def.asc_ir_type << " &" << attr_def.name;
   }
   ss << ") {" << std::endl;
 }
-void GenFunctionInstance(const AscIrDef &def, std::stringstream &ss) {
-  ss << "  ascir::ops::" << def.type << " op(name);" << std::endl;
-  if (def.start_node) {
+void ascir::FunctionGenerator::GenInstantiation(std::stringstream &ss) const {
+  ss << "  ascir::ops::" << def_.type << " op(name);" << std::endl;
+  if (def_.start_node) {
     ss << "  graph.AddNode(op);" << std::endl;
   } else {
-    ss << "  AddToGraphFollowOp(*(" << def.input_defs[0] << "_in.__op), op);" << std::endl;
+    ss << "  AddToGraphFollowOp(*(" << def_.input_defs[0] << "_in.__op), op);" << std::endl;
   }
-  ss << std::endl;
 }
-void GenFunctionEdgesConnection(const AscIrDef &def, std::stringstream &ss) {
+bool ascir::FunctionGenerator::GenConnectInputs(std::stringstream &ss) const {
   // todo 这里与GenFunctionDefinition同理，后续删除
-  if (def.start_node) {
-    return;
+  if (def_.start_node) {
+    return false;
   }
-  if (!def.input_defs.empty()) {
+  if (!def_.input_defs.empty()) {
     // op.x = x_in;
-    for (const auto &input_def : def.input_defs) {
+    for (const auto &input_def : def_.input_defs) {
       ss << "  op." << input_def << " = " << input_def << "_in;" << std::endl;
     }
-    ss << std::endl;
   }
+  return !def_.input_defs.empty();
 }
-void GenFunctionAttrsAssignment(const AscIrDef &def, std::stringstream &ss) {
-  if (!def.attr_defs.empty()) {
+bool ascir::FunctionGenerator::GenAttrAssignment(std::stringstream &ss) const {
+  if (!def_.attr_defs.empty()) {
     // op.attr = attr;
-    for (const auto &attr_def : def.attr_defs) {
+    for (const auto &attr_def : def_.attr_defs) {
       ss << "  op." << attr_def.name << " = " << attr_def.name << ';' << std::endl;
     }
-    ss << std::endl;
   }
+  return !def_.attr_defs.empty();
 }
 
-void GenBuildGraphFunction(const AscIrDef &def, std::stringstream &ss) {
-  // 非start node：
-  // template <const int I1, const int I2>
-  // ascir::ops::OpType OpType(const char *name, const OperatorOutput<IndexN> &x_in, ...) {
-  // start node:
-  // inline ascir::ops::OpType OpType(const char *name, ascir::Graph &graph, ...) {
-  GenFunctionDefinition(def, ss);
-
-  //   ascir::ops::OpType op(name);
-  //   graph.AddNode(op);
-  GenFunctionInstance(def, ss);
-
-  //    op.x = x_in;
-  GenFunctionEdgesConnection(def, ss);
-  //    op.attr = attr;
-  GenFunctionAttrsAssignment(def, ss);
-
-  ss << "  return op;" << std::endl;
-  ss << "}" << std::endl;
-}
-
-void GenBuildGraphFunction_OverrideStartNode_1(const AscIrDef &def, std::stringstream &ss) {
-  if (!def.start_node || def.output_defs.size() != 1UL) {
-    return;
+class StartNodeFuncGenerator : public FunctionGenerator {
+ public:
+  explicit StartNodeFuncGenerator(const AscIrDef &def) : FunctionGenerator(def) {}
+  void Gen(std::stringstream &ss) const override {
+    if (!def_.start_node || def_.output_defs.size() != 1UL) {
+      return;
+    }
+    FunctionGenerator::Gen(ss);
   }
-  // inline ascir::ops::OpType OpType
-  ss << "inline " << "ascir::ops::" << def.type << ' ' << def.type
-     << "(const char *name, ascir::Graph &graph, ge::DataType dt"
-     << ", const std::vector<ascir::AxisId> &axes"
-     << ", const std::vector<ascir::SizeExpr> &repeats"
-     << ", const std::vector<ascir::SizeExpr> &strides";
+  void GenDefinition(std::stringstream &ss) const override {
+    // inline ascir::ops::OpType OpType
+    ss << "inline " << "ascir::ops::" << def_.type << ' ' << def_.type
+       << "(const char *name, ascir::Graph &graph, ge::DataType dt"
+       << ", const std::vector<ascir::AxisId> &axes"
+       << ", const std::vector<ascir::SizeExpr> &repeats"
+       << ", const std::vector<ascir::SizeExpr> &strides";
 
-  for (const auto &attr_def : def.attr_defs) {
-    ss << ", const " << attr_def.asc_ir_type << " &" << attr_def.name;
+    for (const auto &attr_def : def_.attr_defs) {
+      ss << ", const " << attr_def.asc_ir_type << " &" << attr_def.name;
+    }
+    ss << ") {" << std::endl;
   }
-  ss << ") {" << std::endl;
-
-  GenFunctionInstance(def, ss);
-  GenFunctionAttrsAssignment(def, ss);
-
-  const auto &output_name = def.output_defs[0];
-  ss << "  op." << output_name << ".dtype = dt;" << std::endl;
-  ss << "  op." << output_name << ".axis = axes;" << std::endl;
-  ss << "  op." << output_name << ".repeats = repeats;" << std::endl;
-  ss << "  op." << output_name << ".strides = strides;" << std::endl << std::endl;
-
-  ss << "  return op;" << std::endl;
-  ss << "}" << std::endl;
-}
-
-// ContiguousData
-void GenBuildGraphFunction_OverrideStartNode_2(const AscIrDef &def, std::stringstream &ss) {
-  if (!def.start_node || def.output_defs.size() != 1UL) {
-    return;
+  bool GenOutputsAssignment(std::stringstream &ss) const override {
+    const auto &output_name = def_.output_defs[0];
+    ss << "  op." << output_name << ".dtype = dt;" << std::endl;
+    ss << "  op." << output_name << ".axis = axes;" << std::endl;
+    ss << "  op." << output_name << ".repeats = repeats;" << std::endl;
+    ss << "  op." << output_name << ".strides = strides;" << std::endl;
+    return true;
   }
-  // inline ascir::ops::OpType OpType
-  ss << "inline " << "ascir::ops::" << def.type << " Contiguous" << def.type
-     << "(const char *name, ascir::Graph &graph, ge::DataType dt"
-     << ", const std::vector<ascir::Axis> &axes";
+};
 
-  for (const auto &attr_def : def.attr_defs) {
-    ss << ", const " << attr_def.asc_ir_type << " &" << attr_def.name;
+class ContiguousStartNodeFuncGenerator : FunctionGenerator {
+ public:
+  explicit ContiguousStartNodeFuncGenerator(const AscIrDef &def) : FunctionGenerator(def) {}
+  void Gen(std::stringstream &ss) const override {
+    if (!def_.start_node || def_.output_defs.size() != 1UL) {
+      return;
+    }
+    FunctionGenerator::Gen(ss);
   }
-  ss << ") {" << std::endl;
+  void GenDefinition(std::stringstream &ss) const override {
+    ss << "inline " << "ascir::ops::" << def_.type << " Contiguous" << def_.type
+       << "(const char *name, ascir::Graph &graph, ge::DataType dt"
+       << ", const std::vector<ascir::Axis> &axes";
 
-  GenFunctionInstance(def, ss);
-  GenFunctionAttrsAssignment(def, ss);
-
-  const auto &output_name = def.output_defs[0];
-  ss << "  op." << output_name << ".dtype = dt;" << std::endl;
-  ss << "  op." << output_name << ".SetContiguousView(axes);" << std::endl << std::endl;
-
-  ss << "  return op;" << std::endl;
-  ss << "}" << std::endl;
-}
+    for (const auto &attr_def : def_.attr_defs) {
+      ss << ", const " << attr_def.asc_ir_type << " &" << attr_def.name;
+    }
+    ss << ") {" << std::endl;
+  }
+  bool GenOutputsAssignment(std::stringstream &ss) const override {
+    const auto &output_name = def_.output_defs[0];
+    ss << "  op." << output_name << ".dtype = dt;" << std::endl;
+    ss << "  op." << output_name << ".SetContiguousView(axes);" << std::endl;
+    return true;
+  }
+};
 
 void GetHeaderGuarderFromPath(const char *path, std::stringstream &ss) {
   auto name = GetPureFileName(path);
@@ -289,9 +312,9 @@ void GenAll(std::stringstream &ss) {
   ss << "namespace ascir {" << std::endl;
   ss << "namespace cg {" << std::endl;
   for (const auto &key_and_def : ordered_keys_to_def) {
-    GenBuildGraphFunction(key_and_def.second, ss);
-    GenBuildGraphFunction_OverrideStartNode_1(key_and_def.second, ss);
-    GenBuildGraphFunction_OverrideStartNode_2(key_and_def.second, ss);
+    FunctionGenerator(key_and_def.second).Gen(ss);
+    StartNodeFuncGenerator(key_and_def.second).Gen(ss);
+    ContiguousStartNodeFuncGenerator(key_and_def.second).Gen(ss);
   }
   ss << "}" << std::endl;               // namespace cg
   ss << "}" << std::endl << std::endl;  // namespace ascir
