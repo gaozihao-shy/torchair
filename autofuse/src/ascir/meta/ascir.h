@@ -929,6 +929,8 @@ class Graph : public ge::Graph {
 
   explicit Graph(const char *name);
 
+  void AddNode(ge::Operator &op);
+
   SizeVar CreateSizeVar(const std::string &name, SizeVar::Type type, int64_t value);
   SizeVar CreateSizeVar(const std::string &name);
   SizeVar CreateSizeVar(const std::string &name, const int64_t value);

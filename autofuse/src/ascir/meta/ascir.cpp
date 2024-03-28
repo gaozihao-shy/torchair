@@ -3,6 +3,7 @@
 #include <string>
 
 #include "graph_utils_ex.h"
+#include "node_utils_ex.h"
 
 using namespace ascir;
 
@@ -569,6 +570,12 @@ void Graph::SortByExecOrder() {
     const NodeView node_b(b);
     return node_a.attr.sched.exec_order < node_b.attr.sched.exec_order;
   });
+}
+void Graph::AddNode(ge::Operator &op) {
+  auto op_desc = ge::OpDescUtils::GetOpDescFromOperator(op);
+  auto node = ge::GraphUtilsEx::GetComputeGraph(*this)->AddNode(op_desc);
+  auto new_op = ge::OpDescUtils::CreateOperatorFromNode(node);
+  std::swap(new_op, op);
 }
 
 NodeViewIter::NodeViewIter(NodeViewVisitor::Iterator &&iter) : ge::ComputeGraph::Vistor<ge::NodePtr>::Iterator(iter) {}
