@@ -34,3 +34,56 @@ TEST(AscirCast, DataType_Attr_SetOk) {
   auto op_desc = cast_node->GetOpDesc();
   AttrEq(op_desc, ascir::ops::Cast::ATTR_dst_type, ge::DT_FLOAT16);
 }
+
+TEST(AscirOps_StartNode, Ok) {
+  ascir::Graph graph("test_graph");
+  auto A = graph.CreateSizeVar("A");
+  auto B = graph.CreateSizeVar("B");
+  auto C = graph.CreateSizeVar("C");
+  auto a = graph.CreateAxis("a", A);
+  auto b = graph.CreateAxis("b", B);
+  auto c = graph.CreateAxis("c", C);
+
+  auto data = ascir::cg::Data("test_op", graph, ge::DT_FLOAT16,
+                              {a.id, b.id, c.id},
+                              {A, B, C},
+                              {B*C, C, ascir::SizeExpr::One()});
+
+  auto data_ret = graph.Find("test_op");
+
+  EXPECT_EQ(data_ret.outputs[0].dtype, ge::DT_FLOAT16);
+  EXPECT_EQ(data_ret.outputs[0].axis[0], a.id);
+  EXPECT_EQ(data_ret.outputs[0].axis[1], b.id);
+  EXPECT_EQ(data_ret.outputs[0].axis[2], c.id);
+  EXPECT_EQ(data_ret.outputs[0].repeats[0], A);
+  EXPECT_EQ(data_ret.outputs[0].repeats[1], B);
+  EXPECT_EQ(data_ret.outputs[0].repeats[2], C);
+  EXPECT_EQ(data_ret.outputs[0].strides[0], B*C);
+  EXPECT_EQ(data_ret.outputs[0].strides[1], C);
+  EXPECT_EQ(data_ret.outputs[0].strides[2], ascir::SizeExpr{});
+}
+
+TEST(AscirOps_ContiguousStartNode, Ok) {
+  ascir::Graph graph("test_graph");
+  auto A = graph.CreateSizeVar("A");
+  auto B = graph.CreateSizeVar("B");
+  auto C = graph.CreateSizeVar("C");
+  auto a = graph.CreateAxis("a", A);
+  auto b = graph.CreateAxis("b", B);
+  auto c = graph.CreateAxis("c", C);
+
+  auto data = ascir::cg::ContiguousData("test_op", graph, ge::DT_FLOAT16, {a, b, c});
+
+  auto data_ret = graph.Find("test_op");
+
+  EXPECT_EQ(data_ret.outputs[0].dtype, ge::DT_FLOAT16);
+  EXPECT_EQ(data_ret.outputs[0].axis[0], a.id);
+  EXPECT_EQ(data_ret.outputs[0].axis[1], b.id);
+  EXPECT_EQ(data_ret.outputs[0].axis[2], c.id);
+  EXPECT_EQ(data_ret.outputs[0].repeats[0], A);
+  EXPECT_EQ(data_ret.outputs[0].repeats[1], B);
+  EXPECT_EQ(data_ret.outputs[0].repeats[2], C);
+  EXPECT_EQ(data_ret.outputs[0].strides[0], B*C);
+  EXPECT_EQ(data_ret.outputs[0].strides[1], C);
+  EXPECT_EQ(data_ret.outputs[0].strides[2], ascir::SizeExpr{});
+}

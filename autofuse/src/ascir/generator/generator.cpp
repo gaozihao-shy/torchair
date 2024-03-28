@@ -188,6 +188,61 @@ void GenBuildGraphFunction(const AscIrDef &def, std::stringstream &ss) {
   ss << "}" << std::endl;
 }
 
+void GenBuildGraphFunction_OverrideStartNode_1(const AscIrDef &def, std::stringstream &ss) {
+  if (!def.start_node || def.output_defs.size() != 1UL) {
+    return;
+  }
+  // inline ascir::ops::OpType OpType
+  ss << "inline " << "ascir::ops::" << def.type << ' ' << def.type
+     << "(const char *name, ascir::Graph &graph, ge::DataType dt"
+     << ", const std::vector<ascir::AxisId> &axes"
+     << ", const std::vector<ascir::SizeExpr> &repeats"
+     << ", const std::vector<ascir::SizeExpr> &strides";
+
+  for (const auto &attr_def : def.attr_defs) {
+    ss << ", const " << attr_def.asc_ir_type << " &" << attr_def.name;
+  }
+  ss << ") {" << std::endl;
+
+  GenFunctionInstance(def, ss);
+  GenFunctionAttrsAssignment(def, ss);
+
+  const auto &output_name = def.output_defs[0];
+  ss << "  op." << output_name << ".dtype = dt;" << std::endl;
+  ss << "  op." << output_name << ".axis = axes;" << std::endl;
+  ss << "  op." << output_name << ".repeats = repeats;" << std::endl;
+  ss << "  op." << output_name << ".strides = strides;" << std::endl << std::endl;
+
+  ss << "  return op;" << std::endl;
+  ss << "}" << std::endl;
+}
+
+// ContiguousData
+void GenBuildGraphFunction_OverrideStartNode_2(const AscIrDef &def, std::stringstream &ss) {
+  if (!def.start_node || def.output_defs.size() != 1UL) {
+    return;
+  }
+  // inline ascir::ops::OpType OpType
+  ss << "inline " << "ascir::ops::" << def.type << " Contiguous" << def.type
+     << "(const char *name, ascir::Graph &graph, ge::DataType dt"
+     << ", const std::vector<ascir::Axis> &axes";
+
+  for (const auto &attr_def : def.attr_defs) {
+    ss << ", const " << attr_def.asc_ir_type << " &" << attr_def.name;
+  }
+  ss << ") {" << std::endl;
+
+  GenFunctionInstance(def, ss);
+  GenFunctionAttrsAssignment(def, ss);
+
+  const auto &output_name = def.output_defs[0];
+  ss << "  op." << output_name << ".dtype = dt;" << std::endl;
+  ss << "  op." << output_name << ".SetContiguousView(axes);" << std::endl << std::endl;
+
+  ss << "  return op;" << std::endl;
+  ss << "}" << std::endl;
+}
+
 void GetHeaderGuarderFromPath(const char *path, std::stringstream &ss) {
   auto name = GetPureFileName(path);
 
@@ -235,6 +290,8 @@ void GenAll(std::stringstream &ss) {
   ss << "namespace cg {" << std::endl;
   for (const auto &key_and_def : ordered_keys_to_def) {
     GenBuildGraphFunction(key_and_def.second, ss);
+    GenBuildGraphFunction_OverrideStartNode_1(key_and_def.second, ss);
+    GenBuildGraphFunction_OverrideStartNode_2(key_and_def.second, ss);
   }
   ss << "}" << std::endl;               // namespace cg
   ss << "}" << std::endl << std::endl;  // namespace ascir
