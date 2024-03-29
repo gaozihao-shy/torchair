@@ -58,6 +58,8 @@ class LoopGuard {
       op.attr.sched.axis = context->GetLoopAxisIds();  \
     }                                                  \
   } while (0)
+
+void AddToGraphFollowOp(const ge::Operator &op, ge::Operator &new_op);
 }  // namespace cg
 }  // namespace ascir
 #endif  // AUTOFUSE_CG_UTILS_H
