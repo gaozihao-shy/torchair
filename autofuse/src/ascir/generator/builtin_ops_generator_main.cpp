@@ -17,7 +17,8 @@
 #include <iostream>
 
 int main(int argc, char *argv[]) {
-  if (argc != 2) {
+  constexpr int kExpectArgNum = 2;
+  if (argc != kExpectArgNum) {
     std::cerr << "Arg format: ascir_builtin_ops_header_generator </path/to/header/file>" << std::endl;
     return 1;
   }

@@ -112,7 +112,7 @@ TEST(TestAscir, ContiguousView_CreateOk) {
   AttrEq(result_y, data.y.repeats.DENS, vector<vector<int64_t>>{{}, {}, {}, {}});
 
   AttrEq(result_y, data.y.strides.NUM_OF_FACTOR, 4);
-  AttrEq(result_y, data.y.strides.NUMS, vector<vector<int64_t>>{{B.id,C.id,D.id}, {C.id,D.id}, {D.id}, {}});
+  AttrEq(result_y, data.y.strides.NUMS, vector<vector<int64_t>>{{B.id, C.id, D.id}, {C.id, D.id}, {D.id}, {}});
   AttrEq(result_y, data.y.strides.DENS, vector<vector<int64_t>>{{}, {}, {}, {}});
 }
 

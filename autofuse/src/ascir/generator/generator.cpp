@@ -203,7 +203,6 @@ bool ascir::FunctionGenerator::GenConnectInputs(std::stringstream &ss) const {
     return false;
   }
   if (!def_.input_defs.empty()) {
-    // op.x = x_in;
     for (const auto &input_def : def_.input_defs) {
       ss << "  op." << input_def << " = " << input_def << "_in;" << std::endl;
     }
@@ -212,7 +211,6 @@ bool ascir::FunctionGenerator::GenConnectInputs(std::stringstream &ss) const {
 }
 bool ascir::FunctionGenerator::GenAttrAssignment(std::stringstream &ss) const {
   if (!def_.attr_defs.empty()) {
-    // op.attr = attr;
     for (const auto &attr_def : def_.attr_defs) {
       ss << "  op." << attr_def.name << " = " << attr_def.name << ';' << std::endl;
     }
@@ -298,7 +296,8 @@ void GetHeaderGuarderFromPath(const char *path, std::stringstream &ss) {
 }  // namespace
 
 void GenAll(std::stringstream &ss) {
-  std::stringstream ss_asc_ir, ss_ge_ir;
+  std::stringstream ss_asc_ir;
+  std::stringstream ss_ge_ir;
 
   ss << R"(#include "ascir_ops_utils.h")" << std::endl << std::endl;
   ss << R"(#include "cg_utils.h")" << std::endl << std::endl;
