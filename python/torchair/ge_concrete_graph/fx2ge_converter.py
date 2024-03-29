@@ -392,6 +392,17 @@ class ViewOfInput:
         self._meta_output_stride = list(meta_output.stride())
         self._meta_output_offset = meta_output.storage_offset()
 
+    @staticmethod
+    def _get_sym_int_value(sym_exper, value_of_sym):
+        if isinstance(sym_exper, int):
+            return sym_exper
+
+        symbol = sympy.symbols(str(sym_exper))
+        if symbol in value_of_sym.keys():
+            return value_of_sym[symbol]
+        else:
+            return sympy.simplify(str(sym_exper)).subs(value_of_sym)
+
     def compute_output(self, *args):
         real_input = args[self._fx_input_index]
         value_of_sym = self._compute_value_of_sym(*args)
@@ -410,14 +421,14 @@ class ViewOfInput:
         return value_of_sym
 
     def _compute_output_shape_stride_offset(self, value_of_sym):
-        if value_of_sym is None:
+        if value_of_sym is None or len(value_of_sym) == 0:
             return self._meta_output_shape, self._meta_output_stride, self._meta_output_offset
         output_shape, output_stride = [], []
         for meta_output_shape in self._meta_output_shape:
-            output_shape.append(sympy.simplify(str(meta_output_shape)).subs(value_of_sym))
+            output_shape.append(self._get_sym_int_value(meta_output_shape, value_of_sym))
         for meta_output_stride in self._meta_output_stride:
-            output_stride.append(sympy.simplify(str(meta_output_stride)).subs(value_of_sym))
-        output_offset = sympy.simplify(str(self._meta_output_offset)).subs(value_of_sym)
+            output_stride.append(self._get_sym_int_value(meta_output_stride, value_of_sym))
+        output_offset = self._get_sym_int_value(self._meta_output_offset, value_of_sym)
         return output_shape, output_stride, output_offset
 
 
