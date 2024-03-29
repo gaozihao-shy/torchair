@@ -60,6 +60,8 @@ class LoopGuard {
   } while (0)
 
 void AddToGraphFollowOp(const ge::Operator &op, ge::Operator &new_op);
+int64_t GenNextExecId(const ge::Operator &op);
+int64_t GenNextExecId(const ascir::Graph &graph);
 }  // namespace cg
 }  // namespace ascir
 #endif  // AUTOFUSE_CG_UTILS_H

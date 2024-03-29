@@ -112,3 +112,24 @@ TEST(AscirOps_FlashSoftmaxInferDataType, Ok) {
   EXPECT_EQ(fs.outputs[1].dtype, ge::DT_INT32);
   EXPECT_EQ(fs.outputs[2].dtype, ge::DT_INT32);
 }
+TEST(AscirOps, ExecOrderIncreaseOk) {
+  ascir::Graph graph("test_graph");
+  auto A = graph.CreateSizeVar("A");
+  auto B = graph.CreateSizeVar("B");
+  auto C = graph.CreateSizeVar("C");
+  auto a = graph.CreateAxis("a", A);
+  auto b = graph.CreateAxis("b", B);
+  auto c = graph.CreateAxis("c", C);
+
+  auto data0 = ascir::cg::ContiguousData("data0", graph, ge::DT_INT32, {a, b, c});
+  auto data1 = ascir::cg::ContiguousData("data1", graph, ge::DT_FLOAT16, {a, b, c});
+
+  ascir::cg::FlashSoftmax("fs", data0.y, data1.y);
+
+  auto data0_node = graph.Find("data0");
+  auto data1_node = graph.Find("data1");
+  auto fs_node = graph.Find("fs");
+  EXPECT_EQ(static_cast<int64_t>(data0_node.attr.sched.exec_order), 0);
+  EXPECT_EQ(static_cast<int64_t>(data1_node.attr.sched.exec_order), 1);
+  EXPECT_EQ(static_cast<int64_t>(fs_node.attr.sched.exec_order), 2);
+}

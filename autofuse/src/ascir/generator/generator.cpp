@@ -126,6 +126,7 @@ class FunctionGenerator {
   virtual bool GenConnectInputs(std::stringstream &ss) const;
   virtual bool GenAttrAssignment(std::stringstream &ss) const;
   virtual void GenSchedInfo(std::stringstream &ss) const {
+    ss << "  op.attr.sched.exec_order = GenNextExecId(op);" << std::endl;
     ss << "  SET_SCHED_AXIS_IF_IN_CONTEXT();" << std::endl;
   }
   virtual bool GenOutputsAssignment(std::stringstream &ss) const {
