@@ -125,7 +125,7 @@ genhtml coverage.info -o coverage_report
 ## 在合适的位置添加torch.compile，并指定npu后端
 ```python
 import torchair
-# torchair提供了一些额外的编译选项，您可以在此处指定，也可以设置为None使用默认选项
+# TorchAir提供了一些额外的编译选项，您可以在此处指定，也可以设置为None使用默认选项
 npu_backend = torchair.get_npu_backend(compiler_config=None)
 torch.compile(model, backend=npu_backend)
 ```
