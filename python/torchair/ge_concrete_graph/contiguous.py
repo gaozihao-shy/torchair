@@ -1,5 +1,9 @@
+from audioop import reverse
 from torchair.ge_concrete_graph.ge_graph import Tensor, is_sym, DataType
 from . import ge_apis as ge
+
+param_needtranspose = False
+param_needstridedslice = False
 
 
 def is_contiguous(stride, shape):
@@ -47,6 +51,66 @@ def build_reshape_node(npu_input, meta_input, graph_inputs):
     return ge.Reshape(npu_input, ge.Pack(target_shape, N=len(target_shape), axis=0))
 
 
+def build_valid_stride(stride, shape, srcstride, srcshape):
+    global param_needtranspose
+    last_stride = 9223372036854775807
+    simplestride, simpleshape, srcsimplestride, srcsimpleshape = [], [], [], []
+    strideindexdicts, srcstrideindexdicts = {}, {}
+
+    for i,j in zip(stride, shape):
+        if i != 0 and j != 1:
+            simplestride.append(int(i))
+            simpleshape.append(int(j))
+    for index in range(len(simplestride)):
+        strideindexdicts[index] = [simplestride[index], simpleshape[index]]
+        if last_stride < simplestride[index]:
+            param_needtranspose = True
+        last_stride = simplestride[index]
+    
+    for i,j in zip(srcstride, srcshape):
+        if i != 0 and j != 1:
+            srcsimplestride.append(int(i))
+            srcsimpleshape.append(int(j))
+    for index in range(len(srcsimplestride)):
+        srcstrideindexdicts[index] = [srcsimplestride[index], srcsimpleshape[index]]
+    
+    return strideindexdicts, srcstrideindexdicts
+
+
+def build_transpose_perm(strideindexdicts):
+    perm = []
+    strideindexdicts = dict(sorted(strideindexdicts.items(), key = lambda strideindexdicts:strideindexdicts[1][0], \
+        reverse = True))
+    for indexes in strideindexdicts.keys():
+        perm.append(int(indexes))
+    return perm, strideindexdicts
+
+def can_optimize_slice(strideindexdicts, srcstrideindexdicts):
+    simplemeta = list(strideindexdicts.values())
+    srcsimplemeta = list(srcstrideindexdicts.values())
+    last_stride = simplemeta[0][0]
+    param_needstridedslice = True if simplemeta[-1][0] == 1 else False
+    for i in range(1, len(simplemeta) - 1):
+        if last_stride % simplemeta[i][0]:
+            param_needstridedslice = False
+        if last_stride < simplemeta[i][0] * (simplemeta[i + 1][0] - 1):
+            return AssertionError("unsupported case for slice")
+    if simplemeta == srcsimplemeta:
+        param_needstridedslice = False
+    return param_needstridedslice
+
+
+def build_slice_param(strideindexdicts, meta_offset):
+    offsets = [None] * len(strideindexdicts)
+    srcsliceshape = [None] * len(strideindexdicts)
+    offset = meta_offset
+    for meta in strideindexdicts.items():
+        offsets[meta[0]] = offset / meta[1][0]
+        offset = offset % meta[1][0]
+        srcsliceshape[meta[0]] = meta[1][2]
+    return offsets, srcsliceshape
+
+
 def contiguous(npu_input, meta_input, graph_inputs):
     # todo: why we need check symsize is None ?
     if not isinstance(npu_input, Tensor) or is_sym(meta_input) or npu_input.symsize is None:
@@ -63,7 +127,24 @@ def contiguous(npu_input, meta_input, graph_inputs):
     if is_contiguous(meta_stride, meta_shape):
         npu_input = build_reshape_node(npu_input, meta_input, graph_inputs)
     else:
-        # check transpose and slice
-        raise AssertionError
+        global param_needtranspose
+        global param_needstridedslice
+        strideindexdicts, srcstrideindexdicts = build_valid_stride(meta_stride, meta_shape, npu_stride, npu_shape)
+        if param_needtranspose:
+            perm, strideindexdicts = build_transpose_perm(strideindexdicts)
+        param_needstridedslice = can_optimize_slice(strideindexdicts, srcstrideindexdicts)
+        if param_needstridedslice:
+            offsets, srcsliceshape = build_slice_param(strideindexdicts, meta_offset)
+
+        if param_needstridedslice:
+            slice_outputs = ge.SliceD(npu_input, offsets, srcsliceshape)
+
+            if param_needtranspose:
+                npu_input = ge.Transpose(slice_outputs, perm)
+            else:
+                npu_input = slice_outputs
+        
+        if param_needtranspose:
+            npu_input = ge.Transpose(npu_input, perm)
 
     return npu_input

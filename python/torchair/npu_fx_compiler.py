@@ -27,7 +27,7 @@ from torch._dynamo.utils import detect_fake_mode
 
 from torchair.core.concrete_graph import ConcreteGraphBase, ValuePack, _is_symlist
 from torchair.core.utils import logger
-from torchair.ge_concrete_graph.ge_graph import is_sym, _torch_tensor_to_ge_const
+from torchair.ge_concrete_graph.ge_graph import Tensor, is_sym, _torch_tensor_to_ge_const
 from torchair.ge_concrete_graph.utils import get_used_syms_in_meta
 from torchair.ge_concrete_graph.fx2ge_converter import GeConcreteGraph as ConcreteGraph
 from torchair.ge_concrete_graph.contiguous import contiguous
@@ -117,6 +117,16 @@ def flatten_meta_outputs(meta_outputs):
     return flat_outputs
 
 
+def is_view_case(target, args):
+    if str(target) in view_white_list:
+        if str(target) == 'aten.slice.Tensor':
+            if isinstance(args[2], Tensor) or isinstance(args[3], Tensor) or \
+                isinstance(args[4], Tensor) or args[4] != 1:
+                return False
+        return True
+    return False
+
+
 def get_view_outputs(target, args, meta_outputs):
     view_output = args[view_white_list[str(target)]]
     if isinstance(meta_outputs, (tuple, list)):
@@ -128,7 +138,7 @@ def get_view_outputs(target, args, meta_outputs):
 
 
 def get_view_optimize_outputs(graph, target, args_npu, kwargs_npu, meta_outputs, args_meta, kwargs_meta):
-    if str(target) in view_white_list:
+    if is_view_case(target, args_npu):
         npu_outputs = get_view_outputs(target, args_npu, meta_outputs)
     else:
         if len(args_npu) != len(args_meta) or len(kwargs_npu) != len(kwargs_meta):
