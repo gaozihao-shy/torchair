@@ -104,10 +104,10 @@ def build_slice_param(strideindexdicts, meta_offset):
     offsets = [None] * len(strideindexdicts)
     srcsliceshape = [None] * len(strideindexdicts)
     offset = meta_offset
-    for meta in strideindexdicts.items():
-        offsets[meta[0]] = offset / meta[1][0]
+    for index, meta in enumerate(strideindexdicts.items()):
+        offsets[index] = offset // meta[1][0]
         offset = offset % meta[1][0]
-        srcsliceshape[meta[0]] = meta[1][1]
+        srcsliceshape[index] = meta[1][1]
     return offsets, srcsliceshape
 
 
