@@ -1484,6 +1484,34 @@ class TorchairSt(unittest.TestCase):
         b = 4
         model(x, b)
 
+    def test_autograd_dynamic_sym(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x):
+                x = x + 1
+                return x, x.size()
+
+        model = torch.compile(Model(), backend=npu_backend, dynamic=True)
+        input0 = torch.randn(size=(4, 2, 4, 4), dtype=torch.float32, requires_grad=True)
+        res = model(input0)
+        self.assertEqual(res[1], torch.Size([4, 2, 4, 4]))
+
+    def test_autograd_dynamic_symexpr(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x, a):
+                return torch.split(x[1:4, 1:4].transpose(0, 1), a)
+
+        model = torch.compile(Model(), backend=npu_backend, dynamic=True)
+
+        input0 = torch.randn(size=(4, 4), dtype=torch.float32, requires_grad=True)
+        res = model(input0, 2)
+        self.assertEqual(res[1].size(), torch.Size([1, 3]))
+
 
 if __name__ == '__main__':
     unittest.main()
