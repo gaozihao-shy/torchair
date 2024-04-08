@@ -34,8 +34,8 @@ def get_sym_node_from_graph_inputs(symbol_dim, graph_inputs):
             if is_sym(dim_val) and dim_val == symbol_dim:
                 find_sym_in_inputs = True
                 return ge.Gather(ge.Shape(input, dtype=DataType.DT_INT32), dim_idx)
-        if not find_sym_in_inputs:
-            raise AssertionError("unsupported case for reshape.")
+    if not find_sym_in_inputs:
+        raise AssertionError("unsupported case for reshape.")
 
 
 def build_reshape_node(npu_input, meta_input, graph_inputs):
@@ -107,7 +107,7 @@ def build_slice_param(strideindexdicts, meta_offset):
     for meta in strideindexdicts.items():
         offsets[meta[0]] = offset / meta[1][0]
         offset = offset % meta[1][0]
-        srcsliceshape[meta[0]] = meta[1][2]
+        srcsliceshape[meta[0]] = meta[1][1]
     return offsets, srcsliceshape
 
 
@@ -137,14 +137,15 @@ def contiguous(npu_input, meta_input, graph_inputs):
             offsets, srcsliceshape = build_slice_param(strideindexdicts, meta_offset)
 
         if param_needstridedslice:
-            slice_outputs = ge.SliceD(npu_input, offsets, srcsliceshape)
+            slice_outputs = ge.Slice(npu_input, offsets, srcsliceshape)
 
             if param_needtranspose:
                 npu_input = ge.Transpose(slice_outputs, perm)
             else:
                 npu_input = slice_outputs
         
-        if param_needtranspose:
-            npu_input = ge.Transpose(npu_input, perm)
+        else:
+            if param_needtranspose:
+                npu_input = ge.Transpose(npu_input, perm)
 
     return npu_input

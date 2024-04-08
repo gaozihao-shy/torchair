@@ -116,13 +116,29 @@ def flatten_meta_outputs(meta_outputs):
             flat_outputs.append(i)
     return flat_outputs
 
+def is_sym_node(meta_dim, graph_inputs):
+    for input in graph_inputs:
+        if input.symsize is None:
+            continue
+        is_single_sym_in_inputs = False
+        for dim_val in input.symsize:
+            if is_sym(dim_val) and dim_val == meta_dim:
+                is_single_sym_in_inputs = True
+    return is_single_sym_in_inputs
 
-def is_view_case(target, args):
-    if str(target) in view_white_list:
-        if str(target) == 'aten.slice.Tensor':
-            if isinstance(args[2], Tensor) or isinstance(args[3], Tensor) or \
-                isinstance(args[4], Tensor) or args[4] != 1:
+
+def is_view_case(target, args, meta_outputs, graph):
+    if str(target) == 'aten.slice.Tensor':
+        if isinstance(args[2], Tensor) or isinstance(args[3], Tensor):
+            return False
+        if len(args) == 5:
+            if isinstance(args[4], Tensor) or args[4] != 1:
                 return False
+    if str(target) == 'aten.view.default':
+        for meta_dim in meta_outputs.size():
+            if is_sym(meta_dim):
+                return is_sym_node(meta_dim, graph.inputs)
+    if str(target) in view_white_list :
         return True
     return False
 
@@ -152,7 +168,7 @@ def build_ge_meta(args_npu, kwargs_npu):
 def get_view_optimize_outputs(graph, target, args_npu, kwargs_npu, meta_outputs, args_meta, kwargs_meta, func):
     args_meta_con, kwargs_meta_con = build_ge_meta(args_npu, kwargs_npu)
     meta_ge_outputs = func(target, args_meta_con, kwargs_meta_con)
-    if is_view_case(target, args_npu):
+    if is_view_case(target, args_npu, meta_outputs, graph):
         npu_outputs = get_view_outputs(target, args_npu, meta_outputs, meta_ge_outputs)
     else:
         if len(args_npu) != len(args_meta) or len(kwargs_npu) != len(kwargs_meta):
