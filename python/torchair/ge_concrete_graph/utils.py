@@ -208,7 +208,7 @@ def dump_graph(path: str, graph):
 
 def get_used_syms_in_meta(meta):
     if is_sym(meta):
-        return {meta}
+        return sympy.simplify(str(meta)).free_symbols
     used_syms_in_meta = sympy.simplify(str(meta.storage_offset())).free_symbols
     output_shape = list(meta.size())
     output_stride = list(meta.stride())

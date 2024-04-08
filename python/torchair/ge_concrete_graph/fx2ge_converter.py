@@ -388,13 +388,21 @@ class ViewOfInput:
     def __init__(self, index, meta_output, sym_value_mapping):
         self._fx_input_index = index
         self._sym_value_mapping = sym_value_mapping
-        self._meta_output_shape = list(meta_output.size())
-        self._meta_output_stride = list(meta_output.stride())
-        self._meta_output_offset = meta_output.storage_offset()
+        self._fx_output_smy = None
+        if is_sym(meta_output):
+            # 可以是符号或者符号表达式
+            self._fx_output_smy = meta_output
+        else:
+            self._meta_output_shape = list(meta_output.size())
+            self._meta_output_stride = list(meta_output.stride())
+            self._meta_output_offset = meta_output.storage_offset()
 
     def compute_output(self, *args):
         real_input = args[self._fx_input_index]
         value_of_sym = self._compute_value_of_sym(*args)
+        if is_sym(self._fx_output_smy):
+            # 符号和符号表达式进行值替换
+            return int(sympy.simplify(str(self._fx_output_smy)).subs(value_of_sym))
         output_shape, output_stride, output_offset \
             = self._compute_output_shape_stride_offset(value_of_sym)
         return torch.as_strided(real_input, output_shape, output_stride, output_offset)
@@ -626,7 +634,7 @@ class GeConcreteGraph(ConcreteGraphBase):
 
             is_view2output_flag = False
             for input_index, input in enumerate(self.inputs):
-                if torch._C._is_alias_of(input.meta, arg.meta):
+                if torch._C._is_alias_of(input.meta, arg.meta) or is_sym(arg.meta):
                     is_view2output_flag = True
                     fx_input_index = fx_inputs_mapping_reverse[input_index]
                     used_syms_in_meta_output = get_used_syms_in_meta(arg.meta)
