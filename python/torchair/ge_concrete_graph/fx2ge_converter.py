@@ -390,6 +390,7 @@ class ViewOfInput:
         self._sym_value_mapping = sym_value_mapping
         self._fx_output_smy = None
         if is_sym(meta_output):
+            # 可以是符号或者符号表达式
             self._fx_output_smy = meta_output
         else:
             self._meta_output_shape = list(meta_output.size())
@@ -400,7 +401,8 @@ class ViewOfInput:
         real_input = args[self._fx_input_index]
         value_of_sym = self._compute_value_of_sym(*args)
         if is_sym(self._fx_output_smy):
-            return value_of_sym[str(self._fx_output_smy)]
+            # 符号和符号表达式进行值替换
+            return int(sympy.simplify(str(self._fx_output_smy)).subs(value_of_sym))
         output_shape, output_stride, output_offset \
             = self._compute_output_shape_stride_offset(value_of_sym)
         return torch.as_strided(real_input, output_shape, output_stride, output_offset)
