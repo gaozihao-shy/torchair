@@ -124,7 +124,7 @@ def build_slice_param(strideindexdicts, meta_offset, meta_storage_size):
         offset = offset % int(meta[1][0])
         dstsliceshape[index] = meta[1][1]
     shapesize = 1
-    for i in range(len(strideindexdicts) - 2, 0, -1):
+    for i in range(len(strideindexdicts) - 2, -1, -1):
         srcsliceshape[i + 1] = stridepairs[i][1][0] / stridepairs[i + 1][1][0]
         shapesize *= srcsliceshape[i + 1]
     srcsliceshape[0] = meta_storage_size / shapesize
