@@ -14,7 +14,6 @@ from torch.utils._mode_utils import no_dispatch
 from torchair.core.utils import logger
 from torchair.ge_concrete_graph.ge_ir_pb2 import ModelDef, GraphDef, OpDef, AttrDef, TensorDescriptor
 from torchair.ge_concrete_graph.ge_ir_pb2 import DataType as ProtoDataType
-from torchair.ge_concrete_graph.contiguous import compute_contiguous_stride
 
 local_variable = threading.local()
 
@@ -602,7 +601,6 @@ class Tensor:
         self._desc = node.output_desc[index]
         self._meta = None
         self._symsize = None
-        self._symstride = None
         self._torch_dtype = None
         self._ge_dtype = DataType.DT_UNDEFINED
 
@@ -663,12 +661,6 @@ class Tensor:
             self._symsize = []
             self._desc.attr['_meta'].s = compat_as_bytes(
                 f"{type(meta_output)}({meta_output})")
-
-    def set_stride(self):
-        if isinstance(self._meta, torch.Tensor):
-            self._symstride = compute_contiguous_stride(self.symsize)
-        else:
-            self._symstride = None
 
     def __repr__(self) -> str:
         return f'Tensor({self.tensor}, dtype={_ge_proto_dtype_str(self.desc.dtype)}, size={self._symsize})'

@@ -153,23 +153,9 @@ def get_view_outputs(target, args, meta_outputs):
         raise AssertionError
 
 
-def build_ge_meta(args_npu, kwargs_npu):
-    args_meta_con = []
-    kwargs_meta_con = {}
-    for npu_input in args_npu:
-        if isinstance(npu_input, Tensor):
-            args_meta_con.append(torch.ones(npu_input.symsize, device = 'meta'))
-    for key, val in kwargs_npu:
-        if isinstance(val, Tensor):
-            kwargs_meta_con[key] = torch.ones(val.symsize, device = 'meta')
-    return args_meta_con, kwargs_meta_con
-
-
-def get_view_optimize_outputs(graph, target, args_npu, kwargs_npu, meta_outputs, args_meta, kwargs_meta, func):
-    args_meta_con, kwargs_meta_con = build_ge_meta(args_npu, kwargs_npu)
-    meta_ge_outputs = func(target, args_meta_con, kwargs_meta_con)
+def get_view_optimize_outputs(graph, target, args_npu, kwargs_npu, meta_outputs, args_meta, kwargs_meta):
     if is_view_case(target, args_npu, meta_outputs, graph):
-        npu_outputs = get_view_outputs(target, args_npu, meta_outputs, meta_ge_outputs)
+        npu_outputs = get_view_outputs(target, args_npu, meta_outputs)
     else:
         if len(args_npu) != len(args_meta) or len(kwargs_npu) != len(kwargs_meta):
             raise AssertionError
@@ -268,7 +254,7 @@ class NpuGraphConverter(Interpreter):
                 npu_outputs = make_real_tensor_like(meta_outputs)
             elif is_view_optimize:
                 npu_outputs = get_view_optimize_outputs(self._graph, target, args_npu, kwargs_npu, meta_outputs,
-                                                        args_meta, kwargs_meta, func)
+                                                        args_meta, kwargs_meta)
             else:
                 npu_outputs = self._graph.parse_node(target, args_npu, kwargs_npu, meta_outputs)
             return self._get_value_pack(meta_outputs, npu_outputs)

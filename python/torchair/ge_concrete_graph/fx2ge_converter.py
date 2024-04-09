@@ -149,7 +149,6 @@ def get_meta_outputs(meta_outputs):
 def set_ge_outputs(ge_outputs, meta_outputs):
     if isinstance(ge_outputs, ge.Tensor):
         ge_outputs.set_meta(meta_outputs)
-        ge_outputs.set_stride()
     elif isinstance(ge_outputs, int):
         if not isinstance(meta_outputs, (torch.SymInt, int)):
             raise AssertionError("meta_outputs must be a torch.SymInt or an integer.")
@@ -596,7 +595,6 @@ class GeConcreteGraph(ConcreteGraphBase):
             data = ge.Data(index=len(self._inputs),
                            dtype=sym_to_ge_dtype(meta_outputs), shape=[], placement='CPU', node_name=target)
             data.set_meta(meta_outputs)
-            data.set_stride()
             self._inputs.append(data)
             self._input_placements.append(Placement.HOST)
         else:
@@ -609,7 +607,6 @@ class GeConcreteGraph(ConcreteGraphBase):
             data = ge.Data(index=len(self._inputs), dtype=dtype,
                            shape=shape, placement='CPU' if (placement == Placement.HOST) else 'NPU', node_name=target)
             data.set_meta(meta_outputs)
-            data.set_stride()
             self._inputs.append(data)
             self._input_placements.append(placement)
         return self._inputs[-1]
@@ -679,7 +676,7 @@ class GeConcreteGraph(ConcreteGraphBase):
         if converter is None:
             raise RuntimeError(f"Unsupported torch op {target} by ge")
         if converter.require_meta:
-            ge_outputs = converter(*args, **kwargs, meta_outputs=mfeta_outputs)
+            ge_outputs = converter(*args, **kwargs, meta_outputs=meta_outputs)
             if meta_outputs is not None and hasattr(self._converter_ctx, 'node') and self._converter_ctx.node:
                 fx_tensor_prefix = f'{self._converter_ctx.node.name}-{self._converter_ctx.node.target}.OUTPUT'
                 if isinstance(ge_outputs, ge.Tensor):
