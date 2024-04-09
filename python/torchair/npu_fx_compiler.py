@@ -26,7 +26,6 @@ from torch._dynamo.utils import detect_fake_mode
 
 from torchair.core.concrete_graph import ConcreteGraphBase, ValuePack, _is_symlist
 from torchair.core.utils import logger
-from torchair.configs.aot_config import AotConfig
 from torchair.utils.custom_aot_functions import aot_module_simplified_joint
 from torchair.utils import add_npu_patch
 from torchair.utils.error_code import pretty_error_msg
@@ -489,8 +488,11 @@ def wrap_compiler(compiler: Callable, compiler_config):
 
 
 def _npu_backend(gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor],
-                 compiler_config = None, aot_config: AotConfig = None,
+                 compiler_config = None, aot_config = None,
                  decompositions: Dict = {}):
+    from torchair.configs.compiler_config import CompilerConfig
+    if compiler_config is None:
+        compiler_config = CompilerConfig()
     compiler = get_compiler(compiler_config)
     fw_compiler, inference_compiler, joint_compiler = wrap_compiler(compiler, compiler_config)
     partition_fn = get_partition_fn(compiler_config)
@@ -506,7 +508,7 @@ def _npu_backend(gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor],
 
 
 def get_npu_backend(*, compiler_config = None,
-                    aot_config: AotConfig = None, custom_decompositions: Dict = {}):
+                    aot_config = None, custom_decompositions: Dict = {}):
 
     decompositions = get_decompositions(get_default_decompositions())
     decompositions.update(custom_decompositions)
