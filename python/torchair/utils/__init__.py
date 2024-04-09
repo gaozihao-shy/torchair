@@ -424,12 +424,10 @@ def npu_patch_register_fast_op_impl():
 
 
 @run_once
-def add_npu_patch(decompositions, compiler_config):
+def add_npu_patch():
     disable_implicit_decomposition()
     register_matmul_backward_decomp()
     npu_patch_meta()
     npu_patch_break_graph()
     npu_patch_register_fast_op_impl()
-    if compiler_config.experimental_config.npu_fx_pass:
-        npu_patch_fx_pass(decompositions)
     
