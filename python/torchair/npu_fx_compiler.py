@@ -26,9 +26,6 @@ from torch._dynamo.utils import detect_fake_mode
 
 from torchair.core.concrete_graph import ConcreteGraphBase, ValuePack, _is_symlist
 from torchair.core.utils import logger
-# from torchair.ge_concrete_graph.ge_graph import is_sym, _torch_tensor_to_ge_const
-# from torchair.ge_concrete_graph.utils import get_used_syms_in_meta
-# from torchair.ge_concrete_graph.fx2ge_converter import GeConcreteGraph as ConcreteGraph
 from torchair.configs.compiler_config import CompilerConfig
 from torchair.configs.aot_config import AotConfig
 from torchair.utils.custom_aot_functions import aot_module_simplified_joint
