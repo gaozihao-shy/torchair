@@ -1,3 +1,4 @@
+import sympy
 from audioop import reverse
 from torchair.ge_concrete_graph.ge_graph import Tensor, is_sym, DataType
 from . import ge_apis as ge
@@ -87,13 +88,13 @@ def build_transpose_perm(strideindexdicts):
     srctransshape = []
     dsttransshape = []
     for values in strideindexdicts.values():
-        dsttransshape.append(values[1])
+        dsttransshape.append(sympy.simplify(values[1]))
     strideindexdicts = dict(sorted(strideindexdicts.items(), key = lambda strideindexdicts:int(strideindexdicts[1][0]), \
         reverse = True))
     for indexes in strideindexdicts.keys():
         perm.append(int(indexes))
     for values in strideindexdicts.values():
-        srctransshape.append(values[1])
+        srctransshape.append(sympy.simplify(values[1]))
     return perm, strideindexdicts, srctransshape, dsttransshape
 
 
@@ -122,12 +123,12 @@ def build_slice_param(strideindexdicts, meta_offset, meta_storage_size):
     for index, meta in enumerate(stridepairs):
         offsets[index] = offset // int(meta[1][0])
         offset = offset % int(meta[1][0])
-        dstsliceshape[index] = meta[1][1]
+        dstsliceshape[index] = sympy.simplify(meta[1][1])
     shapesize = 1
     for i in range(len(strideindexdicts) - 2, -1, -1):
-        srcsliceshape[i + 1] = stridepairs[i][1][0] / stridepairs[i + 1][1][0]
+        srcsliceshape[i + 1] = sympy.simplify(stridepairs[i][1][0] / stridepairs[i + 1][1][0])
         shapesize *= srcsliceshape[i + 1]
-    srcsliceshape[0] = meta_storage_size / shapesize
+    srcsliceshape[0] = sympy.simplify(meta_storage_size / shapesize)
     return offsets, dstsliceshape, srcsliceshape
 
 
