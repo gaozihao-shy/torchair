@@ -1,4 +1,3 @@
-import torch
 from audioop import reverse
 from torchair.ge_concrete_graph.ge_graph import Tensor, is_sym, DataType
 from . import ge_apis as ge
@@ -19,12 +18,16 @@ def is_contiguous(stride, shape):
     return True
 
 
-def compute_contiguous_stride(npu_shape):
-    npu_stride = [1]
-    for i in reversed(npu_shape):
-        npu_stride.insert(0, npu_stride[0] * i)
-    npu_stride.pop(0)
-    return npu_stride
+def gen_contiguous_stride(shapes):
+    if not isinstance(shapes, (tuple, list)):
+        raise AssertionError(f"Invalid shape type:{type(shapes)} to generate contiguous stride.")
+
+    if not shapes:
+        return []
+    strides = [1]
+    for i in reversed(shapes[1:]):
+        strides.insert(0, strides[0] * i)
+    return strides
 
 
 def get_sym_node_from_graph_inputs(symbol_dim, graph_inputs):
@@ -115,13 +118,14 @@ def build_slice_param(strideindexdicts, meta_offset, meta_storage_size):
     dstsliceshape = [None] * len(strideindexdicts)
     srcsliceshape = [None] * len(strideindexdicts)
     offset = int(meta_offset)
-    for index, meta in enumerate(strideindexdicts.items()):
+    stridepairs = list(strideindexdicts.items())
+    for index, meta in enumerate(stridepairs):
         offsets[index] = offset // int(meta[1][0])
         offset = offset % int(meta[1][0])
         dstsliceshape[index] = meta[1][1]
     shapesize = 1
     for i in range(len(strideindexdicts) - 2, 0, -1):
-        srcsliceshape[i + 1] = meta[1][i] / meta[1][i + 1]
+        srcsliceshape[i + 1] = stridepairs[i][1][0] / stridepairs[i + 1][1][0]
         shapesize *= srcsliceshape[i + 1]
     srcsliceshape[0] = meta_storage_size / shapesize
     return offsets, dstsliceshape, srcsliceshape
@@ -137,7 +141,7 @@ def contiguous(npu_input, meta_input, graph_inputs):
         return npu_input
 
     npu_shape = npu_input.symsize
-    npu_stride = compute_contiguous_stride(npu_shape)
+    npu_stride = gen_contiguous_stride(npu_shape)
     meta_shape = list(meta_input.size())
     meta_stride = list(meta_input.stride())
     meta_offset = meta_input.storage_offset()
@@ -164,23 +168,23 @@ def contiguous(npu_input, meta_input, graph_inputs):
 
         if param_needstridedslice:
             if param_needreshape:
-                npu_input = build_reshape_node(npu_input, torch.Size(srcsliceshape), graph_inputs)
+                npu_input = build_reshape_node(npu_input, srcsliceshape, graph_inputs)
             slice_outputs = ge.Slice(npu_input, offsets, dstsliceshape)
             if param_needtranspose:
                 npu_input = ge.Transpose(slice_outputs, perm)
                 if is_need_reshape(meta_shape, dsttransshape):
-                    npu_input = build_reshape_node(npu_input, torch.Size(meta_shape), graph_inputs)
+                    npu_input = build_reshape_node(npu_input, meta_shape, graph_inputs)
             else:
                 npu_input = slice_outputs
                 if is_need_reshape(meta_shape, dstsliceshape):
-                    npu_input = build_reshape_node(npu_input, torch.Size(meta_shape), graph_inputs)
+                    npu_input = build_reshape_node(npu_input, meta_shape, graph_inputs)
         
         else:
             if param_needreshape:
-                npu_input = build_reshape_node(npu_input, torch.Size(srctransshape), graph_inputs)
+                npu_input = build_reshape_node(npu_input, srctransshape, graph_inputs)
             if param_needtranspose:
                 npu_input = ge.Transpose(npu_input, perm)
             if is_need_reshape(meta_shape, dsttransshape):
-                npu_input = build_reshape_node(npu_input, torch.Size(meta_shape), graph_inputs)
+                npu_input = build_reshape_node(npu_input, meta_shape, graph_inputs)
 
     return npu_input
