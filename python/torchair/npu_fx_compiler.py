@@ -30,7 +30,8 @@ from torchair.core.utils import logger
 from torchair.ge_concrete_graph.ge_graph import Tensor, is_sym, _torch_tensor_to_ge_const
 from torchair.ge_concrete_graph.utils import get_used_syms_in_meta
 from torchair.ge_concrete_graph.fx2ge_converter import GeConcreteGraph as ConcreteGraph
-from torchair.ge_concrete_graph.contiguous import contiguous
+from torchair.ge_concrete_graph.fx2ge_converter import set_ge_outputs
+from torchair.ge_concrete_graph.contiguous import contiguous, gen_contiguous_stride
 from torchair.configs.compiler_config import CompilerConfig
 from torchair.fx_summary import summarize_fx_graph
 from torchair.fx_dumper import NpuFxDumper
@@ -127,25 +128,49 @@ def is_view_case(target, args):
     return False
 
 
-def get_view_outputs(target, args, meta_outputs):
-    view_output = args[view_white_list[str(target)]]
+def _get_npu_outputs_of_view_ops(target, args, meta_outputs):
     if isinstance(meta_outputs, (tuple, list)):
-        return [view_output for _ in range(len(meta_outputs))]
+        view_outputs = [copy.copy(args[view_white_list[str(target)]]) for _ in range(len(meta_outputs))]
     elif isinstance(meta_outputs, FakeTensor):
-        return view_output
+        view_outputs = copy.copy(args[view_white_list[str(target)]])
     else:
+        raise AssertionError("Other output types are not supported for view ops, except for tensor and tensor list.")
+
+    set_ge_outputs(view_outputs, meta_outputs)
+    return view_outputs
+
+
+def _update_npu_outputs_sym_info(npu_outputs):
+    if isinstance(npu_outputs, (tuple, list)):
+        for npu_output in npu_outputs:
+            npu_output._symstride = gen_contiguous_stride(npu_output.symsize)
+            npu_output._symoffset = 0
+    elif isinstance(npu_outputs, FakeTensor):
+        npu_outputs._symstride = gen_contiguous_stride(npu_outputs.symsize)
+        npu_outputs._symoffset = 0
+
+    return npu_outputs
+
+
+def get_view_optimized_outputs(graph, target, args_npu, kwargs_npu, func, args_meta, kwargs_meta):
+    if len(args_npu) != len(args_meta) or len(kwargs_npu) != len(kwargs_meta):
         raise AssertionError
+    for idx, meta_input in enumerate(args_meta):
+        if isinstance(meta_input, FakeTensor):
+            args_meta[idx] = meta_input.as_strided(args_npu[idx].symsize, args_npu[idx].symstride,
+                                                   args_npu[idx].symoffset)
 
+    fake_mode = detect_fake_mode(None)
+    with fake_mode:
+        meta_outputs = func(target, args_meta, kwargs_meta)
 
-def get_view_optimize_outputs(graph, target, args_npu, kwargs_npu, meta_outputs, args_meta, kwargs_meta):
     if is_view_case(target, args_npu):
-        npu_outputs = get_view_outputs(target, args_npu, meta_outputs)
+        npu_outputs = _get_npu_outputs_of_view_ops(target, args_npu, meta_outputs)
     else:
-        if len(args_npu) != len(args_meta) or len(kwargs_npu) != len(kwargs_meta):
-            raise AssertionError
         args_npu = [contiguous(npu_input, args_meta[idx], graph.inputs) for idx, npu_input in enumerate(args_npu)]
         kwargs_npu = {key: contiguous(val, kwargs_meta[key], graph.inputs) for key, val in kwargs_npu.items()}
         npu_outputs = graph.parse_node(target, args_npu, kwargs_npu, meta_outputs)
+        _update_npu_outputs_sym_info(npu_outputs)
     return npu_outputs
 
 
@@ -237,8 +262,8 @@ class NpuGraphConverter(Interpreter):
             if all([is_zero_element_tensor(t) for t in flatten_meta_outputs(meta_outputs)]):
                 npu_outputs = make_real_tensor_like(meta_outputs)
             elif is_view_optimize:
-                npu_outputs = get_view_optimize_outputs(self._graph, target, args_npu, kwargs_npu, meta_outputs,
-                                                        args_meta, kwargs_meta)
+                npu_outputs = get_view_optimized_outputs(self._graph, target, args_npu, kwargs_npu, func, args_meta,
+                                                         kwargs_meta)
             else:
                 npu_outputs = self._graph.parse_node(target, args_npu, kwargs_npu, meta_outputs)
             return self._get_value_pack(meta_outputs, npu_outputs)

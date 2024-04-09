@@ -601,6 +601,8 @@ class Tensor:
         self._desc = node.output_desc[index]
         self._meta = None
         self._symsize = None
+        self._symstride = None
+        self._symoffset = None
         self._torch_dtype = None
         self._ge_dtype = DataType.DT_UNDEFINED
 
@@ -642,6 +644,14 @@ class Tensor:
     def symsize(self):
         return self._symsize
 
+    @property
+    def symstride(self):
+        return self._symstride
+
+    @property
+    def symoffset(self):
+        return self._symoffset
+
     def set_torch_dtype(self, dtype):
         self._torch_dtype = dtype
         self._ge_dtype = torch_type_to_ge_type(dtype)
@@ -652,6 +662,8 @@ class Tensor:
         if isinstance(meta_output, torch.Tensor):
             self.set_torch_dtype(meta_output.dtype)
             self._symsize = list(meta_output.size())
+            self._symstride = list(meta_output.stride())
+            self._symoffset = meta_output.storage_offset()
             self._desc.attr['_meta'].s = compat_as_bytes(
                 f"Tensor(dtype={meta_output.dtype}, shape={meta_output.size()}")
         else:
@@ -659,6 +671,8 @@ class Tensor:
                 raise AssertionError
             self.set_torch_dtype(sym_to_torch_dtype(meta_output))
             self._symsize = []
+            self._symstride = []
+            self._symoffset = 0
             self._desc.attr['_meta'].s = compat_as_bytes(
                 f"{type(meta_output)}({meta_output})")
 
