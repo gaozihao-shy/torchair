@@ -17,12 +17,16 @@ def is_contiguous(stride, shape):
     return True
 
 
-def compute_contiguous_stride(npu_shape):
-    npu_stride = [1]
-    for i in reversed(npu_shape):
-        npu_stride.insert(0, npu_stride[0] * i)
-    npu_stride.pop(0)
-    return npu_stride
+def gen_contiguous_stride(shapes):
+    if not isinstance(shapes, (tuple, list)):
+        raise AssertionError(f"Invalid shape type:{type(shapes)} to generate contiguous stride.")
+
+    if not shapes:
+        return []
+    strides = [1]
+    for i in reversed(shapes[1:]):
+        strides.insert(0, strides[0] * i)
+    return strides
 
 
 def get_sym_node_from_graph_inputs(symbol_dim, graph_inputs):
@@ -34,8 +38,8 @@ def get_sym_node_from_graph_inputs(symbol_dim, graph_inputs):
             if is_sym(dim_val) and dim_val == symbol_dim:
                 find_sym_in_inputs = True
                 return ge.Gather(ge.Shape(input, dtype=DataType.DT_INT32), dim_idx)
-        if not find_sym_in_inputs:
-            raise AssertionError("unsupported case for reshape.")
+    if not find_sym_in_inputs:
+        raise AssertionError("unsupported case for reshape.")
 
 
 def build_reshape_node(npu_input, meta_input, graph_inputs):
@@ -107,7 +111,7 @@ def build_slice_param(strideindexdicts, meta_offset):
     for meta in strideindexdicts.items():
         offsets[meta[0]] = offset / meta[1][0]
         offset = offset % meta[1][0]
-        srcsliceshape[meta[0]] = meta[1][2]
+        srcsliceshape[meta[0]] = meta[1][1]
     return offsets, srcsliceshape
 
 
@@ -117,7 +121,7 @@ def contiguous(npu_input, meta_input, graph_inputs):
         return npu_input
 
     npu_shape = npu_input.symsize
-    npu_stride = compute_contiguous_stride(npu_shape)
+    npu_stride = gen_contiguous_stride(npu_shape)
     meta_shape = list(meta_input.size())
     meta_stride = list(meta_input.stride())
     meta_offset = int(meta_input.storage_offset())
@@ -137,7 +141,7 @@ def contiguous(npu_input, meta_input, graph_inputs):
             offsets, srcsliceshape = build_slice_param(strideindexdicts, meta_offset)
 
         if param_needstridedslice:
-            slice_outputs = ge.SliceD(npu_input, offsets, srcsliceshape)
+            slice_outputs = ge.Slice(npu_input, offsets, srcsliceshape)
 
             if param_needtranspose:
                 npu_input = ge.Transpose(slice_outputs, perm)
