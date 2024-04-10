@@ -27,6 +27,8 @@ def get_npu_backend(*args, **kwargs):
 
 
 def dynamo_export(*args, **kwargs):
+    print(args)
+    print(kwargs)
     _lazy_init()
     from torchair.dynamo_export import dynamo_export as src_dynamo_export
     return src_dynamo_export(*args, **kwargs)
