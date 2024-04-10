@@ -259,6 +259,22 @@ def is_integral_type(dtype: torch.dtype, include_bool: bool):
     return False
 
 
+def set_npu_outputs_view_info(npu_outputs, meta_outputs):
+    if isinstance(npu_outputs, ge.Tensor):
+        if not isinstance(meta_outputs, torch.Tensor):
+            raise AssertionError("unmatched npu outputs and meta outputs.")
+        npu_outputs.set_view_info(list(meta_outputs.size()), list(meta_outputs.stride()), meta_outputs.storage_offset())
+    elif isinstance(npu_outputs, int):
+        if not isinstance(meta_outputs, (torch.SymInt, int)):
+            raise AssertionError("unmatched npu outputs and meta outputs.")
+    else:
+        if not isinstance(npu_outputs, (list, tuple)) or not isinstance(meta_outputs, (list, tuple)) or \
+                len(npu_outputs) != len(meta_outputs):
+            raise AssertionError("unmatched ge outputs and meta outputs.")
+        for npu_output, meta_output in zip(npu_outputs, meta_outputs):
+            npu_output.set_view_info(list(meta_output.size()), list(meta_output.stride()), meta_output.storage_offset())
+
+            
 class InputProcessing:
     def __init__(self, fx_inputs_mapping, uncontiguous_ge_input_idx, nontensor_ge_input_idx):
         self._fx_inputs_mapping = fx_inputs_mapping
