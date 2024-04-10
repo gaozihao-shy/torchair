@@ -23,11 +23,14 @@ namespace cg {
 class CgContext {
  public:
   static CgContext *GetThreadLocalContext();
-  static void SetThreadLocalContext(CgContext *context);
+  static std::shared_ptr<CgContext> GetSharedThreadLocalContext();
+  static void SetThreadLocalContext(const std::shared_ptr<CgContext> &context);
 
   const std::vector<Axis> &GetLoopAxes() const;
   const std::vector<AxisId> &GetLoopAxisIds() const;
   void SetLoopAxes(std::vector<Axis> axes);
+  void PushLoopAxes(const std::vector<Axis> &axes);
+  void PopBackLoopAxes(const std::vector<Axis> &axes);
 
  private:
   std::vector<Axis> loop_axes_;
@@ -46,10 +49,15 @@ class LoopGuard {
   }
 
  private:
-  CgContext context;
+  std::vector<Axis> loop_axes_;
+  std::shared_ptr<CgContext> context_;
 };
 
-#define LOOP(...) for (auto guard = ascir::cg::LoopGuard::Create(__VA_ARGS__); guard != nullptr; guard = nullptr)
+#define INNER_LOOP_COUNTER_1(counter, ...) for (auto guarder_##counter = ascir::cg::LoopGuard::Create(__VA_ARGS__); \
+                                             guarder_##counter != nullptr; \
+                                             guarder_##counter = nullptr)
+#define INNER_LOOP_COUNTER(counter, ...) INNER_LOOP_COUNTER_1(counter, __VA_ARGS__)
+#define LOOP(...) INNER_LOOP_COUNTER(__COUNTER__, __VA_ARGS__)
 
 #define SET_SCHED_AXIS_IF_IN_CONTEXT()                 \
   do {                                                 \

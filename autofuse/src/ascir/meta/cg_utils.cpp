@@ -18,7 +18,7 @@
 namespace ascir {
 namespace cg {
 namespace {
-thread_local CgContext *t_context = nullptr;
+thread_local std::weak_ptr<CgContext> t_context;
 
 int64_t GenNextExecId(const ge::ComputeGraphPtr &graph) {
   if (graph == nullptr) {
@@ -35,9 +35,12 @@ int64_t GenNextExecId(const ge::ComputeGraphPtr &graph) {
 }  // namespace
 
 CgContext *CgContext::GetThreadLocalContext() {
-  return t_context;
+  return GetSharedThreadLocalContext().get();
 }
-void CgContext::SetThreadLocalContext(CgContext *context) {
+std::shared_ptr<CgContext> CgContext::GetSharedThreadLocalContext() {
+  return t_context.lock();
+}
+void CgContext::SetThreadLocalContext(const std::shared_ptr<CgContext> &context) {
   t_context = context;
 }
 const std::vector<Axis> &CgContext::GetLoopAxes() const {
@@ -51,15 +54,40 @@ void CgContext::SetLoopAxes(std::vector<Axis> axes) {
     loop_axis_ids_cache_.emplace_back(axis.id);
   }
 }
+void CgContext::PushLoopAxes(const vector<Axis> &axes) {
+  for (const auto &axis : axes) {
+    loop_axes_.emplace_back(axis);
+    loop_axis_ids_cache_.emplace_back(axis.id);
+  }
+}
+void CgContext::PopBackLoopAxes(const vector<Axis> &axes) {
+  for (auto iter = axes.rbegin(); iter != axes.rend(); ++iter) {
+    if (loop_axis_ids_cache_.empty()) {
+      throw std::invalid_argument("Axes stack is empty");
+    }
+    auto last_id = *(loop_axis_ids_cache_.rbegin());
+    if (last_id != iter->id) {
+      throw std::invalid_argument("Pop Axes order unmatch");
+    }
+    loop_axis_ids_cache_.pop_back();
+    loop_axes_.pop_back();
+  }
+}
 const std::vector<AxisId> &CgContext::GetLoopAxisIds() const {
   return loop_axis_ids_cache_;
 }
 LoopGuard::~LoopGuard() {
-  CgContext::SetThreadLocalContext(nullptr);
+  context_->PopBackLoopAxes(loop_axes_);
 }
 LoopGuard::LoopGuard(std::vector<Axis> axes) {
-  CgContext::SetThreadLocalContext(&context);
-  context.SetLoopAxes(std::move(axes));
+  context_ = CgContext::GetSharedThreadLocalContext();
+  if (context_ == nullptr) {
+    context_ = std::make_shared<CgContext>();
+    CgContext::SetThreadLocalContext(context_);
+  }
+
+  loop_axes_ = std::move(axes);
+  context_->PushLoopAxes(loop_axes_);
 }
 
 void AddToGraphFollowOp(const ge::Operator &op, ge::Operator &new_op) {

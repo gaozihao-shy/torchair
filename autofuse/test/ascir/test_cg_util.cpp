@@ -29,12 +29,70 @@ TEST(CgUtils, LoopGuardContextOk) {
 
   int64_t count = 0;
   ASSERT_EQ(CgContext::GetThreadLocalContext(), nullptr);
+  ASSERT_EQ(CgContext::GetSharedThreadLocalContext(), nullptr);
   LOOP(a, b, c) {
     ++count;
     ASSERT_NE(CgContext::GetThreadLocalContext(), nullptr);
+    ASSERT_NE(CgContext::GetSharedThreadLocalContext(), nullptr);
   }
   ASSERT_EQ(count, 1);
   ASSERT_EQ(CgContext::GetThreadLocalContext(), nullptr);
+  ASSERT_EQ(CgContext::GetSharedThreadLocalContext(), nullptr);
+}
+TEST(CgUtils, NestedLoopGuardContextOk) {
+  Graph graph("test_graph");
+  auto A = graph.CreateSizeVar("A");
+  auto B = graph.CreateSizeVar("B");
+  auto C = graph.CreateSizeVar("C");
+  auto D = graph.CreateSizeVar("D");
+  auto a = graph.CreateAxis("a", A);
+  auto b = graph.CreateAxis("b", B);
+  auto c = graph.CreateAxis("c", C);
+  auto d = graph.CreateAxis("d", D);
+
+  ASSERT_EQ(CgContext::GetThreadLocalContext(), nullptr);
+  ASSERT_EQ(CgContext::GetSharedThreadLocalContext(), nullptr);
+  LOOP(a) {
+    ASSERT_EQ(CgContext::GetThreadLocalContext()->GetLoopAxes().size(), 1UL);
+    EXPECT_EQ(CgContext::GetThreadLocalContext()->GetLoopAxes()[0].name, a.name);
+    EXPECT_EQ(CgContext::GetThreadLocalContext()->GetLoopAxes()[0].id, a.id);
+
+    LOOP(b, c) {
+      ASSERT_EQ(CgContext::GetThreadLocalContext()->GetLoopAxes().size(), 3UL);
+      EXPECT_EQ(CgContext::GetThreadLocalContext()->GetLoopAxes()[0].name, a.name);
+      EXPECT_EQ(CgContext::GetThreadLocalContext()->GetLoopAxes()[0].id, a.id);
+      EXPECT_EQ(CgContext::GetThreadLocalContext()->GetLoopAxes()[1].name, b.name);
+      EXPECT_EQ(CgContext::GetThreadLocalContext()->GetLoopAxes()[1].id, b.id);
+      EXPECT_EQ(CgContext::GetThreadLocalContext()->GetLoopAxes()[2].name, c.name);
+      EXPECT_EQ(CgContext::GetThreadLocalContext()->GetLoopAxes()[2].id, c.id);
+
+      LOOP(d) {
+        ASSERT_EQ(CgContext::GetThreadLocalContext()->GetLoopAxes().size(), 4UL);
+        EXPECT_EQ(CgContext::GetThreadLocalContext()->GetLoopAxes()[0].name, a.name);
+        EXPECT_EQ(CgContext::GetThreadLocalContext()->GetLoopAxes()[0].id, a.id);
+        EXPECT_EQ(CgContext::GetThreadLocalContext()->GetLoopAxes()[1].name, b.name);
+        EXPECT_EQ(CgContext::GetThreadLocalContext()->GetLoopAxes()[1].id, b.id);
+        EXPECT_EQ(CgContext::GetThreadLocalContext()->GetLoopAxes()[2].name, c.name);
+        EXPECT_EQ(CgContext::GetThreadLocalContext()->GetLoopAxes()[2].id, c.id);
+        EXPECT_EQ(CgContext::GetThreadLocalContext()->GetLoopAxes()[3].name, d.name);
+        EXPECT_EQ(CgContext::GetThreadLocalContext()->GetLoopAxes()[3].id, d.id);
+      }
+
+      ASSERT_EQ(CgContext::GetThreadLocalContext()->GetLoopAxes().size(), 3UL);
+      EXPECT_EQ(CgContext::GetThreadLocalContext()->GetLoopAxes()[0].name, a.name);
+      EXPECT_EQ(CgContext::GetThreadLocalContext()->GetLoopAxes()[0].id, a.id);
+      EXPECT_EQ(CgContext::GetThreadLocalContext()->GetLoopAxes()[1].name, b.name);
+      EXPECT_EQ(CgContext::GetThreadLocalContext()->GetLoopAxes()[1].id, b.id);
+      EXPECT_EQ(CgContext::GetThreadLocalContext()->GetLoopAxes()[2].name, c.name);
+      EXPECT_EQ(CgContext::GetThreadLocalContext()->GetLoopAxes()[2].id, c.id);
+    }
+
+    ASSERT_EQ(CgContext::GetThreadLocalContext()->GetLoopAxes().size(), 1UL);
+    EXPECT_EQ(CgContext::GetThreadLocalContext()->GetLoopAxes()[0].name, a.name);
+    EXPECT_EQ(CgContext::GetThreadLocalContext()->GetLoopAxes()[0].id, a.id);
+  }
+  ASSERT_EQ(CgContext::GetThreadLocalContext(), nullptr);
+  ASSERT_EQ(CgContext::GetSharedThreadLocalContext(), nullptr);
 }
 TEST(CgUtils, LoopGuardAxisOk) {
   Graph graph("test_graph");
