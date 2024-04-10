@@ -57,11 +57,11 @@ def build_reshape_node(npu_input, meta_size, graph_inputs):
     return ge.Reshape(npu_input, ge.Pack(target_shape, N=len(target_shape), axis=0))
 
 
-def build_valid_stride(stride, shape, srcstride, srcshape):
+def build_valid_stride(stride, shape):
     global param_needtranspose
     last_stride = 9223372036854775807
-    simplestride, simpleshape, srcsimplestride, srcsimpleshape = [], [], [], []
-    strideindexdicts, srcstrideindexdicts = {}, {}
+    simplestride, simpleshape = [], []
+    strideindexdicts = {}
 
     for i,j in zip(stride, shape):
         if i != 0 and j != 1:
@@ -73,14 +73,7 @@ def build_valid_stride(stride, shape, srcstride, srcshape):
             param_needtranspose = True
         last_stride = int(simplestride[index])
     
-    for i,j in zip(srcstride, srcshape):
-        if i != 0 and j != 1:
-            srcsimplestride.append(i)
-            srcsimpleshape.append(j)
-    for index in range(len(srcsimplestride)):
-        srcstrideindexdicts[index] = [srcsimplestride[index], srcsimpleshape[index]]
-    
-    return strideindexdicts, srcstrideindexdicts
+    return strideindexdicts
 
 
 def build_transpose_perm(strideindexdicts):
@@ -98,9 +91,8 @@ def build_transpose_perm(strideindexdicts):
     return perm, strideindexdicts, srctransshape, dsttransshape
 
 
-def can_optimize_slice(strideindexdicts, srcstrideindexdicts):
+def can_optimize_slice(strideindexdicts):
     simplemeta = list(strideindexdicts.values())
-    srcsimplemeta = list(srcstrideindexdicts.values())
     last_stride = int(simplemeta[0][0])
     param_needstridedslice = True if simplemeta[-1][0] == 1 else False
     for i in range(1, len(simplemeta) - 1):
@@ -109,12 +101,11 @@ def can_optimize_slice(strideindexdicts, srcstrideindexdicts):
         if last_stride < int(simplemeta[i][0]) * (int(simplemeta[i + 1][0]) - 1):
             return AssertionError("unsupported case for slice")
         last_stride = int(simplemeta[i][0])
-    if simplemeta == srcsimplemeta:
-        param_needstridedslice = False
     return param_needstridedslice
 
 
 def build_slice_param(strideindexdicts, meta_offset, meta_storage_size):
+    global param_needstridedslice
     offsets = [None] * len(strideindexdicts)
     dstsliceshape = [None] * len(strideindexdicts)
     srcsliceshape = [None] * len(strideindexdicts)
@@ -129,6 +120,8 @@ def build_slice_param(strideindexdicts, meta_offset, meta_storage_size):
         srcsliceshape[i + 1] = sympy.simplify(stridepairs[i][1][0] / stridepairs[i + 1][1][0])
         shapesize *= srcsliceshape[i + 1]
     srcsliceshape[0] = sympy.simplify(meta_storage_size / shapesize)
+    if dstsliceshape == srcsliceshape:
+        param_needstridedslice = False
     return offsets, dstsliceshape, srcsliceshape
 
 
@@ -156,13 +149,13 @@ def contiguous(npu_input, meta_input, graph_inputs):
         global param_needtranspose
         global param_needstridedslice
         global param_needreshape
-        strideindexdicts, srcstrideindexdicts = build_valid_stride(meta_stride, meta_shape, npu_stride, npu_shape)
+        strideindexdicts = build_valid_stride(meta_stride, meta_shape)
 
         if param_needtranspose:
             perm, strideindexdicts, srctransshape, dsttransshape = build_transpose_perm(strideindexdicts)
             param_needreshape = is_need_reshape(npu_shape, srctransshape)
         
-        param_needstridedslice = can_optimize_slice(strideindexdicts, srcstrideindexdicts)
+        param_needstridedslice = can_optimize_slice(strideindexdicts)
         if param_needstridedslice:
             offsets, dstsliceshape, srcsliceshape = build_slice_param(strideindexdicts, meta_offset, meta_storage_size)
             param_needreshape = is_need_reshape(npu_shape, srcsliceshape)
