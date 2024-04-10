@@ -1,4 +1,5 @@
 import pkg_resources
+from functools import lru_cache
 
 # Dependency library version verification
 protobuf_version = pkg_resources.get_distribution("protobuf").version
@@ -6,7 +7,7 @@ protobuf_version = pkg_resources.get_distribution("protobuf").version
 if not pkg_resources.parse_version(protobuf_version) >= pkg_resources.parse_version("3.13"):
     raise AssertionError
 
-
+@lru_cache
 def _lazy_init():
     import os
     import torch
@@ -27,8 +28,6 @@ def get_npu_backend(*args, **kwargs):
 
 
 def dynamo_export(*args, **kwargs):
-    print(args)
-    print(kwargs)
     _lazy_init()
     from torchair.dynamo_export import dynamo_export as src_dynamo_export
     return src_dynamo_export(*args, **kwargs)
