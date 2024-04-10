@@ -13,6 +13,7 @@ from torch.fx import Interpreter
 from torch.fx.node import Argument, Target
 from torch._functorch.aot_autograd import aot_module_simplified
 from torch._functorch.partitioners import default_partition
+from torch._subclasses.fake_tensor import FakeTensor
 
 try:
     from torch._dynamo.allowed_functions import is_builtin_callable
@@ -26,9 +27,10 @@ from torch._dynamo.utils import detect_fake_mode
 
 from torchair.core.concrete_graph import ConcreteGraphBase, ValuePack, _is_symlist
 from torchair.core.utils import logger
-from torchair.ge_concrete_graph.ge_graph import is_sym, _torch_tensor_to_ge_const
+from torchair.ge_concrete_graph.ge_graph import Tensor, is_sym, _torch_tensor_to_ge_const
 from torchair.ge_concrete_graph.utils import get_used_syms_in_meta
 from torchair.ge_concrete_graph.fx2ge_converter import GeConcreteGraph as ConcreteGraph
+from torchair.ge_concrete_graph.contiguous import contiguous
 from torchair.configs.compiler_config import CompilerConfig
 from torchair.fx_summary import summarize_fx_graph
 from torchair.fx_dumper import NpuFxDumper
@@ -37,6 +39,8 @@ from torchair.utils import add_npu_patch
 from torchair.utils.error_code import pretty_error_msg
 
 aten = torch.ops.aten
+view_white_list = {'aten.permute.default': 0, 'aten.view.default': 0, 'aten.transpose.int': 0, 'aten.t.default': 0,
+                   'aten.slice.Tensor': 0}
 
 
 def get_default_decompositions():
@@ -111,6 +115,58 @@ def flatten_meta_outputs(meta_outputs):
         else:
             flat_outputs.append(i)
     return flat_outputs
+
+def is_sym_node(meta_dim, graph_inputs):
+    for input in graph_inputs:
+        if input.symsize is None:
+            continue
+        is_single_sym_in_inputs = False
+        for dim_val in input.symsize:
+            if is_sym(dim_val) and dim_val == meta_dim:
+                is_single_sym_in_inputs = True
+    return is_single_sym_in_inputs
+
+
+def is_view_case(target, args, meta_outputs, graph):
+    if str(target) == 'aten.slice.Tensor':
+        if isinstance(args[2], Tensor) or isinstance(args[3], Tensor):
+            return False
+        if len(args) == 5:
+            if isinstance(args[4], Tensor) or args[4] != 1:
+                return False
+    if str(target) == 'aten.view.default':
+        for meta_dim in meta_outputs.size():
+            if is_sym(meta_dim):
+                return is_sym_node(meta_dim, graph.inputs)
+    if str(target) in view_white_list :
+        return True
+    return False
+
+
+def get_view_outputs(target, args, meta_outputs):
+    view_output = args[view_white_list[str(target)]]
+    if isinstance(meta_outputs, (tuple, list)):
+        return [view_output for _ in range(len(meta_outputs))]
+    elif isinstance(meta_outputs, FakeTensor):
+        return view_output
+    else:
+        raise AssertionError
+
+
+def get_view_optimize_outputs(graph, target, args_npu, kwargs_npu, meta_outputs, args_meta, kwargs_meta):
+    if is_view_case(target, args_npu, meta_outputs, graph):
+        npu_outputs = get_view_outputs(target, args_npu, meta_outputs)
+    else:
+        if len(args_npu) != len(args_meta) or len(kwargs_npu) != len(kwargs_meta):
+            raise AssertionError
+        args_npu = [contiguous(npu_input, args_meta[idx], graph.inputs) for idx, npu_input in enumerate(args_npu)]
+        kwargs_npu = {key: contiguous(val, kwargs_meta[key], graph.inputs) for key, val in kwargs_npu.items()}
+        npu_outputs = graph.parse_node(target, args_npu, kwargs_npu, meta_outputs)
+    return npu_outputs
+
+
+def is_view_optimize(compiler_config: CompilerConfig):
+    return compiler_config.experimental_config.enable_view_optimize
 
 
 def trace_print(f):
@@ -196,6 +252,9 @@ class NpuGraphConverter(Interpreter):
             args_npu, kwargs_npu = self._unpack_npu(args, kwargs)
             if all([is_zero_element_tensor(t) for t in flatten_meta_outputs(meta_outputs)]):
                 npu_outputs = make_real_tensor_like(meta_outputs)
+            elif is_view_optimize:
+                npu_outputs = get_view_optimize_outputs(self._graph, target, args_npu, kwargs_npu, meta_outputs,
+                                                        args_meta, kwargs_meta)
             else:
                 npu_outputs = self._graph.parse_node(target, args_npu, kwargs_npu, meta_outputs)
             return self._get_value_pack(meta_outputs, npu_outputs)
