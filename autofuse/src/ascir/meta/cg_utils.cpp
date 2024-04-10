@@ -76,6 +76,24 @@ void CgContext::PopBackLoopAxes(const vector<Axis> &axes) {
 const std::vector<AxisId> &CgContext::GetLoopAxisIds() const {
   return loop_axis_ids_cache_;
 }
+void CgContext::SetBlockLoopEnd(AxisId id) {
+  block_loop_end_ = id;
+}
+AxisId CgContext::GetBlockLoopEnd() const {
+  return block_loop_end_;
+}
+void CgContext::SetVectorizedLoopEnd(AxisId id) {
+  vectorized_loop_end_ = id;
+}
+AxisId CgContext::GetVectorizedLoopEnd() const {
+  return vectorized_loop_end_;
+}
+void CgContext::SetLoopEnd(AxisId id) {
+  loop_end_ = id;
+}
+AxisId CgContext::GetLoopEnd() const {
+  return loop_end_;
+}
 LoopGuard::~LoopGuard() {
   context_->PopBackLoopAxes(loop_axes_);
 }

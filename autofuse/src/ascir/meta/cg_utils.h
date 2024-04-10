@@ -32,9 +32,22 @@ class CgContext {
   void PushLoopAxes(const std::vector<Axis> &axes);
   void PopBackLoopAxes(const std::vector<Axis> &axes);
 
+  void SetBlockLoopEnd(AxisId id);
+  AxisId GetBlockLoopEnd() const;
+
+  void SetVectorizedLoopEnd(AxisId id);
+  AxisId GetVectorizedLoopEnd() const;
+
+  void SetLoopEnd(AxisId id);
+  AxisId GetLoopEnd() const;
+
  private:
   std::vector<Axis> loop_axes_;
   std::vector<AxisId> loop_axis_ids_cache_;  // 与 loop_axes_ 同源，避免反复创建
+
+  AxisId block_loop_end_{ID_NONE};
+  AxisId vectorized_loop_end_{ID_NONE};
+  AxisId loop_end_{ID_NONE};
 };
 
 class LoopGuard {
@@ -51,6 +64,16 @@ class LoopGuard {
  private:
   std::vector<Axis> loop_axes_;
   std::shared_ptr<CgContext> context_;
+};
+
+class BlockLoopGuard {
+  explicit BlockLoopGuard(std::vector<Axis> axes);
+  ~BlockLoopGuard();
+};
+
+class VectorizedLoopGuard {
+  explicit VectorizedLoopGuard(std::vector<Axis> axes);
+  ~VectorizedLoopGuard();
 };
 
 #define INNER_LOOP_COUNTER_1(counter, ...) for (auto guarder_##counter = ascir::cg::LoopGuard::Create(__VA_ARGS__); \
