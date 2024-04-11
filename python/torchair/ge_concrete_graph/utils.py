@@ -263,7 +263,8 @@ def set_npu_outputs_view_info(npu_outputs, meta_outputs):
     if isinstance(npu_outputs, ge.Tensor):
         if not isinstance(meta_outputs, torch.Tensor):
             raise AssertionError("unmatched npu outputs and meta outputs.")
-        npu_outputs.set_view_info(list(meta_outputs.size()), list(meta_outputs.stride()), meta_outputs.storage_offset())
+        npu_outputs.set_view_info(list(meta_outputs.size()), list(meta_outputs.stride()), meta_outputs.storage_offset(), \
+            [meta_outputs.storage().size()])
     elif isinstance(npu_outputs, int):
         if not isinstance(meta_outputs, (torch.SymInt, int)):
             raise AssertionError("unmatched npu outputs and meta outputs.")
@@ -272,7 +273,8 @@ def set_npu_outputs_view_info(npu_outputs, meta_outputs):
                 len(npu_outputs) != len(meta_outputs):
             raise AssertionError("unmatched ge outputs and meta outputs.")
         for npu_output, meta_output in zip(npu_outputs, meta_outputs):
-            npu_output.set_view_info(list(meta_output.size()), list(meta_output.stride()), meta_output.storage_offset())
+            npu_output.set_view_info(list(meta_output.size()), list(meta_output.stride()), meta_output.storage_offset(), \
+                [meta_outputs.storage().size()])
 
             
 class InputProcessing:

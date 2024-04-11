@@ -19,6 +19,18 @@ def is_contiguous(stride, shape):
     return True
 
 
+def gen_contiguous_storagesize(shapes):
+    if not isinstance(shapes, (tuple, list)):
+        raise AssertionError(f"Invalid shape type:{type(shapes)} to generate contiguous stride.")
+    
+    if not shapes:
+        return []
+    storage_size = [1]
+    for i in shapes:
+        storage_size[0] *= i
+    return storage_size
+
+
 def gen_contiguous_stride(shapes):
     if not isinstance(shapes, (tuple, list)):
         raise AssertionError(f"Invalid shape type:{type(shapes)} to generate contiguous stride.")

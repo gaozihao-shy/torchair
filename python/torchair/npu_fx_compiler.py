@@ -30,7 +30,7 @@ from torchair.core.utils import logger
 from torchair.ge_concrete_graph.ge_graph import Tensor, is_sym, _torch_tensor_to_ge_const
 from torchair.ge_concrete_graph.utils import get_used_syms_in_meta, set_npu_outputs_view_info
 from torchair.ge_concrete_graph.fx2ge_converter import GeConcreteGraph as ConcreteGraph
-from torchair.ge_concrete_graph.contiguous import contiguous, gen_contiguous_stride
+from torchair.ge_concrete_graph.contiguous import contiguous, gen_contiguous_stride, gen_contiguous_storagesize
 from torchair.configs.compiler_config import CompilerConfig
 from torchair.fx_summary import summarize_fx_graph
 from torchair.fx_dumper import NpuFxDumper
@@ -159,9 +159,9 @@ def _get_npu_outputs_of_view_ops(target, args, meta_outputs):
 def _update_npu_outputs_sym_info(npu_outputs):
     if isinstance(npu_outputs, (tuple, list)) and all([isinstance(out_i, Tensor) for out_i in npu_outputs]):
         for npu_output in npu_outputs:
-            npu_output.set_view_info(npu_output.symsize, gen_contiguous_stride(npu_output.symsize), 0)
+            npu_output.set_view_info(npu_output.symsize, gen_contiguous_stride(npu_output.symsize), 0, gen_contiguous_storagesize(npu_output.symsize))
     elif isinstance(npu_outputs, Tensor):
-        npu_outputs.set_view_info(npu_outputs.symsize, gen_contiguous_stride(npu_outputs.symsize), 0)
+        npu_outputs.set_view_info(npu_outputs.symsize, gen_contiguous_stride(npu_outputs.symsize), 0, gen_contiguous_storagesize(npu_outputs.symsize))
 
     return npu_outputs
 
@@ -171,6 +171,7 @@ def get_view_optimized_outputs(graph, target, args_npu, kwargs_npu, func, args_m
         raise AssertionError
     for idx, meta_input in enumerate(args_meta):
         if isinstance(meta_input, FakeTensor):
+            meta_input = torch.empty(args_npu[idx].view_storagesize, device = "meta", dtype = meta_input.dtype)
             args_meta[idx] = meta_input.as_strided(args_npu[idx].view_shape, args_npu[idx].view_stride,
                                                    args_npu[idx].view_offset)
 
