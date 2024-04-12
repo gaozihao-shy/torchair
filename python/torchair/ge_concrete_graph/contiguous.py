@@ -57,7 +57,7 @@ def get_sym_node_from_graph_inputs(symbol_dim, graph_inputs):
 
 
 def build_reshape_node(npu_input, meta_size, graph_inputs):
-    if all([not is_sym(meta_dim) for meta_dim in meta_size]):
+    if all([not sympy.simplify(meta_dim).has(sympy.Symbol) for meta_dim in meta_size]):
         return ge.Reshape(npu_input, ge.Const(meta_size, dtype=DataType.DT_INT64))
 
     target_shape = []
@@ -93,13 +93,13 @@ def build_transpose_perm(strideindexdicts):
     srctransshape = []
     dsttransshape = []
     for values in strideindexdicts.values():
-        dsttransshape.append(sympy.simplify(values[1]))
+        dsttransshape.append(values[1])
     strideindexdicts = dict(sorted(strideindexdicts.items(), key = lambda strideindexdicts:int(strideindexdicts[1][0]), \
         reverse = True))
     for indexes in strideindexdicts.keys():
         perm.append(int(indexes))
     for values in strideindexdicts.values():
-        srctransshape.append(sympy.simplify(values[1]))
+        srctransshape.append(values[1])
     return perm, strideindexdicts, srctransshape, dsttransshape
 
 
@@ -126,12 +126,12 @@ def build_slice_param(strideindexdicts, meta_offset, meta_storage_size):
     for index, meta in enumerate(stridepairs):
         offsets[index] = offset // int(meta[1][0])
         offset = offset % int(meta[1][0])
-        dstsliceshape[index] = sympy.simplify(meta[1][1])
+        dstsliceshape[index] = meta[1][1]
     shapesize = 1
     for i in range(len(strideindexdicts) - 2, -1, -1):
-        srcsliceshape[i + 1] = sympy.simplify(stridepairs[i][1][0] / stridepairs[i + 1][1][0])
+        srcsliceshape[i + 1] = stridepairs[i][1][0] / stridepairs[i + 1][1][0]
         shapesize *= srcsliceshape[i + 1]
-    srcsliceshape[0] = sympy.simplify(meta_storage_size / shapesize)
+    srcsliceshape[0] = meta_storage_size / shapesize
     if dstsliceshape == srcsliceshape:
         param_needstridedslice = False
     return offsets, dstsliceshape, srcsliceshape
