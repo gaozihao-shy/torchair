@@ -22,6 +22,7 @@ from torchair.ge_concrete_graph.fx2ge_converter import declare_supported, regist
 from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec
 from torchair.ge_concrete_graph.supported_declaration import _TypedTensor, F32, F16, F64, I32, I16, I64, I8, U8, BOOL, \
     Support
+from torchair.ge_concrete_graph.utils import dtype_promote
 
 
 @declare_supported(
@@ -44,6 +45,7 @@ def conveter_aten_constant_pad_nd_default(
         raise AssertionError(f"Length of pad must be even but instead it equals {len(pad)}")
     if not (self.rank >= (len(pad) / 2)):
         raise AssertionError("Length of pad should be no more than twice the number of dimensions of the input. ")
+    self, value = dtype_promote(self, value, target_dtype=meta_outputs.dtype)
     paddings = [0] * (2 * self.rank)
     if len(pad) <= len(paddings):
         paddings[0: len(pad)] = pad
