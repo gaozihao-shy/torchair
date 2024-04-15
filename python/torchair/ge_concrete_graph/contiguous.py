@@ -43,7 +43,7 @@ def gen_contiguous_stride(shapes):
     return strides
 
 
-def get_sym_node_from_graph_inputs(symbol_dim, graph_inputs):
+def get_sym_node_from_graph_inputs(npu_input, symbol_dim, graph_inputs):
     for input in graph_inputs:
         if input.symsize is None:
             continue
@@ -52,6 +52,10 @@ def get_sym_node_from_graph_inputs(symbol_dim, graph_inputs):
             if is_sym(dim_val) and dim_val == symbol_dim:
                 find_sym_in_inputs = True
                 return ge.Gather(ge.Shape(input, dtype=DataType.DT_INT32), dim_idx)
+    for dim_idx, dim_val in enumerate(npu_input.symsize):
+        if is_sym(dim_val) and dim_val == symbol_dim:
+            find_sym_in_inputs = True
+            return ge.Gather(ge.Shape(npu_input, dtype=DataType.DT_INT32), dim_idx)
     if not find_sym_in_inputs:
         raise AssertionError("unsupported case for reshape.")
 
@@ -65,7 +69,7 @@ def build_reshape_node(npu_input, meta_size, graph_inputs):
         if not is_sym(meta_dim):
             target_shape.append(ge.Const(meta_dim, dtype=DataType.DT_INT64))
         else:
-            target_shape.append(get_sym_node_from_graph_inputs(meta_dim, graph_inputs))
+            target_shape.append(get_sym_node_from_graph_inputs(npu_input, meta_dim, graph_inputs))
     return ge.Reshape(npu_input, ge.Pack(target_shape, N=len(target_shape), axis=0))
 
 
@@ -151,7 +155,7 @@ def contiguous(npu_input, meta_input, graph_inputs):
     meta_shape = list(meta_input.size())
     meta_stride = list(meta_input.stride())
     meta_offset = meta_input.storage_offset()
-    meta_storage_size = int(meta_input.storage().size())
+    meta_storage_size = meta_input.storage().size()
     if meta_shape == npu_shape and meta_stride == npu_stride and meta_offset == 0:
         return npu_input
 
