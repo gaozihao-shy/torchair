@@ -391,6 +391,9 @@ class ViewOfInput:
     def __init__(self, index, meta_output, sym_value_mapping):
         self._fx_input_index = index
         self._sym_value_mapping = sym_value_mapping
+        self._ori_meta_shape = (list(meta_output.size()))
+        self._ori_meta_stride = (list(meta_output.stride()))
+        self._ori_meta_offset = (meta_output.storage_offset())
         self._meta_output_shape = self._generate_sym_exper(list(meta_output.size()))
         self._meta_output_stride = self._generate_sym_exper(list(meta_output.stride()))
         self._meta_output_offset = self._generate_sym_exper(meta_output.storage_offset())
@@ -466,8 +469,12 @@ class GeConcreteGraph(ConcreteGraphBase):
         self._inputs_processing = None
         self._is_compiled = False
         self._pack_input_processing = None
+        self._additional_pack_inputs_idx = []
+        self._all_sym_input_and_idx = {}
 
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
+        if self._is_compiled:
+            self.codegen(*args)
         if self._config.experimental_config.frozen_parameter:
             if not self._is_compiled:
                 warnings.warn(f'When enable frozen_parameter, Parameters will be considered frozen.'
@@ -479,7 +486,8 @@ class GeConcreteGraph(ConcreteGraphBase):
 
         if self._pack_input_processing is None:
             self._pack_input_processing = optimize_sym_pack(self.graph, self.inputs, self._input_placements,
-                                                            self._fx_inputs_mapping, len(args))
+                                                            self._fx_inputs_mapping, len(args),
+                                                            self._additional_pack_inputs_idx)
         self._common_graph_optimization()
 
         fx_inputs = self._pack_input_processing(*args)
@@ -507,6 +515,10 @@ class GeConcreteGraph(ConcreteGraphBase):
             initialize_graph_engine(global_compile_options)
             if self.config.debug.graph_dump.enabled:
                 self.dump(self.config.debug.graph_dump.full_path("dynamo_optimized_graph"))
+
+            if self.config.experimental_config.enable_module_cache:
+                self.codegen(*args)
+
             self._executor.load(self.graph, local_compile_options)
 
         if self.should_auto_tune:
@@ -546,6 +558,131 @@ class GeConcreteGraph(ConcreteGraphBase):
 
         return tuple(fx_outputs)
 
+    def codegen(self, *args: Any):
+        if len(self.graph.generator_rng_state) > 0:
+            raise NotImplementedError(f"Unsupported codegen for generator!")
+
+        codegen = f'''
+from typing import Any
+
+from torchair.ge_concrete_graph.ge_ir_pb2 import ModelDef, GraphDef, TensorDescriptor, TensorDef, OpDef
+from torchair.ge_concrete_graph.ge_graph import GeGraph
+from torchair.ge_concrete_graph.ge_graph import Tensor as GeTensor
+
+from torchair.core.backend import initialize_graph_engine, TorchNpuGraph
+from torchair.core.utils import logger
+
+
+class CachedModule(object):
+    def __init__(self, graph: GeGraph = None):
+        super(CachedModule, self).__init__()
+        self._graph = graph if graph is not None else GeGraph()
+        self._executor = TorchNpuGraph(self._graph.name)
+        self._is_compiled = False
+
+    def get_global_options(self):
+        global_compile_options = {{}}'''
+        local_compile_options, global_compile_options = self._normalize_ge_option()
+        for k, v in global_compile_options.items():
+            codegen += f'''
+        global_compile_options["{k}"] = "{v}"'''
+        codegen += f'''
+        return global_compile_options
+
+    def get_local_options(self):
+        local_compile_options = {{}}'''
+        for k, v in local_compile_options.items():
+            codegen += f'''
+        local_compile_options["{k}"] = "{v}"'''
+        codegen += f'''
+        return local_compile_options
+
+    def update_constplaceholder_addr(self, *args: Any):
+        for op in self._graph.op:
+            if op.type == "ConstPlaceHolder":
+                arg_idx = int(op.name.split("_")[1])
+                op.attr["addr"].i = args[arg_idx].data_ptr()
+
+    def __call__(self, *full_args: Any, **kwargs: Any):
+        if not self._is_compiled:
+            self.update_constplaceholder_addr(self._graph, *full_args)
+            initialize_graph_engine(self.get_global_options())
+            self._executor.load(self._graph, self.get_local_options())
+            self._executor.compile()
+            self._is_compiled = True
+'''
+        for name, idx in self._all_sym_input_and_idx.items():
+            codegen += f'''
+        {str(name)} = full_args[{idx}]'''
+        codegen += f'''
+        ge_inputs = [None] * {len(self.inputs)}'''
+
+        for fx_index, ge_index in self._fx_inputs_mapping.items():
+            if fx_index >= len(args):
+                # add sym pack input
+                continue
+            if isinstance(args[fx_index], torch.Tensor):
+                if args[fx_index].is_contiguous():
+                    codegen += f'''
+        ge_inputs[{ge_index}] = full_args[{fx_index}]'''
+                else:
+                    codegen += f'''
+        ge_inputs[{ge_index}] = full_args[{fx_index}].contiguous()'''
+            else:
+                codegen += f'''
+        ge_inputs[{ge_index}] = torch.tensor(full_args[{fx_index}])'''
+
+        for pos_idx, input_idx in enumerate(self._additional_pack_inputs_idx):
+            def to_code(input_str, input_idx):
+                str = "["
+                for i, _ in  enumerate(input_idx):
+                    str = str + input_str + f"[{input_idx[i]}], "
+                str = str + "]"
+                return str
+            ge_idx = len(self.inputs) - len(self._additional_pack_inputs_idx) + pos_idx
+            codegen += f'''
+        ge_inputs[{ge_idx}] = torch.tensor({to_code("full_args", input_idx)})
+
+        assigned_outputs = [None] * {len(self.graph.attr["_output_dtypes"].list.i)}'''
+        for output_index, input_index in self._graph_output_ref_input.items():
+            codegen += f'''
+        assigned_outputs[{output_index}] = ge_inputs[{input_index}]'''
+        codegen += f'''
+        ge_outputs = executor.run(ge_inputs, assigned_outputs)
+'''
+        if len(self._ref_data_idx) != 0:
+            for index_tuple in self._fx_input_mapping_cloned_ge_input:
+                if index_tuple[1] in self._ref_data_idx:
+                    codegen += f'''
+        full_args[{index_tuple[0]}].copy_(ge_inputs[{index_tuple[1]}])'''
+
+        codegen += f'''
+        fx_outputs = [None] * {len(self._fx_outputs)}'''
+        for fx_idx, fx_output in enumerate(self._fx_outputs):
+            if isinstance(fx_output, ViewOfInput):
+                codegen += f'''
+        fx_outputs[{fx_idx}] = torch.as_strided(full_args[{fx_output._fx_input_index}], {fx_output._ori_meta_shape}, {fx_output._ori_meta_stride}, {fx_output._ori_meta_offset})'''
+            elif not isinstance(fx_output, GeTensor):
+                codegen += f'''
+        fx_outputs[{fx_idx}] = {self._fx_outputs[fx_idx]}'''
+            else:
+                if fx_idx not in  self._fx_outputs_mapping.keys():
+                    raise AssertionError
+                codegen += f'''
+        fx_outputs[{fx_idx}] = ge_outputs[{self._fx_outputs_mapping[fx_idx]}]'''
+        codegen += f'''
+
+        del ge_outputs
+        return tuple(fx_outputs)
+'''
+
+        print(f'====codegen res: {codegen}')
+        path = self.config.experimental_config.module_cache_dir.value + "/CachedModule.py"
+        with open(path, "w+") as file:
+            file.write(codegen)
+        file.close()
+
+
     def compile(self) -> Any:
         if self._is_compiled:
             return
@@ -573,6 +710,8 @@ class GeConcreteGraph(ConcreteGraphBase):
 
     def parse_input(self, target: 'Target', args: Tuple[Argument, ...], kwargs: Dict[str, Any], meta_outputs: Any):
         if is_sym(meta_outputs):
+            if not str(meta_outputs).isdigit():
+                self._all_sym_input_and_idx[str(meta_outputs)] = len(self.inputs)
             data = ge.Data(index=len(self._inputs),
                            dtype=sym_to_ge_dtype(meta_outputs), shape=[], placement='CPU', node_name=target)
             data.set_meta(meta_outputs)

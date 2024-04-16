@@ -1,4 +1,4 @@
-from torchair.configs.option_base import OptionValue, IntRangeValue
+from torchair.configs.option_base import OptionValue, IntRangeValue, MustExistedPathValue
 from torchair.configs.option_base import NpuBaseConfig
 
 
@@ -18,6 +18,8 @@ class ExperimentalConfig(NpuBaseConfig):
         self.enable_single_stream = OptionValue(False, [True, False])
         self.topology_sorting_strategy = OptionValue("DFS", ["BFS", "DFS", "RDFS"])
         self.enable_ref_data = OptionValue(False, [True, False])
+        self.enable_module_cache = OptionValue(False, [True, False])
+        self.module_cache_dir = MustExistedPathValue("./")
 
         super(ExperimentalConfig, self).__init__()
 

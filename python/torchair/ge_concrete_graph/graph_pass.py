@@ -51,7 +51,8 @@ def _find_data_of_same_pack(datas: List[Tuple[GeTensor, OpDef]], pack_op: OpDef)
     return None
 
 
-def optimize_sym_pack(graph: GraphDef, inputs: List, placements: List, fx_inputs_mapping: Dict, fx_inputs_len: int):
+def optimize_sym_pack(graph: GraphDef, inputs: List, placements: List, fx_inputs_mapping: Dict, fx_inputs_len: int,
+                      additional_fx_inputs_idx: List):
     def _transfer_sym_pack_to_data():
         pack_fx_inputs: List[List[int]] = []
         additional_data: List[Tuple[GeTensor, OpDef]] = []
@@ -119,6 +120,8 @@ def optimize_sym_pack(graph: GraphDef, inputs: List, placements: List, fx_inputs
     host_data_ops, sym_pack_ops, ops_with_pack_input = _find_packs_and_io_ops(graph)
     additional_fx_inputs: List[List[int]] = _transfer_sym_pack_to_data()
     _update_date_index_and_mapping()
+
+    additional_fx_inputs_idx.extend(additional_fx_inputs)
 
     class PackFxInputProcess:
         def __init__(self, additional_fx_inputs):
