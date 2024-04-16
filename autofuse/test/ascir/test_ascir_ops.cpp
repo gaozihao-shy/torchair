@@ -123,13 +123,16 @@ TEST(AscirOps, ExecOrderIncreaseOk) {
 
   auto data0 = ascir::cg::ContiguousData("data0", graph, ge::DT_INT32, {a, b, c});
   auto data1 = ascir::cg::ContiguousData("data1", graph, ge::DT_FLOAT16, {a, b, c});
+  auto data2 = ascir::cg::ContiguousData("data2", graph, ge::DT_FLOAT16, {a, b, c});
 
-  ascir::cg::FlashSoftmax("fs", data0.y, data1.y);
+  ascir::cg::FlashSoftmax("fs", data0.y, data1.y, data2.y);
 
   auto data0_node = graph.Find("data0");
   auto data1_node = graph.Find("data1");
+  auto data2_node = graph.Find("data2");
   auto fs_node = graph.Find("fs");
   EXPECT_EQ(static_cast<int64_t>(data0_node.attr.sched.exec_order), 0);
   EXPECT_EQ(static_cast<int64_t>(data1_node.attr.sched.exec_order), 1);
-  EXPECT_EQ(static_cast<int64_t>(fs_node.attr.sched.exec_order), 2);
+  EXPECT_EQ(static_cast<int64_t>(data2_node.attr.sched.exec_order), 2);
+  EXPECT_EQ(static_cast<int64_t>(fs_node.attr.sched.exec_order), 3);
 }
