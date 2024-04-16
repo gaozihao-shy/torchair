@@ -3,6 +3,7 @@ set -o pipefail
 
 TORCHAIR_ROOT=$(cd "$(dirname $0)"; pwd)
 
+
 # print usage message
 usage() {
   echo "Usage:"
@@ -19,6 +20,7 @@ usage() {
   echo "    -i torchair ci build and install"
   echo "to be continued ..."
 }
+
 
 logging() {
   echo "[INFO] $@"
