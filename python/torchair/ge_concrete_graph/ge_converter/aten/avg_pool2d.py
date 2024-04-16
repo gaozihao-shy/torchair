@@ -23,33 +23,37 @@ from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec, DataType, as
 from torchair.ge_concrete_graph.supported_declaration import _TypedTensor, F32, F16, F64, I32, I16, I64, I8, U8, BOOL, \
      Support
 
+
 def ceil_dev(val, factor):
-    value=0
-    if factor==0:
+    value = 0
+    if factor == 0:
         return value
-    if val%factor==0:
-        value=int(val/factor)
+    if val % factor == 0:
+        value = int(val / factor)
     else:
-        value=int(val/factor)+1
+        value = int(val / factor) + 1
     return value
+
 def get_padding(size, kernel_size, stride, padding):
     pad_down = padding[0]
     pad_right = padding[1]
-    H=size[-2]
-    W=size[-1]
-    totalH= H + 2 * padding[0] - kernel_size[0]
-    totalW= W + 2 * padding[1] - kernel_size[1]
-    kH = ceil_dev(totalH, stride[0])+1
-    kW = ceil_dev(totalW, stride[1])+1
-    if (kH-1) * stride[0]>=H+padding[0]:
+    H = size[-2]
+    W = size[-1]
+    totalH = H + 2 * padding[0] - kernel_size[0]
+    totalW = W + 2 * padding[1] - kernel_size[1]
+    kH = ceil_dev(totalH, stride[0]) + 1
+    kW = ceil_dev(totalW, stride[1]) + 1
+    if (kH-1) * stride[0] >= H + padding[0]:
         kH = kH-1
-        need_pad_h = (kH-1)*stride[0]+kernel_size[0]-H
-        pad_down= need_pad_h - padding[0]
-    if (kW-1) * stride[1]>=W+padding[1]:
+        need_pad_h = (kH-1) * stride[0] + kernel_size[0] - H
+        pad_down = need_pad_h - padding[0]
+    if (kW-1) * stride[1] >= W + padding[1]:
         kW = kW - 1
         need_pad_w = (kW - 1) * stride[1] + kernel_size[1] - W
         pad_right = need_pad_w - padding[1]
     return pad_down, pad_right
+
+
 @declare_supported([
      Support(F32(16, 16, 4, 4), [1, 1], [2, 2], [0, 0], True, False),
      Support(F32(16, 16, 4, 4), [1, 1], [2, 2], [0, 0], False, False),
