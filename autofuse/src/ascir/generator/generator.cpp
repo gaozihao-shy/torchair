@@ -137,6 +137,10 @@ class FunctionGenerator {
       generated = true;
       def_.infer_data_type_generator(def_, ss);
     }
+    if (def_.infer_view_generator != nullptr) {
+      generated = true;
+      def_.infer_view_generator(def_, ss);
+    }
     return generated;
   }
   virtual void GenReturn(std::stringstream &ss) const {
