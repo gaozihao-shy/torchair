@@ -34,22 +34,23 @@ def ceil_dev(val, factor):
         value = int(val / factor) + 1
     return value
 
+
 def get_padding(size, kernel_size, stride, padding):
     pad_down = padding[0]
     pad_right = padding[1]
-    H = size[-2]
-    W = size[-1]
-    totalH = H + 2 * padding[0] - kernel_size[0]
-    totalW = W + 2 * padding[1] - kernel_size[1]
-    kH = ceil_dev(totalH, stride[0]) + 1
-    kW = ceil_dev(totalW, stride[1]) + 1
-    if (kH-1) * stride[0] >= H + padding[0]:
-        kH = kH-1
-        need_pad_h = (kH-1) * stride[0] + kernel_size[0] - H
+    h = size[-2]
+    w = size[-1]
+    total_h = h + 2 * padding[0] - kernel_size[0]
+    total_w = w + 2 * padding[1] - kernel_size[1]
+    k_h = ceil_dev(total_h, stride[0]) + 1
+    k_w = ceil_dev(total_w, stride[1]) + 1
+    if (k_h-1) * stride[0] >= h + padding[0]:
+        k_h = k_h - 1
+        need_pad_h = (k_h-1) * stride[0] + kernel_size[0] - h
         pad_down = need_pad_h - padding[0]
-    if (kW-1) * stride[1] >= W + padding[1]:
-        kW = kW - 1
-        need_pad_w = (kW - 1) * stride[1] + kernel_size[1] - W
+    if (k_w-1) * stride[1] >= w + padding[1]:
+        k_w = k_w - 1
+        need_pad_w = (k_w - 1) * stride[1] + kernel_size[1] - w
         pad_right = need_pad_w - padding[1]
     return pad_down, pad_right
 
