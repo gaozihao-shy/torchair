@@ -625,7 +625,7 @@ class GeConcreteGraph(ConcreteGraphBase):
             self._fx_outputs_mapping[len(
                 self._fx_outputs) - 1] = output_index
             if output_index == len(self._outputs):
-                arg = contiguous(arg, arg.meta, self)
+                arg = contiguous(arg, arg.meta, self.inputs)
                 self._outputs.append(arg)
 
         ge.NetOutput(self._outputs)

@@ -60,8 +60,21 @@ def get_sym_node_from_graph_inputs(npu_input, symbol_dim, graph_inputs):
         raise AssertionError("unsupported case for reshape.")
 
 
+def build_slice_node(npu_input, offsets, dstsliceshape, graph_inputs):
+    if all([not is_sym(meta_dim) for meta_dim in dstsliceshape]):
+        return ge.Slice(npu_input, offsets, ge.Const(dstsliceshape, dtype=DataType.DT_INT64))
+    
+    target_shape = []
+    for meta_dim in dstsliceshape:
+        if not is_sym(meta_dim):
+            target_shape.append(ge.Const(meta_dim, dtype=DataType.DT_INT64))
+        else:
+            target_shape.append(get_sym_node_from_graph_inputs(npu_input, meta_dim, graph_inputs))
+    return ge.Slice(npu_input, offsets,  ge.Pack(target_shape, N=len(target_shape), axis=0))
+
+
 def build_reshape_node(npu_input, meta_size, graph_inputs):
-    if all([not sympy.simplify(meta_dim).has(sympy.Symbol) for meta_dim in meta_size]):
+    if all([not is_sym(meta_dim) for meta_dim in meta_size]):
         return ge.Reshape(npu_input, ge.Const(meta_size, dtype=DataType.DT_INT64))
 
     target_shape = []
@@ -179,7 +192,7 @@ def contiguous(npu_input, meta_input, graph_inputs):
         if param_needstridedslice:
             if param_needreshape:
                 npu_input = build_reshape_node(npu_input, srcsliceshape, graph_inputs)
-            slice_outputs = ge.Slice(npu_input, offsets, dstsliceshape)
+            slice_outputs = build_slice_node(npu_input, offsets, dstsliceshape, graph_inputs)
             if param_needtranspose:
                 npu_input = ge.Transpose(slice_outputs, perm)
                 if is_need_reshape(meta_shape, dsttransshape):
