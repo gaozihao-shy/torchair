@@ -35,20 +35,23 @@ def ceil_dev(val, factor):
     return value
 
 
-def get_padding(size, kernel_size, stride, padding):
+def get_padding(self, kernel_size, stride, padding):
     pad_down = padding[0]
     pad_right = padding[1]
-    h = size[-2]
-    w = size[-1]
+    if self.symsize is not None and all([not isinstance(s, torch.SymInt) for s in self.symsize]):
+        h = self.symsize[-2]
+        w = self.symsize[-1]
+    else:
+        raise AssertionError("torch.nn.AvgPool2d is not supported for ceil_mode=True in dynamic running mode!")
     total_h = h + 2 * padding[0] - kernel_size[0]
     total_w = w + 2 * padding[1] - kernel_size[1]
     k_h = ceil_dev(total_h, stride[0]) + 1
     k_w = ceil_dev(total_w, stride[1]) + 1
-    if (k_h-1) * stride[0] >= h + padding[0]:
+    if (k_h - 1) * stride[0] >= h + padding[0]:
         k_h = k_h - 1
-        need_pad_h = (k_h-1) * stride[0] + kernel_size[0] - h
+        need_pad_h = (k_h - 1) * stride[0] + kernel_size[0] - h
         pad_down = need_pad_h - padding[0]
-    if (k_w-1) * stride[1] >= w + padding[1]:
+    if (k_w - 1) * stride[1] >= w + padding[1]:
         k_w = k_w - 1
         need_pad_w = (k_w - 1) * stride[1] + kernel_size[1] - w
         pad_right = need_pad_w - padding[1]
@@ -98,11 +101,8 @@ def conveter_aten_avg_pool2d_default(
     kernel_size_new = [1, 1, kernel_sizes[0], kernel_sizes[1]]
     strides_size_new = [1, 1, strides[0], strides[1]]
     if ceil_mode:
-        if self_copy._symsize is not None and all([not isinstance(s, torch.SymInt) for s in self_copy._symsize]):
-            pad_down, pad_right = get_padding(self_copy._symsize, kernel_sizes, strides, paddings)
-            pads = [paddings[0], pad_down, paddings[1], pad_right]
-        else:
-            raise AssertionError("torch.nn.AvgPool2d is not supported for ceil_mode=True in dynamic running mode!")
+        pad_down, pad_right = get_padding(self_copy, kernel_sizes, strides, paddings)
+        pads = [paddings[0], pad_down, paddings[1], pad_right]
     else:
         pads = [paddings[0], paddings[0], paddings[1], paddings[1]]
     divisor_override_value = 0
