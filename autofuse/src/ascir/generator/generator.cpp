@@ -118,6 +118,9 @@ class FunctionGenerator {
       ss << std::endl;
     }
 
+    GenPaddingAxis(ss);
+    ss << std::endl;
+
     GenReturn(ss);
   }
 
@@ -142,6 +145,11 @@ class FunctionGenerator {
       def_.infer_view_generator(def_, ss);
     }
     return generated;
+  }
+  virtual void GenPaddingAxis(std::stringstream &ss) const {
+    for (const auto &name : def_.output_defs) {
+      ss << "  THROW(PadOutputViewToSched(op." << name << "));" << std::endl;
+    }
   }
   virtual void GenReturn(std::stringstream &ss) const {
     ss << "  return op;" << std::endl;
