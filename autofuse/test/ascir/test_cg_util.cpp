@@ -39,6 +39,38 @@ TEST(CgUtils, LoopGuardContextOk) {
   ASSERT_EQ(CgContext::GetThreadLocalContext(), nullptr);
   ASSERT_EQ(CgContext::GetSharedThreadLocalContext(), nullptr);
 }
+TEST(CgUtils, OptionLoopGuardContextOk) {
+  Graph graph("test_graph");
+  auto A = graph.CreateSizeVar("A");
+  auto B = graph.CreateSizeVar("B");
+  auto C = graph.CreateSizeVar("C");
+  auto a = graph.CreateAxis("a", A);
+  auto b = graph.CreateAxis("b", B);
+  auto c = graph.CreateAxis("c", C);
+
+  int64_t count = 0;
+  ASSERT_EQ(CgContext::GetThreadLocalContext(), nullptr);
+  ASSERT_EQ(CgContext::GetSharedThreadLocalContext(), nullptr);
+  LOOP(Axes{a, b, c}, LoopOption{}) {
+    ++count;
+    ASSERT_NE(CgContext::GetThreadLocalContext(), nullptr);
+    ASSERT_EQ(CgContext::GetThreadLocalContext()->GetOption().pad_tensor_axes_to_loop, false);
+    ASSERT_NE(CgContext::GetSharedThreadLocalContext(), nullptr);
+  }
+  ASSERT_EQ(count, 1);
+  ASSERT_EQ(CgContext::GetThreadLocalContext(), nullptr);
+  ASSERT_EQ(CgContext::GetSharedThreadLocalContext(), nullptr);
+
+  LOOP(Axes{a, b, c}, LoopOption{.pad_tensor_axes_to_loop=true}) {
+    ++count;
+    ASSERT_NE(CgContext::GetThreadLocalContext(), nullptr);
+    ASSERT_EQ(CgContext::GetThreadLocalContext()->GetOption().pad_tensor_axes_to_loop, true);
+    ASSERT_NE(CgContext::GetSharedThreadLocalContext(), nullptr);
+  }
+  ASSERT_EQ(count, 2);
+  ASSERT_EQ(CgContext::GetThreadLocalContext(), nullptr);
+  ASSERT_EQ(CgContext::GetSharedThreadLocalContext(), nullptr);
+}
 TEST(CgUtils, NestedLoopGuardContextOk) {
   Graph graph("test_graph");
   auto A = graph.CreateSizeVar("A");

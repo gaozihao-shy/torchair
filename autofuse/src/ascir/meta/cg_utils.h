@@ -20,11 +20,18 @@
 #include "ascir.h"
 namespace ascir {
 namespace cg {
+struct LoopOption {
+  bool pad_tensor_axes_to_loop;
+};
 class CgContext {
+ public:
  public:
   static CgContext *GetThreadLocalContext();
   static std::shared_ptr<CgContext> GetSharedThreadLocalContext();
   static void SetThreadLocalContext(const std::shared_ptr<CgContext> &context);
+
+  void SetOption(const LoopOption &option);
+  const LoopOption &GetOption() const;
 
   const std::vector<Axis> &GetLoopAxes() const;
   const std::vector<AxisId> &GetLoopAxisIds() const;
@@ -42,6 +49,7 @@ class CgContext {
   AxisId GetLoopEnd() const;
 
  private:
+  LoopOption option_;
   std::vector<Axis> loop_axes_;
   std::vector<AxisId> loop_axis_ids_cache_;  // 与 loop_axes_ 同源，避免反复创建
 
@@ -58,13 +66,16 @@ class LoopGuard {
   template <typename... Args>
   static std::unique_ptr<LoopGuard> Create(Args... args) {
     std::vector<Axis> axes = {args...};
-    return std::make_unique<LoopGuard>(std::move(axes));
+    return Create(std::move(axes), {});
   }
+
+  static std::unique_ptr<LoopGuard> Create(std::vector<Axis> axes, const LoopOption &option);
 
  private:
   std::vector<Axis> loop_axes_;
   std::shared_ptr<CgContext> context_;
 };
+using Axes = std::vector<Axis>;
 
 class BlockLoopGuard {
   explicit BlockLoopGuard(std::vector<Axis> axes);
@@ -82,9 +93,15 @@ class VectorizedLoopGuard {
 #define INNER_LOOP_COUNTER(counter, ...) INNER_LOOP_COUNTER_1(counter, __VA_ARGS__)
 #define LOOP(...) INNER_LOOP_COUNTER(__COUNTER__, __VA_ARGS__)
 
+#define OPTION_LOOP_COUNTER_1(counter, axes, option) for (auto guarder_##counter = ascir::cg::LoopGuard::Create(axes, option); \
+                                       guarder_##counter != nullptr; \
+                                       guarder_##counter = nullptr)
+#define OPTION_LOOP_COUNTER(counter, axes, option) OPTION_LOOP_COUNTER_1(counter, axes, option)
+#define OPTION_LOOP(axes, option) OPTION_LOOP_COUNTER(__COUNTER__, axes, option)
+
 #define SET_SCHED_AXIS_IF_IN_CONTEXT()                 \
   do {                                                 \
-    auto context = CgContext::GetThreadLocalContext(); \
+    auto context = ascir::cg::CgContext::GetThreadLocalContext(); \
     if (context != nullptr) {                          \
       op.attr.sched.axis = context->GetLoopAxisIds();  \
     }                                                  \

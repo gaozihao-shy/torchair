@@ -94,6 +94,12 @@ void CgContext::SetLoopEnd(AxisId id) {
 AxisId CgContext::GetLoopEnd() const {
   return loop_end_;
 }
+void CgContext::SetOption(const LoopOption &option) {
+  option_ = option;
+}
+const LoopOption &CgContext::GetOption() const {
+  return option_;
+}
 LoopGuard::~LoopGuard() {
   context_->PopBackLoopAxes(loop_axes_);
 }
@@ -106,6 +112,11 @@ LoopGuard::LoopGuard(std::vector<Axis> axes) {
 
   loop_axes_ = std::move(axes);
   context_->PushLoopAxes(loop_axes_);
+}
+std::unique_ptr<LoopGuard> LoopGuard::Create(std::vector<Axis> axes, const LoopOption &option) {
+  auto loop_guard = std::make_unique<LoopGuard>(std::move(axes));
+  loop_guard->context_->SetOption(option);
+  return loop_guard;
 }
 
 void AddToGraphFollowOp(const ge::Operator &op, ge::Operator &new_op) {
