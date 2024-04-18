@@ -3395,6 +3395,30 @@ REG_OP(GroupedMatmul)
 
 
 /**
+* @brief Function GMMTensor. \n
+* @par Inputs:
+* @li mat1: A Tensor.
+* @li mat2: A Tensor of weight.
+* @li bias: A Tensor of bias.
+* @li group_list: A Tensor.
+
+* @par Attributes:
+* @li group_type: An int.
+
+* @par Outputs:
+* y: A Tensor.
+*/
+REG_OP(GMMTensor)
+    .INPUT(x, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))
+    .INPUT(weight, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))
+    .INPUT(group_list, TensorType({DT_INT64}))
+    .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT16, DT_FLOAT, DT_INT32}))
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_BF16}))
+    .ATTR(group_type, Int, -1)
+    .OP_END_FACTORY_REG(GMMTensor)
+
+
+/**
 * @brief Function FusedInferAttentionScore.
 
 * @par Inputs:
