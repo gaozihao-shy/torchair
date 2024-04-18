@@ -37,41 +37,41 @@ class Format(Enum):
 
 
 class DataType:
-    DT_FLOAT = 0            # float type
-    DT_FLOAT16 = 1          # fp16 type
-    DT_INT8 = 2             # int8 type
-    DT_INT16 = 6            # int16 type
-    DT_UINT16 = 7           # uint16 type
-    DT_UINT8 = 4            # uint8 type
-    DT_INT32 = 3            #
-    DT_INT64 = 9            # int64 type
-    DT_UINT32 = 8           # unsigned int32
-    DT_UINT64 = 10          # unsigned int64
-    DT_BOOL = 12            # bool type
-    DT_DOUBLE = 11          # double type
-    DT_STRING = 13          # string type
-    DT_DUAL_SUB_INT8 = 14   # dual output int8 type
+    DT_FLOAT = 0  # float type
+    DT_FLOAT16 = 1  # fp16 type
+    DT_INT8 = 2  # int8 type
+    DT_INT16 = 6  # int16 type
+    DT_UINT16 = 7  # uint16 type
+    DT_UINT8 = 4  # uint8 type
+    DT_INT32 = 3  #
+    DT_INT64 = 9  # int64 type
+    DT_UINT32 = 8  # unsigned int32
+    DT_UINT64 = 10  # unsigned int64
+    DT_BOOL = 12  # bool type
+    DT_DOUBLE = 11  # double type
+    DT_STRING = 13  # string type
+    DT_DUAL_SUB_INT8 = 14  # dual output int8 type
     DT_DUAL_SUB_UINT8 = 15  # dual output uint8 type
-    DT_COMPLEX64 = 16       # complex64 type
-    DT_COMPLEX128 = 17      # complex128 type
-    DT_QINT8 = 18           # qint8 type
-    DT_QINT16 = 19          # qint16 type
-    DT_QINT32 = 20          # qint32 type
-    DT_QUINT8 = 21          # quint8 type
-    DT_QUINT16 = 22         # quint16 type
-    DT_RESOURCE = 23        # resource type
-    DT_STRING_REF = 24      # string ref type
-    DT_DUAL = 25            # dual output type
-    DT_VARIANT = 26         # dt_variant type
-    DT_BF16 = 27            # bf16 type
+    DT_COMPLEX64 = 16  # complex64 type
+    DT_COMPLEX128 = 17  # complex128 type
+    DT_QINT8 = 18  # qint8 type
+    DT_QINT16 = 19  # qint16 type
+    DT_QINT32 = 20  # qint32 type
+    DT_QUINT8 = 21  # quint8 type
+    DT_QUINT16 = 22  # quint16 type
+    DT_RESOURCE = 23  # resource type
+    DT_STRING_REF = 24  # string ref type
+    DT_DUAL = 25  # dual output type
+    DT_VARIANT = 26  # dt_variant type
+    DT_BF16 = 27  # bf16 type
     # Used to indicate a DataType field has not been set.
     DT_UNDEFINED = 28
-    DT_INT4 = 29            # int4 type
-    DT_UINT1 = 30           # uint1 type
-    DT_INT2 = 31            # int2 type
-    DT_UINT2 = 32           # uint2 type
-    DT_COMPLEX32 = 33       # complex64 type
-    DT_MAX = 34             # Mark the boundaries of data types
+    DT_INT4 = 29  # int4 type
+    DT_UINT1 = 30  # uint1 type
+    DT_INT2 = 31  # int2 type
+    DT_UINT2 = 32  # uint2 type
+    DT_COMPLEX32 = 33  # complex64 type
+    DT_MAX = 34  # Mark the boundaries of data types
 
 
 class TensorType:
@@ -360,14 +360,14 @@ class _GraphRngState:
                 torch.manual_seed(10)
                 self._gen = torch.default_generator
         self._seed = Const(self._gen.initial_seed(),
-                            dtype=DataType.DT_INT64,
-                            node_name='initial_seed')
+                           dtype=DataType.DT_INT64,
+                           node_name='initial_seed')
         self._feed_index = get_default_ge_graph().num_inputs()
         self._offsets = Data(index=self._feed_index,
-                            dtype=DataType.DT_INT64,
-                            shape=[1],
-                            placement='NPU',
-                            node_name='offset_list')
+                             dtype=DataType.DT_INT64,
+                             shape=[1],
+                             placement='NPU',
+                             node_name='offset_list')
         self._offset_count = 0
         self._offset_lists = []
         self._unpack_offset = get_default_ge_graph().op.add()
@@ -377,7 +377,6 @@ class _GraphRngState:
         self._unpack_offset.input.append(self._offsets.tensor)
         self._unpack_offset.input_desc.add().CopyFrom(self._offsets.desc)
         self._unpack_offset.input_desc[-1].name = "x"
-
 
     def get_idx_and_offset(self):
         return self._offsets.node.attr["index"].i, self._offsets
@@ -635,7 +634,7 @@ class Tensor:
     @property
     def desc(self):
         return self._desc
-    
+
     @property
     def meta(self):
         return self._meta
@@ -685,6 +684,7 @@ def array_default_f32(v, dtype=None):
         dtype = np.float32
     return np.array(v, dtype=dtype)
 
+
 def list_depth_check(inputs):
     list_depth = 1
 
@@ -697,6 +697,7 @@ def list_depth_check(inputs):
         inputs = [inputs]
 
     return inputs
+
 
 def _parse_variables(variables, mode='input'):
     # Due to the interception of regular Tensor formatting in fake mode,
@@ -736,7 +737,7 @@ def parse_inputs(inputs, mode='input'):
 
 def parse_kwargs(kwargs):
     kwargs_list = []
-    for k,v in kwargs.items():
+    for k, v in kwargs.items():
         if isinstance(v, str):
             v = f'"{v}"'
         kwargs_list.append(f'{k}={v}')
@@ -854,7 +855,7 @@ def _auto_type_promotion_for_const(bundle_inputs: list, inputs_dynamic: list, in
                     input, dtype=(f_dtypes[0] if len(f_dtypes) else None)))
             elif isinstance(v, int):
                 assert_args_checkout(len(f_dtypes) <= 1,
-                                             f"Cannot promote {func} input {i} int {v} with dtypes {i_dtypes}")
+                                     f"Cannot promote {func} input {i} int {v} with dtypes {i_dtypes}")
                 promoted_inputs.append(_wrap_ge_tensor(
                     input, dtype=(i_dtypes[0] if len(i_dtypes) else None)))
         else:
@@ -931,7 +932,9 @@ def auto_convert_to_tensor(inputs_dynamic, inputs_optional, *, inputs_tensor_typ
             _set_extral_node_attrs(outputs)
 
             return outputs
+
         return wrapper
+
     return inner
 
 
@@ -1047,49 +1050,72 @@ def Cast(x: Tensor, *, dst_type: int, dependencies=[], node_name=None) -> Tensor
     return y
 
 
+def const_bf16_input(v, value, op):
+    import io
+    f = io.BytesIO()
+    v.untyped_storage()._write_file(f, False, False, torch._utils._element_size(torch.bfloat16))
+    value.data = f.getvalue()
+    value.desc.dtype = _ge_dtype_to_ge_proto_dtype(DataType.DT_BF16)
+    value.desc.layout = "ND"
+    value.desc.shape.dim.extend(tuple(v.shape))
+    op.output_desc.extend([value.desc])
+    const_tensor = Tensor(op)
+    return const_tensor
+
+
 def Const(v: Any, dtype: int = None, node_name=None, readable=True) -> Tensor:
     if dtype is not None and not _is_supported_ge_dtype_by_numpy(dtype) and not dtype is DataType.DT_BF16:
         # TO DO: unsupported dtype cast for numpy, currently resolved by inserting ge.Cast
         return Cast(Const(v, dtype=None, node_name=node_name), dst_type=dtype)
 
-    if not isinstance(v, torch.Tensor) and dtype is DataType.DT_BF16:
-        with no_dispatch():
-            v = torch.tensor(v, dtype=torch.bfloat16)
-
     op = get_default_ge_graph().op.add()
     op.type = "Const"
     op.name = next_unique_name(node_name, "Const")
     value = op.attr["value"].t
-
-    if isinstance(v, torch.Tensor) and v.dtype is torch.bfloat16:
-        # TO DO: Maybe other numpy unsupported dtype
-        import io
-        f = io.BytesIO()
-        v.untyped_storage()._write_file(f, False, False, torch._utils._element_size(torch.bfloat16))
-        value.data = f.getvalue()
-        value.desc.dtype = _ge_dtype_to_ge_proto_dtype(DataType.DT_BF16)
-        value.desc.layout = "ND"
-        value.desc.shape.dim.extend(tuple(v.shape))
-        op.output_desc.extend([value.desc])
-        const_tensor = Tensor(op)
-        return const_tensor
-
-    if dtype is None:
-        if isinstance(v, np.ndarray):
+    if isinstance(v, torch.Tensor):
+        if v.dtype is torch.bfloat16:
+            dtype = torch_type_to_ge_type(v.dtype)
+        if dtype is None:
+            v = v.numpy()
             narray = v
+            const_ge_dtype = _np_dtype_to_ge_dtype(v.dtype)
+        elif dtype is DataType.DT_BF16:
+            return const_bf16_input(v, value, op)
+        elif not _is_supported_ge_dtype_by_numpy(dtype):
+            # TO DO: unsupported dtype cast for numpy, currently resolved by inserting ge.Cast
+            return Cast(Const(v, dtype=None, node_name=node_name), dst_type=dtype)
         else:
-            narray = array_default_f32(v)
-        const_ge_dtype = _np_dtype_to_ge_dtype(narray.dtype)
+            v = v.numpy()
+            narray = v
+            const_ge_dtype = dtype
+    elif isinstance(v, np.ndarray):
+        if dtype is None:
+            narray = v
+            const_ge_dtype = _np_dtype_to_ge_dtype(narray.dtype)
+        elif dtype is DataType.DT_BF16:
+            with no_dispatch():
+                v = torch.tensor(v, dtype=torch.bfloat16)
+            return const_bf16_input(v, value, op)
+        else:
+            narray = np.array(v, dtype=_ge_dtype_to_np_dtype(dtype))
+            const_ge_dtype = dtype
     else:
-        narray = np.array(v, dtype=_ge_dtype_to_np_dtype(dtype))
-        const_ge_dtype = dtype
+        if dtype is None:
+            narray = array_default_f32(v)
+            const_ge_dtype = _np_dtype_to_ge_dtype(narray.dtype)
+        elif dtype is DataType.DT_BF16:
+            with no_dispatch():
+                v = torch.tensor(v, dtype=torch.bfloat16)
+            return const_bf16_input(v, value, op)
+        else:
+            narray = np.array(v, dtype=_ge_dtype_to_np_dtype(dtype))
+            const_ge_dtype = dtype
 
     if readable:
         if isinstance(v, (np.ndarray, tuple, list)):
             op.attr["_readable_value"].s = compat_as_bytes(f"{narray.tolist()}")
         else:
             op.attr["_readable_value"].s = compat_as_bytes(f"{narray.item()}")
-
     value.data = narray.tobytes()
     value.desc.dtype = _ge_dtype_to_ge_proto_dtype(const_ge_dtype)
     value.desc.layout = "ND"
