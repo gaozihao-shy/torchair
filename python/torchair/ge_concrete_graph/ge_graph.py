@@ -755,10 +755,7 @@ def _torch_tensor_to_ge_const(v: torch.Tensor):
     with no_dispatch():
         if v.device.type != "cpu":
             v = v.cpu()
-        if v.dtype is torch.bfloat16:
-            return Const(v)
-        else:
-            return Const(v.numpy())
+        return Const(v)
 
 
 def _get_promoted_dtype(inputs: list) -> Tuple[List[DataType], List[DataType]]:
@@ -1048,48 +1045,40 @@ def Cast(x: Tensor, *, dst_type: int, dependencies=[], node_name=None) -> Tensor
 
 
 def Const(v: Any, dtype: int = None, node_name=None, readable=True) -> Tensor:
-    if dtype is not None and not _is_supported_ge_dtype_by_numpy(dtype) and not dtype is DataType.DT_BF16:
-        # TO DO: unsupported dtype cast for numpy, currently resolved by inserting ge.Cast
-        return Cast(Const(v, dtype=None, node_name=node_name), dst_type=dtype)
-
-    if not isinstance(v, torch.Tensor) and dtype is DataType.DT_BF16:
-        with no_dispatch():
-            v = torch.tensor(v, dtype=torch.bfloat16)
-
     op = get_default_ge_graph().op.add()
     op.type = "Const"
     op.name = next_unique_name(node_name, "Const")
     value = op.attr["value"].t
-
-    if isinstance(v, torch.Tensor) and v.dtype is torch.bfloat16:
-        # TO DO: Maybe other numpy unsupported dtype
-        import io
-        f = io.BytesIO()
-        v.untyped_storage()._write_file(f, False, False, torch._utils._element_size(torch.bfloat16))
-        value.data = f.getvalue()
-        value.desc.dtype = _ge_dtype_to_ge_proto_dtype(DataType.DT_BF16)
-        value.desc.layout = "ND"
-        value.desc.shape.dim.extend(tuple(v.shape))
-        op.output_desc.extend([value.desc])
-        const_tensor = Tensor(op)
-        return const_tensor
-
-    if dtype is None:
-        if isinstance(v, np.ndarray):
-            narray = v
+    if isinstance(v, torch.Tensor):
+        if v.dtype is torch.bfloat16 or dtype is None:
+            dtype = torch_type_to_ge_type(v.dtype)
+        if dtype is DataType.DT_BF16:
+            return const_bf16_input(v, value, op)
+        elif not _is_supported_ge_dtype_by_numpy(dtype):
+            return Cast(Const(v, dtype=None, node_name=node_name), dst_type=dtype)
         else:
-            narray = array_default_f32(v)
-        const_ge_dtype = _np_dtype_to_ge_dtype(narray.dtype)
+            v = v.numpy()
+            narray = v
+            const_ge_dtype = dtype
     else:
-        narray = np.array(v, dtype=_ge_dtype_to_np_dtype(dtype))
-        const_ge_dtype = dtype
+        if dtype is None:
+            narray = get_const_numpy(v)
+            const_ge_dtype = _np_dtype_to_ge_dtype(narray.dtype)
+        elif dtype is DataType.DT_BF16:
+            with no_dispatch():
+                v = torch.tensor(v, dtype=torch.bfloat16)
+            return const_bf16_input(v, value, op)
+        elif not _is_supported_ge_dtype_by_numpy(dtype):
+            return Cast(Const(v, dtype=None, node_name=node_name), dst_type=dtype)
+        else:
+            narray = np.array(v, dtype=_ge_dtype_to_np_dtype(dtype))
+            const_ge_dtype = dtype
 
     if readable:
         if isinstance(v, (np.ndarray, tuple, list)):
             op.attr["_readable_value"].s = compat_as_bytes(f"{narray.tolist()}")
         else:
             op.attr["_readable_value"].s = compat_as_bytes(f"{narray.item()}")
-
     value.data = narray.tobytes()
     value.desc.dtype = _ge_dtype_to_ge_proto_dtype(const_ge_dtype)
     value.desc.layout = "ND"
@@ -1099,6 +1088,27 @@ def Const(v: Any, dtype: int = None, node_name=None, readable=True) -> Tensor:
     const_tensor = Tensor(op)
 
     return const_tensor
+
+
+def const_bf16_input(v, value, op):
+    import io
+    f = io.BytesIO()
+    v.untyped_storage()._write_file(f, False, False, torch._utils._element_size(torch.bfloat16))
+    value.data = f.getvalue()
+    value.desc.dtype = _ge_dtype_to_ge_proto_dtype(DataType.DT_BF16)
+    value.desc.layout = "ND"
+    value.desc.shape.dim.extend(tuple(v.shape))
+    op.output_desc.extend([value.desc])
+    const_tensor = Tensor(op)
+    return const_tensor
+
+
+def get_const_numpy(v):
+    if isinstance(v, np.ndarray):
+        narray = v
+    else:
+        narray = array_default_f32(v)
+    return narray
 
 
 @contextlib.contextmanager
