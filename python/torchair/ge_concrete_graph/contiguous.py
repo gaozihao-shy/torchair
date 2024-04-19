@@ -1,5 +1,5 @@
-import sympy
-from audioop import reverse
+import copy
+import torch
 from torchair.ge_concrete_graph.ge_graph import Tensor, is_sym, DataType
 from . import ge_apis as ge
 
@@ -89,18 +89,19 @@ def build_reshape_node(npu_input, meta_size, graph_inputs):
 def build_valid_stride(stride, shape):
     global param_needtranspose
     last_stride = 9223372036854775807
-    simplestride, simpleshape = [], []
+    simplestride, simpleshape, intstride = [], [], []
     strideindexdicts = {}
 
     for i,j in zip(stride, shape):
         if i != 0 and j != 1:
             simplestride.append(i)
             simpleshape.append(j)
+            intstride.append(copy.deepcopy(i))
     for index in range(len(simplestride)):
-        strideindexdicts[index] = [simplestride[index], simpleshape[index]]
-        if last_stride < int(simplestride[index]):
+        strideindexdicts[index] = [simplestride[index], simpleshape[index], intstride[index]]
+        if last_stride < int(intstride[index]):
             param_needtranspose = True
-        last_stride = int(simplestride[index])
+        last_stride = int(intstride[index])
     
     return strideindexdicts
 
@@ -111,7 +112,7 @@ def build_transpose_perm(strideindexdicts):
     dsttransshape = []
     for values in strideindexdicts.values():
         dsttransshape.append(values[1])
-    strideindexdicts = dict(sorted(strideindexdicts.items(), key = lambda strideindexdicts:int(strideindexdicts[1][0]), \
+    strideindexdicts = dict(sorted(strideindexdicts.items(), key = lambda strideindexdicts:int(strideindexdicts[1][2]), \
         reverse = True))
     for indexes in strideindexdicts.keys():
         perm.append(int(indexes))
@@ -122,14 +123,14 @@ def build_transpose_perm(strideindexdicts):
 
 def can_optimize_slice(strideindexdicts):
     simplemeta = list(strideindexdicts.values())
-    last_stride = int(simplemeta[0][0])
+    last_stride = int(simplemeta[0][2])
     param_needstridedslice = True if simplemeta[-1][0] == 1 else False
     for i in range(1, len(simplemeta) - 1):
-        if last_stride % int(simplemeta[i][0]):
+        if last_stride % int(simplemeta[i][2]):
             param_needstridedslice = False
-        if last_stride < int(simplemeta[i][0]) * (int(simplemeta[i + 1][0]) - 1):
+        if last_stride < int(simplemeta[i][2]) * (int(simplemeta[i + 1][2]) - 1):
             return AssertionError("unsupported case for slice")
-        last_stride = int(simplemeta[i][0])
+        last_stride = int(simplemeta[i][2])
     return param_needstridedslice
 
 
@@ -141,8 +142,8 @@ def build_slice_param(strideindexdicts, meta_offset, meta_storage_size):
     offset = int(meta_offset)
     stridepairs = list(strideindexdicts.items())
     for index, meta in enumerate(stridepairs):
-        offsets[index] = offset // int(meta[1][0])
-        offset = offset % int(meta[1][0])
+        offsets[index] = offset // int(meta[1][2])
+        offset = offset % int(meta[1][2])
         dstsliceshape[index] = meta[1][1]
     shapesize = 1
     for i in range(len(strideindexdicts) - 2, -1, -1):
@@ -161,6 +162,8 @@ def is_need_reshape(srcshape, dstshape):
 def contiguous(npu_input, meta_input, graph_inputs):
     # todo: why we need check symsize is None ?
     if not isinstance(npu_input, Tensor) or is_sym(meta_input) or npu_input.symsize is None:
+        if isinstance(npu_input, (list, tuple)):
+            return [contiguous(arg, meta, graph_inputs) for arg, meta in zip(npu_input, meta_input)]
         return npu_input
 
     npu_shape = npu_input.symsize
@@ -169,6 +172,7 @@ def contiguous(npu_input, meta_input, graph_inputs):
     meta_stride = list(meta_input.stride())
     meta_offset = meta_input.storage_offset()
     meta_storage_size = meta_input.storage().size()
+    
     if meta_shape == npu_shape and meta_stride == npu_stride and meta_offset == 0:
         return npu_input
 

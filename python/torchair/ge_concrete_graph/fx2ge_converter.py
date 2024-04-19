@@ -625,7 +625,10 @@ class GeConcreteGraph(ConcreteGraphBase):
             self._fx_outputs_mapping[len(
                 self._fx_outputs) - 1] = output_index
             if output_index == len(self._outputs):
-                arg = contiguous(arg, arg.meta, self.inputs)
+                meta_before = torch.empty(arg.view_storagesize, device = "meta", dtype = arg.meta.dtype)
+                meta_before = meta_before.as_strided(arg.view_shape, arg.view_stride, arg.view_offset)
+                arg = contiguous(arg, meta_before, self.inputs)
+                arg.set_meta(meta_before)
                 self._outputs.append(arg)
 
         ge.NetOutput(self._outputs)
