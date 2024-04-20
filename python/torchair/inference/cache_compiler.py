@@ -327,3 +327,57 @@ def cache_compile(func, *, config: Optional[CompilerConfig] = None, dynamic: boo
             ModelCacheSaver.remove_cache(cache_dir)
 
     return ModelCacheSaver(func, cache_dir, config=config, dynamic=dynamic)
+
+
+class NoGuardFunctionCache:
+    def __init__(self, func, config: Optional[CompilerConfig] = None, dynamic: bool = True):
+        self.func = func
+        self.config = config or CompilerConfig()
+        self.dynamic = dynamic
+        self._called = False
+        self._args = None
+        self._kwargs = None
+        self._ready = False
+
+    def _reset(self):
+        self._called = False
+        self._args = None
+        self._kwargs = None
+        self._ready = False
+
+    @classmethod
+    def load(cls, cache_dir):
+        if not os.path.exists(cache_dir):
+            raise ValueError(f"Cache directory {cache_dir} is not exists")
+        return CompiledModel.load(cache_dir).rebase(None)
+
+    def for_inputs(self, *args, **kwargs):
+        self._args = args
+        self._kwargs = kwargs
+        self._ready = True
+        return self
+
+    def save_to(self, cache_dir):
+        if self._called:
+            raise RuntimeError("NoGuardFunctionCacheSaver can only be called once")
+        self._called = True
+
+        if not self._ready:
+            raise RuntimeError("NoGuardFunctionCacheSaver must be called with for_inputs before save_to")
+
+        if not isinstance(self.func, types.FunctionType):
+            raise ValueError(f"Only function can be strict save cache now, got {self.func}")
+
+        if not os.path.exists(cache_dir):
+            os.makedirs(cache_dir, exist_ok=True)
+
+        if len(os.listdir(cache_dir)) > 0:
+            raise ValueError(f"Cache directory {cache_dir} is not empty")
+
+        args = self._args
+        kwargs = self._kwargs
+        self._args = None
+        self._kwargs = None
+        result = ModelCacheSaver(self.func, cache_dir, config=self.config, dynamic=self.dynamic)(*args, **kwargs)
+        self._reset()
+        return result
