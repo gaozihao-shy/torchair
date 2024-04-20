@@ -1,0 +1,383 @@
+import ctypes
+import inspect
+
+from dataclasses import dataclass
+import datetime
+import types
+import marshal
+import torch
+import os
+import torch.utils._pytree as pytree
+import hashlib
+from typing import List, Optional, Callable, Union, Dict
+import pickle
+import shutil
+from torch._functorch.aot_autograd import aot_module_simplified
+import torch.fx
+
+from torchair.configs.compiler_config import CompilerConfig
+from torchair.core.utils import logger
+
+
+@dataclass
+class ModelCacheMeta:
+    name: str
+    date: str
+    version: str
+    fx: torch.fx.GraphModule = None
+
+
+@dataclass
+class CompiledFX:
+    options: CompilerConfig
+    ge_callable: Union[types.CodeType, torch.fx.GraphModule]
+
+
+class CompiledModel:
+    VERSION = "1.0.0"
+
+    def __init__(self, meta: Union[ModelCacheMeta, types.FunctionType, types.MethodType]):
+        if isinstance(meta, (types.FunctionType, types.MethodType)):
+            signature = f'{meta.__qualname__}{inspect.signature(meta)}'
+            meta = ModelCacheMeta(name=signature, date=str(datetime.datetime.now()), version=self.VERSION)
+        self.meta = meta
+        self.name = meta.name
+        self.compiled_fn: Optional[types.CodeType] = None
+        self.unpack_weights: Optional[types.CodeType] = None
+        self.compiled_fx: Optional[CompiledFX] = None
+
+    def marshal_load(self, attr: str, path: str):
+        with open(os.path.join(path, attr), "rb") as f:
+            setattr(self, attr, marshal.load(f))
+
+    def marshal_dump(self, attr: str, path: str):
+        with open(os.path.join(path, attr), "wb") as f:
+            marshal.dump(getattr(self, attr), f)
+
+    def pickle_load(self, attr: str, path: str):
+        with open(os.path.join(path, attr), "rb") as f:
+            setattr(self, attr, pickle.load(f))
+
+    def pickle_dump(self, attr: str, path: str):
+        with open(os.path.join(path, attr), "wb") as f:
+            pickle.dump(getattr(self, attr), f)
+
+    def save(self, path):
+        if not all([self.compiled_fn, self.unpack_weights, self.compiled_fx]):
+            raise ValueError(f"Compiled model {self} is not ready to be saved")
+        self.marshal_dump("compiled_fn", path)
+        self.marshal_dump("unpack_weights", path)
+        self.pickle_dump("compiled_fx", path)
+        self.pickle_dump("meta", path)
+        logger.info(f"Saved model {self.meta} to {path}")
+
+    @classmethod
+    def load(cls, path):
+        meta = pickle.load(open(os.path.join(path, "meta"), "rb"))
+        model = cls(meta)
+        if model.meta.version != cls.VERSION:
+            raise ValueError(f"Version mismatch: {model.meta.version} != {cls.VERSION}")
+        model.marshal_load("compiled_fn", path)
+        model.marshal_load("unpack_weights", path)
+        model.pickle_load("compiled_fx", path)
+        logger.info(f"Cache {model.meta} loaded from {path}")
+        return model
+
+    @classmethod
+    def get_cache_dir(cls, func, *, config: Optional[CompilerConfig] = None, dynamic: bool = True,
+                      root: Optional[str] = None) -> str:
+        root = root or os.getenv('TORCHAIR_CACHE_HOME', os.path.join(os.getcwd(), ".torchair_cache"))
+        config = config or CompilerConfig()
+        if isinstance(func, types.MethodType):
+            constraint = str(func.__self__) + _get_str_options(config)
+            cls_name = func.__self__.__class__.__name__
+        else:
+            constraint = inspect.getsource(func) + _get_str_options(config)
+            cls_name = func.__name__
+
+        trace_tag = ['dynamic'] if dynamic else ['static']
+        md5 = hashlib.md5(constraint.encode()).hexdigest()
+        return os.path.join(root, '_'.join([cls_name] + trace_tag + [str(md5)]), func.__name__)
+
+    def recompile(self, config: CompilerConfig):
+        raise RuntimeError("Recompilation is not supported for this model")
+
+    def rebase(self, model, global_vars=None):
+        global_vars = global_vars or globals()
+        unpack_weights = types.FunctionType(self.unpack_weights, global_vars)
+
+        fn_names = [f for f in self.compiled_fn.co_names if f.startswith("__compiled_fn")]
+        if len(fn_names) != 1:
+            raise ValueError(f"Expected 1 compiled function, found {fn_names}")
+
+        parameters = unpack_weights(model, logger)
+
+        def compiled_fn(*args):
+            full_args = []
+            full_args.extend(parameters)
+            full_args.extend(args)
+            logger.debug(f"Compiled function called with {len(full_args)} arguments")
+            return self.compiled_fx.ge_callable(*full_args)
+
+        g = global_vars.copy()
+        g.update({fn_names[0]: compiled_fn})
+        compiled_fn = types.FunctionType(self.compiled_fn, g)
+
+        if model is None:
+            return compiled_fn
+
+        def compiled_method(*args):
+            return compiled_fn(model, *args)
+
+        return compiled_method
+
+    def __str__(self):
+        result = f"CompiledModel({self.meta})"
+        result += f" with compiled_fn: {self.compiled_fn is not None}"
+        result += f" and unpack_weights: {self.unpack_weights is not None}"
+        result += f" and compiled_fx: {self.compiled_fx is not None}"
+        return result
+
+
+def _get_str_options(options: CompilerConfig):
+    g_opts, l_opts = options.as_dict()
+    g_opts.update(l_opts)
+    return ",".join([f"{k}={v}" for k, v in g_opts.items()])
+
+
+def set_dim_gears(t: torch.Tensor, dim_gears: Dict[int, List[int]]):
+    setattr(t, "dim_gears", dim_gears)
+
+
+def get_dim_gears(t: torch.Tensor):
+    return getattr(t, "dim_gears", None)
+
+
+class CacheBackend:
+    def __init__(self, config: Optional[CompilerConfig], saver: 'ModelCacheSaver', *, fw_compiler: Callable = None):
+        self.config = config or CompilerConfig()
+        self.saver = saver
+        self.input_dim_gears: Dict[int, List[int]] = dict()
+        if fw_compiler is None:
+            from torchair.npu_fx_compiler import get_compiler
+            self.compiler = get_compiler(config)
+        else:
+            self.compiler = fw_compiler
+
+    def __call__(self, gm: torch.fx.GraphModule, inputs: List[torch.Tensor], *args):
+        self.saver.save_unpack_weights(gm)
+
+        for i, t in enumerate(inputs):
+            dim_gears = get_dim_gears(t)
+            if dim_gears is not None:
+                self.input_dim_gears[i - len(inputs)] = dim_gears
+
+        return aot_module_simplified(gm, inputs, self.fw_compiler, self.bw_compiler,
+                                     keep_inference_input_mutations=True)
+
+    def fw_compiler(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor]):
+        for i, dim_gears in self.input_dim_gears.items():
+            set_dim_gears(example_inputs[i], dim_gears)
+
+        self.saver.save_compiled_fx(CompiledFX(self.config, gm))
+        return self.compiler(gm, example_inputs)
+
+    def bw_compiler(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor]):
+        raise RuntimeError("Backward cache compilation is not supported yet")
+
+
+class ModelCacheSaver:
+    def __init__(self, func: Union[types.FunctionType, types.MethodType], cache_dir, *,
+                 config: Optional[CompilerConfig] = None, dynamic: bool = True):
+        self.func = func
+        self.model: Optional[torch.nn.Module] = None if isinstance(func, types.FunctionType) else func.__self__
+        self.cache_dir = cache_dir
+        self.cache_bins = CompiledModel(func)
+        self.name = self.cache_bins.meta.name
+        self.compiled_func = torch.compile(func, backend=CacheBackend(config, self), fullgraph=True, dynamic=dynamic)
+
+        self._code_id = None
+
+    def save_unpack_weights(self, gm: torch.fx.GraphModule):
+        def _make_src(params):
+            if params is None:
+                return f'''
+def unpack_weights(_, log):
+    if log is not None:
+        log.debug(f"Skip packing weights for FunctionType: {self.name}")
+    return []
+'''
+            return f'''
+def unpack_weights(model, log):
+    named_params = {{
+        **dict(model.named_parameters()),
+        **dict(model.named_buffers())
+    }}
+    params = []
+    log.debug(f"Prefetch {len(params)} param or buffers for {self.name}")
+    for i, name in enumerate({repr(params)}):
+        if log is not None:
+            log.debug(f"Prefetch input{{i}} from model.{{name}} for {self.name}")
+        params.append(named_params[name])
+    return params
+'''
+
+        def _compile_unpack_weights(params):
+            src = _make_src(params)
+            functions = {}
+            exec(src, globals(), functions)
+            return functions['unpack_weights'].__code__
+
+        if self.model is None:
+            self.cache_bins.unpack_weights = _compile_unpack_weights(None)
+            return
+
+        gm_params = {
+            **dict(gm.named_parameters(remove_duplicate=False)),
+            **dict(gm.named_buffers(remove_duplicate=False))
+        }
+        flat_gm_params, _ = pytree.tree_flatten(gm_params)
+        model_params = {
+            **dict(self.model.named_parameters()),
+            **dict(self.model.named_buffers())
+        }
+        ordered_param_names = []
+        for param in flat_gm_params:
+            for name, model_param in model_params.items():
+                if param is model_param:
+                    ordered_param_names.append(name)
+                    break
+
+        self.cache_bins.unpack_weights = _compile_unpack_weights(ordered_param_names)
+
+    def save_compiled_fx(self, compiled_fx: CompiledFX):
+        self.cache_bins.compiled_fx = compiled_fx
+
+    def save_compiled_fn(self, code_id):
+        if self._code_id == code_id:
+            return
+        if self._code_id is not None:
+            logger.warning(
+                f"Skipping cache as {self.name} recompiled, set torch._logging.set_logs(recompiles=True) for details")
+            self.__class__.remove_cache(self.cache_dir)
+            return
+        self._code_id = code_id
+        self.cache_bins.compiled_fn = ctypes.cast(code_id, ctypes.py_object).value
+        os.makedirs(self.cache_dir, exist_ok=True)
+        logger.info(f'Saving cache for {self.name} to {self.cache_dir}')
+        self.cache_bins.save(self.cache_dir)
+
+    def __call__(self, *args, **kwargs):
+        with ModelCacheWatcher(self.func.__code__, self):
+            return self.compiled_func(*args, **kwargs)
+
+    @classmethod
+    def remove_cache(cls, cache_dir):
+        if not os.path.exists(cache_dir):
+            return
+        if os.path.isdir(cache_dir):
+            shutil.rmtree(cache_dir)
+        elif os.path.isfile(cache_dir):
+            os.remove(cache_dir)
+        else:
+            raise RuntimeError(f'Failed remove cache {cache_dir}')
+
+
+class ModelCacheWatcher:
+    def __init__(self, code: types.CodeType, saver: ModelCacheSaver):
+        self.origin_code = code
+        self.saver = saver
+
+    def __enter__(self):
+        pass
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        try:
+            from torch._dynamo.utils import orig_code_map
+        except ImportError:
+            logger.warning(f'Skip cache as can not found compiled code')
+            return False
+
+        for code_id, code in orig_code_map.values.items():
+            if code == self.origin_code:
+                self.saver.save_compiled_fn(code_id)
+        return False
+
+
+def cache_compile(func, *, config: Optional[CompilerConfig] = None, dynamic: bool = True,
+                  root: Optional[str] = None) -> Callable:
+    if not isinstance(func, types.MethodType):
+        raise ValueError(f"Only method can be cached now, got {func}")
+
+    if not isinstance(func.__self__, torch.nn.Module):
+        raise ValueError(f"Only torch.nn.Module method can be cached now, got {func}")
+
+    config = config or CompilerConfig()
+    cache_dir = CompiledModel.get_cache_dir(func, config=config, dynamic=dynamic, root=root)
+    if os.path.exists(cache_dir):
+        try:
+            logger.info(f'Loading cache from {cache_dir}')
+            compiled_model = CompiledModel.load(cache_dir)
+            if compiled_model.compiled_fx is None:
+                compiled_model.recompile(config)
+            model = func.__self__ if isinstance(func, types.MethodType) else None
+            return compiled_model.rebase(model)
+        except Exception as e:
+            logger.warning(f'Clear broken cache {cache_dir} as {e}')
+            ModelCacheSaver.remove_cache(cache_dir)
+
+    return ModelCacheSaver(func, cache_dir, config=config, dynamic=dynamic)
+
+
+class NoGuardFunctionCache:
+    def __init__(self, func, config: Optional[CompilerConfig] = None, dynamic: bool = True):
+        self.func = func
+        self.config = config or CompilerConfig()
+        self.dynamic = dynamic
+        self._called = False
+        self._args = None
+        self._kwargs = None
+        self._ready = False
+
+    def _reset(self):
+        self._called = False
+        self._args = None
+        self._kwargs = None
+        self._ready = False
+
+    @classmethod
+    def load(cls, cache_dir):
+        if not os.path.exists(cache_dir):
+            raise ValueError(f"Cache directory {cache_dir} is not exists")
+        return CompiledModel.load(cache_dir).rebase(None)
+
+    def for_inputs(self, *args, **kwargs):
+        self._args = args
+        self._kwargs = kwargs
+        self._ready = True
+        return self
+
+    def save_to(self, cache_dir):
+        if self._called:
+            raise RuntimeError("NoGuardFunctionCacheSaver can only be called once")
+        self._called = True
+
+        if not self._ready:
+            raise RuntimeError("NoGuardFunctionCacheSaver must be called with for_inputs before save_to")
+
+        if not isinstance(self.func, types.FunctionType):
+            raise ValueError(f"Only function can be strict save cache now, got {self.func}")
+
+        if not os.path.exists(cache_dir):
+            os.makedirs(cache_dir, exist_ok=True)
+
+        if len(os.listdir(cache_dir)) > 0:
+            raise ValueError(f"Cache directory {cache_dir} is not empty")
+
+        args = self._args
+        kwargs = self._kwargs
+        self._args = None
+        self._kwargs = None
+        result = ModelCacheSaver(self.func, cache_dir, config=self.config, dynamic=self.dynamic)(*args, **kwargs)
+        self._reset()
+        return result
