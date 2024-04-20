@@ -38,11 +38,8 @@ class CompiledModel:
 
     def __init__(self, meta: Union[ModelCacheMeta, types.FunctionType, types.MethodType]):
         if isinstance(meta, (types.FunctionType, types.MethodType)):
-            if isinstance(meta, types.FunctionType):
-                name = f'{meta.__name__}{inspect.signature(meta)}'
-            else:
-                name = f'{type(meta.__self__).__name__}.{meta.__name__}{inspect.signature(meta)}'
-            meta = ModelCacheMeta(name=name, date=str(datetime.datetime.now()), version=self.VERSION)
+            signature = f'{meta.__qualname__}{inspect.signature(meta)}'
+            meta = ModelCacheMeta(name=signature, date=str(datetime.datetime.now()), version=self.VERSION)
         self.meta = meta
         self.name = meta.name
         self.compiled_fn: Optional[types.CodeType] = None
@@ -93,14 +90,14 @@ class CompiledModel:
         config = config or CompilerConfig()
         if isinstance(func, types.MethodType):
             constraint = str(func.__self__) + _get_str_options(config)
-            full_name = func.__self__.__class__.__name__
+            cls_name = func.__self__.__class__.__name__
         else:
             constraint = inspect.getsource(func) + _get_str_options(config)
-            full_name = func.__name__
+            cls_name = func.__name__
 
         trace_tag = ['dynamic'] if dynamic else ['static']
         md5 = hashlib.md5(constraint.encode()).hexdigest()
-        return os.path.join(root, '_'.join([full_name] + trace_tag + [str(md5)]), func.__name__)
+        return os.path.join(root, '_'.join([cls_name] + trace_tag + [str(md5)]), func.__name__)
 
     def recompile(self, config: CompilerConfig):
         raise RuntimeError("Recompilation is not supported for this model")
@@ -309,6 +306,12 @@ class ModelCacheWatcher:
 
 def cache_compile(func, *, config: Optional[CompilerConfig] = None, dynamic: bool = True,
                   root: Optional[str] = None) -> Callable:
+    if not isinstance(func, types.MethodType):
+        raise ValueError(f"Only method can be cached now, got {func}")
+
+    if not isinstance(func.__self__, torch.nn.Module):
+        raise ValueError(f"Only torch.nn.Module method can be cached now, got {func}")
+
     config = config or CompilerConfig()
     cache_dir = CompiledModel.get_cache_dir(func, config=config, dynamic=dynamic, root=root)
     if os.path.exists(cache_dir):
