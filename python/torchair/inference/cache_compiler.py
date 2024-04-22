@@ -3,6 +3,7 @@ import inspect
 
 from dataclasses import dataclass
 import datetime
+import logging
 import types
 import marshal
 import torch
@@ -121,13 +122,15 @@ class CompiledModel:
         if len(fn_names) != 1:
             raise ValueError(f"Expected 1 compiled function, found {fn_names}")
 
-        parameters = unpack_weights(model, logger)
+        log = logger if logger.isEnabledFor(logging.DEBUG) else None
+        parameters = unpack_weights(model, log)
 
         def compiled_fn(*args):
             full_args = []
             full_args.extend(parameters)
             full_args.extend(args)
-            logger.debug(f"Compiled function {self.name} called with {len(full_args)} arguments")
+            if log is not None:
+                log.debug(f"Compiled function {self.name} called with {len(full_args)} arguments")
             return self.compiled_fx.ge_callable(*full_args)
 
         g = global_vars.copy()
@@ -225,7 +228,8 @@ def unpack_weights(model, log):
         **dict(model.named_buffers())
     }}
     params = []
-    log.debug(f"Prefetch {len(params)} param or buffers for {self.name}")
+    if log is not None:
+        log.debug(f"Prefetch {len(params)} param or buffers for {self.name}")
     for i, name in enumerate({repr(params)}):
         if log is not None:
             log.debug(f"Prefetch input{{i}} from model.{{name}} for {self.name}")
