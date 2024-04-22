@@ -88,7 +88,7 @@ class CompiledModel:
         self.marshal_dump("unpack_weights", path)
         self.pickle_dump("compiled_fx", path)
         self.pickle_dump("meta", path)
-        logger.info(f"Saved model {self.meta} to {path}")
+        logger.info(f"Cache {self.meta} saved to {path}")
 
     @classmethod
     def load(cls, path):
@@ -132,6 +132,10 @@ class CompiledModel:
         raise RuntimeError("Recompilation is not supported for this model")
 
     def rebase(self, model, global_vars=None):
+        log = logger if logger.isEnabledFor(logging.DEBUG) else None
+        if log is not None:
+            log.debug(f"Rebasing {self} onto {model}")
+
         global_vars = global_vars or globals()
         unpack_weights = types.FunctionType(self.unpack_weights, global_vars)
 
@@ -139,7 +143,6 @@ class CompiledModel:
         if len(fn_names) != 1:
             raise ValueError(f"Expected 1 compiled function, found {fn_names}")
 
-        log = logger if logger.isEnabledFor(logging.DEBUG) else None
         parameters = unpack_weights(model, log)
 
         def compiled_fn(*args):
@@ -147,7 +150,10 @@ class CompiledModel:
             full_args.extend(parameters)
             full_args.extend(args)
             if log is not None:
-                log.debug(f"Compiled function {self.name} called with {len(full_args)} arguments")
+                log.debug(f"Compiled function {self.name} called with {len(full_args)} inputs")
+                for i, arg in enumerate(full_args):
+                    type_str = 'param or buffer' if i < len(parameters) else 'runtime input'
+                    log.debug(f"input{i}<{type_str}> = {arg}")
             return self.compiled_fx.ge_callable(*full_args)
 
         g = global_vars.copy()
@@ -163,11 +169,9 @@ class CompiledModel:
         return compiled_method
 
     def __str__(self):
-        result = f"CompiledModel({self.meta})"
-        result += f" with compiled_fn: {self.compiled_fn is not None}"
-        result += f" and unpack_weights: {self.unpack_weights is not None}"
-        result += f" and compiled_fx: {self.compiled_fx is not None}"
-        return result
+        if self.compiled_fx is None:
+            return f"CompiledModel({self.meta}) not compiled yet"
+        return f"CompiledModel({self.meta}) compiled with {_get_str_options(self.compiled_fx.options)}"
 
 
 def _get_str_options(options: CompilerConfig):
