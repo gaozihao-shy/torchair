@@ -1,8 +1,10 @@
 import ctypes
 import inspect
 
+from contextlib import contextmanager
 from dataclasses import dataclass
 import datetime
+import fcntl
 import logging
 import types
 import marshal
@@ -35,6 +37,15 @@ class CompiledFX:
     ge_callable: Union[types.CodeType, torch.fx.GraphModule]
 
 
+@contextmanager
+def file_lock(file_descriptor, lock_type):
+    fcntl.flock(file_descriptor, lock_type)
+    try:
+        yield
+    finally:
+        fcntl.flock(file_descriptor, fcntl.LOCK_UN)
+
+
 class CompiledModel:
     VERSION = "1.0.0"
 
@@ -48,21 +59,27 @@ class CompiledModel:
         self.unpack_weights: Optional[types.CodeType] = None
         self.compiled_fx: Optional[CompiledFX] = None
 
-    def marshal_load(self, attr: str, path: str):
+    def _safe_dump(self, attr: str, path: str, dump_fn):
+        with open(os.path.join(path, attr), "wb") as f:
+            with file_lock(f, fcntl.LOCK_EX):
+                dump_fn(getattr(self, attr), f)
+
+    def _safe_load(self, attr: str, path: str, load_fn):
         with open(os.path.join(path, attr), "rb") as f:
-            setattr(self, attr, marshal.load(f))
+            with file_lock(f, fcntl.LOCK_SH):
+                setattr(self, attr, load_fn(f))
+
+    def marshal_load(self, attr: str, path: str):
+        self._safe_load(attr, path, marshal.load)
 
     def marshal_dump(self, attr: str, path: str):
-        with open(os.path.join(path, attr), "wb") as f:
-            marshal.dump(getattr(self, attr), f)
+        self._safe_dump(attr, path, marshal.dump)
 
     def pickle_load(self, attr: str, path: str):
-        with open(os.path.join(path, attr), "rb") as f:
-            setattr(self, attr, pickle.load(f))
+        self._safe_load(attr, path, pickle.load)
 
     def pickle_dump(self, attr: str, path: str):
-        with open(os.path.join(path, attr), "wb") as f:
-            pickle.dump(getattr(self, attr), f)
+        self._safe_dump(attr, path, pickle.dump)
 
     def save(self, path):
         if not all([self.compiled_fn, self.unpack_weights, self.compiled_fx]):
@@ -85,8 +102,8 @@ class CompiledModel:
         logger.info(f"Cache {model.meta} loaded from {path}")
         return model
 
-    @classmethod
-    def get_cache_dir(cls, func, *, config: Optional[CompilerConfig] = None, dynamic: bool = True,
+    @staticmethod
+    def get_cache_dir(func, *, config: Optional[CompilerConfig] = None, dynamic: bool = True,
                       root: Optional[str] = None, rank: Optional[int] = None, tp_rank: Optional[int] = None,
                       mp_rank: Optional[int] = None) -> str:
         root = root or os.getenv('TORCHAIR_CACHE_HOME', os.path.join(os.getcwd(), ".torchair_cache"))
