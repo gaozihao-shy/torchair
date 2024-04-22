@@ -14,6 +14,7 @@ import pickle
 import shutil
 from torch._functorch.aot_autograd import aot_module_simplified
 import torch.fx
+import torch.distributed as dist
 
 from torchair.configs.compiler_config import CompilerConfig
 from torchair.core.utils import logger
@@ -85,7 +86,8 @@ class CompiledModel:
 
     @classmethod
     def get_cache_dir(cls, func, *, config: Optional[CompilerConfig] = None, dynamic: bool = True,
-                      root: Optional[str] = None) -> str:
+                      root: Optional[str] = None, rank: Optional[int] = None, tp_rank: Optional[int] = None,
+                      mp_rank: Optional[int] = None) -> str:
         root = root or os.getenv('TORCHAIR_CACHE_HOME', os.path.join(os.getcwd(), ".torchair_cache"))
         config = config or CompilerConfig()
         if isinstance(func, types.MethodType):
@@ -95,9 +97,18 @@ class CompiledModel:
             constraint = inspect.getsource(func) + _get_str_options(config)
             cls_name = func.__name__
 
+        dist_suffixes = []
+        if torch.distributed.is_available() and torch.distributed.is_initialized():
+            dist_suffixes.append(f'rank{dist.get_rank()}' if rank is None else f'rank{rank}')
+        if tp_rank is not None:
+            dist_suffixes.append(f'tp_rank{tp_rank}')
+        if mp_rank is not None:
+            dist_suffixes.append(f'mp_rank{mp_rank}')
+        dist_dir = '_'.join(dist_suffixes)
+
         trace_tag = ['dynamic'] if dynamic else ['static']
         md5 = hashlib.md5(constraint.encode()).hexdigest()
-        return os.path.join(root, '_'.join([cls_name] + trace_tag + [str(md5)]), func.__name__)
+        return os.path.join(root, '_'.join([cls_name] + trace_tag + [str(md5)]), dist_dir, func.__name__)
 
     def recompile(self, config: CompilerConfig):
         raise RuntimeError("Recompilation is not supported for this model")
@@ -304,33 +315,61 @@ class ModelCacheWatcher:
         return False
 
 
+class LazyCompiledModel:
+    def __init__(self, func, *, config: Optional[CompilerConfig] = None, dynamic: bool = True,
+                 root: Optional[str] = None,
+                 rank: Optional[int] = None, tp_rank: Optional[int] = None,
+                 mp_rank: Optional[int] = None):
+        self.func = func
+        self.config = config or CompilerConfig()
+        self.dynamic = dynamic
+        self.root = root
+        self.rank = rank
+        self.tp_rank = tp_rank
+        self.mp_rank = mp_rank
+        self._compiled_model = None
+
+    def compile(self):
+        cache_dir = CompiledModel.get_cache_dir(self.func, config=self.config, dynamic=self.dynamic, root=self.root,
+                                                rank=self.rank, tp_rank=self.tp_rank, mp_rank=self.mp_rank)
+        if os.path.exists(cache_dir):
+            try:
+                logger.info(f'Loading cache from {cache_dir}')
+                compiled_model = CompiledModel.load(cache_dir)
+                if compiled_model.compiled_fx is None:
+                    compiled_model.recompile(self.config)
+                model = self.func.__self__ if isinstance(self.func, types.MethodType) else None
+                return compiled_model.rebase(model)
+            except Exception as e:
+                logger.warning(f'Clear broken cache {cache_dir} as {e}')
+                ModelCacheSaver.remove_cache(cache_dir)
+
+        return ModelCacheSaver(self.func, cache_dir, config=self.config, dynamic=self.dynamic)
+
+    def __call__(self, *args, **kwargs):
+        if self._compiled_model is not None:
+            return self._compiled_model(*args, **kwargs)
+
+        self._compiled_model = self.compile()
+        return self._compiled_model(*args, **kwargs)
+
+
 def cache_compile(func, *, config: Optional[CompilerConfig] = None, dynamic: bool = True,
-                  root: Optional[str] = None) -> Callable:
+                  root: Optional[str] = None, rank: Optional[int] = None, tp_rank: Optional[int] = None,
+                  mp_rank: Optional[int] = None) -> Callable:
     if not isinstance(func, types.MethodType):
         raise ValueError(f"Only method can be cached now, got {func}")
 
     if not isinstance(func.__self__, torch.nn.Module):
         raise ValueError(f"Only torch.nn.Module method can be cached now, got {func}")
 
-    config = config or CompilerConfig()
-    cache_dir = CompiledModel.get_cache_dir(func, config=config, dynamic=dynamic, root=root)
-    if os.path.exists(cache_dir):
-        try:
-            logger.info(f'Loading cache from {cache_dir}')
-            compiled_model = CompiledModel.load(cache_dir)
-            if compiled_model.compiled_fx is None:
-                compiled_model.recompile(config)
-            model = func.__self__ if isinstance(func, types.MethodType) else None
-            return compiled_model.rebase(model)
-        except Exception as e:
-            logger.warning(f'Clear broken cache {cache_dir} as {e}')
-            ModelCacheSaver.remove_cache(cache_dir)
-
-    return ModelCacheSaver(func, cache_dir, config=config, dynamic=dynamic)
+    # Lazy trigger cache load and determine the cache directory by distributed rank
+    return LazyCompiledModel(func, config=config, dynamic=dynamic, root=root, rank=rank, tp_rank=tp_rank,
+                             mp_rank=mp_rank)
 
 
-class NoGuardFunctionCache:
-    def __init__(self, func, config: Optional[CompilerConfig] = None, dynamic: bool = True):
+class NoGuardCompiledFunction:
+    def __init__(self, func, *, config: Optional[CompilerConfig] = None, dynamic: bool = True):
         self.func = func
         self.config = config or CompilerConfig()
         self.dynamic = dynamic
