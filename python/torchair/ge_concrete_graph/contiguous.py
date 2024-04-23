@@ -218,4 +218,5 @@ def contiguous(npu_input, meta_input, graph_inputs):
             if is_need_reshape(meta_shape, dsttransshape):
                 npu_input = build_reshape_node(npu_input, meta_shape, graph_inputs)
 
+    npu_input.set_meta(meta_input)
     return npu_input

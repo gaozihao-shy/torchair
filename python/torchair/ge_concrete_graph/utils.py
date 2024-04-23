@@ -2,6 +2,7 @@ import contextlib
 import sympy
 
 import torch
+from torch._subclasses.fake_tensor import FakeTensor
 from torchair.ge_concrete_graph.ge_ir_pb2 import GraphDef
 from torchair.ge_concrete_graph.ge_graph import compat_as_bytes, DataType, is_sym, Tensor, torch_type_to_ge_type
 from torchair.ge_concrete_graph import ge_apis as ge
@@ -276,7 +277,23 @@ def set_npu_outputs_view_info(npu_outputs, meta_outputs):
             npu_output.set_view_info(list(meta_output.size()), list(meta_output.stride()), meta_output.storage_offset(), \
                 [meta_outputs.storage().size()])
 
-            
+
+def set_meta_tensor_info(args_npu, args_meta):
+    if isinstance(args_meta, FakeTensor):
+            meta_empty = torch.empty(args_npu.view_storagesize, device = args_meta.device, dtype = args_meta.dtype)
+            args_meta = meta_empty.as_strided(args_npu.view_shape, args_npu.view_stride,
+                                                   args_npu.view_offset)
+        
+    if isinstance(args_meta, (list, tuple)):
+        for i, meta in enumerate(args_meta):
+            if isinstance(meta, FakeTensor):
+                meta = torch.empty(args_npu[i].view_storagesize, device = meta.device, dtype = meta.dtype)
+                args_meta[i] = meta.as_strided(args_npu[i].view_shape, args_npu[i].view_stride,
+                                                    args_npu[i].view_offset)
+
+    return args_meta
+
+
 class InputProcessing:
     def __init__(self, fx_inputs_mapping, uncontiguous_ge_input_idx, nontensor_ge_input_idx):
         self._fx_inputs_mapping = fx_inputs_mapping

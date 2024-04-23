@@ -31,7 +31,7 @@ from torchair.ge_concrete_graph.ge_graph import torch_type_to_ge_type, torch_typ
 from torchair.ge_concrete_graph.graph_pass import optimize_sym_pack, optimize_reference_op_redundant_copy, \
     replace_data_to_refdata
 from torchair.ge_concrete_graph.utils import convert_to_tensorboard, dump_graph, force_op_unknown_shape, \
-    is_host_data_tensor, get_all_sym_value_mapping, get_used_syms_in_meta, Placement, InputProcessing
+    is_host_data_tensor, get_all_sym_value_mapping, get_used_syms_in_meta, Placement, InputProcessing, set_meta_tensor_info
 from torchair.ge_concrete_graph.supported_declaration import Support
 from torchair.ge_concrete_graph.export_config_generete import generate_config
 from torchair.utils.export_utils import make_export_graph, get_export_file_name, serialize_str_dict_attr, \
@@ -637,10 +637,8 @@ class GeConcreteGraph(ConcreteGraphBase):
             self._fx_outputs_mapping[len(
                 self._fx_outputs) - 1] = output_index
             if output_index == len(self._outputs):
-                meta_before = torch.empty(arg.view_storagesize, device = arg.meta.device, dtype = arg.meta.dtype)
-                meta_before = meta_before.as_strided(arg.view_shape, arg.view_stride, arg.view_offset)
+                meta_before = set_meta_tensor_info(arg, arg.meta)
                 arg = contiguous(arg, meta_before, self.inputs)
-                arg.set_meta(meta_before)
                 self._outputs.append(arg)
 
         ge.NetOutput(self._outputs)

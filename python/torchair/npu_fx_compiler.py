@@ -28,7 +28,7 @@ from torch._dynamo.utils import detect_fake_mode
 from torchair.core.concrete_graph import ConcreteGraphBase, ValuePack, _is_symlist
 from torchair.core.utils import logger
 from torchair.ge_concrete_graph.ge_graph import Tensor, is_sym, _torch_tensor_to_ge_const
-from torchair.ge_concrete_graph.utils import get_used_syms_in_meta, set_npu_outputs_view_info
+from torchair.ge_concrete_graph.utils import get_used_syms_in_meta, set_npu_outputs_view_info, set_meta_tensor_info
 from torchair.ge_concrete_graph.fx2ge_converter import GeConcreteGraph as ConcreteGraph
 from torchair.ge_concrete_graph.contiguous import contiguous, gen_contiguous_stride, gen_contiguous_storagesize
 from torchair.configs.compiler_config import CompilerConfig
@@ -169,18 +169,8 @@ def _update_npu_outputs_sym_info(npu_outputs):
 def get_view_optimized_outputs(graph, target, args_npu, kwargs_npu, func, args_meta, kwargs_meta):
     if len(args_npu) != len(args_meta) or len(kwargs_npu) != len(kwargs_meta):
         raise AssertionError
-    for idx, meta_input in enumerate(args_meta):
-        if isinstance(meta_input, FakeTensor):
-            meta_input = torch.empty(args_npu[idx].view_storagesize, device = meta_input.device, dtype = meta_input.dtype)
-            args_meta[idx] = meta_input.as_strided(args_npu[idx].view_shape, args_npu[idx].view_stride,
-                                                   args_npu[idx].view_offset)
-        
-        if isinstance(meta_input, (list, tuple)):
-            for i, meta in enumerate(meta_input):
-                if isinstance(meta, FakeTensor):
-                    meta = torch.empty(args_npu[idx][i].view_storagesize, device = meta.device, dtype = meta.dtype)
-                    args_meta[idx][i] = meta.as_strided(args_npu[idx][i].view_shape, args_npu[idx][i].view_stride,
-                                                        args_npu[idx][i].view_offset)
+    for idx in range(len(args_meta)):
+        set_meta_tensor_info(args_npu[idx], args_meta[idx])
 
     fake_mode = detect_fake_mode(None)
     with fake_mode:
