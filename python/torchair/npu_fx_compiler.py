@@ -171,14 +171,14 @@ def get_view_optimized_outputs(graph, target, args_npu, kwargs_npu, func, args_m
         raise AssertionError
     for idx, meta_input in enumerate(args_meta):
         if isinstance(meta_input, FakeTensor):
-            meta_input = torch.empty(args_npu[idx].view_storagesize, device = "meta", dtype = meta_input.dtype)
+            meta_input = torch.empty(args_npu[idx].view_storagesize, device = meta_input.device, dtype = meta_input.dtype)
             args_meta[idx] = meta_input.as_strided(args_npu[idx].view_shape, args_npu[idx].view_stride,
                                                    args_npu[idx].view_offset)
         
         if isinstance(meta_input, (list, tuple)):
             for i, meta in enumerate(meta_input):
                 if isinstance(meta, FakeTensor):
-                    meta = torch.empty(args_npu[idx][i].view_storagesize, device = "meta", dtype = meta.dtype)
+                    meta = torch.empty(args_npu[idx][i].view_storagesize, device = meta.device, dtype = meta.dtype)
                     args_meta[idx][i] = meta.as_strided(args_npu[idx][i].view_shape, args_npu[idx][i].view_stride,
                                                         args_npu[idx][i].view_offset)
 
