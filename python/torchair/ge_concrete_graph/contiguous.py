@@ -1,5 +1,6 @@
 import copy
-import torch
+from math import perm
+import sympy
 from torchair.ge_concrete_graph.ge_graph import Tensor, is_sym, DataType
 from . import ge_apis as ge
 
@@ -61,12 +62,12 @@ def get_sym_node_from_graph_inputs(npu_input, symbol_dim, graph_inputs):
 
 
 def build_slice_node(npu_input, offsets, dstsliceshape, graph_inputs):
-    if all([not is_sym(meta_dim) for meta_dim in dstsliceshape]):
+    if all([not sympy.simplify(str(meta_dim)).has(sympy.Symbol) for meta_dim in dstsliceshape]):
         return ge.Slice(npu_input, offsets, ge.Const(dstsliceshape, dtype=DataType.DT_INT64))
     
     target_shape = []
     for meta_dim in dstsliceshape:
-        if not is_sym(meta_dim):
+        if not sympy.simplify(str(meta_dim)).has(sympy.Symbol):
             target_shape.append(ge.Const(meta_dim, dtype=DataType.DT_INT64))
         else:
             target_shape.append(get_sym_node_from_graph_inputs(npu_input, meta_dim, graph_inputs))
@@ -74,12 +75,12 @@ def build_slice_node(npu_input, offsets, dstsliceshape, graph_inputs):
 
 
 def build_reshape_node(npu_input, meta_size, graph_inputs):
-    if all([not is_sym(meta_dim) for meta_dim in meta_size]):
+    if all([not sympy.simplify(str(meta_dim)).has(sympy.Symbol) for meta_dim in meta_size]):
         return ge.Reshape(npu_input, ge.Const(meta_size, dtype=DataType.DT_INT64))
 
     target_shape = []
     for meta_dim in meta_size:
-        if not is_sym(meta_dim):
+        if not sympy.simplify(str(meta_dim)).has(sympy.Symbol):
             target_shape.append(ge.Const(meta_dim, dtype=DataType.DT_INT64))
         else:
             target_shape.append(get_sym_node_from_graph_inputs(npu_input, meta_dim, graph_inputs))
@@ -107,7 +108,7 @@ def build_valid_stride(stride, shape):
 
 
 def build_transpose_perm(strideindexdicts):
-    perm = []
+    permidx = []
     srctransshape = []
     dsttransshape = []
     for values in strideindexdicts.values():
@@ -115,9 +116,12 @@ def build_transpose_perm(strideindexdicts):
     strideindexdicts = dict(sorted(strideindexdicts.items(), key = lambda strideindexdicts:int(strideindexdicts[1][2]), \
         reverse = True))
     for indexes in strideindexdicts.keys():
-        perm.append(int(indexes))
+        permidx.append(int(indexes))
     for values in strideindexdicts.values():
         srctransshape.append(values[1])
+    perm = [None] * len(permidx)
+    for i, value in enumerate(permidx):
+        perm[value] = i
     return perm, strideindexdicts, srctransshape, dsttransshape
 
 
@@ -147,9 +151,9 @@ def build_slice_param(strideindexdicts, meta_offset, meta_storage_size):
         dstsliceshape[index] = meta[1][1]
     shapesize = 1
     for i in range(len(strideindexdicts) - 2, -1, -1):
-        srcsliceshape[i + 1] = stridepairs[i][1][0] / stridepairs[i + 1][1][0]
+        srcsliceshape[i + 1] = stridepairs[i][1][0] // stridepairs[i + 1][1][0]
         shapesize *= srcsliceshape[i + 1]
-    srcsliceshape[0] = meta_storage_size / shapesize
+    srcsliceshape[0] = meta_storage_size // shapesize
     if dstsliceshape == srcsliceshape:
         param_needstridedslice = False
     return offsets, dstsliceshape, srcsliceshape
@@ -172,7 +176,7 @@ def contiguous(npu_input, meta_input, graph_inputs):
     meta_stride = list(meta_input.stride())
     meta_offset = meta_input.storage_offset()
     meta_storage_size = meta_input.storage().size()
-    
+
     if meta_shape == npu_shape and meta_stride == npu_stride and meta_offset == 0:
         return npu_input
 

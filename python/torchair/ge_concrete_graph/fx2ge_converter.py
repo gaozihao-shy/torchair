@@ -37,7 +37,7 @@ from torchair.ge_concrete_graph.export_config_generete import generate_config
 from torchair.utils.export_utils import make_export_graph, get_export_file_name, serialize_str_dict_attr, \
     serialize_int_dict_attr
 from torchair.ge_concrete_graph.compiled_model import serialize_save_graph
-from torchair.ge_concrete_graph.contiguous import contiguous
+from torchair.ge_concrete_graph.contiguous import contiguous, gen_contiguous_stride, gen_contiguous_storagesize
 from . import ge_apis as ge
 
 
@@ -377,6 +377,16 @@ def _update_internal_format_from_inputs(graph: GraphDef, runtime_inputs):
         logger.debug(f'update the Format of output TensorDesc for input_{idx} to Format {Format(npu_format).name}.')
 
 
+def update_npu_outputs_sym_info(npu_outputs):
+    if isinstance(npu_outputs, (tuple, list)) and all([isinstance(out_i, GeTensor) for out_i in npu_outputs]):
+        for npu_output in npu_outputs:
+            npu_output.set_view_info(npu_output.symsize, gen_contiguous_stride(npu_output.symsize), 0, gen_contiguous_storagesize(npu_output.symsize))
+    elif isinstance(npu_outputs, GeTensor):
+        npu_outputs.set_view_info(npu_outputs.symsize, gen_contiguous_stride(npu_outputs.symsize), 0, gen_contiguous_storagesize(npu_outputs.symsize))
+
+    return npu_outputs
+
+
 class ExecutorType:
     CPU = 0
     NPU = 1
@@ -588,6 +598,7 @@ class GeConcreteGraph(ConcreteGraphBase):
             data = ge.Data(index=len(self._inputs), dtype=dtype,
                            shape=shape, placement='CPU' if (placement == Placement.HOST) else 'NPU', node_name=target)
             data.set_meta(meta_outputs)
+            update_npu_outputs_sym_info(data)
             self._inputs.append(data)
             self._input_placements.append(placement)
         return self._inputs[-1]
