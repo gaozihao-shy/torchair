@@ -1,17 +1,14 @@
 import contextlib
 import dataclasses
-import logging
 from typing import List
 import os
-import torchair
-import torchair.inference
-import torch
 import unittest
 
+import torch
+import torchair
+import torchair.inference
 from torchair.inference.cache_compiler import CompiledModel, ModelCacheSaver
 from torchair.inference.cache_compiler import NoGuardCompiledFunction, NoGuardCompiledMethod
-
-config = torchair.CompilerConfig()
 
 
 class PatchAttr:
@@ -47,11 +44,6 @@ def forbidden_attr(obj, attr_name):
 class InputMeta:
     data: torch.Tensor
     is_prompt: bool
-
-
-from torchair.core.utils import logger
-
-logger.setLevel(logging.DEBUG)
 
 
 class CacheCompileSt(unittest.TestCase):
@@ -211,9 +203,6 @@ class CacheCompileSt(unittest.TestCase):
 
         self.assertTrue(os.path.exists(cache1))
         self.assertTrue(os.path.exists(cache2))
-
-        from torchair.core.utils import logger
-        logger.setLevel(logging.DEBUG)
 
         NoGuardCompiledMethod.load(cache1, self=model)(*prompt1)  # assert not raise
         NoGuardCompiledMethod.load(cache2, self=model)(*prompt2)  # assert not raise
