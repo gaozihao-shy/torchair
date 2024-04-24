@@ -1,6 +1,5 @@
 import ctypes
 import inspect
-
 from contextlib import contextmanager
 from dataclasses import dataclass
 import datetime
@@ -38,6 +37,14 @@ class CompiledFX:
     ge_callable: Union[types.CodeType, torch.fx.GraphModule]
 
 
+@dataclass
+class ModelCacheArtifact:
+    meta: ModelCacheMeta
+    compiled_fn: bytes
+    unpack_weights: bytes
+    compiled_fx: CompiledFX
+
+
 @contextmanager
 def file_lock(file_descriptor, lock_type):
     fcntl.flock(file_descriptor, lock_type)
@@ -49,6 +56,7 @@ def file_lock(file_descriptor, lock_type):
 
 class CompiledModel:
     VERSION = "1.0.0"
+    FILE = "compiled_module"
 
     def __init__(self, meta: Union[ModelCacheMeta, types.FunctionType, types.MethodType]):
         if isinstance(meta, (types.FunctionType, types.MethodType)):
@@ -65,46 +73,33 @@ class CompiledModel:
             return f"CompiledModel({self.meta}) not compiled yet"
         return f"CompiledModel({self.meta}) compiled with {_get_str_options(self.compiled_fx.options)}"
 
-    def _safe_dump(self, attr: str, path: str, dump_fn):
-        with open(os.path.join(path, attr), "wb") as f:
-            with file_lock(f, fcntl.LOCK_EX):
-                dump_fn(getattr(self, attr), f)
-
-    def _safe_load(self, attr: str, path: str, load_fn):
-        with open(os.path.join(path, attr), "rb") as f:
-            with file_lock(f, fcntl.LOCK_SH):
-                setattr(self, attr, load_fn(f))
-
-    def marshal_load(self, attr: str, path: str):
-        self._safe_load(attr, path, marshal.load)
-
-    def marshal_dump(self, attr: str, path: str):
-        self._safe_dump(attr, path, marshal.dump)
-
-    def pickle_load(self, attr: str, path: str):
-        self._safe_load(attr, path, pickle.load)
-
-    def pickle_dump(self, attr: str, path: str):
-        self._safe_dump(attr, path, pickle.dump)
-
     def save(self, path):
         if not all([self.compiled_fn, self.unpack_weights, self.compiled_fx]):
             raise ValueError(f"Compiled model {self} is not ready to be saved")
-        self.marshal_dump("compiled_fn", path)
-        self.marshal_dump("unpack_weights", path)
-        self.pickle_dump("compiled_fx", path)
-        self.pickle_dump("meta", path)
+
+        artifacts = ModelCacheArtifact(meta=self.meta, compiled_fn=marshal.dumps(self.compiled_fn),
+                                       unpack_weights=marshal.dumps(self.unpack_weights),
+                                       compiled_fx=self.compiled_fx)
+        with open(os.path.join(path, CompiledModel.FILE), "wb") as f:
+            with file_lock(f, fcntl.LOCK_EX):
+                pickle.dump(artifacts, f)
+                os.chmod(f.fileno(), 0o644)
+
         logger.info(f"Cache {self.meta} saved to {path}")
 
     @classmethod
     def load(cls, path):
-        meta = pickle.load(open(os.path.join(path, "meta"), "rb"))
-        model = cls(meta)
+        with open(os.path.join(path, cls.FILE), "rb") as f:
+            with file_lock(f, fcntl.LOCK_SH):
+                artifacts: ModelCacheArtifact = pickle.load(f)
+
+        model = cls(artifacts.meta)
         if model.meta.version != cls.VERSION:
             raise ValueError(f"Version mismatch: {model.meta.version} != {cls.VERSION}")
-        model.marshal_load("compiled_fn", path)
-        model.marshal_load("unpack_weights", path)
-        model.pickle_load("compiled_fx", path)
+
+        model.compiled_fn = marshal.loads(artifacts.compiled_fn)
+        model.unpack_weights = marshal.loads(artifacts.unpack_weights)
+        model.compiled_fx = artifacts.compiled_fx
         logger.info(f"Cache {model.meta} loaded from {path}")
         return model
 
