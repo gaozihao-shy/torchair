@@ -32,11 +32,11 @@ def conveter_aten_sym_size_default(self: Tensor, meta_outputs: TensorSpec = None
 @register_fx_node_ge_converter(torch.ops.aten.sym_size)
 def conveter_aten_sym_size_int(self: Tensor, dim: int, meta_outputs: TensorSpec = None):
     """NB: aten::sym_size.int(Tensor self, int dim) -> SymInt"""
-    if isinstance(meta_outputs._meta, int):
-        return meta_outputs._meta
-    if isinstance(meta_outputs._meta, torch.SymInt):
+    if isinstance(meta_outputs.meta, int):
+        return meta_outputs.meta
+    if isinstance(meta_outputs.meta, torch.SymInt):
         try:
-            return int(str(meta_outputs._meta))
+            return int(str(meta_outputs.meta))
         except:
             pass  # Not static dim size
     shape = ge.Shape(self, dtype=DataType.DT_INT64)

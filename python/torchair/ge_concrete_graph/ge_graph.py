@@ -594,6 +594,10 @@ class TensorSpec:
         return self._size
 
     @property
+    def meta(self):
+        return self._meta
+        
+    @property
     def rank(self):
         return len(self._symsize)
 
@@ -615,6 +619,9 @@ class Tensor:
         self._view_storagesize = None
         self._torch_dtype = None
         self._ge_dtype = DataType.DT_UNDEFINED
+
+    def __repr__(self) -> str:
+        return f'Tensor({self.tensor}, dtype={_ge_proto_dtype_str(self.desc.dtype)}, size={self._symsize})'
 
     @property
     def index(self):
@@ -697,9 +704,6 @@ class Tensor:
         self._view_stride = view_stride
         self._view_offset = view_offset
         self._view_storagesize = view_storagesize
-
-    def __repr__(self) -> str:
-        return f'Tensor({self.tensor}, dtype={_ge_proto_dtype_str(self.desc.dtype)}, size={self._symsize})'
 
 
 def get_ge_rng_state(philox_num: int = -1, gen: torch.Generator = None) -> Tuple[int, Tensor]:

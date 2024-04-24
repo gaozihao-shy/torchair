@@ -32,7 +32,7 @@ from torchair.ge_concrete_graph.graph_pass import optimize_sym_pack, optimize_re
     replace_data_to_refdata
 from torchair.ge_concrete_graph.utils import convert_to_tensorboard, dump_graph, force_op_unknown_shape, \
     is_host_data_tensor, get_used_sym_value_mapping, Placement, InputProcessing, compute_value_of_sym, \
-    generate_sym_exper, get_sym_int_value, set_meta_tensor_info
+    generate_sym_exper, get_sym_int_value, set_meta_tensor_info, update_npu_outputs_sym_info
 from torchair.ge_concrete_graph.supported_declaration import Support
 from torchair.ge_concrete_graph.export_config_generete import generate_config
 from torchair.utils.export_utils import make_export_graph, get_export_file_name, serialize_str_dict_attr, \
@@ -376,16 +376,6 @@ def _update_internal_format_from_inputs(graph: GraphDef, runtime_inputs):
         if npu_format == Format.FORMAT_FRACTAL_Z.value or npu_format == Format.FORMAT_NC1HWC0.value:
             input_index_mapping_graph_op[idx].output_desc[0].attr["origin_format_for_int"].i = Format.FORMAT_NCHW.value
         logger.debug(f'update the Format of output TensorDesc for input_{idx} to Format {Format(npu_format).name}.')
-
-
-def update_npu_outputs_sym_info(npu_outputs):
-    if isinstance(npu_outputs, (tuple, list)) and all([isinstance(out_i, GeTensor) for out_i in npu_outputs]):
-        for npu_output in npu_outputs:
-            npu_output.set_view_info(npu_output.symsize, gen_contiguous_stride(npu_output.symsize), 0, gen_contiguous_storagesize(npu_output.symsize))
-    elif isinstance(npu_outputs, GeTensor):
-        npu_outputs.set_view_info(npu_outputs.symsize, gen_contiguous_stride(npu_outputs.symsize), 0, gen_contiguous_storagesize(npu_outputs.symsize))
-
-    return npu_outputs
 
 
 class ExecutorType:

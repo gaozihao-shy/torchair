@@ -5,6 +5,7 @@ import torch
 from torch._subclasses.fake_tensor import FakeTensor
 from torchair.ge_concrete_graph.ge_ir_pb2 import GraphDef
 from torchair.ge_concrete_graph.ge_graph import compat_as_bytes, DataType, is_sym, Tensor, torch_type_to_ge_type
+from torchair.ge_concrete_graph.contiguous import gen_contiguous_storagesize, gen_contiguous_stride
 from torchair.ge_concrete_graph import ge_apis as ge
 from torchair.utils.path_manager import PathManager
 from typing import Any, Dict, List, Tuple, Union, Callable
@@ -273,8 +274,8 @@ def set_npu_outputs_view_info(npu_outputs, meta_outputs):
     if isinstance(npu_outputs, ge.Tensor):
         if not isinstance(meta_outputs, torch.Tensor):
             raise AssertionError("unmatched npu outputs and meta outputs.")
-        npu_outputs.set_view_info(list(meta_outputs.size()), list(meta_outputs.stride()), meta_outputs.storage_offset(), \
-            [meta_outputs.storage().size()])
+        npu_outputs.set_view_info(list(meta_outputs.size()), list(meta_outputs.stride()), \
+            meta_outputs.storage_offset(), [meta_outputs.storage().size()])
     elif isinstance(npu_outputs, int):
         if not isinstance(meta_outputs, (torch.SymInt, int)):
             raise AssertionError("unmatched npu outputs and meta outputs.")
@@ -287,16 +288,28 @@ def set_npu_outputs_view_info(npu_outputs, meta_outputs):
                 [meta_outputs.storage().size()])
 
 
+def update_npu_outputs_sym_info(npu_outputs):
+    if isinstance(npu_outputs, (tuple, list)) and all([isinstance(out_i, Tensor) for out_i in npu_outputs]):
+        for npu_output in npu_outputs:
+            npu_output.set_view_info(npu_output.symsize, gen_contiguous_stride(npu_output.symsize), \
+                0, gen_contiguous_storagesize(npu_output.symsize))
+    elif isinstance(npu_outputs, Tensor):
+        npu_outputs.set_view_info(npu_outputs.symsize, gen_contiguous_stride(npu_outputs.symsize), \
+            0, gen_contiguous_storagesize(npu_outputs.symsize))
+
+    return npu_outputs
+
+
 def set_meta_tensor_info(args_npu, args_meta):
     if isinstance(args_meta, FakeTensor):
-            meta_empty = torch.empty(args_npu.view_storagesize, device = args_meta.device, dtype = args_meta.dtype)
+            meta_empty = torch.empty(args_npu.view_storagesize, device=args_meta.device, dtype=args_meta.dtype)
             args_meta = meta_empty.as_strided(args_npu.view_shape, args_npu.view_stride,
                                                    args_npu.view_offset)
         
     if isinstance(args_meta, (list, tuple)):
         for i, meta in enumerate(args_meta):
             if isinstance(meta, FakeTensor):
-                meta = torch.empty(args_npu[i].view_storagesize, device = meta.device, dtype = meta.dtype)
+                meta = torch.empty(args_npu[i].view_storagesize, device=meta.device, dtype=meta.dtype)
                 args_meta[i] = meta.as_strided(args_npu[i].view_shape, args_npu[i].view_stride,
                                                     args_npu[i].view_offset)
 

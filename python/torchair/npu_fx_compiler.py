@@ -28,7 +28,8 @@ from torch._dynamo.utils import detect_fake_mode
 from torchair.core.concrete_graph import ConcreteGraphBase, ValuePack, _is_symlist
 from torchair.core.utils import logger
 from torchair.ge_concrete_graph.ge_graph import Tensor, is_sym, _torch_tensor_to_ge_const
-from torchair.ge_concrete_graph.utils import get_used_syms_in_meta, set_npu_outputs_view_info, set_meta_tensor_info
+from torchair.ge_concrete_graph.utils import get_used_syms_in_meta, set_npu_outputs_view_info, \
+    set_meta_tensor_info, update_npu_outputs_sym_info
 from torchair.ge_concrete_graph.fx2ge_converter import GeConcreteGraph as ConcreteGraph
 from torchair.ge_concrete_graph.contiguous import contiguous, gen_contiguous_stride, gen_contiguous_storagesize
 from torchair.configs.compiler_config import CompilerConfig
@@ -118,11 +119,11 @@ def flatten_meta_outputs(meta_outputs):
 
 
 def is_sym_node(meta_dim, graph_inputs):
-    for input in graph_inputs:
-        if input.symsize is None:
+    for graph_input in graph_inputs:
+        if graph_input.symsize is None:
             continue
         is_single_sym_in_inputs = False
-        for dim_val in input.symsize:
+        for dim_val in graph_input.symsize:
             if is_sym(dim_val) and dim_val == meta_dim:
                 is_single_sym_in_inputs = True
     return is_single_sym_in_inputs
@@ -145,10 +146,13 @@ def is_view_case(target, args, meta_outputs, graph):
 
 
 def _get_npu_outputs_of_view_ops(target, args, meta_outputs):
+    input_tensor_index = view_white_list.get(str(target))
+    if not input_tensor_index:
+        raise AssertionError("Unsupported case for contiguous.")
     if isinstance(meta_outputs, (tuple, list)):
-        view_npu_outputs = [copy.copy(args[view_white_list[str(target)]]) for _ in range(len(meta_outputs))]
+        view_npu_outputs = [copy.copy(args[input_tensor_index]) for _ in range(len(meta_outputs))]
     elif isinstance(meta_outputs, FakeTensor):
-        view_npu_outputs = copy.copy(args[view_white_list[str(target)]])
+        view_npu_outputs = copy.copy(args[input_tensor_index])
     else:
         raise AssertionError("Other output types are not supported for view ops, except for tensor and tensor list.")
 
@@ -156,21 +160,11 @@ def _get_npu_outputs_of_view_ops(target, args, meta_outputs):
     return view_npu_outputs
 
 
-def _update_npu_outputs_sym_info(npu_outputs):
-    if isinstance(npu_outputs, (tuple, list)) and all([isinstance(out_i, Tensor) for out_i in npu_outputs]):
-        for npu_output in npu_outputs:
-            npu_output.set_view_info(npu_output.symsize, gen_contiguous_stride(npu_output.symsize), 0, gen_contiguous_storagesize(npu_output.symsize))
-    elif isinstance(npu_outputs, Tensor):
-        npu_outputs.set_view_info(npu_outputs.symsize, gen_contiguous_stride(npu_outputs.symsize), 0, gen_contiguous_storagesize(npu_outputs.symsize))
-
-    return npu_outputs
-
-
 def get_view_optimized_outputs(graph, target, args_npu, kwargs_npu, func, args_meta, kwargs_meta):
     if len(args_npu) != len(args_meta) or len(kwargs_npu) != len(kwargs_meta):
         raise AssertionError
-    for idx in range(len(args_meta)):
-        set_meta_tensor_info(args_npu[idx], args_meta[idx])
+    for arg_npu, arg_meta in zip(args_npu, args_meta):
+        set_meta_tensor_info(arg_npu, arg_meta)
 
     fake_mode = detect_fake_mode(None)
     with fake_mode:
@@ -182,7 +176,7 @@ def get_view_optimized_outputs(graph, target, args_npu, kwargs_npu, func, args_m
         args_npu = [contiguous(npu_input, args_meta[idx], graph.inputs) for idx, npu_input in enumerate(args_npu)]
         kwargs_npu = {key: contiguous(val, kwargs_meta[key], graph.inputs) for key, val in kwargs_npu.items()}
         npu_outputs = graph.parse_node(target, args_npu, kwargs_npu, meta_outputs)
-        _update_npu_outputs_sym_info(npu_outputs)
+        update_npu_outputs_sym_info(npu_outputs)
     return npu_outputs
 
 
