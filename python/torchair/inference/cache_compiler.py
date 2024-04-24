@@ -8,14 +8,15 @@ import fcntl
 import logging
 import types
 import marshal
-import torch
 import os
-import torch.utils._pytree as pytree
 import hashlib
 from typing import List, Optional, Callable, Union, Dict
 import pickle
 import shutil
+
+import torch
 from torch._functorch.aot_autograd import aot_module_simplified
+import torch.utils._pytree as pytree
 import torch.fx
 import torch.distributed as dist
 
@@ -58,6 +59,11 @@ class CompiledModel:
         self.compiled_fn: Optional[types.CodeType] = None
         self.unpack_weights: Optional[types.CodeType] = None
         self.compiled_fx: Optional[CompiledFX] = None
+
+    def __str__(self):
+        if self.compiled_fx is None:
+            return f"CompiledModel({self.meta}) not compiled yet"
+        return f"CompiledModel({self.meta}) compiled with {_get_str_options(self.compiled_fx.options)}"
 
     def _safe_dump(self, attr: str, path: str, dump_fn):
         with open(os.path.join(path, attr), "wb") as f:
@@ -129,7 +135,7 @@ class CompiledModel:
         return os.path.join(root, '_'.join([cls_name] + trace_tag + [str(md5)]), dist_dir, func.__name__)
 
     def recompile(self, config: CompilerConfig):
-        raise RuntimeError("Recompilation is not supported for this model")
+        raise RuntimeError(f"Recompile {self} is not supported yet")
 
     def rebase(self, model, global_vars=None):
         log = logger if logger.isEnabledFor(logging.DEBUG) else None
@@ -167,11 +173,6 @@ class CompiledModel:
             return compiled_fn(model, *args)
 
         return compiled_method
-
-    def __str__(self):
-        if self.compiled_fx is None:
-            return f"CompiledModel({self.meta}) not compiled yet"
-        return f"CompiledModel({self.meta}) compiled with {_get_str_options(self.compiled_fx.options)}"
 
 
 def _get_str_options(options: CompilerConfig):
@@ -217,7 +218,8 @@ class CacheBackend:
         self.saver.save_compiled_fx(CompiledFX(self.config, gm))
         return self.compiler(gm, example_inputs)
 
-    def bw_compiler(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor]):
+    @staticmethod
+    def bw_compiler(gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor]):
         raise RuntimeError("Backward cache compilation is not supported yet")
 
 
@@ -403,12 +405,6 @@ class NoGuardCompiledFunction:
         self._kwargs = None
         self._ready = False
 
-    def _reset(self):
-        self._called = False
-        self._args = None
-        self._kwargs = None
-        self._ready = False
-
     @classmethod
     def load(cls, cache_dir):
         if not os.path.exists(cache_dir):
@@ -445,3 +441,9 @@ class NoGuardCompiledFunction:
         result = ModelCacheSaver(self.func, cache_dir, config=self.config, dynamic=self.dynamic)(*args, **kwargs)
         self._reset()
         return result
+
+    def _reset(self):
+        self._called = False
+        self._args = None
+        self._kwargs = None
+        self._ready = False
