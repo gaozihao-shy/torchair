@@ -8,7 +8,8 @@ import torchair.inference
 import torch
 import unittest
 
-from torchair.inference.cache_compiler import CompiledModel, ModelCacheSaver, CacheBackend
+from torchair.inference.cache_compiler import CompiledModel, ModelCacheSaver
+from torchair.inference.cache_compiler import NoGuardCompiledFunction, NoGuardCompiledMethod
 
 config = torchair.CompilerConfig()
 
@@ -50,7 +51,7 @@ class InputMeta:
 
 from torchair.core.utils import logger
 
-logger.setLevel(logging.INFO)
+logger.setLevel(logging.DEBUG)
 
 
 class CacheCompileSt(unittest.TestCase):
@@ -66,7 +67,6 @@ class CacheCompileSt(unittest.TestCase):
                 self.cached_prompt = torchair.inference.cache_compile(self.prompt)
                 self.cached_decode = torchair.inference.cache_compile(self.decode)
 
-            @torch.inference_mode
             def forward(self, x: InputMeta, y: List[torch.Tensor]):
                 if x.is_prompt:
                     return self.cached_prompt(x, y)
@@ -83,8 +83,8 @@ class CacheCompileSt(unittest.TestCase):
 
         model = Model()
 
-        prompt_cache_dir = CompiledModel.get_cache_dir(model.prompt)
-        decode_cache_dir = CompiledModel.get_cache_dir(model.decode)
+        prompt_cache_dir = CompiledModel.get_cache_bin(model.prompt)
+        decode_cache_dir = CompiledModel.get_cache_bin(model.decode)
         ModelCacheSaver.remove_cache(prompt_cache_dir)
         ModelCacheSaver.remove_cache(decode_cache_dir)
 
@@ -112,8 +112,46 @@ class CacheCompileSt(unittest.TestCase):
             model_match_cache(*decode1)  # cache hint
             model_match_cache(*decode2)  # cache hint
 
+    def test_forbidden_backward(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.linear1 = torch.nn.Linear(2, 1)
+                self.linear2 = torch.nn.Linear(2, 1)
+                for param in self.parameters():
+                    torch.nn.init.ones_(param)
+
+                self.cached_prompt = torchair.inference.cache_compile(self.prompt)
+                self.cached_decode = torchair.inference.cache_compile(self.decode)
+
+            def forward(self, x: InputMeta, y: List[torch.Tensor]):
+                if x.is_prompt:
+                    return self.cached_prompt(x, y)
+                return self.cached_decode(x, y)
+
+            def _forward(self, x, y):
+                return self.linear2(x.data) + self.linear2(y[0])
+
+            def prompt(self, x, y):
+                return self._forward(x, y)
+
+            def decode(self, x, y):
+                return self._forward(x, y)
+
+        model = Model()
+
+        prompt_cache_dir = CompiledModel.get_cache_bin(model.prompt)
+        ModelCacheSaver.remove_cache(prompt_cache_dir)
+
+        prompt1 = InputMeta(torch.ones(3, 2), True), [torch.ones(3, 2)]
+
+        self.assertFalse(os.path.exists(prompt_cache_dir))
+        loss = model(*prompt1)
+        self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
+        self.assertRaises(Exception, loss.backward)
+
     def test_skip_cache_as_recompile(self):
-        class Model2(torch.nn.Module):
+        class Model(torch.nn.Module):
             def __init__(self):
                 super().__init__()
                 self.linear = torch.nn.Linear(2, 1)
@@ -122,7 +160,6 @@ class CacheCompileSt(unittest.TestCase):
 
                 self.cached_prompt = torchair.inference.cache_compile(self.prompt, dynamic=False)
 
-            @torch.inference_mode
             def forward(self, x: InputMeta, y: List[torch.Tensor]):
                 if x.is_prompt:
                     return self.cached_prompt(x, y)
@@ -134,9 +171,9 @@ class CacheCompileSt(unittest.TestCase):
             def prompt(self, x, y):
                 return self._forward(x, y)
 
-        model = Model2()
+        model = Model()
 
-        prompt_cache_dir = CompiledModel.get_cache_dir(model.prompt, dynamic=False)
+        prompt_cache_dir = CompiledModel.get_cache_bin(model.prompt, dynamic=False)
         ModelCacheSaver.remove_cache(prompt_cache_dir)
 
         prompt1 = InputMeta(torch.ones(3, 2), True), [torch.ones(3, 2)]
@@ -147,6 +184,60 @@ class CacheCompileSt(unittest.TestCase):
         self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
         model(*prompt2)
         self.assertFalse(os.path.exists(prompt_cache_dir))  # recompile and clear cache
+
+    def test_no_guard_method(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.linear = torch.nn.Linear(2, 1)
+                for param in self.parameters():
+                    torch.nn.init.ones_(param)
+
+            def forward(self, x, y):
+                return self.linear(x.data) + self.linear(y[0])
+
+        model = Model()
+
+        cache1 = 'model_prompt_3_2'
+        cache2 = 'model_prompt_4_2'
+        ModelCacheSaver.remove_cache(cache1)
+        ModelCacheSaver.remove_cache(cache2)
+
+        prompt1 = InputMeta(torch.ones(3, 2), True), [torch.ones(3, 2)]
+        prompt2 = InputMeta(torch.ones(4, 2), False), [torch.ones(4, 2)]
+
+        NoGuardCompiledMethod(model.forward, dynamic=False).for_inputs(*prompt1).save_to(cache1)
+        NoGuardCompiledMethod(model.forward, dynamic=False).for_inputs(*prompt2).save_to(cache2)
+
+        self.assertTrue(os.path.exists(cache1))
+        self.assertTrue(os.path.exists(cache2))
+
+        from torchair.core.utils import logger
+        logger.setLevel(logging.DEBUG)
+
+        NoGuardCompiledMethod.load(cache1, self=model)(*prompt1)  # assert not raise
+        NoGuardCompiledMethod.load(cache2, self=model)(*prompt2)  # assert not raise
+
+    def test_no_guard_function(self):
+        def func(x, y):
+            return torch.add(x, y)
+
+        prompt1 = [torch.ones(3, 2), torch.ones(3, 2)]
+        prompt2 = [torch.ones(4, 2), torch.ones(4, 2)]
+
+        cache1 = 'func_prompt_3_2'
+        cache2 = 'func_prompt_4_2'
+        ModelCacheSaver.remove_cache(cache1)
+        ModelCacheSaver.remove_cache(cache2)
+
+        NoGuardCompiledFunction(func, dynamic=False).for_inputs(*prompt1).save_to(cache1)
+        NoGuardCompiledFunction(func, dynamic=False).for_inputs(*prompt2).save_to(cache2)
+
+        self.assertTrue(os.path.exists(cache1))
+        self.assertTrue(os.path.exists(cache2))
+
+        NoGuardCompiledFunction.load(cache1)(*prompt1)  # assert not raise
+        NoGuardCompiledFunction.load(cache2)(*prompt2)  # assert not raise
 
 
 if __name__ == '__main__':
