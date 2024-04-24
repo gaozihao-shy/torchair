@@ -15368,64 +15368,6 @@ def IndexByTensor(x: Tensor,
     return y
 
 
-@auto_convert_to_tensor([False, False, True],
-                        [False, False, False], inputs_tensor_type=[TensorType.TT_BASIC, TensorType.TT_BASIC, TensorType.TT_UNKNOWN])
-def IndexPutImpl(x: Tensor,
-          value: Tensor,
-          indices: List[Tensor],
-          *,
-          indices_mask: List[int],
-          accumulate: bool = False,
-          unsafe: bool = False,
-          dependencies=[],
-          node_name=None):
-    """REG_OP(IndexPutImpl)\n
-.INPUT(x, TensorType::BasicType())\n
-.INPUT(value, TensorType::BasicType())\n
-.DYNAMIC_INPUT(indices, TensorType({DT_INT64}))\n
-.OUTPUT(x, TensorType::BasicType())\n
-.ATTR(indices_mask, ListInt, {})\n
-.ATTR(accumulate, Bool, false)\n
-.ATTR(unsafe, Bool, false)\n
-"""
-
-    op = get_default_ge_graph().op.add()
-    op.type = "IndexPutImpl"
-    op.name = next_unique_name(node_name, "IndexPutImpl")
-
-    # process dependices
-    for dependency in dependencies:
-        op.input.append(dependency.controller)
-
-    # process inputs
-    op.input.append(x.tensor)
-    op.input_desc.add().CopyFrom(x.desc)
-    op.input_desc[-1].name = "x"
-    op.input.append(value.tensor)
-    op.input_desc.add().CopyFrom(value.desc)
-    op.input_desc[-1].name = "value"
-    if not isinstance(indices, (tuple, list)):
-        raise AssertionError("indices must be a tuple or a list.")
-    for i, v in enumerate(indices):
-        op.input.append(v.tensor)
-        op.input_desc.add().CopyFrom(v.desc)
-        op.input_desc[-1].name = "indices" + str(i)
-
-    # process attrs
-    op.attr["indices_mask"].list.val_type = 2
-    op.attr["indices_mask"].list.i.extend(indices_mask)
-    op.attr["accumulate"].b = accumulate
-    op.attr["unsafe"].b = unsafe
-
-    # process outputs
-    output_index = 0
-    op.output_desc.add().name = "y"
-    y = Tensor(op, output_index)
-    output_index += 1
-
-    return y
-
-
 # This api is auto-generated from IR Index
 @auto_convert_to_tensor([False, False, False, True], [False, False, False, False], inputs_tensor_type=[TensorType.TT_BASIC, TensorType.TT_UNKNOWN, TensorType.TT_UNKNOWN, TensorType.TT_UNKNOWN])
 def Index(x: Tensor, indexed_sizes: Tensor, indexed_strides: Tensor, indices: List[Tensor], *, dependencies=[], node_name=None):
@@ -75066,15 +75008,15 @@ def MatmulAllReduce(x1: Tensor,
                     antiquant_group_size: int=0,
                     dependencies=[],
                     node_name=None):
-    """REG_OP(MatmulAllReduce)\n
-    .INPUT(x1, TensorType({DT_FLOAT16, DT_BF16, DT_INT8, DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_BF16}))\n
-    .INPUT(x2, TensorType({DT_FLOAT16, DT_BF16, DT_INT8, DT_INT8, DT_INT8, DT_INT4, DT_INT4}))\n
-    .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT16, DT_BF16, DT_INT32, DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_BF16}))\n
-    .OPTIONAL_INPUT(x3, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_BF16}))\n
-    .OPTIONAL_INPUT(antiquant_scale, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_BF16}))\n
-    .OPTIONAL_INPUT(antiquant_offset, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_BF16}))\n
-    .OPTIONAL_INPUT(dequant_scale, TensorType({DT_FLOAT16, DT_BF16, DT_UINT64, DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_BF16}))\n
-    .OUTPUT(y, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_BF16}))\n
+    """REG_OP(MatmulAllReduce)
+    .INPUT(x1, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))\n
+    .INPUT(x2, TensorType({DT_FLOAT16, DT_BF16, DT_INT8, DT_INT4}))\n
+    .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT16, DT_BF16, DT_INT32}))\n
+    .OPTIONAL_INPUT(x3, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .OPTIONAL_INPUT(antiquant_scale, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .OPTIONAL_INPUT(antiquant_offset, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .OPTIONAL_INPUT(dequant_scale, TensorType({DT_FLOAT16, DT_BF16, DT_UINT64, DT_INT64}))\n
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_BF16}))\n
     .REQUIRED_ATTR(group, String)\n
     .ATTR(reduce_op, String, "sum")\n
     .ATTR(is_trans_a, Bool, false)\n
@@ -75569,15 +75511,16 @@ def ConstPlaceHolder(*,
 
 
 # This api is auto-generated from IR QuantBatchMatmulV3
-@auto_convert_to_tensor([False, False, False, False, False], [False, False, False, True, True])
-def QuantBatchMatmulV3(x1: Tensor, x2: Tensor, scale: Tensor, offset: Optional[Tensor], bias: Optional[Tensor], *,
-                       dtype: int, transpose_x1: bool = False, transpose_x2: bool = False, dependencies=[],
-                       node_name=None):
+@auto_convert_to_tensor([False, False, False, False, False, False], [False, False, False, True, True, True])
+def QuantBatchMatmulV3(x1: Tensor, x2: Tensor, scale: Tensor, offset: Optional[Tensor], pertoken_scale: Optional[Tensor],
+                       bias: Optional[Tensor], *, dtype: int, transpose_x1: bool = False, transpose_x2: bool = False,
+                       dependencies=[], node_name=None):
     """REG_OP(QuantBatchMatmulV3)\n
     .INPUT(x1, TensorType({DT_INT8}))\n
     .INPUT(x2, TensorType({DT_INT8}))\n
     .INPUT(scale, TensorType({DT_UINT64, DT_FLOAT, DT_BF16}))\n
     .OPTIONAL_INPUT(offset, TensorType({DT_FLOAT}))\n
+    .OPTIONAL_INPUT(pertoken_scale, TensorType({DT_FLOAT}))\n
     .OPTIONAL_INPUT(bias, TensorType({DT_INT32}))\n
     .OUTPUT(y, TensorType({DT_FLOAT16, DT_INT8, DT_BF16}))\n
     .REQUIRED_ATTR(dtype, Int)\n
@@ -75611,6 +75554,17 @@ def QuantBatchMatmulV3(x1: Tensor, x2: Tensor, scale: Tensor, offset: Optional[T
         op.input.append('')
         op.input_desc.add().CopyFrom(get_invalid_desc())
         op.input_desc[-1].name = "offset"
+    
+    if pertoken_scale is not None:
+        op.input.append(pertoken_scale.tensor)
+        op.input_desc.add().CopyFrom(pertoken_scale.desc)
+        op.input_desc[-1].name = "pertoken_scale"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "pertoken_scale"
+
+
     if bias is not None:
         op.input.append(bias.tensor)
         op.input_desc.add().CopyFrom(bias.desc)
@@ -75796,6 +75750,38 @@ def TransQuantParamV2(scale: Tensor, offset: Optional[Tensor], *, dependencies=[
     # return outputs
     return y
 
+#This api is auto-generated from IR MoeComputeExpertTokens
+@auto_convert_to_tensor([False], [False])
+def MoeComputeExpertTokens(sorted_experts: Tensor, *, num_experts: int=1, dependencies=[], node_name=None):
+  """REG_OP(MoeComputeExpertTokens)\n
+.INPUT(sorted_experts, TensorType({DT_INT32}))\n
+.OUTPUT(total_rows_before_expert, TensorType({DT_INT32}))\n
+.REQUIRED_ATTR(num_experts, Int)\n
+"""
+
+  op = get_default_ge_graph().op.add()
+  op.type = "MoeComputeExpertTokens"
+  op.name = next_unique_name(node_name, "MoeComputeExpertTokens")
+  # process dependices
+  for dependency in dependencies:
+    op.input.append(dependency.controller)
+
+  # process inputs
+  op.input.append(sorted_experts.tensor)
+  op.input_desc.add().CopyFrom(sorted_experts.desc)
+  op.input_desc[-1].name = "sorted_experts"
+
+  # process attrs
+  op.attr["num_experts"].i = num_experts
+
+  # process outputs
+  output_index = 0
+  op.output_desc.add().name = "total_rows_before_expert"
+  y = Tensor(op, output_index)
+  output_index += 1
+
+
+  return y
 
 # This api is auto-generated from IR GroupedMatmul
 @auto_convert_to_tensor([True, True, True, True, True, True, True, False],
