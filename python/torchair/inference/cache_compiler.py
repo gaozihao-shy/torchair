@@ -9,7 +9,7 @@ import types
 import marshal
 import os
 import hashlib
-from typing import List, Optional, Callable, Union, Dict
+from typing import List, Optional, Callable, Union, Dict, Tuple
 import pickle
 import shutil
 
@@ -35,7 +35,7 @@ class ModelCacheMeta:
 class CompiledFX:
     signature: str
     ge_callable: Union[types.CodeType, torch.fx.GraphModule]
-    input_parameters: List[str]
+    input_parameters: List[Tuple[str, bool]]
 
 
 @dataclass
@@ -153,11 +153,12 @@ class CompiledModel:
         } if model else {}
 
         parameters = []
-        for name in self.compiled_fx.input_parameters:
+        for name, is_parameter in self.compiled_fx.input_parameters:
+            type_str = 'parameter' if is_parameter else 'buffer'
             if name not in model_params:
-                raise ValueError(f"Parameter {name} not found in model {model}")
+                raise ValueError(f"{type_str} {name} not found in model {model}")
             if log is not None:
-                log.debug(f"Prefetch input {len(parameters)} from parameter {name}")
+                log.debug(f"Prefetch input {len(parameters)} from {type_str} {name}")
             parameters.append(model_params[name])
 
         def compiled_fn(*args):
@@ -186,6 +187,12 @@ class CompiledModel:
             return compiled_fn(model, *args)
 
         return compiled_method
+
+    def readable(self, print_output=True):
+        readable_str = ['=' * 100, str(self.meta), str(self.compiled_fx.signature)]
+        if print_output:
+            print('\n'.join(readable_str))
+        return readable_str
 
 
 def _get_str_options(options: CompilerConfig, sep=","):
@@ -247,7 +254,7 @@ class ModelCacheSaver:
         self.compiled_func = torch.compile(func, backend=CacheBackend(config, self), fullgraph=True, dynamic=dynamic)
 
         self._code_id = None
-        self.input_parameters: List[str] = []
+        self.input_parameters: List[Tuple[str, bool]] = []
 
     def save_reserved_params(self, gm: torch.fx.GraphModule):
         if self.model is None:
@@ -265,7 +272,7 @@ class ModelCacheSaver:
         for param in flat_gm_params:
             for name, model_param in model_params.items():
                 if param is model_param:
-                    self.input_parameters.append(name)
+                    self.input_parameters.append((name, isinstance(param, torch.nn.Parameter)))
                     break
 
     def save_compiled_fx(self, fx: torch.fx.GraphModule, example_inputs: List[torch.Tensor], config: CompilerConfig,
@@ -274,16 +281,22 @@ class ModelCacheSaver:
         arg_signatures = []
         for i, n in enumerate(placeholders):
             if i >= len(self.input_parameters):
-                arg_signatures.append(f'input {i} {n.name}, example={example_inputs[i]}')
+                arg_signatures.append(f'{i}:{n.name} UserInput({i - len(self.input_parameters)})={example_inputs[i]}')
             else:
-                arg_signatures.append(f'input {i} {n.name}={self.input_parameters[i]}, example={example_inputs[i]}')
+                type_str = 'Parameter' if self.input_parameters[i][1] else 'Buffer'
+                arg_signatures.append(f'{i}:{n.name} {type_str}({self.input_parameters[i][0]})={example_inputs[i]}')
 
-        signatures = [fx.print_readable(False)]
-        signatures += ['-' * 20 + ' input details ' + '-' * 20]
-        signatures += arg_signatures
-        signatures += ['-' * 20 + ' compile options ' + '-' * 20]
-        signatures += [_get_str_options(config, sep='\n')]
-        signature = '\n'.join(signatures)
+        def pretty_title(title, length=100):
+            pad = max(0, length - len(title))
+            return '-' * (pad // 2) + title + '-' * (pad - pad // 2)
+
+        readable = [pretty_title('graph module')]
+        readable += [fx.print_readable(False)]
+        readable += [pretty_title('inputs')]
+        readable += arg_signatures
+        readable += [pretty_title('compile options')]
+        readable += [_get_str_options(config, sep='\n')]
+        signature = '\n'.join(readable)
 
         logger.debug(f"Saving compiled fx {signature}")
         self.compiled_model.compiled_fx = CompiledFX(signature, compiled_fx, self.input_parameters)
@@ -462,3 +475,12 @@ class NoGuardCompiledMethod(_NoGuardCompiled):
         if not os.path.exists(cache_bin):
             raise ValueError(f"Cache file {cache_bin} is not exists")
         return CompiledModel.load(cache_bin).rebase(self)
+
+
+def readable_cache(cache_bin, print_output=True):
+    cache_bin = os.path.abspath(cache_bin)
+    if not os.path.exists(cache_bin):
+        raise ValueError(f"Cache file {cache_bin} is not exists")
+
+    model = CompiledModel.load(cache_bin)
+    return model.readable(print_output)
