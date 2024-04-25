@@ -284,8 +284,8 @@ def set_npu_outputs_view_info(npu_outputs, meta_outputs):
                 len(npu_outputs) != len(meta_outputs):
             raise AssertionError("unmatched ge outputs and meta outputs.")
         for npu_output, meta_output in zip(npu_outputs, meta_outputs):
-            npu_output.set_view_info(list(meta_output.size()), list(meta_output.stride()), meta_output.storage_offset(), \
-                [meta_outputs.storage().size()])
+            npu_output.set_view_info(list(meta_output.size()), list(meta_output.stride()),\
+                 meta_output.storage_offset(), [meta_outputs.storage().size()])
 
 
 def update_npu_outputs_sym_info(npu_outputs):
@@ -302,8 +302,8 @@ def update_npu_outputs_sym_info(npu_outputs):
 
 def set_meta_tensor_info(args_npu, args_meta):
     if isinstance(args_meta, FakeTensor):
-            meta_empty = torch.empty(args_npu.view_storagesize, device=args_meta.device, dtype=args_meta.dtype)
-            args_meta = meta_empty.as_strided(args_npu.view_shape, args_npu.view_stride,
+        meta_empty = torch.empty(args_npu.view_storagesize, device=args_meta.device, dtype=args_meta.dtype)
+        args_meta = meta_empty.as_strided(args_npu.view_shape, args_npu.view_stride,
                                                    args_npu.view_offset)
         
     if isinstance(args_meta, (list, tuple)):
