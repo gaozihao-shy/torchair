@@ -102,13 +102,13 @@ def _build_valid_stride(stride, shape):
     return strideindexdicts
 
 
-def _get_transpose_stride(strideindexdicts):
+def _get_transpose_stride(strideindexdicts:dict):
     dsttransshape = []
     for values in strideindexdicts.values():
         dsttransshape.append(values[1])
-    strideindexdicts = dict(sorted(strideindexdicts.items(), key=lambda \
+    strideindexdicts_new = dict(sorted(strideindexdicts.items(), key=lambda \
         strideindexdicts:strideindexdicts[1][2], reverse=True))
-    return strideindexdicts, dsttransshape
+    return strideindexdicts_new, dsttransshape
 
 
 def _build_transpose_perm(strideindexdicts):
