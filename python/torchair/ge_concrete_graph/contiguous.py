@@ -86,7 +86,7 @@ def _build_valid_stride(stride, shape):
     global _PARAM_NEED_TRANSPOSE
     last_stride = 9223372036854775807
     simplestride, simpleshape, intstride = [], [], []
-    strideindexdicts = dict()
+    strideindexdicts = {}
 
     for i, j in zip(stride, shape):
         if i != 0 and j != 1:
@@ -106,9 +106,9 @@ def _get_transpose_stride(strideindexdicts:dict):
     dsttransshape = []
     for values in strideindexdicts.values():
         dsttransshape.append(values[1])
-    strideindexdicts_new = dict(sorted(strideindexdicts.items(), key=lambda \
-        strideindexdicts:strideindexdicts[1][2], reverse=True))
-    return strideindexdicts_new, dsttransshape
+    strideindexdicts = dict(sorted(strideindexdicts.items(), key=lambda \
+        s:int(s[1][2]), reverse=True))
+    return strideindexdicts, dsttransshape
 
 
 def _build_transpose_perm(strideindexdicts):
