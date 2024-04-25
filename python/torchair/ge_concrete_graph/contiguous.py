@@ -108,8 +108,7 @@ def _get_transpose_stride(strideindexdicts:dict):
         dsttransshape.append(values[1])
     strideindexdicts_temp = sorted(strideindexdicts.items(), key=lambda \
         s:int(s[1][2]), reverse=True)
-    strideindexdicts = dict(strideindexdicts_temp)
-    return strideindexdicts, dsttransshape
+    return dict(strideindexdicts_temp), dsttransshape
 
 
 def _build_transpose_perm(strideindexdicts):
