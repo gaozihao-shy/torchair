@@ -33,15 +33,15 @@ class ModelCacheMeta:
 
 @dataclass
 class CompiledFX:
-    options: CompilerConfig
+    signature: str
     ge_callable: Union[types.CodeType, torch.fx.GraphModule]
+    input_parameters: List[str]
 
 
 @dataclass
 class ModelCacheArtifact:
     meta: ModelCacheMeta
     compiled_fn: bytes
-    gather_params: bytes
     compiled_fx: CompiledFX
 
 
@@ -65,20 +65,18 @@ class CompiledModel:
         self.meta = meta
         self.name = meta.name
         self.compiled_fn: Optional[types.CodeType] = None
-        self.gather_params: Optional[types.CodeType] = None
         self.compiled_fx: Optional[CompiledFX] = None
 
     def __str__(self):
         if self.compiled_fx is None:
             return f"CompiledModel({self.meta}) not compiled yet"
-        return f"CompiledModel({self.meta}) compiled with {_get_str_options(self.compiled_fx.options)}"
+        return f"CompiledModel({self.meta}) with compiled fx {self.compiled_fx.signature}"
 
     def save(self, cache_bin: str):
-        if not all([self.compiled_fn, self.gather_params, self.compiled_fx]):
+        if not all([self.compiled_fn, self.compiled_fx]):
             raise ValueError(f"Compiled model {self} is not ready to be saved")
 
         artifacts = ModelCacheArtifact(meta=self.meta, compiled_fn=marshal.dumps(self.compiled_fn),
-                                       gather_params=marshal.dumps(self.gather_params),
                                        compiled_fx=self.compiled_fx)
 
         cache_bin = os.path.abspath(cache_bin)
@@ -105,7 +103,6 @@ class CompiledModel:
             raise ValueError(f"Version mismatch: {model.meta.version} != {cls.VERSION}")
 
         model.compiled_fn = marshal.loads(artifacts.compiled_fn)
-        model.gather_params = marshal.loads(artifacts.gather_params)
         model.compiled_fx = artifacts.compiled_fx
         logger.info(f"Cache {model.meta} loaded from {cache_bin}")
         return model
@@ -146,14 +143,22 @@ class CompiledModel:
         if log is not None:
             log.debug(f"Rebasing {self} onto {model}")
 
-        global_vars = global_vars or globals()
-        gather_params = types.FunctionType(self.gather_params, global_vars)
-
         fn_names = [f for f in self.compiled_fn.co_names if f.startswith("__compiled_fn")]
         if len(fn_names) != 1:
             raise ValueError(f"Expected 1 compiled function, found {fn_names}")
 
-        parameters = gather_params(model, log)
+        model_params = {
+            **dict(model.named_parameters()),
+            **dict(model.named_buffers())
+        } if model else {}
+
+        parameters = []
+        for name in self.compiled_fx.input_parameters:
+            if name not in model_params:
+                raise ValueError(f"Parameter {name} not found in model {model}")
+            if log is not None:
+                log.debug(f"Prefetch input {len(parameters)} from parameter {name}")
+            parameters.append(model_params[name])
 
         def compiled_fn(*args):
             full_args = []
@@ -169,6 +174,7 @@ class CompiledModel:
                 log.debug(f"Compiled function {self.name} returns {result}")
             return result
 
+        global_vars = global_vars or globals()
         g = global_vars.copy()
         g.update({fn_names[0]: compiled_fn})
         compiled_fn = types.FunctionType(self.compiled_fn, g)
@@ -182,10 +188,10 @@ class CompiledModel:
         return compiled_method
 
 
-def _get_str_options(options: CompilerConfig):
+def _get_str_options(options: CompilerConfig, sep=","):
     g_opts, l_opts = options.as_dict()
     g_opts.update(l_opts)
-    return ",".join([f"{k}={v}" for k, v in g_opts.items()])
+    return sep.join([f"{k}={v}" for k, v in g_opts.items()])
 
 
 def set_dim_gears(t: torch.Tensor, dim_gears: Dict[int, List[int]]):
@@ -208,7 +214,7 @@ class CacheBackend:
             self.compiler = fw_compiler
 
     def __call__(self, gm: torch.fx.GraphModule, inputs: List[torch.Tensor], *args):
-        self.saver.save_gather_params(gm)
+        self.saver.save_reserved_params(gm)
 
         for i, t in enumerate(inputs):
             dim_gears = get_dim_gears(t)
@@ -222,7 +228,7 @@ class CacheBackend:
         for i, dim_gears in self.input_dim_gears.items():
             set_dim_gears(example_inputs[i], dim_gears)
 
-        self.saver.save_compiled_fx(CompiledFX(self.config, gm))
+        self.saver.save_compiled_fx(gm, example_inputs, self.config, gm)
         return self.compiler(gm, example_inputs)
 
     @staticmethod
@@ -241,40 +247,10 @@ class ModelCacheSaver:
         self.compiled_func = torch.compile(func, backend=CacheBackend(config, self), fullgraph=True, dynamic=dynamic)
 
         self._code_id = None
+        self.input_parameters: List[str] = []
 
-    def save_gather_params(self, gm: torch.fx.GraphModule):
-        def _make_src(params):
-            if params is None:
-                return f'''
-def gather_params(_, log):
-    if log is not None:
-        log.debug(f"Skip packing weights for FunctionType: {self.name}")
-    return []
-'''
-            return f'''
-def gather_params(model, log):
-    named_params = {{
-        **dict(model.named_parameters()),
-        **dict(model.named_buffers())
-    }}
-    params = []
-    if log is not None:
-        log.debug(f"Prefetch {len(params)} param or buffers for {self.name}")
-    for i, name in enumerate({repr(params)}):
-        if log is not None:
-            log.debug(f"Prefetch input{{i}} from model.{{name}} for {self.name}")
-        params.append(named_params[name])
-    return params
-'''
-
-        def _compile_gather_params(params):
-            src = _make_src(params)
-            functions = {}
-            exec(src, globals(), functions)
-            return functions['gather_params'].__code__
-
+    def save_reserved_params(self, gm: torch.fx.GraphModule):
         if self.model is None:
-            self.compiled_model.gather_params = _compile_gather_params(None)
             return
 
         gm_params = {
@@ -286,17 +262,31 @@ def gather_params(model, log):
             **dict(self.model.named_parameters()),
             **dict(self.model.named_buffers())
         }
-        ordered_param_names = []
         for param in flat_gm_params:
             for name, model_param in model_params.items():
                 if param is model_param:
-                    ordered_param_names.append(name)
+                    self.input_parameters.append(name)
                     break
 
-        self.compiled_model.gather_params = _compile_gather_params(ordered_param_names)
+    def save_compiled_fx(self, fx: torch.fx.GraphModule, example_inputs: List[torch.Tensor], config: CompilerConfig,
+                         compiled_fx):
+        placeholders = [n for n in fx.graph.nodes if n.op == 'placeholder']
+        arg_signatures = []
+        for i, n in enumerate(placeholders):
+            if i >= len(self.input_parameters):
+                arg_signatures.append(f'input {i} {n.name}, example={example_inputs[i]}')
+            else:
+                arg_signatures.append(f'input {i} {n.name}={self.input_parameters[i]}, example={example_inputs[i]}')
 
-    def save_compiled_fx(self, compiled_fx: CompiledFX):
-        self.compiled_model.compiled_fx = compiled_fx
+        signatures = [fx.print_readable(False)]
+        signatures += ['-' * 20 + ' input details ' + '-' * 20]
+        signatures += arg_signatures
+        signatures += ['-' * 20 + ' compile options ' + '-' * 20]
+        signatures += [_get_str_options(config, sep='\n')]
+        signature = '\n'.join(signatures)
+
+        logger.debug(f"Saving compiled fx {signature}")
+        self.compiled_model.compiled_fx = CompiledFX(signature, compiled_fx, self.input_parameters)
 
     def save_compiled_fn(self, code_id):
         if self._code_id == code_id:
