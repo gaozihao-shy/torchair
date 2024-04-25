@@ -32,12 +32,13 @@ from torchair.ge_concrete_graph.graph_pass import optimize_sym_pack, optimize_re
     replace_data_to_refdata
 from torchair.ge_concrete_graph.utils import convert_to_tensorboard, dump_graph, force_op_unknown_shape, \
     is_host_data_tensor, get_used_sym_value_mapping, Placement, InputProcessing, compute_value_of_sym, \
-    generate_sym_exper, get_sym_int_value
+    generate_sym_exper, get_sym_int_value, set_meta_tensor_info, update_npu_outputs_sym_info
 from torchair.ge_concrete_graph.supported_declaration import Support
 from torchair.ge_concrete_graph.export_config_generete import generate_config
 from torchair.utils.export_utils import make_export_graph, get_export_file_name, serialize_str_dict_attr, \
     serialize_int_dict_attr
 from torchair.ge_concrete_graph.compiled_model import serialize_save_graph
+from torchair.ge_concrete_graph.contiguous import contiguous, gen_contiguous_stride, gen_contiguous_storagesize
 from . import ge_apis as ge
 
 
@@ -576,6 +577,7 @@ class GeConcreteGraph(ConcreteGraphBase):
             data = ge.Data(index=len(self._inputs), dtype=dtype,
                            shape=shape, placement='CPU' if (placement == Placement.HOST) else 'NPU', node_name=target)
             data.set_meta(meta_outputs)
+            update_npu_outputs_sym_info(data)
             self._inputs.append(data)
             self._input_placements.append(placement)
         return self._inputs[-1]
@@ -613,6 +615,8 @@ class GeConcreteGraph(ConcreteGraphBase):
             self._fx_outputs_mapping[len(
                 self._fx_outputs) - 1] = output_index
             if output_index == len(self._outputs):
+                meta_before = set_meta_tensor_info(arg, arg.meta)
+                arg = contiguous(arg, meta_before, self.inputs)
                 self._outputs.append(arg)
 
         ge.NetOutput(self._outputs)
