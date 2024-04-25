@@ -86,7 +86,7 @@ def _build_valid_stride(stride, shape):
     global _PARAM_NEED_TRANSPOSE
     last_stride = 9223372036854775807
     simplestride, simpleshape, intstride = [], [], []
-    strideindexdicts = {}
+    strideindexdicts = dict()
 
     for i, j in zip(stride, shape):
         if i != 0 and j != 1:
@@ -178,7 +178,7 @@ def _optimize_non_contiguous(npu_input, meta_input, graph_inputs):
 
     if _PARAM_NEED_TRANSPOSE:
         strideindexdicts, dsttransshape = _get_transpose_stride(strideindexdicts)
-        permlist, srctransshape= _build_transpose_perm(strideindexdicts)
+        permlist, srctransshape = _build_transpose_perm(strideindexdicts)
         _PARAM_NEED_RESHAPE = _is_need_reshape(npu_shape, srctransshape)
     
     _PARAM_NEED_STRIDEDSLICE = _can_optimize_slice(strideindexdicts)
