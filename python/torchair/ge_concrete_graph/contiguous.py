@@ -106,8 +106,8 @@ def _get_transpose_stride(strideindexdicts:dict):
     dsttransshape = []
     for values in strideindexdicts.values():
         dsttransshape.append(values[1])
-    strideindexdicts_temp = dict(sorted(strideindexdicts.items(), key=lambda \
-        s:int(s[1][2]), reverse=True))
+    strideindexdicts_temp = sorted(strideindexdicts.items(), key=lambda \
+        s:int(s[1][2]), reverse=True)
     return strideindexdicts_temp, dsttransshape
 
 
@@ -177,7 +177,7 @@ def _optimize_non_contiguous(npu_input, meta_input, graph_inputs):
     strideindexdicts = _build_valid_stride(meta_stride, meta_shape)
 
     if _PARAM_NEED_TRANSPOSE:
-        strideindexdicts, dsttransshape = _get_transpose_stride(strideindexdicts)
+        strideindexdicts_temp, dsttransshape = _get_transpose_stride(strideindexdicts)
         permlist, srctransshape = _build_transpose_perm(strideindexdicts)
         _PARAM_NEED_RESHAPE = _is_need_reshape(npu_shape, srctransshape)
     
