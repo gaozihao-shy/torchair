@@ -121,8 +121,9 @@ class CompiledModel:
             cls_name = func.__name__
 
         dist_suffixes = []
-        if torch.distributed.is_available() and torch.distributed.is_initialized():
-            dist_suffixes.append(f'rank{dist.get_rank()}' if rank is None else f'rank{rank}')
+        if torch.distributed.is_available() and torch.distributed.is_initialized() and dist.get_world_size() > 1:
+            rank = dist.get_rank() if rank is None else rank
+            dist_suffixes.append(f'world{dist.get_world_size()}rank{rank}')
         if tp_rank is not None:
             dist_suffixes.append(f'tp_rank{tp_rank}')
         if mp_rank is not None:
@@ -141,7 +142,7 @@ class CompiledModel:
     def rebase(self, model, global_vars=None):
         log = logger if logger.isEnabledFor(logging.DEBUG) else None
         if log is not None:
-            log.debug(f"Rebasing {self} onto {model}")
+            log.debug(f"Rebasing {self.meta} onto {type(model)}")
 
         fn_names = [f for f in self.compiled_fn.co_names if f.startswith("__compiled_fn")]
         if len(fn_names) != 1:
@@ -165,15 +166,7 @@ class CompiledModel:
             full_args = []
             full_args.extend(parameters)
             full_args.extend(args)
-            if log is not None:
-                log.debug(f"Compiled function {self.name} called with {len(full_args)} inputs")
-                for i, arg in enumerate(full_args):
-                    type_str = 'param or buffer' if i < len(parameters) else 'runtime input'
-                    log.debug(f"input{i}<{type_str}> = {arg}")
-            result = self.compiled_fx.ge_callable(*full_args)
-            if log is not None:
-                log.debug(f"Compiled function {self.name} returns {result}")
-            return result
+            return self.compiled_fx.ge_callable(*full_args)
 
         global_vars = global_vars or globals()
         g = global_vars.copy()
@@ -380,6 +373,7 @@ class LazyCompiledModel:
                 logger.warning(f'Clear broken cache {cache_bin} as {e}')
                 ModelCacheSaver.remove_cache(cache_bin)
 
+        logger.info(f'Compiling cache for {self.func} to {cache_bin}')
         return ModelCacheSaver(self.func, cache_bin, config=self.config, dynamic=self.dynamic)
 
     def __call__(self, *args, **kwargs):
