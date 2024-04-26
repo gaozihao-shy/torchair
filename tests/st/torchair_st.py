@@ -1527,6 +1527,57 @@ class TorchairSt(unittest.TestCase):
         res = model(x)
         self.assertEqual(res, 3)
 
+    def test_empty_tensor_static(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, a, b):
+                b = b + 1
+                c = a[0:1, :]
+                d = torch.cat((b, c), -1)
+                return d.view([-1])
+
+        bf16_tensor = torch.randn(3, 0).to(torch.bfloat16)
+        bf16_tensor2 = torch.randn(1, 1).to(torch.bfloat16)
+        f16_tensor = torch.randn(3, 0).to(torch.float16)
+        f16_tensor2 = torch.randn(1, 1).to(torch.float16)
+        f32_tensor = torch.randn(3, 0).to(torch.float32)
+        f32_tensor2 = torch.randn(1, 1).to(torch.float32)
+        model = Model()
+        npu_model = torch.compile(model, backend=npu_backend, dynamic=False)
+        npu_res1 = npu_model(bf16_tensor, bf16_tensor2)
+        npu_res2 = npu_model(f16_tensor, f16_tensor2)
+        npu_res3 = npu_model(f32_tensor, f32_tensor2)
+        self.assertEqual(torch.bfloat16, npu_res1.dtype)
+        self.assertEqual(torch.float16, npu_res2.dtype)
+        self.assertEqual(torch.float32, npu_res3.dtype)
+
+    def test_empty_tensor_dynamic(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, a, b):
+                b = b + 1
+                c = a[0:1, :]
+                d = torch.cat((b, c), -1)
+                return d.view([-1])
+
+        bf16_tensor = torch.randn(3, 0).to(torch.bfloat16)
+        bf16_tensor2 = torch.randn(1, 1).to(torch.bfloat16)
+        f16_tensor = torch.randn(3, 0).to(torch.float16)
+        f16_tensor2 = torch.randn(1, 1).to(torch.float16)
+        f32_tensor = torch.randn(3, 0).to(torch.float32)
+        f32_tensor2 = torch.randn(1, 1).to(torch.float32)
+        model = Model()
+        npu_model = torch.compile(model, backend=npu_backend, dynamic=True)
+        npu_res1 = npu_model(bf16_tensor, bf16_tensor2)
+        npu_res2 = npu_model(f16_tensor, f16_tensor2)
+        npu_res3 = npu_model(f32_tensor, f32_tensor2)
+        self.assertEqual(torch.bfloat16, npu_res1.dtype)
+        self.assertEqual(torch.float16, npu_res2.dtype)
+        self.assertEqual(torch.float32, npu_res3.dtype)
 
 if __name__ == '__main__':
     unittest.main()
