@@ -26,13 +26,6 @@ from torch._dynamo.utils import detect_fake_mode
 
 from torchair.core.concrete_graph import ConcreteGraphBase, ValuePack, _is_symlist
 from torchair.core.utils import logger
-from torchair.ge_concrete_graph.ge_graph import is_sym, _torch_tensor_to_ge_const
-from torchair.ge_concrete_graph.utils import get_used_syms_in_meta
-from torchair.ge_concrete_graph.fx2ge_converter import GeConcreteGraph as ConcreteGraph
-from torchair.configs.compiler_config import CompilerConfig
-from torchair.configs.aot_config import AotConfig
-from torchair.fx_summary import summarize_fx_graph
-from torchair.fx_dumper import NpuFxDumper
 from torchair.utils.custom_aot_functions import aot_module_simplified_joint
 from torchair.utils import add_npu_patch
 from torchair.utils.error_code import pretty_error_msg
@@ -89,6 +82,7 @@ def _is_binary_operator(target: Target):
 
 
 def make_real_tensor_like(meta_outputs):
+    from torchair.ge_concrete_graph.ge_graph import _torch_tensor_to_ge_const
     if isinstance(meta_outputs, (tuple, list)):
         return [make_real_tensor_like(v) for v in meta_outputs]
     with no_dispatch():
@@ -99,6 +93,7 @@ def make_real_tensor_like(meta_outputs):
 
 
 def is_zero_element_tensor(tensor):
+    from torchair.ge_concrete_graph.utils import get_used_syms_in_meta
     return isinstance(tensor, torch.Tensor) and 0 in tensor.size() and not get_used_syms_in_meta(tensor)
 
 
@@ -262,7 +257,7 @@ def _remove_sym_from_shape(gm: torch.fx.GraphModule):
     3、用户的int\list[int]被转化为sym---->来自用户的输入，不能优化掉
       TO DO 离线场景下该如何还原,list[int]被转化为sym的场景,因为用户给的是list[int]入图的却是int
     '''
-
+    from torchair.ge_concrete_graph.ge_graph import is_sym
     sym_input_node_list = [] # 表示可能被删除的node列表
     # False mean delete inputs index input, True mean save inputs index input
     inputs_save_flag = []
@@ -342,7 +337,7 @@ def _remove_sym_from_shape(gm: torch.fx.GraphModule):
     return gm, inputs_save_flag
 
 
-def _optimize_fx(example_inputs, gm: torch.fx.GraphModule, graph: ConcreteGraph):
+def _optimize_fx(example_inputs, gm: torch.fx.GraphModule, graph):
     gm, input_save_list_flag = _eliminate_sym(example_inputs, gm)
 
     # more pass in this place
@@ -362,6 +357,7 @@ def _optimize_fx(example_inputs, gm: torch.fx.GraphModule, graph: ConcreteGraph)
 
 
 def _eliminate_sym(example_inputs, gm: torch.fx.GraphModule):
+    from torchair.ge_concrete_graph.ge_graph import is_sym
     dynamic = False
     input_save_list_flag = [True for input in example_inputs]
     for inp in example_inputs:
@@ -380,11 +376,14 @@ def _eliminate_sym(example_inputs, gm: torch.fx.GraphModule):
 
 
 class _NpuFxCompiler:
-    def __init__(self, compiler_config: CompilerConfig) -> None:
+    def __init__(self, compiler_config) -> None:
         self.config = compiler_config
 
     @pretty_error_msg
     def __call__(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor]):
+        from torchair.ge_concrete_graph.fx2ge_converter import GeConcreteGraph as ConcreteGraph
+        from torchair.fx_summary import summarize_fx_graph
+        from torchair.fx_dumper import NpuFxDumper
         logger.info(f'compiler inputs')
         for i, inp in enumerate(example_inputs):
             logger.info(f'  input {i}: {inp}')
@@ -440,7 +439,9 @@ class _NpuFxCompiler:
         return functools.partial(inference, npu_compiled_gm=concrete_graph, original_gm=gm, data_dumper=data_dumper)
 
 
-def get_compiler(compiler_config: CompilerConfig = None):
+def get_compiler(compiler_config = None):
+    from torchair.configs.compiler_config import CompilerConfig
+    
     if compiler_config is None:
         compiler_config = CompilerConfig()
     return _NpuFxCompiler(compiler_config)
@@ -451,20 +452,17 @@ def npu_joint_graph_passes(graph):
     joint_graph_passes(graph)
 
 
-def get_partition_fn(compiler_config: CompilerConfig = None):
-    
+def get_partition_fn(compiler_config):
     def partition_fn(graph: torch.fx.GraphModule, joint_inputs, **kwargs):
         npu_joint_graph_passes(graph)
         return default_partition(graph, joint_inputs, **kwargs)
     
-    if compiler_config is None:
-        compiler_config = CompilerConfig()
     if compiler_config.experimental_config.npu_fx_pass:
         return partition_fn
     return default_partition
 
 
-def wrap_compiler(compiler: Callable, compiler_config: CompilerConfig):
+def wrap_compiler(compiler: Callable, compiler_config):
     @functools.wraps(compiler)
     def wrapped_compiler(
         gm: torch.fx.GraphModule, 
@@ -490,8 +488,11 @@ def wrap_compiler(compiler: Callable, compiler_config: CompilerConfig):
 
 
 def _npu_backend(gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor],
-                 compiler_config: CompilerConfig = None, aot_config: AotConfig = None,
+                 compiler_config = None, aot_config = None,
                  decompositions: Dict = {}):
+    from torchair.configs.compiler_config import CompilerConfig
+    if compiler_config is None:
+        compiler_config = CompilerConfig()
     compiler = get_compiler(compiler_config)
     fw_compiler, inference_compiler, joint_compiler = wrap_compiler(compiler, compiler_config)
     partition_fn = get_partition_fn(compiler_config)
@@ -506,15 +507,13 @@ def _npu_backend(gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor],
                                  inference_compiler=inference_compiler)
 
 
-def get_npu_backend(*, compiler_config: CompilerConfig = None,
-                    aot_config: AotConfig = None, custom_decompositions: Dict = {}):
-    if compiler_config is None:
-        compiler_config = CompilerConfig()
-        
+def get_npu_backend(*, compiler_config = None,
+                    aot_config = None, custom_decompositions: Dict = {}):
+
     decompositions = get_decompositions(get_default_decompositions())
     decompositions.update(custom_decompositions)
     
-    add_npu_patch(decompositions, compiler_config)
+    add_npu_patch()
 
     return functools.partial(_npu_backend, compiler_config=compiler_config, aot_config=aot_config,
                              decompositions=decompositions)
