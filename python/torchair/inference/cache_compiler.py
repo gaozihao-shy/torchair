@@ -185,7 +185,7 @@ class CompiledModel:
         readable_str = ['=' * 100, str(self.meta), str(self.compiled_fx.signature)]
         if print_output:
             print('\n'.join(readable_str))
-        return readable_str
+        return '\n'.join(readable_str)
 
 
 def _get_str_options(options: CompilerConfig, sep=","):
