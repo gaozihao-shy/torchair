@@ -1,4 +1,4 @@
-torchair实现将torch的FX图转换为GE计算图，并提供了GE计算图的编译与执行接口。
+TorchAir实现将torch的FX图转换为GE计算图，并提供了GE计算图的编译与执行接口。
 
 # 编译准备
 
@@ -107,7 +107,7 @@ pip3 install output/torchair-{version}-py3-none-any.whl
 
 ## 卸载
 
-torchair的卸载只需要执行命令：
+TorchAir的卸载只需要执行命令：
 
 ```
 pip3 uninstall torchair
@@ -120,24 +120,24 @@ UT或ST执行通过后，会在coverage目录下生成覆盖率文件coverage.in
 genhtml coverage.info -o coverage_report
 ```
 
-# 基于torchair调试pytorch模型
+# 基于TorchAir调试pytorch模型
 
 ## 在合适的位置添加torch.compile，并指定npu后端
 ```python
 import torchair
-# torchair提供了一些额外的编译选项，您可以在此处指定，也可以设置为None使用默认选项
+# TorchAir提供了一些额外的编译选项，您可以在此处指定，也可以设置为None使用默认选项
 npu_backend = torchair.get_npu_backend(compiler_config=None)
 torch.compile(model, backend=npu_backend)
 ```
 
 `注意`，如果您基于torch_npu执行，可以使用torch_npu提供的"npu"后端。
-> torch_npu目前正在集成torchair作为其torch.compile后端。
+> torch_npu目前正在集成TorchAir作为其torch.compile后端。
 ```python
 torch.compile(model, backend="npu")
 ```
 
 ## 确定需要补齐的converter
-torchair提供配置项config.debug.fx_summary开关来确定FX图中涉及需要补齐的converter，您可以通过如下方式来配置
+TorchAir提供配置项config.debug.fx_summary开关来确定FX图中涉及需要补齐的converter，您可以通过如下方式来配置
 ```python
 config = torchair.CompilerConfig()
 config.debug.fx_summary.type = "csv"
@@ -198,7 +198,7 @@ def conveter_aten_add_Tensor(
 ])
 ```
 当您实现了您的converter后，我们会根据您声明支持的场景，生成对应的测试用例，您可以通过如下方式来测试您的converter是否正确：
-> 需要在真实NPU环境测试，并确保已经实现了对应的converter及正确安装了torchair
+> 需要在真实NPU环境测试，并确保已经实现了对应的converter及正确安装了TorchAir
 ```shell
 python3 smoke/converter_test.py
 ```
@@ -286,7 +286,7 @@ dtype_promote（类型提升）的关键，在于converter实现时，需要根�
 > 如果您的converter依赖shape才能工作，这通常意味着实现错误，或者没有选择正确的Ascend IR映射。
 
 ### 自定义算子入图插件化注册
-此功能可以让用户注册自定义算子，增加自定义算子的入图能力，且无需重新编译torch_npu与torchair。
+此功能可以让用户注册自定义算子，增加自定义算子的入图能力，且无需重新编译torch_npu与TorchAir。
 > 注意：在开发自定义算子入图前，需要确保自定义算子已经在torch框架中完成注册。自定义算子指：区别与原生torch算子，为了实现用户自定义计算逻辑而开发注册的算子。
 > 在C++中注册自定义算子参考：https://pytorch.org/tutorials/advanced/dispatcher.html
 
@@ -353,7 +353,7 @@ make generate_ge_raw_custom_ops
 
 （3）将您生成的文件import至您的工程中或者拷贝源码至您的调用文件，保证converter能够调用到即可。
 
-> 4 向torchair注册自定义算子的converter，完成自定义算子的torch IR到CANN软件图中的GE IR的转化(此步骤为npu入图独有的操作)。
+> 4 向TorchAir注册自定义算子的converter，完成自定义算子的torch IR到CANN软件图中的GE IR的转化(此步骤为npu入图独有的操作)。
 
 converter如何开发参考本文章的前序章节。
 需要保证converter调用装饰器`@register_fx_node_ge_converter(torch.ops.npu_define.custom_op.default)`，完成converter注册。其中
@@ -384,7 +384,7 @@ examples/example_custom_op_register/example_use_import_new_custom_op.py  import�
 
 ## 导出gegraph
 
-torchair提供配置项config.debug.graph_dump开关来导出gegraph，您可以通过如下方式来配置
+TorchAir提供配置项config.debug.graph_dump开关来导出gegraph，您可以通过如下方式来配置
 
 ```python
 config = torchair.CompilerConfig()
@@ -395,7 +395,7 @@ model = torch.compile(model, backend=npu_backend)
 ```
 
 执行后，会生成dynamo_{timestamp}.{graph_dump.type}文件，当前支持 ```['txt', 'pbtxt', 'py']``` 三种导出方式
-- 导出的txt文件是cann最终接收到的torchair的构图结果，为protobuf格式，您可以通过vscode等查看
+- 导出的txt文件是cann最终接收到的TorchAir的构图结果，为protobuf格式，您可以通过vscode等查看
 - 导出的pbtxt文件是可以被tensorboard读取的构图结果，您可以通过tensorboard等查看
 - 导出的py文件是torch代码经由converter转化后的GEIR代码，支持运行，您可以通过vscode等查看
 
