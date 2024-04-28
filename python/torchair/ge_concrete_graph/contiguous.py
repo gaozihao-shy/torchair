@@ -206,14 +206,16 @@ def _optimize_non_contiguous(npu_input, meta_input, graph_inputs):
             if _is_need_reshape(meta_shape, dstsliceshape):
                 npu_input = _build_reshape_node(npu_input, meta_shape, graph_inputs)
     
-    else:
+    if _PARAM_NEED_TRANSPOSE:
         if _PARAM_NEED_RESHAPE:
             npu_input = _build_reshape_node(npu_input, srctransshape, graph_inputs)
         if _PARAM_NEED_TRANSPOSE:
             npu_input = ge.Transpose(npu_input, permlist)
         if _is_need_reshape(meta_shape, dsttransshape):
             npu_input = _build_reshape_node(npu_input, meta_shape, graph_inputs)
-    
+    else:
+        npu_input = _build_reshape_node(npu_input, meta_shape, graph_inputs)
+
     return npu_input
 
 

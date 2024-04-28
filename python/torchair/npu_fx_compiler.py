@@ -30,7 +30,7 @@ from torchair.core.utils import logger
 from torchair.ge_concrete_graph.ge_graph import Tensor, is_sym, _torch_tensor_to_ge_const
 from torchair.ge_concrete_graph.utils import get_used_syms_in_meta, set_npu_outputs_view_info, \
     set_meta_tensor_info, update_npu_outputs_sym_info
-from torchair.ge_concrete_graph.fx2ge_converter import GeConcreteGraph as ConcreteGraph
+from torchair.ge_concrete_graph.fx2ge_converter import GeConcreteGraph as ConcreteGraph, set_ge_outputs
 from torchair.ge_concrete_graph.contiguous import contiguous, gen_contiguous_stride, gen_contiguous_storagesize
 from torchair.configs.compiler_config import CompilerConfig
 from torchair.fx_summary import summarize_fx_graph
@@ -42,6 +42,7 @@ from torchair.utils.error_code import pretty_error_msg
 aten = torch.ops.aten
 view_white_list = {'aten.permute.default': 0, 'aten.view.default': 0, 'aten.transpose.int': 0, 'aten.t.default': 0,
                    'aten.slice.Tensor': 0}
+
 
 def get_default_decompositions():
     default_decompositions = []
@@ -148,7 +149,7 @@ def is_view_case(target, args, meta_outputs, graph):
     return False
 
 
-def _get_npu_outputs_of_view_ops(target, args, meta_outputs):
+def _get_npu_outputs_of_view_ops(target, args, meta_outputs, meta_outputs_real):
     input_tensor_index = view_white_list.get(str(target))
     if input_tensor_index is None:
         raise AssertionError("Unsupported case for contiguous.")
@@ -160,10 +161,11 @@ def _get_npu_outputs_of_view_ops(target, args, meta_outputs):
         raise AssertionError("Other output types are not supported for view ops, except for tensor and tensor list.")
 
     set_npu_outputs_view_info(view_npu_outputs, meta_outputs)
+    set_ge_outputs(view_npu_outputs, meta_outputs_real)
     return view_npu_outputs
 
 
-def get_view_optimized_outputs(graph, target, args_npu, kwargs_npu, func, args_meta, kwargs_meta):
+def get_view_optimized_outputs(graph, target, args_npu, kwargs_npu, func, args_meta, kwargs_meta, meta_outputs_real):
     if len(args_npu) != len(args_meta) or len(kwargs_npu) != len(kwargs_meta):
         raise AssertionError
     for idx, arg_npu in enumerate(args_npu):
@@ -176,11 +178,11 @@ def get_view_optimized_outputs(graph, target, args_npu, kwargs_npu, func, args_m
     #判断经过的target是可跳过的view类操作，则刷新反推的meta信息
     #若为不可跳过的view类操作或计算类节点，则对参数做反推的推导
     if is_view_case(target, args_npu, meta_outputs, graph):
-        npu_outputs = _get_npu_outputs_of_view_ops(target, args_npu, meta_outputs)
+        npu_outputs = _get_npu_outputs_of_view_ops(target, args_npu, meta_outputs, meta_outputs_real)
     else:
         args_npu = [contiguous(npu_input, args_meta[idx], graph.inputs) for idx, npu_input in enumerate(args_npu)]
         kwargs_npu = {key: contiguous(val, kwargs_meta[key], graph.inputs) for key, val in kwargs_npu.items()}
-        npu_outputs = graph.parse_node(target, args_npu, kwargs_npu, meta_outputs)
+        npu_outputs = graph.parse_node(target, args_npu, kwargs_npu, meta_outputs_real)
         update_npu_outputs_sym_info(npu_outputs)
     return npu_outputs
 
@@ -278,7 +280,7 @@ class NpuGraphConverter(Interpreter):
             #broadcast场景：目前未支持，作为计算类节点走原路径
             elif is_view_optimize:
                 npu_outputs = get_view_optimized_outputs(self._graph, target, args_npu, kwargs_npu, func, args_meta,
-                                                         kwargs_meta)
+                                                         kwargs_meta, meta_outputs)
             else:
                 npu_outputs = self._graph.parse_node(target, args_npu, kwargs_npu, meta_outputs)
             return self._get_value_pack(meta_outputs, npu_outputs)
