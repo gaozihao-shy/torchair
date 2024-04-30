@@ -43,12 +43,14 @@ def conveter_aten_avg_pool2d_default(
 ):
     """NB: aten::avg_pool2d(Tensor self, int[2] kernel_size, int[2] stride=[], int[2] padding=0, bool ceil_mode=False, bool count_include_pad=True, int? divisor_override=None) -> Tensor"""
     assert_args_checkout(len(kernel_size) == 1 or len(kernel_size) == 2,
-                         "torch.ops.aten.avg_pool2d.default: kernel_size must either be a single int, or a tuple of two ints")
+                         "torch.ops.aten.avg_pool2d.default: kernel_size must either be a single int, or a tuple of "
+                         "two ints")
     assert_args_checkout(len(stride) == 0 or len(stride) == 1 or len(stride) == 2,
-                         "torch.ops.aten.avg_pool2d.default: "
-                         "stride must either be omitted, a single int, or a tuple of two ints")
+                         "torch.ops.aten.avg_pool2d.default: stride must either be omitted, a single int, or a tuple "
+                         "of two ints")
     assert_args_checkout(len(padding) == 1 or len(padding) == 2,
-                         "torch.ops.aten.avg_pool2d.default: padding must either be a single int, or a tuple of two ints")
+                         "torch.ops.aten.avg_pool2d.default: padding must either be a single int, or a tuple of two "
+                         "ints")
     assert_args_checkout(self.rank == 3 or self.rank == 4,
                                  "non-empty 3D or 4D (batch mode) tensor expected for input")
     assert_args_checkout(divisor_override is None or (0 < divisor_override <= 255),
