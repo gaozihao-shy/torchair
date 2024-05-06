@@ -4,7 +4,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 import torch
 from torchair.utils.path_manager import PathManager
 from torchair.configs.compiler_config import CompilerConfig
-from torchair import get_npu_backend
+from torchair.npu_fx_compiler import get_npu_backend
 from torchair.ge_concrete_graph.fx2ge_converter import ExportSuccess
 from torchair.core.utils import logger
 from torchair.ge_concrete_graph.compiled_model import CompiledModel, unserialize_graph

@@ -5,7 +5,7 @@ import torch.utils._pytree as pytree
 from torchair.core.utils import logger
 from torchair.ge_concrete_graph.fx2ge_converter import ExportSuccess
 from torchair.configs.compiler_config import CompilerConfig
-from torchair import get_npu_backend
+from torchair.npu_fx_compiler import get_npu_backend
 
 
 def _get_model_weight_names(model: torch.nn.Module):
