@@ -8,7 +8,7 @@ from torchair import get_npu_backend
 from torchair.ge_concrete_graph.fx2ge_converter import ExportSuccess
 from torchair.core.utils import logger
 from torchair.ge_concrete_graph.compiled_model import CompiledModel, unserialize_graph
-from torchair.dynamo_export import dynamo_export
+from torchair._dynamo_export import dynamo_export
 from torchair.utils.export_utils import get_export_file_name
 
 
