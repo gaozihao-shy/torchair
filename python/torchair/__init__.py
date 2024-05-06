@@ -71,16 +71,16 @@ class _Logger:
     def __init__(self):
         self.logger = None
 
+    def __getattr__(self, name):
+        self.logger_lazy_init()
+        return getattr(self.logger, name)
+
     def logger_lazy_init(self):
         if self.logger is not None:
             return
         _lazy_init()
         from torchair.core.utils import src_logger
         self.logger = src_logger
-
-    def __getattr__(self, name):
-        self.logger_lazy_init()
-        return getattr(self.logger, name)
 
 logger = _Logger()
 
