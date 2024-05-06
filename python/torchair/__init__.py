@@ -1,9 +1,11 @@
-initialized = False
+_INITIALIZED = False
+
+
 def _lazy_init():
-    global initialized
-    if initialized:
+    global _INITIALIZED
+    if _INITIALIZED:
         return
-    initialized = True
+    _INITIALIZED = True
 
     import os
     import torch
@@ -32,6 +34,7 @@ def _lazy_init_fn(fn):
 def get_npu_backend(*args, **kwargs):
     pass
 
+
 @_lazy_init_fn
 def get_compiler(*args, **kwargs):
     pass
@@ -50,6 +53,7 @@ def dynamo_export(*args, **kwargs):
 @_lazy_init_fn
 def save_graph(*args, **kwargs):
     pass
+
 
 @_lazy_init_fn
 def load_graph(*args, **kwargs):
@@ -71,8 +75,8 @@ class _Logger:
         if self.logger is not None:
             return
         _lazy_init()
-        from torchair.core.utils import logger
-        self.logger = logger
+        from torchair.core.utils import src_logger
+        self.logger = src_logger
 
     def __getattr__(self, name):
         self.logger_lazy_init()

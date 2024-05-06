@@ -49,16 +49,16 @@ class TorchairSt(unittest.TestCase):
         if os.path.exists(export_path):
             shutil.rmtree(export_path)
 
-        torchair.compiled_model.save_graph(model, args=x, save_path=export_path)
+        torchair.save_graph(model, args=x, save_path=export_path)
 
-        compiled_model = torchair.compiled_model.load_graph(export_path)
+        compiled_model = torchair.load_graph(export_path)
         assert compiled_model.graph.name == "graph_1"
         ret = compiled_model(x[0], x[1])
 
     def test_load_file_not_exist(self):
         load_path = "false_export_path2"
         try:
-            torchair.compiled_model.load_graph(load_path)
+            torchair.load_graph(load_path)
         except FileNotFoundError as e:
             assert type(e).__name__ == "FileNotFoundError"
 
@@ -81,9 +81,9 @@ class TorchairSt(unittest.TestCase):
         compile_config = CompilerConfig()
         compile_config.experimental_config.static_model_ops_lower_limit = 5
 
-        torchair.compiled_model.save_graph(model, args=x, config=compile_config, save_path=export_path)
+        torchair.save_graph(model, args=x, config=compile_config, save_path=export_path)
 
-        compiled_model = torchair.compiled_model.load_graph(export_path)
+        compiled_model = torchair.load_graph(export_path)
 
         assert compiled_model._fx_inputs_mapping == {0: 0, 1: 1}
         assert compiled_model._fx_outputs_mapping == {0: 0}
@@ -111,7 +111,7 @@ class TorchairSt(unittest.TestCase):
         if os.path.exists(save_path):
             shutil.rmtree(save_path)
         try:
-            torchair.compiled_model.save_graph(Model(), (x0, x1), save_path=save_path)
+            torchair.save_graph(Model(), (x0, x1), save_path=save_path)
         except NotImplementedError as e:
             assert type(e).__name__ == "NotImplementedError"
 
@@ -129,7 +129,7 @@ class TorchairSt(unittest.TestCase):
             shutil.rmtree(save_path)
         x0 = torch.randn(10, 5)
         x1 = [50]
-        torchair.compiled_model.save_graph(Model(), (x0, x1), save_path=save_path)
+        torchair.save_graph(Model(), (x0, x1), save_path=save_path)
 
     def test_saved_graph_input_with_2list_unsupport(self):
         class Model(torch.nn.Module):
@@ -149,7 +149,7 @@ class TorchairSt(unittest.TestCase):
         x2 = torch.randn(2, 3, 40)
         size2 = [240]
         try:
-            torchair.compiled_model.save_graph(Model(), (x1, size1, x2, size2), dynamic=True, save_path=save_path)
+            torchair.save_graph(Model(), (x1, size1, x2, size2), dynamic=True, save_path=save_path)
         except NotImplementedError as e:
             assert type(e).__name__ == "NotImplementedError"
 
@@ -178,7 +178,7 @@ class TorchairSt(unittest.TestCase):
             shutil.rmtree(save_path)
 
         try:
-            torchair.compiled_model.save_graph(Model(), (x,), dynamic=False, save_path=save_path)
+            torchair.save_graph(Model(), (x,), dynamic=False, save_path=save_path)
         except NotImplementedError as e:
             assert type(e).__name__ == "NotImplementedError"
 
@@ -197,6 +197,6 @@ class TorchairSt(unittest.TestCase):
         x0 = torch.randn(10, 5)
         x1 = [50]
         try:
-            torchair.compiled_model.save_graph(Model(), (x0, x1), save_path=save_path)
+            torchair.save_graph(Model(), (x0, x1), save_path=save_path)
         except NotImplementedError as e:
             assert type(e).__name__ == "NotImplementedError"
