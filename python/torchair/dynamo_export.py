@@ -40,8 +40,8 @@ def _is_symlink(path):
     return False
 
 
-def dynamo_export(*args, model: torch.nn.Module, export_path: str = "export_file",
-                  export_name: str = "export", dynamic: bool = False, config=CompilerConfig(), **kwargs):
+def dynamo_export(model: torch.nn.Module, export_path: str = "export_file",
+                  export_name: str = "export", dynamic: bool = False, config=CompilerConfig(), *args, **kwargs):
     # get last name
     export_name = os.path.split(export_name)[-1]
     # check symbolic link
