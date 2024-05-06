@@ -30,5 +30,5 @@ model = Model()
 model = torch.compile(model, backend=npu_backend, dynamic=True)
 x = torch.randn(512, 1024, 1024)
 y = torch.randn(512, 1024, 1024)
-for i in range(1000):
+for i in range(1):
     model(x, y)
