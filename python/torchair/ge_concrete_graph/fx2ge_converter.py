@@ -10,6 +10,7 @@ import sys
 import os
 import warnings
 import sympy
+import copy
 
 import torch
 from torch.fx.node import Argument, Target
@@ -38,6 +39,7 @@ from torchair.ge_concrete_graph.export_config_generete import generate_config
 from torchair.utils.export_utils import make_export_graph, get_export_file_name, serialize_str_dict_attr, \
     serialize_int_dict_attr
 from torchair.ge_concrete_graph.compiled_model import serialize_save_graph
+from torchair.ge_concrete_graph.contiguous import contiguous
 from . import ge_apis as ge
 
 
@@ -97,6 +99,8 @@ def _mapping_assign_op_to_graph_output(graph: GraphDef):
 _CONVERTERS = defaultdict(lambda: None)
 _DECLARED_SUPPORTED_CONVERTERS = defaultdict(lambda: None)
 _CHECKPOINT_MAP_FUNC = dict()
+_view_white_list = {'aten.permute.default': 0, 'aten.view.default': 0, 'aten.transpose.int': 0, 'aten.t.default': 0,
+                   'aten.slice.Tensor': 0}
 
 
 def _add_op_to_checkpoint_map(op, fn):
@@ -144,6 +148,53 @@ def _get_converter(name: Callable):
     return _CONVERTERS[name]
 
 
+def _get_npu_outputs_of_view_ops(target, args, meta_outputs):
+    input_tensor_index = _view_white_list.get(str(target))
+    if input_tensor_index is None:
+        raise AssertionError("Unsupported case for contiguous.")
+    if isinstance(meta_outputs, (tuple, list)):
+        view_npu_outputs = [copy.copy(args[input_tensor_index]) for _ in range(len(meta_outputs))]
+    elif isinstance(meta_outputs, FakeTensor):
+        view_npu_outputs = copy.copy(args[input_tensor_index])
+    else:
+        raise AssertionError("Other output types are not supported for view ops, except for tensor and tensor list.")
+
+    set_ge_outputs(view_npu_outputs, meta_outputs)
+    return view_npu_outputs
+
+
+def is_sym_node(meta_dim, arg, graph_inputs):
+    for graph_input in graph_inputs:
+        if graph_input.symsize is None:
+            continue
+        is_single_sym_in_inputs = False
+        for dim_val in graph_input.symsize:
+            if is_sym(dim_val) and dim_val == meta_dim:
+                is_single_sym_in_inputs = True
+    for dim_val in arg.symsize:
+        if is_sym(dim_val) and dim_val == meta_dim:
+            is_single_sym_in_inputs = True
+    return is_single_sym_in_inputs
+
+
+def is_view_case(target, args, meta_outputs, graph):
+    if str(target) == 'aten.slice.Tensor':
+        if len(args) < 3:
+            return True
+        if isinstance(args[2], Tensor) or isinstance(args[3], Tensor):
+            return False
+        if len(args) == 5:
+            if isinstance(args[4], Tensor) or args[4] != 1:
+                return False
+    if str(target) == 'aten.view.default':
+        for meta_dim in meta_outputs.size():
+            if is_sym(meta_dim):
+                return is_sym_node(meta_dim, args[0], graph.inputs)
+    if str(target) in _view_white_list :
+        return True
+    return False
+
+
 def get_meta_outputs(meta_outputs):
     if isinstance(meta_outputs, (list, tuple)):
         return [get_meta_outputs(meta_output) for meta_output in meta_outputs]
@@ -153,6 +204,7 @@ def get_meta_outputs(meta_outputs):
 def set_ge_outputs(ge_outputs, meta_outputs):
     if isinstance(ge_outputs, ge.Tensor):
         ge_outputs.set_meta(meta_outputs)
+        ge_outputs.set_view_meta()
     elif isinstance(ge_outputs, int):
         if not isinstance(meta_outputs, (torch.SymInt, int)):
             raise AssertionError("meta_outputs must be a torch.SymInt or an integer.")
@@ -601,6 +653,7 @@ class GeConcreteGraph(ConcreteGraphBase):
             data = ge.Data(index=len(self._inputs),
                            dtype=sym_to_ge_dtype(meta_outputs), shape=[], placement='CPU', node_name=target)
             data.set_meta(meta_outputs)
+            data.set_view_meta()
             self._inputs.append(data)
             self._input_placements.append(Placement.HOST)
         else:
@@ -613,6 +666,7 @@ class GeConcreteGraph(ConcreteGraphBase):
             data = ge.Data(index=len(self._inputs), dtype=dtype,
                            shape=shape, placement='CPU' if (placement == Placement.HOST) else 'NPU', node_name=target)
             data.set_meta(meta_outputs)
+            data.set_view_meta()
             self._inputs.append(data)
             self._input_placements.append(placement)
         return self._inputs[-1]
@@ -650,6 +704,7 @@ class GeConcreteGraph(ConcreteGraphBase):
             self._fx_outputs_mapping[len(
                 self._fx_outputs) - 1] = output_index
             if output_index == len(self._outputs):
+                arg = contiguous(arg, self.inputs)
                 self._outputs.append(arg)
 
         ge.NetOutput(self._outputs)
@@ -675,6 +730,13 @@ class GeConcreteGraph(ConcreteGraphBase):
         return force_op_unknown_shape(pack_tensor)
 
     def parse_node(self, target: 'Target', args: Tuple[Argument, ...], kwargs: Dict[str, Any], meta_outputs: Any):
+        if self._config.experimental_config.enable_view_optimize :
+            if is_view_case(target, args, meta_outputs, self._graph):
+                ge_outputs = _get_npu_outputs_of_view_ops(target, args, meta_outputs)
+                return ge_outputs
+            else:
+                args = [contiguous(ge_input, self._graph.inputs) for ge_input in args]
+                kwargs = {key: contiguous(val, self._graph.inputs) for key, val in kwargs.items()}
         if hasattr(target, "_ge_converter"):
             converter = target._ge_converter
         else:

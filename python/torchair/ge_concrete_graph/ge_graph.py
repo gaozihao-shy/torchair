@@ -649,6 +649,7 @@ class Tensor:
         self._tensor = f'{node.name}:{index}'
         self._desc = node.output_desc[index]
         self._meta = None
+        self._view_meta = None
         self._symsize = None
         self._torch_dtype = None
         self._ge_dtype = DataType.DT_UNDEFINED
@@ -710,6 +711,9 @@ class Tensor:
             self._symsize = []
             self._desc.attr['_meta'].s = compat_as_bytes(
                 f"{type(meta_output)}({meta_output})")
+                
+    def set_view_meta(self):
+        self._view_meta = self._meta
 
     def __repr__(self) -> str:
         return f'Tensor({self.tensor}, dtype={_ge_proto_dtype_str(self.desc.dtype)}, size={self._symsize})'
