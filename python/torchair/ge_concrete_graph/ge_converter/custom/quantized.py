@@ -40,16 +40,15 @@ def conveter_npu_quantize_default(
     div_mode: bool = True,
     meta_outputs: TensorSpec = None
 ):
-    if (not div_mode):
-        if dtype == torch.qint8:
-            dtype = torch.int8
-        return ge.AscendQuantV2(self, scales, zero_points, sqrt_mode=False, round_mode="round",
-            dst_type=torch_type_to_ge_type(dtype))
     """
     NB: aten::quantize_per_channel(Tensor self, Tensor scales, Tensor zero_points,
                                       int axis, ScalarType dtype) -> Tensor
     """
-    
+    if not div_mode:
+        if dtype == torch.qint8:
+            dtype = torch.int8
+        return ge.AscendQuantV2(self, scales, zero_points, sqrt_mode=False, round_mode="round",
+            dst_type=torch_type_to_ge_type(dtype))
     if scales.rank != 1:
         raise RuntimeError("Scales' dim should be equal to 1.")
     if axis < 0:
