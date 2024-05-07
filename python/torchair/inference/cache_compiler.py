@@ -200,10 +200,19 @@ class CompiledModel:
 
         return compiled_method
 
-    def readable(self, print_output=True):
+    def readable(self, print_output=True, file: Optional[str] = None):
         readable_str = ['=' * 100, str(self.meta), str(self.compiled_fx.signature)]
         if print_output:
             print('\n'.join(readable_str))
+        if file:
+            abs_file = os.path.abspath(file)
+            os.makedirs(os.path.dirname(abs_file), exist_ok=True)
+            with open(file, 'w') as f:
+                comments = '\n'.join(readable_str).split('\n')
+                f.write('\n'.join([f'# {c}' for c in comments]))
+                f.write('\n')
+                f.write(self.compiled_fx.py_code)
+                os.chmod(f.fileno(), 0o755)
         return '\n'.join(readable_str)
 
 
@@ -502,10 +511,10 @@ class NoGuardCompiledMethod(_NoGuardCompiled):
         return CompiledModel.load(cache_bin).rebase(self)
 
 
-def readable_cache(cache_bin, print_output=True):
+def readable_cache(cache_bin, print_output=True, file=None):
     cache_bin = os.path.abspath(cache_bin)
     if not os.path.exists(cache_bin):
         raise ValueError(f"Cache file {cache_bin} is not exists")
 
     model = CompiledModel.load(cache_bin)
-    return model.readable(print_output)
+    return model.readable(print_output, file)

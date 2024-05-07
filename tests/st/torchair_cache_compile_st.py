@@ -247,7 +247,11 @@ class CacheCompileSt(unittest.TestCase):
         self.assertTrue(os.path.exists(cache2))
 
         torchair.inference.readable_cache(cache1)
-        torchair.inference.readable_cache(cache2)
+
+        readable_file = 'cache2_readable.py'
+        ModelCacheSaver.remove_cache(readable_file)
+        torchair.inference.readable_cache(cache2, print_output=False, file=readable_file)
+        self.assertTrue(os.path.exists(readable_file))
 
         NoGuardCompiledMethod.load(cache1, self=model)(*prompt1)  # assert not raise
         NoGuardCompiledMethod.load(cache2, self=model)(*prompt2)  # assert not raise
