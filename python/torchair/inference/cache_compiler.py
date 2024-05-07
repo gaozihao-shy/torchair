@@ -31,13 +31,12 @@ class ModelCacheMeta:
     name: str
     date: str
     version: str
-    fx: torch.fx.GraphModule = None
 
 
 @dataclass
 class CompiledFX:
     signature: str
-    py_code: Union[str, torch.fx.GraphModule]
+    py_code: str
     input_parameters: List[Tuple[str, bool]]
 
 
@@ -64,9 +63,7 @@ def timer(prefix: str):
     logger.info("%s took %.3f [s]", prefix, time.time() - start_time)
 
 
-def _compile_ge_kernel(py_code: Union[str, torch.fx.GraphModule]):
-    if isinstance(py_code, torch.fx.GraphModule):
-        return py_code
+def _compile_ge_kernel(py_code: str):
     ge_mod = ModuleType('ge_mod')
     exec(compile(py_code, '<string>', 'exec'), ge_mod.__dict__, ge_mod.__dict__)
     return getattr(ge_mod, 'kernel')
@@ -258,8 +255,8 @@ class CacheBackend:
         with timer(f"{self.saver.name} codegen"):
             py_code = getattr(self.compiler, 'codegen')(gm, example_inputs)
 
-        if not isinstance(py_code, (str, torch.fx.GraphModule)):
-            logger.warning(f"Skip cache as compiler {type(self.compiler)} codegen return {type(py_code)}")
+        if not isinstance(py_code, str):
+            logger.warning(f"Skip cache as compiler {type(self.compiler)} codegen return non-str {type(py_code)}")
             return py_code
 
         self.saver.save_compiled_fx(gm, example_inputs, self.config, py_code)
@@ -304,7 +301,7 @@ class ModelCacheSaver:
                     break
 
     def save_compiled_fx(self, fx: torch.fx.GraphModule, example_inputs: List[torch.Tensor], config: CompilerConfig,
-                         compiled_fx):
+                         py_code: str):
         placeholders = [n for n in fx.graph.nodes if n.op == 'placeholder']
         arg_signatures = []
         for i, n in enumerate(placeholders):
@@ -327,7 +324,7 @@ class ModelCacheSaver:
         signature = '\n'.join(readable)
 
         logger.debug(f"Saving compiled fx {signature}")
-        self.compiled_model.compiled_fx = CompiledFX(signature, compiled_fx, self.input_parameters)
+        self.compiled_model.compiled_fx = CompiledFX(signature, py_code, self.input_parameters)
 
     def save_compiled_fn(self, code_id):
         if self._code_id == code_id:
