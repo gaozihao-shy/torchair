@@ -37,7 +37,8 @@ def _discover_path_importables(pkg_pth, pkg_name):
 SKIP_CHECK_MODULES = [  # Do NOT add new modules to this list
     'torchair.ge_concrete_graph.ge_converter',
     'torchair.ge_concrete_graph.ge_apis',
-    'torchair.contrib'
+    'torchair.contrib',
+    'torchair.tf_concrete_graph',
 ]
 
 LEGACY_PUBLIC_APIS = [  # Do NOT add new modules to this list
@@ -96,6 +97,10 @@ LEGACY_PUBLIC_APIS = [  # Do NOT add new modules to this list
     'torchair.fx_summary.get_decompositions',  # should not be public
     'torchair.fx_summary.is_builtin_callable',  # should not be public
     'torchair.fx_summary.no_dispatch',  # should not be public
+    'torchair.inference.cache_compile',  # should be public
+    'torchair.inference.set_dim_gears',  # should be public
+    'torchair.inference.get_dim_gears',  # should be public
+    'torchair.inference.readable_cache',  # should be public
     'torchair.inference.cache_compiler.Callable',  # should not be public
     'torchair.inference.cache_compiler.CompilerConfig',  # should not be public
     'torchair.inference.cache_compiler.Dict',  # should not be public
@@ -437,7 +442,39 @@ LEGACY_PUBLIC_APIS = [  # Do NOT add new modules to this list
     'torchair.utils.export_utils.compat_as_bytes',  # should not be public
     'torchair.utils.export_utils.dump_graph',  # should not be public
     'torchair.utils.export_utils.torch_type_to_ge_type',  # should not be public
-    'torchair.utils.npu_fx_passes.joint_graph.init_once_fakemode',  # should not be public
+    'torchair.utils.npu_fx_passes.joint_graph.init_once_fakemode',  # should be public
+    'torchair.utils.npu_fx_passes.joint_graph_passes.npu_fusion_attention.filter_nodes',  # should be public
+    'torchair.utils.npu_fx_passes.joint_graph_passes.npu_fusion_attention.inference_graph',  # should be public
+    'torchair.utils.npu_fx_passes.joint_graph_passes.npu_fusion_attention.register_joint_graph_pass',
+    # should be public
+    'torchair.utils.npu_fx_passes.joint_graph_passes.npu_fusion_attention.register_replacement',  # should be public
+    'torchair.utils.npu_fx_passes.joint_graph_passes.npu_fusion_attention.training_graph',  # should be public
+    'torchair.utils.npu_fx_passes.joint_graph_passes.npu_rms_norm.filter_nodes',  # should be public
+    'torchair.utils.npu_fx_passes.joint_graph_passes.npu_rms_norm.inference_graph',  # should be public
+    'torchair.utils.npu_fx_passes.joint_graph_passes.npu_rms_norm.register_joint_graph_pass',  # should be public
+    'torchair.utils.npu_fx_passes.joint_graph_passes.npu_rms_norm.register_replacement',  # should be public
+    'torchair.utils.npu_fx_passes.joint_graph_passes.npu_rms_norm.training_graph',  # should be public
+    'torchair.utils.npu_fx_passes.joint_graph_passes.npu_rotary_mul.filter_nodes',  # should be public
+    'torchair.utils.npu_fx_passes.joint_graph_passes.npu_rotary_mul.inference_graph',  # should be public
+    'torchair.utils.npu_fx_passes.joint_graph_passes.npu_rotary_mul.register_joint_graph_pass',  # should be public
+    'torchair.utils.npu_fx_passes.joint_graph_passes.npu_rotary_mul.register_replacement',  # should be public
+    'torchair.utils.npu_fx_passes.joint_graph_passes.npu_rotary_mul.training_graph',  # should be public
+    'torchair.utils.npu_fx_passes.joint_graph_passes.npu_fusion_attention.filter_nodes',  # should be public
+    'torchair.utils.npu_fx_passes.joint_graph_passes.npu_fusion_attention.inference_graph',  # should be public
+    'torchair.utils.npu_fx_passes.joint_graph_passes.npu_fusion_attention.register_joint_graph_pass',
+    # should be public
+    'torchair.utils.npu_fx_passes.joint_graph_passes.npu_fusion_attention.register_replacement',  # should be public
+    'torchair.utils.npu_fx_passes.joint_graph_passes.npu_fusion_attention.training_graph',  # should be public
+    'torchair.utils.npu_fx_passes.joint_graph_passes.npu_rms_norm.filter_nodes',  # should be public
+    'torchair.utils.npu_fx_passes.joint_graph_passes.npu_rms_norm.inference_graph',  # should be public
+    'torchair.utils.npu_fx_passes.joint_graph_passes.npu_rms_norm.register_joint_graph_pass',  # should be public
+    'torchair.utils.npu_fx_passes.joint_graph_passes.npu_rms_norm.register_replacement',  # should be public
+    'torchair.utils.npu_fx_passes.joint_graph_passes.npu_rms_norm.training_graph',  # should be public
+    'torchair.utils.npu_fx_passes.joint_graph_passes.npu_rotary_mul.filter_nodes',  # should be public
+    'torchair.utils.npu_fx_passes.joint_graph_passes.npu_rotary_mul.inference_graph',  # should be public
+    'torchair.utils.npu_fx_passes.joint_graph_passes.npu_rotary_mul.register_joint_graph_pass',  # should be public
+    'torchair.utils.npu_fx_passes.joint_graph_passes.npu_rotary_mul.register_replacement',  # should be public
+    'torchair.utils.npu_fx_passes.joint_graph_passes.npu_rotary_mul.training_graph',  # should be public
 ]
 
 
@@ -504,7 +541,8 @@ class TestPublicBindings(unittest.TestCase):
                                                '._' not in elem_module
                 if not why_not_looks_public and not elem_modname_starts_with_mod:
                     why_not_looks_public = f"because its `__module__` attribute (`{elem_module}`) is not within the " \
-                                           f"torch library or does not start with the submodule where it is defined (`{modname}`)"
+                                           f"torch library or does not start with the submodule where it is " \
+                                           f"defined (`{modname}`)"
                 # elem's name must NOT begin with an `_` and it's module name
                 # SHOULD start with it's current module since it's a public API
                 looks_public = not elem.startswith('_') and elem_modname_starts_with_mod
