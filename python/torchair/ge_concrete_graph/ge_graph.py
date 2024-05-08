@@ -635,6 +635,10 @@ class TensorSpec:
         return self._size
 
     @property
+    def meta(self):
+        return self._meta
+
+    @property
     def rank(self):
         return len(self._symsize)
 
@@ -650,8 +654,15 @@ class Tensor:
         self._desc = node.output_desc[index]
         self._meta = None
         self._symsize = None
+        self._view_shape = None
+        self._view_stride = None
+        self._view_offset = None
+        self._view_storagesize = None
         self._torch_dtype = None
         self._ge_dtype = DataType.DT_UNDEFINED
+
+    def __repr__(self) -> str:
+        return f'Tensor({self.tensor}, dtype={_ge_proto_dtype_str(self.desc.dtype)}, size={self._symsize})'
 
     @property
     def index(self):
@@ -691,6 +702,22 @@ class Tensor:
     def symsize(self):
         return self._symsize
 
+    @property
+    def view_shape(self):
+        return self._view_shape
+
+    @property
+    def view_stride(self):
+        return self._view_stride
+
+    @property
+    def view_offset(self):
+        return self._view_offset
+
+    @property
+    def view_storagesize(self):
+        return self._view_storagesize
+
     def set_torch_dtype(self, dtype):
         self._torch_dtype = dtype
         self._ge_dtype = torch_type_to_ge_type(dtype)
@@ -703,16 +730,21 @@ class Tensor:
             self._symsize = list(meta_output.size())
             self._desc.attr['_meta'].s = compat_as_bytes(
                 f"Tensor(dtype={meta_output.dtype}, shape={meta_output.size()}")
+            self.set_view_info(meta_output.size(), meta_output.stride(), meta_output.storage_offset(), \
+                [meta_output.storage().size()])
         else:
             if not is_sym(meta_output):
                 raise AssertionError
             self.set_torch_dtype(sym_to_torch_dtype(meta_output))
             self._symsize = []
-            self._desc.attr['_meta'].s = compat_as_bytes(
-                f"{type(meta_output)}({meta_output})")
-
-    def __repr__(self) -> str:
-        return f'Tensor({self.tensor}, dtype={_ge_proto_dtype_str(self.desc.dtype)}, size={self._symsize})'
+            self._desc.attr['_meta'].s = compat_as_bytes(f"{type(meta_output)}({meta_output})")
+            self.set_view_info([], [], 0, [])
+    
+    def set_view_info(self, view_shape, view_stride, view_offset, view_storagesize):
+        self._view_shape = view_shape
+        self._view_stride = view_stride
+        self._view_offset = view_offset
+        self._view_storagesize = view_storagesize
 
 
 def get_ge_rng_state(philox_num: int = -1, gen: torch.Generator = None) -> Tuple[int, Tensor]:
