@@ -1,6 +1,7 @@
 import os
 import torch
 import torch.utils._pytree as pytree
+from torch._dynamo import reset as dynamo_reset
 
 from torchair.core.utils import logger
 from torchair.ge_concrete_graph.fx2ge_converter import ExportSuccess
@@ -56,7 +57,7 @@ def dynamo_export(*args, model: torch.nn.Module, export_path: str = "export_file
     logger.info(f'dynamo_export: export_path: {export_path}, export_name: {export_name}, dynamic: {dynamic}')
     config = _get_export_config(model, export_path, export_name, config)
 
-    torch._dynamo.reset()
+    dynamo_reset()
     model = torch.compile(model,
                           backend=get_npu_backend(compiler_config=config),
                           fullgraph=True,
