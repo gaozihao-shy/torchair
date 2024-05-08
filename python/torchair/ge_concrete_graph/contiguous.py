@@ -171,10 +171,10 @@ def _optimize_non_contiguous(npu_input, meta_input, graph_inputs):
     global _PARAM_NEED_STRIDEDSLICE
     global _PARAM_NEED_RESHAPE
 
-    npu_shape = npu_input.symsize
+    npu_shape = npu_input.view_shape
     meta_shape = list(meta_input.size())
     meta_stride = list(meta_input.stride())
-    meta_offset = meta_input.storage_offset()   
+    meta_offset = meta_input.storage_offset() - npu_input.view_offset
     meta_storage_size = meta_input.storage().size()
 
     #剔除shape为1的stride，并记录shape、stride与index的映射关系，同时判断是否存在transpose
@@ -219,6 +219,12 @@ def _optimize_non_contiguous(npu_input, meta_input, graph_inputs):
 
     return npu_input
 
+def is_view_opt(npu_input):
+    meta_input = npu_input.meta
+    if npu_input.view_shape == meta_input.size() and npu_input.view_stride == meta_input.stride() \
+        and npu_input.view_offset == meta_input.storage_offset() and npu_input.view_storagesize == meta_input.storage().size():
+        return False
+    return True
 
 def contiguous(npu_input, graph_inputs):
     
@@ -231,28 +237,11 @@ def contiguous(npu_input, graph_inputs):
     else:
         return npu_input
 
-    npu_shape = npu_input.symsize
-    npu_stride = gen_contiguous_stride(npu_shape)
-    meta_shape = list(meta_input.size())
-    meta_stride = list(meta_input.stride())
-    meta_offset = meta_input.storage_offset()
-
-    #未经过view类操作的arg直接返回
-    if meta_shape == npu_shape and meta_stride == npu_stride and meta_offset == 0:
-        return npu_input
-
-    #经过view类操作的arg判断是否为连续，若为连续则只经过Reshape；若为非连续则进入反推判断
-    if is_contiguous(npu_input.view_stride, npu_input.view_shape):
-        if is_contiguous(meta_stride, meta_shape):
-            npu_input = _build_reshape_node(npu_input, meta_input.size(), graph_inputs)
-        else:
-            npu_input = _optimize_non_contiguous(npu_input, meta_input, graph_inputs)
-    else:
-        meta_first = torch.empty(npu_input.view_storagesize, device=meta_input.device, dtype=meta_input.dtype)
-        meta_first = meta_first.as_strided(npu_input.view_shape, npu_input.view_stride,npu_input.view_offset)
-        npu_input = _optimize_non_contiguous(npu_input, meta_first, graph_inputs)
+    if is_view_opt(npu_input):
+        #经过view类操作的arg判断是否为连续，若为连续则只经过Reshape；若为非连续则进入反推判断
         npu_input = _optimize_non_contiguous(npu_input, meta_input, graph_inputs)
-
+    else:
+        return npu_input
     #经过反推后，arg的meta信息应与实际的meta信息一致，重新刷新
     npu_input.set_view_meta(meta_input)
     return npu_input

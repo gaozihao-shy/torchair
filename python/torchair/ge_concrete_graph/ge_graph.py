@@ -736,7 +736,7 @@ class Tensor:
             self._view_shape = meta_output.size()
             self._view_stride = meta_output.stide()
             self._view_offset = meta_output.storage_offset()
-            self._view_storagesize = [meta_output.storage().size()]
+            self._view_storagesize = meta_output.storage().size()
         else:
             self._view_shape = None
             self._view_stride = None

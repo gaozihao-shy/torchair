@@ -204,7 +204,7 @@ def get_meta_outputs(meta_outputs):
 def set_ge_outputs(ge_outputs, meta_outputs):
     if isinstance(ge_outputs, ge.Tensor):
         ge_outputs.set_meta(meta_outputs)
-        ge_outputs.set_view_meta()
+        ge_outputs.set_view_meta(meta_outputs)
     elif isinstance(ge_outputs, int):
         if not isinstance(meta_outputs, (torch.SymInt, int)):
             raise AssertionError("meta_outputs must be a torch.SymInt or an integer.")
@@ -653,7 +653,7 @@ class GeConcreteGraph(ConcreteGraphBase):
             data = ge.Data(index=len(self._inputs),
                            dtype=sym_to_ge_dtype(meta_outputs), shape=[], placement='CPU', node_name=target)
             data.set_meta(meta_outputs)
-            data.set_view_meta()
+            data.set_view_meta(meta_outputs)
             self._inputs.append(data)
             self._input_placements.append(Placement.HOST)
         else:
@@ -666,7 +666,7 @@ class GeConcreteGraph(ConcreteGraphBase):
             data = ge.Data(index=len(self._inputs), dtype=dtype,
                            shape=shape, placement='CPU' if (placement == Placement.HOST) else 'NPU', node_name=target)
             data.set_meta(meta_outputs)
-            data.set_view_meta()
+            data.set_view_meta(meta_outputs)
             self._inputs.append(data)
             self._input_placements.append(placement)
         return self._inputs[-1]
@@ -735,8 +735,8 @@ class GeConcreteGraph(ConcreteGraphBase):
                 ge_outputs = _get_npu_outputs_of_view_ops(target, args, meta_outputs)
                 return ge_outputs
             else:
-                args = [contiguous(ge_input, self._graph.inputs) for ge_input in args]
-                kwargs = {key: contiguous(val, self._graph.inputs) for key, val in kwargs.items()}
+                args = [contiguous(ge_input, self.inputs) for ge_input in args]
+                kwargs = {key: contiguous(val, self.inputs) for key, val in kwargs.items()}
         if hasattr(target, "_ge_converter"):
             converter = target._ge_converter
         else:
