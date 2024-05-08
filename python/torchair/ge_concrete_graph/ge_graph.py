@@ -649,7 +649,10 @@ class Tensor:
         self._tensor = f'{node.name}:{index}'
         self._desc = node.output_desc[index]
         self._meta = None
-        self._view_meta = None
+        self._view_shape = None
+        self._view_stride = None
+        self._view_offset = None
+        self._view_storagesize = None
         self._symsize = None
         self._torch_dtype = None
         self._ge_dtype = DataType.DT_UNDEFINED
@@ -691,6 +694,22 @@ class Tensor:
     @property
     def symsize(self):
         return self._symsize
+    
+    @property
+    def view_shape(self):
+        return self._view_shape
+
+    @property
+    def view_stride(self):
+        return self._view_stride
+
+    @property
+    def view_offset(self):
+        return self._view_offset
+
+    @property
+    def view_storagesize(self):
+        return self._view_storagesize
 
     def set_torch_dtype(self, dtype):
         self._torch_dtype = dtype
@@ -712,8 +731,17 @@ class Tensor:
             self._desc.attr['_meta'].s = compat_as_bytes(
                 f"{type(meta_output)}({meta_output})")
                 
-    def set_view_meta(self):
-        self._view_meta = self._meta
+    def set_view_meta(self, meta_output):
+        if isinstance(meta_output, torch.Tensor):
+            self._view_shape = meta_output.size()
+            self._view_stride = meta_output.stide()
+            self._view_offset = meta_output.storage_offset()
+            self._view_storagesize = [meta_output.storage().size()]
+        else:
+            self._view_shape = None
+            self._view_stride = None
+            self._view_offset = None
+            self._view_storagesize = None
 
     def __repr__(self) -> str:
         return f'Tensor({self.tensor}, dtype={_ge_proto_dtype_str(self.desc.dtype)}, size={self._symsize})'

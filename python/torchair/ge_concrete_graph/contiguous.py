@@ -1,5 +1,6 @@
 import copy
 import sympy
+import torch
 from torchair.ge_concrete_graph.ge_graph import Tensor, is_sym, DataType
 from . import ge_apis as ge
 
@@ -220,11 +221,14 @@ def _optimize_non_contiguous(npu_input, meta_input, graph_inputs):
 
 
 def contiguous(npu_input, graph_inputs):
-    meta_input = npu_input.meta
-    #非Tensor的arg直接返回
-    if not isinstance(npu_input, Tensor) or is_sym(meta_input) or npu_input.symsize is None:
-        if isinstance(npu_input, (list, tuple)):
-            return [contiguous(arg, meta, graph_inputs) for arg, meta in zip(npu_input, meta_input)]
+    
+    if isinstance(npu_input, Tensor):
+        meta_input = npu_input.meta
+        if is_sym(meta_input) or npu_input.symsize is None:
+            return npu_input
+    elif isinstance(npu_input, (list, tuple)):
+        return [contiguous(arg, graph_inputs) for arg in npu_input]
+    else:
         return npu_input
 
     npu_shape = npu_input.symsize
@@ -238,12 +242,17 @@ def contiguous(npu_input, graph_inputs):
         return npu_input
 
     #经过view类操作的arg判断是否为连续，若为连续则只经过Reshape；若为非连续则进入反推判断
-    if is_contiguous(npu_input)
-    if is_contiguous(meta_stride, meta_shape):
-        npu_input = _build_reshape_node(npu_input, meta_input.size(), graph_inputs)
+    if is_contiguous(npu_input.view_stride, npu_input.view_shape):
+        if is_contiguous(meta_stride, meta_shape):
+            npu_input = _build_reshape_node(npu_input, meta_input.size(), graph_inputs)
+        else:
+            npu_input = _optimize_non_contiguous(npu_input, meta_input, graph_inputs)
     else:
+        meta_first = torch.empty(npu_input.view_storagesize, device=meta_input.device, dtype=meta_input.dtype)
+        meta_first = meta_first.as_strided(npu_input.view_shape, npu_input.view_stride,npu_input.view_offset)
+        npu_input = _optimize_non_contiguous(npu_input, meta_first, graph_inputs)
         npu_input = _optimize_non_contiguous(npu_input, meta_input, graph_inputs)
 
     #经过反推后，arg的meta信息应与实际的meta信息一致，重新刷新
-    npu_input.set_meta(meta_input)
+    npu_input.set_view_meta(meta_input)
     return npu_input
