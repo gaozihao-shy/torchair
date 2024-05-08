@@ -201,10 +201,28 @@ def get_meta_outputs(meta_outputs):
     return TensorSpec(meta_outputs)
 
 
+def set_view_outputs(ge_outputs, meta_outputs):
+    if isinstance(ge_outputs, ge.Tensor):
+        ge_outputs.set_view_meta(meta_outputs)
+    elif isinstance(ge_outputs, int):
+        if not isinstance(meta_outputs, (torch.SymInt, int)):
+            raise AssertionError("meta_outputs must be a torch.SymInt or an integer.")
+    else:
+        if not isinstance(ge_outputs, (list, tuple)):
+            raise AssertionError
+        if not isinstance(meta_outputs, (list, tuple)):
+            raise AssertionError
+        if len(ge_outputs) != len(meta_outputs):
+            raise AssertionError
+        for meta_output, ge_output in zip(meta_outputs, ge_outputs):
+            if meta_output is None:
+                continue
+            set_view_outputs(ge_output, meta_output)
+
+
 def set_ge_outputs(ge_outputs, meta_outputs):
     if isinstance(ge_outputs, ge.Tensor):
         ge_outputs.set_meta(meta_outputs)
-        ge_outputs.set_view_meta(meta_outputs)
     elif isinstance(ge_outputs, int):
         if not isinstance(meta_outputs, (torch.SymInt, int)):
             raise AssertionError("meta_outputs must be a torch.SymInt or an integer.")
@@ -233,6 +251,7 @@ def _wrap_converter(converter: Callable):
 
         if meta_outputs is not None:
             set_ge_outputs(ge_outputs, meta_outputs)
+            set_view_outputs(ge_outputs, meta_outputs)
 
         return ge_outputs
 

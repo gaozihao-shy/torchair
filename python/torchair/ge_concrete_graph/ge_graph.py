@@ -734,7 +734,7 @@ class Tensor:
     def set_view_meta(self, meta_output):
         if isinstance(meta_output, torch.Tensor):
             self._view_shape = meta_output.size()
-            self._view_stride = meta_output.stide()
+            self._view_stride = meta_output.stride()
             self._view_offset = meta_output.storage_offset()
             self._view_storagesize = meta_output.storage().size()
         else:
