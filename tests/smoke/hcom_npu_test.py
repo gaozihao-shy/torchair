@@ -9,8 +9,8 @@ from torch.distributed import distributed_c10d
 import torch.distributed.distributed_c10d as c10d
 import torch_npu
 import torchair
-import torchair.ge_concrete_graph.ge_converter.experimental.hcom_alltoall
-from torchair.core.utils import logger
+import torchair._ge_concrete_graph.ge_converter.experimental.hcom_alltoall
+from torchair._core.utils import logger
 from torchair.configs.compiler_config import CompilerConfig
 
 

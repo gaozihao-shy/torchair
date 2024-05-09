@@ -1,6 +1,6 @@
 import sys
 import torch
-from torchair.core.utils import logger
+from torchair._core.utils import logger
 
 _TORCH_NPU_MODULE = None
 _DEEPSPEED_MODULE = None

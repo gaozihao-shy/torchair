@@ -9,7 +9,7 @@ import torch
 from torch.fx import Interpreter
 from torch.fx.graph_module import GraphModule
 from torch.fx.node import Argument, Target
-from torchair.core.utils import logger
+from torchair._core.utils import logger
 from contextlib import contextmanager
 from datetime import datetime
 import numpy as np

@@ -7,8 +7,8 @@ import logging
 import torch
 import torch.distributed._functional_collectives as funcol
 import torchair
-import torchair.ge_concrete_graph.ge_converter.experimental.hcom_allreduce
-from torchair.core.utils import logger
+import torchair._ge_concrete_graph.ge_converter.experimental.hcom_allreduce
+from torchair._core.utils import logger
 
 os.environ['TNG_LOG_LEVEL'] = '0'
 logger.setLevel(logging.DEBUG)
@@ -158,7 +158,7 @@ class TorchairSt(unittest.TestCase):
             self._check_support_for_save_graph()
             return args
 
-        from torchair.ge_concrete_graph.fx2ge_converter import GeConcreteGraph
+        from torchair._ge_concrete_graph.fx2ge_converter import GeConcreteGraph
         src_call = GeConcreteGraph.__call__
         GeConcreteGraph.__call__ = call_sub
         class Model(torch.nn.Module):

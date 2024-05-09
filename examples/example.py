@@ -5,11 +5,11 @@ import torch
 import functools
 
 import torchair as tng
-from torchair.ge_concrete_graph import ge_apis as ge
+from torchair._ge_concrete_graph import ge_apis as ge
 from torchair.configs.compiler_config import CompilerConfig
 
 import logging
-from torchair.core.utils import logger
+from torchair._core.utils import logger
 logger.setLevel(logging.DEBUG)
 
 config = CompilerConfig()
