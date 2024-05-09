@@ -6,7 +6,7 @@ import torch
 import torch.distributed as dist
 
 import torchair
-from torchair._core.utils import logger
+from torchair.core.utils import logger
 import torchair._ge_concrete_graph.ge_converter.experimental.hcom_allreduce
 
 logger.setLevel(logging.DEBUG)

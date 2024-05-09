@@ -7,7 +7,7 @@ import torch.distributed as dist
 import torch_npu
 import torchair as tng
 import torchair._ge_concrete_graph.ge_converter.experimental.hcom_allgather
-from torchair._core.utils import logger
+from torchair.core.utils import logger
 from torchair.configs.compiler_config import CompilerConfig
 
 config = CompilerConfig()

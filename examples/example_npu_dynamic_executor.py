@@ -7,7 +7,7 @@ torch_npu.npu.set_device(1)
 
 import torchair as tng
 from torchair.configs.compiler_config import CompilerConfig
-from torchair._core.utils import logger
+from torchair.core.utils import logger
 import logging
 logger.setLevel(logging.DEBUG)
 

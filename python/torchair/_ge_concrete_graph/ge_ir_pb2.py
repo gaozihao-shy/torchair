@@ -1,5 +1,5 @@
 import pkg_resources
-from torchair._core.utils import logger
+from torchair.core.utils import logger
 
 # Import the corresponding protobuf Python interface based on the protobuf version in environment
 protobuf_version = pkg_resources.get_distribution("protobuf").version

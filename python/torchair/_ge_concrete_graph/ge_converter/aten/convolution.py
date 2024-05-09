@@ -24,7 +24,7 @@ from torchair._ge_concrete_graph.ge_graph import Tensor, TensorSpec
 from torchair._ge_concrete_graph.utils import dtype_promote, specific_op_input_layout, \
     specific_op_output_layout
 from torchair._ge_concrete_graph.supported_declaration import F32, F16, Support
-from torchair._core.utils import logger
+from torchair.core.utils import logger
 
 
 def _cal_length(x, dilation, kernel_size, output_padding, padding, stride, index):

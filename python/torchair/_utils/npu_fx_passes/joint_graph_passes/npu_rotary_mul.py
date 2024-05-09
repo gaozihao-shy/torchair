@@ -18,7 +18,7 @@ from torch._inductor.pattern_matcher import (
 )
 from torch._inductor.fx_passes.joint_graph import patterns
 from torchair._utils.npu_fx_passes.joint_graph import register_joint_graph_pass
-from torchair._core.utils import logger
+from torchair.core.utils import logger
 
 log = logging.getLogger(__name__)
 aten = torch.ops.aten

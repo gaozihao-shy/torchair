@@ -21,7 +21,7 @@ from torchair._ge_concrete_graph import ge_apis as ge
 from torchair._ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter
 from torchair._ge_concrete_graph.ge_graph import Tensor, TensorSpec, DataType
 from torchair._ge_concrete_graph.utils import dtype_promote
-from torchair._core.utils import logger
+from torchair.core.utils import logger
 
 
 @register_fx_node_ge_converter(torch.ops.aten.nll_loss_forward.default)

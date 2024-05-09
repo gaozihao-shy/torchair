@@ -2,7 +2,7 @@ import os
 import torch
 import torch.utils._pytree as pytree
 
-from torchair._core.utils import logger
+from torchair.core.utils import logger
 from torchair._ge_concrete_graph.fx2ge_converter import ExportSuccess
 from torchair.configs.compiler_config import CompilerConfig
 from torchair import get_npu_backend

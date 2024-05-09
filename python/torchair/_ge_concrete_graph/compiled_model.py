@@ -1,7 +1,7 @@
 from typing import Any
 from torchair._ge_concrete_graph.ge_graph import GeGraph
-from torchair._core.backend import initialize_graph_engine, TorchNpuGraph
-from torchair._core.utils import logger
+from torchair.core.backend import initialize_graph_engine, TorchNpuGraph
+from torchair.core.utils import logger
 from torchair._utils.export_utils import unserialize_dict_attr
 from torchair._ge_concrete_graph.utils import InputProcessing
 from torchair._ge_concrete_graph.ge_ir_pb2 import ModelDef

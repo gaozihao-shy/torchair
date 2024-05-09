@@ -2,7 +2,7 @@ import os
 from typing import TypedDict
 import torch
 
-from torchair._core.utils import logger
+from torchair.core.utils import logger
 from torchair._ge_concrete_graph import ge_apis as ge
 from torchair._ge_concrete_graph.ge_graph import torch_type_to_ge_type
 from torchair._ge_concrete_graph.ge_graph import compat_as_bytes, GeGraph

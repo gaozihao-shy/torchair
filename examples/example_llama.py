@@ -3,7 +3,7 @@ from torch._functorch.aot_autograd import aot_module_simplified
 import torch
 
 import logging
-from torchair._core.utils import logger
+from torchair.core.utils import logger
 from torchair.configs.compiler_config import CompilerConfig
 import torchair as tng
 

@@ -3,7 +3,7 @@ import logging
 from typing import List, Set
 import torch
 
-from torchair._core.utils import logger
+from torchair.core.utils import logger
 from torchair._ge_concrete_graph.ge_ir_pb2 import GraphDef
 from torchair._utils.path_manager import PathManager
 from torchair._utils.export_utils import get_export_rank_file_name

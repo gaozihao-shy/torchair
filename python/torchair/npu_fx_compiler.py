@@ -24,8 +24,8 @@ from torch.profiler import record_function
 from torch.utils._mode_utils import no_dispatch
 from torch._dynamo.utils import detect_fake_mode
 
-from torchair._core.concrete_graph import ConcreteGraphBase, ValuePack, _is_symlist
-from torchair._core.utils import logger
+from torchair.core.concrete_graph import ConcreteGraphBase, ValuePack, _is_symlist
+from torchair.core.utils import logger
 from torchair._ge_concrete_graph.ge_graph import is_sym, _torch_tensor_to_ge_const
 from torchair._ge_concrete_graph.utils import get_used_syms_in_meta
 from torchair._ge_concrete_graph.fx2ge_converter import GeConcreteGraph as ConcreteGraph

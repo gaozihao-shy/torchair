@@ -9,7 +9,7 @@ import torchair
 from torchair._ge_concrete_graph import ge_apis as ge
 from torchair.configs.compiler_config import CompilerConfig
 
-from torchair._core.utils import logger
+from torchair.core.utils import logger
 
 logger.setLevel(logging.DEBUG)
 os.environ['TNG_LOG_LEVEL'] = '0'

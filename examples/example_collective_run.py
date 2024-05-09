@@ -6,7 +6,7 @@ import torch
 import torch.distributed._functional_collectives as funcol
 import torch_npu
 import torchair._ge_concrete_graph.ge_converter.experimental.hcom_allreduce
-from torchair._core.utils import logger
+from torchair.core.utils import logger
 from torchair.configs.compiler_config import CompilerConfig
 from torchair._ge_concrete_graph.ge_converter.experimental.hcom_allreduce import functional_collectives_context
 

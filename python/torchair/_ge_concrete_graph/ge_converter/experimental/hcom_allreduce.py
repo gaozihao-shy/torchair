@@ -5,7 +5,7 @@ from torchair._ge_concrete_graph.ge_graph import Tensor
 from torchair._ge_concrete_graph import ge_apis as ge
 from torchair._ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter
 from torchair._ge_concrete_graph.utils import normalize_reduceop_type
-from torchair._core.utils import logger
+from torchair.core.utils import logger
 
 npu_define_lib = Library("npu_define", "DEF")
 op_name = npu_define_lib.define(

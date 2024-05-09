@@ -1,7 +1,7 @@
 from torch._inductor.pattern_matcher import (
     init_once_fakemode,
 )
-from torchair._core.utils import logger
+from torchair.core.utils import logger
 
 registered_joint_graph_passes = {}
 

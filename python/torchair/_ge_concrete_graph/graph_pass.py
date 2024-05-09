@@ -3,7 +3,7 @@ import logging
 from collections import namedtuple, defaultdict
 from typing import Any, Dict, List, Tuple, Union, Callable
 import torch
-from torchair._core.utils import logger
+from torchair.core.utils import logger
 from torchair._ge_concrete_graph.ge_graph import GeGraph
 from torchair._ge_concrete_graph.ge_ir_pb2 import GraphDef, TensorDescriptor, TensorDef, OpDef
 from torchair._ge_concrete_graph.ge_graph import _ge_proto_dtype_to_ge_dtype, compat_as_bytes, torch_type_to_ge_type

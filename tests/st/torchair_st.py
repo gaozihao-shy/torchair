@@ -8,8 +8,8 @@ import unittest
 import time
 import logging
 
-from torchair._core.utils import logger
-from torchair._core.backend import TorchNpuGraph
+from torchair.core.utils import logger
+from torchair.core.backend import TorchNpuGraph
 from torchair._ge_concrete_graph.ge_graph import GeGraph, Const, _ge_dtype_to_ge_proto_dtype
 from torchair._ge_concrete_graph.fx2ge_converter import ExecutorType, Placement, _normalize_ge_graph, \
     _mapping_assign_op_to_graph_output, replace_data_to_refdata
@@ -17,7 +17,7 @@ from torchair._ge_concrete_graph import ge_apis as ge
 from torchair._ge_concrete_graph.ge_graph import DataType
 from torchair._ge_concrete_graph.graph_pass import optimize_reference_op_redundant_copy
 from torchair.configs.compiler_config import CompilerConfig
-from torchair._core.backend import initialize_graph_engine
+from torchair.core.backend import initialize_graph_engine
 
 logger.setLevel(logging.DEBUG)
 
@@ -304,7 +304,7 @@ class TorchairSt(unittest.TestCase):
             return node_count_dict, netoutput_input_num
 
         initialize_graph_engine()
-        from torchair._core import _npu_graph_executor
+        from torchair.core import _npu_graph_executor
         import _privateuse1_backend
         npu_device = _privateuse1_backend.npu_device()
         torch.utils.rename_privateuse1_backend("npu")
@@ -406,7 +406,7 @@ class TorchairSt(unittest.TestCase):
             return netoutput_input_num
 
         initialize_graph_engine()
-        from torchair._core import _npu_graph_executor
+        from torchair.core import _npu_graph_executor
         import _privateuse1_backend
         npu_device = _privateuse1_backend.npu_device()
         torch.utils.rename_privateuse1_backend("npu")
@@ -455,7 +455,7 @@ class TorchairSt(unittest.TestCase):
                 return netoutput_input_num
 
             initialize_graph_engine()
-            from torchair._core import _npu_graph_executor
+            from torchair.core import _npu_graph_executor
             import _privateuse1_backend
             npu_device = _privateuse1_backend.npu_device()
             torch.utils.rename_privateuse1_backend("npu")
@@ -495,7 +495,7 @@ class TorchairSt(unittest.TestCase):
 
     def test_npu_executor_mix_npu_cpu_inputs(self):
         initialize_graph_engine()
-        from torchair._core import _npu_graph_executor
+        from torchair.core import _npu_graph_executor
         import _privateuse1_backend
 
         with GeGraph() as graph:
@@ -518,7 +518,7 @@ class TorchairSt(unittest.TestCase):
 
     def test_static_npu_executor_with_assigned_inputs(self):
         initialize_graph_engine()
-        from torchair._core import _npu_graph_executor
+        from torchair.core import _npu_graph_executor
         import _privateuse1_backend
 
         with GeGraph() as graph:
@@ -542,7 +542,7 @@ class TorchairSt(unittest.TestCase):
 
     def test_dynamic_npu_executor_with_assigned_inputs(self):
         initialize_graph_engine()
-        from torchair._core import _npu_graph_executor
+        from torchair.core import _npu_graph_executor
         import _privateuse1_backend
         torch.utils.rename_privateuse1_backend("npu")
 
@@ -623,7 +623,7 @@ class TorchairSt(unittest.TestCase):
 
     def test_output_processing_for_dynamic_graph(self):
         initialize_graph_engine()
-        from torchair._core import _npu_graph_executor
+        from torchair.core import _npu_graph_executor
         import _privateuse1_backend
         npu_device = _privateuse1_backend.npu_device()
         torch.utils.rename_privateuse1_backend("npu")
@@ -648,7 +648,7 @@ class TorchairSt(unittest.TestCase):
 
     def test_dynamic_npu_executor_with_internal_format(self):
         initialize_graph_engine()
-        from torchair._core import _npu_graph_executor
+        from torchair.core import _npu_graph_executor
         import _privateuse1_backend
         npu_device = _privateuse1_backend.npu_device()
 
@@ -678,7 +678,7 @@ class TorchairSt(unittest.TestCase):
 
     def test_npu_static_executor(self):
         initialize_graph_engine()
-        from torchair._core import _npu_graph_executor
+        from torchair.core import _npu_graph_executor
         import _privateuse1_backend
 
         with GeGraph() as graph:
@@ -720,7 +720,7 @@ class TorchairSt(unittest.TestCase):
 
     def test_npu_static_executor_with_memory_efficient(self):
         initialize_graph_engine()
-        from torchair._core import _npu_graph_executor
+        from torchair.core import _npu_graph_executor
         import _privateuse1_backend
 
         with GeGraph() as graph1:
@@ -768,7 +768,7 @@ class TorchairSt(unittest.TestCase):
             result = executor2.run((x, y))
 
     def test_npu_graph_executor_func(self):
-        from torchair._core import _npu_graph_executor
+        from torchair.core import _npu_graph_executor
         import _privateuse1_backend
         npu_device = _privateuse1_backend.npu_device()
         torch.utils.rename_privateuse1_backend("npu")
@@ -1064,7 +1064,7 @@ class TorchairSt(unittest.TestCase):
 
     def test_error_code(self):
         with self.assertRaises(RuntimeError) as context:
-            torchair._core.backend.TorchNpuGraph().run(None)
+            torchair.core.backend.TorchNpuGraph().run(None)
         self.assertTrue('ERR03005 GRAPH internal error' in str(context.exception))
 
     def test_npu_fx_pass(self):

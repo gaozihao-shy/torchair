@@ -6,7 +6,7 @@ import torch_npu
 
 import torchair as tng
 from torchair.configs.compiler_config import CompilerConfig
-from torchair._core.utils import logger
+from torchair.core.utils import logger
 
 logger.setLevel(logging.DEBUG)
 print("current pid is ", os.getpid())

@@ -7,7 +7,7 @@ import torch
 from torch import Tensor
 from torch.fx.node import Argument, Target
 
-from torchair._core.concrete_graph import ConcreteGraphBase, ValuePack
+from torchair.core.concrete_graph import ConcreteGraphBase, ValuePack
 from torchair.configs.compiler_config import CompilerConfig
 from torchair._utils.path_manager import PathManager
 

@@ -23,7 +23,7 @@ from torchair._ge_concrete_graph.ge_graph import Tensor, TensorSpec
 from torchair._ge_concrete_graph.utils import dtype_promote, specific_op_input_layout, \
     specific_op_output_layout
 from torchair._ge_concrete_graph.supported_declaration import F32, F16, Support
-from torchair._core.utils import logger
+from torchair.core.utils import logger
 
 
 def conv3d_backward_input_nocheck(x: Tensor, grad: Tensor, weight: Tensor, stride: List[int], padding: List[int],

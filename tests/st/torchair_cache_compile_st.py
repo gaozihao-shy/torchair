@@ -11,7 +11,7 @@ import torchair
 import torchair.inference
 from torchair.inference.cache_compiler import CompiledModel, ModelCacheSaver
 from torchair.inference.cache_compiler import NoGuardCompiledFunction, NoGuardCompiledMethod
-from torchair._core.utils import logger
+from torchair.core.utils import logger
 from torchair import npu_fx_compiler
 
 logger.setLevel(logging.INFO)

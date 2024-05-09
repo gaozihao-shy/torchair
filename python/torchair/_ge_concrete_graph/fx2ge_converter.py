@@ -19,10 +19,10 @@ from torch._ops import OpOverload, OpOverloadPacket
 import torch.utils._pytree as pytree
 
 from torchair.configs.compiler_config import CompilerConfig
-from torchair._core import _torchair
-from torchair._core.backend import initialize_graph_engine, TorchNpuGraph
-from torchair._core.concrete_graph import ConcreteGraphBase, ValuePack
-from torchair._core.utils import logger
+from torchair.core import _torchair
+from torchair.core.backend import initialize_graph_engine, TorchNpuGraph
+from torchair.core.concrete_graph import ConcreteGraphBase, ValuePack
+from torchair.core.utils import logger
 from torchair._ge_concrete_graph.ge_ir_pb2 import GraphDef, TensorDescriptor, TensorDef, OpDef
 from torchair._ge_concrete_graph.ge_ir_pb2 import DataType as ProtoDataType
 from torchair._ge_concrete_graph.ge_graph import Tensor as GeTensor
@@ -375,7 +375,7 @@ def _update_constplaceholder_attr_from_inputs(graph: GraphDef, op_name_idx_mappi
             op.attr["addr"].i = real_input.data_ptr()
             if 'torch_npu' in sys.modules:
                 _torch_npu_module = sys.modules['torch_npu']
-                from torchair._core import _npu_graph_executor as _npu_executor
+                from torchair.core import _npu_graph_executor as _npu_executor
                 op.attr["origin_format"].i = 2 if len(origin_shape) != 4 else 0
                 op.attr["storage_shape"].list.i.extend(_npu_executor.GetNpuStorageSizes(real_input))
                 op.attr["storage_format"].i = _torch_npu_module.get_npu_format(real_input)

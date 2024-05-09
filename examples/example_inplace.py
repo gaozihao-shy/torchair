@@ -4,7 +4,7 @@ import torch_npu
 from torchair.configs.compiler_config import CompilerConfig
 
 import logging
-from torchair._core.utils import logger
+from torchair.core.utils import logger
 logger.setLevel(logging.DEBUG)
 
 config = CompilerConfig()
