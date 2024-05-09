@@ -10,7 +10,7 @@ from collections import defaultdict
 from typing import Dict
 
 import torch
-from torchair.utils.error_code import pretty_error_msg
+from torchair._utils.error_code import pretty_error_msg
 
 from . import _torchair
 
