@@ -47,7 +47,8 @@ def conveter_aten_elu_backward_default(
     if is_result and alpha < 0:
         raise RuntimeError("torch.ops.aten.elu_backward.default is triggered with a negative slope which is not "
                            "supported")
-    return ge.EluGradV2(grad_output, self_or_result, alpha=alpha, scale=scale, input_scale=input_scale, is_result=is_result)
+    return ge.EluGradV2(grad_output, self_or_result, alpha=alpha,
+                        scale=scale, input_scale=input_scale, is_result=is_result)
 
 
 @register_fx_node_ge_converter(torch.ops.aten.elu_backward.grad_input)
