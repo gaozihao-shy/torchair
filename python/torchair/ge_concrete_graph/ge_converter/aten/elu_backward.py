@@ -23,6 +23,7 @@ from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec
 from torchair.ge_concrete_graph.supported_declaration import _TypedTensor, F32, F16, F64, I32, I16, I64, I8, U8, BOOL, \
     Support
 
+
 @declare_supported(
     [
         Support(F32(2, 115, 32, 32), 1, 2, 3, False, F32(2, 115, 32, 32)),
@@ -43,8 +44,9 @@ def conveter_aten_elu_backward_default(
     """NB: aten::elu_backward(Tensor grad_output, Scalar alpha, Scalar scale, Scalar input_scale, bool is_result, Tensor self_or_result) -> Tensor"""
     if isinstance(alpha, Tensor) or isinstance(scale, Tensor) or isinstance(input_scale, Tensor):
         raise RuntimeError("ge.EluGradV2 is not support when alpha or scale or input_scale is Tensor")
-    if is_result and alpha<0:
-        raise RuntimeError("torch.ops.aten.elu_backward.default is triggered with a negative slope which is not supported")
+    if is_result and alpha < 0:
+        raise RuntimeError("torch.ops.aten.elu_backward.default is triggered with a negative slope which is not "
+                           "supported")
     return ge.EluGradV2(grad_output, self_or_result, alpha=alpha, scale=scale, input_scale=input_scale, is_result=is_result)
 
 
