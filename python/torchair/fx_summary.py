@@ -21,10 +21,10 @@ from torch._dynamo.utils import detect_fake_mode
 
 from torchair.core.concrete_graph import ConcreteGraphBase, ValuePack, _is_symlist
 from torchair.core.utils import logger
-from torchair._ge_conrete_graph.fx2ge_converter import GeConcreteGraph as ConcreteGraph
+from torchair._ge_concrete_graph.fx2ge_converter import GeConcreteGraph as ConcreteGraph
 from torchair.configs.compiler_config import CompilerConfig
 from torch._decomp import core_aten_decompositions, get_decompositions
-from torchair._ge_conrete_graph.fx2ge_converter import _get_converter
+from torchair._ge_concrete_graph.fx2ge_converter import _get_converter
 from torchair.utils.path_manager import PathManager
 from torch._subclasses.fake_tensor import FakeTensor
 aten = torch.ops.aten
