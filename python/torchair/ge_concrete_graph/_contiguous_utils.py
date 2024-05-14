@@ -1,32 +1,38 @@
 import contextlib
 import copy
+from pickle import TRUE
 import sympy
 
 import torch
 from torch._dynamo.utils import detect_fake_mode
 from torch._subclasses.fake_tensor import FakeTensor
+from torchair.core.concrete_graph import ValuePack
 from torchair.configs.compiler_config import CompilerConfig
 from torchair.ge_concrete_graph.ge_graph import is_sym, Tensor
-from torchair.ge_concrete_graph.contiguous import gen_contiguous_storagesize, gen_contiguous_stride, contiguous
+from python.torchair.ge_concrete_graph._contiguous import gen_contiguous_storagesize, gen_contiguous_stride, contiguous
 
 view_white_list = {'aten.permute.default': 0, 'aten.view.default': 0, 'aten.transpose.int': 0, 'aten.t.default': 0,
                    'aten.slice.Tensor': 0}
 
 
-def is_sym_node(meta_dim, graph_inputs):
+def is_sym_node(meta_dim, graph_inputs, arg):
+    is_single_sym_in_inputs = False
     for graph_input in graph_inputs:
         if graph_input.symsize is None:
             continue
-        is_single_sym_in_inputs = False
         for dim_val in graph_input.symsize:
             if is_sym(dim_val) and dim_val == meta_dim:
                 is_single_sym_in_inputs = True
+    arg_shape = getattr(arg, "Srcshape") if hasattr(arg, "Srcshape") else arg.symsize
+    for dim_val in arg_shape:
+        if is_sym(dim_val) and dim_val == meta_dim:
+            is_single_sym_in_inputs = True 
     return is_single_sym_in_inputs
 
 
 def set_ge_outputs(ge_outputs, meta_outputs):
     if isinstance(ge_outputs, Tensor):
-        ge_outputs.set_only_meta(meta_outputs)
+        ge_outputs.set_meta(meta_outputs)
     elif isinstance(ge_outputs, int):
         if not isinstance(meta_outputs, (torch.SymInt, int)):
             raise AssertionError("meta_outputs must be a torch.SymInt or an integer.")
@@ -66,9 +72,11 @@ def is_view_case(target, args, meta_outputs, inputs):
             if isinstance(args[4], Tensor) or args[4] != 1:
                 return False
     if str(target) == 'aten.view.default':
+        is_view_support = False
         for meta_dim in meta_outputs.size():
             if is_sym(meta_dim):
-                return is_sym_node(meta_dim, inputs)
+                is_view_support = is_sym_node(meta_dim, inputs, args[0])
+        return is_view_support
     if str(target) in view_white_list :
         return True
     return False
@@ -81,6 +89,7 @@ def _get_npu_outputs_of_view_ops(target, args, kwargs, meta_outputs):
 
     if not hasattr(args[input_tensor_index], "Fake"):
         meta_con = set_meta_tensor_info(args[input_tensor_index])
+        setattr(args[input_tensor_index], "Srcshape", args[input_tensor_index].symsize)
         setattr(args[input_tensor_index], "Fake", meta_con)
 
     args_meta = [None] * len(args)
@@ -109,9 +118,11 @@ def _get_npu_outputs_of_view_ops(target, args, kwargs, meta_outputs):
         view_npu_outputs = [copy.copy(args[input_tensor_index]) for _ in range(len(meta_outputs))]
         for idx, npu_output in enumerate(view_npu_outputs):
             setattr(npu_output, "Fake", meta_outputs_con[idx])
+            setattr(npu_output, "Srcshape", getattr(args[input_tensor_index], "Srcshape"))
     elif isinstance(meta_outputs_con, FakeTensor):
         view_npu_outputs = copy.copy(args[input_tensor_index])
         setattr(view_npu_outputs, "Fake", meta_outputs_con)
+        setattr(view_npu_outputs, "Srcshape", getattr(args[input_tensor_index], "Srcshape"))
     else:
         raise AssertionError("Other output types are not supported for view ops, except for tensor and tensor list.")
     
@@ -119,7 +130,26 @@ def _get_npu_outputs_of_view_ops(target, args, kwargs, meta_outputs):
     return view_npu_outputs
 
 
-def guard_view_input(func):
+def con_view_output(graph, args):
+    args_new = []
+    for arg in args:
+        is_view2output_flag = False
+        arg = arg.npu if isinstance(arg, ValuePack) else arg
+        if not isinstance(arg, Tensor) or is_sym(arg):
+            args_new.append(arg)
+            continue
+        for _, fx_input_meta in graph._all_meta_tensor_input.items():
+            if torch._C._is_alias_of(fx_input_meta, arg.meta):
+                args_new.append(arg)
+                is_view2output_flag = True
+                break
+        if is_view2output_flag:
+            continue
+        args_new.append(contiguous(arg, graph.inputs))
+    return args_new
+
+        
+def _guard_view_input(func):
     def wrapper(*args, **kwargs):
         if is_view_optimize:
         #判断经过的target是可跳过的view类操作，则刷新反推的meta信息
@@ -127,6 +157,9 @@ def guard_view_input(func):
             if is_view_case(args[1], args[2], args[4], args[0].inputs):
                 ge_outputs = _get_npu_outputs_of_view_ops(args[1], args[2], args[3], args[4])
                 return ge_outputs
+            elif args[1] == "output":
+                args_new = con_view_output(args[0], args[2][0])
+                args = (args[0], args[1], [args_new], args[3], args[4])                          
             else:
                 args_new = [contiguous(arg, args[0].inputs) for arg in args[2]]
                 kwargs_new = {key: contiguous(val, args[0].inputs) for key, val in args[3].items()}

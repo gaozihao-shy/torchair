@@ -799,9 +799,6 @@ class Tensor:
         self._ge_dtype = torch_type_to_ge_type(dtype)
         self._desc.dtype = torch_type_to_ge_proto_type(dtype)
 
-    def set_only_meta(self, meta_output):
-        self._meta = meta_output
-
     def set_meta(self, meta_output):
         self._meta = meta_output
         if isinstance(meta_output, torch.Tensor):
