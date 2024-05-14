@@ -34,6 +34,7 @@ from torchair.ge_concrete_graph.graph_pass import optimize_sym_pack, optimize_re
 from torchair.ge_concrete_graph.utils import convert_to_tensorboard, dump_graph, force_op_unknown_shape, \
     is_host_data_tensor, get_used_sym_value_mapping, Placement, compute_value_of_sym, \
     generate_sym_exper, get_sym_int_value, generate_shape_from_tensor, update_op_input_name_from_mapping
+from torchair.ge_concrete_graph.contiguous_utils import guard_view_input
 from torchair.ge_concrete_graph.supported_declaration import Support
 from torchair.ge_concrete_graph.export_config_generete import generate_config
 from torchair.utils.export_utils import make_export_graph, get_export_file_name
@@ -466,6 +467,7 @@ class GeConcreteGraph(ConcreteGraphBase):
         self._fx_outputs = []
         self._fx_outputs_mapping = dict()
         self._outputs = []
+        self._inputs = []
         self._fx_input_names = []
         self._input_process = None
         self._input_func_list = []
@@ -698,10 +700,12 @@ class GeConcreteGraph(ConcreteGraphBase):
             placement = 'CPU' if (meta_outputs.device is None or meta_outputs.device.type == 'cpu') else 'NPU'
             data = ge.Data(index=data_index, dtype=dtype, shape=shape, placement=placement, node_name=target)
             data.set_meta(meta_outputs)
+            self._inputs.append(data)
             self.graph.record_input_func(data.node.name, _TensorInput(
                 data_index) if meta_outputs.is_contiguous() else _DiscontiguousTensorInput(data_index))
         return data
 
+    @guard_view_input
     def parse_output(self, target: 'Target', args: Tuple[Argument, ...], kwargs: Dict[str, Any], meta_outputs: Any):
         if not (isinstance(args, (list, tuple)) and len(args) == 1):
             raise AssertionError
@@ -742,23 +746,28 @@ class GeConcreteGraph(ConcreteGraphBase):
 
     def parse_symlist(self, syms):
         npu_syms = []
+        meta_syms = []
         for sym in syms:
             if isinstance(sym, ValuePack):
                 npu_syms.append(sym.npu)
+                meta_syms.append(sym.meta)
             else:
                 if not isinstance(sym, int):
                     raise AssertionError
                 npu_syms.append(sym)
+                meta_syms.append(sym)
         if all([isinstance(sym, int) for sym in npu_syms]):
             return npu_syms
 
         pack_tensor = ge.Pack(npu_syms, N=len(npu_syms), axis=0)
+        pack_tensor.set_meta(meta_syms)
         if all([is_host_data_tensor(sym_i) for sym_i in npu_syms]):
             pack_tensor.node.attr['_inputs_all_sym'].b = True
 
         # force unknown shape with ge.Pack when parse symlist
         return force_op_unknown_shape(pack_tensor)
 
+    @guard_view_input
     def parse_node(self, target: 'Target', args: Tuple[Argument, ...], kwargs: Dict[str, Any], meta_outputs: Any):
         if hasattr(target, "_ge_converter"):
             converter = target._ge_converter
@@ -781,6 +790,10 @@ class GeConcreteGraph(ConcreteGraphBase):
 
     def dump(self, path: str):
         dump_graph(path, self.graph)
+
+    @property
+    def inputs(self):
+        return self._inputs
 
     @property
     def outputs(self):

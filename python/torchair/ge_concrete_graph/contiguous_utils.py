@@ -1,0 +1,140 @@
+import contextlib
+import copy
+import sympy
+
+import torch
+from torch._dynamo.utils import detect_fake_mode
+from torch._subclasses.fake_tensor import FakeTensor
+from torchair.configs.compiler_config import CompilerConfig
+from torchair.ge_concrete_graph.ge_graph import is_sym, Tensor
+from torchair.ge_concrete_graph.contiguous import gen_contiguous_storagesize, gen_contiguous_stride, contiguous
+
+view_white_list = {'aten.permute.default': 0, 'aten.view.default': 0, 'aten.transpose.int': 0, 'aten.t.default': 0,
+                   'aten.slice.Tensor': 0}
+
+
+def is_sym_node(meta_dim, graph_inputs):
+    for graph_input in graph_inputs:
+        if graph_input.symsize is None:
+            continue
+        is_single_sym_in_inputs = False
+        for dim_val in graph_input.symsize:
+            if is_sym(dim_val) and dim_val == meta_dim:
+                is_single_sym_in_inputs = True
+    return is_single_sym_in_inputs
+
+
+def set_ge_outputs(ge_outputs, meta_outputs):
+    if isinstance(ge_outputs, Tensor):
+        ge_outputs.set_only_meta(meta_outputs)
+    elif isinstance(ge_outputs, int):
+        if not isinstance(meta_outputs, (torch.SymInt, int)):
+            raise AssertionError("meta_outputs must be a torch.SymInt or an integer.")
+    else:
+        if not isinstance(ge_outputs, (list, tuple)):
+            raise AssertionError
+        if not isinstance(meta_outputs, (list, tuple)):
+            raise AssertionError
+        if len(ge_outputs) != len(meta_outputs):
+            raise AssertionError
+        for meta_output, ge_output in zip(meta_outputs, ge_outputs):
+            if meta_output is None:
+                continue
+            set_ge_outputs(ge_output, meta_output)
+
+
+#构造连续的meta输入，用于反推的meta信息传递
+def set_meta_tensor_info(arg):
+    view_shape = arg.symsize
+    view_stride = gen_contiguous_stride(view_shape)
+    view_storagesize = gen_contiguous_storagesize(view_shape)
+    meta_empty = torch.empty(view_storagesize, device=arg.meta.device, dtype=arg.meta.dtype)
+    args_meta = meta_empty.as_strided(view_shape, view_stride, 0)
+        
+    return args_meta
+
+
+#对于slice，不支持start，end及stride为动态的场景
+#对于rehsape，不支持目标shape为无法获取的动态shape场景
+def is_view_case(target, args, meta_outputs, inputs):
+    if str(target) == 'aten.slice.Tensor':
+        if len(args) < 3:
+            return True
+        if isinstance(args[2], Tensor) or isinstance(args[3], Tensor):
+            return False
+        if len(args) == 5:
+            if isinstance(args[4], Tensor) or args[4] != 1:
+                return False
+    if str(target) == 'aten.view.default':
+        for meta_dim in meta_outputs.size():
+            if is_sym(meta_dim):
+                return is_sym_node(meta_dim, inputs)
+    if str(target) in view_white_list :
+        return True
+    return False
+
+
+def _get_npu_outputs_of_view_ops(target, args, kwargs, meta_outputs):
+    input_tensor_index = view_white_list.get(str(target))
+    if input_tensor_index is None:
+        raise AssertionError("Unsupported case for contiguous.")
+
+    if not hasattr(args[input_tensor_index], "Fake"):
+        meta_con = set_meta_tensor_info(args[input_tensor_index])
+        setattr(args[input_tensor_index], "Fake", meta_con)
+
+    args_meta = [None] * len(args)
+    kwargs_meta = {}
+    for idx, arg in enumerate(args):
+        if hasattr(arg, "Fake"):
+            args_meta[idx] = getattr(arg, "Fake")
+        elif isinstance(arg, Tensor):
+            args_meta[idx] = arg.meta
+        else:
+            args_meta[idx] = arg
+
+    for key, value in kwargs.items():
+        if hasattr(value, "Fake"):
+            kwargs_meta[key] = getattr(value, "Fake")
+        elif isinstance(value, Tensor):
+            kwargs_meta[key] = value.meta
+        else:
+            kwargs_meta[key] = value
+
+    fake_mode = detect_fake_mode(None)
+    with fake_mode:
+        meta_outputs_con = target(*args_meta, **kwargs_meta)
+
+    if isinstance(meta_outputs_con, (tuple, list)):
+        view_npu_outputs = [copy.copy(args[input_tensor_index]) for _ in range(len(meta_outputs))]
+        for idx, npu_output in enumerate(view_npu_outputs):
+            setattr(npu_output, "Fake", meta_outputs_con[idx])
+    elif isinstance(meta_outputs_con, FakeTensor):
+        view_npu_outputs = copy.copy(args[input_tensor_index])
+        setattr(view_npu_outputs, "Fake", meta_outputs_con)
+    else:
+        raise AssertionError("Other output types are not supported for view ops, except for tensor and tensor list.")
+    
+    set_ge_outputs(view_npu_outputs, meta_outputs)
+    return view_npu_outputs
+
+
+def guard_view_input(func):
+    def wrapper(*args, **kwargs):
+        if is_view_optimize:
+        #判断经过的target是可跳过的view类操作，则刷新反推的meta信息
+        #若为不可跳过的view类操作或计算类节点，则对参数做反推的推导
+            if is_view_case(args[1], args[2], args[4], args[0].inputs):
+                ge_outputs = _get_npu_outputs_of_view_ops(args[1], args[2], args[3], args[4])
+                return ge_outputs
+            else:
+                args_new = [contiguous(arg, args[0].inputs) for arg in args[2]]
+                kwargs_new = {key: contiguous(val, args[0].inputs) for key, val in args[3].items()}
+                args = (args[0], args[1], args_new, kwargs_new, args[4])
+        return func(*args, **kwargs)
+
+    return wrapper
+
+
+def is_view_optimize(compiler_config: CompilerConfig):
+    return compiler_config.experimental_config.enable_view_optimize

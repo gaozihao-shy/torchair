@@ -799,6 +799,9 @@ class Tensor:
         self._ge_dtype = torch_type_to_ge_type(dtype)
         self._desc.dtype = torch_type_to_ge_proto_type(dtype)
 
+    def set_only_meta(self, meta_output):
+        self._meta = meta_output
+
     def set_meta(self, meta_output):
         self._meta = meta_output
         if isinstance(meta_output, torch.Tensor):
@@ -806,6 +809,10 @@ class Tensor:
             self._symsize = list(meta_output.size())
             self._desc.attr['_meta'].s = compat_as_bytes(
                 f"Tensor(dtype={meta_output.dtype}, shape={meta_output.size()}")
+        elif isinstance(meta_output, list):
+            self._symsize = []
+            self._desc.attr['_meta'].s = compat_as_bytes(
+                f"{type(meta_output)}({meta_output})")
         else:
             if not is_sym(meta_output):
                 raise AssertionError
