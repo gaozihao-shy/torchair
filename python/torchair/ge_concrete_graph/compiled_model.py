@@ -1,10 +1,10 @@
 from typing import Any
-from torchair.ge_concrete_graph.ge_graph import GeGraph
+from torchair._ge_concrete_graph.ge_graph import GeGraph
 from torchair.core.backend import initialize_graph_engine, TorchNpuGraph
 from torchair.core.utils import logger
 from torchair.utils.export_utils import unserialize_dict_attr
-from torchair.ge_concrete_graph.utils import InputProcessing
-from torchair.ge_concrete_graph.ge_ir_pb2 import ModelDef
+from torchair._ge_concrete_graph.utils import InputProcessing
+from torchair._ge_concrete_graph.ge_ir_pb2 import ModelDef
 
 
 class CompiledModel(object):

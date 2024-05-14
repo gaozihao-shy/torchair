@@ -4,7 +4,7 @@ from typing import List, Set
 import torch
 
 from torchair.core.utils import logger
-from torchair.ge_concrete_graph.ge_ir_pb2 import GraphDef
+from torchair._ge_concrete_graph.ge_ir_pb2 import GraphDef
 from torchair.utils.path_manager import PathManager
 from torchair.utils.export_utils import get_export_rank_file_name
 

@@ -23,21 +23,21 @@ from torchair.core import _torchair
 from torchair.core.backend import initialize_graph_engine, TorchNpuGraph
 from torchair.core.concrete_graph import ConcreteGraphBase, ValuePack
 from torchair.core.utils import logger
-from torchair.ge_concrete_graph.ge_ir_pb2 import GraphDef, TensorDescriptor, TensorDef, OpDef
-from torchair.ge_concrete_graph.ge_ir_pb2 import DataType as ProtoDataType
-from torchair.ge_concrete_graph.ge_graph import Tensor as GeTensor
-from torchair.ge_concrete_graph.ge_graph import torch_type_to_ge_type, torch_type_to_ge_proto_type, default_ge_graph, \
+from torchair._ge_concrete_graph.ge_ir_pb2 import GraphDef, TensorDescriptor, TensorDef, OpDef
+from torchair._ge_concrete_graph.ge_ir_pb2 import DataType as ProtoDataType
+from torchair._ge_concrete_graph.ge_graph import Tensor as GeTensor
+from torchair._ge_concrete_graph.ge_graph import torch_type_to_ge_type, torch_type_to_ge_proto_type, default_ge_graph, \
     GeGraph, attr_scope, compat_as_bytes, DataType, Format, TensorSpec, is_sym, sym_to_ge_dtype, assert_args_checkout
-from torchair.ge_concrete_graph.graph_pass import optimize_sym_pack, optimize_reference_op_redundant_copy, \
+from torchair._ge_concrete_graph.graph_pass import optimize_sym_pack, optimize_reference_op_redundant_copy, \
     replace_data_to_refdata, get_frozen_flag, frozen_data_by_constplaceholder, remove_dead_data_and_gen_input_mapping
-from torchair.ge_concrete_graph.utils import convert_to_tensorboard, dump_graph, force_op_unknown_shape, \
+from torchair._ge_concrete_graph.utils import convert_to_tensorboard, dump_graph, force_op_unknown_shape, \
     is_host_data_tensor, get_used_sym_value_mapping, Placement, InputProcessing, compute_value_of_sym, \
     generate_sym_exper, get_sym_int_value, generate_shape_from_tensor, update_op_input_name_from_mapping
-from torchair.ge_concrete_graph.supported_declaration import Support
-from torchair.ge_concrete_graph.export_config_generete import generate_config
+from torchair._ge_concrete_graph.supported_declaration import Support
+from torchair._ge_concrete_graph.export_config_generete import generate_config
 from torchair.utils.export_utils import make_export_graph, get_export_file_name, serialize_str_dict_attr, \
     serialize_int_dict_attr
-from torchair.ge_concrete_graph.compiled_model import serialize_save_graph
+from torchair._ge_concrete_graph.compiled_model import serialize_save_graph
 from . import ge_apis as ge
 
 
@@ -138,7 +138,7 @@ def get_checkpoint_func(op: OpOverload):
 
 def _get_converter(name: Callable):
     if not name in _CONVERTERS:
-        from torchair.ge_concrete_graph.ge_converter import custom
+        from torchair._ge_concrete_graph.ge_converter import custom
         if hasattr(name, "_ge_converter"):
             return name._ge_converter
     return _CONVERTERS[name]
