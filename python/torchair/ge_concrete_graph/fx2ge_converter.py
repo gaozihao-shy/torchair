@@ -33,7 +33,8 @@ from torchair.ge_concrete_graph.graph_pass import optimize_sym_pack, optimize_re
     replace_data_to_refdata, get_frozen_flag, frozen_data_by_constplaceholder
 from torchair.ge_concrete_graph.utils import convert_to_tensorboard, dump_graph, force_op_unknown_shape, \
     is_host_data_tensor, get_used_sym_value_mapping, Placement, compute_value_of_sym, \
-    generate_sym_exper, get_sym_int_value, generate_shape_from_tensor, update_op_input_name_from_mapping
+    generate_sym_exper, get_sym_int_value, generate_shape_from_tensor, update_op_input_name_from_mapping, \
+    _get_hcom_group_from_graph
 from torchair.ge_concrete_graph.supported_declaration import Support
 from torchair.ge_concrete_graph.export_config_generete import generate_config
 from torchair.utils.export_utils import make_export_graph, get_export_file_name
@@ -604,6 +605,32 @@ class GeConcreteGraph(ConcreteGraphBase):
         from torchair.ge_concrete_graph.fx2ge_converter import _update_constplaceholder_attr_from_inputs
         from torchair.ge_concrete_graph.fx2ge_converter import _update_internal_format_from_inputs
         ''')
+        group_map = _get_hcom_group_from_graph(self.graph)
+        if len(group_map) != 0:
+            head.splice('''
+            from torchair.ge_concrete_graph.ge_graph import compat_as_bytes
+
+            hcom_ops_set = {"HcomAllReduce", "HcomReduceScatter", "HcomAllGather", "HcomBroadcast", "HcomReduce",
+                            "HcomSend", "HcomReceive", "HcomRemoteRead", "HcomRemoteRefRead", "HcomRemoteWrite",
+                            "HcomRemoteScatterWrite", "HcomAllToAllV", "HcomAllToAll", "HcomAllToAllVC",
+                            "HcomGatherAllToAllV", "HorovodAllgather", "HorovodAllreduce", "HorovodBroadcast"}
+
+            def init_hccl_group_and_update_graph(graph, group_map):
+                if len(group_map) == 0:
+                    return
+
+                pg_name_map = {}
+                rank = torch.distributed.get_rank()
+                for key,value in group_map.items():
+                    pg = torch.distributed.new_group(value)
+                    pg_name_map[key] = pg._get_backend(torch.device("npu")).get_hccl_comm_name(rank)
+
+                for op in graph.op:
+                    if op.type in hcom_ops_set:
+                        str_groupname = op.attr["group"].s.decode()
+                        op.attr["group"].s =  compat_as_bytes(pg_name_map[str_groupname])
+                return
+            ''')
         head.writelines(['', f'serialized_graph = {self.graph.SerializeToString()}'])
         head.writelines(['', f'global_compile_options = {{}}'])
         local_compile_options, global_compile_options = self._normalize_ge_option()
@@ -614,6 +641,12 @@ class GeConcreteGraph(ConcreteGraphBase):
             head.writeline(f'local_compile_options["{k}"] = "{v}"')
         head.writelines(['', 'initialize_graph_engine(global_compile_options)',
                          'ge_graph = GeGraph(serialized_model_def=serialized_graph)'])
+
+        if len(group_map) != 0:
+            head.writeline(f'group_map = {{}}')
+            for k, v in group_map.items():
+                head.writeline(f'group_map["{k}"] = {v}')
+            head.writeline(f'init_hccl_group_and_update_graph(ge_graph, group_map)')
 
         kernel = IndentedBuffer()
         kernel.writelines(['', '_is_first_run = True', f'def kernel(*args):'])
