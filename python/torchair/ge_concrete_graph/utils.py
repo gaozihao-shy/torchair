@@ -10,12 +10,6 @@ from torchair.utils.path_manager import PathManager
 from typing import Any, Dict, List, Tuple, Union, Callable
 
 
-hcom_ops_set = {"HcomAllReduce", "HcomReduceScatter", "HcomAllGather", "HcomBroadcast", "HcomReduce",
-                "HcomSend", "HcomReceive", "HcomRemoteRead", "HcomRemoteRefRead", "HcomRemoteWrite",
-                "HcomRemoteScatterWrite", "HcomAllToAllV", "HcomAllToAll", "HcomAllToAllVC",
-                "HcomGatherAllToAllV", "HorovodAllgather", "HorovodAllreduce", "HorovodBroadcast"}
-
-
 class Placement:
     UNDEFINED = -1
     HOST = 0
@@ -321,11 +315,3 @@ def get_graph_input_placements(graph: GraphDef):
         raise AssertionError(f"Graph {graph.name} data index is not continuous, please first reorder data index.")
     logger.info(f"Get graph {graph.name} input placements [{input_placements}].")
     return input_placements
-
-
-def _get_hcom_group_from_graph(graph: GraphDef):
-    group_map = {}
-    for op in graph.op:
-        if op.type in hcom_ops_set:
-            group_map[op.attr["group"].s.decode()] = list(op.attr["ranklist"].list.i)
-    return group_map
