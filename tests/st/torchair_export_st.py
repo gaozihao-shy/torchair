@@ -330,7 +330,7 @@ class TorchairSt(unittest.TestCase):
             src = f.read()
 
         assert src.count("op: \"Data\"") == 6
-        assert src.count("op: \"Pack\"") == 2
+        assert src.count("op: \"Pack\"") == 3
 
     def test_export_with_ref_data(self):
         class Model(torch.nn.Module):

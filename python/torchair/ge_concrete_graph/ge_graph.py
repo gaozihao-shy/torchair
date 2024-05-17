@@ -827,6 +827,10 @@ class Tensor:
             self._symsize = list(meta_output.size())
             self._desc.attr['_meta'].s = compat_as_bytes(
                 f"Tensor(dtype={meta_output.dtype}, shape={meta_output.size()}")
+        elif isinstance(meta_output, list):
+            self._symsize = []
+            self._desc.attr['_meta'].s = compat_as_bytes(
+                f"{type(meta_output)}({meta_output})")
         else:
             if not is_sym(meta_output):
                 raise AssertionError
