@@ -15,19 +15,18 @@ view_white_list = {'aten.permute.default': 0, 'aten.view.default': 0, 'aten.tran
                    'aten.slice.Tensor': 0}
 
 
-def is_sym_node(meta_dim, graph_inputs, arg):
-    is_single_sym_in_inputs = False
-    for graph_input in graph_inputs:
-        if graph_input.symsize is None:
-            continue
-        for dim_val in graph_input.symsize:
+def is_sym_node(meta_dim, arg):
+    if hasattr(arg, "Mapsym"):
+        mapsym = getattr(arg, "Mapsym")
+        for sym in mapsym.keys():
+            if meta_dim == sym:
+                return True
+    else:
+        arg_shape = getattr(arg, "Srcshape") if hasattr(arg, "Srcshape") else arg.symsize
+        for dim_val in arg_shape:
             if is_sym(dim_val) and dim_val == meta_dim:
-                is_single_sym_in_inputs = True
-    arg_shape = getattr(arg, "Srcshape") if hasattr(arg, "Srcshape") else arg.symsize
-    for dim_val in arg_shape:
-        if is_sym(dim_val) and dim_val == meta_dim:
-            is_single_sym_in_inputs = True 
-    return is_single_sym_in_inputs
+                return True
+    return False
 
 
 def set_ge_outputs(ge_outputs, meta_outputs):
@@ -62,24 +61,18 @@ def set_meta_tensor_info(arg):
 
 #对于slice，不支持start，end及stride为动态的场景
 #对于rehsape，不支持目标shape为无法获取的动态shape场景
-def is_view_case(target, args, meta_outputs, inputs):
+def is_view_case(target, args, meta_outputs):
+    is_view_support = False
     if str(target) == 'aten.slice.Tensor':
-        if len(args) < 3:
-            return True
-        if isinstance(args[2], Tensor) or isinstance(args[3], Tensor):
+        if is_sym(args[0].symsize[args[1]]):
             return False
-        if len(args) == 5:
-            if isinstance(args[4], Tensor) or args[4] != 1:
-                return False
-    if str(target) == 'aten.view.default':
-        is_view_support = False
+    if str(target) in view_white_list:
+        input_tensor_index = view_white_list.get(str(target))
+        is_view_support = True
         for meta_dim in meta_outputs.size():
             if is_sym(meta_dim):
-                is_view_support = is_sym_node(meta_dim, inputs, args[0])
-        return is_view_support
-    if str(target) in view_white_list :
-        return True
-    return False
+                is_view_support = is_sym_node(meta_dim, args[input_tensor_index])
+    return is_view_support  
 
 
 def _get_npu_outputs_of_view_ops(target, args, kwargs, meta_outputs):
@@ -91,6 +84,15 @@ def _get_npu_outputs_of_view_ops(target, args, kwargs, meta_outputs):
         meta_con = set_meta_tensor_info(args[input_tensor_index])
         setattr(args[input_tensor_index], "Srcshape", args[input_tensor_index].symsize)
         setattr(args[input_tensor_index], "Fake", meta_con)
+        setattr(args[input_tensor_index], "Mapsym", {})
+
+    if target is "aten.view.default" and hasattr(args[input_tensor_index], "Mapsym"):
+        if isinstance(args[1], Tensor):
+            mapsym = getattr(args[input_tensor_index], "Mapsym")
+            for idx, sym in enumerate(args[1].meta):
+                if is_sym(sym):
+                    mapsym[sym] = args[1].node.input[idx]
+            setattr(args[input_tensor_index], "Mapsym", mapsym)
 
     args_meta = [None] * len(args)
     kwargs_meta = {}
@@ -154,15 +156,15 @@ def _guard_view_input(func):
         if is_view_optimize:
         #判断经过的target是可跳过的view类操作，则刷新反推的meta信息
         #若为不可跳过的view类操作或计算类节点，则对参数做反推的推导
-            if is_view_case(args[1], args[2], args[4], args[0].inputs):
+            if is_view_case(args[1], args[2], args[4], args[0].graph):
                 ge_outputs = _get_npu_outputs_of_view_ops(args[1], args[2], args[3], args[4])
                 return ge_outputs
             elif args[1] == "output":
                 args_new = con_view_output(args[0], args[2][0])
                 args = (args[0], args[1], [args_new], args[3], args[4])                          
             else:
-                args_new = [contiguous(arg, args[0].inputs) for arg in args[2]]
-                kwargs_new = {key: contiguous(val, args[0].inputs) for key, val in args[3].items()}
+                args_new = [contiguous(arg, args[0].graph) for arg in args[2]]
+                kwargs_new = {key: contiguous(val, args[0].graph) for key, val in args[3].items()}
                 args = (args[0], args[1], args_new, kwargs_new, args[4])
         return func(*args, **kwargs)
 

@@ -6,7 +6,7 @@ from torchair.ge_concrete_graph.ge_graph import Tensor, is_sym, DataType
 from . import ge_apis as ge
 
 
-def is_contiguous(stride, shape):
+def is_contiguous(stride, shape, storage_size):
     if len(stride) != len(shape):
         return False
     if stride[-1] != 1:
@@ -14,6 +14,11 @@ def is_contiguous(stride, shape):
     for i in range(len(shape) - 1):
         if stride[i] != stride[i + 1] * shape[i + 1]:
             return False
+    real_size = 1
+    for v in shape:
+        real_size = real_size * hint_int(v)
+    if real_size != hint_int(storage_size):
+        return False
     return True
 
 
@@ -42,20 +47,18 @@ def gen_contiguous_stride(shapes):
 
 
 #获取动态shape，若遇到动态shape需要从graph_inputs和npu_input中获取，除此之外的动态shape目前不支持构造节点
-def get_sym_node_from_graph_inputs(npu_input, symbol_dim, graph_inputs):
-    for graph_input in graph_inputs:
-        if graph_input.symsize is None:
-            continue
-        for dim_idx, dim_val in enumerate(graph_input.symsize):
-            if is_sym(dim_val) and dim_val == symbol_dim:
-                return ge.Gather(ge.Shape(graph_input, dtype=DataType.DT_INT32), dim_idx)
+def get_sym_node_from_graph(npu_input, symbol_dim, graph):
     for dim_idx, dim_val in enumerate(getattr(npu_input, "Srcshape")):
         if is_sym(dim_val) and dim_val == symbol_dim:
             return ge.Gather(ge.Shape(npu_input, dtype=DataType.DT_INT32), dim_idx)
+    map = getattr(npu_input, "map")
+    for op in graph.op:
+        if op.name == map[str(symbol_dim)].split(":")[0]:
+            return Tensor(op)
     raise AssertionError("unsupported case for reshape.")
 
 
-def _build_slice_node(npu_input, offsets, dstsliceshape, graph_inputs):
+def _build_slice_node(npu_input, offsets, dstsliceshape, graph):
     if all([not sympy.simplify(str(meta_dim)).has(sympy.Symbol) for meta_dim in dstsliceshape]):
         return ge.Slice(npu_input, offsets, ge.Const(dstsliceshape, dtype=DataType.DT_INT64))
     
@@ -64,11 +67,11 @@ def _build_slice_node(npu_input, offsets, dstsliceshape, graph_inputs):
         if not sympy.simplify(str(meta_dim)).has(sympy.Symbol):
             target_shape.append(ge.Const(meta_dim, dtype=DataType.DT_INT64))
         else:
-            target_shape.append(get_sym_node_from_graph_inputs(npu_input, meta_dim, graph_inputs))
+            target_shape.append(get_sym_node_from_graph(npu_input, meta_dim, graph))
     return ge.Slice(npu_input, offsets, ge.Pack(target_shape, N=len(target_shape), axis=0))
 
 
-def _build_reshape_node(npu_input, meta_size, graph_inputs):
+def _build_reshape_node(npu_input, meta_size, graph):
     if all([not sympy.simplify(str(meta_dim)).has(sympy.Symbol) for meta_dim in meta_size]):
         return ge.Reshape(npu_input, ge.Const(meta_size, dtype=DataType.DT_INT64))
 
@@ -77,7 +80,7 @@ def _build_reshape_node(npu_input, meta_size, graph_inputs):
         if not sympy.simplify(str(meta_dim)).has(sympy.Symbol):
             target_shape.append(ge.Const(meta_dim, dtype=DataType.DT_INT64))
         else:
-            target_shape.append(get_sym_node_from_graph_inputs(npu_input, meta_dim, graph_inputs))
+            target_shape.append(get_sym_node_from_graph(npu_input, meta_dim, graph))
     return ge.Reshape(npu_input, ge.Pack(target_shape, N=len(target_shape), axis=0))
 
 
@@ -170,7 +173,7 @@ def _is_need_reshape(srcshape, dstshape):
     return srcshape != dstshape
 
 
-def _optimize_non_contiguous(npu_input, meta_input, graph_inputs, operator_need):
+def _optimize_non_contiguous(npu_input, meta_input, graph, operator_need):
     npu_shape = getattr(npu_input, "Srcshape")
     meta_shape = list(meta_input.size())
     meta_stride = list(meta_input.stride())
@@ -196,36 +199,36 @@ def _optimize_non_contiguous(npu_input, meta_input, graph_inputs, operator_need)
     #根据计算的参数插入节点，输出时插入reshape返还一开始剔除的shape
     if operator_need["need_slice"]:
         if operator_need["need_reshape"]:
-            npu_input = _build_reshape_node(npu_input, srcsliceshape, graph_inputs)
-        slice_outputs = _build_slice_node(npu_input, offsets, dstsliceshape, graph_inputs)
+            npu_input = _build_reshape_node(npu_input, srcsliceshape, graph)
+        slice_outputs = _build_slice_node(npu_input, offsets, dstsliceshape, graph)
         if operator_need["need_transpose"]:
             npu_input = ge.Transpose(slice_outputs, permlist)
             if _is_need_reshape(meta_shape, dsttransshape):
-                npu_input = _build_reshape_node(npu_input, meta_shape, graph_inputs)
+                npu_input = _build_reshape_node(npu_input, meta_shape, graph)
         else:
             npu_input = slice_outputs
             if _is_need_reshape(meta_shape, dstsliceshape):
-                npu_input = _build_reshape_node(npu_input, meta_shape, graph_inputs)
+                npu_input = _build_reshape_node(npu_input, meta_shape, graph)
     
     if operator_need["need_transpose"]:
         if operator_need["need_reshape"]:
-            npu_input = _build_reshape_node(npu_input, srctransshape, graph_inputs)
+            npu_input = _build_reshape_node(npu_input, srctransshape, graph)
         npu_input = ge.Transpose(npu_input, permlist)
         if _is_need_reshape(meta_shape, dsttransshape):
-            npu_input = _build_reshape_node(npu_input, meta_shape, graph_inputs)
+            npu_input = _build_reshape_node(npu_input, meta_shape, graph)
     else:
-        npu_input = _build_reshape_node(npu_input, meta_shape, graph_inputs)
+        npu_input = _build_reshape_node(npu_input, meta_shape, graph)
 
     return npu_input
 
 
-def contiguous(npu_input, graph_inputs):
+def contiguous(npu_input, graph):
     if isinstance(npu_input, ValuePack):
         npu_input = npu_input.npu
     #非Tensor的arg直接返回
     if not hasattr(npu_input, "Fake"):
         if isinstance(npu_input, (list, tuple)):
-            return [contiguous(arg, graph_inputs) for arg in npu_input]
+            return [contiguous(arg, graph) for arg in npu_input]
         return npu_input
 
     npu_shape = getattr(npu_input, "Srcshape")
@@ -234,6 +237,7 @@ def contiguous(npu_input, graph_inputs):
     meta_shape = list(meta_input.size())
     meta_stride = list(meta_input.stride())
     meta_offset = meta_input.storage_offset()
+    meta_storage_size = meta_input.storage().size()
 
     operator_need = {"need_transpose":False, "need_slice":False, "need_reshape":False}
     #未经过view类操作的arg直接返回
@@ -241,10 +245,10 @@ def contiguous(npu_input, graph_inputs):
         return npu_input
 
     #经过view类操作的arg判断是否为连续，若为连续则只经过Reshape；若为非连续则进入反推判断
-    if is_contiguous(meta_stride, meta_shape):
-        npu_input = _build_reshape_node(npu_input, meta_input.size(), graph_inputs)
+    if is_contiguous(meta_stride, meta_shape, meta_storage_size):
+        npu_input = _build_reshape_node(npu_input, meta_input.size(), graph)
     else:
-        npu_input = _optimize_non_contiguous(npu_input, meta_input, graph_inputs, operator_need)
+        npu_input = _optimize_non_contiguous(npu_input, meta_input, graph, operator_need)
 
     #经过反推后，arg的meta信息应与实际的meta信息一致，重新刷新
     npu_input.set_meta(meta_input)
