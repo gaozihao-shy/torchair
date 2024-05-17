@@ -19,7 +19,7 @@ def is_sym_node(meta_dim, arg):
     if hasattr(arg, "Mapsym"):
         mapsym = getattr(arg, "Mapsym")
         for sym in mapsym.keys():
-            if meta_dim == sym[0]:
+            if str(meta_dim) == sym:
                 return True
     else:
         arg_shape = getattr(arg, "Srcshape") if hasattr(arg, "Srcshape") else arg.symsize
@@ -71,7 +71,7 @@ def is_view_case(target, args, meta_outputs):
             mapsym = getattr(args[0], "Mapsym", {})
             for idx, sym in enumerate(args[1].meta):
                 if is_sym(sym):
-                    mapsym[(sym)] = args[1].node.input[idx]
+                    mapsym[str(sym)] = args[1].node.input[idx]
             setattr(args[0], "Mapsym", mapsym)
     if str(target) in view_white_list:
         input_tensor_index = view_white_list.get(str(target))
