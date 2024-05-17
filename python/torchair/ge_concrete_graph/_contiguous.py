@@ -51,9 +51,9 @@ def get_sym_node_from_graph(npu_input, symbol_dim, graph):
     for dim_idx, dim_val in enumerate(getattr(npu_input, "Srcshape")):
         if is_sym(dim_val) and dim_val == symbol_dim:
             return ge.Gather(ge.Shape(npu_input, dtype=DataType.DT_INT32), dim_idx)
-    map = getattr(npu_input, "map")
+    mapsym = getattr(npu_input, "Mapsym")
     for op in graph.op:
-        if op.name == map[str(symbol_dim)].split(":")[0]:
+        if op.name == mapsym[(symbol_dim)].split(":")[0]:
             return Tensor(op)
     raise AssertionError("unsupported case for reshape.")
 
