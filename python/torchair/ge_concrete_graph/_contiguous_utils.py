@@ -9,7 +9,7 @@ from torch._subclasses.fake_tensor import FakeTensor
 from torchair.core.concrete_graph import ValuePack
 from torchair.configs.compiler_config import CompilerConfig
 from torchair.ge_concrete_graph.ge_graph import is_sym, Tensor
-from python.torchair.ge_concrete_graph._contiguous import gen_contiguous_storagesize, gen_contiguous_stride, contiguous
+from torchair.ge_concrete_graph._contiguous import gen_contiguous_storagesize, gen_contiguous_stride, contiguous
 
 view_white_list = {'aten.permute.default': 0, 'aten.view.default': 0, 'aten.transpose.int': 0, 'aten.t.default': 0,
                    'aten.slice.Tensor': 0}
@@ -66,6 +66,13 @@ def is_view_case(target, args, meta_outputs):
     if str(target) == 'aten.slice.Tensor':
         if is_sym(args[0].symsize[args[1]]):
             return False
+    if str(target) == "aten.view.default":
+        if isinstance(args[1], Tensor):
+            mapsym = getattr(args[0], "Mapsym", {})
+            for idx, sym in enumerate(args[1].meta):
+                if is_sym(sym):
+                    mapsym[sym] = args[1].node.input[idx]
+            setattr(args[0], "Mapsym", mapsym)
     if str(target) in view_white_list:
         input_tensor_index = view_white_list.get(str(target))
         is_view_support = True
@@ -84,15 +91,6 @@ def _get_npu_outputs_of_view_ops(target, args, kwargs, meta_outputs):
         meta_con = set_meta_tensor_info(args[input_tensor_index])
         setattr(args[input_tensor_index], "Srcshape", args[input_tensor_index].symsize)
         setattr(args[input_tensor_index], "Fake", meta_con)
-        setattr(args[input_tensor_index], "Mapsym", {})
-
-    if target is "aten.view.default" and hasattr(args[input_tensor_index], "Mapsym"):
-        if isinstance(args[1], Tensor):
-            mapsym = getattr(args[input_tensor_index], "Mapsym")
-            for idx, sym in enumerate(args[1].meta):
-                if is_sym(sym):
-                    mapsym[sym] = args[1].node.input[idx]
-            setattr(args[input_tensor_index], "Mapsym", mapsym)
 
     args_meta = [None] * len(args)
     kwargs_meta = {}
@@ -147,7 +145,7 @@ def con_view_output(graph, args):
                 break
         if is_view2output_flag:
             continue
-        args_new.append(contiguous(arg, graph.inputs))
+        args_new.append(contiguous(arg, graph.graph))
     return args_new
 
         
@@ -156,7 +154,7 @@ def _guard_view_input(func):
         if is_view_optimize:
         #判断经过的target是可跳过的view类操作，则刷新反推的meta信息
         #若为不可跳过的view类操作或计算类节点，则对参数做反推的推导
-            if is_view_case(args[1], args[2], args[4], args[0].graph):
+            if is_view_case(args[1], args[2], args[4]):
                 ge_outputs = _get_npu_outputs_of_view_ops(args[1], args[2], args[3], args[4])
                 return ge_outputs
             elif args[1] == "output":
