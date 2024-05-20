@@ -342,6 +342,8 @@ class ModelCacheSaver:
         self._code_id = None
         self.input_parameters: List[Tuple[str, bool]] = []
 
+        self.errors = []  # for record caching errors
+
     def save_reserved_params(self, gm: torch.fx.GraphModule):
         if self.model is None:
             return
@@ -362,10 +364,11 @@ class ModelCacheSaver:
                     found_named_param = True
                     break
             if not found_named_param:
-                if not hasattr(gm, '_param_name_to_source'):
-                    raise RuntimeError(f"Failed to locate source for gm parameter {name}")
-                source = gm._param_name_to_source[name].name()
-                self.input_parameters.append((source, False))
+                try:
+                    source = getattr(gm, '_param_name_to_source')[name].name()
+                    self.input_parameters.append((source, False))
+                except AttributeError or KeyError or ValueError as e:
+                    self.errors.append(f"Failed to find source for gm parameter {name} as {e}")
 
     def save_compiled_fx(self, fx: torch.fx.GraphModule, example_inputs: List[torch.Tensor], config: CompilerConfig,
                          py_code: str):
@@ -396,6 +399,9 @@ class ModelCacheSaver:
             logger.warning_once(
                 f"Skip cache as {self.name} recompiled, set torch._logging.set_logs(recompiles=True) for details")
             self.__class__.remove_cache(self.cache_bin)
+            return
+        if len(self.errors) > 0:
+            logger.warning(f"Skip cache {self.name} as following errors: {self.errors}")
             return
         self._code_id = code_id
         self.compiled_model.compiled_fn = ctypes.cast(code_id, ctypes.py_object).value
