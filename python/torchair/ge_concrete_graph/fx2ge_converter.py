@@ -266,39 +266,6 @@ def register_fx_node_ge_converter(aten_op):
     return Converter(aten_op)
 
 
-def _normalize_ge_graph(graph: GraphDef):
-    for op in graph.op:
-        op.attr["_input_name_key"].list.s[:] = [compat_as_bytes(desc.name) for desc in op.input_desc]
-        op.attr["_input_name_value"].list.i[:] = list(range(len(op.input_desc)))
-        op.attr["_output_name_key"].list.s[:] = [compat_as_bytes(desc.name) for desc in op.output_desc]
-        op.attr["_output_name_value"].list.i[:] = list(range(len(op.output_desc)))
-
-        if op.type == "Data" or op.type == "RefData":
-            continue
-        for desc in op.input_desc:
-            if not '_is_unfed_optional' in desc.attr:
-                desc.layout = "ND"
-                if desc.dtype == ProtoDataType.DT_UNDEFINED:
-                    desc.dtype = ProtoDataType.DT_FLOAT
-        for desc in op.output_desc:
-            desc.layout = "ND"
-            if desc.dtype == ProtoDataType.DT_UNDEFINED:
-                desc.dtype = ProtoDataType.DT_FLOAT
-        if 'input_layout_info' in op.attr:
-            indices = op.attr['input_layout_info'].list.i
-            layouts = op.attr['input_layout_info'].list.s
-            for index, layout in zip(indices, layouts):
-                desc = op.input_desc[index]
-                if not '_is_unfed_optional' in desc.attr:
-                    desc.layout = layout.decode()
-        if 'output_layout_info' in op.attr:
-            indices = op.attr['output_layout_info'].list.i
-            layouts = op.attr['output_layout_info'].list.s
-            for index, layout in zip(indices, layouts):
-                desc = op.output_desc[index]
-                desc.layout = layout.decode()
-
-
 def _update_internal_format_from_inputs(graph: GraphDef, runtime_inputs):
     if 'torch_npu' not in sys.modules:
         logger.info(f'The internal format will only be enabled in a torch npu env.'
@@ -572,7 +539,7 @@ class GeConcreteGraph(ConcreteGraphBase):
             if isinstance(input_func, _DiscontiguousTensorInput):
                 self._cloned_ge_input_mapping[ge_index] = input_func.fx_input_idx
 
-        _normalize_ge_graph(self.graph)
+        self.graph.normalize()
 
     def update_graph_with_runtime(self, inputs, fx_inputs):
         if self._is_compiled:

@@ -12,7 +12,13 @@ from torch.fx.node import Argument, Target
 from torch.utils._mode_utils import no_dispatch
 
 from torchair.core.utils import logger
-from torchair.ge_concrete_graph.ge_ir_pb2 import ModelDef, GraphDef, OpDef, AttrDef, TensorDescriptor
+from torchair.ge_concrete_graph.ge_ir_pb2 import (
+    ModelDef,
+    GraphDef,
+    OpDef,
+    AttrDef,
+    TensorDescriptor,
+)
 from torchair.ge_concrete_graph.ge_ir_pb2 import DataType as ProtoDataType
 
 local_variable = threading.local()
@@ -37,41 +43,41 @@ class Format(Enum):
 
 
 class DataType:
-    DT_FLOAT = 0            # float type
-    DT_FLOAT16 = 1          # fp16 type
-    DT_INT8 = 2             # int8 type
-    DT_INT16 = 6            # int16 type
-    DT_UINT16 = 7           # uint16 type
-    DT_UINT8 = 4            # uint8 type
-    DT_INT32 = 3            #
-    DT_INT64 = 9            # int64 type
-    DT_UINT32 = 8           # unsigned int32
-    DT_UINT64 = 10          # unsigned int64
-    DT_BOOL = 12            # bool type
-    DT_DOUBLE = 11          # double type
-    DT_STRING = 13          # string type
-    DT_DUAL_SUB_INT8 = 14   # dual output int8 type
+    DT_FLOAT = 0  # float type
+    DT_FLOAT16 = 1  # fp16 type
+    DT_INT8 = 2  # int8 type
+    DT_INT16 = 6  # int16 type
+    DT_UINT16 = 7  # uint16 type
+    DT_UINT8 = 4  # uint8 type
+    DT_INT32 = 3  #
+    DT_INT64 = 9  # int64 type
+    DT_UINT32 = 8  # unsigned int32
+    DT_UINT64 = 10  # unsigned int64
+    DT_BOOL = 12  # bool type
+    DT_DOUBLE = 11  # double type
+    DT_STRING = 13  # string type
+    DT_DUAL_SUB_INT8 = 14  # dual output int8 type
     DT_DUAL_SUB_UINT8 = 15  # dual output uint8 type
-    DT_COMPLEX64 = 16       # complex64 type
-    DT_COMPLEX128 = 17      # complex128 type
-    DT_QINT8 = 18           # qint8 type
-    DT_QINT16 = 19          # qint16 type
-    DT_QINT32 = 20          # qint32 type
-    DT_QUINT8 = 21          # quint8 type
-    DT_QUINT16 = 22         # quint16 type
-    DT_RESOURCE = 23        # resource type
-    DT_STRING_REF = 24      # string ref type
-    DT_DUAL = 25            # dual output type
-    DT_VARIANT = 26         # dt_variant type
-    DT_BF16 = 27            # bf16 type
+    DT_COMPLEX64 = 16  # complex64 type
+    DT_COMPLEX128 = 17  # complex128 type
+    DT_QINT8 = 18  # qint8 type
+    DT_QINT16 = 19  # qint16 type
+    DT_QINT32 = 20  # qint32 type
+    DT_QUINT8 = 21  # quint8 type
+    DT_QUINT16 = 22  # quint16 type
+    DT_RESOURCE = 23  # resource type
+    DT_STRING_REF = 24  # string ref type
+    DT_DUAL = 25  # dual output type
+    DT_VARIANT = 26  # dt_variant type
+    DT_BF16 = 27  # bf16 type
     # Used to indicate a DataType field has not been set.
     DT_UNDEFINED = 28
-    DT_INT4 = 29            # int4 type
-    DT_UINT1 = 30           # uint1 type
-    DT_INT2 = 31            # int2 type
-    DT_UINT2 = 32           # uint2 type
-    DT_COMPLEX32 = 33       # complex64 type
-    DT_MAX = 34             # Mark the boundaries of data types
+    DT_INT4 = 29  # int4 type
+    DT_UINT1 = 30  # uint1 type
+    DT_INT2 = 31  # int2 type
+    DT_UINT2 = 32  # uint2 type
+    DT_COMPLEX32 = 33  # complex64 type
+    DT_MAX = 34  # Mark the boundaries of data types
 
 
 class TensorType:
@@ -476,27 +482,28 @@ class _GraphRngState:
         self._gen = gen
         self._consumed = 0
         if self._gen is None:
-            if hasattr(torch, 'npu'):
+            if hasattr(torch, "npu"):
                 idx = torch.npu.current_device()
                 self._gen = torch.npu.default_generators[idx]
             else:
                 # for st test on cpu:
                 torch.manual_seed(10)
                 self._gen = torch.default_generator
-        self._seed = Const(self._gen.initial_seed(),
-                            dtype=DataType.DT_INT64,
-                            node_name='initial_seed')
-        self._offsets = Data(index=get_default_ge_graph().num_inputs,
-                             dtype=DataType.DT_INT64,
-                             shape=[1],
-                             placement='CPU',
-                             node_name='offset_list')
+        self._seed = Const(
+            self._gen.initial_seed(), dtype=DataType.DT_INT64, node_name="initial_seed"
+        )
+        self._offsets = Data(
+            index=get_default_ge_graph().num_inputs,
+            dtype=DataType.DT_INT64,
+            shape=[1],
+            placement="CPU",
+            node_name="offset_list",
+        )
         self._offset_count = 0
         self._offset_lists = []
         self._unpack_offset = get_default_ge_graph().op.add()
         self._unpack_offset.type = "Unpack"
-        self._unpack_offset.name = next_unique_name(
-            None, 'unpack_generator_offsets')
+        self._unpack_offset.name = next_unique_name(None, "unpack_generator_offsets")
         self._unpack_offset.input.append(self._offsets.tensor)
         self._unpack_offset.input_desc.add().CopyFrom(self._offsets.desc)
         self._unpack_offset.input_desc[-1].name = "x"
@@ -537,17 +544,24 @@ def _create_graph_pg(graph):
                 rank = torch.distributed.get_rank()
             ranklist = list(op.attr["ranklist"].list.i)
             pg = torch.distributed.new_group(ranklist)
-            group_map[group_name] = pg._get_backend(torch.device("npu")).get_hccl_comm_name(rank)
-            logger.info(f'Create process group {group_map[group_name]} for group_name {group_name} '
-                        f'use ranklist {ranklist} on rank {rank}')
+            group_map[group_name] = pg._get_backend(
+                torch.device("npu")
+            ).get_hccl_comm_name(rank)
+            logger.info(
+                f"Create process group {group_map[group_name]} for group_name {group_name} "
+                f"use ranklist {ranklist} on rank {rank}"
+            )
         op.attr["group"].s = compat_as_bytes(group_map[group_name])
 
 
 class GeGraph(object):
     def __init__(self, model_def=None, serialized_model_def=None, name=None):
         from torchair.core._backend import TorchNpuGraph
+
         if model_def is not None and serialized_model_def is not None:
-            raise AssertionError(f"Unsupported init method: both model_def and serialized_model_def are specified.")
+            raise AssertionError(
+                f"Unsupported init method: both model_def and serialized_model_def are specified."
+            )
         elif model_def is None and serialized_model_def is None:
             self._model = ModelDef()
             self._proto = self._model.graph.add()
@@ -567,11 +581,13 @@ class GeGraph(object):
         self._named_inputs_func = {}
 
     def _python_code_init(self):
-        python_code = ''
-        python_code += '# -*- coding: utf-8 -*-\n'
-        python_code += 'from torch import tensor\n'
-        python_code += 'from torchair.ge_concrete_graph import ge_apis as ge\n'
-        python_code += 'from torchair.ge_concrete_graph.ge_graph import get_default_ge_graph\n\n'
+        python_code = ""
+        python_code += "# -*- coding: utf-8 -*-\n"
+        python_code += "from torch import tensor\n"
+        python_code += "from torchair.ge_concrete_graph import ge_apis as ge\n"
+        python_code += (
+            "from torchair.ge_concrete_graph.ge_graph import get_default_ge_graph\n\n"
+        )
         return python_code
 
     def SerializeToString(self):
@@ -591,6 +607,47 @@ class GeGraph(object):
     def auto_tune(self, example_inputs=[], stream=None):
         self._executor.auto_tune(example_inputs, stream)
 
+    @staticmethod
+    def normalize_op(op: OpDef):
+        op.attr["_input_name_key"].list.s[:] = [
+            compat_as_bytes(desc.name) for desc in op.input_desc
+        ]
+        op.attr["_input_name_value"].list.i[:] = list(range(len(op.input_desc)))
+        op.attr["_output_name_key"].list.s[:] = [
+            compat_as_bytes(desc.name) for desc in op.output_desc
+        ]
+        op.attr["_output_name_value"].list.i[:] = list(range(len(op.output_desc)))
+
+        if op.type == "Data" or op.type == "RefData":
+            return op
+        for desc in op.input_desc:
+            if not "_is_unfed_optional" in desc.attr:
+                desc.layout = "ND"
+                if desc.dtype == ProtoDataType.DT_UNDEFINED:
+                    desc.dtype = ProtoDataType.DT_FLOAT
+        for desc in op.output_desc:
+            desc.layout = "ND"
+            if desc.dtype == ProtoDataType.DT_UNDEFINED:
+                desc.dtype = ProtoDataType.DT_FLOAT
+        if "input_layout_info" in op.attr:
+            indices = op.attr["input_layout_info"].list.i
+            layouts = op.attr["input_layout_info"].list.s
+            for index, layout in zip(indices, layouts):
+                desc = op.input_desc[index]
+                if not "_is_unfed_optional" in desc.attr:
+                    desc.layout = layout.decode()
+        if "output_layout_info" in op.attr:
+            indices = op.attr["output_layout_info"].list.i
+            layouts = op.attr["output_layout_info"].list.s
+            for index, layout in zip(indices, layouts):
+                desc = op.output_desc[index]
+                desc.layout = layout.decode()
+        return op
+
+    def normalize(self):
+        for op in self._proto.op:
+            self.normalize_op(op)
+
     def __getattr__(self, v):
         return getattr(self._proto, v)
 
@@ -606,28 +663,30 @@ class GeGraph(object):
 
     @staticmethod
     def format_python_code(outputs, func_name, ge_node_name, args, kwargs):
-        args_string = ', '.join([f'{i}' for i in args])
-        kwargs_string = ', '.join([f'{i}' for i in kwargs])
+        args_string = ", ".join([f"{i}" for i in args])
+        kwargs_string = ", ".join([f"{i}" for i in kwargs])
         inputs_string = ", ".join([i for i in [args_string, kwargs_string] if i])
         if ge_node_name is not None:
-            return f'{outputs} = {func_name}({inputs_string}, node_name="{ge_node_name}")'
+            return (
+                f'{outputs} = {func_name}({inputs_string}, node_name="{ge_node_name}")'
+            )
         else:
-            return f'{outputs} = {func_name}({inputs_string})'
+            return f"{outputs} = {func_name}({inputs_string})"
 
     def add_python_code(self, args, kwargs, outputs, func):
         args_list = parse_inputs(args)
         kwargs_list = parse_kwargs(kwargs)
         func_name = f"ge.{func.__name__}"
 
-        outputs_name = ', '.join(parse_inputs(outputs, mode='output'))
-        if func.__name__ == 'NetOutput':
-            outputs_name = f'\n{outputs_name}'
+        outputs_name = ", ".join(parse_inputs(outputs, mode="output"))
+        if func.__name__ == "NetOutput":
+            outputs_name = f"\n{outputs_name}"
 
         ge_name = outputs.node.name if isinstance(outputs, Tensor) else None
         # if node_name is in kwargs, no need to add ge_name
-        if 'node_name' in kwargs.keys():
+        if "node_name" in kwargs.keys():
             ge_name = None
-        self._python_code += f'{self.format_python_code(outputs_name, func_name, ge_name, args_list, kwargs_list)}\n'
+        self._python_code += f"{self.format_python_code(outputs_name, func_name, ge_name, args_list, kwargs_list)}\n"
 
     @property
     def python_code(self):
@@ -659,7 +718,9 @@ class GeGraph(object):
 
     def rng_state(self, philox_num: int = -1, gen: torch.Generator = None):
         _graph_rng_state = self._generator_rng_state[gen]
-        self.record_input_func(_graph_rng_state._offsets.node.name, _RngStatusInput(_graph_rng_state))
+        self.record_input_func(
+            _graph_rng_state._offsets.node.name, _RngStatusInput(_graph_rng_state)
+        )
         return _graph_rng_state.next(philox_num)
 
     def get_graph_rng_state(self, gen: torch.Generator = None):
@@ -673,7 +734,7 @@ class GeGraph(object):
 
     def record_input_func(self, name, input_func):
         if name in self._named_inputs_func.keys():
-            logger.warning(f'Input func has been recorded repeatedly for data {name}')
+            logger.warning(f"Input func has been recorded repeatedly for data {name}")
         self._named_inputs_func[name] = input_func
 
     @property
@@ -732,7 +793,7 @@ def next_unique_name(name: str, op: str):
         _g_name_dict[op] = 0
         return op
     _g_name_dict[op] += 1
-    return f'{op}_{_g_name_dict[op]}'
+    return f"{op}_{_g_name_dict[op]}"
 
 
 class TensorSpec:
@@ -764,7 +825,9 @@ class TensorSpec:
     @property
     def size(self):
         if self._size is None:
-            raise AssertionError(f"Trying get size() from dynamic spec {self} is not allowed")
+            raise AssertionError(
+                f"Trying get size() from dynamic spec {self} is not allowed"
+            )
         return self._size
 
     @property
@@ -772,14 +835,14 @@ class TensorSpec:
         return len(self._symsize)
 
     def __repr__(self) -> str:
-        return f'TensorSpec(dtype={_ge_proto_dtype_str(_ge_dtype_to_ge_proto_dtype(self._ge_dtype))}, size={self._symsize})'
+        return f"TensorSpec(dtype={_ge_proto_dtype_str(_ge_dtype_to_ge_proto_dtype(self._ge_dtype))}, size={self._symsize})"
 
 
 class Tensor:
     def __init__(self, node: OpDef, index: int = 0):
         self._node = node
         self._index = index
-        self._tensor = f'{node.name}:{index}'
+        self._tensor = f"{node.name}:{index}"
         self._desc = node.output_desc[index]
         self._meta = None
         self._symsize = None
@@ -800,7 +863,7 @@ class Tensor:
 
     @property
     def controller(self):
-        return f'{self._node.name}:-1'
+        return f"{self._node.name}:-1"
 
     @property
     def dtype(self):
@@ -823,7 +886,7 @@ class Tensor:
     @property
     def symsize(self):
         return self._symsize
-    
+
     def set_torch_dtype(self, dtype):
         self._torch_dtype = dtype
         self._ge_dtype = torch_type_to_ge_type(dtype)
@@ -834,24 +897,27 @@ class Tensor:
         if isinstance(meta_output, torch.Tensor):
             self.set_torch_dtype(meta_output.dtype)
             self._symsize = list(meta_output.size())
-            self._desc.attr['_meta'].s = compat_as_bytes(
-                f"Tensor(dtype={meta_output.dtype}, shape={meta_output.size()}")
+            self._desc.attr["_meta"].s = compat_as_bytes(
+                f"Tensor(dtype={meta_output.dtype}, shape={meta_output.size()}"
+            )
         elif isinstance(meta_output, list):
             self.set_torch_dtype(list_to_torch_dtype(meta_output))
             self._symsize = [len(meta_output)]
-            self._desc.attr['_meta'].s = compat_as_bytes(
-                f"{type(meta_output)}({meta_output})")
+            self._desc.attr["_meta"].s = compat_as_bytes(
+                f"{type(meta_output)}({meta_output})"
+            )
         else:
             if not is_sym(meta_output):
                 raise AssertionError
             self.set_torch_dtype(sym_to_torch_dtype(meta_output))
             self._symsize = []
-            self._desc.attr['_meta'].s = compat_as_bytes(
-                f"{type(meta_output)}({meta_output})")
+            self._desc.attr["_meta"].s = compat_as_bytes(
+                f"{type(meta_output)}({meta_output})"
+            )
 
     def __repr__(self) -> str:
-        return f'Tensor({self.tensor}, dtype={_ge_proto_dtype_str(self.desc.dtype)}, size={self._symsize})'
-    
+        return f"Tensor({self.tensor}, dtype={_ge_proto_dtype_str(self.desc.dtype)}, size={self._symsize})"
+
     def get_numel(self):
         if self._symsize is None:
             raise AssertionError(f"Tensor {self} cannot get numel")
@@ -861,7 +927,9 @@ class Tensor:
         return numel
 
 
-def get_ge_rng_state(philox_num: int = -1, gen: torch.Generator = None) -> Tuple[int, Tensor]:
+def get_ge_rng_state(
+    philox_num: int = -1, gen: torch.Generator = None
+) -> Tuple[int, Tensor]:
     return get_default_ge_graph().rng_state(philox_num, gen)
 
 
@@ -873,6 +941,7 @@ def array_default_f32(v, dtype=None):
     if isinstance(v, float) and dtype is None:
         dtype = np.float32
     return np.array(v, dtype=dtype)
+
 
 def list_depth_check(inputs):
     list_depth = 1
@@ -887,28 +956,29 @@ def list_depth_check(inputs):
 
     return inputs
 
-def _parse_variables(variables, mode='input'):
+
+def _parse_variables(variables, mode="input"):
     # Due to the interception of regular Tensor formatting in fake mode,
     # the string method is used here to avoid errors.
     if isinstance(variables, torch.Tensor):
         return str(variables)
 
     if not isinstance(variables, Tensor):
-        return f'{variables}'
+        return f"{variables}"
 
-    if variables.node.type == 'Const' and mode == 'input':
-        variables_value = variables.node.attr['_readable_value'].s.decode()
-        variables_name = f'ge.Const({variables_value}, dtype={_ge_proto_dtype_to_ge_dtype(variables.desc.dtype)})'
+    if variables.node.type == "Const" and mode == "input":
+        variables_value = variables.node.attr["_readable_value"].s.decode()
+        variables_name = f"ge.Const({variables_value}, dtype={_ge_proto_dtype_to_ge_dtype(variables.desc.dtype)})"
     else:
         variables_name = f'{variables.tensor.replace(":", "_").replace("/", "_")}'
     return variables_name
 
 
-def parse_inputs(inputs, mode='input'):
+def parse_inputs(inputs, mode="input"):
     if inputs is None:
-        return [''] if mode == 'input' else ['_']
+        return [""] if mode == "input" else ["_"]
 
-    if mode == 'output':
+    if mode == "output":
         inputs = list_depth_check(inputs)
 
     inputs_name_list = []
@@ -917,18 +987,20 @@ def parse_inputs(inputs, mode='input'):
             tmp_inputs_name_list = []
             for tmp_input in tmp_inputs:
                 tmp_inputs_name_list.append(_parse_variables(tmp_input))
-            inputs_name_list.append(f"[{', '.join([f'{i}' for i in tmp_inputs_name_list])}]")
+            inputs_name_list.append(
+                f"[{', '.join([f'{i}' for i in tmp_inputs_name_list])}]"
+            )
         else:
-            inputs_name_list.append(f'{_parse_variables(tmp_inputs)}')
+            inputs_name_list.append(f"{_parse_variables(tmp_inputs)}")
     return inputs_name_list
 
 
 def parse_kwargs(kwargs):
     kwargs_list = []
-    for k,v in kwargs.items():
+    for k, v in kwargs.items():
         if isinstance(v, str):
             v = f'"{v}"'
-        kwargs_list.append(f'{k}={v}')
+        kwargs_list.append(f"{k}={v}")
     return kwargs_list
 
 
@@ -961,9 +1033,20 @@ def _get_promoted_dtype(inputs: list) -> Tuple[List[DataType], List[DataType]]:
     i_dtypes = []
 
     for dtype in dtypes:
-        if dtype in [DataType.DT_BF16, DataType.DT_FLOAT16, DataType.DT_FLOAT, DataType.DT_DOUBLE]:
+        if dtype in [
+            DataType.DT_BF16,
+            DataType.DT_FLOAT16,
+            DataType.DT_FLOAT,
+            DataType.DT_DOUBLE,
+        ]:
             f_dtypes.append(dtype)
-        elif dtype in [DataType.DT_INT8, DataType.DT_UINT8, DataType.DT_INT32, DataType.DT_UINT32, DataType.DT_INT64]:
+        elif dtype in [
+            DataType.DT_INT8,
+            DataType.DT_UINT8,
+            DataType.DT_INT32,
+            DataType.DT_UINT32,
+            DataType.DT_INT64,
+        ]:
             i_dtypes.append(dtype)
 
     return f_dtypes, i_dtypes
@@ -990,8 +1073,13 @@ def _auto_type_promotion_by_tensor_type(input, inputs_tensor_type, i):
     return input
 
 
-def _auto_type_promotion_for_const(bundle_inputs: list, inputs_dynamic: list, inputs_optional: list,
-                                   inputs_tensor_type: list, func: str) -> list:
+def _auto_type_promotion_for_const(
+    bundle_inputs: list,
+    inputs_dynamic: list,
+    inputs_optional: list,
+    inputs_tensor_type: list,
+    func: str,
+) -> list:
     # NetOutput
     if len(inputs_dynamic) == 0:
         return bundle_inputs
@@ -1010,10 +1098,14 @@ def _auto_type_promotion_for_const(bundle_inputs: list, inputs_dynamic: list, in
                 input_start_end.append(None)
             else:
                 input_start_end.append(len(inputs))
-                inputs.append(_auto_type_promotion_by_tensor_type(input, inputs_tensor_type, i))
+                inputs.append(
+                    _auto_type_promotion_by_tensor_type(input, inputs_tensor_type, i)
+                )
         else:
             input_start_end.append(len(inputs))
-            inputs.append(_auto_type_promotion_by_tensor_type(input, inputs_tensor_type, i))
+            inputs.append(
+                _auto_type_promotion_by_tensor_type(input, inputs_tensor_type, i)
+            )
 
     if all([isinstance(input, Tensor) for input in inputs]):
         return _inputs_to_bundle_inputs(inputs, input_start_end)
@@ -1034,25 +1126,36 @@ def _auto_type_promotion_for_const(bundle_inputs: list, inputs_dynamic: list, in
         if narray.size > 0:
             v = narray.item(0)
             if isinstance(v, float):
-                assert_args_checkout(len(f_dtypes) <= 1,
-                                     f"Cannot promote {func} input {i} float {v} with dtypes {f_dtypes}")
-                promoted_inputs.append(_wrap_ge_tensor(
-                    input, dtype=(f_dtypes[0] if len(f_dtypes) else None)))
+                assert_args_checkout(
+                    len(f_dtypes) <= 1,
+                    f"Cannot promote {func} input {i} float {v} with dtypes {f_dtypes}",
+                )
+                promoted_inputs.append(
+                    _wrap_ge_tensor(
+                        input, dtype=(f_dtypes[0] if len(f_dtypes) else None)
+                    )
+                )
             elif isinstance(v, int):
-                assert_args_checkout(len(i_dtypes) <= 1,
-                                             f"Cannot promote {func} input {i} int {v} with dtypes {i_dtypes}")
-                promoted_inputs.append(_wrap_ge_tensor(
-                    input, dtype=(i_dtypes[0] if len(i_dtypes) else None)))
+                assert_args_checkout(
+                    len(i_dtypes) <= 1,
+                    f"Cannot promote {func} input {i} int {v} with dtypes {i_dtypes}",
+                )
+                promoted_inputs.append(
+                    _wrap_ge_tensor(
+                        input, dtype=(i_dtypes[0] if len(i_dtypes) else None)
+                    )
+                )
         else:
             promoted_inputs.append(_wrap_ge_tensor(input))
         logger.debug(
-            f"ge.{func} promote input {i} value {input} to dtype {_ge_proto_dtype_str(promoted_inputs[-1].desc.dtype)}")
+            f"ge.{func} promote input {i} value {input} to dtype {_ge_proto_dtype_str(promoted_inputs[-1].desc.dtype)}"
+        )
 
     return _inputs_to_bundle_inputs(promoted_inputs, input_start_end)
 
 
 def _set_extral_node_attrs(outputs):
-    attr_maps = getattr(local_variable, 'extral_node_attrs', {})
+    attr_maps = getattr(local_variable, "extral_node_attrs", {})
     if len(attr_maps) == 0:
         return
 
@@ -1062,72 +1165,98 @@ def _set_extral_node_attrs(outputs):
     elif isinstance(outputs, (list, tuple)):
         for output in outputs:
             if not isinstance(output, Tensor):
-                raise AssertionError(f'expect tensor, but got {type(output)}.')
+                raise AssertionError(f"expect tensor, but got {type(output)}.")
             for key, value in attr_maps.items():
                 output.node.attr[key].s = value
     else:
-        ValueError(f'expect a Tensor, List or Tuple, but got {type(outputs)}.')
+        ValueError(f"expect a Tensor, List or Tuple, but got {type(outputs)}.")
+
+
+class GeIRWrapper:
+    def __init__(
+        self, func, *, inputs_dynamic, inputs_optional, inputs_tensor_type=None
+    ):
+        self.func = func
+        self.signature = inspect.signature(func)
+        self.inputs_dynamic = inputs_dynamic
+        self.inputs_optional = inputs_optional
+        self.inputs_tensor_type = inputs_tensor_type
+
+    def __call__(self, *args, **kwargs):
+        def dynamic_arg_assert(dynamic, optional, arg):
+            if dynamic:
+                if optional:
+                    raise AssertionError("Optional input cannot be dynamic")
+                if not isinstance(arg, (list, tuple)):
+                    raise AssertionError
+                if not all([isinstance(v, Tensor) for v in arg]):
+                    raise AssertionError
+            else:
+                if arg is None:
+                    if not optional:
+                        raise AssertionError(
+                            f"Input {i} can not be None as it is not optional"
+                        )
+                else:
+                    if not isinstance(arg, Tensor):
+                        raise AssertionError
+
+        bundle_inputs = inspect.signature(self.func).bind(*args, **kwargs)
+        args = bundle_inputs.args
+        kwargs = bundle_inputs.kwargs
+
+        if len(self.inputs_dynamic) != len(self.inputs_optional):
+            raise AssertionError
+        if len(args) < len(self.inputs_dynamic):
+            raise AssertionError
+        args = _auto_type_promotion_for_const(
+            args,
+            self.inputs_dynamic,
+            self.inputs_optional,
+            self.inputs_tensor_type,
+            self.func.__name__,
+        )
+        for i, dynamic_and_optional in enumerate(
+            zip(self.inputs_dynamic, self.inputs_optional)
+        ):
+            dynamic = dynamic_and_optional[0]
+            optional = dynamic_and_optional[1]
+            arg = args[i]
+            dynamic_arg_assert(dynamic, optional, arg)
+
+        auto_convert_nesting = getattr(local_variable, "auto_convert_nesting", 0)
+        setattr(local_variable, "auto_convert_nesting", auto_convert_nesting + 1)
+        outputs = self.func(*args, **kwargs)
+        local_variable.auto_convert_nesting -= 1
+
+        if local_variable.auto_convert_nesting == 0:
+            gegraph = get_default_ge_graph()
+            gegraph.add_python_code(bundle_inputs.args, kwargs, outputs, self.func)
+
+        _set_extral_node_attrs(outputs)
+
+        return outputs
 
 
 def auto_convert_to_tensor(inputs_dynamic, inputs_optional, *, inputs_tensor_type=None):
     def inner(func):
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            def dynamic_arg_assert(dynamic, optional, arg):
-                if dynamic:
-                    if optional:
-                        raise AssertionError("Optional input cannot be dynamic")
-                    if not isinstance(arg, (list, tuple)):
-                        raise AssertionError
-                    if not all([isinstance(v, Tensor) for v in arg]):
-                        raise AssertionError
-                else:
-                    if arg is None:
-                        if not optional:
-                            raise AssertionError(f"Input {i} can not be None as it is not optional")
-                    else:
-                        if not isinstance(arg, Tensor):
-                            raise AssertionError
+        return GeIRWrapper(
+            func,
+            inputs_dynamic=inputs_dynamic,
+            inputs_optional=inputs_optional,
+            inputs_tensor_type=inputs_tensor_type,
+        )
 
-            bundle_inputs = inspect.signature(func).bind(*args, **kwargs)
-            args = bundle_inputs.args
-            kwargs = bundle_inputs.kwargs
-
-            if len(inputs_dynamic) != len(inputs_optional):
-                raise AssertionError
-            if len(args) < len(inputs_dynamic):
-                raise AssertionError
-            args = _auto_type_promotion_for_const(args, inputs_dynamic,
-                                                  inputs_optional, inputs_tensor_type, func.__name__)
-            for i, dynamic_and_optional in enumerate(zip(inputs_dynamic, inputs_optional)):
-                dynamic = dynamic_and_optional[0]
-                optional = dynamic_and_optional[1]
-                arg = args[i]
-                dynamic_arg_assert(dynamic, optional, arg)
-
-            auto_convert_nesting = getattr(local_variable, 'auto_convert_nesting', 0)
-            setattr(local_variable, 'auto_convert_nesting', auto_convert_nesting + 1)
-            outputs = func(*args, **kwargs)
-            local_variable.auto_convert_nesting -= 1
-
-            if local_variable.auto_convert_nesting == 0:
-                gegraph = get_default_ge_graph()
-                gegraph.add_python_code(bundle_inputs.args, kwargs, outputs, func)
-
-            _set_extral_node_attrs(outputs)
-
-            return outputs
-        return wrapper
     return inner
 
 
-def compat_as_bytes(bytes_or_text, encoding='utf-8'):
+def compat_as_bytes(bytes_or_text, encoding="utf-8"):
     if isinstance(bytes_or_text, str):
         return bytes_or_text.encode(encoding)
     return bytes_or_text
 
 
-def compat_as_bytes_list(bytes_or_text, encoding='utf-8'):
+def compat_as_bytes_list(bytes_or_text, encoding="utf-8"):
     if not isinstance(bytes_or_text, (list, tuple)):
         raise AssertionError
     return [compat_as_bytes(v) for v in bytes_or_text]
@@ -1165,13 +1294,20 @@ def get_invalid_desc():
     if _invalid_desc is None:
         _invalid_desc = TensorDescriptor()
         _invalid_desc.dtype = ProtoDataType.DT_UNDEFINED
-        _invalid_desc.attr['_is_unfed_optional'].i = 1
+        _invalid_desc.attr["_is_unfed_optional"].i = 1
     return _invalid_desc
 
 
 @auto_convert_to_tensor([], [])
-def Data(*, index: int, dtype: int, shape: List[int] = None, format: str = "ND", placement: str,
-         node_name=None) -> Tensor:
+def Data(
+    *,
+    index: int,
+    dtype: int,
+    shape: List[int] = None,
+    format: str = "ND",
+    placement: str,
+    node_name=None,
+) -> Tensor:
     op = get_default_ge_graph().op.add()
     op.type = "Data"
     op.name = next_unique_name(node_name, "Data")
@@ -1255,8 +1391,11 @@ def Const(v: Any, dtype: int = None, node_name=None, readable=True) -> Tensor:
     if readable:
         op.attr["_readable_value"].s = compat_as_bytes(f"{repr(origin_v)}")
     import io
+
     f = io.BytesIO()
-    v.untyped_storage()._write_file(f, False, False, torch._utils._element_size(v.dtype))
+    v.untyped_storage()._write_file(
+        f, False, False, torch._utils._element_size(v.dtype)
+    )
     value.data = f.getvalue()
     value.desc.dtype = _ge_dtype_to_ge_proto_dtype(dtype)
     value.desc.layout = "ND"
@@ -1266,6 +1405,20 @@ def Const(v: Any, dtype: int = None, node_name=None, readable=True) -> Tensor:
 
     return const_tensor
 
+
+def RawConst(data: bytes, dtype: int, shape: List[int], node_name=None) -> Tensor:
+    op = get_default_ge_graph().op.add()
+    op.type = "Const"
+    op.name = next_unique_name(node_name, "Const")
+    value = op.attr["value"].t
+    value.data = data
+    value.desc.dtype = _ge_dtype_to_ge_proto_dtype(dtype)
+    value.desc.layout = "ND"
+    value.desc.shape.dim.extend(shape)
+    op.output_desc.extend([value.desc])
+    const_tensor = Tensor(op)
+
+    return const_tensor
 
 
 @contextlib.contextmanager
