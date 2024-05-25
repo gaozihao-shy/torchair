@@ -1069,55 +1069,66 @@ def _set_extral_node_attrs(outputs):
         ValueError(f'expect a Tensor, List or Tuple, but got {type(outputs)}.')
 
 
+class GeIRWrapper:
+    def __init__(self, func, *, inputs_dynamic, inputs_optional, inputs_tensor_type=None):
+        self.func = func
+        self.signature = inspect.signature(func)
+        self.inputs_dynamic = inputs_dynamic
+        self.inputs_optional = inputs_optional
+        self.inputs_tensor_type = inputs_tensor_type
+
+    def __call__(self, *args, **kwargs):
+        def dynamic_arg_assert(dynamic, optional, arg):
+            if dynamic:
+                if optional:
+                    raise AssertionError("Optional input cannot be dynamic")
+                if not isinstance(arg, (list, tuple)):
+                    raise AssertionError
+                if not all([isinstance(v, Tensor) for v in arg]):
+                    raise AssertionError
+            else:
+                if arg is None:
+                    if not optional:
+                        raise AssertionError(f"Input {i} can not be None as it is not optional")
+                else:
+                    if not isinstance(arg, Tensor):
+                        raise AssertionError
+
+        bundle_inputs = inspect.signature(self.func).bind(*args, **kwargs)
+        args = bundle_inputs.args
+        kwargs = bundle_inputs.kwargs
+
+        if len(self.inputs_dynamic) != len(self.inputs_optional):
+            raise AssertionError
+        if len(args) < len(self.inputs_dynamic):
+            raise AssertionError
+        args = _auto_type_promotion_for_const(args, self.inputs_dynamic,
+                                              self.inputs_optional, self.inputs_tensor_type, self.func.__name__)
+        for i, dynamic_and_optional in enumerate(zip(self.inputs_dynamic, self.inputs_optional)):
+            dynamic = dynamic_and_optional[0]
+            optional = dynamic_and_optional[1]
+            arg = args[i]
+            dynamic_arg_assert(dynamic, optional, arg)
+
+        auto_convert_nesting = getattr(local_variable, 'auto_convert_nesting', 0)
+        setattr(local_variable, 'auto_convert_nesting', auto_convert_nesting + 1)
+        outputs = self.func(*args, **kwargs)
+        local_variable.auto_convert_nesting -= 1
+
+        if local_variable.auto_convert_nesting == 0:
+            gegraph = get_default_ge_graph()
+            gegraph.add_python_code(bundle_inputs.args, kwargs, outputs, self.func)
+
+        _set_extral_node_attrs(outputs)
+
+        return outputs
+
+
 def auto_convert_to_tensor(inputs_dynamic, inputs_optional, *, inputs_tensor_type=None):
     def inner(func):
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            def dynamic_arg_assert(dynamic, optional, arg):
-                if dynamic:
-                    if optional:
-                        raise AssertionError("Optional input cannot be dynamic")
-                    if not isinstance(arg, (list, tuple)):
-                        raise AssertionError
-                    if not all([isinstance(v, Tensor) for v in arg]):
-                        raise AssertionError
-                else:
-                    if arg is None:
-                        if not optional:
-                            raise AssertionError(f"Input {i} can not be None as it is not optional")
-                    else:
-                        if not isinstance(arg, Tensor):
-                            raise AssertionError
+        return GeIRWrapper(func, inputs_dynamic=inputs_dynamic, inputs_optional=inputs_optional,
+                           inputs_tensor_type=inputs_tensor_type)
 
-            bundle_inputs = inspect.signature(func).bind(*args, **kwargs)
-            args = bundle_inputs.args
-            kwargs = bundle_inputs.kwargs
-
-            if len(inputs_dynamic) != len(inputs_optional):
-                raise AssertionError
-            if len(args) < len(inputs_dynamic):
-                raise AssertionError
-            args = _auto_type_promotion_for_const(args, inputs_dynamic,
-                                                  inputs_optional, inputs_tensor_type, func.__name__)
-            for i, dynamic_and_optional in enumerate(zip(inputs_dynamic, inputs_optional)):
-                dynamic = dynamic_and_optional[0]
-                optional = dynamic_and_optional[1]
-                arg = args[i]
-                dynamic_arg_assert(dynamic, optional, arg)
-
-            auto_convert_nesting = getattr(local_variable, 'auto_convert_nesting', 0)
-            setattr(local_variable, 'auto_convert_nesting', auto_convert_nesting + 1)
-            outputs = func(*args, **kwargs)
-            local_variable.auto_convert_nesting -= 1
-
-            if local_variable.auto_convert_nesting == 0:
-                gegraph = get_default_ge_graph()
-                gegraph.add_python_code(bundle_inputs.args, kwargs, outputs, func)
-
-            _set_extral_node_attrs(outputs)
-
-            return outputs
-        return wrapper
     return inner
 
 
