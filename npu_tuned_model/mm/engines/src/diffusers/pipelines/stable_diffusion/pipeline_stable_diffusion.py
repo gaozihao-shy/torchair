@@ -16,6 +16,7 @@ import inspect
 from typing import Any, Callable, Dict, List, Optional, Union
 
 import torch
+import numpy as np
 from packaging import version
 from transformers import CLIPImageProcessor, CLIPTextModel, CLIPTokenizer, CLIPVisionModelWithProjection
 
@@ -717,6 +718,12 @@ class StableDiffusionPipeline(
         return_dict: bool = True,
         cross_attention_kwargs: Optional[Dict[str, Any]] = None,
         guidance_rescale: float = 0.0,
+        cache_interval: int = 1,
+        cache_layer_id: int = None,
+        cache_block_id: int = None,
+        uniform: bool = True,
+        pow: float = None,
+        cetner: int = None,
         clip_skip: Optional[int] = None,
         callback_on_step_end: Optional[Callable[[int, int, Dict], None]] = None,
         callback_on_step_end_tensor_inputs: List[str] = ["latents"],
@@ -908,42 +915,58 @@ class StableDiffusionPipeline(
         # 7. Denoising loop
         num_warmup_steps = len(timesteps) - num_inference_steps * self.scheduler.order
         self._num_timesteps = len(timesteps)
+
+        prv_features = None
+        latents_list = [latents]
+        init_latents = latents.detach().clone()
+
+        if cache_interval == 1:
+            interval_seq = list(range(num_inference_steps))
+        else:
+            if uniform:
+                interval_seq = list(range(0, num_inference_steps, cache_interval))
+            else:
+                num_slow_step = num_inference_steps // cache_interval
+                if num_inference_steps % cache_interval != 0:
+                    num_slow_step += 1
+
+                interval_seq, pow = sample_from_quad_center(num_inference_steps, num_slow_step, center=center, pow=pow)
+                interval_seq = sorted(interval_seq)
+        interval_seq = [0, 1, 3, 6, 9, 11, 13, 15, 17, 18, 19, 21, 23, 25, 27, 29, 31, 32, 33, 35, 37, 39, 41, 43, 46, 49, 50]
         with self.progress_bar(total=num_inference_steps) as progress_bar:
             for i, t in enumerate(timesteps):
                 # expand the latents if we are doing classifier free guidance
-                
-                import torch.distributed as dist
-                import os
-                rank_id = int(os.getenv("LOCAL_RANK", "0"))
-                world_size = int(os.getenv("WORLD_SIZE", "1"))
-
-                if world_size > 1:
-                    latent_model_input = latents
-                    prompt_embed = prompt_embeds[rank_id].unsqueeze(0)
-                else:
-                    latent_model_input = torch.cat([latents] * 2) if self.do_classifier_free_guidance else latents
-                    prompt_embed = prompt_embeds
+                latent_model_input = torch.cat([latents] * 2) if self.do_classifier_free_guidance else latents
                 latent_model_input = self.scheduler.scale_model_input(latent_model_input, t)
 
-                # predict the noise residual
-                noise_pred = self.unet(
-                    latent_model_input,
-                    t,
-                    encoder_hidden_states=prompt_embed,
-                    timestep_cond=timestep_cond,
-                    cross_attention_kwargs=self.cross_attention_kwargs,
-                    added_cond_kwargs=added_cond_kwargs,
-                    return_dict=False,
-                )[0]
+                if i in interval_seq:
+                    prv_features = None
+
+                    # predict the noise residual
+                if cache_interval > 1:
+                    noise_pred, prv_features = self.unet.forward_deepcache(
+                        latent_model_input,
+                        t,
+                        encoder_hidden_states=prompt_embeds,
+                        timestep_cond=timestep_cond,
+                        cross_attention_kwargs=self.cross_attention_kwargs,
+                        added_cond_kwargs=added_cond_kwargs,
+                        return_dict=False,
+                    )
+                else:
+                    noise_pred = self.unet(
+                        latent_model_input,
+                        t,
+                        encoder_hidden_states=prompt_embeds,
+                        timestep_cond=timestep_cond,
+                        cross_attention_kwargs=self.cross_attention_kwargs,
+                        added_cond_kwargs=added_cond_kwargs,
+                        return_dict=False,
+                    )[0]
 
                 # perform guidance
                 if self.do_classifier_free_guidance:
-                    if world_size > 1:
-                        noise_preds = [torch.zeros_like(noise_pred) for _ in range(2)]
-                        dist.all_gather(noise_preds, noise_pred)
-                        noise_pred_uncond, noise_pred_text = noise_preds
-                    else:
-                        noise_pred_uncond, noise_pred_text = noise_pred.chunk(2)
+                    noise_pred_uncond, noise_pred_text = noise_pred.chunk(2)
                     noise_pred = noise_pred_uncond + self.guidance_scale * (noise_pred_text - noise_pred_uncond)
 
                 if self.do_classifier_free_guidance and self.guidance_rescale > 0.0:
