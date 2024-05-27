@@ -936,7 +936,17 @@ class StableDiffusionPipeline(
         with self.progress_bar(total=num_inference_steps) as progress_bar:
             for i, t in enumerate(timesteps):
                 # expand the latents if we are doing classifier free guidance
-                latent_model_input = torch.cat([latents] * 2) if self.do_classifier_free_guidance else latents
+                import torch.distributed as dist
+                import os
+                rank_id = int(os.getenv("LOCAL_RANK", "0"))
+                world_size = int(os.getenv("WORLD_SIZE", "1"))
+
+                if world_size > 1:
+                    latent_model_input = latents
+                    prompt_embed = prompt_embeds[rank_id].unsqueeze(0)
+                else:
+                    latent_model_input = torch.cat([latents] * 2) if self.do_classifier_free_guidance else latents
+                    prompt_embed = prompt_embeds
                 latent_model_input = self.scheduler.scale_model_input(latent_model_input, t)
 
                 if i in interval_seq:
@@ -966,7 +976,12 @@ class StableDiffusionPipeline(
 
                 # perform guidance
                 if self.do_classifier_free_guidance:
-                    noise_pred_uncond, noise_pred_text = noise_pred.chunk(2)
+                    if world_size > 1:
+                        noise_preds = [torch.zeros_like(noise_pred) for _ in range(2)]
+                        dist.all_gather(noise_preds, noise_pred)
+                        noise_pred_uncond, noise_pred_text = noise_preds
+                    else:
+                        noise_pred_uncond, noise_pred_text = noise_pred.chunk(2)
                     noise_pred = noise_pred_uncond + self.guidance_scale * (noise_pred_text - noise_pred_uncond)
 
                 if self.do_classifier_free_guidance and self.guidance_rescale > 0.0:
