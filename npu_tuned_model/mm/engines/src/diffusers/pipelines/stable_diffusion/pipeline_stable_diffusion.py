@@ -957,17 +957,21 @@ class StableDiffusionPipeline(
                     noise_pred, prv_features = self.unet.forward_deepcache(
                         latent_model_input,
                         t,
-                        encoder_hidden_states=prompt_embeds,
+                        encoder_hidden_states=prompt_embed,
                         timestep_cond=timestep_cond,
                         cross_attention_kwargs=self.cross_attention_kwargs,
                         added_cond_kwargs=added_cond_kwargs,
+                        replicate_prv_feature=prv_features,
+                        quick_replicate=True,
+                        cache_layer_id=cache_layer_id,
+                        cache_block_id=cache_block_id,
                         return_dict=False,
                     )
                 else:
                     noise_pred = self.unet(
                         latent_model_input,
                         t,
-                        encoder_hidden_states=prompt_embeds,
+                        encoder_hidden_states=prompt_embed,
                         timestep_cond=timestep_cond,
                         cross_attention_kwargs=self.cross_attention_kwargs,
                         added_cond_kwargs=added_cond_kwargs,

@@ -99,14 +99,14 @@ bash setup.sh
 | sd2.1 | [base](https://huggingface.co/stabilityai/stable-diffusion-2-1-base/tree/main) |
 
 # 快速体验
-在npu_tuned_model/mm/examples/sd2.1/run_sd.sh中首先配置：
+在npu_tuned_model/mm/examples/sd2.1/run_sd.sh中首先根据提示配置：
 
 ```shell
 export PYTHONPATH=$PYTHONPATH:/path/to/your/torchair/npu_tuned_model/mm:/path/to/your/torchair/npu_tuned_model/mm/engines/src/
 cann_path=/usr/local/Ascend # 昇腾cann包安装目录
 source ${cann_path}/latest/bin/setenv.bash
 model_path=xxx/stable-diffusion-2-1-base # 下载的权重和模型信息
-device_list="0" #若使能双芯并行推理，则改为“0,1"
+device_list="0" #在ASCEND 310P DUO卡上使能双芯并行推理，则改为“0,1"
 ```
 
 执行脚本
@@ -123,7 +123,7 @@ from models.npu.attention_processor import AttnProcessor2_0
 pipe.unet.set_attn_processor(AttnProcessor2_0())
 ```
 
-二：使能torch dynamo
+二：使能torch dynamo图模式
 ```python
 import torchair as tng
 from torchair.configs.compiler_config import CompilerConfig
@@ -147,7 +147,7 @@ pipe.vae.decoder = torch.compile(pipe.vae.decoder, backend=npu_backend)
 
 三：设置随机种子
 
-双芯推理时，需要保证不同进程的随机保持一致，股需要设置随机种子
+双芯推理时，需要保证不同进程的随机保持一致，需要设置随机种子
 
 ```python
 def init_seed(seed=0):
@@ -160,4 +160,23 @@ def init_seed(seed=0):
     torch_npu.npu.manual_seed_all(seed)
 
 init_seed(args.seed)
+```
+
+四：使能[Token Merge](https://arxiv.org/abs/2303.17604)加速算法
+
+出于推理精度考虑，我们仅在第一个down_blocks和最后一个up_blocks的前两个self_attention结构使能Token Merge
+
+```python
+pipe.unet.down_blocks[0].attentions[0].transformer_blocks[0].attn1.set_processor(AttnProcessor2_0Tome())
+pipe.unet.down_blocks[0].attentions[1].transformer_blocks[0].attn1.set_processor(AttnProcessor2_0Tome())
+pipe.unet.up_blocks[3].attentions[0].transformer_blocks[0].attn1.set_processor(AttnProcessor2_0Tome())
+pipe.unet.up_blocks[3].attentions[1].transformer_blocks[0].attn1.set_processor(AttnProcessor2_0Tome())
+```
+
+五：使能[Deep cache](https://arxiv.org/pdf/2312.00858.pdf)加速算法
+
+在推理过程中配置cache_interval>1，cache_layer_id、cache_block_id配置请参考论文。
+
+```python
+image = pipe(prompt, cache_interval=2, cache_layer_id=0, cache_block_id=0).images[0] 
 ```

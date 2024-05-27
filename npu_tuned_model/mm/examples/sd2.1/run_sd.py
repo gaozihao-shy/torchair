@@ -42,6 +42,8 @@ def parse_args():
     parser.add_argument('--local_rank', type=int, default=0, help="Ascend Local Rank")
     parser.add_argument('--seed', type=int, default=0, help="Random seed")
     parser.add_argument('--FA', action='store_true', default=False, help="Whether use npu flash attention")
+    parser.add_argument('--TOME', action='store_true', default=False, help="Whether use Token Merge")
+    parser.add_argument('--DC', action='store_true', default=False, help="Whether use DC")
     parser_args = parser.parse_args()
     return parser_args
 
@@ -66,9 +68,18 @@ def run_sd(args):
     pipe.to("npu:%s" % args.local_rank)
 
     if args.FA:
-        from models.npu.attention_processor import AttnProcessor2_0
+        from models.npu.attention_processor import AttnProcessor2_0, AttnProcessor2_0Tome
         pipe.unet.set_attn_processor(AttnProcessor2_0())
 
+    if args.TOME:
+        if not args.dynamo:
+            raise NotImplementedError("Token Merge is not supported in eager mode")
+        pipe.unet.down_blocks[0].attentions[0].transformer_blocks[0].attn1.set_processor(AttnProcessor2_0Tome())
+        pipe.unet.down_blocks[0].attentions[1].transformer_blocks[0].attn1.set_processor(AttnProcessor2_0Tome())
+        pipe.unet.up_blocks[3].attentions[0].transformer_blocks[0].attn1.set_processor(AttnProcessor2_0Tome())
+        pipe.unet.up_blocks[3].attentions[1].transformer_blocks[0].attn1.set_processor(AttnProcessor2_0Tome())
+
+    
     if args.dynamo:
         import torchair as tng
         from torchair.configs.compiler_config import CompilerConfig
@@ -87,19 +98,31 @@ def run_sd(args):
         '''
         pipe.text_encoder = torch.compile(pipe.text_encoder, backend=npu_backend)
         pipe.unet = torch.compile(pipe.unet, backend=npu_backend)
+        pipe.unet.forward_deepcache = torch.compile(pipe.unet.forward_deepcache, backend=npu_backend)
         pipe.vae.decoder = torch.compile(pipe.vae.decoder, backend=npu_backend)
 
     prompt = "a photo of an astronaut riding a horse on mars"
 
-    '''
-    warmup
-    '''
-    image = pipe(prompt).images[0] 
-    image = pipe(prompt).images[0] 
+    if args.DC:
+        '''
+        warmup
+        '''
+        image = pipe(prompt, cache_interval=2, cache_layer_id=0, cache_block_id=0).images[0] 
+        image = pipe(prompt, cache_interval=2, cache_layer_id=0, cache_block_id=0).images[0] 
 
-    start_time = time.time()
-    image = pipe(prompt).images[0]
-    inference_time = time.time() - start_time
+        start_time = time.time()
+        image = pipe(prompt, cache_interval=2, cache_layer_id=0, cache_block_id=0).images[0]
+        inference_time = time.time() - start_time
+    else:
+        '''
+        warmup
+        '''
+        image = pipe(prompt).images[0] 
+        image = pipe(prompt).images[0] 
+
+        start_time = time.time()
+        image = pipe(prompt).images[0]
+        inference_time = time.time() - start_time
 
     print("inference cost {}s".format(inference_time))
 

@@ -704,6 +704,7 @@ class AttnProcessor:
         attention_mask: Optional[torch.FloatTensor] = None,
         temb: Optional[torch.FloatTensor] = None,
         scale: float = 1.0,
+        unnormed_hidden_states: torch.FloatTensor = None,
     ) -> torch.Tensor:
         residual = hidden_states
 
@@ -1180,6 +1181,7 @@ class AttnProcessor2_0:
         attention_mask: Optional[torch.FloatTensor] = None,
         temb: Optional[torch.FloatTensor] = None,
         scale: float = 1.0,
+        unnormed_hidden_states: torch.FloatTensor = None,
     ) -> torch.FloatTensor:
         residual = hidden_states
 

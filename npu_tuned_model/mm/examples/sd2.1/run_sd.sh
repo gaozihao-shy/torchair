@@ -32,8 +32,8 @@ do
     let index=index+1
     echo ${RANK_ID}
     if [ ${index} -eq ${device_num} ];then
-        python3.8 run_sd.py --model_path=${model_path} --local_rank=${RANK_ID} --FA --dynamo
+        python3.8 run_sd.py --model_path=${model_path} --local_rank=${RANK_ID} --FA --dynamo --TOME --DC
     else
-        python3.8 run_sd.py --model_path=${model_path} --local_rank=${RANK_ID} --FA --dynamo &
+        python3.8 run_sd.py --model_path=${model_path} --local_rank=${RANK_ID} --FA --dynamo --TOME --DC &
     fi
 done

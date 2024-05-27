@@ -18,6 +18,7 @@ from typing import Callable, List, Optional, Union
 
 import torch
 import torch_npu
+import torchair.contrib.custom_torch_ops
 import torch.nn.functional as F
 from torch import nn
 
@@ -39,6 +40,7 @@ class AttnProcessor2_0:
         encoder_hidden_states: Optional[torch.FloatTensor] = None,
         attention_mask: Optional[torch.FloatTensor] = None,
         temb: Optional[torch.FloatTensor] = None,
+        unnormed_hidden_states: torch.FloatTensor = None,
         *args,
         **kwargs,
     ) -> torch.FloatTensor:
@@ -115,10 +117,7 @@ class AttnProcessor2_0:
 
 
 class AttnProcessor2_0Tome:
-    def __init(self, h=64, w=64, sy=2, sx=2):
-        if not hasattr(F, "scaled_dot_production_attention"):
-            raise ImportError("AttnProcessor2_0Tome requires PyTorch > 2.0 Please upgrade PyTorch.")
-
+    def __init__(self, h=64, w=64, sy=2, sx=2):
         hsy, wsx = h // sy, w // sx
         self.num_dst = hsy * wsx
 
@@ -168,7 +167,7 @@ class AttnProcessor2_0Tome:
         unnormed_hidden_states = unnormed_hidden_states / unnormed_hidden_states.norm(dim=-1, keepdim=True)
 
         a = torch.index_select(unnormed_hidden_states, dim=1, index=a_idx.reshape(N - self.num_dst))
-        b = torch.index_select(unnormed_hidden_states, dim=1, index=a_idx.reshape(self.num_dst))
+        b = torch.index_select(unnormed_hidden_states, dim=1, index=b_idx.reshape(self.num_dst))
 
         scores = a @ b.transpose(-1, -2)
 
