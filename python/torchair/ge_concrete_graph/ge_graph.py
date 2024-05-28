@@ -37,41 +37,41 @@ class Format(Enum):
 
 
 class DataType:
-    DT_FLOAT = 0            # float type
-    DT_FLOAT16 = 1          # fp16 type
-    DT_INT8 = 2             # int8 type
-    DT_INT16 = 6            # int16 type
-    DT_UINT16 = 7           # uint16 type
-    DT_UINT8 = 4            # uint8 type
-    DT_INT32 = 3            #
-    DT_INT64 = 9            # int64 type
-    DT_UINT32 = 8           # unsigned int32
-    DT_UINT64 = 10          # unsigned int64
-    DT_BOOL = 12            # bool type
-    DT_DOUBLE = 11          # double type
-    DT_STRING = 13          # string type
-    DT_DUAL_SUB_INT8 = 14   # dual output int8 type
+    DT_FLOAT = 0  # float type
+    DT_FLOAT16 = 1  # fp16 type
+    DT_INT8 = 2  # int8 type
+    DT_INT16 = 6  # int16 type
+    DT_UINT16 = 7  # uint16 type
+    DT_UINT8 = 4  # uint8 type
+    DT_INT32 = 3  #
+    DT_INT64 = 9  # int64 type
+    DT_UINT32 = 8  # unsigned int32
+    DT_UINT64 = 10  # unsigned int64
+    DT_BOOL = 12  # bool type
+    DT_DOUBLE = 11  # double type
+    DT_STRING = 13  # string type
+    DT_DUAL_SUB_INT8 = 14  # dual output int8 type
     DT_DUAL_SUB_UINT8 = 15  # dual output uint8 type
-    DT_COMPLEX64 = 16       # complex64 type
-    DT_COMPLEX128 = 17      # complex128 type
-    DT_QINT8 = 18           # qint8 type
-    DT_QINT16 = 19          # qint16 type
-    DT_QINT32 = 20          # qint32 type
-    DT_QUINT8 = 21          # quint8 type
-    DT_QUINT16 = 22         # quint16 type
-    DT_RESOURCE = 23        # resource type
-    DT_STRING_REF = 24      # string ref type
-    DT_DUAL = 25            # dual output type
-    DT_VARIANT = 26         # dt_variant type
-    DT_BF16 = 27            # bf16 type
+    DT_COMPLEX64 = 16  # complex64 type
+    DT_COMPLEX128 = 17  # complex128 type
+    DT_QINT8 = 18  # qint8 type
+    DT_QINT16 = 19  # qint16 type
+    DT_QINT32 = 20  # qint32 type
+    DT_QUINT8 = 21  # quint8 type
+    DT_QUINT16 = 22  # quint16 type
+    DT_RESOURCE = 23  # resource type
+    DT_STRING_REF = 24  # string ref type
+    DT_DUAL = 25  # dual output type
+    DT_VARIANT = 26  # dt_variant type
+    DT_BF16 = 27  # bf16 type
     # Used to indicate a DataType field has not been set.
     DT_UNDEFINED = 28
-    DT_INT4 = 29            # int4 type
-    DT_UINT1 = 30           # uint1 type
-    DT_INT2 = 31            # int2 type
-    DT_UINT2 = 32           # uint2 type
-    DT_COMPLEX32 = 33       # complex64 type
-    DT_MAX = 34             # Mark the boundaries of data types
+    DT_INT4 = 29  # int4 type
+    DT_UINT1 = 30  # uint1 type
+    DT_INT2 = 31  # int2 type
+    DT_UINT2 = 32  # uint2 type
+    DT_COMPLEX32 = 33  # complex64 type
+    DT_MAX = 34  # Mark the boundaries of data types
 
 
 class TensorType:
@@ -484,8 +484,8 @@ class _GraphRngState:
                 torch.manual_seed(10)
                 self._gen = torch.default_generator
         self._seed = Const(self._gen.initial_seed(),
-                            dtype=DataType.DT_INT64,
-                            node_name='initial_seed')
+                           dtype=DataType.DT_INT64,
+                           node_name='initial_seed')
         self._offsets = Data(index=get_default_ge_graph().num_inputs,
                              dtype=DataType.DT_INT64,
                              shape=[1],
@@ -590,6 +590,43 @@ class GeGraph(object):
 
     def auto_tune(self, example_inputs=[], stream=None):
         self._executor.auto_tune(example_inputs, stream)
+
+    @staticmethod
+    def normalize_op(op: OpDef):
+        op.attr["_input_name_key"].list.s[:] = [compat_as_bytes(desc.name) for desc in op.input_desc]
+        op.attr["_input_name_value"].list.i[:] = list(range(len(op.input_desc)))
+        op.attr["_output_name_key"].list.s[:] = [compat_as_bytes(desc.name) for desc in op.output_desc]
+        op.attr["_output_name_value"].list.i[:] = list(range(len(op.output_desc)))
+
+        if op.type == "Data" or op.type == "RefData":
+            return op
+        for desc in op.input_desc:
+            if not '_is_unfed_optional' in desc.attr:
+                desc.layout = "ND"
+                if desc.dtype == ProtoDataType.DT_UNDEFINED:
+                    desc.dtype = ProtoDataType.DT_FLOAT
+        for desc in op.output_desc:
+            desc.layout = "ND"
+            if desc.dtype == ProtoDataType.DT_UNDEFINED:
+                desc.dtype = ProtoDataType.DT_FLOAT
+        if 'input_layout_info' in op.attr:
+            indices = op.attr['input_layout_info'].list.i
+            layouts = op.attr['input_layout_info'].list.s
+            for index, layout in zip(indices, layouts):
+                desc = op.input_desc[index]
+                if not '_is_unfed_optional' in desc.attr:
+                    desc.layout = layout.decode()
+        if 'output_layout_info' in op.attr:
+            indices = op.attr['output_layout_info'].list.i
+            layouts = op.attr['output_layout_info'].list.s
+            for index, layout in zip(indices, layouts):
+                desc = op.output_desc[index]
+                desc.layout = layout.decode()
+        return op
+
+    def normalize(self):
+        for op in self._proto.op:
+            self.normalize_op(op)
 
     def __getattr__(self, v):
         return getattr(self._proto, v)
@@ -823,7 +860,7 @@ class Tensor:
     @property
     def symsize(self):
         return self._symsize
-    
+
     def set_torch_dtype(self, dtype):
         self._torch_dtype = dtype
         self._ge_dtype = torch_type_to_ge_type(dtype)
@@ -851,7 +888,7 @@ class Tensor:
 
     def __repr__(self) -> str:
         return f'Tensor({self.tensor}, dtype={_ge_proto_dtype_str(self.desc.dtype)}, size={self._symsize})'
-    
+
     def get_numel(self):
         if self._symsize is None:
             raise AssertionError(f"Tensor {self} cannot get numel")
@@ -874,6 +911,7 @@ def array_default_f32(v, dtype=None):
         dtype = np.float32
     return np.array(v, dtype=dtype)
 
+
 def list_depth_check(inputs):
     list_depth = 1
 
@@ -886,6 +924,7 @@ def list_depth_check(inputs):
         inputs = [inputs]
 
     return inputs
+
 
 def _parse_variables(variables, mode='input'):
     # Due to the interception of regular Tensor formatting in fake mode,
@@ -925,7 +964,7 @@ def parse_inputs(inputs, mode='input'):
 
 def parse_kwargs(kwargs):
     kwargs_list = []
-    for k,v in kwargs.items():
+    for k, v in kwargs.items():
         if isinstance(v, str):
             v = f'"{v}"'
         kwargs_list.append(f'{k}={v}')
@@ -1040,7 +1079,7 @@ def _auto_type_promotion_for_const(bundle_inputs: list, inputs_dynamic: list, in
                     input, dtype=(f_dtypes[0] if len(f_dtypes) else None)))
             elif isinstance(v, int):
                 assert_args_checkout(len(i_dtypes) <= 1,
-                                             f"Cannot promote {func} input {i} int {v} with dtypes {i_dtypes}")
+                                     f"Cannot promote {func} input {i} int {v} with dtypes {i_dtypes}")
                 promoted_inputs.append(_wrap_ge_tensor(
                     input, dtype=(i_dtypes[0] if len(i_dtypes) else None)))
         else:
@@ -1276,7 +1315,6 @@ def Const(v: Any, dtype: int = None, node_name=None, readable=True) -> Tensor:
     const_tensor = Tensor(op)
 
     return const_tensor
-
 
 
 @contextlib.contextmanager

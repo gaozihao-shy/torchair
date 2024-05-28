@@ -11,7 +11,7 @@ import logging
 from torchair.core.utils import logger
 from torchair.core._backend import TorchNpuGraph
 from torchair.ge_concrete_graph.ge_graph import GeGraph, Const, _ge_dtype_to_ge_proto_dtype
-from torchair.ge_concrete_graph.fx2ge_converter import ExecutorType, Placement, _normalize_ge_graph, \
+from torchair.ge_concrete_graph.fx2ge_converter import ExecutorType, Placement, \
     _mapping_assign_op_to_graph_output, replace_data_to_refdata
 from torchair.ge_concrete_graph import ge_apis as ge
 from torchair.ge_concrete_graph.ge_graph import DataType
@@ -27,7 +27,7 @@ npu_backend = torchair.get_npu_backend(compiler_config=config)
 
 
 def set_graph_output_dtypes(graph, dtypes):
-    _normalize_ge_graph(graph)
+    graph.normalize()
     graph.attr["_output_dtypes"].list.i.extend(dtypes)
     graph.attr["_executor_type"].i = ExecutorType.NPU
     input_placements = dict()

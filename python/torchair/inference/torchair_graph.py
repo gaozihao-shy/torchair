@@ -3,10 +3,10 @@ from typing import Callable, Dict
 
 import torchair
 from torch._inductor.utils import IndentedBuffer
-from torchair._ge_concrete_graph.ge_graph import GeGraph, _ge_proto_dtype_to_ge_dtype, GeIRWrapper, Tensor
-from torchair._ge_concrete_graph import ge_apis as ge
-from torchair._ge_concrete_graph.ge_ir_pb2 import GraphDef, OpDef, AttrDef
-from torchair._ge_concrete_graph.ge_graph import DataType
+from torchair.ge_concrete_graph.ge_graph import GeGraph, _ge_proto_dtype_to_ge_dtype, GeIRWrapper, Tensor
+from torchair.ge_concrete_graph import ge_apis as ge
+from torchair.ge_concrete_graph.ge_ir_pb2 import GraphDef, OpDef, AttrDef
+from torchair.ge_concrete_graph.ge_graph import DataType
 from torchair.core._backend import TorchNpuGraph
 
 
@@ -76,7 +76,7 @@ with graph:
     res._node.attr['unused'].list.i.extend([1, 2, 3])
 
 
-class _LiveTensor:
+class _CodegenTensor:
     def __init__(self, tensor: Tensor):
         self.tensor = tensor
         self.name = f'{tensor.node.name}_{tensor.desc.name}'
@@ -88,9 +88,20 @@ class _LiveTensor:
         return self.name
 
 
-class _LiveOp:
-    def __init__(self, target_op, py_code, outputs):
-        self.target_op: OpDef = target_op
+class _UnfedOptionalTensor:
+    def __init__(self):
+        self.name = "None"
+
+    def __repr__(self):
+        return self.name
+
+    def __str__(self):
+        return self.name
+
+
+class _CodegenOp:
+    def __init__(self, target_op: OpDef, py_code, outputs):
+        self.target_op = target_op
         self.name: str = target_op.name
         self.type: str = target_op.type
         self.py_code: str = py_code
@@ -98,40 +109,66 @@ class _LiveOp:
         self.outputs = []
         for output in outputs:
             if isinstance(output, list):
-                self.outputs.extend([_LiveTensor(t) for t in output])
+                self.outputs.extend([_CodegenTensor(t) for t in output])
             else:
-                self.outputs.append(_LiveTensor(output))
-        self.op: OpDef = GeGraph.normalize_op(self.outputs[0].tensor.node)
+                self.outputs.append(_CodegenTensor(output))
+        self.op: OpDef = self.outputs[0].tensor.node
 
-        vals = []
+        self.vals = []
         for output in outputs:
             if isinstance(output, list):
                 val_names = [t.name for t in self.outputs[len(vals):len(vals) + len(output)]]
-                vals.append(f"[{', '.join(val_names)}]")
+                self.vals.append(f"[{', '.join(val_names)}]")
             else:
-                vals.append(self.outputs[len(vals)].name)
-        self.vals = f"{', '.join(vals)}"
+                self.vals.append(self.outputs[len(self.vals)].name)
 
     def __getitem__(self, index):
         return self.outputs[index]
 
     def codegen(self, buffer: IndentedBuffer) -> None:
-        buffer.splice(f"{self.vals} = {self.py_code}")
+        buffer.splice(f"{', '.join(self.vals)} = {self.py_code}")
         for name, attr in self.target_op.attr.items():
             if name not in self.op.attr:
-                torchair.logger.error(f"Attribute {name} not found in op {self.name}")
+                if name == '_force_unknown_shape':
+                    buffer.writeline(f"{self.op.name}.set_attr_force_unknown_shape(True)")
+                elif name == 'input_layout_info':
+                    buffer.writeline(f"{self.op.name}.set_input_layout_info({get_attr_value(attr)[1]})")
+                elif name == 'output_layout_info':
+                    buffer.writeline(f"{self.op.name}.set_output_layout_info({get_attr_value(attr)[1]})")
+                else:
+                    torchair.logger.error(f"Attribute '{name}' {get_attr_value(attr)} not recover to {self.name}")
             elif self.op.attr[name] != attr:
-                torchair.logger.error(f"Attribute {name} mismatch in op {self.name}")
-                torchair.logger.error(f"Expected: {self.op.attr[name]}")
-                torchair.logger.error(f"Actual: {attr}")
+                torchair.logger.error(f"Attribute {name} mismatch in op {self.name}, "
+                                      f"expected: {get_attr_value(self.op.attr[name])}, actual: {get_attr_value(attr)}")
 
 
-class CodegenGraph:
+class _CustomOp:
+    def __init__(self, target_op: OpDef, inputs):
+        self.name = target_op.name
+        self.type = target_op.type
+        self.target_op = target_op
+        self.inputs = inputs
+        self.outputs = [_CodegenTensor(Tensor(self.target_op, i)) for i in range(len(target_op.output_desc))]
+        self.vals = [t.name for t in self.outputs]
+
+    def __getitem__(self, index):
+        return self.outputs[index]
+
+    def codegen(self, buffer: IndentedBuffer) -> None:
+        self.target_op.name = b''
+        self.target_op.type = b''
+        self.target_op.input[:] = []
+        input_str = ', '.join([f"{t.name}" for t in self.inputs])
+        buffer.splice(f"{', '.join(self.vals)} = ge.UserCustom.{self.type}({input_str}, node_name='{self.name}', "
+                      f"attrs={repr(str(self.target_op))})")
+
+
+class _CodegenGraph:
     def __init__(self, name):
         self.ge_graph = GeGraph(name=name)
-        self._ops: Dict[str, _LiveOp] = {}
+        self._ops: Dict[str, _CodegenOp] = {}
 
-    def add_op(self, op: _LiveOp):
+    def add_op(self, op: _CodegenOp):
         self._ops[op.name] = op
 
     def get_inputs(self, op):
@@ -141,13 +178,15 @@ class CodegenGraph:
                 src, index = input_name.split(':')
                 inputs.append(self._ops[src][int(index)])
             else:
-                inputs.append(None)
+                inputs.append(_UnfedOptionalTensor())
         return inputs
 
     def codegen(self):
         buffer = IndentedBuffer()
-        for op in self._ops.values():
-            op.codegen(buffer)
+        buffer.splice(f"with GeGraph(name='{self.ge_graph.name}') as graph:")
+        with buffer.indent():
+            for op in self._ops.values():
+                op.codegen(buffer)
 
         print(buffer.getvalue())
 
@@ -157,10 +196,6 @@ class CodegenGraph:
         attrs['node_name'] = op.name
         return attrs
 
-    def __enter__(self):
-        with self.ge_graph:
-            return self
-
 
 class TorchairGraph:
     def __init__(self, ge_graph: GeGraph):
@@ -169,7 +204,7 @@ class TorchairGraph:
 
     def codegen(self):
         graph_def: GraphDef = self.ge_graph._model.graph[0]
-        codegen_graph = CodegenGraph(graph_def.name)
+        codegen_graph = _CodegenGraph(graph_def.name)
         with codegen_graph.ge_graph:
             for op in graph_def.op:
                 if op.type == "Data":
@@ -181,19 +216,24 @@ class TorchairGraph:
                     kwargs['placement'] = op.output_desc[0].device_type
                     kwargs['node_name'] = op.name
                     py_code = f"ge.Data({', '.join([f'{k}={repr(v)}' for k, v in kwargs.items()])})"
-                    codegen_graph.add_op(_LiveOp(op, py_code, eval(py_code)))
+                    codegen_graph.add_op(_CodegenOp(op, py_code, eval(py_code)))
+                    continue
+
+                builder = getattr(ge, op.type, None)
+                if builder is None or op.type == "MatMul":
+                    codegen_graph.add_op(_CustomOp(op, codegen_graph.get_inputs(op)))
                     continue
 
                 inputs = codegen_graph.get_inputs(op)
                 attrs = codegen_graph.get_attrs(op)
-                bound = bind_params(getattr(ge, op.type), *inputs, **attrs)
+                bound = bind_params(builder, *inputs, **attrs)
 
                 args_str = ', '.join([repr(t) for t in bound.args])
                 kwargs_str = ', '.join([f'{k}={repr(v)}' for k, v in bound.kwargs.items()])
                 py_code = f"ge.{op.type}({', '.join([args_str, kwargs_str])})"
 
-                tensor_vals = {t.name: t.tensor for t in [i for i in inputs if i is not None]}
-                codegen_graph.add_op(_LiveOp(op, py_code, eval(py_code, globals(), tensor_vals)))
+                tensor_vals = {t.name: t.tensor for t in [i for i in inputs if not isinstance(i, _UnfedOptionalTensor)]}
+                codegen_graph.add_op(_CodegenOp(op, py_code, eval(py_code, globals(), tensor_vals)))
 
         codegen_graph.codegen()
 
