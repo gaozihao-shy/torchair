@@ -102,11 +102,14 @@ class TorchNpuGraph(_torchair.TorchNpuGraphBase):
     def load(self, ge_graph, options=None):
         """Load the graph"""
         options = {} if options is None else options
-        input_placements = ge_graph.attr["_input_placements"].list.i
-        output_dtypes = ge_graph.attr["_output_dtypes"].list.i
-        executor_type = ge_graph.attr["_executor_type"].i
-        return super(TorchNpuGraph, self).load(ge_graph.SerializeToString(), options, input_placements, output_dtypes,
-                                               executor_type)
+        extended_info = {}
+        extended_info["_input_placements"] = ",".join(map(str, ge_graph.attr["_input_placements"].list.i))
+        extended_info["_input_frozen_flags"] = ",".join(map(str, ge_graph.attr["_input_frozen_flags"].list.i))
+        extended_info["_output_dtypes"] = ",".join(map(str, ge_graph.attr["_output_dtypes"].list.i))
+        extended_info["_executor_type"] = str(ge_graph.attr["_executor_type"].i)
+        # Add more key value pairs here to record more info for graph executor
+
+        return super(TorchNpuGraph, self).load(ge_graph.SerializeToString(), options, extended_info)
 
     @pretty_error_msg
     def compile(self):

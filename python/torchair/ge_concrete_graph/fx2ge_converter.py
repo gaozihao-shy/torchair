@@ -22,6 +22,7 @@ from torchair.configs.compiler_config import CompilerConfig
 from torchair.core import _torchair
 from torchair.core._backend import initialize_graph_engine
 from torchair.core._concrete_graph import ConcreteGraphBase, ValuePack
+from torchair.core._graph_input import RealTensorInfo, InputType
 from torchair.core.utils import logger
 from torchair.ge_concrete_graph.ge_ir_pb2 import GraphDef, TensorDescriptor, TensorDef, OpDef
 from torchair.ge_concrete_graph.ge_ir_pb2 import DataType as ProtoDataType
@@ -300,6 +301,10 @@ def _normalize_ge_graph(graph: GraphDef):
 
 
 def _update_internal_format_from_inputs(graph: GraphDef, runtime_inputs):
+    if '_have_real_tensor_info' in graph.attr and graph.attr["_have_real_tensor_info"].b:
+        logger.debug(f'The internal format have been updated by real tensor info of example inputs.')
+        return
+
     if 'torch_npu' not in sys.modules:
         logger.info(f'The internal format will only be enabled in a torch npu env.'
                     'When there is no torch_npu in the env, skip internal format updates')
@@ -419,6 +424,102 @@ def _update_constplaceholder_attr_from_inputs(graph: GraphDef, runtime_inputs):
     update_op_input_name_from_mapping(graph, update_node_name_mapping)
 
 
+def _get_real_tensor_info(example_inputs: Any):
+    real_tensor_info = []
+    for input_i in example_inputs:
+        tensor_info = getattr(input_i, '_tensor_info', None)
+        if tensor_info is None or not isinstance(tensor_info, RealTensorInfo):
+            logger.debug(f'Example input_{len(real_tensor_info)} does not have RealTensorInfo.')
+            continue
+        real_tensor_info.append(tensor_info)
+    if len(real_tensor_info) != len(example_inputs):
+        logger.info(f'fx real tensor info size mismatch, expect {len(example_inputs)}, '
+                    f'got {len(real_tensor_info)}, skip data optimization based on real tensor info.')
+        return []
+    return real_tensor_info
+
+
+def _set_data_format(real_tensor_info, data_idx_mapping_op):
+    for idx, tensor_info in enumerate(real_tensor_info):
+        if tensor_info.tensor_desc is None:
+            logger.debug(f'input_{idx} is not torch.Tensor, skip format update.')
+            continue
+        origin_format = tensor_info.tensor_desc.origin_format
+        storage_format = tensor_info.tensor_desc.storage_format
+        if storage_format not in _SUPPORT_FORMAT_SET:
+            raise AssertionError(f"Unsupported input tensor format {Format(storage_format).name}.")
+
+        # attr "format_for_int" in proto::TensorDescriptor will be be deserialized as TensorDesc Format in ge.
+        data_idx_mapping_op[idx].output_desc[0].attr["format_for_int"].i = storage_format
+        data_idx_mapping_op[idx].output_desc[0].attr["origin_format_for_int"].i = origin_format
+        logger.debug(f'update data {idx} output TensorDesc to origin format {Format(origin_format).name} '
+                     f'and storage format {Format(storage_format).name}.')
+
+
+def _frozen_data(graph, real_tensor_info, data_idx_mapping_op, meta_outputs):
+    data_to_constplaceholder_name_mapping = {}
+    for idx, op in data_idx_mapping_op.items():
+        if idx >= len(real_tensor_info):
+            raise AssertionError(f'Invalid data idx {idx}, should not exceed the max value {len(real_tensor_info)}.')
+        input_type = real_tensor_info[idx].input_type
+        tensor_desc = real_tensor_info[idx].tensor_desc
+        if input_type == InputType.USER_INPUT:
+            logger.debug(f'Input_{idx} type is {InputType(input_type).name}, skip frozen data.')
+            continue
+        name = f"ConstPlaceHolder_{idx}_{tensor_desc.addr}"
+        data_to_constplaceholder_name_mapping[op.name] = name
+        with graph:
+            constplaceholder = ge.ConstPlaceHolder(origin_shape=tensor_desc.origin_shape,
+                                                   origin_format=tensor_desc.origin_format,
+                                                   storage_shape=tensor_desc.storage_shape,
+                                                   storage_format=tensor_desc.storage_format,
+                                                   expand_dim_rules="",
+                                                   dtype=torch_type_to_ge_type(tensor_desc.dtype),
+                                                   addr=tensor_desc.addr,
+                                                   size=tensor_desc.size,
+                                                   node_name=name)
+            logger.debug(f'Input_{idx} type is {InputType(input_type).name}, frozen data {op.name} by {name} ['
+                         f'origin shape={constplaceholder.node.attr["origin_shape"].list.i},'
+                         f'origin format={Format(constplaceholder.node.attr["origin_format"].i).name}, '
+                         f'storage shape={constplaceholder.node.attr["storage_shape"].list.i}, '
+                         f'storage format={Format(constplaceholder.node.attr["storage_format"].i).name}, '
+                         f'data size={constplaceholder.node.attr["size"].i}].')
+            if idx in meta_outputs.keys() and meta_outputs[idx] is not None:
+                constplaceholder.set_meta(meta_outputs[idx])
+
+    update_op_input_name_from_mapping(graph, data_to_constplaceholder_name_mapping)
+
+
+def _optimize_data_by_example_inputs(graph: GraphDef, example_inputs: Any, meta_outputs: Dict,
+                                     frozen_parameter_config: bool):
+    data_idx_mapping_op: Dict[int, OpDef] = {}
+    for op in graph.op:
+        if op.type == "Data" and op.attr["index"].i < len(example_inputs):
+            data_idx_mapping_op[op.attr["index"].i] = op
+    if len(data_idx_mapping_op) != len(example_inputs):
+        raise AssertionError(f"FX data op size mismatch, expect {len(example_inputs)}, got {len(data_idx_mapping_op)}")
+
+    real_tensor_info = _get_real_tensor_info(example_inputs)
+    if not real_tensor_info:
+        if frozen_parameter_config:
+            warnings.warn(f'When enable frozen_parameter, Parameters will be considered frozen.'
+                          'Please make sure that the Parameters data address remain the same '
+                          'throughout the program runtime.')
+            frozen_flag_list = get_frozen_flag(*example_inputs)
+            frozen_data_by_constplaceholder(graph, frozen_flag_list, meta_outputs)
+        return
+
+    # start optimize data based on real tensor info from example input.
+    graph.attr["_have_real_tensor_info"].b = True
+    _set_data_format(real_tensor_info, data_idx_mapping_op)
+    if frozen_parameter_config:
+        _frozen_data(graph, real_tensor_info, data_idx_mapping_op, meta_outputs)
+    else:
+        for idx, op in data_idx_mapping_op.items():
+            if real_tensor_info[idx].input_type != InputType.USER_INPUT:
+                op.attr["_frozen_flag"].b = True
+
+
 class ExecutorType:
     CPU = 0
     NPU = 1
@@ -494,10 +595,6 @@ class GeConcreteGraph(ConcreteGraphBase):
         self._all_meta_tensor_input = {}
 
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
-        if not self._is_compiled:
-            # Equivalent functionality to 'self._input_func_list[i](*args)', but better performance.
-            self._input_process = self._gen_input_process(self._fx_input_names, self._all_sym_input_idx,
-                                                          self._input_func_list)
         inputs = self._input_process(*args)
 
         self.update_graph_with_runtime(inputs, args)
@@ -549,19 +646,23 @@ class GeConcreteGraph(ConcreteGraphBase):
     def optimize_graph_without_runtime(self, *args):
         from torchair.ge_concrete_graph.graph_pass import remove_dead_data_and_reorder_data_index
         from torchair.ge_concrete_graph.utils import get_graph_input_placements
-        if self._config.experimental_config.frozen_parameter:
-            warnings.warn(f'When enable frozen_parameter, Parameters will be considered frozen.'
-                          'Please make sure that the Parameters data address remain the same '
-                          'throughout the program runtime.')
-            frozen_flag_list = get_frozen_flag(*args)
-            frozen_data_by_constplaceholder(self.graph, frozen_flag_list, self._all_meta_tensor_input)
 
+        _optimize_data_by_example_inputs(self.graph, args, self._all_meta_tensor_input,
+                                         self._config.experimental_config.frozen_parameter)
         optimize_sym_pack(self.graph)
 
         # Note:
         # Please do not take any actions to add or delete data nodes, or change the index of data nodes after this.
         self._input_func_list = remove_dead_data_and_reorder_data_index(self.graph)
 
+        frozen_flags = [None] * len(self._input_func_list)
+        for op in self.graph.op:
+            if op.type == "Data":
+                if op.attr["index"].i >= len(frozen_flags):
+                    raise AssertionError(
+                        f"Data index {op.attr['index'].i} exceeds total data number {len(frozen_flags)}")
+                frozen_flags[op.attr["index"].i] = op.attr["_frozen_flag"].b if "_frozen_flag" in op.attr else False
+        self.graph.attr["_input_frozen_flags"].list.i.extend([int(flag) for flag in frozen_flags])
         self.graph.attr["_input_placements"].list.i.extend(get_graph_input_placements(self.graph))
         self.graph.attr["_output_dtypes"].list.i.extend([output.dtype for output in self.outputs])
         self.graph.attr["_executor_type"].i = _get_executor_type()
@@ -574,12 +675,15 @@ class GeConcreteGraph(ConcreteGraphBase):
 
         _normalize_ge_graph(self.graph)
 
+        # Equivalent functionality to 'self._input_func_list[i](*args)', but better performance.
+        self._input_process = self._gen_input_process(self._fx_input_names, self._all_sym_input_idx,
+                                                      self._input_func_list)
+
     def update_graph_with_runtime(self, inputs, fx_inputs):
         if self._is_compiled:
             return
 
         _update_constplaceholder_attr_from_inputs(self.graph, fx_inputs)
-
         _update_internal_format_from_inputs(self.graph, inputs)
 
         # replace ge.Data to ge.RefData when ref input
@@ -611,13 +715,11 @@ class GeConcreteGraph(ConcreteGraphBase):
             return None
 
         head = IndentedBuffer()
-        head.splice('''
-        import torch
-        from torchair.core._backend import initialize_graph_engine
-        from torchair.ge_concrete_graph.ge_graph import GeGraph
-        from torchair.ge_concrete_graph.fx2ge_converter import _update_constplaceholder_attr_from_inputs
-        from torchair.ge_concrete_graph.fx2ge_converter import _update_internal_format_from_inputs
-        ''')
+        head.writeline(f'import torch')
+        if 'torch_npu' in sys.modules:
+            head.writeline(f'import torch_npu')
+        head.writelines(['from torchair.core._backend import initialize_graph_engine',
+                         'from torchair.ge_concrete_graph.ge_graph import GeGraph'])
         head.writelines(['', f'serialized_graph = {self.graph.SerializeToString()}'])
         head.writelines(['', f'global_compile_options = {{}}'])
         local_compile_options, global_compile_options = self._normalize_ge_option()
@@ -627,22 +729,15 @@ class GeConcreteGraph(ConcreteGraphBase):
         for k, v in local_compile_options.items():
             head.writeline(f'local_compile_options["{k}"] = "{v}"')
         head.writelines(['', 'initialize_graph_engine(global_compile_options)',
-                         'ge_graph = GeGraph(serialized_model_def=serialized_graph)'])
+                         'ge_graph = GeGraph(serialized_model_def=serialized_graph)',
+                         'ge_graph.load(local_compile_options, create_pg=True)',
+                         'ge_graph.compile()'])
 
         kernel = IndentedBuffer()
-        kernel.writelines(['', '_is_first_run = True', f'def kernel(*args):'])
+        kernel.writelines(['', f'def kernel(*args):'])
         with kernel.indent():
             input_code = self._codegen_input(self._fx_input_names, self._all_sym_input_idx, self._input_func_list)
             kernel.splice(input_code)
-
-            # for info update in first run
-            kernel.writelines(['', 'global _is_first_run', 'if _is_first_run:'])
-            with kernel.indent():
-                kernel.writelines(['_is_first_run = False',
-                                   '_update_constplaceholder_attr_from_inputs(ge_graph, args)',
-                                   '_update_internal_format_from_inputs(ge_graph, ge_inputs)',
-                                   'ge_graph.load(local_compile_options, create_pg=True)',
-                                   'ge_graph.compile()'])
 
             kernel.writeline('')
             if len(self._graph_output_ref_input):
@@ -870,6 +965,15 @@ class GeConcreteGraph(ConcreteGraphBase):
             logger.info(f"  {k}: {v}")
 
         # Update local options
+        frozen_flag_list = [None] * len(self.graph.named_inputs_func)
+        for op in self.graph.op:
+            if op.type == "Data":
+                if op.attr["index"].i >= len(frozen_flag_list):
+                    raise AssertionError(f"Data index {op.attr['index'].i} exceeds total "
+                                         f"data number {len(frozen_flag_list)}")
+                frozen_flag_list[op.attr["index"].i] = op.attr["_frozen_flag"].b if "_frozen_flag" in op.attr else False
+        local_compile_options["_frozen_flag_list"] = ",".join(str(int(x)) for x in frozen_flag_list)
+
         output_reuse_indexes = [x for x in range(len(self.outputs)) if x not in self._graph_output_ref_input.keys()]
         if len(output_reuse_indexes) != 0:
             # support output memory reuse while output is not ref to input

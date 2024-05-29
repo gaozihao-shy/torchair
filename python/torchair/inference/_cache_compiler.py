@@ -22,6 +22,7 @@ import torch.distributed as dist
 
 from torchair.configs.compiler_config import CompilerConfig
 from torchair.core.utils import logger
+from torchair.core._graph_input import _get_real_tensor_info
 
 
 @dataclass
@@ -286,6 +287,7 @@ class CacheBackend:
     def __init__(self, config: Optional[CompilerConfig], saver: 'ModelCacheSaver', *, fw_compiler: Callable = None):
         self.config = config or CompilerConfig()
         self.saver = saver
+        self.real_tensor_info = []
         self.input_dim_gears: Dict[int, List[int]] = dict()
         if fw_compiler is None:
             from torchair.npu_fx_compiler import get_compiler
@@ -296,17 +298,17 @@ class CacheBackend:
     def __call__(self, gm: torch.fx.GraphModule, inputs: List[torch.Tensor], *args):
         self.saver.save_reserved_params(gm)
 
-        for i, t in enumerate(inputs):
-            dim_gears = get_dim_gears(t)
-            if dim_gears is not None:
-                self.input_dim_gears[i - len(inputs)] = dim_gears
+        self.real_tensor_info = _get_real_tensor_info(gm, inputs)
 
         return aot_module_simplified(gm, inputs, self.fw_compiler, self.bw_compiler,
                                      keep_inference_input_mutations=True)
 
     def fw_compiler(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor]):
-        for i, dim_gears in self.input_dim_gears.items():
-            set_dim_gears(example_inputs[i], dim_gears)
+        if len(self.real_tensor_info) != len(example_inputs):
+            raise RuntimeError(
+                f"Mismatched tensor info size {len(self.real_tensor_info)} and input size {len(example_inputs)}")
+        for idx, info in enumerate(self.real_tensor_info):
+            setattr(example_inputs[idx], "_tensor_info", info)
 
         if not hasattr(self.compiler, 'codegen'):
             logger.warning(f"Skip cache as compiler {type(self.compiler)} does not support codegen")

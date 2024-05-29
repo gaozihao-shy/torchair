@@ -1,4 +1,5 @@
 #include <cstdarg>
+#include <sstream>
 
 #include "concrete_graph.h"
 
@@ -30,7 +31,25 @@ tng::Status NormalizeCompileOptions(const std::map<ge::AscendString, ge::AscendS
   return tng::Status::Success();
 }
 
-std::vector<tng::Placement> ParsePlacements(const std::vector<int64_t> &input_placements) {
+std::vector<int64_t> Str2ListInt(const std::string& str) {
+  std::vector<int64_t> result;
+  std::istringstream iss(str);
+  std::string token;
+
+  while (std::getline(iss, token, ',')) {
+    int64_t value;
+    if (std::istringstream(token) >> value) {
+      result.push_back(value);
+    } else {
+      throw std::invalid_argument("Cannot convert str to int, because of invalid string: " + token);
+    }
+  }
+
+  return result;
+}
+
+std::vector<tng::Placement> ParsePlacements(const std::string& str) {
+  const std::vector<int64_t> &input_placements = Str2ListInt(str);
   std::vector<tng::Placement> placements;
   placements.reserve(input_placements.size());
   for (const auto &placement : input_placements) {
@@ -45,7 +64,17 @@ std::vector<tng::Placement> ParsePlacements(const std::vector<int64_t> &input_pl
   return placements;
 }
 
-std::vector<ge::DataType> ParseOutputDtypes(const std::vector<int64_t> &output_dtypes) {
+std::vector<bool> ParseFrozenFlags(const std::string &str) {
+  const std::vector<int64_t> &frozen_flags = Str2ListInt(str);
+  std::vector<bool> flags;
+  for (const auto &flag : frozen_flags) {
+    flags.push_back(static_cast<bool>(flag));
+  }
+  return flags;
+}
+
+std::vector<ge::DataType> ParseOutputDtypes(const std::string& str) {
+  const std::vector<int64_t> &output_dtypes = Str2ListInt(str);
   std::vector<ge::DataType> dtypes;
   dtypes.reserve(output_dtypes.size());
   for (const auto &dtype : output_dtypes) {
@@ -58,14 +87,41 @@ std::vector<ge::DataType> ParseOutputDtypes(const std::vector<int64_t> &output_d
   return dtypes;
 }
 
-tng::ExecutorType ParseExecutorType(int64_t executor_type) {
-  if (executor_type == 0) {
+tng::ExecutorType ParseExecutorType(const std::string& executor_type) {
+  if (executor_type == "0") {
     return tng::ExecutorType::CPU;
   }
-  if (executor_type == 1) {
+  if (executor_type == "1") {
     return tng::ExecutorType::NPU;
   }
   return tng::ExecutorType::UNKNOWN;
+}
+
+tng::Status ParseExtendedInfo(const std::map<std::string, std::string> &extended_info,
+                              std::unique_ptr<tng::GraphData> &graph_data) {
+  const std::vector<std::string> all_info_types = {
+      "_input_placements",
+      "_input_frozen_flags",
+      "_output_dtypes",
+      "_executor_type"
+  };
+  for (const auto &info_type : all_info_types) {
+    if (extended_info.find(info_type) == extended_info.end()) {
+      return tng::Status::Error("Cannot find extended info: %s when creating graph.", info_type.c_str());
+    }
+  }
+
+  graph_data->input_placements = ParsePlacements(extended_info.at("_input_placements"));
+  graph_data->input_frozen_flags = ParseFrozenFlags(extended_info.at("_input_frozen_flags"));
+  graph_data->output_dtypes = ParseOutputDtypes(extended_info.at("_output_dtypes"));
+  graph_data->executor_type = ParseExecutorType(extended_info.at("_executor_type"));
+
+  TNG_ASSERT(graph_data->executor_type != tng::ExecutorType::UNKNOWN, "Executor type is unknown.");
+  TNG_ASSERT(graph_data->input_placements.size() == graph_data->input_frozen_flags.size(),
+             "Mismatched length between input placement %zu and input frozen flags %zu.",
+             graph_data->input_placements.size(), graph_data->input_frozen_flags.size());
+
+  return tng::Status::Success();
 }
 }  // namespace
 namespace tng {
@@ -81,8 +137,8 @@ Status NpuConcreteGraph::InitializeResource(const std::map<std::string, std::str
 
 Status NpuConcreteGraph::Create(const void *serialized_proto, size_t proto_size,
                                 const std::map<ge::AscendString, ge::AscendString> &options,
-                                std::vector<int64_t> input_placements, std::vector<int64_t> output_dtypes,
-                                int64_t executor_type, std::unique_ptr<NpuConcreteGraph> &graph) {
+                                const std::map<std::string, std::string> &extended_info,
+                                std::unique_ptr<NpuConcreteGraph> &graph) {
   TNG_LOG(INFO) << "Creating concrete graph from proto with size " << proto_size;
   TNG_ASSERT_NOTNULL(serialized_proto, "Given serialized proto is nullptr.");
   TNG_ASSERT(ge::IntegerChecker<int32_t>::Compat(proto_size), "Proto size %zu exceed 2G limit.", proto_size);
@@ -90,10 +146,7 @@ Status NpuConcreteGraph::Create(const void *serialized_proto, size_t proto_size,
   auto graph_data = std::make_unique<GraphData>();
   TNG_RETURN_IF_ERROR(compat::ParseGraphFromArray(serialized_proto, proto_size, graph_data->graph));
 
-  graph_data->input_placements = ParsePlacements(input_placements);
-  graph_data->output_dtypes = ParseOutputDtypes(output_dtypes);
-  graph_data->executor_type = ParseExecutorType(executor_type);
-  TNG_ASSERT(graph_data->executor_type != ExecutorType::UNKNOWN, "Executor type is unknown.");
+  TNG_RETURN_IF_ERROR(ParseExtendedInfo(extended_info, graph_data));
 
   TNG_RETURN_IF_ERROR(NormalizeCompileOptions(options, graph_data->compile_options));
   if (graph_data->executor_type == ExecutorType::NPU) {

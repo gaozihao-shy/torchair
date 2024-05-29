@@ -24,6 +24,7 @@ from torch.utils._mode_utils import no_dispatch
 from torch._dynamo.utils import detect_fake_mode
 
 from torchair.core._concrete_graph import ConcreteGraphBase, ValuePack, _is_symlist
+from torchair.core._graph_input import _get_real_tensor_info
 from torchair.core.utils import logger
 from torchair.ge_concrete_graph.ge_graph import is_sym, _torch_tensor_to_ge_const
 from torchair.ge_concrete_graph.utils import get_used_syms_in_meta
@@ -403,7 +404,7 @@ def _get_partition_fn(compiler_config: CompilerConfig):
     return default_partition
 
 
-def _wrap_compiler(compiler: Callable, compiler_config: CompilerConfig):
+def _wrap_compiler(compiler: Callable, compiler_config: CompilerConfig, real_tensor_info):
     @functools.wraps(compiler)
     def wrapped_compiler(
             gm: torch.fx.GraphModule,
@@ -412,6 +413,14 @@ def _wrap_compiler(compiler: Callable, compiler_config: CompilerConfig):
     ):
         if is_inference and compiler_config.experimental_config.npu_fx_pass:
             _npu_joint_graph_passes(gm)
+
+        if not is_inference:
+            if len(real_tensor_info) != len(example_inputs):
+                raise RuntimeError(
+                    f"Mismatched tensor info size {len(real_tensor_info)} and input size {len(example_inputs)}")
+            for idx, info in enumerate(real_tensor_info):
+                setattr(example_inputs[idx], "_tensor_info", info)
+
         return compiler(gm, example_inputs)
 
     @functools.wraps(compiler)
@@ -433,7 +442,8 @@ def _npu_backend(gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor],
     if compiler_config is None:
         compiler_config = CompilerConfig()
     compiler = get_compiler(compiler_config)
-    fw_compiler, inference_compiler, joint_compiler = _wrap_compiler(compiler, compiler_config)
+    fw_compiler, inference_compiler, joint_compiler = _wrap_compiler(compiler, compiler_config,
+                                                                     _get_real_tensor_info(gm, example_inputs))
     partition_fn = _get_partition_fn(compiler_config)
     if compiler_config.experimental_config.aot_config_enable_joint_graph:
         output_loss_index = int(compiler_config.experimental_config.aot_config_output_loss_index.value)
