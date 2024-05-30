@@ -18,11 +18,12 @@ from typing import Callable, List, Optional, Union
 
 import torch
 import torch_npu
-import torchair.contrib.custom_torch_ops
 import torch.nn.functional as F
 from torch import nn
-
 from diffusers.models.attention_processor import Attention
+
+import torchair.contrib.custom_torch_ops
+
 
 class AttnProcessor2_0:
     r"""
@@ -45,7 +46,9 @@ class AttnProcessor2_0:
         **kwargs,
     ) -> torch.FloatTensor:
         if len(args) > 0 or kwargs.get("scale", None) is not None:
-            deprecation_message = "The `scale` argument is deprecated and will be ignored. Please remove it, as passing it will raise an error in the future. `scale` should directly be passed while calling the underlying pipeline component i.e., via `cross_attention_kwargs`."
+            deprecation_message = "The `scale` argument is deprecated and will be ignored. Please remove it, \
+                as passing it will raise an error in the future. `scale` should directly be passed while calling \
+                the underlying pipeline component i.e., via `cross_attention_kwargs`."
             deprecate("scale", "1.0.0", deprecation_message)
 
         residual = hidden_states
@@ -64,8 +67,8 @@ class AttnProcessor2_0:
 
         if attention_mask is not None:
             attention_mask = attn.prepare_attention_mask(attention_mask, sequence_length, batch_size)
-            # scaled_dot_product_attention expects attention_mask shape to be
-            # (batch, heads, source_length, target_length)
+            # scaled_dot_product_attention expects attention_mask shape to be 
+            # batch, heads, source_length, target_length
             attention_mask = attention_mask.view(batch_size, attn.heads, -1, attention_mask.shape[-1])
 
         if attn.group_norm is not None:
@@ -84,20 +87,13 @@ class AttnProcessor2_0:
         inner_dim = key.shape[-1]
         head_dim = inner_dim // attn.heads
 
-        # query = query.view(batch_size, -1, attn.heads, head_dim).transpose(1, 2)
-
-        # key = key.view(batch_size, -1, attn.heads, head_dim).transpose(1, 2)
-        # value = value.view(batch_size, -1, attn.heads, head_dim).transpose(1, 2)
-
         # the output of npu_pfa = (batch, num_heads*seq_len, head_dim)
-        # TODO: add support for attn.scale when we move to Torch 2.1
         hidden_states = torch.ops.npu.npu_prompt_flash_attention(
             query.contiguous(), key.contiguous(), value.contiguous(),
             num_heads=attn.heads, input_layout="BSH", atten_mask=attention_mask,
             scale_value=(1 / math.sqrt(head_dim)),
             sparse_mode=10)
 
-        # hidden_states = hidden_states.transpose(1, 2).reshape(batch_size, -1, attn.heads * head_dim)
         hidden_states = hidden_states.to(query.dtype)
 
         # linear proj
@@ -126,7 +122,7 @@ class AttnProcessor2_0Tome:
         rand_idx = torch.zeros(hsy, wsx, 1, dtype=torch.int64)
 
         # Ensure image divided by sy and sx
-        idx_buffer_view = torch.zeros(hsy, wsx, sy*sx, dtype=torch.int64)
+        idx_buffer_view = torch.zeros(hsy, wsx, sy * sx, dtype=torch.int64)
         idx_buffer_view.scatter_(dim=2, index=rand_idx, src=-torch.ones_like(rand_idx, dtype=rand_idx.dtype))
         idx_buffer_view = idx_buffer_view.view(hsy, wsx, sy, sx).transpose(1, 2).reshape(hsy * sy, wsx * sx)
         if (hsy * sy) < h or (wsx * sx) < w:
@@ -154,19 +150,17 @@ class AttnProcessor2_0Tome:
         ) -> torch.FloatTensor:
         residual = hidden_states
 
-        # args = () if USE_PEFT_BACKEND else (scale, )
         args = ()
-        if attn.spatial_norm is not None:
-            hidden_states = attn.spatial_norm(hidden_states, temb)
-
+       
+        bs, seqlen, _ = hidden_states.shape if encoder_hidden_states is None else encoder_hidden_states.shape
+        
         # Step 1: calc similarities before norm
-        B, N, C = hidden_states.shape
         a_idx = torch.tensor(self.a_idx).to(hidden_states.device)
         b_idx = torch.tensor(self.b_idx).to(hidden_states.device)
 
         unnormed_hidden_states = unnormed_hidden_states / unnormed_hidden_states.norm(dim=-1, keepdim=True)
 
-        a = torch.index_select(unnormed_hidden_states, dim=1, index=a_idx.reshape(N - self.num_dst))
+        a = torch.index_select(unnormed_hidden_states, dim=1, index=a_idx.reshape(seqlen - self.num_dst))
         b = torch.index_select(unnormed_hidden_states, dim=1, index=b_idx.reshape(self.num_dst))
 
         scores = a @ b.transpose(-1, -2)
@@ -174,33 +168,15 @@ class AttnProcessor2_0Tome:
         # Find the most similar greedily
         node_max, node_idx = scores.max(dim=-1)
         edge_idx = node_max.argsort(dim=-1, descending=True)[..., None]
-        # unmerge tokens
-        # unm_idx = edge_idx[..., 2048:, :]
-        # src_idx = edge_idx[..., :2048, :]
-        # dst_idx = torch.gather(node_idx[..., None], dim=2, index=src_idx)
-
-        src = torch.index_select(hidden_states, dim=1, index=a_idx.reshape(N - self.num_dst))
+        
+        src = torch.index_select(hidden_states, dim=1, index=a_idx.reshape(seqlen - self.num_dst))
         dst = torch.index_select(hidden_states, dim=1, index=b_idx.reshape(self.num_dst))
 
         # Step 2: to token merge
-        unm, unreduce_token, unreduced_count = torch.ops.npu_inference.npu_tome_merge(src, dst, edge_idx[..., 0], node_idx, top_rate=0.5)
+        unm, unreduce_token, unreduced_count = torch.ops.npu_inference.npu_tome_merge(
+            src, dst, edge_idx[..., 0], node_idx, top_rate=0.5)
         merged = torch.sum(unreduce_token, dim=1) / torch.unsqueeze(torch.sum(unreduced_count, dim=1), 2)
         hidden_states = torch.cat([unm, merged], dim=1).to(torch.float16).to(hidden_states.device)
-
-        input_ndim = hidden_states.ndim
-
-        if input_ndim == 4:
-            bs, c, h, w = hidden_states.shape
-            hidden_states = hidden_states.view(bs, c, h*w).transpose(1, 2)
-
-        bs, seqlen, _ = hidden_states.shape if encoder_hidden_states is None else encoder_hidden_states.shape
-
-        if attention_mask is not None:
-            attention_mask = attn.prepare_attention_mask(attention_mask, seqlen, bs)
-            attention_mask = attention_mask.view(bs, attn.heads, -1, attention_mask.shape[-1])
-
-        if attn.group_norm is not None:
-            hidden_states = attn.group_norm(hidden_states.transpose(1, 2)).tranpose(1, 2)
 
         query = attn.to_q(hidden_states, *args)
         if encoder_hidden_states is None:
@@ -221,7 +197,7 @@ class AttnProcessor2_0Tome:
             num_heads=attn.heads,
             input_layout="BSH",
             atten_mask=attention_mask,
-            scale_value=1./math.sqrt(head_dim),
+            scale_value=1. / math.sqrt(head_dim),
             sparse_mode=10
         ).to(query.dtype)
 
@@ -236,8 +212,8 @@ class AttnProcessor2_0Tome:
         # Step 3: token unmerge
         hidden_states = torch.ops.npu_inference.npu_tome_unmerge(
             hidden_states,
-            a_idx.reshape(1, N - self.num_dst).expand(B, -1).contiguous(),
-            b_idx.reshape(1, self.num_dst).expand(B, -1).contiguous(),
+            a_idx.reshape(1, seqlen - self.num_dst).expand(bs, -1).contiguous(),
+            b_idx.reshape(1, self.num_dst).expand(bs, -1).contiguous(),
             edge_idx[..., 0], node_idx, top_rate=0.5
         )
 

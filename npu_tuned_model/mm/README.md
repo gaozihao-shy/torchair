@@ -25,10 +25,10 @@
 |    软件    |             [版本](https://www.hiascend.com/zh/)             |
 | :--------: | :----------------------------------------------------------: |
 |   Python   |                            3.8.0                             |
-|   driver   | [2023Q4商发](https://support.huawei.com/enterprise/zh/ascend-computing/ascend-hdk-pid-252764743/software/258924109?idAbsPath=fixnode01%7C23710424%7C251366513%7C22892968%7C252764743) |
-|  firmware  | [2023Q4商发](https://support.huawei.com/enterprise/zh/ascend-computing/ascend-hdk-pid-252764743/software/258924109?idAbsPath=fixnode01%7C23710424%7C251366513%7C22892968%7C252764743) |
-|    CANN    | [2023Q4商发](https://support.huawei.com/enterprise/zh/ascend-computing/cann-pid-251168373/software/258923273?idAbsPath=fixnode01%7C23710424%7C251366513%7C22892968%7C251168373) |
-|   kernel   | [2023Q4商发](https://support.huawei.com/enterprise/zh/ascend-computing/cann-pid-251168373/software/258923273?idAbsPath=fixnode01%7C23710424%7C251366513%7C22892968%7C251168373) |
+|   driver   | [2024Q1商发](https://support.huawei.com/enterprise/zh/ascend-computing/ascend-hdk-pid-252764743/software/261964445?idAbsPath=fixnode01%7C23710424%7C251366513%7C22892968%7C252764743) |
+|  firmware  | [2024Q1商发](https://support.huawei.com/enterprise/zh/ascend-computing/ascend-hdk-pid-252764743/software/261964445?idAbsPath=fixnode01%7C23710424%7C251366513%7C22892968%7C252764743) |
+|    CANN    | [2024Q2商发](https://support.huawei.com/enterprise/zh/ascend-computing/cann-pid-251168373/software/262517542?idAbsPath=fixnode01%7C23710424%7C251366513%7C22892968%7C251168373) |
+|   kernel   | [2024Q2商发](https://support.huawei.com/enterprise/zh/ascend-computing/cann-pid-251168373/software/262517542?idAbsPath=fixnode01%7C23710424%7C251366513%7C22892968%7C251168373) |
 |   torch    |                            2.1.0                             |
 | torch_npu  |   [2023Q4商发](https://gitee.com/ascend/pytorch/releases)    |
 |    apex    | [2023Q4商发](https://pytorch-package.obs.cn-north-4.myhuaweicloud.com/pta/Daily/v2.1.0/20231225.2/pytorch_v2.1.0_py38.tar.gz) |
@@ -47,26 +47,34 @@ pip3 install torch_npu-2.1.0*-cp38-cp38m-linux_aarch64.whl
 pip3 install apex-0.1_ascend*-cp38-cp38m-linux_aarch64.whl
 
 pip3 install -r requirement.txt
-
-git clone https://gitee.com/ascend/torchair.git
-cd torchair/npu_tuned_model/llm
-bash setup.sh
 ```
 
 [昇腾环境准备](https://www.hiascend.com/document/detail/zh/canncommercial/700/modeldevpt/ptmigr/AImpug_000005.html)
 
 **注意**：建议昇腾run包安装在conda创建的镜像中安装
 
+# 下载代码仓
+
+首先下载torchair仓：
+```shell
+git clone https://gitee.com/ascend/torchair.git
+```
+
+针对昇腾NPU，我们提供了优化补丁，以便模型能够更好地进行部署：
+```shell
+cd torchair/npu_tuned_model/mm/engines
+bash diffusers_patch.sh
+```
+
 # 项目结构
 
 ```t
 │  README.md
 │  requirement.txt
-│  setup.sh
 │
 ├─engines
-│  │  
-│  └─src/diffusers   # 适配后的diffusers源码
+│          diffusers_npu.patch   # 适配npu的diffusers库patch
+│          diffusers_patch.sh   # 安装diffusers库patch脚本
 │          
 │      
 ├─examples           # 模型脚本样例
@@ -75,38 +83,35 @@ bash setup.sh
 │          run_sd.py
 │          run_sd.sh         # 分布式推理脚本
 │          
-├─models            # 模型结构样例
-│  │  README.md
-│  │  __init__.py
-│  │  
-│  ├─common
-│  │      utils.py
-|  |      mc2_adapter.py
-│  │      
-│  └─llama2
-│          modeling_llama.py
-│          README.md
-│          
-└─runner
-        llm_runner.py
+└─models            
+   │  __init__.py
+   │  
+   └─npu
+           attention_processor.py     # 适配昇腾NPU的attention_processor样例
 
 ```
 
-# 模型及数据集
+# 下载模型
 
 | 模型 | 版本                                                       |
 | ------ | ------------------------------------------------------------ |
 | sd2.1 | [base](https://huggingface.co/stabilityai/stable-diffusion-2-1-base/tree/main) |
 
-# 快速体验
-在npu_tuned_model/mm/examples/sd2.1/run_sd.sh中首先根据提示配置：
 
+# 快速体验
+
+在npu_tuned_model/mm/examples/sd2.1/run_sd.sh中首先根据提示配置：
 ```shell
 export PYTHONPATH=$PYTHONPATH:/path/to/your/torchair/npu_tuned_model/mm:/path/to/your/torchair/npu_tuned_model/mm/engines/src/
 cann_path=/usr/local/Ascend # 昇腾cann包安装目录
 source ${cann_path}/latest/bin/setenv.bash
 model_path=xxx/stable-diffusion-2-1-base # 下载的权重和模型信息
-device_list="0" #在ASCEND 310P DUO卡上使能双芯并行推理，则改为“0,1"
+device_list="0"
+```
+
+若期望在Ascend 310P DUO卡上使能双芯并行推理，则改为“0,1"
+```shell
+device_list="0,1" 
 ```
 
 执行脚本
@@ -116,14 +121,14 @@ bash run_sd.sh
 
 # 使能改造好的npu models
 
-一：使能NPU FlashAttention
+一：使能NPU FlashAttention，可在执行命令中通过--FA控制。
 
 ```python
 from models.npu.attention_processor import AttnProcessor2_0
 pipe.unet.set_attn_processor(AttnProcessor2_0())
 ```
 
-二：使能torch dynamo图模式
+二：使能torch dynamo图模式，可在执行命令中通过--dynamo控制。
 ```python
 import torchair as tng
 from torchair.configs.compiler_config import CompilerConfig
@@ -147,7 +152,7 @@ pipe.vae.decoder = torch.compile(pipe.vae.decoder, backend=npu_backend)
 
 三：设置随机种子
 
-双芯推理时，需要保证不同进程的随机保持一致，需要设置随机种子
+双芯推理时，需要保证不同进程的随机保持一致，需要设置一样的随机种子。
 
 ```python
 def init_seed(seed=0):
@@ -164,7 +169,7 @@ init_seed(args.seed)
 
 四：使能[Token Merge](https://arxiv.org/abs/2303.17604)加速算法
 
-出于推理精度考虑，我们仅在第一个down_blocks和最后一个up_blocks的前两个self_attention结构使能Token Merge
+可在执行命令中通过--TOME开启。出于推理精度考虑，我们仅在第一个down_blocks和最后一个up_blocks的前两个self_attention结构使能Token Merge。
 
 ```python
 pipe.unet.down_blocks[0].attentions[0].transformer_blocks[0].attn1.set_processor(AttnProcessor2_0Tome())
@@ -175,7 +180,7 @@ pipe.unet.up_blocks[3].attentions[1].transformer_blocks[0].attn1.set_processor(A
 
 五：使能[Deep cache](https://arxiv.org/pdf/2312.00858.pdf)加速算法
 
-在推理过程中配置cache_interval>1，cache_layer_id、cache_block_id配置请参考论文。
+可在执行脚本中通过--DC开启。在推理过程中配置cache_interval>1，cache_layer_id、cache_block_id配置请参考论文。
 
 ```python
 image = pipe(prompt, cache_interval=2, cache_layer_id=0, cache_block_id=0).images[0] 

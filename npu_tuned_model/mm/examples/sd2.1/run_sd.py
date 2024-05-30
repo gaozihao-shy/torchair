@@ -16,22 +16,14 @@
 import os
 import argparse
 import logging
-import torch
 import time
 import random
+import torch
 import numpy as np
 import torch.distributed
 import torch_npu
 import diffusers
 from diffusers import StableDiffusionPipeline
-
-torch_version = torch.__version__
-if torch_version >= "2.1.0":
-    from torch._decomp import decomposition_table
-    for opo in decomposition_table.keys():
-        opo.py_kernels.pop(torch._C.DispatchKey.Autograd, None)
-        opo.py_kernels.pop(torch._C.DispatchKey.CompositeExplicitAutograd, None)
-
 
 
 def parse_args():
@@ -46,6 +38,7 @@ def parse_args():
     parser.add_argument('--DC', action='store_true', default=False, help="Whether use DC")
     parser_args = parser.parse_args()
     return parser_args
+
 
 def init_seed(seed=0):
     os.environ['PYTHONHASHSEED'] = str(seed)
@@ -129,9 +122,7 @@ def run_sd(args):
         
     image.save("astronaut_rides_horse.png")
     
-
-
 if __name__ == "__main__":
-    args = parse_args()
-    run_sd(args)
+    configs = parse_args()
+    run_sd(configs)
     logging.info("model run success")
