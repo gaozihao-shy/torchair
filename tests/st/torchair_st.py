@@ -1756,7 +1756,7 @@ class TorchairSt(unittest.TestCase):
         x = torch.randn([6, 6, 4, 1])
         model(x)
 
-        GeConcreteGraph.__call__ = src_call 
+        GeConcreteGraph.__call__ = src_call
 
 
 if __name__ == '__main__':
