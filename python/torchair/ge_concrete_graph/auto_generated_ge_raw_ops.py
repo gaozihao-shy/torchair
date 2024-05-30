@@ -75888,8 +75888,8 @@ def MoeComputeExpertTokens(sorted_experts: Tensor, *, num_experts: int=1, depend
                         [False, False, False, False, False, False, False, True])
 def GroupedMatmul(x: List[Tensor], weight: List[Tensor], bias: List[Tensor], scale: List[Tensor],
                   offset: List[Tensor], antiquant_scale: List[Tensor], antiquant_offset: List[Tensor],
-                  group_list: Optional[Tensor], *, size_of_y: int, split_item: int=0, dtype: int=0, 
-                  transpose_weight: bool=False, dependencies=[], node_name=None):
+                  group_list: Optional[Tensor], *, size_of_y: int, split_item: int=0, group_type: int=-1,
+                  dtype: int=0, transpose_weight: bool=False, dependencies=[], node_name=None):
     """REG_OP(GroupedMatmul)\n
     .DYNAMIC_INPUT(x, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))\n
     .DYNAMIC_INPUT(weight, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))\n
@@ -75967,6 +75967,7 @@ def GroupedMatmul(x: List[Tensor], weight: List[Tensor], bias: List[Tensor], sca
 
     # process attrs
     op.attr["split_item"].i = split_item
+    op.attr["group_type"].i = group_type
     op.attr["dtype"].i = dtype
     op.attr["transpose_weight"].b = transpose_weight
 
