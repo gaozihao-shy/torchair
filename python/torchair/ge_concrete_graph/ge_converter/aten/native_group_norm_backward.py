@@ -123,7 +123,8 @@ def conveter_aten_native_group_norm_backward_default(
     rstd_square = ge.Mul(rstd, rstd)
     variances = ge.Sub(ge.Reciprocal(rstd_square), eps)
     rstd_reshaped = ge.Reshape(variances, shape_list_2)
-    weight_opt = ge.Fill(shape_list_2, dtype_promote(1, target_dtype=input.dtype))
+    weight_opt = ge.Fill(shape_list_2, 1.0)
+    weight_opt = dtype_promote(weight_opt, target_dtype=input.dtype)
 
     x_reshaped = ge.Unsqueeze(x_reshaped, axes=list(range(3, 4)))
     dy_reshaped = ge.Unsqueeze(dy_reshaped, axes=list(range(3, 4)))
