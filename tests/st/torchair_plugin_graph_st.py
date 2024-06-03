@@ -5,20 +5,20 @@ from typing import Any, Dict, Iterator, List, Optional, Tuple, Union, Callable
 import torch
 from torch.library import Library, impl
 import torchair
-from torchair.ge_concrete_graph.utils import dtype_promote
-from torchair.ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter
-from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec
-from torchair.ge_concrete_graph.ge_graph import get_default_ge_graph, next_unique_name
-from torchair.ge_concrete_graph.ge_graph import compat_as_bytes, compat_as_bytes_list
+from torchair._ge_concrete_graph.utils import dtype_promote
+from torchair._ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter
+from torchair._ge_concrete_graph.ge_graph import Tensor, TensorSpec
+from torchair._ge_concrete_graph.ge_graph import get_default_ge_graph, next_unique_name
+from torchair._ge_concrete_graph.ge_graph import compat_as_bytes, compat_as_bytes_list
 # codegen use it
 from typing import Any, Dict, List, Tuple, Union, Callable, Optional
-from torchair.ge_concrete_graph.ge_ir_pb2 import GraphDef, OpDef, TensorDescriptor, TensorDef
-from torchair.ge_concrete_graph.ge_graph import get_default_ge_graph, next_unique_name
-from torchair.ge_concrete_graph.ge_graph import auto_convert_to_tensor
-from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec, DataType, TensorType
-from torchair.ge_concrete_graph.ge_graph import compat_as_bytes, compat_as_bytes_list
-from torchair.ge_concrete_graph.ge_graph import trans_to_list_list_int, trans_to_list_list_float
-from torchair.ge_concrete_graph.ge_graph import get_invalid_desc
+from torchair._ge_concrete_graph.ge_ir_pb2 import GraphDef, OpDef, TensorDescriptor, TensorDef
+from torchair._ge_concrete_graph.ge_graph import get_default_ge_graph, next_unique_name
+from torchair._ge_concrete_graph.ge_graph import auto_convert_to_tensor
+from torchair._ge_concrete_graph.ge_graph import Tensor, TensorSpec, DataType, TensorType
+from torchair._ge_concrete_graph.ge_graph import compat_as_bytes, compat_as_bytes_list
+from torchair._ge_concrete_graph.ge_graph import trans_to_list_list_int, trans_to_list_list_float
+from torchair._ge_concrete_graph.ge_graph import get_invalid_desc
 
 
 m = Library("npu_define", "DEF")
