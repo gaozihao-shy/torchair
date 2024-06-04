@@ -1,26 +1,11 @@
-import pkg_resources
-from torchair.core.utils import logger
+from torchair._ge_concrete_graph.ge_ir_pb2 import GraphDef as _GraphDef
+from torchair._ge_concrete_graph.ge_ir_pb2 import OpDef as _OpDef
+from torchair._ge_concrete_graph.ge_ir_pb2 import TensorDescriptor as _TensorDescriptor
+from torchair._ge_concrete_graph.ge_ir_pb2 import TensorDef as _TensorDef
 
-# Import the corresponding protobuf Python interface based on the protobuf version in environment
-protobuf_version = pkg_resources.get_distribution("protobuf").version
+__all__ = ["GraphDef", "OpDef", "TensorDescriptor", "TensorDef"]
 
-if pkg_resources.parse_version(protobuf_version) < pkg_resources.parse_version("4"):
-    logger.debug('Generate protobuf Python interface for env with protobuf versions 3.x.')
-    from torchair.ge_concrete_graph.ge_ir_by_protoc_3_13_pb2 import (ModelDef,
-                                                                     GraphDef,
-                                                                     OpDef,
-                                                                     TensorDef,
-                                                                     ShapeDef,
-                                                                     AttrDef,
-                                                                     TensorDescriptor,
-                                                                     DataType)
-else:
-    logger.debug('Generate protobuf Python interface for env with protobuf versions 4.x.')
-    from torchair.ge_concrete_graph.ge_ir_by_protoc_3_19_pb2 import (ModelDef,
-                                                                     GraphDef,
-                                                                     OpDef,
-                                                                     TensorDef,
-                                                                     ShapeDef,
-                                                                     AttrDef,
-                                                                     TensorDescriptor,
-                                                                     DataType)
+GraphDef = _GraphDef
+OpDef = _OpDef
+TensorDescriptor = _TensorDescriptor
+TensorDef = _TensorDef
