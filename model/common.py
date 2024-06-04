@@ -1680,6 +1680,7 @@ def reset_rng_state(use_xla=False):
     torch.manual_seed(1337)
     random.seed(1337)
     np.random.seed(1337)
+    torch_npu.npu.manual_seed(1337)
     if use_xla:
         xm.set_rng_state(1337, str(xm.xla_device()))
 
