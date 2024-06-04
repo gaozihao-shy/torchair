@@ -1,10 +1,10 @@
 from typing import Any, Dict, Iterator, List, Optional, Tuple, Union, Callable
 import torch
 from torch.library import Library
-from torchair.ge_concrete_graph.ge_graph import Tensor
-from torchair.ge_concrete_graph import ge_apis as ge
-from torchair.ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter
-from torchair.ge_concrete_graph.utils import normalize_reduceop_type
+from torchair._ge_concrete_graph.ge_graph import Tensor
+from torchair._ge_concrete_graph import ge_apis as ge
+from torchair._ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter
+from torchair._ge_concrete_graph.utils import normalize_reduceop_type
 from torchair.core.utils import logger
 
 npu_define_lib = Library("npu_define", "DEF")

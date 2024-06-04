@@ -17,9 +17,9 @@ from typing import (
 import torch
 from torch import Generator, contiguous_format, inf, strided, SymInt
 from torch.types import Device, Number, _bool, _complex, _device, _dtype, _float, _int, _layout, _qscheme, _size
-from torchair.ge_concrete_graph import ge_apis as ge
-from torchair.ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter, register_checkpoint_func
-from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec, DataType, get_ge_rng_state
+from torchair._ge_concrete_graph import ge_apis as ge
+from torchair._ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter, register_checkpoint_func
+from torchair._ge_concrete_graph.ge_graph import Tensor, TensorSpec, DataType, get_ge_rng_state
 
 
 @register_checkpoint_func([torch.ops.aten.randperm.default])
