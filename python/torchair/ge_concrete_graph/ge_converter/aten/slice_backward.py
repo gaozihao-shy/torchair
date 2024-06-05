@@ -68,14 +68,6 @@ def static_concat(grad_output, input_sizes, dim, start, end, meta_outputs):
     grad_input = ge.ConcatV2(result, concat_dim=dim, N=len(result))
     return grad_input
 
-def static_gen(input_sizes, dim, start, end, dtype):
-    # Generate correct tensor for concating grad.
-    new_sizes = input_sizes.copy()
-    real_dim = end - start
-    real_dim = max(real_dim, 0)
-    new_sizes[dim] = real_dim
-    return ge.Fill(new_sizes, ge.Cast(0., dst_type=dtype))
-
 
 def dynamic_concat(grad_output, input_sizes, dim, start, end, meta_outputs):
     length = ge.Gather(input_sizes, dim)
