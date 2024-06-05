@@ -293,13 +293,11 @@ def register_matmul_backward_decomp():
     and the decomposition can fix it.
     '''
     @aten.to.other.py_impl(DispatchKey.AutogradPrivateUse1)
-    @out_wrapper("output")
     def to_other_decomposition(self, other, non_blocking=False, copy=False, memory_format=None):
         output = self.to(other.dtype)
         return output
 
     @aten.type_as.default.py_impl(DispatchKey.AutogradPrivateUse1) 
-    @out_wrapper("output")
     def type_as_decomposition(self, other):
         output = self.to(other.dtype)
         return output
