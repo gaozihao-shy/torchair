@@ -20,9 +20,13 @@ Status StaticNpuGraphExecutor::AssembleInputs(const std::vector<at::Tensor> &inp
   bool is_first_run = inputs_holder_.empty();
   if (is_first_run) {
     inputs_holder_.resize(inputs.size());
+    TNG_ASSERT(graph_data_->input_placements.size() == graph_data_->input_frozen_flags.size());
   }
 
   for (size_t i = 0U; i < inputs.size(); ++i) {
+    if (graph_data_->input_frozen_flags[i] && !is_first_run) {
+      continue;
+    }
     if (graph_data_->input_placements[i] == Placement::DEVICE) {
       if (!inputs[i].device().is_privateuseone()) {
         return Status::Error("Input %zu placement %s is incompatible with expected PrivateUse1.", i,
