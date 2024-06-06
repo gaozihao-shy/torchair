@@ -14,6 +14,17 @@ from torchair._utils.error_code import pretty_error_msg
 
 from . import _torchair
 
+_IS_SHUTDOWN = False
+
+
+def _torchair_is_shutdown():
+    return _IS_SHUTDOWN
+
+
+def _torchair_set_shutdown(shutdown):
+    global _IS_SHUTDOWN
+    _IS_SHUTDOWN = shutdown
+
 
 def stupid_repeat(word, times):
     return _torchair.StupidRepeat(word, times)
@@ -87,7 +98,23 @@ def initialize_graph_engine(global_compile_options: Dict = None):
 
 
 @pretty_error_msg
+def _torchair_finalize_graph_engine():
+    # Used for support torchair's lazy init in torch_npu.
+    _torchair.FinalizeGraphEngine()
+
+
+@pretty_error_msg
 def finalize_graph_engine():
+    if 'torch_npu' in sys.modules:
+        import torch_npu
+        # Prioritize using atexit func in torch_npu.
+        if hasattr(torch_npu.dynamo, "_torchair_shutdown"):
+            return
+
+    if _torchair_is_shutdown():
+        raise AssertionError("torchair should not be shutdown twice.")
+
+    _torchair_set_shutdown(True)
     _torchair.FinalizeGraphEngine()
 
 
