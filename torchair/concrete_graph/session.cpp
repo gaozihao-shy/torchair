@@ -76,6 +76,11 @@ Status Session::Finalize() {
     TNG_LOG(WARNING) << "ACL reset device index " << device_index_ << " failed, returned " << ret;
   }
 
+  auto sync_ret = aclrtSynchronizeDevice();
+  if (sync_ret != ACL_ERROR_NONE) {
+    TNG_LOG(WARNING) << "ACL Synchronize device failed, returned " << ret;
+  }
+
   global_ge_session.reset(nullptr);
   if (!run_with_torch_npu_) {
     TNG_ASSERT_GE_OK(ge::GEFinalize());
