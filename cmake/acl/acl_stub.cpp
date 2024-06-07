@@ -24,6 +24,10 @@ aclError aclrtSetCurrentContext(aclrtContext context) {
   return ACL_SUCCESS;
 }
 
+aclError aclrtSynchronizeDevice(void) {
+  return ACL_SUCCESS;
+}
+
 #ifdef __cplusplus
 }
 #endif
