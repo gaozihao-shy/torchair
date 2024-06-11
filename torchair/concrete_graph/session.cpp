@@ -80,8 +80,7 @@ Status Session::Finalize() {
   auto sync_ret = aclrtSynchronizeDevice();
   if (sync_ret != ACL_ERROR_NONE) {
     TNG_LOG(ERROR) << "ACL synchronize device failed in Finalize, return " << sync_ret;
-  }
-  else {
+  } else {
     TNG_LOG(INFO) << "ACL synchronize device success in Finalize.";
   }
 
