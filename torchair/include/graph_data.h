@@ -31,6 +31,8 @@ class GraphData {
   ge::GraphPtr graph = nullptr;
   std::map<ge::AscendString, ge::AscendString> compile_options;
   std::vector<Placement> input_placements;
+  std::vector<std::vector<int64_t>> inputs_shape;
+  std::vector<std::vector<int64_t>> outputs_shape;
   std::vector<ge::DataType> output_dtypes;
   ExecutorType executor_type = ExecutorType::UNKNOWN;
   std::shared_ptr<ge::CompiledGraphSummary> summary = nullptr;

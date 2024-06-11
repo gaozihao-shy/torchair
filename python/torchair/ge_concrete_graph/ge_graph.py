@@ -1,5 +1,5 @@
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Dict, List, Tuple, Union, Callable
 import functools
 import threading
@@ -483,6 +483,7 @@ class _GeInputInfo:
     value_type: _ValueType
     func: _FuncBase
     shape: List[int]
+    gear: Dict[int, List[int]] = field(default_factory=dict)
 
 
 class _GraphRngState:
@@ -1161,6 +1162,17 @@ def trans_to_list_list_int(lli):
         list_list_i = attr.list_list_i.add()
         list_list_i.list_i.extend(li)
     return attr
+
+
+def trans_back_to_list_list_int(lli):
+    shapes = []
+    if not isinstance(lli, type(AttrDef.ListListInt())):
+        raise AssertionError
+    for li in lli.list_list_i:
+        if not isinstance(li, type(AttrDef.ListListInt.ListInt())):
+            raise AssertionError
+        shapes.append(li.list_i)
+    return shapes
 
 
 def trans_to_list_list_float(llf):

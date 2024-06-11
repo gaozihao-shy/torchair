@@ -21,6 +21,7 @@ class _ExperimentalConfig(NpuBaseConfig):
         self.topology_sorting_strategy = OptionValue("DFS", ["BFS", "DFS", "RDFS", "StableRDFS"])
         self.enable_ref_data = OptionValue(False, [True, False])
         self.enable_view_optimize = OptionValue(False, [True, False])
+        self.dynamic_gears_merge_policy = OptionValue("zip", ["zip", "product"])
 
         super(_ExperimentalConfig, self).__init__()
 

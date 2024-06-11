@@ -39,6 +39,8 @@ from torchair.ge_concrete_graph.supported_declaration import Support
 from torchair.ge_concrete_graph.continguous_utils import guard_view_input
 from torchair.ge_concrete_graph.export_config_generete import generate_config
 from torchair._utils.export_utils import make_export_graph, get_export_file_name
+from torchair.inference._gear_utils import generate_dynamic_dims_option, mark_gears_to_inputs_info
+from torchair.ge_concrete_graph.ge_graph import compat_as_bytes, trans_to_list_list_int
 from . import ge_apis as ge
 
 
@@ -93,6 +95,25 @@ def _mapping_assign_op_to_graph_output(graph: GraphDef):
         graph.op.remove(op)
 
     return output_refto_input
+
+
+def _set_input_output_shape(graph, outputs, output_ref_input):
+    input_shape = [None] * len(graph.named_inputs_info)
+    output_shape = [None] * (len(output_ref_input) + len(outputs))
+    for op in graph.op:
+        if op.type == "Data":
+            input_shape[op.attr["index"].i] = list(op.input_desc[0].shape.dim)
+    for op in graph.op:
+        if op.type == "NetOutput":
+            for i, desc in enumerate(op.input_desc):
+                data_index = output_ref_input.get(i, None)
+                if data_index is not None:
+                    output_shape[i] = input_shape[data_index]
+                else:
+                    output_shape[i] = [-1 if is_sym(dim) else dim for dim in outputs[i].meta.size()]
+            break
+    graph.attr["_inputs_shape"].list_list_int.CopyFrom(trans_to_list_list_int(input_shape))
+    graph.attr["_outputs_shape"].list_list_int.CopyFrom(trans_to_list_list_int(output_shape))
 
 
 _CONVERTERS = defaultdict(lambda: None)
@@ -573,6 +594,8 @@ class GeConcreteGraph(ConcreteGraphBase):
             if isinstance(input_func, _DiscontiguousTensorInput):
                 self._cloned_ge_input_mapping[ge_index] = input_func.fx_input_idx
 
+        mark_gears_to_inputs_info(args, self.graph)
+        _set_input_output_shape(self.graph, self.outputs, self._graph_output_ref_input)
         _normalize_ge_graph(self.graph)
 
     def update_graph_with_runtime(self, inputs, fx_inputs):
@@ -881,6 +904,7 @@ class GeConcreteGraph(ConcreteGraphBase):
             local_compile_options["ge.exec.outputReuseMemIndexes"] = ",".join(str(x) for x in output_reuse_indexes)
         local_compile_options["ge.deterministic"] = "1" if torch.are_deterministic_algorithms_enabled() else "0"
         local_compile_options["ge.exec.atomicCleanPolicy"] = "1"
+        local_compile_options.update(generate_dynamic_dims_option(self.graph.named_inputs_info, self.config))
         logger.info("local compile options:")
         for k, v in local_compile_options.items():
             logger.info(f"  {k}: {v}")
