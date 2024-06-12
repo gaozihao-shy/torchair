@@ -22,6 +22,10 @@ std::string DebugString(const c10::optional<at::Tensor> &tensor);
 
 std::string DebugString(const c10::Device &device);
 
+std::string DebugString(const std::vector<std::vector<int64_t>> &shapes);
+
+std::string DebugString(const std::vector<int64_t> &shape);
+
 std::vector<int64_t> GetGeTensorShape(const ge::Tensor &tensor);
 
 Status GePlacementToAtDeviceType(const ge::Placement &ge_placement, c10::DeviceType &device_type);
@@ -35,6 +39,8 @@ Status AtDtypeToGeDtype(const c10::ScalarType &dtype, ge::DataType &ge_dtype);
 Status AssembleDataToGe(const at::Tensor &tensor, ge::Tensor &ge_tensor);
 
 Status AssembleDimsToShape(const at::IntArrayRef &dims, ge::Tensor &ge_tensor);
+
+Status AssembleOneDimToGe(ge::Tensor &ge_tensor, int dim, int real_dim_shape);
 
 Status AssembleDataAndShapeToGe(const at::Tensor &tensor, ge::Tensor &ge_tensor);
 

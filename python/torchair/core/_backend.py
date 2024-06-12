@@ -7,11 +7,11 @@ import atexit
 import sys
 from collections import defaultdict
 
-from typing import Dict
-
+from typing import Dict, List
 import torch
 from torchair._utils.error_code import pretty_error_msg
-
+from torchair.core.utils import logger
+from torchair.ge_concrete_graph.ge_graph import trans_back_to_list_list_int
 from . import _torchair
 
 
@@ -105,13 +105,22 @@ class TorchNpuGraph(_torchair.TorchNpuGraphBase):
         input_placements = ge_graph.attr["_input_placements"].list.i
         output_dtypes = ge_graph.attr["_output_dtypes"].list.i
         executor_type = ge_graph.attr["_executor_type"].i
-        return super(TorchNpuGraph, self).load(ge_graph.SerializeToString(), options, input_placements, output_dtypes,
+        inputs_shape = ge_graph.attr["_inputs_shape"].list_list_int
+        outputs_shape = ge_graph.attr["_outputs_shape"].list_list_int
+        super(TorchNpuGraph, self).load(ge_graph.SerializeToString(), options, input_placements, output_dtypes,
                                                executor_type)
+        return self.set_shape(trans_back_to_list_list_int(inputs_shape), trans_back_to_list_list_int(outputs_shape))
 
     @pretty_error_msg
     def compile(self):
         """Compile the graph"""
         return super(TorchNpuGraph, self).compile()
+    
+    def set_shape(self, inputs_shape: List[List[int]], outputs_shape: List[List[int]]):
+        """After load graph, set input output shape for graph"""
+        logger.info(f"set graph inputs_shape {inputs_shape}")
+        logger.info(f"set graph outputs_shape {outputs_shape}")
+        return super(TorchNpuGraph, self).set_shape(inputs_shape, outputs_shape)
 
     @pretty_error_msg
     def auto_tune(self, example_inputs=[], stream=None):
