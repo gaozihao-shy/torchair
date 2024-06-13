@@ -60,12 +60,14 @@ def generate_dynamic_dims_option(named_inputs_info, config):
     for op_name, ge_input_info in sorted_named_inputs.items():
         data_shape = ge_input_info.shape
         dim_gears = ge_input_info.dim_gears
-        if len(dim_gears) != 0:
-            for dim_index, gear in dim_gears.items():
-                if data_shape[dim_index] != -1:
-                    raise AssertionError(f"Set dim gear index shape must generalize -1.")
-                gear_list.append(tuple(gear))
         str_inputshape += f"{op_name}:{','.join(map(str, data_shape))};"
+        if len(dim_gears) == 0:
+            continue
+        for dim_index, gear in dim_gears.items():
+            if data_shape[dim_index] != -1:
+                raise AssertionError(f"Set dim gear index shape must generalize -1.")
+            gear_list.append(tuple(gear))
+
     ge_option['ge.inputShape'] = str_inputshape.rstrip(";")
 
     if len(gear_list) == 0:

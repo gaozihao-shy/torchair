@@ -37,14 +37,42 @@ at::Tensor MakeAtTensor(ge::Tensor &ge_tensor, size_t tensor_nbytes, c10::Scalar
   storage.unsafeGetStorageImpl()->set_nbytes(tensor_nbytes);
   storage.set_data_ptr(std::move(c10_data_ptr));
 
-  auto tensor = at::detail::make_tensor<c10::TensorImpl>(std::move(storage),
-                                                         c10::DispatchKeySet{c10::DispatchKey::PrivateUse1,
-                                                         c10::DispatchKey::AutogradPrivateUse1},
-                                                         c10::scalarTypeToTypeMeta(torch_dtype));
+  auto tensor = at::detail::make_tensor<c10::TensorImpl>(
+      std::move(storage), c10::DispatchKeySet{c10::DispatchKey::PrivateUse1, c10::DispatchKey::AutogradPrivateUse1},
+      c10::scalarTypeToTypeMeta(torch_dtype));
   const std::vector<int64_t> &dims = GetGeTensorShape(ge_tensor);
   at::TensorImpl *tensor_impl = tensor.unsafeGetTensorImpl();
   tensor_impl->set_sizes_contiguous(dims);
   return tensor;
+}
+
+Status ParseInputGears(const std::vector<at::Tensor> &inputs, std::vector<std::vector<int64_t>> &input_gears,
+                       const std::vector<std::vector<int64_t>> &inputs_shape) {
+  if (inputs_shape.empty()) {
+    for (const auto & input : inputs) {
+      input_gears.emplace_back(input.dim(), -1);
+    }
+    TNG_LOG(DEBUG) << "Parse input_gears but inputs_shape is empty, so construct it as "
+                   << DebugString(input_gears);
+    return Status::Success();
+  }
+  for (size_t i = 0U; i < inputs.size(); ++i) {
+    if (inputs_shape[i].size() == 1 && inputs_shape[i][0] == UNKONWN_DIM_NUM) {
+      input_gears.emplace_back(inputs[i].dim(), -1);
+      continue;
+    }
+    std::vector<int64_t> gear_dims;
+    for (size_t dim_index = 0U; dim_index < inputs_shape[i].size(); ++dim_index) {
+      if (inputs_shape[i][dim_index] == -1) {
+        gear_dims.push_back(static_cast<int64_t >(dim_index));
+      }
+    }
+    input_gears.emplace_back(gear_dims);
+  }
+
+  TNG_LOG(DEBUG) << "Parse input_gears " << DebugString(input_gears) << " from input shape "
+                 <<  DebugString(inputs_shape);
+  return Status::Success();
 }
 }  // namespace
 
@@ -54,27 +82,7 @@ Status MutiGearNpuGraphExecutor::AssembleInputs(const std::vector<at::Tensor> &i
   if (is_first_run) {
     inputs_holder_.resize(inputs.size());
     host_input_holders_.resize(inputs.size());
-    if (graph_data_->inputs_shape.empty()) {
-      for (const auto & input : inputs) {
-        input_gears_.emplace_back(input.dim(), -1);
-      }
-    } else {
-      for (size_t i = 0U; i < inputs.size(); ++i) {
-        if (graph_data_->inputs_shape[i].size() == 1 && graph_data_->inputs_shape[i][0] == UNKONWN_DIM_NUM) {
-          input_gears_.emplace_back(inputs[i].dim(), -1);
-          continue;
-        }
-        std::vector<int64_t> gear_dims;
-        for (size_t dim_index = 0U; dim_index < graph_data_->inputs_shape[i].size(); ++dim_index) {
-          if (graph_data_->inputs_shape[i][dim_index] == -1) {
-            gear_dims.push_back(static_cast<int64_t >(dim_index));
-          }
-        }
-        input_gears_.emplace_back(gear_dims);
-      }
-    }
-    TNG_LOG(DEBUG) << "Parse input_gears " << DebugString(input_gears_) << " from input shape "
-                   <<  DebugString(graph_data_->inputs_shape);
+    TNG_RETURN_IF_ERROR(ParseInputGears(inputs, input_gears_, graph_data_->inputs_shape));
   }
   for (size_t i = 0U; i < inputs.size(); ++i) {
     if (graph_data_->input_placements[i] == Placement::DEVICE) {
