@@ -56,7 +56,6 @@ def conveter_broadcast(
         y = ge.HcomBroadcast([input_tensor], root_rank=src, group=hcom_name, fusion=0)
     else:
         raise ValueError("The initialized aggregate communication backend is not a CPU or NPU.")
-    y[0]._node.attr["ranklist"].list.i.extend(ranks)
     return y[0]
 
 

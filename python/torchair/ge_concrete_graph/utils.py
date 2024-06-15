@@ -1,3 +1,4 @@
+import ipaddress
 import contextlib
 import sympy
 
@@ -327,3 +328,57 @@ def _get_input_shape(graph):
     for k, v in map_input_shape.items():
         inputs_shape[k] = v
     return inputs_shape
+
+
+def is_valid_ip(ip):
+    try:
+        # 尝试将字符串解析为IPv4或IPv6地址
+        ipaddress.ip_address(ip)
+        return True
+    except ValueError:
+        return False
+
+
+def _get_hccl_group(graph):
+    groups_in_graph = {}
+    rank = None
+    all_create_pg = {}
+    for op in graph.op:
+        if "group" not in op.attr:
+            continue
+        if not is_valid_ip(op.attr["group"].s.decode().split('%', 1)[0]):
+            continue
+        if rank is None:
+            rank = torch.distributed.get_rank()
+        if len(all_create_pg) == 0:
+            for pg in torch.distributed.distributed_c10d._world.pg_map.keys():
+                hcom_pg_name = pg._get_backend(torch.device("npu")).get_hccl_comm_name(rank)
+                pg_rank_list = torch.distributed.get_process_group_ranks(pg)
+                all_create_pg[hcom_pg_name] = pg_rank_list
+
+        group_name = op.attr["group"].s.decode()
+        if group_name not in groups_in_graph:
+            groups_in_graph[group_name] = all_create_pg[group_name]
+
+    return groups_in_graph
+
+
+def _create_graph_pg(graph, groups_in_graph):
+    replaced_group_name = {}
+    rank = None
+    for op in graph.op:
+        if "group" not in op.attr:
+            continue
+        if not is_valid_ip(op.attr["group"].s.decode().split('%', 1)[0]):
+            continue
+        if rank is None:
+            rank = torch.distributed.get_rank()
+
+        if len(replaced_group_name) == 0:
+            for old_group_name, ranklist in groups_in_graph.items():
+                pg = torch.distributed.new_group(ranklist)
+                new_group_name = pg._get_backend(torch.device("npu")).get_hccl_comm_name(rank)
+                replaced_group_name[old_group_name] = new_group_name
+
+        old_group_name = op.attr["group"].s.decode()
+        op.attr["group"].s = compat_as_bytes(replaced_group_name[old_group_name])

@@ -7,12 +7,7 @@ from torchair.core.utils import logger
 from torchair.ge_concrete_graph.ge_ir_pb2 import GraphDef
 from torchair._utils.path_manager import PathManager
 from torchair._utils.export_utils import get_export_rank_file_name
-
-
-hcom_ops_set = {"HcomAllReduce", "HcomReduceScatter", "HcomAllGather", "HcomBroadcast", "HcomReduce",
-                "HcomSend", "HcomReceive", "HcomRemoteRead", "HcomRemoteRefRead", "HcomRemoteWrite",
-                "HcomRemoteScatterWrite", "HcomAllToAllV", "HcomAllToAll", "HcomAllToAllVC",
-                "HcomGatherAllToAllV", "HorovodAllgather", "HorovodAllreduce", "HorovodBroadcast"}
+from torchair.ge_concrete_graph.utils import _get_hccl_group
 
 
 def _generate_model_relation_config(file_path, export_name, world_ranklist: List, group_set: Set):
@@ -77,18 +72,16 @@ def _generate_numa_config(file_path, world_ranklist: List):
 
 
 def _get_groups_from_graph(graph: GraphDef, group_set: Set):
-    for op in graph.op:
-        if op.type in hcom_ops_set:
-            str_groupname = op.attr["group"].s.decode()
-            str_ranklist = str(op.attr["ranklist"].list.i)
-            group_set.add((str_groupname, str_ranklist))
-            logger.info(f"{op.type} in group = {str_groupname} ranklist = {str_ranklist}")
-            if len(group_set) > 1:
-                # 目前后端部署，只支持单集合通信域
-                logger.error(f"Cann currently does not support multiple groups," + \
-                             f"found at least two groups exist, " + \
-                             f"failed to generate configuration file.")
-                return False
+    groups_in_graph = _get_hccl_group(graph)
+    if len(groups_in_graph) > 1:
+        # 目前后端部署，只支持单集合通信域
+        logger.error(f"Cann currently does not support multiple groups," +
+                     f"found at least two groups exist, " +
+                     f"failed to generate configuration file.")
+        return False
+    for str_groupname, str_ranklist in groups_in_graph:
+        group_set.add((str_groupname, str_ranklist))
+
     return True
 
 

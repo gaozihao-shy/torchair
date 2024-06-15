@@ -153,7 +153,6 @@ def convert_all_to_all_single_npu(
                              recv_counts=recv_counts, recv_displacements=recv_displacements, group=hcom_name)
     else:
         raise ValueError("The initialized aggregate communication backend is not a CPU or NPU.")
-    y._node.attr["ranklist"].list.i.extend(ranklist)
     return y
 
 

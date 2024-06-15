@@ -75,7 +75,6 @@ def conveter_allreduce(
         y = ge.HcomAllReduce(self, reduction=normalize_reduceop_type(reduce_type), group=hcom_name, fusion=0)
     else:
         raise ValueError("The initialized aggregate communication backend is not a CPU or NPU.")
-    y._node.attr["ranklist"].list.i.extend(ranklist)
     return y
 
 

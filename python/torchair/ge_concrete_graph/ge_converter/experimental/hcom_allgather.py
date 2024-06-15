@@ -60,7 +60,6 @@ def conveter_allgather_in_tensor(
         y = ge.HcomAllGather(input_tensor, rank_size=group_size, group=hcom_name, fusion=0)
     else:
         raise ValueError("The initialized aggregate communication backend is not a CPU or NPU.")
-    y._node.attr["ranklist"].list.i.extend(ranks)
     return y
 
 

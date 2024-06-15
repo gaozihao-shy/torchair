@@ -54,7 +54,6 @@ def convert_c10d_functional_all_reduce(
                              group=hcom_name, fusion=0)
     else:
         raise ValueError("The initialized aggregate communication backend is not a CPU or NPU.")
-    y._node.attr["ranklist"].list.i.extend(ranklist)
     return y
 
 
@@ -82,7 +81,6 @@ def convert_c10d_functional_reduce_scatter_tensor(
                                  group=hcom_name, rank_size=groupsize)
     else:
         raise ValueError("The initialized aggregate communication backend is not a CPU or NPU.")
-    y._node.attr["ranklist"].list.i.extend(ranklist)
     return y
 
 
@@ -107,7 +105,6 @@ def convert_c10d_functional_all_gather_into_tensor(
         y = ge.HcomAllGather(self, group=hcom_name, rank_size=groupsize)
     else:
         raise ValueError("The initialized aggregate communication backend is not a CPU or NPU.")
-    y._node.attr["ranklist"].list.i.extend(ranklist)
     return y
 
 
@@ -164,7 +161,6 @@ def convert_c10d_functional_all_to_all_single(
                              recv_counts=recv_counts, recv_displacements=recv_displacements, group=hcom_name)
     else:
         raise ValueError("The initialized aggregate communication backend is not a CPU or NPU.")
-    y._node.attr["ranklist"].list.i.extend(ranklist)
     output_tensor = ge.Reshape(y, shape=meta_outputs.size)
     return output_tensor
     
