@@ -3,6 +3,7 @@ import contextlib
 import sympy
 
 import torch
+import torch.distributed.distributed_c10d as c10d
 from torchair.core.utils import logger
 from torchair.ge_concrete_graph.ge_ir_pb2 import GraphDef
 from torchair.ge_concrete_graph.ge_graph import compat_as_bytes, DataType, is_sym, Tensor, torch_type_to_ge_type
@@ -330,33 +331,58 @@ def _get_input_shape(graph):
     return inputs_shape
 
 
-def is_valid_ip(ip):
-    try:
-        # 尝试将字符串解析为IPv4或IPv6地址
-        ipaddress.ip_address(ip)
-        return True
-    except ValueError:
+def _get_group_name(tag, rank_list, group_size):
+    return "tag:" + str(tag) + ";rank_list:" + str(rank_list) + ";group_size:" + str(group_size)
+
+
+def is_hcom_op(op):
+    if "group" not in op.attr:
         return False
+
+    def is_valid_ip(ip):
+        try:
+            # 尝试将字符串解析为IPv4或IPv6地址
+            ipaddress.ip_address(ip)
+            return True
+        except ValueError:
+            return False
+
+    group_name = op.attr["group"].s.decode()
+    if is_valid_ip(group_name.split('%', 1)[0]):
+        return True
+    if 'tag' in group_name and 'rank_list' in group_name and 'group_size' in group_name:
+        return True
+    return False
+
+
+def _get_all_create_pg():
+    all_create_pg = {}
+    rank = torch.distributed.get_rank()
+    for pg in c10d._world.pg_map.keys():
+        tag = c10d._world.pg_to_tag[pg]
+        pg_rank_list = c10d.get_process_group_ranks(pg)
+        group_size = c10d._get_group_size(pg)
+        device = c10d._get_pg_default_device(c10d._world.default_pg)
+        if device.type == "cpu":
+            all_create_pg[_get_group_name(tag, pg_rank_list, group_size)] = (tag, pg_rank_list, group_size)
+        elif device.type == "npu":
+            hcom_pg_name = pg._get_backend(torch.device("npu")).get_hccl_comm_name(rank)
+            all_create_pg[hcom_pg_name] = (tag, pg_rank_list, group_size)
+    return all_create_pg
 
 
 def _get_hccl_group(graph):
     groups_in_graph = {}
-    rank = None
     all_create_pg = {}
     for op in graph.op:
-        if "group" not in op.attr:
+        if not is_hcom_op(op):
             continue
-        if not is_valid_ip(op.attr["group"].s.decode().split('%', 1)[0]):
-            continue
-        if rank is None:
-            rank = torch.distributed.get_rank()
+
         if len(all_create_pg) == 0:
-            for pg in torch.distributed.distributed_c10d._world.pg_map.keys():
-                hcom_pg_name = pg._get_backend(torch.device("npu")).get_hccl_comm_name(rank)
-                pg_rank_list = torch.distributed.get_process_group_ranks(pg)
-                all_create_pg[hcom_pg_name] = pg_rank_list
+            all_create_pg = _get_all_create_pg()
 
         group_name = op.attr["group"].s.decode()
+
         if group_name not in groups_in_graph:
             groups_in_graph[group_name] = all_create_pg[group_name]
 
@@ -367,16 +393,15 @@ def _create_graph_pg(graph, groups_in_graph):
     replaced_group_name = {}
     rank = None
     for op in graph.op:
-        if "group" not in op.attr:
-            continue
-        if not is_valid_ip(op.attr["group"].s.decode().split('%', 1)[0]):
+        if not is_hcom_op(op):
             continue
         if rank is None:
             rank = torch.distributed.get_rank()
 
         if len(replaced_group_name) == 0:
-            for old_group_name, ranklist in groups_in_graph.items():
-                pg = torch.distributed.new_group(ranklist)
+            for old_group_name, group_info in groups_in_graph.items():
+                tag, rank_list, group_size = group_info
+                pg = c10d._find_or_create_pg_by_ranks_and_tag(tag, rank_list, group_size)
                 new_group_name = pg._get_backend(torch.device("npu")).get_hccl_comm_name(rank)
                 replaced_group_name[old_group_name] = new_group_name
 

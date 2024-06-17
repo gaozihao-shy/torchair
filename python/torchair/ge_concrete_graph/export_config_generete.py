@@ -73,14 +73,15 @@ def _generate_numa_config(file_path, world_ranklist: List):
 
 def _get_groups_from_graph(graph: GraphDef, group_set: Set):
     groups_in_graph = _get_hccl_group(graph)
+
     if len(groups_in_graph) > 1:
         # 目前后端部署，只支持单集合通信域
         logger.error(f"Cann currently does not support multiple groups," +
                      f"found at least two groups exist, " +
                      f"failed to generate configuration file.")
         return False
-    for str_groupname, str_ranklist in groups_in_graph:
-        group_set.add((str_groupname, str_ranklist))
+    for str_groupname, group_info in groups_in_graph.items():
+        group_set.add((str_groupname, str(group_info[1])))
 
     return True
 

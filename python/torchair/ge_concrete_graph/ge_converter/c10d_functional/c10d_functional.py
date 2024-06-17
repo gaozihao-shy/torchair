@@ -21,7 +21,7 @@ from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec, DataType
 from torchair.ge_concrete_graph.supported_declaration import _TypedTensor, F32, F16, F64, I32, I16, I64, I8, U8, BOOL, \
     Support
 from torchair.core.utils import logger
-from torchair.ge_concrete_graph.utils import normalize_reduceop_type, dtype_promote
+from torchair.ge_concrete_graph.utils import normalize_reduceop_type, dtype_promote, _get_group_name
 
 
 try:
@@ -44,10 +44,11 @@ def convert_c10d_functional_all_reduce(
     rank = torch.distributed.get_rank()
     pg = torch.distributed.distributed_c10d._find_or_create_pg_by_ranks_and_tag(tag, ranklist, groupsize)
     device = torch.distributed.distributed_c10d._get_pg_default_device(pg)
+    full_name_tag = torch.distributed.distributed_c10d._world.pg_to_tag[pg]
     if device.type == "cpu":
         y = ge.HcomAllReduce(self, reduction=normalize_reduceop_type(reduce_type),
-                             group=tag, fusion=0)
-        logger.debug(f'c10d_functional.all_reduce convert in cpu export, group name set as tag name')
+                             group=_get_group_name(full_name_tag, ranklist, groupsize),
+                             fusion=0)
     elif device.type == "npu":
         hcom_name = pg._get_backend(torch.device("npu")).get_hccl_comm_name(rank)
         y = ge.HcomAllReduce(self, reduction=normalize_reduceop_type(reduce_type),
@@ -71,10 +72,11 @@ def convert_c10d_functional_reduce_scatter_tensor(
     rank = torch.distributed.get_rank()
     pg = torch.distributed.distributed_c10d._find_or_create_pg_by_ranks_and_tag(tag, ranklist, groupsize)
     device = torch.distributed.distributed_c10d._get_pg_default_device(pg)
+    full_name_tag = torch.distributed.distributed_c10d._world.pg_to_tag[pg]
     if device.type == "cpu":
         y = ge.HcomReduceScatter(self, reduction=normalize_reduceop_type(reduce_type),
-                                 group=tag, rank_size=groupsize)
-        logger.debug(f'c10d_functional.all_reduce convert in cpu export, group name set as tag name')
+                                 group=_get_group_name(full_name_tag, ranklist, groupsize),
+                                 rank_size=groupsize)
     elif device.type == "npu":
         hcom_name = pg._get_backend(torch.device("npu")).get_hccl_comm_name(rank)
         y = ge.HcomReduceScatter(self, reduction=normalize_reduceop_type(reduce_type),
@@ -97,9 +99,9 @@ def convert_c10d_functional_all_gather_into_tensor(
     rank = torch.distributed.get_rank()
     pg = torch.distributed.distributed_c10d._find_or_create_pg_by_ranks_and_tag(tag, ranklist, groupsize)
     device = torch.distributed.distributed_c10d._get_pg_default_device(pg)
+    full_name_tag = torch.distributed.distributed_c10d._world.pg_to_tag[pg]
     if device.type == "cpu":
-        y = ge.HcomAllGather(self, group=tag, rank_size=groupsize)
-        logger.debug(f'c10d_functional.all_gather_into_tensor convert in cpu export, group name set as tag name')
+        y = ge.HcomAllGather(self, group=_get_group_name(full_name_tag, ranklist, groupsize), rank_size=groupsize)
     elif device.type == "npu":
         hcom_name = pg._get_backend(torch.device("npu")).get_hccl_comm_name(rank)
         y = ge.HcomAllGather(self, group=hcom_name, rank_size=groupsize)
@@ -123,7 +125,7 @@ def convert_c10d_functional_all_to_all_single(
     rank = torch.distributed.get_rank()
     pg = torch.distributed.distributed_c10d._find_or_create_pg_by_ranks_and_tag(tag, ranklist, groupsize)
     device = torch.distributed.distributed_c10d._get_pg_default_device(pg)
-
+    full_name_tag = torch.distributed.distributed_c10d._world.pg_to_tag[pg]
     if input_split_sizes is None and output_split_sizes is None:
         input_split_sizes = []
         output_split_sizes = []
@@ -153,8 +155,8 @@ def convert_c10d_functional_all_to_all_single(
             
     if device.type == "cpu":
         y = ge.HcomAllToAllV(send_data=input_tensor, send_counts=send_counts, send_displacements=send_displacements,
-                             recv_counts=recv_counts, recv_displacements=recv_displacements, group=tag)
-        logger.debug(f'c10d_functional.all_to_all_single convert in cpu export, group name set as tag name')
+                             recv_counts=recv_counts, recv_displacements=recv_displacements,
+                             group=_get_group_name(full_name_tag, ranklist, groupsize))
     elif device.type == "npu":
         hcom_name = pg._get_backend(torch.device("npu")).get_hccl_comm_name(rank)
         y = ge.HcomAllToAllV(send_data=input_tensor, send_counts=send_counts, send_displacements=send_displacements,

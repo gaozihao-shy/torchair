@@ -7,7 +7,7 @@ import torch.distributed.distributed_c10d as c10d
 from torchair.ge_concrete_graph.ge_graph import Tensor, DataType
 from torchair.ge_concrete_graph import ge_apis as ge
 from torchair.ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter
-from torchair.ge_concrete_graph.utils import normalize_reduceop_type, dtype_promote
+from torchair.ge_concrete_graph.utils import normalize_reduceop_type, dtype_promote, _get_group_name
 from torchair.core.utils import logger
 from .hcom_allreduce import npu_define_lib
 
@@ -47,8 +47,10 @@ def conveter_broadcast(
     """broadcast(Tensor self, int src, str tag, int[] ranks, int group_size) -> Tensor"""
     from torch.distributed.distributed_c10d import _world
     device = torch.distributed.distributed_c10d._get_pg_default_device(_world.default_pg)
+    full_name_tag = torch.distributed.distributed_c10d._world.pg_to_tag[_world.default_pg]
     if device.type == "cpu":
-        y = ge.HcomBroadcast([input_tensor], root_rank=src, group="hccl_world_group", fusion=0)
+        y = ge.HcomBroadcast([input_tensor], root_rank=src,
+                             group=_get_group_name(full_name_tag, ranks, group_size), fusion=0)
         logger.debug(f'npu_define.broadcast convert in cpu export')
     elif device.type == "npu":
         rank = torch.distributed.get_rank()

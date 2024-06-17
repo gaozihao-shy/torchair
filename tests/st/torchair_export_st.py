@@ -219,7 +219,6 @@ class TorchairSt(unittest.TestCase):
         assert src.count("op: \"Const\"") == 2
         assert src.count("op: \"Data\"") == 2
         assert src.count("op: \"HcomAllReduce\"") == 1
-        assert src.count("key: \"ranklist\"") == 1
 
         file_name = get_sub_path_dynamo_pbtxt("false_export_path2", 0)
         with open(file_name, 'r') as f:
@@ -383,7 +382,6 @@ class TorchairSt(unittest.TestCase):
         assert src.count("op: \"Const\"") == 2
         assert src.count("op: \"Data\"") == 2
         assert src.count("op: \"HcomAllReduce\"") == 1
-        assert src.count("key: \"ranklist\"") == 1
 
         file_name = get_model_relation_config("export_file")
         with open(file_name, 'r') as f:
