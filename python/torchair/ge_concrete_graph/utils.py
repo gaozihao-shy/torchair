@@ -355,7 +355,11 @@ def is_hcom_op(op):
     return False
 
 
-def _get_all_create_pg():
+def _get_hccl_group(graph):
+    hcom_op = [op for op in graph.op if is_hcom_op(op)]
+    if len(hcom_op) == 0:
+        return {}
+
     all_create_pg = {}
     rank = torch.distributed.get_rank()
     for pg in c10d._world.pg_map.keys():
@@ -368,42 +372,23 @@ def _get_all_create_pg():
         elif device.type == "npu":
             hcom_pg_name = pg._get_backend(torch.device("npu")).get_hccl_comm_name(rank)
             all_create_pg[hcom_pg_name] = (tag, pg_rank_list, group_size)
-    return all_create_pg
-
-
-def _get_hccl_group(graph):
-    groups_in_graph = {}
-    all_create_pg = {}
-    for op in graph.op:
-        if not is_hcom_op(op):
-            continue
-
-        if len(all_create_pg) == 0:
-            all_create_pg = _get_all_create_pg()
-
-        group_name = op.attr["group"].s.decode()
-
-        if group_name not in groups_in_graph:
-            groups_in_graph[group_name] = all_create_pg[group_name]
-
-    return groups_in_graph
+        else:
+            raise AssertionError("The initialized aggregate communication backend is not a CPU or NPU.")
+    return {op.attr["group"].s.decode(): all_create_pg[op.attr["group"].s.decode()] for op in hcom_op}
 
 
 def _create_graph_pg(graph, groups_in_graph):
+    hcom_op = [op for op in graph.op if is_hcom_op(op)]
+    if len(hcom_op) == 0:
+        raise AssertionError("Graph must has hcom op.")
+
+    rank = torch.distributed.get_rank()
     replaced_group_name = {}
-    rank = None
-    for op in graph.op:
-        if not is_hcom_op(op):
-            continue
-        if rank is None:
-            rank = torch.distributed.get_rank()
+    for old_group_name, group_info in groups_in_graph.items():
+        tag, rank_list, group_size = group_info
+        pg = c10d._find_or_create_pg_by_ranks_and_tag(tag, rank_list, group_size)
+        new_group_name = pg._get_backend(torch.device("npu")).get_hccl_comm_name(rank)
+        replaced_group_name[old_group_name] = new_group_name
 
-        if len(replaced_group_name) == 0:
-            for old_group_name, group_info in groups_in_graph.items():
-                tag, rank_list, group_size = group_info
-                pg = c10d._find_or_create_pg_by_ranks_and_tag(tag, rank_list, group_size)
-                new_group_name = pg._get_backend(torch.device("npu")).get_hccl_comm_name(rank)
-                replaced_group_name[old_group_name] = new_group_name
-
-        old_group_name = op.attr["group"].s.decode()
-        op.attr["group"].s = compat_as_bytes(replaced_group_name[old_group_name])
+    for op in hcom_op:
+        op.attr["group"].s = compat_as_bytes(replaced_group_name[op.attr["group"].s.decode()])
