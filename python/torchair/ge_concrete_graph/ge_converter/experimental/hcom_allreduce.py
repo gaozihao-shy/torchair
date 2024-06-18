@@ -74,7 +74,7 @@ def conveter_allreduce(
         y = ge.HcomAllReduce(self, reduction=normalize_reduceop_type(reduce_type),
                              group=group_name, fusion=0)
         get_default_ge_graph().record_process_group(group_name, (c10d._world.pg_to_tag[_world.default_pg],
-                                                   rank_list, c10d._get_group_size(_world.default_pg)))
+                                                    rank_list, c10d._get_group_size(_world.default_pg)))
     elif device.type == "npu":
         rank = torch.distributed.get_rank()
         hcom_name = _world.default_pg._get_backend(torch.device("npu")).get_hccl_comm_name(rank)

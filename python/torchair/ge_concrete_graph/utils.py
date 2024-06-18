@@ -1,9 +1,7 @@
-import ipaddress
 import contextlib
 import sympy
 
 import torch
-import torch.distributed.distributed_c10d as c10d
 from torchair.core.utils import logger
 from torchair.ge_concrete_graph.ge_ir_pb2 import GraphDef
 from torchair.ge_concrete_graph.ge_graph import compat_as_bytes, DataType, is_sym, Tensor, torch_type_to_ge_type
@@ -329,58 +327,3 @@ def _get_input_shape(graph):
     for k, v in map_input_shape.items():
         inputs_shape[k] = v
     return inputs_shape
-
-
-def is_hcom_op(op):
-    if "group" not in op.attr:
-        return False
-
-    def is_valid_ip(ip):
-        try:
-            # 尝试将字符串解析为IPv4或IPv6地址
-            ipaddress.ip_address(ip)
-            return True
-        except ValueError:
-            return False
-
-    group_name = op.attr["group"].s.decode()
-    if is_valid_ip(group_name.split('%', 1)[0]):
-        return True
-    return False
-
-
-def _get_hccl_group(graph):
-    hcom_op = [op for op in graph.op if is_hcom_op(op)]
-    if len(hcom_op) == 0:
-        return {}
-
-    all_create_pg = {}
-    rank = torch.distributed.get_rank()
-    for pg in c10d._world.pg_map.keys():
-        tag = c10d._world.pg_to_tag[pg]
-        pg_rank_list = c10d.get_process_group_ranks(pg)
-        group_size = c10d._get_group_size(pg)
-        device = c10d._get_pg_default_device(c10d._world.default_pg)
-        if device.type != "npu":
-            raise AssertionError("Only npu backend can get hccl group.")
-        hcom_pg_name = pg._get_backend(torch.device("npu")).get_hccl_comm_name(rank)
-        all_create_pg[hcom_pg_name] = (tag, pg_rank_list, group_size)
-
-    return {op.attr["group"].s.decode(): all_create_pg[op.attr["group"].s.decode()] for op in hcom_op}
-
-
-def _create_graph_pg(graph, groups_in_graph):
-    hcom_op = [op for op in graph.op if is_hcom_op(op)]
-    if len(hcom_op) == 0:
-        raise AssertionError("Graph must has hcom op.")
-
-    rank = torch.distributed.get_rank()
-    replaced_group_name = {}
-    for old_group_name, group_info in groups_in_graph.items():
-        tag, rank_list, group_size = group_info
-        pg = c10d._find_or_create_pg_by_ranks_and_tag(tag, rank_list, group_size)
-        new_group_name = pg._get_backend(torch.device("npu")).get_hccl_comm_name(rank)
-        replaced_group_name[old_group_name] = new_group_name
-
-    for op in hcom_op:
-        op.attr["group"].s = compat_as_bytes(replaced_group_name[op.attr["group"].s.decode()])

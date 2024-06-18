@@ -29,13 +29,13 @@ from torchair.ge_concrete_graph.ge_graph import Tensor as GeTensor
 from torchair.ge_concrete_graph.ge_graph import _ValueInput, _TensorInput, _DiscontiguousTensorInput, _RngStatusInput, \
     _ValueType, _GeInputInfo
 from torchair.ge_concrete_graph.ge_graph import torch_type_to_ge_type, torch_type_to_ge_proto_type, default_ge_graph, \
-    GeGraph, attr_scope, compat_as_bytes, DataType, Format, TensorSpec, is_sym, sym_to_ge_dtype, assert_args_checkout
+    GeGraph, attr_scope, compat_as_bytes, DataType, Format, TensorSpec, is_sym, sym_to_ge_dtype, assert_args_checkout, \
+    _get_hccl_group
 from torchair.ge_concrete_graph.graph_pass import optimize_sym_pack, optimize_reference_op_redundant_copy, \
     replace_data_to_refdata, get_frozen_flag, frozen_data_by_constplaceholder
 from torchair.ge_concrete_graph.utils import convert_to_tensorboard, dump_graph, force_op_unknown_shape, \
     is_host_data_tensor, get_used_sym_value_mapping, Placement, compute_value_of_sym, \
-    generate_sym_exper, get_sym_int_value, generate_shape_from_tensor, update_op_input_name_from_mapping, \
-    _get_hccl_group
+    generate_sym_exper, get_sym_int_value, generate_shape_from_tensor, update_op_input_name_from_mapping
 from torchair.ge_concrete_graph.supported_declaration import Support
 from torchair.ge_concrete_graph.continguous_utils import guard_view_input
 from torchair.ge_concrete_graph.export_config_generete import generate_config
@@ -621,7 +621,6 @@ class GeConcreteGraph(ConcreteGraphBase):
         from torchair.ge_concrete_graph.ge_graph import GeGraph
         from torchair.ge_concrete_graph.fx2ge_converter import _update_constplaceholder_attr_from_inputs
         from torchair.ge_concrete_graph.fx2ge_converter import _update_internal_format_from_inputs
-        from torchair.ge_concrete_graph.utils import _create_graph_pg
         ''')
         head.writelines(['', f'serialized_graph = {self.graph.SerializeToString()}'])
         head.writelines(['', f'global_compile_options = {{}}'])
@@ -652,8 +651,10 @@ class GeConcreteGraph(ConcreteGraphBase):
                                    '_update_constplaceholder_attr_from_inputs(ge_graph, args)',
                                    '_update_internal_format_from_inputs(ge_graph, ge_inputs)'])
                 if len(groups_in_graph) != 0:
-                    kernel.writelines(['_create_graph_pg(ge_graph, process_group)'])
-                kernel.writelines(['ge_graph.load(local_compile_options)', 'ge_graph.compile()'])
+                    kernel.writeline(f'ge_graph.load(local_compile_options, process_group=process_group)')
+                else:
+                    kernel.writeline(f'ge_graph.load(local_compile_options)')
+                kernel.writeline(f'ge_graph.compile()')
 
             kernel.writeline('')
             if len(self._graph_output_ref_input):
