@@ -561,6 +561,7 @@ class GeGraph(object):
         self._generator_rng_state = defaultdict(map_graph_rng_state)
         self._indexed_inputs = {}
         self._named_inputs_info = {}
+        self._used_process_group = {}
 
     def _python_code_init(self):
         python_code = ''
@@ -573,9 +574,7 @@ class GeGraph(object):
     def SerializeToString(self):
         return self._model.SerializeToString()
 
-    def load(self, options, *, create_pg=False):
-        if create_pg:
-            _create_graph_pg(self._proto)
+    def load(self, options):
         self._executor.load(self, options)
 
     def compile(self):
@@ -653,6 +652,10 @@ class GeGraph(object):
     def indexed_inputs(self):
         return self._indexed_inputs
 
+    @property
+    def used_process_group(self):
+        return self._used_process_group
+
     def rng_state(self, philox_num: int = -1, gen: torch.Generator = None):
         _graph_rng_state = self._generator_rng_state[gen]
         seed, offset = _graph_rng_state.next(philox_num)
@@ -665,6 +668,9 @@ class GeGraph(object):
     def get_graph_rng_state(self, gen: torch.Generator = None):
         _graph_rng_state = self._generator_rng_state[gen]
         return _graph_rng_state
+
+    def record_process_group(self, group_name, group_info):
+        self._used_process_group[group_name] = group_info
 
     def record_input(self, index, op):
         if index in self._indexed_inputs:

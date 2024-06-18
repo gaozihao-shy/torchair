@@ -2,10 +2,10 @@ from typing import Any, Dict, Iterator, List, Optional, Tuple, Union, Callable
 import torch
 from torch.library import Library
 import torch.distributed.distributed_c10d as c10d
-from torchair.ge_concrete_graph.ge_graph import Tensor
+from torchair.ge_concrete_graph.ge_graph import Tensor, get_default_ge_graph
 from torchair.ge_concrete_graph import ge_apis as ge
 from torchair.ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter
-from torchair.ge_concrete_graph.utils import normalize_reduceop_type, _get_group_name
+from torchair.ge_concrete_graph.utils import normalize_reduceop_type
 from torchair.core.utils import logger
 
 npu_define_lib = Library("npu_define", "DEF")
@@ -68,10 +68,13 @@ def conveter_allreduce(
     rank_list = torch.distributed.get_process_group_ranks(_world.default_pg)
     device = torch.distributed.distributed_c10d._get_pg_default_device(_world.default_pg)
     if device.type == "cpu":
+        group_name = f"tag:{c10d._world.pg_to_tag[_world.default_pg]};\
+                       rank_list:{','.join(str(i) for i in rank_list)};\
+                       group_size:{c10d._get_group_size(_world.default_pg)}"
         y = ge.HcomAllReduce(self, reduction=normalize_reduceop_type(reduce_type),
-                             group=_get_group_name(c10d._world.pg_to_tag[_world.default_pg],
-                                                   rank_list, c10d._get_group_size(_world.default_pg)),
-                             fusion=0)
+                             group=group_name, fusion=0)
+        get_default_ge_graph().record_process_group(group_name, (c10d._world.pg_to_tag[_world.default_pg],
+                                                   rank_list, c10d._get_group_size(_world.default_pg)))
     elif device.type == "npu":
         rank = torch.distributed.get_rank()
         hcom_name = _world.default_pg._get_backend(torch.device("npu")).get_hccl_comm_name(rank)

@@ -331,10 +331,6 @@ def _get_input_shape(graph):
     return inputs_shape
 
 
-def _get_group_name(tag, rank_list, group_size):
-    return "tag:" + str(tag) + ";rank_list:" + str(rank_list) + ";group_size:" + str(group_size)
-
-
 def is_hcom_op(op):
     if "group" not in op.attr:
         return False
@@ -349,8 +345,6 @@ def is_hcom_op(op):
 
     group_name = op.attr["group"].s.decode()
     if is_valid_ip(group_name.split('%', 1)[0]):
-        return True
-    if 'tag' in group_name and 'rank_list' in group_name and 'group_size' in group_name:
         return True
     return False
 
@@ -367,13 +361,11 @@ def _get_hccl_group(graph):
         pg_rank_list = c10d.get_process_group_ranks(pg)
         group_size = c10d._get_group_size(pg)
         device = c10d._get_pg_default_device(c10d._world.default_pg)
-        if device.type == "cpu":
-            all_create_pg[_get_group_name(tag, pg_rank_list, group_size)] = (tag, pg_rank_list, group_size)
-        elif device.type == "npu":
-            hcom_pg_name = pg._get_backend(torch.device("npu")).get_hccl_comm_name(rank)
-            all_create_pg[hcom_pg_name] = (tag, pg_rank_list, group_size)
-        else:
-            raise AssertionError("The initialized aggregate communication backend is not a CPU or NPU.")
+        if device.type != "npu":
+            raise AssertionError("Only npu backend can get hccl group.")
+        hcom_pg_name = pg._get_backend(torch.device("npu")).get_hccl_comm_name(rank)
+        all_create_pg[hcom_pg_name] = (tag, pg_rank_list, group_size)
+
     return {op.attr["group"].s.decode(): all_create_pg[op.attr["group"].s.decode()] for op in hcom_op}
 
 

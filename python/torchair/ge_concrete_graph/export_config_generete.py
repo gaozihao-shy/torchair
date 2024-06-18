@@ -7,7 +7,6 @@ from torchair.core.utils import logger
 from torchair.ge_concrete_graph.ge_ir_pb2 import GraphDef
 from torchair._utils.path_manager import PathManager
 from torchair._utils.export_utils import get_export_rank_file_name
-from torchair.ge_concrete_graph.utils import _get_hccl_group
 
 
 def _generate_model_relation_config(file_path, export_name, world_ranklist: List, group_set: Set):
@@ -71,9 +70,8 @@ def _generate_numa_config(file_path, world_ranklist: List):
     return
 
 
-def _get_groups_from_graph(graph: GraphDef, group_set: Set):
-    groups_in_graph = _get_hccl_group(graph)
-
+def _get_groups_from_graph(graph, group_set: Set):
+    groups_in_graph = graph.used_process_group
     if len(groups_in_graph) > 1:
         # 目前后端部署，只支持单集合通信域
         logger.error(f"Cann currently does not support multiple groups," +

@@ -4,10 +4,10 @@ import torch
 from torch.library import Library
 from torch._decomp import register_decomposition
 import torch.distributed.distributed_c10d as c10d
-from torchair.ge_concrete_graph.ge_graph import Tensor, DataType
+from torchair.ge_concrete_graph.ge_graph import Tensor, DataType, get_default_ge_graph
 from torchair.ge_concrete_graph import ge_apis as ge
 from torchair.ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter
-from torchair.ge_concrete_graph.utils import normalize_reduceop_type, dtype_promote, _get_group_name
+from torchair.ge_concrete_graph.utils import normalize_reduceop_type, dtype_promote
 from torchair.core.utils import logger
 from .hcom_allreduce import npu_define_lib
 from .hcom_broadcast import op_broadcast
@@ -44,7 +44,7 @@ def conveter_allgather_in_tensor(
         output_tensor: torch.Tensor,
         input_tensor: torch.Tensor,
         tag: str,
-        ranks,
+        rank_list,
         group_size: int,
         meta_outputs: Any = None,
 ):
@@ -53,8 +53,9 @@ def conveter_allgather_in_tensor(
     device = torch.distributed.distributed_c10d._get_pg_default_device(_world.default_pg)
     full_name_tag = torch.distributed.distributed_c10d._world.pg_to_tag[_world.default_pg]
     if device.type == "cpu":
-        y = ge.HcomAllGather(input_tensor, rank_size=group_size,
-                             group=_get_group_name(full_name_tag, ranks, group_size), fusion=0)
+        group_name = f"tag:{full_name_tag};rank_list:{','.join(str(i) for i in rank_list)};group_size:{group_size}"
+        y = ge.HcomAllGather(input_tensor, rank_size=group_size, group=group_name, fusion=0)
+        get_default_ge_graph().record_process_group(group_name, (full_name_tag, rank_list, group_size))
     elif device.type == "npu":
         rank = torch.distributed.get_rank()
         hcom_name = _world.default_pg._get_backend(torch.device("npu")).get_hccl_comm_name(rank)
