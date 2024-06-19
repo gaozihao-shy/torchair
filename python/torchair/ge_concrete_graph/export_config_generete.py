@@ -9,12 +9,6 @@ from torchair._utils.path_manager import PathManager
 from torchair._utils.export_utils import get_export_rank_file_name
 
 
-hcom_ops_set = {"HcomAllReduce", "HcomReduceScatter", "HcomAllGather", "HcomBroadcast", "HcomReduce",
-                "HcomSend", "HcomReceive", "HcomRemoteRead", "HcomRemoteRefRead", "HcomRemoteWrite",
-                "HcomRemoteScatterWrite", "HcomAllToAllV", "HcomAllToAll", "HcomAllToAllVC",
-                "HcomGatherAllToAllV", "HorovodAllgather", "HorovodAllreduce", "HorovodBroadcast"}
-
-
 def _generate_model_relation_config(file_path, export_name, world_ranklist: List, group_set: Set):
     if torch.distributed.get_rank() != 0:
         return
@@ -76,19 +70,17 @@ def _generate_numa_config(file_path, world_ranklist: List):
     return
 
 
-def _get_groups_from_graph(graph: GraphDef, group_set: Set):
-    for op in graph.op:
-        if op.type in hcom_ops_set:
-            str_groupname = op.attr["group"].s.decode()
-            str_ranklist = str(op.attr["ranklist"].list.i)
-            group_set.add((str_groupname, str_ranklist))
-            logger.info(f"{op.type} in group = {str_groupname} ranklist = {str_ranklist}")
-            if len(group_set) > 1:
-                # 目前后端部署，只支持单集合通信域
-                logger.error(f"Cann currently does not support multiple groups," + \
-                             f"found at least two groups exist, " + \
-                             f"failed to generate configuration file.")
-                return False
+def _get_groups_from_graph(graph, group_set: Set):
+    groups_in_graph = graph.used_process_group
+    if len(groups_in_graph) > 1:
+        # 目前后端部署，只支持单集合通信域
+        logger.error(f"Cann currently does not support multiple groups," +
+                     f"found at least two groups exist, " +
+                     f"failed to generate configuration file.")
+        return False
+    for str_groupname, group_info in groups_in_graph.items():
+        group_set.add((str_groupname, str(group_info[1])))
+
     return True
 
 

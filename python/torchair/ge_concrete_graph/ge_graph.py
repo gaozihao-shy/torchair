@@ -11,12 +11,22 @@ from enum import Enum
 import torch
 from torch.fx.node import Argument, Target
 from torch.utils._mode_utils import no_dispatch
+import torch.distributed.distributed_c10d as c10d
 
 from torchair.core.utils import logger
 from torchair.ge_concrete_graph.ge_ir_pb2 import ModelDef, GraphDef, OpDef, AttrDef, TensorDescriptor
 from torchair.ge_concrete_graph.ge_ir_pb2 import DataType as ProtoDataType
 
+
 local_variable = threading.local()
+
+
+hcom_ops_set = {"HcomCollRemoteLookup", "HcomCollRemoteUpdate", "HcomCollRemoteLookupPaired",
+                "HcomCollRemoteUpdatePaired", "HcomGather", "HcomAllGather", "HcomAllReduce",
+                "HcomBroadcast", "HcomReduce", "HcomReduceScatter", "HcomSend", "HcomReceive",
+                "HcomAllToAllV", "HcomAllToAll", "HcomAllToAllVC", "HcomGatherAllToAllV",
+                "MatmulAllReduce", "MatmulReduceScatter", "AllGatherMatmul"
+                }
 
 
 class Format(Enum):
@@ -539,23 +549,41 @@ def map_graph_rng_state(gen: torch.Generator = None):
     return _GraphRngState(gen)
 
 
-def _create_graph_pg(graph):
-    group_map = {}
-    rank = None
-    for op in graph.op:
-        if "group" not in op.attr or "ranklist" not in op.attr:
-            continue
+def _get_hccl_group(graph):
+    hcom_op = [op for op in graph.op if op.type in hcom_ops_set]
+    if len(hcom_op) == 0:
+        return {}
 
-        group_name = op.attr["group"].s.decode()
-        if group_name not in group_map:
-            if rank is None:
-                rank = torch.distributed.get_rank()
-            ranklist = list(op.attr["ranklist"].list.i)
-            pg = torch.distributed.new_group(ranklist)
-            group_map[group_name] = pg._get_backend(torch.device("npu")).get_hccl_comm_name(rank)
-            logger.info(f'Create process group {group_map[group_name]} for group_name {group_name} '
-                        f'use ranklist {ranklist} on rank {rank}')
-        op.attr["group"].s = compat_as_bytes(group_map[group_name])
+    all_create_pg = {}
+    rank = torch.distributed.get_rank()
+    for pg in c10d._world.pg_map.keys():
+        tag = c10d._world.pg_to_tag[pg]
+        pg_rank_list = c10d.get_process_group_ranks(pg)
+        group_size = c10d._get_group_size(pg)
+        device = c10d._get_pg_default_device(c10d._world.default_pg)
+        if device.type != "npu":
+            raise AssertionError("Only npu backend can get hccl group.")
+        hcom_pg_name = pg._get_backend(torch.device("npu")).get_hccl_comm_name(rank)
+        all_create_pg[hcom_pg_name] = (tag, pg_rank_list, group_size)
+
+    return {op.attr["group"].s.decode(): all_create_pg[op.attr["group"].s.decode()] for op in hcom_op}
+
+
+def _create_graph_pg(graph, groups_in_graph):
+    hcom_op = [op for op in graph.op if op.type in hcom_ops_set]
+    if len(hcom_op) == 0:
+        raise AssertionError("Graph must has hcom op.")
+
+    rank = torch.distributed.get_rank()
+    replaced_group_name = {}
+    for old_group_name, group_info in groups_in_graph.items():
+        tag, rank_list, group_size = group_info
+        pg = c10d._find_or_create_pg_by_ranks_and_tag(tag, rank_list, group_size)
+        new_group_name = pg._get_backend(torch.device("npu")).get_hccl_comm_name(rank)
+        replaced_group_name[old_group_name] = new_group_name
+
+    for op in hcom_op:
+        op.attr["group"].s = compat_as_bytes(replaced_group_name[op.attr["group"].s.decode()])
 
 
 class GeGraph(object):
@@ -580,6 +608,7 @@ class GeGraph(object):
         self._generator_rng_state = defaultdict(map_graph_rng_state)
         self._indexed_inputs = {}
         self._named_inputs_info = {}
+        self._used_process_group = {}
 
     def _python_code_init(self):
         python_code = ''
@@ -592,9 +621,9 @@ class GeGraph(object):
     def SerializeToString(self):
         return self._model.SerializeToString()
 
-    def load(self, options, *, create_pg=False):
-        if create_pg:
-            _create_graph_pg(self._proto)
+    def load(self, options, *, process_group: Dict[str, tuple] = None):
+        if process_group is not None and len(process_group) != 0:
+            _create_graph_pg(self._proto, process_group)
         self._executor.load(self, options)
 
     def compile(self):
@@ -672,6 +701,10 @@ class GeGraph(object):
     def indexed_inputs(self):
         return self._indexed_inputs
 
+    @property
+    def used_process_group(self):
+        return self._used_process_group
+
     def rng_state(self, philox_num: int = -1, gen: torch.Generator = None):
         _graph_rng_state = self._generator_rng_state[gen]
         seed, offset = _graph_rng_state.next(philox_num)
@@ -684,6 +717,9 @@ class GeGraph(object):
     def get_graph_rng_state(self, gen: torch.Generator = None):
         _graph_rng_state = self._generator_rng_state[gen]
         return _graph_rng_state
+
+    def record_process_group(self, group_name, group_info):
+        self._used_process_group[group_name] = group_info
 
     def record_input(self, index, op):
         if index in self._indexed_inputs:

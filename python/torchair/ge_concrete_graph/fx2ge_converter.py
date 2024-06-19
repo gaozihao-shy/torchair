@@ -29,7 +29,8 @@ from torchair.ge_concrete_graph.ge_graph import Tensor as GeTensor
 from torchair.ge_concrete_graph.ge_graph import _ValueInput, _TensorInput, _DiscontiguousTensorInput, _RngStatusInput, \
     _ValueType, _GeInputInfo
 from torchair.ge_concrete_graph.ge_graph import torch_type_to_ge_type, torch_type_to_ge_proto_type, default_ge_graph, \
-    GeGraph, attr_scope, compat_as_bytes, DataType, Format, TensorSpec, is_sym, sym_to_ge_dtype, assert_args_checkout
+    GeGraph, attr_scope, compat_as_bytes, DataType, Format, TensorSpec, is_sym, sym_to_ge_dtype, assert_args_checkout, \
+    _get_hccl_group
 from torchair.ge_concrete_graph.graph_pass import optimize_sym_pack, optimize_reference_op_redundant_copy, \
     replace_data_to_refdata, get_frozen_flag, frozen_data_by_constplaceholder
 from torchair.ge_concrete_graph.utils import convert_to_tensorboard, dump_graph, force_op_unknown_shape, \
@@ -631,6 +632,11 @@ class GeConcreteGraph(ConcreteGraphBase):
         head.writeline(f'local_compile_options = {{}}')
         for k, v in local_compile_options.items():
             head.writeline(f'local_compile_options["{k}"] = "{v}"')
+        groups_in_graph = _get_hccl_group(self.graph)
+        if len(groups_in_graph) != 0:
+            head.writelines(['', f'process_group = {{}}'])
+            for k, v in groups_in_graph.items():
+                head.writeline(f'process_group["{k}"] = {v}')
         head.writelines(['', 'initialize_graph_engine(global_compile_options)',
                          'ge_graph = GeGraph(serialized_model_def=serialized_graph)'])
 
@@ -645,9 +651,12 @@ class GeConcreteGraph(ConcreteGraphBase):
             with kernel.indent():
                 kernel.writelines(['_is_first_run = False',
                                    '_update_constplaceholder_attr_from_inputs(ge_graph, args)',
-                                   '_update_internal_format_from_inputs(ge_graph, ge_inputs)',
-                                   'ge_graph.load(local_compile_options, create_pg=True)',
-                                   'ge_graph.compile()'])
+                                   '_update_internal_format_from_inputs(ge_graph, ge_inputs)'])
+                if len(groups_in_graph) != 0:
+                    kernel.writeline(f'ge_graph.load(local_compile_options, process_group=process_group)')
+                else:
+                    kernel.writeline(f'ge_graph.load(local_compile_options)')
+                kernel.writeline(f'ge_graph.compile()')
 
             kernel.writeline('')
             if len(self._graph_output_ref_input):

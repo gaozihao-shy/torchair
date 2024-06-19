@@ -4,7 +4,7 @@ import torch
 from torch.library import Library
 from torch._decomp import register_decomposition
 import torch.distributed.distributed_c10d as c10d
-from torchair.ge_concrete_graph.ge_graph import Tensor, DataType
+from torchair.ge_concrete_graph.ge_graph import Tensor, DataType, get_default_ge_graph
 from torchair.ge_concrete_graph import ge_apis as ge
 from torchair.ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter
 from torchair.ge_concrete_graph.utils import normalize_reduceop_type, dtype_promote
@@ -44,23 +44,24 @@ def conveter_allgather_in_tensor(
         output_tensor: torch.Tensor,
         input_tensor: torch.Tensor,
         tag: str,
-        ranks,
+        rank_list,
         group_size: int,
         meta_outputs: Any = None,
 ):
     """allgather_in_tensor(Tensor out, Tensor input, str tag, int[] ranks, int group_size) -> Tensor"""
     from torch.distributed.distributed_c10d import _world
     device = torch.distributed.distributed_c10d._get_pg_default_device(_world.default_pg)
+    full_name_tag = torch.distributed.distributed_c10d._world.pg_to_tag[_world.default_pg]
     if device.type == "cpu":
-        y = ge.HcomAllGather(input_tensor, rank_size=group_size, group="hccl_world_group", fusion=0)
-        logger.debug(f'npu_define.allgather convert in cpu export')
+        group_name = f"tag:{full_name_tag};rank_list:{','.join(str(i) for i in rank_list)};group_size:{group_size}"
+        y = ge.HcomAllGather(input_tensor, rank_size=group_size, group=group_name, fusion=0)
+        get_default_ge_graph().record_process_group(group_name, (full_name_tag, rank_list, group_size))
     elif device.type == "npu":
         rank = torch.distributed.get_rank()
         hcom_name = _world.default_pg._get_backend(torch.device("npu")).get_hccl_comm_name(rank)
         y = ge.HcomAllGather(input_tensor, rank_size=group_size, group=hcom_name, fusion=0)
     else:
         raise ValueError("The initialized aggregate communication backend is not a CPU or NPU.")
-    y._node.attr["ranklist"].list.i.extend(ranks)
     return y
 
 
