@@ -13,6 +13,7 @@ from typing import Callable, Optional, Sequence, Tuple, List
 import numpy as np
 
 import torch
+import os
 from torch import nn
 from torch.nn import functional as F
 from torch.nn.init import trunc_normal_
@@ -30,7 +31,7 @@ def get_abs_pos(abs_pos, tgt_size):
 
     if src_size != tgt_size:
         return F.interpolate(
-            abs_pos.float().reshape(1, src_size, src_size, -1).permute(0, 3, 1, 2),
+            abs_pos.float().reshape(1, src_size, src_size, -1).permute(0, 3, 1, 2).contiguous(),
             size=(tgt_size, tgt_size),
             mode="bicubic",
             align_corners=False,
@@ -137,7 +138,6 @@ class Resampler(nn.Module):
             nn.init.constant_(m.weight, 1.0)
 
     def forward(self, x, attn_mask=None):
-
         pos_embed = get_abs_pos(self.pos_embed, x.size(1))
 
         x = self.kv_proj(x)
@@ -188,8 +188,6 @@ class VisualAttention(nn.Module):
     def forward(self, query, key, value, attn_mask = None):
         # query/key/value: [sq, b, h]
         sq, b, _ = query.size()
-
-        assert torch.allclose(query, key), 'Only Support Self-Attention Currently'
         sk = sq
         mixed_x_layer = self.in_proj(query)
 
@@ -294,7 +292,7 @@ class VisualAttentionBlock(nn.Module):
 
         x = q_x + self.attention(q_x=self.ln_1(q_x), k_x=k_x, v_x=v_x, attn_mask=attn_mask)
         x = x + self.mlp(self.ln_2(x))
-        return x
+        return x.contiguous()
 
 
 class TransformerBlock(nn.Module):
@@ -389,7 +387,7 @@ class VisionTransformer(nn.Module):
         self.ln_post = norm_layer(output_dim)
         self.proj = nn.Parameter((output_dim** -0.5) * torch.randn(output_dim, output_dim))
 
-    def forward(self, x: torch.Tensor):
+    def _wrap_vision(self, x):
         x = x.to(
             dtype=self.transformer.get_cast_dtype(),
             device=self.transformer.get_cast_device(),
@@ -410,8 +408,19 @@ class VisionTransformer(nn.Module):
         x = self.attn_pool(x)
         x = self.ln_post(x)
         x = x @ self.proj
-
         return x
+
+    def forward(self, x: torch.Tensor):
+        exe_mode = os.getenv("EXE_MODE", "dynamo")
+        if exe_mode == "dynamo":
+            import torchair as tng
+            from torchair.configs.compiler_config import CompilerConfig
+            config = CompilerConfig()
+            config.experimental_config.frozen_parameter = True
+            npu_backend = tng.get_npu_backend(compiler_config=config)
+            self._wrap_vision = torch.compile(self._wrap_vision, dynamic=False, fullgraph=True,
+                                              backend=npu_backend)
+        return self._wrap_vision(x)
 
     def encode(self, image_paths: List[str]):
         images = []

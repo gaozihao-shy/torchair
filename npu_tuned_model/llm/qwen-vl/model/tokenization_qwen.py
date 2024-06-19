@@ -29,7 +29,7 @@ logger = logging.getLogger(__name__)
 VOCAB_FILES_NAMES = {"vocab_file": "qwen.tiktoken", "ttf": "SimSun.ttf"}
 FONT_PATH = try_to_load_from_cache("Qwen/Qwen-VL-Chat", "SimSun.ttf")
 if FONT_PATH is None:
-    if not os.path.exists("SimSun.ttf"):
+    if not os.path.exists("./assets/SimSun.ttf"):
         ttf = requests.get("https://qianwen-res.oss-cn-beijing.aliyuncs.com/Qwen-VL/assets/SimSun.ttf")
         open("SimSun.ttf", "wb").write(ttf.content)
     FONT_PATH = "SimSun.ttf"
@@ -117,7 +117,6 @@ class QWenTokenizer(PreTrainedTokenizer):
         quad_end_tag='</quad>',
         **kwargs,
     ):
-        super().__init__(**kwargs)
         self.image_start_tag = image_start_tag
         self.image_end_tag = image_end_tag
         self.image_pad_tag = image_pad_tag
@@ -134,6 +133,7 @@ class QWenTokenizer(PreTrainedTokenizer):
             image_start_tag, image_end_tag,
             image_pad_tag
         )
+        super().__init__(**kwargs)
 
         self.errors = errors  # how to handle errors in decoding
 

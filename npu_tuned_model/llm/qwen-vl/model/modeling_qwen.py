@@ -8,6 +8,7 @@ import math
 from typing import TYPE_CHECKING, Optional, Tuple, Union, Callable, List, Any, Generator
 
 import torch
+import os
 import torch.nn.functional as F
 import torch.utils.checkpoint
 from torch.cuda.amp import autocast
@@ -141,11 +142,14 @@ class QWenAttention(nn.Module):
             math.log(i, self.seq_length) if i > self.seq_length else 1
             for i in range(1, 32768)
         ]
-        self.logn_tensor = torch.tensor(logn_list)[None, :, None, None]
+
+        self.device = torch.device("npu" if torch.npu.is_available() else "cpu")
+
+        self.logn_tensor = torch.tensor(logn_list, dtype=config.torch_dtype, device=self.device)[None, :, None, None]
 
         self.attn_dropout = nn.Dropout(config.attn_dropout_prob)
 
-    def _attn(self, query, key, value, registered_causal_mask, attention_mask=None, head_mask=None):
+    def _attn(self, query, key, value, attention_mask=None, head_mask=None):
         attn_weights = torch.matmul(query, key.transpose(-1, -2))
 
         if self.scale_attn_weights:
@@ -156,17 +160,6 @@ class QWenAttention(nn.Module):
                 device=attn_weights.device,
             )
 
-        query_length, key_length = query.size(-2), key.size(-2)
-        # causal_mask = self.bias[
-        #     :, :, key_length - query_length : key_length, :key_length
-        # ]
-        # mask_value = torch.finfo(attn_weights.dtype).min
-        # mask_value = torch.full([], mask_value, dtype=attn_weights.dtype).to(
-        #     attn_weights.device
-        # )
-        # attn_weights = torch.where(
-        #     causal_mask, attn_weights.to(attn_weights.dtype), mask_value
-        # )
         attn_weights = attn_weights + attention_mask
 
         attn_weights = nn.functional.softmax(attn_weights, dim=-1)
@@ -272,7 +265,7 @@ class QWenAttention(nn.Module):
 
         if rotary_pos_emb is not None:
             cur_len = query.shape[1]
-            rotary_pos_emb = [i[:, -cur_len:, :, :] for i in rotary_pos_emb]
+            rotary_pos_emb = [i[:, 0-cur_len:, :, :] for i in rotary_pos_emb]
             rotary_pos_emb = (rotary_pos_emb,) * 2
             q_pos_emb, k_pos_emb = rotary_pos_emb
             # Slice the pos emb for current inference
@@ -290,18 +283,15 @@ class QWenAttention(nn.Module):
             present = None
 
         if self.use_logn_attn and not self.training:
-            if self.logn_tensor.device != query.device or self.logn_tensor.dtype != query.dtype:
-                self.logn_tensor = self.logn_tensor.to(query.device).type_as(query)
             seq_start = key.size(1) - query.size(1)
             seq_end = key.size(1)
-            logn_tensor = self.logn_tensor[:, seq_start:seq_end, :, :]
-            query = query * logn_tensor.expand_as(query)
+            query = query * self.logn_tensor[:, seq_start:seq_end, :, :].expand_as(query)
 
         query = query.permute(0, 2, 1, 3)
         key = key.permute(0, 2, 1, 3)
         value = value.permute(0, 2, 1, 3)
         attn_output, attn_weight = self._attn(
-            query, key, value, registered_causal_mask, attention_mask, head_mask
+            query, key, value, attention_mask, head_mask
         )
         context_layer = self._merge_heads(
             attn_output, self.num_heads, self.head_dim
@@ -471,22 +461,6 @@ class QWenModel(QWenPreTrainedModel):
         self.use_flash_attn = config.use_flash_attn
         self.is_fp32 = not (config.bf16 or config.fp16)
         self.registered_causal_mask = None
-        # if (
-        #     self.use_flash_attn
-        #     and flash_attn_unpadded_func is not None
-        #     and not self.is_fp32
-        # ):
-        #     self.registered_causal_mask = None
-        # else:
-        #     max_positions = config.max_position_embeddings
-        #     self.register_buffer(
-        #         "registered_causal_mask",
-        #         torch.tril(
-        #             torch.ones((max_positions, max_positions), dtype=torch.bool)
-        #         ).view(1, 1, max_positions, max_positions),
-        #         persistent=False,
-        #     )
-
         self.h = nn.ModuleList(
             [
                 QWenBlock(
@@ -534,6 +508,72 @@ class QWenModel(QWenPreTrainedModel):
 
         return combined_attention_mask
 
+    def _wrap_qwen_block(self, hidden_states,
+                         use_cache,
+                         output_attentions,
+                         output_hidden_states,
+                         past_key_values,
+                         rotary_pos_emb,
+                         attention_mask,
+                         head_mask,
+                         encoder_hidden_states,
+                         encoder_attention_mask,
+                         output_shape):
+        presents = () if use_cache else None
+        all_self_attentions = () if output_attentions else None
+        all_hidden_states = () if output_hidden_states else None
+        for i, (block, layer_past) in enumerate(zip(self.h, past_key_values)):
+
+            if output_hidden_states:
+                all_hidden_states = all_hidden_states + (hidden_states,)
+
+            if self.gradient_checkpointing and self.training:
+
+                def create_custom_forward(module):
+                    def custom_forward(*inputs):
+                        # None for past_key_value
+                        return module(*inputs, use_cache, output_attentions)
+
+                    return custom_forward
+
+                outputs = torch.utils.checkpoint.checkpoint(
+                    create_custom_forward(block),
+                    hidden_states,
+                    rotary_pos_emb,
+                    self.registered_causal_mask,
+                    None,
+                    attention_mask,
+                    head_mask[i],
+                    encoder_hidden_states,
+                    encoder_attention_mask,
+                )
+            else:
+                outputs = block(
+                    hidden_states,
+                    layer_past=layer_past,
+                    rotary_pos_emb=rotary_pos_emb,
+                    registered_causal_mask=self.registered_causal_mask,
+                    attention_mask=attention_mask,
+                    head_mask=head_mask[i],
+                    encoder_hidden_states=encoder_hidden_states,
+                    encoder_attention_mask=encoder_attention_mask,
+                    use_cache=use_cache,
+                    output_attentions=output_attentions,
+                )
+
+            hidden_states = outputs[0]
+            if use_cache is True:
+                presents = presents + (outputs[1],)
+
+            if output_attentions:
+                all_self_attentions = all_self_attentions + (outputs[2 if use_cache else 1],)
+
+        hidden_states = self.ln_f(hidden_states)
+        hidden_states = hidden_states.view(output_shape)
+        # Add last hidden state
+        if output_hidden_states:
+            all_hidden_states = all_hidden_states + (hidden_states,)
+        return hidden_states, presents, all_hidden_states, all_self_attentions
 
     def forward(
         self,
@@ -551,6 +591,17 @@ class QWenModel(QWenPreTrainedModel):
         output_hidden_states: Optional[bool] = None,
         return_dict: Optional[bool] = None,
     ):
+        exe_mode = os.getenv("EXE_MODE", "dynamo")
+        dynamic_compile = eval(os.getenv("DYNAMIC_COMPILE", "False"))
+        if exe_mode == "dynamo":
+            import torchair as tng
+            from torchair.configs.compiler_config import CompilerConfig
+            config = CompilerConfig()
+            config.experimental_config.frozen_parameter = True
+            npu_backend = tng.get_npu_backend(compiler_config=config)
+            self._wrap_qwen_block = torch.compile(self._wrap_qwen_block, dynamic=dynamic_compile, fullgraph=True,
+                                                  backend=npu_backend)
+
         if past_key_values is None and torch.any(input_ids == self.config.visual['image_start_id']):
             bos_pos = torch.where(input_ids == self.config.visual['image_start_id'])
             eos_pos = torch.where(input_ids == self.config.visual['image_start_id'] + 1)
@@ -566,7 +617,7 @@ class QWenModel(QWenPreTrainedModel):
             assert images.shape[0] == len(images)
             fake_images = None
         elif self.training:
-            fake_images=torch.zeros(1,3,224,224).to(
+            fake_images = torch.zeros(1, 3, 224, 224).to(
                 dtype=self.visual.conv1.weight.dtype, device=self.visual.conv1.weight.device)
             images = self.visual(fake_images)
         else:
@@ -672,60 +723,17 @@ class QWenModel(QWenPreTrainedModel):
                 )
                 use_cache = False
 
-        presents = () if use_cache else None
-        all_self_attentions = () if output_attentions else None
-        all_hidden_states = () if output_hidden_states else None
-        for i, (block, layer_past) in enumerate(zip(self.h, past_key_values)):
-
-            if output_hidden_states:
-                all_hidden_states = all_hidden_states + (hidden_states,)
-
-            if self.gradient_checkpointing and self.training:
-
-                def create_custom_forward(module):
-                    def custom_forward(*inputs):
-                        # None for past_key_value
-                        return module(*inputs, use_cache, output_attentions)
-
-                    return custom_forward
-
-                outputs = torch.utils.checkpoint.checkpoint(
-                    create_custom_forward(block),
-                    hidden_states,
-                    rotary_pos_emb,
-                    self.registered_causal_mask,
-                    None,
-                    attention_mask,
-                    head_mask[i],
-                    encoder_hidden_states,
-                    encoder_attention_mask,
-                )
-            else:
-                outputs = block(
-                    hidden_states,
-                    layer_past=layer_past,
-                    rotary_pos_emb=rotary_pos_emb,
-                    registered_causal_mask=self.registered_causal_mask,
-                    attention_mask=attention_mask,
-                    head_mask=head_mask[i],
-                    encoder_hidden_states=encoder_hidden_states,
-                    encoder_attention_mask=encoder_attention_mask,
-                    use_cache=use_cache,
-                    output_attentions=output_attentions,
-                )
-
-            hidden_states = outputs[0]
-            if use_cache is True:
-                presents = presents + (outputs[1],)
-
-            if output_attentions:
-                all_self_attentions = all_self_attentions + (outputs[2 if use_cache else 1],)
-
-        hidden_states = self.ln_f(hidden_states)
-        hidden_states = hidden_states.view(output_shape)
-        # Add last hidden state
-        if output_hidden_states:
-            all_hidden_states = all_hidden_states + (hidden_states,)
+        hidden_states, presents, all_hidden_states, all_self_attentions = self._wrap_qwen_block(hidden_states,
+                                                                                                use_cache,
+                                                                                                output_attentions,
+                                                                                                output_hidden_states,
+                                                                                                past_key_values,
+                                                                                                rotary_pos_emb,
+                                                                                                attention_mask,
+                                                                                                head_mask,
+                                                                                                encoder_hidden_states,
+                                                                                                encoder_attention_mask,
+                                                                                                output_shape)
 
         if not return_dict:
             return tuple(
