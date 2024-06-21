@@ -8,10 +8,10 @@ from typing import Optional, Tuple, Type, Union
 import torch
 import torch.nn as nn
 import torch_npu
-from torch_npu.dynamo.torchair._utils.path_manager import PathManager
+import torchair
+from torchair._utils.path_manager import PathManager
 
 import common
-import torchair
 
 log = logging.getLogger(__name__)
 _patch_table = {}
@@ -758,6 +758,17 @@ def _patch_model_15():
         specific_op_output_layout(self, indices=0, layout="NHWC")
         return ge.SoftmaxV2(self, axes=[dim], half_to_float=half_to_float)
     _softmax.conveter_aten__softmax_default = new_conveter_aten__softmax_default
+
+
+@register_patch("basic_gnn_gin")
+def _patch_model_16():
+    # use aclop for basic_gnn_gin
+    os.environ["USE_ACLOP"] = "1"
+
+    def use_aclnn():
+        os.environ["USE_ACLOP"] = "0"
+    from common import register_callback
+    register_callback(use_aclnn)
 
 
 def patch_model(model_name):
