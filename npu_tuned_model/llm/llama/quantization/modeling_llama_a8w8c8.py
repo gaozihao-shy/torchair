@@ -32,11 +32,9 @@ from quantization.npu_quantize import NpuA8W8Linear
 
 from torch.nn import Parameter
 from transformers.activations import ACT2FN
-from transformers.modeling_outputs import BaseModelOutputWithPast, 
-            CausalLMOutputWithPast, SequenceClassifierOutputWithPast
+from transformers.modeling_outputs import BaseModelOutputWithPast, CausalLMOutputWithPast, SequenceClassifierOutputWithPast
 from transformers.modeling_utils import PreTrainedModel
-from transformers.utils import add_start_docstrings, 
-        add_start_docstrings_to_model_forward, logging, replace_return_docstrings
+from transformers.utils import add_start_docstrings, add_start_docstrings_to_model_forward, logging, replace_return_docstrings
 from transformers.models.llama.configuration_llama import LlamaConfig
 
 
@@ -240,6 +238,7 @@ class LlamaMLP(nn.Module):
         x = torch_npu.npu_quantize(x, self.scale_down, self.offset_down, torch.qint8, axis=-1)
         return self.down_proj(x)
 
+
 class LlamaAttention(nn.Module):
     """Multi-headed attention from 'Attention Is All You Need' paper"""
     # FP16 原__init__函数
@@ -293,7 +292,7 @@ class LlamaAttention(nn.Module):
                 f" and `num_heads`: {self.num_heads})."
             )
         self.o_proj = NpuA8W8Linear(self.q_hidden_size, self.hidden_size)
-        self.qkv = nn.Linear(self.hidden_size,  self.q_hidden_size + 2 * self.kv_hidden_size)
+        self.qkv = nn.Linear(self.hidden_size, self.q_hidden_size + 2 * self.kv_hidden_size)
 
         ## qkvo activation asymmetric quantization parameters
         self.register_buffer("scale_qkv", torch.ones(self.hidden_size, dtype=torch.float32, device="npu"))
@@ -306,8 +305,10 @@ class LlamaAttention(nn.Module):
         self.register_buffer("kcache_offset", torch.ones(self.kv_hidden_size, dtype=torch.int32, device="npu"))
         self.register_buffer("vcache_scale", torch.ones(self.kv_hidden_size, dtype=torch.float32, device="npu"))
         self.register_buffer("vcache_offset", torch.ones(self.kv_hidden_size, dtype=torch.int32, device="npu"))
-        self.register_buffer("ifa_antiquant_scale", torch.ones((2, self.kv_hidden_size), dtype=torch.float16, device="npu"))
-        self.register_buffer("ifa_antiquant_offset", torch.ones((2, self.kv_hidden_size), dtype=torch.float16, device="npu"))
+        self.register_buffer("ifa_antiquant_scale", torch.ones((2, self.kv_hidden_size), 
+                                                    dtype=torch.float16, device="npu"))
+        self.register_buffer("ifa_antiquant_offset", torch.ones((2, self.kv_hidden_size), 
+                                                    dtype=torch.float16, device="npu"))
 
     # FP16 原 forward 函数
     def _forward(
@@ -324,27 +325,11 @@ class LlamaAttention(nn.Module):
         use_cache: bool = False,
     ) -> Tuple[torch.Tensor, Optional[torch.Tensor], Optional[Tuple[torch.Tensor]]]:
         bsz, q_len, _ = hidden_states.size()
-
-        if self.pretraining_tp > 1:
-            key_value_slicing = (self.num_key_value_heads * self.head_dim) // self.pretraining_tp
-            query_slices = self.q_proj.weight.split((self.num_heads * self.head_dim) // self.pretraining_tp, dim=0)
-            key_slices = self.k_proj.weight.split(key_value_slicing, dim=0)
-            value_slices = self.v_proj.weight.split(key_value_slicing, dim=0)
-
-            query_states = [F.linear(hidden_states, query_slices[i]) for i in range(self.pretraining_tp)]
-            query_states = torch.cat(query_states, dim=-1)
-
-            key_states = [F.linear(hidden_states, key_slices[i]) for i in range(self.pretraining_tp)]
-            key_states = torch.cat(key_states, dim=-1)
-
-            value_states = [F.linear(hidden_states, value_slices[i]) for i in range(self.pretraining_tp)]
-            value_states = torch.cat(value_states, dim=-1)
-
-        else:
-            # qkv融合后参与矩阵乘计算，然后将计算结果进行拆分
-            qkv_states = self.qkv(hidden_states)
-            query_states, key_states, value_states = qkv_states.split(
-                [self.q_hidden_size, self.kv_hidden_size, self.kv_hidden_size], dim=2)
+        
+        # qkv融合后参与矩阵乘计算，然后将计算结果进行拆分
+        qkv_states = self.qkv(hidden_states)
+        query_states, key_states, value_states = qkv_states.split(
+            [self.q_hidden_size, self.kv_hidden_size, self.kv_hidden_size], dim=2)
 
         # format BSND
         query_states = query_states.view(bsz, q_len, self.num_heads, self.head_dim)
