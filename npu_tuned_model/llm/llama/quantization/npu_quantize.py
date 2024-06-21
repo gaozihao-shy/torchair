@@ -9,6 +9,7 @@ class NpuA8W8Linear(torch.nn.Module):
     __constants__ = ["in_feature", "out_feature"]
     in_feature: int
     out_feature: int
+    
     def __init__(self, in_feature: int, out_feature: int, device="npu",
                 output_dtype=torch.float16) -> None:
         super().__init__()
@@ -26,7 +27,7 @@ class NpuA8W8Linear(torch.nn.Module):
         x = x.view(-1, x.size(-1))
 
         y = torch_npu.npu_quant_matmul( x,
-                                        self.weight.transpose(0,1),
+                                        self.weight.transpose(0, 1),
                                         self.deq_scale,
                                         offset=None,
                                         bias=self.bias,

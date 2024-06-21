@@ -32,9 +32,11 @@ from quantization.npu_quantize import NpuA8W8Linear
 
 from torch.nn import Parameter
 from transformers.activations import ACT2FN
-from transformers.modeling_outputs import BaseModelOutputWithPast, CausalLMOutputWithPast, SequenceClassifierOutputWithPast
+from transformers.modeling_outputs import BaseModelOutputWithPast, 
+            CausalLMOutputWithPast, SequenceClassifierOutputWithPast
 from transformers.modeling_utils import PreTrainedModel
-from transformers.utils import add_start_docstrings, add_start_docstrings_to_model_forward, logging, replace_return_docstrings
+from transformers.utils import add_start_docstrings, 
+        add_start_docstrings_to_model_forward, logging, replace_return_docstrings
 from transformers.models.llama.configuration_llama import LlamaConfig
 
 
@@ -56,7 +58,6 @@ def _make_causal_mask(
     mask = mask.to(dtype)
 
     return mask
-
 
 # Copied from transformers.models.bart.modeling_bart._expand_mask
 def _expand_mask(mask: torch.Tensor, dtype: torch.dtype, tgt_len: Optional[int] = None):
@@ -120,7 +121,6 @@ class LlamaRotaryEmbedding(torch.nn.Module):
 
 
     def __forward(self, x, seq_len=None):
-        # x: [bs, num_attention_heads, seq_len, head_size]
         if seq_len > self.max_seq_len_cached:
             self._set_cos_sin_cache(seq_len=seq_len, device=x.device, dtype=x.dtype)
 
@@ -130,7 +130,6 @@ class LlamaRotaryEmbedding(torch.nn.Module):
         )
 
     def forward(self, x=None, seq_len=None):
-        # x: [bs, num_attention_heads, seq_len, head_size]
         if x is None and seq_len is None:
             return self.cos_cached, self.sin_cached
 
