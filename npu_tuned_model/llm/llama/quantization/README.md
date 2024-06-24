@@ -1,6 +1,9 @@
 # Llama2 A8W8C8量化
 
-本模块主要是llama2模型在npu上的完成适配迁移的基础上，介绍如何进行A8W8+KVCach int8(简称A8W8C8)的适配，其中transformers==4.31.0版本，权重文件取自[链接](https://huggingface.co/FlagAlpha/Atom-7B/tree/v1.0.0)。
+本模块主要是llama2模型在npu上的完成适配迁移的基础上，介绍如何进行A8W8+KVCach int8(简称A8W8C8)的适配，其中transformers==4.31.0版本。
+
+# 下载模型权重及模型结构
+llama2-7B https://huggingface.co/FlagAlpha/Atom-7B/tree/v1.0.0
 
 # 图模式适配
 
@@ -50,9 +53,9 @@ cost = end - start # 每个step的耗时统计
 - 在使用NPU图后端的时候，torchair提供了静态图和动态图两种图执行的能力。根据dynamic参数决定是否走动态图。
 
 # A8W8C8适配
-**注意**：模型适配A8W8C8之前，可以按照[此指导](https://gitee.com/ascend/torchair/blob/master/npu_tuned_model/llm/llama/README.md)完成eager模式或者dynamo图模式 非量化场景的改造，然后再进行下面A8W8C8文件的适配。
+**注意**：模型适配A8W8C8之前，请先完成eager模式或者dynamo图模式 非量化场景的改造，然后再进行下面A8W8C8文件的适配。
 
-该目录下的quantization/modeling_llama_a8w8c8.py文件是基于modeling_llama.py进行改造适配的，被修改的原函数都加了__前缀，可用于对比修改后的函数变化。下面列出了优化项主要的改动，不同的大模型适配完主要改动后，在根据模型实际代码逻辑进行调试。
+该目录下的模型结构文件是基于非量化常见的模型结构进行改造适配的，被修改的原函数都加了'__'前缀，可用于对比修改后的函数变化。下面列出了优化项主要的改动，不同的大模型适配完主要改动后，在根据模型实际代码逻辑进行调试。
 
 ## 重定义Linear的A8W8类
 由于CANN提供了torch api接口npu_quant_matmul，可支持matmul的输入x为int8，且weight也为int8数据类型，我们可以根据需要重新定义一个A8W8的Module类，假设类名为NpuA8W8Linear，并保存为 npu_quantize.py 文件。
