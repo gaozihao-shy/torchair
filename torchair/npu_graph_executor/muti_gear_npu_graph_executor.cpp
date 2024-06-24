@@ -12,6 +12,7 @@
 #include "npu_utils.h"
 #include "AllocatorManager.h"
 #include "acl/acl_rt.h"
+#include <chrono>
 
 namespace tng {
 namespace {
@@ -186,6 +187,15 @@ Status MutiGearNpuGraphExecutor::AssembleOutputs(const std::vector<c10::optional
     }
 
     ge::MemBlock *block = allocator->Malloc(output_size_[i]);
+    {
+      auto start = std::chrono::high_resolution_clock::now();
+      for (size_t index_test = 0U; index_test < 1000; index_test++) {
+        ge::MemBlock *block1 = allocator->Malloc(output_size_[i]);
+      }
+      auto end = std::chrono::high_resolution_clock::now();
+      auto elapsed_milliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(end - start);
+      std::cout << "malloc size " << output_size_[i] << " repeat 1000 times， cost: " << elapsed_milliseconds.count() << " ms\n";
+    }
     TNG_ASSERT_NOTNULL(block);
     output_mem_block[i] = block;
     const static ge::Tensor::DeleteFunc kDoNothing = [](uint8_t *data) {};
@@ -235,6 +245,17 @@ Status MutiGearNpuGraphExecutor::Run(const std::vector<at::Tensor> &torch_inputs
       }
       outputs.push_back(MakeAtTensor(outputs_holder_[i], output_size_[i],
                                      output_torch_dtype_[i], output_mem_block[i]));
+      at::TensorOptions option = at::TensorOptions().dtype(output_torch_dtype_[i]).device(at::kPrivateUse1);
+      {
+        auto start = std::chrono::high_resolution_clock::now();
+        for (size_t index_test = 0U; index_test < 1000; index_test++) {
+          at::empty(output_shapes_[i].GetDims(), output_options_[i]);
+        }
+        auto end = std::chrono::high_resolution_clock::now();
+        auto elapsed_milliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(end - start);
+        std::cout << "at::empty " << DebugString(output_shapes_[i].GetDims()) << " repeat 1000 times， cost: "
+                  << elapsed_milliseconds.count() << " ms\n";
+      }
       TNG_LOG(DEBUG) << "Refresh gears torch output " << i << " " << DebugString(outputs[i])
                       << " from ge output " << DebugString(outputs_holder_[i]);
     }
