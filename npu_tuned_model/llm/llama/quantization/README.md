@@ -271,9 +271,8 @@ transformers_path=$(pip3 show transformers|grep Location|awk '{print $2}')
 
 ```shell
 export PYTHONPATH=$PYTHONPATH:/path/to/your/torchair/npu_tuned_model/llm/llama
-cann_path=/usr/local/Ascend # 昇腾cann包安装目录
-source ${cann_path}/latest/bin/setenv.bash
-export ASCEND_HOME_PATH=${cann_path}/latest
+cann_path=/usr/local/Ascend/ascend-toolkit # 以root用户安装的toolkit包目录
+source ${cann_path}/setenv.bash
 ```
 
 **拉起脚本&执行**
