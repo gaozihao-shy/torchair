@@ -177,7 +177,6 @@ export PYTHONPATH=$PYTHONPATH:/path/to/your/torchair/npu_tuned_model/llm/llama
 cann_path=/usr/local/Ascend # 昇腾cann包安装目录
 source ${cann_path}/latest/bin/setenv.bash
 export ASCEND_HOME_PATH=${cann_path}/latest
-export RESOURCE_CONFIG_PATH=numa_config.json # numa_config配置参考内部资料
 ```
 
 **qkv权重融合**
@@ -193,13 +192,13 @@ python3 merge_qkv_weight.py --model_path=${model_path} --tp_size=8 --output_path
 
 **注：上述操作分别在全量和增量机器上完成后，**
 
-先拉起全量的执行脚本
+更改全量脚本中**_LISTEN_IP_INFO**为实际机器device ip信息，拉起全量的执行脚本
 
 ```shell
 deepspeed --num_gpus=8 benchmark/pd_separate/run_prompt.py --model_path=xxx/llama2-70b_qkv
 ```
 
-将目录下生成的prompt.pkl文件拷贝到增量执行目录下
+将全量执行完目录下生成的prompt.pkl文件拷贝到增量执行目录下，更改增加脚本中的**_LOCAL_IP_INFOS和_REMOTE_IP_INFOS**为实际机器device ip信息，拉起增量的执行脚本
 
 ```shell
 deepspeed --num_gpus=8 benchmark/pd_separate/run_decoder.py --model_path=xxx/llama2-70b_qkv
