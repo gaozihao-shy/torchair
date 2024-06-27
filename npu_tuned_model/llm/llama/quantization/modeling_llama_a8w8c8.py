@@ -32,10 +32,10 @@ from quantization.npu_quantize import NpuA8W8Linear
 
 from torch.nn import Parameter
 from transformers.activations import ACT2FN
-from transformers.modeling_outputs import BaseModelOutputWithPast, 
+from transformers.modeling_outputs import BaseModelOutputWithPast, \
     CausalLMOutputWithPast, SequenceClassifierOutputWithPast
 from transformers.modeling_utils import PreTrainedModel
-from transformers.utils import add_start_docstrings, 
+from transformers.utils import add_start_docstrings, \
     add_start_docstrings_to_model_forward, logging, replace_return_docstrings
 from transformers.models.llama.configuration_llama import LlamaConfig
 
