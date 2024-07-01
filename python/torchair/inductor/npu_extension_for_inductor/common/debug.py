@@ -131,6 +131,10 @@ class OpSummary:
         self.calls_detail[args_key] += 1
 
     def save(self):
+        from torch._inductor import config
+        if not config.trace.enabled:
+            return
+
         self.save_csv(f"{self.name}.csv")
         print(str(self))
 

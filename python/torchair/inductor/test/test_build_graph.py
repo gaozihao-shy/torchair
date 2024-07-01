@@ -5,6 +5,7 @@ from typing import List, Set
 
 os.environ['ASCIR_NOT_READY'] = '1'
 os.environ['NPU_INDUCTOR_DUMMY_KERNEL'] = '1'
+os.environ['TORCH_COMPILE_DEBUG'] = '1'
 
 import npu_extension_for_inductor
 from npu_extension_for_inductor.npu import NPUKernel
@@ -428,6 +429,31 @@ class BuildGraphTest(unittest.TestCase):
         self.assertEqual(len(kernel_capture.kernels), 1)
         self.assertTrue(kernel_capture.graph(0).get_op("broadcast"))
         self.assertTrue(kernel_capture.graph(0).get_op("transpose"))
+
+    def test_multi_moda_encoder(self):
+        """
+        测试dropout融合算子
+        """
+
+        def bias_dropout_add(x, bias, residual, prob, training):
+            out = torch.nn.functional.dropout(x + bias, p=prob, training=training)
+            return residual + out
+
+        @torch.compile(dynamic=True)
+        def bias_dropout_add_fused_train(x, bias, residual, prob):
+            return bias_dropout_add(x, bias, residual, prob, True)
+
+        x = torch.ones(2)
+        bias = torch.ones(2)
+        residual = torch.ones(2)
+        prob = 0.3
+        with KernelCapture() as kernel_capture:
+            with disable_npu_fallback():
+                y = bias_dropout_add_fused_train(x, bias, residual, prob)
+
+        self.assertEqual(len(kernel_capture.kernels), 1)
+        self.assertTrue(len(kernel_capture.graph(0).unsupported_ops) > 0)
+        self.assertNotEqual(kernel_capture.graph(0).unsupported_reason, None)
 
 
 if __name__ == '__main__':
