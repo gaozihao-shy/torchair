@@ -65,6 +65,16 @@ def set_graph_output_dtypes(graph, dtypes):
 
 
 class TorchairSt(unittest.TestCase):
+    def test_set_dim_gears_twice(self):
+        x = torch.ones([2, 2])
+        set_dim_gears(x, {1: [1, 2]})
+        set_dim_gears(x, {1: [1, 2]}) # not raise error
+        with self.assertRaises(AssertionError) as cm:
+            set_dim_gears(x, {0: [1, 2], 1: [1, 2]})
+        exception = cm.exception
+        self.assertEqual(str(exception), f"Tensor {x} already has set dim gears, "
+                         f"and it is not supported to set it again.")
+
     def test_set_dim_gears_dim_index_not_it(self):
         x = torch.ones([2, 2])
         with self.assertRaises(AssertionError) as cm:
