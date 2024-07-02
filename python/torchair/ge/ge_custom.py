@@ -96,3 +96,6 @@ def custom_op(op_type: str, *, inputs: Optional[Dict[str, Optional[Union['Tensor
     _assemble_inputs(op, inputs)
     _assemble_attrs(op, attrs)
     return _assemble_outputs(op, outputs)
+
+
+__all__ = ['custom_op']

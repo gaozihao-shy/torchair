@@ -1,4 +1,4 @@
-from torchair.ge._ge_custom import custom_op
+from torchair.ge.ge_custom import custom_op
 from torchair.ge_concrete_graph.ge_graph import Const
 from torchair.ge_concrete_graph.ge_graph import Cast
 from torchair.ge_concrete_graph.ge_graph import DataType
