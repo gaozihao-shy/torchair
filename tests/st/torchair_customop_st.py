@@ -10,7 +10,7 @@ from torchair.ge_concrete_graph.ge_graph import GeGraph
 torchair.logger.setLevel(logging.DEBUG)
 
 
-class CacheCompileSt(unittest.TestCase):
+class CustomOpSt(unittest.TestCase):
     def test_custom_basic(self):
         with GeGraph():
             data1 = raw_ops.Data(index=0, dtype=ge.DataType.DT_FLOAT, placement='CPU', node_name='data1')
