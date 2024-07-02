@@ -16,6 +16,15 @@ class _Attr:
         self.getter = getter
         self.list_type = None if self.field not in _ListTypeMap else _ListTypeMap[self.field]
 
+    def __call__(self, v):
+        return self._wrap(v)
+
+    def __eq__(self, other):
+        return self.value == other.value and self.cls == other.cls
+
+    def __repr__(self):
+        return f"ge.attr.{self.cls}({repr(self.value)})"
+
     def _wrap(self, value):
         if isinstance(value, type(self)):
             if value.field != self.field:
@@ -36,15 +45,6 @@ class _Attr:
         elif not obj.HasField('list') or obj.list.val_type != self.list_type:
             return None
         return self._wrap(self.getter(obj))
-
-    def __eq__(self, other):
-        return self.value == other.value and self.cls == other.cls
-
-    def __call__(self, v):
-        return self._wrap(v)
-
-    def __repr__(self):
-        return f"ge.attr.{self.cls}({repr(self.value)})"
 
 
 def _make_attr_builder(field, setter=" = {}", getter="{}", *, list_type=None, cls):

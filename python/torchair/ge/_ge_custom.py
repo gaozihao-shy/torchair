@@ -1,18 +1,12 @@
 from typing import Dict, Union, List, Optional, Tuple
 from torchair.ge.attr import _Attr
+from torchair.ge_concrete_graph.ge_graph import get_default_ge_graph, next_unique_name
+from torchair.ge_concrete_graph.ge_graph import Tensor
+from torchair.ge_concrete_graph.ge_graph import get_invalid_desc
 
 
-def custom_op(op_type: str, *, inputs: Optional[Dict[str, Optional[Union['Tensor', List['Tensor']]]]],
-              outputs: Optional[List[Union[str, Tuple[str, int]]]], attrs: Optional[Dict[str, '_Attr']] = None,
-              node_name: Optional[str] = None):
-    from torchair.ge_concrete_graph.ge_graph import get_default_ge_graph, next_unique_name
-    from torchair.ge_concrete_graph.ge_graph import Tensor
-    from torchair.ge_concrete_graph.ge_graph import get_invalid_desc
-
-    op = get_default_ge_graph().op.add()
-    op.type = op_type
-    op.name = next_unique_name(node_name, op_type)
-
+def _assemble_inputs(op, inputs):
+    op_type = op.type
     inputs = inputs or {}
     for name, tensor in inputs.items():
         if isinstance(tensor, Tensor):
@@ -40,6 +34,9 @@ def custom_op(op_type: str, *, inputs: Optional[Dict[str, Optional[Union['Tensor
             op.input_desc.add().CopyFrom(t.desc)
             op.input_desc[-1].name = f"{name}{i}"
 
+
+def _assemble_attrs(op, attrs):
+    op_type = op.type
     if attrs is not None:
         for k, v in attrs.items():
             if not isinstance(v, _Attr):
@@ -50,6 +47,9 @@ def custom_op(op_type: str, *, inputs: Optional[Dict[str, Optional[Union['Tensor
                     f"for custom op '{op_type}'.")
             v.merge_to(op.attr[k])
 
+
+def _assemble_outputs(op, outputs):
+    op_type = op.type
     if outputs is None:
         return None
 
@@ -84,3 +84,15 @@ def custom_op(op_type: str, *, inputs: Optional[Dict[str, Optional[Union['Tensor
             index += 1
 
     return tuple(result) if len(result) > 1 else result[0]
+
+
+def custom_op(op_type: str, *, inputs: Optional[Dict[str, Optional[Union['Tensor', List['Tensor']]]]],
+              outputs: Optional[List[Union[str, Tuple[str, int]]]], attrs: Optional[Dict[str, '_Attr']] = None,
+              node_name: Optional[str] = None):
+    op = get_default_ge_graph().op.add()
+    op.type = op_type
+    op.name = next_unique_name(node_name, op_type)
+
+    _assemble_inputs(op, inputs)
+    _assemble_attrs(op, attrs)
+    return _assemble_outputs(op, outputs)

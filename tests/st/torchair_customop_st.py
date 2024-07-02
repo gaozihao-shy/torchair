@@ -99,7 +99,7 @@ class CacheCompileSt(unittest.TestCase):
         with GeGraph():
             tensors = ge.custom_op('CustomOp', inputs=None, outputs=['x', ('y', 1), ('z', 2)])
         self.assertTrue(isinstance(tensors, tuple))
-        self.assertTrue(len(tensors) == 3)
+        self.assertEqual(len(tensors), 3)
         self.assertTrue(isinstance(tensors[0], raw_ops.Tensor))
         self.assertTrue(isinstance(tensors[1], list))
         self.assertEqual(len(tensors[1]), 1)
