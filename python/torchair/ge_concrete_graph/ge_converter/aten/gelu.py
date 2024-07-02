@@ -22,18 +22,20 @@ from torchair.ge_concrete_graph.fx2ge_converter import register_fx_node_ge_conve
 from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec
 from torchair.ge_concrete_graph.supported_declaration import _TypedTensor, F32, F16, F64, I32, I16, I64, I8, U8, BOOL, \
     Support
-
+from torchair.core.utils import logger
 
 @declare_supported([
-    Support(F16(4, 8)),
-    Support(F32(4, 8)),
+    Support(F16(4, 8), approximate="none"),
+    Support(F32(4, 8), approximate="tanh"),
 ])
 @register_fx_node_ge_converter(torch.ops.aten.gelu.default)
 def conveter_aten_gelu_default(
-    self: Tensor, *, approximate: str = "None", meta_outputs: TensorSpec = None
+    self: Tensor, *, approximate: str = "none", meta_outputs: TensorSpec = None
 ):
     """NB: aten::gelu(Tensor self, *, str approximate="none") -> Tensor"""
-    return ge.Gelu(self)
+    if approximate not in ("none", "tanh"):
+        logger.warning_once("Gelu only supports setting approximation to none or tanh.")
+    return ge.GeluV2(self, approximate=approximate)
 
 
 @register_fx_node_ge_converter(torch.ops.aten.gelu.out)

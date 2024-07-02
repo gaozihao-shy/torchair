@@ -26,24 +26,22 @@ from torchair.core.utils import logger
 
 
 @declare_supported([
-    Support(F32(4, 16, 32), F32(4, 16, 32)),
-    Support(F16(4, 16, 32), F16(4, 16, 32)),
+    Support(F32(4, 16, 32), F32(4, 16, 32), approximate="none"),
+    Support(F16(4, 16, 32), F16(4, 16, 32), approximate="tanh"),
 ])
 @register_fx_node_ge_converter(torch.ops.aten.gelu_backward.default)
 def conveter_aten_gelu_backward_default(
     grad_output: Tensor,
     self: Tensor,
     *,
-    approximate: str = "None",
+    approximate: str = "none",
     meta_outputs: TensorSpec = None
 ):
     """NB: aten::gelu_backward(Tensor grad_output, Tensor self, *, str approximate="none") -> Tensor"""
-    if approximate != "None":
-        logger.warning_once("Gelu_backward only supports approximate is None while community supports more."
-                       "Others might be supported in our future version.")
+    if approximate not in ("none", "tanh"):
+        logger.warning_once("Gelu_backward only supports setting approximation to none or tanh.")
     # Due to the pattern of IR 'GeluGrad', 'unused' is fed into the input 'y'.
-    unused = grad_output
-    return ge.GeluGrad(grad_output, self, unused)
+    return ge.GeluGradV2(grad_output, self, approximate=approximate)
 
 
 @register_fx_node_ge_converter(torch.ops.aten.gelu_backward.grad_input)
