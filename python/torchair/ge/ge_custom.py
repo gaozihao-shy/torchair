@@ -7,7 +7,13 @@ from torchair.ge_concrete_graph.ge_graph import get_invalid_desc
 
 def _assemble_inputs(op, inputs):
     op_type = op.type
-    inputs = inputs or {}
+    if inputs is None:
+        return
+
+    if not isinstance(inputs, dict):
+        raise AssertionError(
+            f"Invalid input type:{type(inputs).__name__} vs expect one of [None, dict] for custom op '{op_type}'.")
+
     for name, tensor in inputs.items():
         if isinstance(tensor, Tensor):
             op.input.append(tensor.tensor)
@@ -22,8 +28,8 @@ def _assemble_inputs(op, inputs):
 
         if not isinstance(tensor, (list, tuple)):
             raise AssertionError(
-                f"Invalid input '{name}' type:{type(tensor).__name__} vs expect one of [ge.Tensor, list[ge.Tensor]] "
-                f"for custom op '{op_type}'.")
+                f"Invalid input '{name}' type:{type(tensor).__name__} vs expect one of "
+                f"[None, ge.Tensor, list[ge.Tensor]] for custom op '{op_type}'.")
 
         for i, t in enumerate(tensor):
             if not isinstance(t, Tensor):

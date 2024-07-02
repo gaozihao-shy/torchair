@@ -130,15 +130,27 @@ class CustomOpSt(unittest.TestCase):
         self.assertEqual(len(op_def.input), 0)
         self.assertEqual(len(op_def.input_desc), 0)
 
-    def test_custom_with_no_invalid_input(self):
+    def test_custom_with_invalid_input(self):
+        with self.assertRaises(AssertionError) as cm, GeGraph():
+            ge.custom_op('CustomOp', inputs=3, outputs=None)
+
+        self.assertEqual(str(cm.exception),
+                         "Invalid input type:int vs expect one of [None, dict] for custom op 'CustomOp'.")
+
         with self.assertRaises(AssertionError) as cm, GeGraph():
             ge.custom_op('CustomOp', inputs={'x': 3}, outputs=None)
 
         self.assertEqual(str(cm.exception),
-                         "Invalid input 'x' type:int vs expect one of [ge.Tensor, list[ge.Tensor]] "
+                         "Invalid input 'x' type:int vs expect one of [None, ge.Tensor, list[ge.Tensor]] "
                          "for custom op 'CustomOp'.")
 
-    def test_custom_with_no_invalid_attr(self):
+        with self.assertRaises(AssertionError) as cm, GeGraph():
+            ge.custom_op('CustomOp', inputs={'x': [3]}, outputs=None)
+
+        self.assertEqual(str(cm.exception),
+                         "Invalid input 'x'[0] type:int vs expect 'ge.Tensor' for custom op 'CustomOp'.")
+
+    def test_custom_with_invalid_attr(self):
         with self.assertRaises(AssertionError) as cm, GeGraph():
             ge.custom_op('CustomOp', attrs={'x': 3}, inputs=None, outputs=None)
 
@@ -148,7 +160,7 @@ class CustomOpSt(unittest.TestCase):
                          "ge.attr.ListFloat, ge.attr.ListInt, ge.attr.ListListFloat, ge.attr.ListListInt, "
                          "ge.attr.ListStr, ge.attr.Str] for custom op 'CustomOp'.")
 
-    def test_custom_with_no_invalid_output(self):
+    def test_custom_with_invalid_output(self):
         with self.assertRaises(AssertionError) as cm, GeGraph():
             ge.custom_op('CustomOp', inputs=None, outputs=3)
 
