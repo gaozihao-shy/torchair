@@ -5,6 +5,7 @@
 
 import importlib
 import math
+import requests
 from typing import TYPE_CHECKING, Optional, Tuple, Union, Callable, List, Any, Generator
 
 import torch
@@ -12,10 +13,14 @@ import os
 import torch.nn.functional as F
 import torch.utils.checkpoint
 from torch.cuda.amp import autocast
+import torch_npu
 
+from PIL import Image
 from torch.nn import CrossEntropyLoss
 from transformers import PreTrainedTokenizer, GenerationConfig, StoppingCriteriaList
 from transformers.generation.logits_process import LogitsProcessorList
+from torchvision import transforms
+from torchvision.transforms import InterpolationMode
 
 if TYPE_CHECKING:
     from transformers.generation.streamers import BaseStreamer
@@ -135,7 +140,6 @@ class QWenAttention(nn.Module):
         self.is_fp32 = not (config.bf16 or config.fp16)
         self.bf16 = config.bf16
 
-        self.use_dynamic_ntk = config.use_dynamic_ntk
         self.use_logn_attn = config.use_logn_attn
 
         logn_list = [
@@ -175,62 +179,6 @@ class QWenAttention(nn.Module):
 
         return attn_output, attn_weights
 
-    def _upcast_and_reordered_attn(
-        self, query, key, value, registered_causal_mask, attention_mask=None, head_mask=None
-    ):
-        bsz, num_heads, q_seq_len, dk = query.size()
-        _, _, k_seq_len, _ = key.size()
-
-        attn_weights = torch.empty(
-            bsz * num_heads,
-            q_seq_len,
-            k_seq_len,
-            dtype=torch.float32,
-            device=query.device,
-        )
-
-        scale_factor = 1.0
-        if self.scale_attn_weights:
-            scale_factor /= float(value.size(-1)) ** 0.5
-
-        with autocast(enabled=False):
-            q, k = query.reshape(-1, q_seq_len, dk), key.transpose(-1, -2).reshape(
-                -1, dk, k_seq_len
-            )
-            attn_weights = torch.baddbmm(
-                attn_weights, q.float(), k.float(), beta=0, alpha=scale_factor
-            )
-            attn_weights = attn_weights.reshape(bsz, num_heads, q_seq_len, k_seq_len)
-
-        query_length, key_length = query.size(-2), key.size(-2)
-        causal_mask = registered_causal_mask[
-            :, :, key_length - query_length : key_length, :key_length
-        ]
-        mask_value = torch.finfo(attn_weights.dtype).min
-        mask_value = torch.tensor(mask_value, dtype=attn_weights.dtype).to(
-            attn_weights.device
-        )
-        attn_weights = torch.where(causal_mask, attn_weights, mask_value)
-
-        if attention_mask is not None:
-            attn_weights = attn_weights + attention_mask
-
-        attn_weights = nn.functional.softmax(attn_weights, dim=-1)
-
-        if attn_weights.dtype != torch.float32:
-            raise RuntimeError(
-                "Error with upcasting, attn_weights does not have dtype torch.float32"
-            )
-        attn_weights = attn_weights.type(value.dtype)
-        attn_weights = self.attn_dropout(attn_weights)
-
-        if head_mask is not None:
-            attn_weights = attn_weights * head_mask
-
-        attn_output = torch.matmul(attn_weights, value)
-
-        return attn_output, attn_weights
-
     def _split_heads(self, tensor, num_heads, attn_head_size):
         new_shape = tensor.size()[:-1] + (num_heads, attn_head_size)
         tensor = tensor.view(new_shape)
@@ -247,6 +195,7 @@ class QWenAttention(nn.Module):
         rotary_pos_emb: Optional[List[torch.Tensor]] = None,
         registered_causal_mask: Optional[torch.Tensor] = None,
         layer_past: Optional[Tuple[torch.Tensor]] = None,
+        updated_kv_positions: Optional[torch.LongTensor] = None,
         attention_mask: Optional[torch.FloatTensor] = None,
         head_mask: Optional[torch.FloatTensor] = None,
         encoder_hidden_states: Optional[torch.Tensor] = None,
@@ -254,7 +203,7 @@ class QWenAttention(nn.Module):
         output_attentions: Optional[bool] = False,
         use_cache: Optional[bool] = False,
     ):
-
+        q_len = hidden_states.shape[1]
         mixed_x_layer = self.c_attn(hidden_states)
 
         query, key, value = mixed_x_layer.split(self.split_size, dim=2)
@@ -264,23 +213,24 @@ class QWenAttention(nn.Module):
         value = self._split_heads(value, self.num_heads, self.head_dim)
 
         if rotary_pos_emb is not None:
-            cur_len = query.shape[1]
-            rotary_pos_emb = [i[:, 0-cur_len:, :, :] for i in rotary_pos_emb]
+            # if q_len > 1:
+            #     cur_len = query.shape[1]
+            #     rotary_pos_emb = [i[:, 0 - cur_len:, :, :] for i in rotary_pos_emb]
+            # else:
+            #     cur_len = updated_kv_positions.reshape(-1)[0]
+            #     rotary_pos_emb = [i[:, cur_len:cur_len + 1, :, :] for i in rotary_pos_emb]
             rotary_pos_emb = (rotary_pos_emb,) * 2
             q_pos_emb, k_pos_emb = rotary_pos_emb
             # Slice the pos emb for current inference
             query = apply_rotary_pos_emb(query, q_pos_emb)
             key = apply_rotary_pos_emb(key, k_pos_emb)
 
-        if layer_past is not None:
-            past_key, past_value = layer_past[0], layer_past[1]
-            key = torch.cat((past_key, key), dim=1)
-            value = torch.cat((past_value, value), dim=1)
-
-        if use_cache:
-            present = (key, value)
-        else:
-            present = None
+        tmp_ids = updated_kv_positions.reshape(-1)
+        torch_npu.scatter_update_(layer_past[0], tmp_ids, key, 1)
+        torch_npu.scatter_update_(layer_past[1], tmp_ids, value, 1)
+        key = layer_past[0] if q_len == 1 else key
+        value = layer_past[1] if q_len == 1 else value
+        present = layer_past if use_cache else None
 
         if self.use_logn_attn and not self.training:
             seq_start = key.size(1) - query.size(1)
@@ -347,6 +297,7 @@ class QWenBlock(nn.Module):
         self,
         hidden_states: Optional[Tuple[torch.FloatTensor]],
         rotary_pos_emb: Optional[List[torch.Tensor]] = None,
+        updated_kv_positions: Optional[torch.LongTensor] = None,
         registered_causal_mask: Optional[torch.Tensor] = None,
         layer_past: Optional[Tuple[torch.Tensor]] = None,
         attention_mask: Optional[torch.FloatTensor] = None,
@@ -363,6 +314,7 @@ class QWenBlock(nn.Module):
             rotary_pos_emb,
             registered_causal_mask=registered_causal_mask,
             layer_past=layer_past,
+            updated_kv_positions=updated_kv_positions,
             attention_mask=attention_mask,
             head_mask=head_mask,
             use_cache=use_cache,
@@ -437,26 +389,11 @@ class QWenModel(QWenPreTrainedModel):
         self.embed_dim = config.hidden_size
 
         self.gradient_checkpointing = False
-        self.use_dynamic_ntk = config.use_dynamic_ntk
         self.seq_length = config.seq_length
 
         self.wte = nn.Embedding(self.vocab_size, self.embed_dim)
 
         self.drop = nn.Dropout(config.emb_dropout_prob)
-
-        if config.rotary_pct == 1.0:
-            self.rotary_ndims = None
-        else:
-            assert config.rotary_pct < 1
-            self.rotary_ndims = int(
-                config.kv_channels * config.rotary_pct
-            )
-        dim = (
-            self.rotary_ndims
-            if self.rotary_ndims is not None
-            else config.kv_channels
-        )
-        self.rotary_emb = RotaryEmbedding(dim, base=config.rotary_emb_base)
 
         self.use_flash_attn = config.use_flash_attn
         self.is_fp32 = not (config.bf16 or config.fp16)
@@ -514,6 +451,7 @@ class QWenModel(QWenPreTrainedModel):
                          output_hidden_states,
                          past_key_values,
                          rotary_pos_emb,
+                         updated_kv_positions,
                          attention_mask,
                          head_mask,
                          encoder_hidden_states,
@@ -552,6 +490,7 @@ class QWenModel(QWenPreTrainedModel):
                     hidden_states,
                     layer_past=layer_past,
                     rotary_pos_emb=rotary_pos_emb,
+                    updated_kv_positions=updated_kv_positions,
                     registered_causal_mask=self.registered_causal_mask,
                     attention_mask=attention_mask,
                     head_mask=head_mask[i],
@@ -583,6 +522,10 @@ class QWenModel(QWenPreTrainedModel):
         token_type_ids: Optional[torch.LongTensor] = None,
         position_ids: Optional[torch.LongTensor] = None,
         head_mask: Optional[torch.FloatTensor] = None,
+        images: Optional[torch.FloatTensor] = None,
+        img_pos: Optional[torch.LongTensor] = None,
+        rotary_pos_emb: Optional[List[torch.Tensor]] = None,
+        updated_kv_positions: Optional[torch.LongTensor] = None,
         inputs_embeds: Optional[torch.FloatTensor] = None,
         encoder_hidden_states: Optional[torch.Tensor] = None,
         encoder_attention_mask: Optional[torch.FloatTensor] = None,
@@ -592,28 +535,17 @@ class QWenModel(QWenPreTrainedModel):
         return_dict: Optional[bool] = None,
     ):
         exe_mode = os.getenv("EXE_MODE", "dynamo")
-        dynamic_compile = eval(os.getenv("DYNAMIC_COMPILE", "False"))
         if exe_mode == "dynamo":
             import torchair as tng
             from torchair.configs.compiler_config import CompilerConfig
             config = CompilerConfig()
             config.experimental_config.frozen_parameter = True
             npu_backend = tng.get_npu_backend(compiler_config=config)
-            self._wrap_qwen_block = torch.compile(self._wrap_qwen_block, dynamic=dynamic_compile, fullgraph=True,
+            self._wrap_qwen_block = torch.compile(self._wrap_qwen_block, dynamic=False, fullgraph=True,
                                                   backend=npu_backend)
 
-        if past_key_values is None and torch.any(input_ids == self.config.visual['image_start_id']):
-            bos_pos = torch.where(input_ids == self.config.visual['image_start_id'])
-            eos_pos = torch.where(input_ids == self.config.visual['image_start_id'] + 1)
-            assert (bos_pos[0] == eos_pos[0]).all()
-            img_pos = torch.stack((bos_pos[0], bos_pos[1], eos_pos[1]), dim=1)
-            images = []
-            for i, a, b in img_pos:
-                image = input_ids[i][a + 1 : b - 1].tolist()
-                image = image[ : image.index(self.config.visual['image_start_id'] + 2)]
-                images.append(bytes(image).decode('utf-8'))
-
-            images = self.visual.encode(images)
+        if images is not None:
+            images = self.visual(images)
             assert images.shape[0] == len(images)
             fake_images = None
         elif self.training:
@@ -646,34 +578,10 @@ class QWenModel(QWenPreTrainedModel):
         elif input_ids is not None:
             input_shape = input_ids.size()
             input_ids = input_ids.view(-1, input_shape[-1])
-            batch_size = input_ids.shape[0]
         elif inputs_embeds is not None:
             input_shape = inputs_embeds.size()[:-1]
-            batch_size = inputs_embeds.shape[0]
         else:
             raise ValueError("You have to specify either input_ids or inputs_embeds")
-
-        device = input_ids.device if input_ids is not None else inputs_embeds.device
-
-        if token_type_ids is not None:
-            token_type_ids = token_type_ids.view(-1, input_shape[-1])
-        if position_ids is not None:
-            position_ids = position_ids.view(-1, input_shape[-1])
-
-        if past_key_values is None:
-            past_length = 0
-            past_key_values = tuple([None] * len(self.h))
-        else:
-            past_length = past_key_values[0][0].size(-2)
-
-        if position_ids is None:
-            position_ids = torch.arange(
-                past_length,
-                input_shape[-1] + past_length,
-                dtype=torch.long,
-                device=device,
-            )
-            position_ids = position_ids.unsqueeze(0).view(-1, input_shape[-1])
 
         encoder_attention_mask = None
         head_mask = self.get_head_mask(head_mask, self.config.num_hidden_layers)
@@ -681,39 +589,16 @@ class QWenModel(QWenPreTrainedModel):
         if inputs_embeds is None:
             inputs_embeds = self.wte(input_ids)
 
-        if batch_size <= 0:
-            raise ValueError("batch_size has to be defined and > 0")
-        attention_mask = self._prepare_decoder_attention_mask(
-            attention_mask, input_shape, inputs_embeds, past_length
-        )
-
         hidden_states = inputs_embeds
 
-        kv_seq_len = hidden_states.size()[1]
-        if past_key_values[0] is not None:
-            # past key values[0][0] shape: bs * seq_len * head_num * dim
-            kv_seq_len += past_key_values[0][0].shape[1]
-        if (
-            self.use_dynamic_ntk
-            and kv_seq_len == hidden_states.size()[1]
-            and not self.training
-        ):
-            context_value = math.log(kv_seq_len / self.seq_length, 2) + 1
-            ntk_alpha = 2 ** math.ceil(context_value) - 1
-            ntk_alpha = max(ntk_alpha, 1)
-        else:
-            ntk_alpha = self.rotary_emb._ntk_alpha_cached
-
-        rotary_pos_emb = self.rotary_emb(kv_seq_len, ntk_alpha=ntk_alpha)
         for idx in range(len(rotary_pos_emb)):
             rotary_pos_emb[idx] = rotary_pos_emb[idx].to(hidden_states.device)
 
         hidden_states = self.drop(hidden_states).clone()
         if fake_images is not None:
-            hidden_states = hidden_states + images.mean()*0
+            hidden_states = hidden_states + images.mean() * 0
         elif images is not None:
-            for idx, (i, a, b) in enumerate(img_pos):
-                hidden_states[i][a + 1 : b] = images[idx]
+            torch_npu.scatter_update_(hidden_states, img_pos[:, 1] + 1, images, -2)
         output_shape = input_shape + (hidden_states.size(-1),)
 
         if self.gradient_checkpointing and self.training:
@@ -729,6 +614,7 @@ class QWenModel(QWenPreTrainedModel):
                                                                                                 output_hidden_states,
                                                                                                 past_key_values,
                                                                                                 rotary_pos_emb,
+                                                                                                updated_kv_positions,
                                                                                                 attention_mask,
                                                                                                 head_mask,
                                                                                                 encoder_hidden_states,
@@ -786,8 +672,40 @@ class QWenLMHeadModel(QWenPreTrainedModel):
             elif SUPPORT_FP16:
                 logger.warn("Your device support faster inference by passing fp16=True in \"AutoModelForCausalLM.from_pretrained\".")
 
+        self.world_size = int(os.getenv("WORLD_SIZE", "1"))
+        config.world_size = self.world_size
         self.transformer = QWenModel(config)
         self.lm_head = nn.Linear(config.hidden_size, config.vocab_size, bias=False)
+
+        # This snippet is adaptered for torch dynamo, because Image.open is not support in torch dynamo
+        print(f"config.visual:{config.visual}")
+        mean = (0.48145466, 0.4578275, 0.40821073)
+        std = (0.26862954, 0.26130258, 0.27577711)
+        self.image_transform = transforms.Compose([
+            transforms.Resize(
+                (config.visual['image_size'], config.visual['image_size']),
+                interpolation=InterpolationMode.BICUBIC
+            ),
+            transforms.ToTensor(),
+            transforms.Normalize(mean=mean, std=std),
+        ])
+
+        ## adapter Rotary
+        if config.rotary_pct == 1.0:
+            self.rotary_ndims = None
+        else:
+            assert config.rotary_pct < 1
+            self.rotary_ndims = int(
+                config.kv_channels * config.rotary_pct
+            )
+        dim = (
+            self.rotary_ndims
+            if self.rotary_ndims is not None
+            else config.kv_channels
+        )
+        self.rotary_emb = RotaryEmbedding(dim, base=config.rotary_emb_base)
+        self.use_dynamic_ntk = config.use_dynamic_ntk
+        self.seq_length = config.seq_length
 
         if config.bf16:
             self.transformer.bfloat16()
@@ -806,6 +724,7 @@ class QWenLMHeadModel(QWenPreTrainedModel):
     def prepare_inputs_for_generation(
         self, input_ids, past_key_values=None, inputs_embeds=None, **kwargs
     ):
+        prompt_length = input_ids.shape[1]
         token_type_ids = kwargs.get("token_type_ids", None)
         if past_key_values:
             input_ids = input_ids[:, -1].unsqueeze(-1)
@@ -820,13 +739,89 @@ class QWenLMHeadModel(QWenPreTrainedModel):
             position_ids.masked_fill_(attention_mask == 0, 1)
             if past_key_values:
                 position_ids = position_ids[:, -1].unsqueeze(-1)
-        else:
-            position_ids = None
 
         if inputs_embeds is not None and past_key_values is None:
             model_inputs = {"inputs_embeds": inputs_embeds}
         else:
             model_inputs = {"input_ids": input_ids}
+
+        # This snippet is adaptered for torch dynamo
+        kv_seq_len = input_ids.size()[1]
+        if past_key_values is not None:
+            # past key values[0][0] shape: bs * seq_len * head_num * dim
+            kv_seq_len = past_key_values[0][0].shape[1]
+        if (
+            self.use_dynamic_ntk
+            and kv_seq_len == input_ids.size()[1]
+            and not self.training
+        ):
+            context_value = math.log(kv_seq_len / self.seq_length, 2) + 1
+            ntk_alpha = 2 ** math.ceil(context_value) - 1
+            ntk_alpha = max(ntk_alpha, 1)
+        else:
+            ntk_alpha = self.rotary_emb._ntk_alpha_cached
+        rotary_pos_emb = self.rotary_emb(self.config.max_position_embeddings, ntk_alpha=ntk_alpha)
+        if past_key_values is None:
+            rotary_pos_emb = [i[:, 0:prompt_length, :, :] for i in rotary_pos_emb]
+        else:
+            rotary_pos_emb = [i[:, prompt_length - 1:prompt_length, :, :] for i in rotary_pos_emb]
+
+        # This snippet is adaptered for torch dynamo
+        if past_key_values is None and torch.any(input_ids == self.config.visual['image_start_id']):
+            bos_pos = torch.where(input_ids == self.config.visual['image_start_id'])
+            eos_pos = torch.where(input_ids == self.config.visual['image_start_id'] + 1)
+            assert (bos_pos[0] == eos_pos[0]).all()
+            img_pos = torch.stack((bos_pos[0], bos_pos[1], eos_pos[1]), dim=1)
+            image_paths = []
+            for i, a, b in img_pos:
+                image = input_ids[i][a + 1 : b - 1].tolist()
+                image = image[ : image.index(self.config.visual['image_start_id'] + 2)]
+                image_paths.append(bytes(image).decode('utf-8'))
+
+            images = []
+            for image_path in image_paths:
+                if image_path.startswith("http://") or image_path.startswith("https://"):
+                    image = Image.open(requests.get(image_path, stream=True).raw)
+                else:
+                    image = Image.open(image_path)
+                image = image.convert("RGB")
+                images.append(self.image_transform(image))
+            images = torch.stack(images, dim=0)
+        else:
+            images = None
+            img_pos = None
+
+        # 固定kv cache的大小，用作全量图和增量图的kv cache更新
+        batch_size, seq_length = input_ids.shape
+        use_dtype = self.config.torch_dtype
+        if past_key_values is None:
+            kv_shape = (
+                batch_size, self.config.max_position_embeddings, self.config.num_attention_heads // self.world_size,
+                self.config.hidden_size // self.config.num_attention_heads)
+            past_key_values = ()
+            for i in range(self.config.num_hidden_layers):
+                k_cache = torch.zeros(kv_shape, dtype=use_dtype, device=input_ids.device)
+                v_cache = torch.zeros(kv_shape, dtype=use_dtype, device=input_ids.device)
+                past_key_values += ((k_cache, v_cache),)
+
+        # 将attention mask的创建挪到最外层主要是为了在图模式场景下固定输入
+        # 增量图attention_mask padding到最大长度
+        # 增加updated_kv_positions给固定kv cache的tensor更新提供更新位置
+        past_key_values_length = self.config.max_position_embeddings if seq_length == 1 else 0
+        if seq_length > 1:
+            if attention_mask is None:
+                attention_mask = torch.ones((batch_size, seq_length), dtype=torch.bool, device=input_ids.device)
+            updated_kv_positions = torch.zeros(batch_size, dtype=position_ids.dtype, device=position_ids.device)
+        else:
+            bsz, src_len = attention_mask.size()
+            padding_mask = torch.zeros(batch_size, self.config.max_position_embeddings, device=input_ids.device)
+            padding_mask[:, :src_len] = attention_mask
+            attention_mask = padding_mask
+            updated_kv_positions = torch.ones(position_ids.shape, dtype=position_ids.dtype,
+                                              device=position_ids.device) * (prompt_length - 1)
+
+        attention_mask = self.transformer._prepare_decoder_attention_mask(attention_mask, (batch_size, seq_length),
+                                                                          past_key_values[0][0], past_key_values_length)
 
         model_inputs.update(
             {
@@ -835,6 +830,10 @@ class QWenLMHeadModel(QWenPreTrainedModel):
                 "position_ids": position_ids,
                 "attention_mask": attention_mask,
                 "token_type_ids": token_type_ids,
+                "images": images,
+                "img_pos": img_pos,
+                "rotary_pos_emb": rotary_pos_emb,
+                "updated_kv_positions": updated_kv_positions,
             }
         )
         return model_inputs
@@ -847,6 +846,10 @@ class QWenLMHeadModel(QWenPreTrainedModel):
         token_type_ids: Optional[torch.LongTensor] = None,
         position_ids: Optional[torch.LongTensor] = None,
         head_mask: Optional[torch.FloatTensor] = None,
+        images: Optional[torch.FloatTensor] = None,
+        img_pos: Optional[torch.LongTensor] = None,
+        rotary_pos_emb: Optional[List[torch.Tensor]] = None,
+        updated_kv_positions: Optional[torch.LongTensor] = None,
         inputs_embeds: Optional[torch.FloatTensor] = None,
         encoder_hidden_states: Optional[torch.Tensor] = None,
         encoder_attention_mask: Optional[torch.FloatTensor] = None,
@@ -868,6 +871,10 @@ class QWenLMHeadModel(QWenPreTrainedModel):
             token_type_ids=token_type_ids,
             position_ids=position_ids,
             head_mask=head_mask,
+            images=images,
+            img_pos=img_pos,
+            rotary_pos_emb=rotary_pos_emb,
+            updated_kv_positions=updated_kv_positions,
             inputs_embeds=inputs_embeds,
             encoder_hidden_states=encoder_hidden_states,
             encoder_attention_mask=encoder_attention_mask,
@@ -1112,7 +1119,7 @@ class RotaryEmbedding(torch.nn.Module):
             self._ntk_alpha_cached = ntk_alpha
             seq = torch.arange(self._seq_len_cached, device=self.inv_freq.device)
             freqs = torch.outer(seq.type_as(self.inv_freq), self.inv_freq)
-            
+
             emb = torch.cat((freqs, freqs), dim=-1)
             from einops import rearrange
 

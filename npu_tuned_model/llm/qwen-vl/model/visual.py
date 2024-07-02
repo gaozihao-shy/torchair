@@ -5,10 +5,7 @@
 
 from collections import OrderedDict
 import math
-import requests
-from io import BytesIO
 from functools import partial
-from PIL import Image
 from typing import Callable, Optional, Sequence, Tuple, List
 import numpy as np
 
@@ -17,8 +14,6 @@ import os
 from torch import nn
 from torch.nn import functional as F
 from torch.nn.init import trunc_normal_
-from torchvision import transforms
-from torchvision.transforms import InterpolationMode
 
 
 def get_abs_pos(abs_pos, tgt_size):
@@ -292,7 +287,7 @@ class VisualAttentionBlock(nn.Module):
 
         x = q_x + self.attention(q_x=self.ln_1(q_x), k_x=k_x, v_x=v_x, attn_mask=attn_mask)
         x = x + self.mlp(self.ln_2(x))
-        return x.contiguous()
+        return x.contiguous()  # 增加内存转连续操作
 
 
 class TransformerBlock(nn.Module):
@@ -346,17 +341,6 @@ class VisionTransformer(nn.Module):
         patch_height, patch_width = self.patch_size = (patch_size, patch_size)
         self.grid_size = (image_height // patch_height, image_width // patch_width)
         self.output_dim = output_dim
-
-        mean = (0.48145466, 0.4578275, 0.40821073)
-        std = (0.26862954, 0.26130258, 0.27577711)
-        self.image_transform = transforms.Compose([
-            transforms.Resize(
-                (image_size, image_size),
-                interpolation=InterpolationMode.BICUBIC
-            ),
-            transforms.ToTensor(),
-            transforms.Normalize(mean=mean, std=std),
-        ])
 
         self.conv1 = nn.Conv2d(in_channels=3, out_channels=width, kernel_size=patch_size, stride=patch_size, bias=False)
 
@@ -421,15 +405,3 @@ class VisionTransformer(nn.Module):
             self._wrap_vision = torch.compile(self._wrap_vision, dynamic=False, fullgraph=True,
                                               backend=npu_backend)
         return self._wrap_vision(x)
-
-    def encode(self, image_paths: List[str]):
-        images = []
-        for image_path in image_paths:
-            if image_path.startswith("http://") or image_path.startswith("https://"):
-                image = Image.open(requests.get(image_path, stream=True).raw)
-            else:
-                image = Image.open(image_path)
-            image = image.convert("RGB")
-            images.append(self.image_transform(image))
-        images = torch.stack(images, dim=0)
-        return self(images)

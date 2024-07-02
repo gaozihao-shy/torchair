@@ -33,6 +33,7 @@ class ModelRunner:
     def __init__(self, model_path, **kwargs):
         self.model_path = model_path
         self.dtype = kwargs.get("dtype", torch.bfloat16)
+        self.max_position_embeddings = kwargs.get("max_position_embeddings", 8192)
         self.tokenizer = None
         self.model = None
         self.device = None
@@ -47,7 +48,8 @@ class ModelRunner:
         logging.info("Try to load pretrained model in path: %s", self.model_path) if self.is_logging else None
         self.model = QWenLMHeadModel.from_pretrained(self.model_path,
                                                      low_cpu_mem_usage=True,
-                                                     torch_dtype=self.dtype)
+                                                     torch_dtype=self.dtype,
+                                                     max_position_embeddings=self.max_position_embeddings)
         self.tokenizer = QWenTokenizer.from_pretrained(self.model_path,
                                                        use_fast=False,
                                                        padding_side="left",
@@ -159,12 +161,15 @@ def run_qwen_vl(model_path, **kwargs):
 
 if __name__ == "__main__":
     args = parse_args()
+    input_max_len = 1024  # 输入padding的长度
+    max_new_tokens = 1024  # 最大输出token个数
+    max_position_embeddings = (input_max_len + max_new_tokens)  # 用于申请kv_cache时指定seq_len长度
     config = {
         "dtype": torch.bfloat16,
-        "input_max_len": 1024,
-        "max_new_tokens": 1024,
+        "input_max_len": input_max_len,
+        "max_new_tokens": max_new_tokens,
+        "max_position_embeddings": max_position_embeddings,
     }
-    os.environ["DYNAMIC_COMPILE"] = "True"
     os.environ["EXE_MODE"] = args.execute_mode
     run_qwen_vl(args.model_path, **config)
     logging.info("model run success")
