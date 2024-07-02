@@ -3,9 +3,9 @@ import unittest
 
 import torchair
 import torchair.ge as ge
-from tensorboard.compat.proto.op_def_pb2 import OpDef
 from torchair.ge_concrete_graph import ge_apis as raw_ops
 from torchair.ge_concrete_graph.ge_graph import GeGraph
+from torchair.ge_concrete_graph.ge_ir_pb2 import OpDef
 
 torchair.logger.setLevel(logging.DEBUG)
 
@@ -68,7 +68,7 @@ class CustomOpSt(unittest.TestCase):
         self.assertEqual(len(op_def.attr), len(attrs))
         for k, v in op_def.attr.items():
             self.assertTrue(k in attrs)
-            self.assertEqual(attrs[k].get(v), attrs[k])
+            self.assertEqual(attrs[k].get(v), attrs.get(k))
 
     def test_custom_with_dynamic_input(self):
         with GeGraph():

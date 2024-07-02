@@ -25,16 +25,6 @@ class _Attr:
     def __repr__(self):
         return f"ge.attr.{self.cls}({repr(self.value)})"
 
-    def _wrap(self, value):
-        if isinstance(value, type(self)):
-            if value.field != self.field:
-                raise AssertionError(f"Type mismatch: {self.field} != {value.field}")
-            return value
-        value = self.value if value is None else value
-        if value is None:
-            raise AssertionError(f"Value cannot be None.")
-        return _Attr(value, self.field, self.setter, self.getter, cls=self.cls)
-
     def merge_to(self, obj):
         self.setter(obj, self.value)
 
@@ -45,6 +35,16 @@ class _Attr:
         elif not obj.HasField('list') or obj.list.val_type != self.list_type:
             return None
         return self._wrap(self.getter(obj))
+
+    def _wrap(self, value):
+        if isinstance(value, type(self)):
+            if value.field != self.field:
+                raise AssertionError(f"Type mismatch: {self.field} != {value.field}")
+            return value
+        value = self.value if value is None else value
+        if value is None:
+            raise AssertionError(f"Value cannot be None.")
+        return _Attr(value, self.field, self.setter, self.getter, cls=self.cls)
 
 
 def _make_attr_builder(field, setter=" = {}", getter="{}", *, list_type=None, cls):
