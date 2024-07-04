@@ -2,6 +2,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Tuple, Union, Callable
 import functools
+import sys
 import threading
 import contextlib
 import inspect
@@ -35,6 +36,20 @@ class Format(Enum):
     FORMAT_FRACTAL_Z_3D = 33
     FORMAT_NC = 35
     FORMAT_NCL = 47
+
+
+_SUPPORT_FORMAT_SET = {
+    Format.FORMAT_UNDEFINED.value,
+    Format.FORMAT_NCHW.value,
+    Format.FORMAT_NHWC.value,
+    Format.FORMAT_ND.value,
+    Format.FORMAT_NC1HWC0.value,
+    Format.FORMAT_FRACTAL_Z.value,
+    Format.FORMAT_FRACTAL_NZ.value,
+    Format.FORMAT_NCDHW.value,
+    Format.FORMAT_NDC1HWC0.value,
+    Format.FORMAT_FRACTAL_Z_3D.value
+}
 
 
 class DataType:
@@ -574,7 +589,9 @@ class GeGraph(object):
     def SerializeToString(self):
         return self._model.SerializeToString()
 
-    def load(self, options, *, create_pg=False):
+    def load(self, options, inputs, *, create_pg=False):
+        _update_data_format(self._proto, inputs)
+
         if create_pg and len(self.used_process_group) != 0:
             rank = torch.distributed.get_rank()
             created_group = {}
@@ -1308,3 +1325,85 @@ def assert_args_checkout(arg_flag, message=None):
             raise AssertionError
         else:
             raise AssertionError(message)
+
+
+def _update_data_format(graph: GraphDef, runtime_inputs):
+    if 'torch_npu' not in sys.modules:
+        logger.info(f'The internal format will only be enabled in a torch npu env.'
+                    'When there is no torch_npu in the env, skip internal format updates')
+        return
+
+    torch_npu_module = sys.modules['torch_npu']
+    data_idx_mapping_op: Dict[int, OpDef] = {}  # data节点的index到opDef的映射
+    for op in graph.op:
+        if op.type == "Data":
+            data_idx_mapping_op[op.attr["index"].i] = op
+    if len(runtime_inputs) != len(data_idx_mapping_op):
+        raise AssertionError(f"Data op size {len(data_idx_mapping_op)} mismatch with input size {len(runtime_inputs)}.")
+
+    for idx, input_i in enumerate(runtime_inputs):
+        if not input_i.is_npu:
+            logger.debug(f'input_{idx} is not npu tensor, skip format updates.')
+            continue
+
+        npu_format = torch_npu_module.get_npu_format(input_i)
+        if npu_format not in _SUPPORT_FORMAT_SET:
+            raise RuntimeError(f"Unsupported input tensor with format {Format(npu_format).name}.")
+
+        # attr "format_for_int" in proto::TensorDescriptor will be deserialized as TensorDesc Format in ge.
+        data_idx_mapping_op[idx].output_desc[0].attr["format_for_int"].i = npu_format
+        '''
+           * **********************************************************************************
+           *       ***********    ***********                  *************    *************
+           *       *   Fmap  *    *  Filter *                  *    Fmap   *    *   Filter  *
+           *       *origin:ND*    *origin:ND*                  *origin:NCHW*    *origin:NCHW*
+           *       *layout:ND*    *layout:FZ*                  *layout:NCHW*    *layout:NCHW*
+           *       ***********    ***********                  *************    *************
+           *           \               /                            \               /
+           *      ***************************                  ***************************
+           *      * origin:ND  *  origin:ND *                  *origin:NCHW * origin:NCHW*
+           *      *layout:NCHW * layout:NCHW*                  *layout:NCHW * layout:NCHW*
+           *      ***************************        ===>      ***************************
+           *             *  Conv2D   *                                *  Conv2D   *
+           *             *************                                *************
+           *             * origin:ND *                                *origin:NCHW*
+           *             *layout:NCHW*                                *layout:NCHW*
+           *             *************                                *************
+           *                  |                                             |
+           *              netoutput                                     netoutput
+           *
+           *  Figure 1. Filter's origin is ND. After GE::REfreshOriginFormatOfAnchor processing
+           * ************************************************************************************
+           *       ***********    *************                *************    *************
+           *       *   Fmap  *    *  Filter   *                *    Fmap   *    *   Filter  *
+           *       *origin:ND*    *origin:NCHW*                *origin:NCHW*    *origin:NCHW*
+           *       *layout:ND*    *layout:FZ  *                *layout:NCHW*    *layout:FZ  *
+           *       ***********    *************                *************    *************
+           *           \               /                            \               /
+           *      ***************************                  ***************************
+           *      * origin:ND  *  origin:ND *                  *origin:NCHW * origin:NCHW*
+           *      *layout:NCHW * layout:NCHW*                  *layout:NCHW * layout:NCHW*
+           *      ***************************        ===>      ***************************
+           *             *  Conv2D   *                                *  Conv2D   *
+           *             *************                                *************
+           *             * origin:ND *                                *origin:NCHW*
+           *             *layout:NCHW*                                *layout:NCHW*
+           *             *************                                *************
+           *                  |                                             |
+           *              netoutput                                     netoutput
+           *
+           *  Figure 2. Filter's origin is NCHW. After GE::REfreshOriginFormatOfAnchor processing
+           * ************************************************************************************
+           As shown in Figure 1, when the input of filter node origin_fmt of conv2d is ND,
+           the operator cannot get the C axis. So, GE can flood storage_fmt NCHW of input1 of
+           the Conv2d to filter node storage_fmt for Conv2d's constraints.
+           As a result, filter node storage_fmt FZ changes to NCHW.
+
+           Therefore, to enable the internal format FZ of the filter,
+           you need to specify origin_fmt NCHW of the filter node, as shown in Figure 2.
+        '''
+        if npu_format == Format.FORMAT_FRACTAL_Z.value or npu_format == Format.FORMAT_NC1HWC0.value:
+            data_idx_mapping_op[idx].output_desc[0].attr["origin_format_for_int"].i = Format.FORMAT_NCHW.value
+        if npu_format == Format.FORMAT_FRACTAL_Z_3D.value or npu_format == Format.FORMAT_NDC1HWC0.value:
+            data_idx_mapping_op[idx].output_desc[0].attr["origin_format_for_int"].i = Format.FORMAT_NCDHW.value
+        logger.debug(f'update input_{idx} output TensorDesc Format to {Format(npu_format).name}.')
