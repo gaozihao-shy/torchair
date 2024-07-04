@@ -498,17 +498,17 @@ class CacheCompileSt(unittest.TestCase):
             def __init__(self):
                 super().__init__()
                 self.layers = [AnonymousModule()]  # buffer name will be self.layers[0].buffer
-                self.cached_forward = torchair.inference.cache_compile(self._forward)
+                self.cached_forward = torchair.inference.cache_compile(self.raw_forward)
 
             def forward(self, x):
                 return self.cached_forward(x)
 
-            def _forward(self, x):
+            def raw_forward(self, x):
                 return self.layers[0](torch.add(x, x))
 
         model = Model()
 
-        cache_dir = CompiledModel.get_cache_bin(model._forward)
+        cache_dir = CompiledModel.get_cache_bin(model.raw_forward)
         ModelCacheSaver.remove_cache(cache_dir)
 
         prompt1 = torch.ones(2, 2),
