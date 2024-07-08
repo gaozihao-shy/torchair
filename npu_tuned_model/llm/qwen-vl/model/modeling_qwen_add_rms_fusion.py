@@ -156,7 +156,6 @@ class QWenAttention(nn.Module):
 
     def _attn(self, query, key, value, attention_mask=None, head_mask=None):
         attn_weights = torch.matmul(query, key.transpose(-1, -2))
-        print("0000000000 value shape:", value.shape)
 
         if self.scale_attn_weights:
             attn_weights = attn_weights / torch.full(
@@ -174,7 +173,6 @@ class QWenAttention(nn.Module):
         attn_weights = self.attn_dropout(attn_weights)
 
         if head_mask is not None:
-            print("1111111111 head mash is not None, shape:", head_mask.shape)
             attn_weights = attn_weights * head_mask
 
         attn_output = torch.matmul(attn_weights, value)

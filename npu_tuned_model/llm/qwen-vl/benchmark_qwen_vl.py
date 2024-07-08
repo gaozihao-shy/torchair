@@ -21,6 +21,9 @@ import torch
 
 from model.tokenization_qwen import QWenTokenizer
 from model.modeling_qwen import QWenLMHeadModel, QWenBlock
+# from model.modeling_qwen_flash_attn import QWenLMHeadModel, QWenBlock
+# from model.modeling_qwen_add_rms_fusion import QWenLMHeadModel, QWenBlock
+# from model.modeling_qwen_optimize_prompt import QWenLMHeadModel, QWenBlock
 
 root_logger = logging.getLogger()
 root_logger.handlers.clear()
