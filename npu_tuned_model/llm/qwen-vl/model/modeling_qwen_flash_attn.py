@@ -156,7 +156,6 @@ class QWenAttention(nn.Module):
 
     def _attn(self, query, key, value, attention_mask=None, head_mask=None):
         attn_weights = torch.matmul(query, key.transpose(-1, -2))
-        print("0000000000 value shape:", value.shape)
 
         if self.scale_attn_weights:
             attn_weights = attn_weights / torch.full(
@@ -174,7 +173,6 @@ class QWenAttention(nn.Module):
         attn_weights = self.attn_dropout(attn_weights)
 
         if head_mask is not None:
-            print("1111111111 head mash is not None, shape:", head_mask.shape)
             attn_weights = attn_weights * head_mask
 
         attn_output = torch.matmul(attn_weights, value)
@@ -189,7 +187,7 @@ class QWenAttention(nn.Module):
                                                                value.contiguous(), num_heads=self.num_heads,
                                                                input_layout="BSND",
                                                                scale_value=self.scale_value,
-                                                               pre_tokens=65535, next_tokens=0,
+                                                               pre_tokens=65535, next_tokens=65535,
                                                                atten_mask=attention_mask)
         else:
             attn_output = torch_npu.npu_incre_flash_attention(query, key.contiguous(),
@@ -1163,6 +1161,9 @@ def _apply_rotary_pos_emb(t, freqs):
         return torch.cat((t_, t_pass_), dim=-1).type_as(t)
 
 def apply_rotary_pos_emb(q, k, cos, sin):
+    batch, seq_len, num_heads, head_dim = q.shape
+    cos = cos.expand(batch, seq_len, 1, head_dim)
+    sin = sin.expand(batch, seq_len, 1, head_dim)
     return torch_npu.npu_apply_rotary_pos_emb(q, k, cos, sin)
 
 
