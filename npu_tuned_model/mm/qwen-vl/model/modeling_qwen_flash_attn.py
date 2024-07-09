@@ -85,14 +85,8 @@ def _make_causal_mask(
     Make causal mask used for bi-directional self-attention.
     """
     bsz, tgt_len = input_ids_shape
-    mask = torch.full((tgt_len, tgt_len), torch.finfo(dtype).min, device=device)
-    mask_cond = torch.arange(mask.size(-1), device=device)
-    mask.masked_fill_(mask_cond < (mask_cond + 1).view(mask.size(-1), 1), 0)
-    mask = mask.to(dtype)
-
-    if past_key_values_length > 0:
-        mask = torch.cat([torch.zeros(tgt_len, past_key_values_length, dtype=dtype, device=device), mask], dim=-1)
-    return mask[None, None, :, :].expand(bsz, 1, tgt_len, tgt_len + past_key_values_length)
+    mask = torch.full((tgt_len, tgt_len), 1, device=device, dtype=torch.bool)
+    return mask.triu(diagonal=1)
 
 
 # Copied from transformers.models.bart.modeling_bart._expand_mask
@@ -107,7 +101,7 @@ def _expand_mask(mask: torch.Tensor, dtype: torch.dtype, tgt_len: Optional[int] 
 
     inverted_mask = 1.0 - expanded_mask
 
-    return inverted_mask.masked_fill(inverted_mask.to(torch.bool), torch.finfo(dtype).min)
+    return inverted_mask.masked_fill(inverted_mask.to(torch.bool), 1).to(dtype)
 
 
 class QWenAttention(nn.Module):
@@ -231,7 +225,8 @@ class QWenAttention(nn.Module):
         value = self._split_heads(value, self.num_heads, self.head_dim)
 
         if rotary_pos_emb is not None:
-            query, key = apply_rotary_pos_emb(query, key, rotary_pos_emb[0], rotary_pos_emb[1])
+            query, key = apply_rotary_pos_emb(query, key, rotary_pos_emb[0].to(value.dtype),
+                                              rotary_pos_emb[1].to(value.dtype))
 
         tmp_ids = updated_kv_positions.reshape(-1)
         torch_npu.scatter_update_(layer_past[0], tmp_ids, key, 1)
@@ -297,7 +292,6 @@ class QWenBlock(nn.Module):
     def forward(
         self,
         hidden_states: Optional[Tuple[torch.FloatTensor]],
-        past_residual: Optional[torch.Tensor] = None,
         rotary_pos_emb: Optional[List[torch.Tensor]] = None,
         updated_kv_positions: Optional[torch.LongTensor] = None,
         registered_causal_mask: Optional[torch.Tensor] = None,
@@ -309,7 +303,7 @@ class QWenBlock(nn.Module):
         use_cache: Optional[bool] = False,
         output_attentions: Optional[bool] = False,
     ):
-        layernorm_output, residual = self.ln_1(hidden_states, past_residual)
+        layernorm_output = self.ln_1(hidden_states)
 
         attn_outputs = self.attn(
             layernorm_output,
@@ -326,13 +320,19 @@ class QWenBlock(nn.Module):
 
         outputs = attn_outputs[1:]
 
-        layernorm_output, residual = self.ln_2(attn_output, residual)
-        hidden_states = self.mlp(layernorm_output)
+        residual = hidden_states
+        layernorm_input = attn_output + residual
+
+        layernorm_output = self.ln_2(layernorm_input)
+
+        residual = layernorm_input
+        mlp_output = self.mlp(layernorm_output)
+        hidden_states = residual + mlp_output
 
         if use_cache:
-            outputs = (residual, hidden_states,) + outputs
+            outputs = (hidden_states,) + outputs
         else:
-            outputs = (residual, hidden_states,) + outputs[1:]
+            outputs = (hidden_states,) + outputs[1:]
 
         return outputs
 
@@ -439,7 +439,7 @@ class QWenModel(QWenPreTrainedModel):
                 expanded_attn_mask if combined_attention_mask is None else expanded_attn_mask + combined_attention_mask
             )
 
-        return combined_attention_mask
+        return combined_attention_mask.to(torch.bool)
 
     def _wrap_qwen_block(self, hidden_states,
                          use_cache,
@@ -456,7 +456,6 @@ class QWenModel(QWenPreTrainedModel):
         presents = () if use_cache else None
         all_self_attentions = () if output_attentions else None
         all_hidden_states = () if output_hidden_states else None
-        residual = None
         for i, (block, layer_past) in enumerate(zip(self.h, past_key_values)):
 
             if output_hidden_states:
@@ -485,7 +484,6 @@ class QWenModel(QWenPreTrainedModel):
             else:
                 outputs = block(
                     hidden_states,
-                    past_residual=residual,
                     layer_past=layer_past,
                     rotary_pos_emb=rotary_pos_emb,
                     updated_kv_positions=updated_kv_positions,
@@ -498,15 +496,14 @@ class QWenModel(QWenPreTrainedModel):
                     output_attentions=output_attentions,
                 )
 
-            residual = outputs[0]
-            hidden_states = outputs[1]
+            hidden_states = outputs[0]
             if use_cache is True:
-                presents = presents + (outputs[2],)
+                presents = presents + (outputs[1],)
 
             if output_attentions:
-                all_self_attentions = all_self_attentions + (outputs[3 if use_cache else 2],)
+                all_self_attentions = all_self_attentions + (outputs[2 if use_cache else 1],)
 
-        hidden_states, _ = self.ln_f(hidden_states, residual)
+        hidden_states = self.ln_f(hidden_states)
         hidden_states = hidden_states.view(output_shape)
         # Add last hidden state
         if output_hidden_states:
@@ -745,10 +742,8 @@ class QWenLMHeadModel(QWenPreTrainedModel):
             model_inputs = {"input_ids": input_ids}
 
         # This snippet is adaptered for torch dynamo
-        kv_seq_len = input_ids.size()[1]
-        if past_key_values is not None:
-            # past key values[0][0] shape: bs * seq_len * head_num * dim
-            kv_seq_len = past_key_values[0][0].shape[1]
+        # past key values[0][0] shape: bs * seq_len * head_num * dim
+        kv_seq_len = input_ids.size()[1] if past_key_values is None else past_key_values[0][0].shape[1]
         if (
             self.use_dynamic_ntk
             and kv_seq_len == input_ids.size()[1]
@@ -792,15 +787,14 @@ class QWenLMHeadModel(QWenPreTrainedModel):
 
         # 固定kv cache的大小，用作全量图和增量图的kv cache更新
         batch_size, seq_length = input_ids.shape
-        use_dtype = self.config.torch_dtype
         if past_key_values is None:
             kv_shape = (
                 batch_size, self.config.max_position_embeddings, self.config.num_attention_heads // self.world_size,
                 self.config.hidden_size // self.config.num_attention_heads)
             past_key_values = ()
             for i in range(self.config.num_hidden_layers):
-                k_cache = torch.zeros(kv_shape, dtype=use_dtype, device=input_ids.device)
-                v_cache = torch.zeros(kv_shape, dtype=use_dtype, device=input_ids.device)
+                k_cache = torch.zeros(kv_shape, dtype=self.config.torch_dtype, device=input_ids.device)
+                v_cache = torch.zeros(kv_shape, dtype=self.config.torch_dtype, device=input_ids.device)
                 past_key_values += ((k_cache, v_cache),)
 
         # 将attention mask的创建挪到最外层主要是为了在图模式场景下固定输入
@@ -1165,7 +1159,7 @@ def apply_rotary_pos_emb(q, k, cos, sin):
     return torch_npu.npu_apply_rotary_pos_emb(q, k, cos, sin)
 
 
-class _RMSNorm(torch.nn.Module):
+class RMSNorm(torch.nn.Module):
     def __init__(self, dim: int, eps: float = 1e-6):
         super().__init__()
         self.eps = eps
@@ -1180,17 +1174,3 @@ class _RMSNorm(torch.nn.Module):
         else:
             output = self._norm(x.float()).type_as(x)
             return output * self.weight
-
-
-class RMSNorm(torch.nn.Module):
-    def __init__(self, dim: int, eps: float = 1e-6):
-        super().__init__()
-        self.eps = eps
-        self.weight = nn.Parameter(torch.ones(dim))
-
-    def forward(self, hidden_states, residual: Optional[torch.Tensor] = None):
-        if residual is None:
-            return torch_npu.npu_rms_norm(hidden_states, self.weight, self.eps)[0], hidden_states
-        else:
-            y, _, x = torch_npu.npu_add_rms_norm(residual, hidden_states, self.weight, self.eps)
-        return y, x

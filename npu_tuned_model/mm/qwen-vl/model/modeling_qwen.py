@@ -746,10 +746,8 @@ class QWenLMHeadModel(QWenPreTrainedModel):
             model_inputs = {"input_ids": input_ids}
 
         # This snippet is adaptered for torch dynamo
-        kv_seq_len = input_ids.size()[1]
-        if past_key_values is not None:
-            # past key values[0][0] shape: bs * seq_len * head_num * dim
-            kv_seq_len = past_key_values[0][0].shape[1]
+        # past key values[0][0] shape: bs * seq_len * head_num * dim
+        kv_seq_len = input_ids.size()[1] if past_key_values is None else past_key_values[0][0].shape[1]
         if (
             self.use_dynamic_ntk
             and kv_seq_len == input_ids.size()[1]
@@ -793,15 +791,14 @@ class QWenLMHeadModel(QWenPreTrainedModel):
 
         # 固定kv cache的大小，用作全量图和增量图的kv cache更新
         batch_size, seq_length = input_ids.shape
-        use_dtype = self.config.torch_dtype
         if past_key_values is None:
             kv_shape = (
                 batch_size, self.config.max_position_embeddings, self.config.num_attention_heads // self.world_size,
                 self.config.hidden_size // self.config.num_attention_heads)
             past_key_values = ()
             for i in range(self.config.num_hidden_layers):
-                k_cache = torch.zeros(kv_shape, dtype=use_dtype, device=input_ids.device)
-                v_cache = torch.zeros(kv_shape, dtype=use_dtype, device=input_ids.device)
+                k_cache = torch.zeros(kv_shape, dtype=self.config.torch_dtype, device=input_ids.device)
+                v_cache = torch.zeros(kv_shape, dtype=self.config.torch_dtype, device=input_ids.device)
                 past_key_values += ((k_cache, v_cache),)
 
         # 将attention mask的创建挪到最外层主要是为了在图模式场景下固定输入
