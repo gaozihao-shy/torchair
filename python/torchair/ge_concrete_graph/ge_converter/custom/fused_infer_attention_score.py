@@ -18,7 +18,7 @@ import torch
 from torch import Generator, contiguous_format, inf, strided, SymInt
 from torch.types import Device, Number, _bool, _complex, _device, _dtype, _float, _int, _layout, _qscheme, _size
 from torchair.ge_concrete_graph import ge_apis as ge
-from torchair.ge_concrete_graph.fx2ge_converter import declare_supported, register_fx_node_ge_converter
+from torchair.ge_concrete_graph.fx2ge_converter import declare_supported, register_fx_node_ge_converter_custom
 from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec, DataType
 from torchair.ge_concrete_graph.supported_declaration import _TypedTensor, F32, F16, F64, I32, I16, I64, I8, U8, BOOL, \
     Support
@@ -38,7 +38,7 @@ from torchair.ge_concrete_graph.utils import dtype_promote
             input_layout="BNSD", num_heads=40, scale=0.0884),
     ]
 )
-@register_fx_node_ge_converter(torch.ops.npu.npu_fused_infer_attention_score.default)
+@register_fx_node_ge_converter_custom('torch.ops.npu.npu_fused_infer_attention_score.default')
 def convert_npu_npu_fused_infer_attention_score(
     query: Tensor,
     key: Tensor,
