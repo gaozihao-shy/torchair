@@ -5,8 +5,10 @@ from torchair.ge_concrete_graph.ge_ir_pb2 import GraphDef, OpDef, TensorDescript
 from torchair.ge_concrete_graph.ge_graph import get_default_ge_graph, next_unique_name
 from torchair.ge_concrete_graph.ge_graph import auto_convert_to_tensor
 from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec, DataType, TensorType
-from torchair.ge_concrete_graph.ge_graph import compat_as_bytes, compat_as_bytes_list
-from torchair.ge_concrete_graph.ge_graph import trans_to_list_list_int, trans_to_list_list_float
+from torchair.ge.attr import _compat_as_bytes as compat_as_bytes
+from torchair.ge.attr import _compat_as_bytes_list as compat_as_bytes_list
+from torchair.ge.attr import _trans_to_list_list_int as trans_to_list_list_int
+from torchair.ge.attr import _trans_to_list_list_float as trans_to_list_list_float
 from torchair.ge_concrete_graph.ge_graph import get_invalid_desc
 # IR Const skipped as Deformed prototype
 # IR Constant skipped as Deformed prototype

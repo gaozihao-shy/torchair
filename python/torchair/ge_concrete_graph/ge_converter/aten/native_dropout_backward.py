@@ -21,7 +21,6 @@ from torch.types import Device, Number, _bool, _complex, _device, _dtype, _float
 from torchair.ge_concrete_graph import ge_apis as ge
 from torchair.ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter
 from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec, DataType
-from torchair.ge_concrete_graph.ge_graph import compat_as_bytes
 
 
 # No testcase because the dtype and shape of input *mask* are different from cpu's.

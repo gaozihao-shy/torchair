@@ -1,14 +1,15 @@
 import contextlib
 import sympy
+from typing import Any, Dict, List, Tuple, Union, Callable
 
 import torch
 from torchair.core.utils import logger
 from torchair.ge_concrete_graph.ge_ir_pb2 import GraphDef
-from torchair.ge_concrete_graph.ge_graph import compat_as_bytes, DataType, is_sym, Tensor, torch_type_to_ge_type, \
-    get_default_ge_graph
+from torchair.ge_concrete_graph.ge_graph import is_sym, Tensor, torch_type_to_ge_type, get_default_ge_graph
 from torchair.ge_concrete_graph import ge_apis as ge
 from torchair._utils.path_manager import PathManager
-from typing import Any, Dict, List, Tuple, Union, Callable
+from torchair.ge.attr import _compat_as_bytes as compat_as_bytes
+from torchair.ge import DataType
 
 
 class Placement:

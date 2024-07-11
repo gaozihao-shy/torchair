@@ -15,64 +15,12 @@ from torch.utils._mode_utils import no_dispatch
 from torchair.core.utils import logger
 from torchair.ge_concrete_graph.ge_ir_pb2 import ModelDef, GraphDef, OpDef, AttrDef, TensorDescriptor
 from torchair.ge_concrete_graph.ge_ir_pb2 import DataType as ProtoDataType
+from torchair.ge import Tensor as TensorBase
+from torchair.ge import TensorSpec as TensorSpecBase
+from torchair.ge import DataType
+from torchair.ge.attr import _compat_as_bytes as compat_as_bytes
 
 local_variable = threading.local()
-
-
-class Format(Enum):
-    FORMAT_UNDEFINED = -1
-    FORMAT_NCHW = 0
-    FORMAT_NHWC = 1
-    FORMAT_ND = 2
-    FORMAT_NC1HWC0 = 3
-    FORMAT_FRACTAL_Z = 4
-    FORMAT_NC1HWC0_C04 = 12
-    FORMAT_HWCN = 16
-    FORMAT_NDHWC = 27
-    FORMAT_FRACTAL_NZ = 29
-    FORMAT_NCDHW = 30
-    FORMAT_NDC1HWC0 = 32
-    FORMAT_FRACTAL_Z_3D = 33
-    FORMAT_NC = 35
-    FORMAT_NCL = 47
-
-
-class DataType:
-    DT_FLOAT = 0            # float type
-    DT_FLOAT16 = 1          # fp16 type
-    DT_INT8 = 2             # int8 type
-    DT_INT16 = 6            # int16 type
-    DT_UINT16 = 7           # uint16 type
-    DT_UINT8 = 4            # uint8 type
-    DT_INT32 = 3            #
-    DT_INT64 = 9            # int64 type
-    DT_UINT32 = 8           # unsigned int32
-    DT_UINT64 = 10          # unsigned int64
-    DT_BOOL = 12            # bool type
-    DT_DOUBLE = 11          # double type
-    DT_STRING = 13          # string type
-    DT_DUAL_SUB_INT8 = 14   # dual output int8 type
-    DT_DUAL_SUB_UINT8 = 15  # dual output uint8 type
-    DT_COMPLEX64 = 16       # complex64 type
-    DT_COMPLEX128 = 17      # complex128 type
-    DT_QINT8 = 18           # qint8 type
-    DT_QINT16 = 19          # qint16 type
-    DT_QINT32 = 20          # qint32 type
-    DT_QUINT8 = 21          # quint8 type
-    DT_QUINT16 = 22         # quint16 type
-    DT_RESOURCE = 23        # resource type
-    DT_STRING_REF = 24      # string ref type
-    DT_DUAL = 25            # dual output type
-    DT_VARIANT = 26         # dt_variant type
-    DT_BF16 = 27            # bf16 type
-    # Used to indicate a DataType field has not been set.
-    DT_UNDEFINED = 28
-    DT_INT4 = 29            # int4 type
-    DT_UINT1 = 30           # uint1 type
-    DT_INT2 = 31            # int2 type
-    DT_UINT2 = 32           # uint2 type
-    DT_COMPLEX32 = 33       # complex64 type
-    DT_MAX = 34             # Mark the boundaries of data types
 
 
 class TensorType:
@@ -767,7 +715,7 @@ def next_unique_name(name: str, op: str):
     return f'{op}_{_g_name_dict[op]}'
 
 
-class TensorSpec:
+class TensorSpec(TensorSpecBase):
     def __init__(self, meta_output):
         self._meta = meta_output
         if isinstance(meta_output, torch.Tensor):
@@ -807,7 +755,7 @@ class TensorSpec:
         return f'TensorSpec(dtype={_ge_proto_dtype_str(_ge_dtype_to_ge_proto_dtype(self._ge_dtype))}, size={self._symsize})'
 
 
-class Tensor:
+class Tensor(TensorBase):
     def __init__(self, node: OpDef, index: int = 0):
         self._node = node
         self._index = index
@@ -1151,42 +1099,6 @@ def auto_convert_to_tensor(inputs_dynamic, inputs_optional, *, inputs_tensor_typ
             return outputs
         return wrapper
     return inner
-
-
-def compat_as_bytes(bytes_or_text, encoding='utf-8'):
-    if isinstance(bytes_or_text, str):
-        return bytes_or_text.encode(encoding)
-    return bytes_or_text
-
-
-def compat_as_bytes_list(bytes_or_text, encoding='utf-8'):
-    if not isinstance(bytes_or_text, (list, tuple)):
-        raise AssertionError
-    return [compat_as_bytes(v) for v in bytes_or_text]
-
-
-def trans_to_list_list_int(lli):
-    if not isinstance(lli, (list, tuple)):
-        raise AssertionError
-    attr = AttrDef.ListListInt()
-    for li in lli:
-        if not isinstance(li, (list, tuple)):
-            raise AssertionError
-        list_list_i = attr.list_list_i.add()
-        list_list_i.list_i.extend(li)
-    return attr
-
-
-def trans_to_list_list_float(llf):
-    if not isinstance(llf, (list, tuple)):
-        raise AssertionError
-    attr = AttrDef.ListListFloat()
-    for lf in llf:
-        if not isinstance(lf, (list, tuple)):
-            raise AssertionError
-        list_list_f = attr.list_list_f.add()
-        list_list_f.list_f.extend(lf)
-    return attr
 
 
 _invalid_desc = None

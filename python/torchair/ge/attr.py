@@ -1,3 +1,5 @@
+from torchair.ge_concrete_graph.ge_ir_pb2 import AttrDef as _AttrDef
+
 _ListTypeMap = {
     "list.s": 0,
     "list.i": 2,
@@ -5,6 +7,42 @@ _ListTypeMap = {
     "list.b": 4,
     "list.dt": 10
 }
+
+
+def _compat_as_bytes(bytes_or_text, encoding='utf-8'):
+    if isinstance(bytes_or_text, str):
+        return bytes_or_text.encode(encoding)
+    return bytes_or_text
+
+
+def _compat_as_bytes_list(bytes_or_text, encoding='utf-8'):
+    if not isinstance(bytes_or_text, (list, tuple)):
+        raise AssertionError
+    return [_compat_as_bytes(v) for v in bytes_or_text]
+
+
+def _trans_to_list_list_int(lli):
+    if not isinstance(lli, (list, tuple)):
+        raise AssertionError
+    attr = _AttrDef.ListListInt()
+    for li in lli:
+        if not isinstance(li, (list, tuple)):
+            raise AssertionError
+        list_list_i = attr.list_list_i.add()
+        list_list_i.list_i.extend(li)
+    return attr
+
+
+def _trans_to_list_list_float(llf):
+    if not isinstance(llf, (list, tuple)):
+        raise AssertionError
+    attr = _AttrDef.ListListFloat()
+    for lf in llf:
+        if not isinstance(lf, (list, tuple)):
+            raise AssertionError
+        list_list_f = attr.list_list_f.add()
+        list_list_f.list_f.extend(lf)
+    return attr
 
 
 class _Attr:
@@ -54,15 +92,11 @@ def _make_attr_builder(field, setter=" = {}", getter="{}", *, list_type=None, cl
     attr_obj = f'obj.{field}'
     get_command = f'{getter.format(attr_obj)}'
 
-    from torchair.ge_concrete_graph.ge_graph import trans_to_list_list_int, trans_to_list_list_float
-    from torchair.ge_concrete_graph.ge_graph import compat_as_bytes
-    from torchair.ge_concrete_graph.ge_graph import compat_as_bytes_list
-
     used_function = {
-        'trans_to_list_list_int': trans_to_list_list_int,
-        'trans_to_list_list_float': trans_to_list_list_float,
-        'compat_as_bytes': compat_as_bytes,
-        'compat_as_bytes_list': compat_as_bytes_list
+        'trans_to_list_list_int': _trans_to_list_list_int,
+        'trans_to_list_list_float': _trans_to_list_list_float,
+        'compat_as_bytes': _compat_as_bytes,
+        'compat_as_bytes_list': _compat_as_bytes_list
     }
 
     def setter(obj, value):
