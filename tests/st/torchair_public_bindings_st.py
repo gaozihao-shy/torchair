@@ -51,8 +51,7 @@ def _is_alias(public_api_fun_name, public_api):
     return False
 
 
-SKIP_CHECK_MODULES = ['torchair._ge_concrete_graph']
-
+SKIP_CHECK_MODULES = []
 LEGACY_PUBLIC_APIS = []
 
 

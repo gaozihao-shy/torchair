@@ -1,11 +1,10 @@
 from typing import Dict, Union, List, Optional, Tuple
 from torchair.ge.attr import _Attr
-from torchair._ge_concrete_graph.ge_graph import get_default_ge_graph, next_unique_name
-from torchair._ge_concrete_graph.ge_graph import Tensor
-from torchair._ge_concrete_graph.ge_graph import get_invalid_desc
 
 
 def _assemble_inputs(op, inputs):
+    from torchair._ge_concrete_graph.ge_graph import Tensor
+    from torchair._ge_concrete_graph.ge_graph import get_invalid_desc
     op_type = op.type
     if inputs is None:
         return
@@ -56,6 +55,7 @@ def _assemble_attrs(op, attrs):
 
 
 def _assemble_outputs(op, outputs):
+    from torchair._ge_concrete_graph.ge_graph import Tensor
     op_type = op.type
     if outputs is None:
         return None
@@ -96,6 +96,8 @@ def _assemble_outputs(op, outputs):
 def custom_op(op_type: str, *, inputs: Optional[Dict[str, Optional[Union['Tensor', List['Tensor']]]]],
               outputs: Optional[List[Union[str, Tuple[str, int]]]], attrs: Optional[Dict[str, '_Attr']] = None,
               node_name: Optional[str] = None):
+    from torchair._ge_concrete_graph.ge_graph import get_default_ge_graph, next_unique_name
+
     op = get_default_ge_graph().op.add()
     op.type = op_type
     op.name = next_unique_name(node_name, op_type)

@@ -28,8 +28,10 @@ from torchair._ge_concrete_graph.ge_ir_pb2 import DataType as ProtoDataType
 from torchair._ge_concrete_graph.ge_graph import Tensor as GeTensor
 from torchair._ge_concrete_graph.ge_graph import _ValueInput, _TensorInput, _DiscontiguousTensorInput, _RngStatusInput, \
     _ValueType, _GeInputInfo
+from torchair.ge.attr import _compat_as_bytes as compat_as_bytes
+from torchair.ge import  DataType, Format
 from torchair._ge_concrete_graph.ge_graph import torch_type_to_ge_type, torch_type_to_ge_proto_type, default_ge_graph, \
-    GeGraph, attr_scope, compat_as_bytes, DataType, Format, TensorSpec, is_sym, sym_to_ge_dtype, assert_args_checkout
+    GeGraph, attr_scope, TensorSpec, is_sym, sym_to_ge_dtype, assert_args_checkout
 from torchair._ge_concrete_graph.graph_pass import optimize_sym_pack, optimize_reference_op_redundant_copy, \
     replace_data_to_refdata, get_frozen_flag, frozen_data_by_constplaceholder
 from torchair._ge_concrete_graph.utils import convert_to_tensorboard, dump_graph, force_op_unknown_shape, \
@@ -41,7 +43,7 @@ from torchair._ge_concrete_graph.continguous_utils import guard_view_input
 from torchair._ge_concrete_graph.export_config_generete import generate_config
 from torchair._utils.export_utils import make_export_graph, get_export_file_name
 from torchair.inference._gear_utils import generate_dynamic_dims_option, get_dim_gears
-from torchair._ge_concrete_graph.ge_graph import compat_as_bytes, _ge_proto_dtype_to_ge_dtype
+from torchair._ge_concrete_graph.ge_graph import _ge_proto_dtype_to_ge_dtype
 from . import ge_apis as ge
 
 

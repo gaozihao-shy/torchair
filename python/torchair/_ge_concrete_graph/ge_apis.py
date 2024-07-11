@@ -4,14 +4,10 @@ from torchair._ge_concrete_graph.ge_ir_pb2 import GraphDef, OpDef, TensorDescrip
 from torchair._ge_concrete_graph.ge_ir_pb2 import DataType as ProtoDataType
 from torchair._ge_concrete_graph.ge_graph import get_default_ge_graph, next_unique_name
 from torchair._ge_concrete_graph.ge_graph import auto_convert_to_tensor
-from torchair._ge_concrete_graph.ge_graph import Tensor, TensorSpec, DataType
-from torchair._ge_concrete_graph.ge_graph import compat_as_bytes, compat_as_bytes_list
-from torchair._ge_concrete_graph.ge_graph import trans_to_list_list_int, trans_to_list_list_float
-from torchair._ge_concrete_graph.ge_graph import _ge_dtype_to_ge_proto_dtype
-
-from torchair._ge_concrete_graph.ge_graph import Cast, Const, Data
+from torchair._ge_concrete_graph.ge_graph import Tensor, Data
 from torchair._ge_concrete_graph.auto_generated_ge_raw_ops import *
 from torchair._ge_concrete_graph.dynamic_output_ops import *
+from torchair.ge import Const, Cast
 
 
 @auto_convert_to_tensor([], [])
