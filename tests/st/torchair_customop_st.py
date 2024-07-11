@@ -3,9 +3,9 @@ import unittest
 
 import torchair
 import torchair.ge as ge
-from torchair.ge_concrete_graph import ge_apis as raw_ops
-from torchair.ge_concrete_graph.ge_graph import GeGraph
-from torchair.ge_concrete_graph.ge_ir_pb2 import OpDef
+from torchair._ge_concrete_graph import ge_apis as raw_ops
+from torchair._ge_concrete_graph.ge_graph import GeGraph
+from torchair._ge_concrete_graph.ge_ir_pb2 import OpDef
 
 torchair.logger.setLevel(logging.DEBUG)
 
