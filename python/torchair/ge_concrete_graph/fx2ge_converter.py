@@ -101,18 +101,6 @@ def _mapping_assign_op_to_graph_output(graph: GraphDef):
 _CONVERTERS = defaultdict(lambda: None)
 _DECLARED_SUPPORTED_CONVERTERS = defaultdict(lambda: None)
 _CHECKPOINT_MAP_FUNC = dict()
-_SUPPORT_FORMAT_SET = {
-    Format.FORMAT_UNDEFINED.value,
-    Format.FORMAT_NCHW.value,
-    Format.FORMAT_NHWC.value,
-    Format.FORMAT_ND.value,
-    Format.FORMAT_NC1HWC0.value,
-    Format.FORMAT_FRACTAL_Z.value,
-    Format.FORMAT_FRACTAL_NZ.value,
-    Format.FORMAT_NCDHW.value,
-    Format.FORMAT_NDC1HWC0.value,
-    Format.FORMAT_FRACTAL_Z_3D.value
-}
 
 
 def _add_op_to_checkpoint_map(op, fn):
@@ -303,90 +291,6 @@ def _normalize_ge_graph(graph: GraphDef):
                 desc.layout = layout.decode()
 
 
-def _update_internal_format_from_inputs(graph: GraphDef, runtime_inputs):
-    if 'torch_npu' not in sys.modules:
-        logger.info(f'The internal format will only be enabled in a torch npu env.'
-                    'When there is no torch_npu in the env, skip internal format updates')
-        return
-
-    torch_npu_module = sys.modules['torch_npu']
-    input_index_mapping_graph_op: Dict[int, OpDef] = {}  # data节点的index到opDef的映射
-    for op in graph.op:
-        if op.type == "Data" or op.type == "RefData":
-            input_index_mapping_graph_op[op.attr["index"].i] = op
-
-    for idx in range(len(runtime_inputs)):
-        if not (idx < len(input_index_mapping_graph_op)):
-            raise AssertionError(
-                f"GE graph input index {idx} out of Data ops index range {len(input_index_mapping_graph_op)}")
-
-        if not runtime_inputs[idx].is_npu:
-            logger.debug(f'input_{idx} is not npu tensor, skip format updates.')
-            continue
-
-        npu_format = torch_npu_module.get_npu_format(runtime_inputs[idx])
-        if npu_format not in _SUPPORT_FORMAT_SET:
-            raise RuntimeError(f"Unsupported input tensor with format {Format(npu_format).name}.")
-
-        # attr "format_for_int" in proto::TensorDescriptor will be be deserialized as TensorDesc Format in ge.
-        input_index_mapping_graph_op[idx].output_desc[0].attr["format_for_int"].i = npu_format
-        '''
-           * **********************************************************************************
-           *       ***********    ***********                  *************    *************
-           *       *   Fmap  *    *  Filter *                  *    Fmap   *    *   Filter  *
-           *       *origin:ND*    *origin:ND*                  *origin:NCHW*    *origin:NCHW*
-           *       *layout:ND*    *layout:FZ*                  *layout:NCHW*    *layout:NCHW*
-           *       ***********    ***********                  *************    *************
-           *           \               /                            \               /
-           *      ***************************                  ***************************
-           *      * origin:ND  *  origin:ND *                  *origin:NCHW * origin:NCHW*
-           *      *layout:NCHW * layout:NCHW*                  *layout:NCHW * layout:NCHW*
-           *      ***************************        ===>      ***************************
-           *             *  Conv2D   *                                *  Conv2D   *
-           *             *************                                *************
-           *             * origin:ND *                                *origin:NCHW*
-           *             *layout:NCHW*                                *layout:NCHW*
-           *             *************                                *************
-           *                  |                                             |
-           *              netoutput                                     netoutput
-           *
-           *  Figure 1. Filter's origin is ND. After GE::REfreshOriginFormatOfAnchor processing
-           * ************************************************************************************
-           *       ***********    *************                *************    *************
-           *       *   Fmap  *    *  Filter   *                *    Fmap   *    *   Filter  *
-           *       *origin:ND*    *origin:NCHW*                *origin:NCHW*    *origin:NCHW*
-           *       *layout:ND*    *layout:FZ  *                *layout:NCHW*    *layout:FZ  *
-           *       ***********    *************                *************    *************
-           *           \               /                            \               /
-           *      ***************************                  ***************************
-           *      * origin:ND  *  origin:ND *                  *origin:NCHW * origin:NCHW*
-           *      *layout:NCHW * layout:NCHW*                  *layout:NCHW * layout:NCHW*
-           *      ***************************        ===>      ***************************
-           *             *  Conv2D   *                                *  Conv2D   *
-           *             *************                                *************
-           *             * origin:ND *                                *origin:NCHW*
-           *             *layout:NCHW*                                *layout:NCHW*
-           *             *************                                *************
-           *                  |                                             |
-           *              netoutput                                     netoutput
-           *
-           *  Figure 2. Filter's origin is NCHW. After GE::REfreshOriginFormatOfAnchor processing
-           * ************************************************************************************
-           As shown in Figure 1, when the input of filter node origin_fmt of conv2d is ND,
-           the operator cannot get the C axis. So, GE can flood storage_fmt NCHW of input1 of
-           the Conv2d to filter node storage_fmt for Conv2d's constraints.
-           As a result, filter node storage_fmt FZ changes to NCHW.
-
-           Therefore, to enable the internal format FZ of the filter,
-           you need to specify origin_fmt NCHW of the filter node, as shown in Figure 2.
-        '''
-        if npu_format == Format.FORMAT_FRACTAL_Z.value or npu_format == Format.FORMAT_NC1HWC0.value:
-            input_index_mapping_graph_op[idx].output_desc[0].attr["origin_format_for_int"].i = Format.FORMAT_NCHW.value
-        if npu_format == Format.FORMAT_FRACTAL_Z_3D.value or npu_format == Format.FORMAT_NDC1HWC0.value:
-            input_index_mapping_graph_op[idx].output_desc[0].attr["origin_format_for_int"].i = Format.FORMAT_NCDHW.value
-        logger.debug(f'update the Format of output TensorDesc for input_{idx} to Format {Format(npu_format).name}.')
-
-
 def _update_constplaceholder_attr_from_inputs(graph: GraphDef, runtime_inputs):
     update_node_name_mapping = {}
     for op in graph.op:
@@ -488,7 +392,7 @@ class GeConcreteGraph(ConcreteGraphBase):
         self._outputs = []
         self._fx_input_names = []
         self._input_process = None
-        self._input_func_list = []
+        self._input_info_list = []
         self._graph_output_ref_input = {}
         self._ref_data_idx = []
         self._cloned_ge_input_mapping = {}
@@ -501,9 +405,9 @@ class GeConcreteGraph(ConcreteGraphBase):
 
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
         if not self._is_compiled:
-            # Equivalent functionality to 'self._input_func_list[i](*args)', but better performance.
+            # Equivalent functionality to 'self._input_info_list[i].func(*args)', but better performance.
             self._input_process = self._gen_input_process(self._fx_input_names, self._all_sym_input_idx,
-                                                          self._input_func_list)
+                                                          self._input_info_list)
         inputs = self._input_process(*args)
 
         self.update_graph_with_runtime(inputs, args)
@@ -515,7 +419,7 @@ class GeConcreteGraph(ConcreteGraphBase):
         if not self._is_compiled:
             local_compile_options, global_compile_options = self._normalize_ge_option()
             initialize_graph_engine(global_compile_options)
-            self.graph.load(local_compile_options)
+            self.graph.load(local_compile_options, inputs)
 
         if self.should_auto_tune:
             self.auto_tune(inputs)
@@ -567,7 +471,7 @@ class GeConcreteGraph(ConcreteGraphBase):
 
         # Note:
         # Please do not take any actions to add or delete data nodes, or change the index of data nodes after this.
-        self._input_func_list = remove_dead_data_and_reorder_data_index(self.graph)
+        self._input_info_list = remove_dead_data_and_reorder_data_index(self.graph)
 
         self.graph.attr["_input_placements"].list.i.extend(get_graph_input_placements(self.graph))
         self.graph.attr["_output_dtypes"].list.i.extend([output.dtype for output in self.outputs])
@@ -575,9 +479,9 @@ class GeConcreteGraph(ConcreteGraphBase):
 
         self._ref_data_idx = optimize_reference_op_redundant_copy(self.graph)
         self._graph_output_ref_input = _mapping_assign_op_to_graph_output(self.graph)
-        for ge_index, input_func in enumerate(self._input_func_list):
-            if isinstance(input_func, _DiscontiguousTensorInput):
-                self._cloned_ge_input_mapping[ge_index] = input_func.fx_input_idx
+        for ge_index, input_info in enumerate(self._input_info_list):
+            if isinstance(input_info.func, _DiscontiguousTensorInput):
+                self._cloned_ge_input_mapping[ge_index] = input_info.func.fx_input_idx
 
         _normalize_ge_graph(self.graph)
 
@@ -586,8 +490,6 @@ class GeConcreteGraph(ConcreteGraphBase):
             return
 
         _update_constplaceholder_attr_from_inputs(self.graph, fx_inputs)
-
-        _update_internal_format_from_inputs(self.graph, inputs)
 
         # replace ge.Data to ge.RefData when ref input
         if self._config.experimental_config.enable_ref_data:
@@ -618,13 +520,11 @@ class GeConcreteGraph(ConcreteGraphBase):
             return None
 
         head = IndentedBuffer()
-        head.splice('''
-        import torch
-        from torchair.core._backend import initialize_graph_engine
-        from torchair.ge_concrete_graph.ge_graph import GeGraph
-        from torchair.ge_concrete_graph.fx2ge_converter import _update_constplaceholder_attr_from_inputs
-        from torchair.ge_concrete_graph.fx2ge_converter import _update_internal_format_from_inputs
-        ''')
+        head.writeline(f'import torch')
+        if 'torch_npu' in sys.modules:
+            head.writeline(f'import torch_npu')
+        head.writelines(['from torchair.core._backend import initialize_graph_engine',
+                         'from torchair.ge_concrete_graph.ge_graph import GeGraph'])
         head.writelines(['', f'serialized_graph = {self.graph.SerializeToString()}'])
         head.writelines(['', f'global_compile_options = {{}}'])
         local_compile_options, global_compile_options = self._normalize_ge_option()
@@ -639,16 +539,16 @@ class GeConcreteGraph(ConcreteGraphBase):
         kernel = IndentedBuffer()
         kernel.writelines(['', '_is_first_run = True', f'def kernel(*args):'])
         with kernel.indent():
-            input_code = self._codegen_input(self._fx_input_names, self._all_sym_input_idx, self._input_func_list)
+            input_code = self._codegen_input(self._fx_input_names, self._all_sym_input_idx, self._input_info_list)
             kernel.splice(input_code)
 
             # for info update in first run
             kernel.writelines(['', 'global _is_first_run', 'if _is_first_run:'])
             with kernel.indent():
                 kernel.writelines(['_is_first_run = False',
+                                   'from torchair.ge_concrete_graph.fx2ge_converter import _update_constplaceholder_attr_from_inputs',
                                    '_update_constplaceholder_attr_from_inputs(ge_graph, args)',
-                                   '_update_internal_format_from_inputs(ge_graph, ge_inputs)',
-                                   'ge_graph.load(local_compile_options, create_pg=True)',
+                                   'ge_graph.load(local_compile_options, ge_inputs, create_pg=True)',
                                    'ge_graph.compile()'])
 
             kernel.writeline('')
@@ -896,7 +796,7 @@ class GeConcreteGraph(ConcreteGraphBase):
         return local_compile_options, global_compile_options
 
     @staticmethod
-    def _codegen_input(all_input_names, all_sym_input, input_func_list):
+    def _codegen_input(all_input_names, all_sym_input, input_info_list):
         from torch._inductor.utils import IndentedBuffer
         input_code = IndentedBuffer()
         all_input_str = ', '.join(all_input_names)
@@ -909,22 +809,22 @@ class GeConcreteGraph(ConcreteGraphBase):
                 # skip invalid expression, such as 2=arg0_1; s0*s1=arg1_1;
                 continue
             input_code.writeline(f'{str(name)} = {all_input_names[idx]}')
-        input_code.writeline(f'ge_inputs = [None] * {len(input_func_list)}')
-        for idx, func in enumerate(input_func_list):
-            if isinstance(func, _RngStatusInput):
+        input_code.writeline(f'ge_inputs = [None] * {len(input_info_list)}')
+        for idx, info in enumerate(input_info_list):
+            if isinstance(info.func, _RngStatusInput):
                 logger.info(f"skip codegen for rng input for ge input_{idx}.")
                 continue
-            input_code.writeline(f'ge_inputs[{idx}] = {func.codegen(all_input_names)}')
+            input_code.writeline(f'ge_inputs[{idx}] = {info.func.codegen(all_input_names)}')
         return input_code.getvalue()
 
     @staticmethod
-    def _gen_input_process(all_input_names, all_sym_input, input_func_list):
+    def _gen_input_process(all_input_names, all_sym_input, input_info_list):
         from torch._inductor.utils import IndentedBuffer
         from types import ModuleType
         kernel = IndentedBuffer()
         kernel.writelines(['import torch', f'def kernel(*args):'])
         with kernel.indent():
-            ge_inputs = GeConcreteGraph._codegen_input(all_input_names, all_sym_input, input_func_list)
+            ge_inputs = GeConcreteGraph._codegen_input(all_input_names, all_sym_input, input_info_list)
             kernel.splice(ge_inputs)
             kernel.writeline('return ge_inputs')
 
@@ -934,9 +834,9 @@ class GeConcreteGraph(ConcreteGraphBase):
         normal_inputs_func = getattr(inputs_mod, 'kernel')
 
         unsupported_codegen_input = {}
-        for idx, func in enumerate(input_func_list):
-            if isinstance(func, _RngStatusInput):
-                unsupported_codegen_input[idx] = func
+        for idx, info in enumerate(input_info_list):
+            if isinstance(info.func, _RngStatusInput):
+                unsupported_codegen_input[idx] = info.func
         if len(unsupported_codegen_input) == 0:
             return normal_inputs_func
 
