@@ -203,11 +203,6 @@ def _wrap_converter(converter: Callable):
     return wrapped_converter
 
 
-class EmptyClass():
-    def __init__(self, *args, **kwargs) -> None:
-        pass
-
-
 class ExportSuccess(Exception):
     def __init__(self, message: str) -> None:
         self.message = message
@@ -252,8 +247,8 @@ class Converter:
 
 def declare_supported(supported_cases: List[Support]):
     def add_testcase(converter):
-        if isinstance(converter, EmptyClass):
-            return converter
+        if not converter:
+            return None
         if not isinstance(converter, Converter):
             raise AssertionError
         converter.supported_cases = supported_cases
@@ -291,7 +286,7 @@ def opstr_to_opoverload(op_str):
 def register_fx_node_ge_converter_custom(op_str):
     aten_op = opstr_to_opoverload(op_str)
     if aten_op is None:
-        return EmptyClass
+        return None
     return Converter(aten_op)
 
 
