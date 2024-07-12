@@ -247,6 +247,8 @@ class Converter:
 
 def declare_supported(supported_cases: List[Support]):
     def add_testcase(converter):
+        if not converter:
+            return None
         if not isinstance(converter, Converter):
             raise AssertionError
         converter.supported_cases = supported_cases
@@ -267,6 +269,24 @@ def empty_function(*args, **kwargs):
 def register_fx_node_ge_converter(aten_op):
     if aten_op is None:
         return empty_function
+    return Converter(aten_op)
+
+
+def opstr_to_opoverload(op_str):
+    op_parts = op_str.split('.')
+    func, overload = op_parts[-2], op_parts[-1]
+    try:
+        aten_op = getattr(getattr(torch.ops.npu, func), overload)
+    except AttributeError:
+        warnings.warn(f'please check the _OpNamespace npu object has the attribute {func} or not')
+        aten_op = None
+    return aten_op
+    
+    
+def register_fx_node_ge_converter_custom(op_str):
+    aten_op = opstr_to_opoverload(op_str)
+    if aten_op is None:
+        return None
     return Converter(aten_op)
 
 
