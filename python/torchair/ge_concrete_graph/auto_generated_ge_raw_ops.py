@@ -2,14 +2,18 @@
 # Summary: total 1627, generated 1610, skipped 17
 from typing import Any, Dict, List, Tuple, Union, Callable, Optional
 from torchair.ge_concrete_graph.ge_ir_pb2 import GraphDef, OpDef, TensorDescriptor, TensorDef
-from torchair.ge_concrete_graph.ge_graph import get_default_ge_graph, next_unique_name
-from torchair.ge_concrete_graph.ge_graph import auto_convert_to_tensor
-from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec, DataType, TensorType
+from torchair.ge.ge_graph import _get_default_ge_graph as get_default_ge_graph
+from torchair.ge.ge_graph import _get_invalid_desc as get_invalid_desc
+from torchair.ge.ge_graph import _next_unique_name as next_unique_name
+from torchair.ge.ge_graph import _auto_convert_to_tensor as auto_convert_to_tensor
+from torchair.ge.ge_graph import _Tensor as Tensor
+from torchair.ge.ge_graph import _TensorType as TensorType
+from torchair.ge.ge_graph import _TensorSpec as TensorSpec
+from torchair.ge.ge_graph import DataType
 from torchair.ge.attr import _compat_as_bytes as compat_as_bytes
 from torchair.ge.attr import _compat_as_bytes_list as compat_as_bytes_list
 from torchair.ge.attr import _trans_to_list_list_int as trans_to_list_list_int
 from torchair.ge.attr import _trans_to_list_list_float as trans_to_list_list_float
-from torchair.ge_concrete_graph.ge_graph import get_invalid_desc
 # IR Const skipped as Deformed prototype
 # IR Constant skipped as Deformed prototype
 # IR Data skipped as Deformed prototype

@@ -2,19 +2,18 @@ from typing import Any, Dict, List, Tuple, Union, Callable, Optional
 
 from torchair.ge_concrete_graph.ge_ir_pb2 import GraphDef, OpDef, TensorDescriptor, TensorDef
 from torchair.ge_concrete_graph.ge_ir_pb2 import DataType as ProtoDataType
-from torchair.ge_concrete_graph.ge_graph import get_default_ge_graph, next_unique_name
-from torchair.ge_concrete_graph.ge_graph import auto_convert_to_tensor
-from torchair.ge_concrete_graph.ge_graph import Tensor, Data
+from torchair.ge.ge_graph import _get_default_ge_graph, _next_unique_name
+from torchair.ge.ge_graph import _auto_convert_to_tensor as auto_convert_to_tensor
+from torchair.ge.ge_graph import _Tensor, _Data, Const, Cast
 from torchair.ge_concrete_graph.auto_generated_ge_raw_ops import *
 from torchair.ge_concrete_graph.dynamic_output_ops import *
-from torchair.ge import Const, Cast
 
 
 @auto_convert_to_tensor([], [])
 def NetOutput(inputs: List[Tensor], name=None) -> Tensor:
-    op = get_default_ge_graph().op.add()
+    op = _get_default_ge_graph().op.add()
     op.type = "NetOutput"
-    op.name = next_unique_name(name, "NetOutput")
+    op.name = _next_unique_name(name, "NetOutput")
     for i, input in enumerate(inputs):
         op.input.append(input.tensor)
         op.input_desc.append(input.desc)

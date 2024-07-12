@@ -19,7 +19,7 @@ from torch import Generator, contiguous_format, inf, strided, SymInt
 from torch.types import Device, Number, _bool, _complex, _device, _dtype, _float, _int, _layout, _qscheme, _size
 from torchair.ge_concrete_graph import ge_apis as ge
 from torchair.ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter
-from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec, assert_args_checkout
+from torchair.ge.ge_graph import Tensor, TensorSpec, _assert_args_checkout
 from torchair.ge_concrete_graph.utils import specific_op_input_layout, specific_op_output_layout
 
 
@@ -36,16 +36,16 @@ def conveter_aten_max_pool2d_with_indices_default(
     """NB: aten::max_pool2d_with_indices(Tensor self, int[2] kernel_size, int[2] stride=[], int[2] padding=0, int[2] dilation=1, bool ceil_mode=False) -> (Tensor, Tensor)"""
     """ This converter is a stopgap measure designed to avoid a series issues caused by the imcompatibility between the CANN IR 'MaxPoolWithArgmaxV1' and 
         the aten IR 'max_pool2d_with_indices_backward'. Therefore, no testcast will be set and cannot be set. """
-    assert_args_checkout(len(kernel_size) == 1 or len(kernel_size) == 2,
+    _assert_args_checkout(len(kernel_size) == 1 or len(kernel_size) == 2,
                          "torch.ops.aten.max_pool2d_with_indices.default: kernel_size must either be a single int, "
                          "or a tuple of two ints")
-    assert_args_checkout(len(stride) == 0 or len(stride) == 1 or len(stride) == 2,
+    _assert_args_checkout(len(stride) == 0 or len(stride) == 1 or len(stride) == 2,
                          "torch.ops.aten.max_pool2d_with_indices.default: stride must either be omitted, a single "
                          "int, or a tuple of two ints")
-    assert_args_checkout(len(padding) == 1 or len(padding) == 2,
+    _assert_args_checkout(len(padding) == 1 or len(padding) == 2,
                          "torch.ops.aten.max_pool2d_with_indices.default: padding must either be a single int, "
                          "or a tuple of two ints")
-    assert_args_checkout(len(dilation) == 1 or len(dilation) == 2,
+    _assert_args_checkout(len(dilation) == 1 or len(dilation) == 2,
                          "torch.ops.aten.max_pool2d_with_indices.default: dilation must either be a single int, "
                          "or a tuple of two ints")
     k_h = kernel_size[0]

@@ -19,7 +19,7 @@ from torch import Generator, contiguous_format, inf, strided, SymInt
 from torch.types import Device, Number, _bool, _complex, _device, _dtype, _float, _int, _layout, _qscheme, _size
 from torchair.ge_concrete_graph import ge_apis as ge
 from torchair.ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter, declare_supported
-from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec, torch_type_to_ge_type
+from torchair.ge.ge_graph import Tensor, TensorSpec, _torch_type_to_ge_type
 from torchair.ge_concrete_graph.supported_declaration import _TypedTensor, F32, F16, F64, I32, I16, I64, I8, U8, BOOL, \
     Support
 from torchair.ge_concrete_graph.utils import dtype_promote
@@ -40,7 +40,7 @@ def conveter_aten_select_backward_default(
 ):
     """NB: aten::select_backward(Tensor grad_output, SymInt[] input_sizes, int dim, SymInt index) -> Tensor"""
     
-    size_ = ge.Cast(input_sizes, dst_type=torch_type_to_ge_type(torch.int))
+    size_ = ge.Cast(input_sizes, dst_type=_torch_type_to_ge_type(torch.int))
     grad_input_ = ge.Empty(size_, dtype=grad_output.dtype)
     
     index_ = ge.BroadcastTo(index, input_sizes)

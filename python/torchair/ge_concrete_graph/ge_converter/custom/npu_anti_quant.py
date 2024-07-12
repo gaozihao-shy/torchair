@@ -6,8 +6,8 @@ from typing import (
 import torch
 from torchair.ge_concrete_graph import ge_apis as ge
 from torchair.ge_concrete_graph.fx2ge_converter import declare_supported, register_fx_node_ge_converter, \
-                                                       torch_type_to_ge_type
-from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec, DataType
+                                                       _torch_type_to_ge_type
+from torchair.ge.ge_graph import Tensor, TensorSpec, DataType
 from torchair.ge_concrete_graph.supported_declaration import F32, I8, Support
 
 
@@ -44,6 +44,6 @@ def convert_npu_anti_quant_default(
 
     dst_type = DataType.DT_FLOAT16
     if dst_dtype is not None:
-        dst_type = torch_type_to_ge_type(dst_dtype)
+        dst_type = _torch_type_to_ge_type(dst_dtype)
     
     return ge.AscendAntiQuantV2(x, scale, offset, dst_type=dst_type, sqrt_mode=False)

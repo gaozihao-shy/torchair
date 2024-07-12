@@ -1,6 +1,6 @@
 from torch.fx.experimental.symbolic_shapes import hint_int
 from torchair.core._concrete_graph import ValuePack
-from torchair.ge_concrete_graph.ge_graph import Tensor, is_sym, DataType
+from torchair.ge.ge_graph import _Tensor, _is_sym, DataType
 from torchair.ge_concrete_graph.utils import is_host_data_tensor, force_op_unknown_shape
 from . import ge_apis as ge
 
@@ -47,10 +47,10 @@ def get_sym_node_from_graph(npu_input_src, symbol_dim, graph):
     if str(symbol_dim) in mapsym.keys():
         for op in reversed(graph.op):
             if op.name == mapsym[str(symbol_dim)].split(":")[0]:
-                return Tensor(op, int(mapsym[str(symbol_dim)].split(":")[1]))
+                return _Tensor(op, int(mapsym[str(symbol_dim)].split(":")[1]))
     elif symbol_dim in srcshape:
         for dim_idx, dim_val in enumerate(srcshape):
-            if is_sym(dim_val) and dim_val == symbol_dim:
+            if _is_sym(dim_val) and dim_val == symbol_dim:
                 return ge.Gather(ge.Shape(npu_input_src, dtype=DataType.DT_INT32), dim_idx)
     raise AssertionError("unsupported case for reshape.")
 
@@ -73,13 +73,13 @@ def _build_valid_stride(stride, shape):
 
 
 def _build_reshape_node(npu_input, npu_input_src, meta_size, graph):
-    if all([not is_sym(meta_dim) for meta_dim in meta_size]):
+    if all([not _is_sym(meta_dim) for meta_dim in meta_size]):
         return ge.Reshape(npu_input, ge.Const(meta_size, dtype=DataType.DT_INT64))
 
     target_shape = []
     view_operator_map = getattr(graph, "view_operator_map", {})
     for meta_dim in meta_size:
-        if not is_sym(meta_dim):
+        if not _is_sym(meta_dim):
             target_shape.append(ge.Const(meta_dim, dtype=DataType.DT_INT64))
         else:
             if str(meta_dim) in view_operator_map.keys():

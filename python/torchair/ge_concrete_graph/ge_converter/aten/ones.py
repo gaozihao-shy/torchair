@@ -18,8 +18,8 @@ import torch
 from torch import Generator, contiguous_format, inf, strided, SymInt
 from torch.types import Device, Number, _bool, _complex, _device, _dtype, _float, _int, _layout, _qscheme, _size
 from torchair.ge_concrete_graph import ge_apis as ge
-from torchair.ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter, torch_type_to_ge_type
-from torchair.ge_concrete_graph.ge_graph import DataType, Tensor, TensorSpec
+from torchair.ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter, _torch_type_to_ge_type
+from torchair.ge.ge_graph import DataType, Tensor, TensorSpec
 
 
 @register_fx_node_ge_converter(torch.ops.aten.ones.names)
@@ -49,7 +49,7 @@ def conveter_aten_ones_default(
 ):
     """NB: aten::ones(SymInt[] size, *, ScalarType? dtype=None, Layout? layout=None, Device? device=None, bool? pin_memory=None) -> Tensor"""
     # ScalarType default is float, reference by c10/core/DefaultDtype.cpp
-    dtype = torch_type_to_ge_type(dtype) if dtype is not None else DataType.DT_FLOAT
+    dtype = _torch_type_to_ge_type(dtype) if dtype is not None else DataType.DT_FLOAT
     value = ge.Const(1, dtype=dtype)
     return ge.Fill(size, value)
 

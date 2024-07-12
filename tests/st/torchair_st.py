@@ -11,11 +11,10 @@ import logging
 
 from torchair.core.utils import logger
 from torchair.core._backend import TorchNpuGraph
-from torchair.ge_concrete_graph.ge_graph import GeGraph, Const, _ge_dtype_to_ge_proto_dtype
+from torchair.ge.ge_graph import _GeGraph, Const, _ge_dtype_to_ge_proto_dtype, DataType
 from torchair.ge_concrete_graph.fx2ge_converter import ExecutorType, Placement, _normalize_ge_graph, \
     _mapping_assign_op_to_graph_output, replace_data_to_refdata, GeConcreteGraph
 from torchair.ge_concrete_graph import ge_apis as ge
-from torchair.ge_concrete_graph.ge_graph import DataType
 from torchair.ge_concrete_graph.graph_pass import optimize_reference_op_redundant_copy
 from torchair.configs.compiler_config import CompilerConfig
 from torchair.core._backend import initialize_graph_engine
@@ -230,7 +229,7 @@ class TorchairSt(unittest.TestCase):
 
         assert src != '# -*- coding: utf-8 -*-\nfrom torch import tensor\n' \
                       'from torchair.ge_concrete_graph import ge_apis as ge\n' \
-                      'from torchair.ge_concrete_graph.ge_graph import get_default_ge_graph\n\n'
+                      'from torchair.ge.ge_graph import _get_default_ge_graph\n\n'
 
     def test_2sym_pack(self):
         class Model(torch.nn.Module):
@@ -316,12 +315,12 @@ class TorchairSt(unittest.TestCase):
         npu_device = _privateuse1_backend.npu_device()
         torch.utils.rename_privateuse1_backend("npu")
 
-        with GeGraph() as graph:
-            dst = ge.Data(index=0, shape=[3, 1, 16, 8], dtype=DataType.DT_FLOAT, placement='NPU')
-            dst1 = ge.Data(index=1, shape=[3, 1, 16, 8], dtype=DataType.DT_FLOAT, placement='NPU')
-            src = ge.Data(index=2, shape=[3, 1, 3, 8], dtype=DataType.DT_FLOAT, placement='NPU')
-            indices = ge.Data(index=3, shape=[3], dtype=DataType.DT_INT32, placement='NPU')
-            dst2 = ge.Data(index=4, shape=[2, 1, 16, 8], dtype=DataType.DT_FLOAT, placement='NPU')
+        with _GeGraph() as graph:
+            dst = ge._Data(index=0, shape=[3, 1, 16, 8], dtype=DataType.DT_FLOAT, placement='NPU')
+            dst1 = ge._Data(index=1, shape=[3, 1, 16, 8], dtype=DataType.DT_FLOAT, placement='NPU')
+            src = ge._Data(index=2, shape=[3, 1, 3, 8], dtype=DataType.DT_FLOAT, placement='NPU')
+            indices = ge._Data(index=3, shape=[3], dtype=DataType.DT_INT32, placement='NPU')
+            dst2 = ge._Data(index=4, shape=[2, 1, 16, 8], dtype=DataType.DT_FLOAT, placement='NPU')
             tm = ge.TensorMove(dst)
             tm1 = ge.TensorMove(dst1)
             dst_ = ge.Scatter(tm, indices, src, reduce="update", axis=-2)
@@ -413,9 +412,9 @@ class TorchairSt(unittest.TestCase):
         npu_device = _privateuse1_backend.npu_device()
         torch.utils.rename_privateuse1_backend("npu")
 
-        with GeGraph() as graph:
-            x1 = ge.Data(index=0, shape=[3, 4], dtype=DataType.DT_FLOAT, placement='NPU')
-            x2 = ge.Data(index=1, shape=[3, 4], dtype=DataType.DT_FLOAT, placement='NPU')
+        with _GeGraph() as graph:
+            x1 = ge._Data(index=0, shape=[3, 4], dtype=DataType.DT_FLOAT, placement='NPU')
+            x2 = ge._Data(index=1, shape=[3, 4], dtype=DataType.DT_FLOAT, placement='NPU')
             res = ge.Add(x1, x2)
             assign = ge.Assign(x1, res)
             res2 = ge.Sub(res, x2)
@@ -460,9 +459,9 @@ class TorchairSt(unittest.TestCase):
             npu_device = _privateuse1_backend.npu_device()
             torch.utils.rename_privateuse1_backend("npu")
 
-            with GeGraph() as graph:
-                x1 = ge.Data(index=0, shape=[3, 4], dtype=DataType.DT_FLOAT, placement='NPU')
-                x2 = ge.Data(index=1, shape=[3, 4], dtype=DataType.DT_FLOAT, placement='NPU')
+            with _GeGraph() as graph:
+                x1 = ge._Data(index=0, shape=[3, 4], dtype=DataType.DT_FLOAT, placement='NPU')
+                x2 = ge._Data(index=1, shape=[3, 4], dtype=DataType.DT_FLOAT, placement='NPU')
                 res = ge.Add(x1, x2)
                 assign = ge.Assign(x1, res)
                 output = ge.NetOutput([])
@@ -496,9 +495,9 @@ class TorchairSt(unittest.TestCase):
         from torchair.core import _npu_graph_executor
         import _privateuse1_backend
 
-        with GeGraph() as graph:
-            x = ge.Data(index=0, shape=[-1, 2], dtype=DataType.DT_INT32, placement='CPU')
-            y = ge.Data(index=1, shape=[], dtype=DataType.DT_INT32, placement='CPU')
+        with _GeGraph() as graph:
+            x = ge._Data(index=0, shape=[-1, 2], dtype=DataType.DT_INT32, placement='CPU')
+            y = ge._Data(index=1, shape=[], dtype=DataType.DT_INT32, placement='CPU')
             z = ge.Add(x, y)
             output = ge.NetOutput([z])
 
@@ -517,9 +516,9 @@ class TorchairSt(unittest.TestCase):
         from torchair.core import _npu_graph_executor
         import _privateuse1_backend
 
-        with GeGraph() as graph:
-            x = ge.Data(index=0, shape=[1, 2], dtype=DataType.DT_INT32, placement='CPU')
-            y = ge.Data(index=1, shape=[], dtype=DataType.DT_INT32, placement='CPU')
+        with _GeGraph() as graph:
+            x = ge._Data(index=0, shape=[1, 2], dtype=DataType.DT_INT32, placement='CPU')
+            y = ge._Data(index=1, shape=[], dtype=DataType.DT_INT32, placement='CPU')
             z = ge.Add(x, y)
             output = ge.NetOutput([z])
 
@@ -542,9 +541,9 @@ class TorchairSt(unittest.TestCase):
         import _privateuse1_backend
         torch.utils.rename_privateuse1_backend("npu")
 
-        with GeGraph() as graph:
-            x = ge.Data(index=0, shape=[-1, 2], dtype=DataType.DT_INT32, placement='CPU')
-            y = ge.Data(index=1, shape=[], dtype=DataType.DT_INT32, placement='CPU')
+        with _GeGraph() as graph:
+            x = ge._Data(index=0, shape=[-1, 2], dtype=DataType.DT_INT32, placement='CPU')
+            y = ge._Data(index=1, shape=[], dtype=DataType.DT_INT32, placement='CPU')
             z = ge.Add(x, y)
             output = ge.NetOutput([z])
 
@@ -626,9 +625,9 @@ class TorchairSt(unittest.TestCase):
         npu_device = _privateuse1_backend.npu_device()
         torch.utils.rename_privateuse1_backend("npu")
 
-        with GeGraph() as graph:
-            x = ge.Data(index=0, shape=[-1, 2], dtype=DataType.DT_INT32, placement='NPU')
-            y = ge.Data(index=1, shape=[], dtype=DataType.DT_INT32, placement='NPU')
+        with _GeGraph() as graph:
+            x = ge._Data(index=0, shape=[-1, 2], dtype=DataType.DT_INT32, placement='NPU')
+            y = ge._Data(index=1, shape=[], dtype=DataType.DT_INT32, placement='NPU')
             z = ge.Add(x, y)
             output = ge.NetOutput([z])
 
@@ -650,9 +649,9 @@ class TorchairSt(unittest.TestCase):
 
         torch.utils.rename_privateuse1_backend("npu")
 
-        with GeGraph() as graph:
-            x = ge.Data(index=0, shape=[-1, 2], dtype=DataType.DT_INT32, placement='NPU')
-            y = ge.Data(index=1, shape=[], dtype=DataType.DT_INT32, placement='CPU')
+        with _GeGraph() as graph:
+            x = ge._Data(index=0, shape=[-1, 2], dtype=DataType.DT_INT32, placement='NPU')
+            y = ge._Data(index=1, shape=[], dtype=DataType.DT_INT32, placement='CPU')
             z = ge.Add(x, y)
             output = ge.NetOutput([z])
 
@@ -675,9 +674,9 @@ class TorchairSt(unittest.TestCase):
         from torchair.core import _npu_graph_executor
         import _privateuse1_backend
 
-        with GeGraph() as graph:
-            x = ge.Data(index=0, shape=[1, 2], dtype=DataType.DT_INT32, placement='CPU')
-            y = ge.Data(index=1, shape=[100, 2], dtype=DataType.DT_INT32, placement='CPU')
+        with _GeGraph() as graph:
+            x = ge._Data(index=0, shape=[1, 2], dtype=DataType.DT_INT32, placement='CPU')
+            y = ge._Data(index=1, shape=[100, 2], dtype=DataType.DT_INT32, placement='CPU')
             z = ge.Add(x, y)
             output = ge.NetOutput([z])
 
@@ -691,9 +690,9 @@ class TorchairSt(unittest.TestCase):
         y = torch.ones([100, 2], dtype=torch.int32)
         result = executor.run((x, y))
 
-        with GeGraph() as graph2:
-            x = ge.Data(index=0, shape=[1, 2], dtype=DataType.DT_INT32, placement='CPU')
-            y = ge.Data(index=1, shape=[10, 2], dtype=DataType.DT_INT32, placement='CPU')
+        with _GeGraph() as graph2:
+            x = ge._Data(index=0, shape=[1, 2], dtype=DataType.DT_INT32, placement='CPU')
+            y = ge._Data(index=1, shape=[10, 2], dtype=DataType.DT_INT32, placement='CPU')
             z = ge.Add(x, y)
             output = ge.NetOutput([z])
 
@@ -713,9 +712,9 @@ class TorchairSt(unittest.TestCase):
         from torchair.core import _npu_graph_executor
         import _privateuse1_backend
 
-        with GeGraph() as graph1:
-            a = ge.Data(index=0, shape=[128, 128], dtype=DataType.DT_FLOAT16, placement='CPU')
-            b = ge.Data(index=1, shape=[128, 128], dtype=DataType.DT_FLOAT16, placement='CPU')
+        with _GeGraph() as graph1:
+            a = ge._Data(index=0, shape=[128, 128], dtype=DataType.DT_FLOAT16, placement='CPU')
+            b = ge._Data(index=1, shape=[128, 128], dtype=DataType.DT_FLOAT16, placement='CPU')
             c = ge.Add(a, b)
             d = ge.MatMulV2(a, c, bias=None, offset_w=None)
             e = ge.Mul(a, d)
@@ -734,9 +733,9 @@ class TorchairSt(unittest.TestCase):
         for i in range(3):
             result = executor.run((x, y))
 
-        with GeGraph() as graph2:
-            a = ge.Data(index=0, shape=[16, 16], dtype=DataType.DT_FLOAT16, placement='CPU')
-            b = ge.Data(index=1, shape=[16, 16], dtype=DataType.DT_FLOAT16, placement='CPU')
+        with _GeGraph() as graph2:
+            a = ge._Data(index=0, shape=[16, 16], dtype=DataType.DT_FLOAT16, placement='CPU')
+            b = ge._Data(index=1, shape=[16, 16], dtype=DataType.DT_FLOAT16, placement='CPU')
             c = ge.Add(a, b)
             d = ge.MatMulV2(a, c, bias=None, offset_w=None)
             e = ge.Mul(a, d)

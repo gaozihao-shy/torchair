@@ -19,8 +19,8 @@ from torch import Generator, contiguous_format, inf, strided, SymInt
 from torch.types import Device, Number, _bool, _complex, _device, _dtype, _float, _int, _layout, _qscheme, _size
 from torchair.ge_concrete_graph import ge_apis as ge
 from torchair.ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter, declare_supported, \
-    torch_type_to_ge_type
-from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec
+    _torch_type_to_ge_type
+from torchair.ge.ge_graph import Tensor, TensorSpec
 from torchair.ge_concrete_graph.supported_declaration import F32, I8, I32, Support
 
 
@@ -81,7 +81,7 @@ def conveter_npu_npu_quant_conv2d(
     strides = [1, 1, stride[0], stride[1]]
     pads = [pads[0], pads[0], pads[1], pads[1]]
     dilations = [1, 1, dilations[0], dilations[1]]
-    ge_output_dtype = torch_type_to_ge_type(output_dtype)
+    ge_output_dtype = _torch_type_to_ge_type(output_dtype)
 
     return ge.QuantConv2D(x, weight, scale, bias=bias, offset=None,
                           dtype=ge_output_dtype, strides=strides, pads=pads, dilations=dilations, groups=groups,

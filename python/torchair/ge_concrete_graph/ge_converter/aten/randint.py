@@ -20,7 +20,7 @@ from torch.types import Device, Number, _bool, _complex, _device, _dtype, _float
 from torchair.ge_concrete_graph import ge_apis as ge
 from torchair.ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter, declare_supported, \
     register_checkpoint_func
-from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec, DataType, get_ge_rng_state, torch_type_to_ge_type
+from torchair.ge.ge_graph import Tensor, TensorSpec, DataType, _get_ge_rng_state, _torch_type_to_ge_type
 from torchair.ge_concrete_graph.supported_declaration import _TypedTensor, F32, F16, F64, I32, I16, I64, I8, U8, BOOL, \
     Support
 from torchair.ge_concrete_graph.utils import dtype_promote
@@ -39,7 +39,7 @@ def randint_checkpoint(
         rng_state: Optional[Tensor] = None
 ):
     if rng_state is None:
-        seed, offset = get_ge_rng_state(philox_num=10, gen=generator)
+        seed, offset = _get_ge_rng_state(philox_num=10, gen=generator)
     else:
         seed, offset = ge.Unpack(rng_state, num=2, axis=0)
     key = ge.Unsqueeze(ge.Cast(seed, dst_type=DataType.DT_UINT64), axes=[0])
@@ -53,7 +53,7 @@ def randint_checkpoint(
     if dtype == DataType.DT_UINT8:
         return (seed, offset), ge.Cast(mul0, dst_type=DataType.DT_INT64)
 
-    dtype = torch_type_to_ge_type(dtype)
+    dtype = _torch_type_to_ge_type(dtype)
     if dtype == DataType.DT_BOOL:
         return (seed, offset), ge.Fill(ge.Shape(ge_result), ge.Cast(0 if high == 0 else 1, dst_type=dtype))
     return (seed, offset), ge.Cast(ge.Cast(mul0, dst_type=DataType.DT_INT64), dst_type=dtype)

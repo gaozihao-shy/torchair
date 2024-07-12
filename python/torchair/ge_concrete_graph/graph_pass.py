@@ -5,11 +5,11 @@ from typing import Any, Dict, List, Tuple, Union, Callable
 import torch
 from torchair.core.utils import logger
 from torchair.ge_concrete_graph.ge_ir_pb2 import GraphDef, TensorDescriptor, TensorDef, OpDef
-from torchair.ge_concrete_graph.ge_graph import _ge_proto_dtype_to_ge_dtype, torch_type_to_ge_type, \
+from torchair.ge.ge_graph import _ge_proto_dtype_to_ge_dtype, _torch_type_to_ge_type, \
     _SymPackInput, _ValueType, _GeInputInfo
-from torchair.ge_concrete_graph.ge_graph import Tensor as GeTensor
+from torchair.ge.ge_graph import _Tensor as GeTensor
 from torchair.ge_concrete_graph.utils import Placement, update_op_input_name_from_mapping, generate_shape_from_tensor
-from torchair.ge.attr import _compat_as_bytes as compat_as_bytes
+from torchair.ge.attr import _compat_as_bytes
 
 from . import ge_apis as ge
 
@@ -50,7 +50,7 @@ def optimize_sym_pack(graph: GraphDef):
             pack_input_idx_list = [host_data_ops[pack_in] for pack_in in pack_op.input]
 
             with graph:
-                new_data = ge.Data(index=graph.num_inputs,
+                new_data = ge._Data(index=graph.num_inputs,
                                    dtype=_ge_proto_dtype_to_ge_dtype(pack_op.input_desc[0].dtype),
                                    shape=[len(pack_op.input)],
                                    placement='CPU',
@@ -239,7 +239,7 @@ def replace_data_to_refdata(graph, ref_input_idx, inputs):
                 id(input_tensor))
             if _is_unique_input_name_in_graph(graph.name, new_refdata_name):
                 logger.debug(f"Replace {new_refdata_name}:RefData with {op.name}:{op.type} in graph {graph.name}")
-                op.attr["_origin_data_name"].s = compat_as_bytes(op.name)
+                op.attr["_origin_data_name"].s = _compat_as_bytes(op.name)
                 replaced_map[op.name] = new_refdata_name
                 op.name = new_refdata_name
                 op.type = f"RefData"

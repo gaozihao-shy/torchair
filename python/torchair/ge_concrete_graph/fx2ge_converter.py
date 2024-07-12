@@ -25,11 +25,11 @@ from torchair.core._concrete_graph import ConcreteGraphBase, ValuePack
 from torchair.core.utils import logger
 from torchair.ge_concrete_graph.ge_ir_pb2 import GraphDef, TensorDescriptor, TensorDef, OpDef
 from torchair.ge_concrete_graph.ge_ir_pb2 import DataType as ProtoDataType
-from torchair.ge_concrete_graph.ge_graph import Tensor as GeTensor
-from torchair.ge_concrete_graph.ge_graph import _ValueInput, _TensorInput, _DiscontiguousTensorInput, _RngStatusInput, \
+from torchair.ge.ge_graph import _Tensor as GeTensor
+from torchair.ge.ge_graph import _ValueInput, _TensorInput, _DiscontiguousTensorInput, _RngStatusInput, \
     _ValueType, _GeInputInfo
-from torchair.ge_concrete_graph.ge_graph import torch_type_to_ge_type, torch_type_to_ge_proto_type, default_ge_graph, \
-    GeGraph, attr_scope, TensorSpec, is_sym, sym_to_ge_dtype, assert_args_checkout
+from torchair.ge.ge_graph import _torch_type_to_ge_type, _torch_type_to_ge_proto_type, _default_ge_graph, \
+    _GeGraph, _attr_scope, _TensorSpec, _is_sym, _sym_to_ge_dtype, _assert_args_checkout
 from torchair.ge_concrete_graph.graph_pass import optimize_sym_pack, optimize_reference_op_redundant_copy, \
     replace_data_to_refdata, get_frozen_flag, frozen_data_by_constplaceholder
 from torchair.ge_concrete_graph.utils import convert_to_tensorboard, dump_graph, force_op_unknown_shape, \
@@ -41,8 +41,8 @@ from torchair.ge_concrete_graph.continguous_utils import guard_view_input
 from torchair.ge_concrete_graph.export_config_generete import generate_config
 from torchair._utils.export_utils import make_export_graph, get_export_file_name
 from torchair.inference._gear_utils import generate_dynamic_dims_option, get_dim_gears
-from torchair.ge_concrete_graph.ge_graph import _ge_proto_dtype_to_ge_dtype
-from torchair.ge.attr import _compat_as_bytes as compat_as_bytes
+from torchair.ge.ge_graph import _ge_proto_dtype_to_ge_dtype
+from torchair.ge.attr import _compat_as_bytes
 from torchair.ge import  DataType, Format
 from . import ge_apis as ge
 
@@ -165,7 +165,7 @@ def _get_converter(name: Callable):
 def get_meta_outputs(meta_outputs):
     if isinstance(meta_outputs, (list, tuple)):
         return [get_meta_outputs(meta_output) for meta_output in meta_outputs]
-    return TensorSpec(meta_outputs)
+    return _TensorSpec(meta_outputs)
 
 
 def set_ge_outputs(ge_outputs, meta_outputs):
@@ -274,9 +274,9 @@ def register_fx_node_ge_converter(aten_op):
 
 def _normalize_ge_graph(graph: GraphDef):
     for op in graph.op:
-        op.attr["_input_name_key"].list.s[:] = [compat_as_bytes(desc.name) for desc in op.input_desc]
+        op.attr["_input_name_key"].list.s[:] = [_compat_as_bytes(desc.name) for desc in op.input_desc]
         op.attr["_input_name_value"].list.i[:] = list(range(len(op.input_desc)))
-        op.attr["_output_name_key"].list.s[:] = [compat_as_bytes(desc.name) for desc in op.output_desc]
+        op.attr["_output_name_key"].list.s[:] = [_compat_as_bytes(desc.name) for desc in op.output_desc]
         op.attr["_output_name_value"].list.i[:] = list(range(len(op.output_desc)))
 
         if op.type == "Data" or op.type == "RefData":
@@ -401,7 +401,7 @@ def _update_constplaceholder_attr_from_inputs(graph: GraphDef, runtime_inputs):
                 raise AssertionError("ConstPlaceHolder only support npu tensor.")
             origin_shape = real_input.shape
             op.attr["origin_shape"].list.i.extend(origin_shape)
-            op.attr["dtype"].dt = torch_type_to_ge_type(real_input.dtype)
+            op.attr["dtype"].dt = _torch_type_to_ge_type(real_input.dtype)
             op.attr["addr"].i = real_input.data_ptr()
             if 'torch_npu' in sys.modules:
                 _torch_npu_module = sys.modules['torch_npu']
@@ -484,7 +484,7 @@ class ViewOfInput:
 
 class GeConcreteGraph(ConcreteGraphBase):
     def __init__(self, config: CompilerConfig, name=None):
-        self._graph = GeGraph(name=name)
+        self._graph = _GeGraph(name=name)
         self._fx_outputs = []
         self._fx_outputs_mapping = dict()
         self._outputs = []
@@ -623,7 +623,7 @@ class GeConcreteGraph(ConcreteGraphBase):
         head.splice('''
         import torch
         from torchair.core._backend import initialize_graph_engine
-        from torchair.ge_concrete_graph.ge_graph import GeGraph
+        from torchair.ge.ge_graph import _GeGraph
         from torchair.ge_concrete_graph.fx2ge_converter import _update_constplaceholder_attr_from_inputs
         from torchair.ge_concrete_graph.fx2ge_converter import _update_internal_format_from_inputs
         ''')
@@ -636,7 +636,7 @@ class GeConcreteGraph(ConcreteGraphBase):
         for k, v in local_compile_options.items():
             head.writeline(f'local_compile_options["{k}"] = "{v}"')
         head.writelines(['', 'initialize_graph_engine(global_compile_options)',
-                         'ge_graph = GeGraph(serialized_model_def=serialized_graph)'])
+                         'ge_graph = _GeGraph(serialized_model_def=serialized_graph)'])
         head.writeline(f'ge_graph.set_used_process_group({self.graph.used_process_group})')
         kernel = IndentedBuffer()
         kernel.writelines(['', '_is_first_run = True', f'def kernel(*args):'])
@@ -686,7 +686,7 @@ class GeConcreteGraph(ConcreteGraphBase):
         return code.getvalue()
 
     def context(self):
-        return default_ge_graph(self.graph)
+        return _default_ge_graph(self.graph)
 
     @property
     def is_dynamic(self):
@@ -706,19 +706,19 @@ class GeConcreteGraph(ConcreteGraphBase):
     def parse_input(self, target: 'Target', args: Tuple[Argument, ...], kwargs: Dict[str, Any], meta_outputs: Any):
         data_index = self.graph.num_inputs
         self._fx_input_names.append(target)
-        if is_sym(meta_outputs):
+        if _is_sym(meta_outputs):
             self._all_sym_input_idx[(meta_outputs).node.expr] = data_index
-            data = ge.Data(index=data_index, dtype=sym_to_ge_dtype(meta_outputs), shape=[], placement='CPU',
+            data = ge._Data(index=data_index, dtype=_sym_to_ge_dtype(meta_outputs), shape=[], placement='CPU',
                            node_name=target)
             input_info = _GeInputInfo(value_type=_ValueType.TENSOR, func=_ValueInput(data_index), shape=[])
         else:
             if not isinstance(meta_outputs, torch.Tensor):
                 raise AssertionError
             self._all_meta_tensor_input[data_index] = meta_outputs
-            dtype = torch_type_to_ge_type(meta_outputs.dtype)
+            dtype = _torch_type_to_ge_type(meta_outputs.dtype)
             shape = generate_shape_from_tensor(meta_outputs)
             placement = 'CPU' if (meta_outputs.device is None or meta_outputs.device.type == 'cpu') else 'NPU'
-            data = ge.Data(index=data_index, dtype=dtype, shape=shape, placement=placement, node_name=target)
+            data = ge._Data(index=data_index, dtype=dtype, shape=shape, placement=placement, node_name=target)
             input_info = _GeInputInfo(
                 value_type=_ValueType.PARAMETER if isinstance(meta_outputs, torch.nn.Parameter) else _ValueType.TENSOR,
                 func=_TensorInput(data_index) if meta_outputs.is_contiguous() else _DiscontiguousTensorInput(
@@ -740,7 +740,7 @@ class GeConcreteGraph(ConcreteGraphBase):
             if not isinstance(arg, ge.Tensor):
                 continue
 
-            if is_sym(arg.meta):
+            if _is_sym(arg.meta):
                 self._fx_outputs[-1] = SymOutput(arg.meta,
                                                  get_used_sym_value_mapping(self._all_sym_input_idx, arg.meta))
                 continue
@@ -801,10 +801,10 @@ class GeConcreteGraph(ConcreteGraphBase):
             if meta_outputs is not None and hasattr(self._converter_ctx, 'node') and self._converter_ctx.node:
                 fx_tensor_prefix = f'{self._converter_ctx.node.name}-{self._converter_ctx.node.target}.OUTPUT'
                 if isinstance(ge_outputs, ge.Tensor):
-                    ge_outputs.desc.attr["_fx_tensor_name"].s = compat_as_bytes(f'{fx_tensor_prefix}.0')
+                    ge_outputs.desc.attr["_fx_tensor_name"].s = _compat_as_bytes(f'{fx_tensor_prefix}.0')
                 elif isinstance(ge_outputs, (list, tuple)) and all([isinstance(v, ge.Tensor) for v in ge_outputs]):
                     for i, ge_output in enumerate(ge_outputs):
-                        ge_output.desc.attr["_fx_tensor_name"].s = compat_as_bytes(f'{fx_tensor_prefix}.{i}')
+                        ge_output.desc.attr["_fx_tensor_name"].s = _compat_as_bytes(f'{fx_tensor_prefix}.{i}')
             return ge_outputs
         else:
             return converter(*args, **kwargs)
@@ -862,8 +862,8 @@ class GeConcreteGraph(ConcreteGraphBase):
             if self.config.export.experimental.enable_record_nn_module_stack:
                 stack = node.meta.get("nn_module_stack")
                 if stack is not None:
-                    attr_maps["nn_module_stack"] = compat_as_bytes(str(stack))
-            with attr_scope(attr_maps):
+                    attr_maps["nn_module_stack"] = _compat_as_bytes(str(stack))
+            with _attr_scope(attr_maps):
                 yield
         finally:
             self._converter_ctx.node = None

@@ -1,8 +1,8 @@
 from typing import Any, Dict, List, Tuple, Union, Callable, Optional
 from torchair.ge_concrete_graph.ge_ir_pb2 import GraphDef, OpDef, TensorDescriptor, TensorDef
-from torchair.ge_concrete_graph.ge_graph import get_default_ge_graph, next_unique_name
-from torchair.ge_concrete_graph.ge_graph import auto_convert_to_tensor
-from torchair.ge_concrete_graph.ge_graph import Tensor
+from torchair.ge.ge_graph import _get_default_ge_graph, _next_unique_name
+from torchair.ge.ge_graph import _auto_convert_to_tensor as auto_convert_to_tensor
+from torchair.ge.ge_graph import Tensor
 from torchair.ge_concrete_graph import auto_generated_ge_raw_ops as raw_ops
 
 

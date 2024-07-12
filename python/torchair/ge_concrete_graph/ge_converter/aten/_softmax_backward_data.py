@@ -19,7 +19,7 @@ from torch import Generator, contiguous_format, inf, strided, SymInt
 from torch.types import Device, Number, _bool, _complex, _device, _dtype, _float, _int, _layout, _qscheme, _size
 from torchair.ge_concrete_graph import ge_apis as ge
 from torchair.ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter, declare_supported
-from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec, DataType, torch_type_to_ge_type
+from torchair.ge.ge_graph import Tensor, TensorSpec, DataType, _torch_type_to_ge_type
 from torchair.ge_concrete_graph.supported_declaration import _TypedTensor, F32, F16, F64, I32, I16, I64, I8, U8, BOOL, \
     Support
 
@@ -37,7 +37,7 @@ def conveter_aten__softmax_backward_data_default(
     meta_outputs: TensorSpec = None,
 ):
     """NB: aten::_softmax_backward_data(Tensor grad_output, Tensor output, int dim, ScalarType input_dtype) -> Tensor"""
-    input_ge_type = torch_type_to_ge_type(input_dtype)
+    input_ge_type = _torch_type_to_ge_type(input_dtype)
     half_to_float = grad_output.dtype != input_ge_type
     if half_to_float:
         if grad_output.dtype != DataType.DT_FLOAT or \

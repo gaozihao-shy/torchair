@@ -19,8 +19,8 @@ from torch import Generator, contiguous_format, inf, strided, SymInt
 from torch.types import Device, Number, _bool, _complex, _device, _dtype, _float, _int, _layout, _qscheme, _size
 from torchair.ge_concrete_graph import ge_apis as ge
 from torchair.ge_concrete_graph.fx2ge_converter import declare_supported, register_fx_node_ge_converter, \
-    torch_type_to_ge_type
-from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec
+    _torch_type_to_ge_type
+from torchair.ge.ge_graph import Tensor, TensorSpec
 from torchair.ge_concrete_graph.supported_declaration import _TypedTensor, F32, F16, F64, I32, I16, I64, I8, U8, BOOL, \
     Support
 from torchair.ge_concrete_graph.utils import dtype_promote
@@ -43,8 +43,8 @@ def conveter_aten_full_like_default(
 ):
     """NB: aten::full_like(Tensor self, Scalar fill_value, *, ScalarType? dtype=None, Layout? layout=None, Device? device=None, bool? pin_memory=None, MemoryFormat? memory_format=None) -> Tensor"""
     dims = ge.Shape(self)
-    self = dtype_promote(self, target_dtype=dtype) if (dtype and torch_type_to_ge_type(dtype) != self.dtype) else self
-    dst_dtype = torch_type_to_ge_type(dtype) if dtype else self.dtype
+    self = dtype_promote(self, target_dtype=dtype) if (dtype and _torch_type_to_ge_type(dtype) != self.dtype) else self
+    dst_dtype = _torch_type_to_ge_type(dtype) if dtype else self.dtype
 
     # layout, device, pin_memory, memory_format do not affect graph
     return ge.Fill(dims, ge.Cast(fill_value, dst_type=dst_dtype))

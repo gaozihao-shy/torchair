@@ -45,14 +45,18 @@ int main(int argc, char** argv) {
 
   file << "from typing import Any, Dict, List, Tuple, Union, Callable, Optional" << kEnd;
   file << "from torchair.ge_concrete_graph.ge_ir_pb2 import GraphDef, OpDef, TensorDescriptor, TensorDef" << kEnd;
-  file << "from torchair.ge_concrete_graph.ge_graph import get_default_ge_graph, next_unique_name" << kEnd;
-  file << "from torchair.ge_concrete_graph.ge_graph import auto_convert_to_tensor" << kEnd;
-  file << "from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec, DataType, TensorType" << kEnd;
+  file << "from torchair.ge.ge_graph import _get_default_ge_graph as get_default_ge_graph" << kEnd;
+  file << "from torchair.ge.ge_graph import _get_invalid_desc as get_invalid_desc" << kEnd;
+  file << "from torchair.ge.ge_graph import _next_unique_name as next_unique_name" << kEnd;
+  file << "from torchair.ge.ge_graph import _auto_convert_to_tensor as auto_convert_to_tensor" << kEnd;
+  file << "from torchair.ge.ge_graph import _Tensor as Tensor" << kEnd;
+  file << "from torchair.ge.ge_graph import _TensorType as TensorType" << kEnd;
+  file << "from torchair.ge.ge_graph import _TensorSpec as TensorSpec" << kEnd;
+  file << "from torchair.ge.ge_graph import DataType" << kEnd;
   file << "from torchair.ge.attr import _compat_as_bytes as compat_as_bytes" << kEnd;
   file << "from torchair.ge.attr import _compat_as_bytes_list as compat_as_bytes_list" << kEnd;
   file << "from torchair.ge.attr import _trans_to_list_list_int as trans_to_list_list_int" << kEnd;
   file << "from torchair.ge.attr import _trans_to_list_list_float as trans_to_list_list_float" << kEnd;
-  file << "from torchair.ge_concrete_graph.ge_graph import get_invalid_desc" << kEnd;
   file << ss.str() << kEnd;
   file << code.str() << kEnd;
 

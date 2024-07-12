@@ -19,7 +19,7 @@ from torch import Generator, contiguous_format, inf, strided, SymInt
 from torch.types import Device, Number, _bool, _complex, _device, _dtype, _float, _int, _layout, _qscheme, _size
 from torchair.ge_concrete_graph import ge_apis as ge
 from torchair.ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter, register_checkpoint_func
-from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec, DataType, get_ge_rng_state
+from torchair.ge.ge_graph import Tensor, TensorSpec, DataType, _get_ge_rng_state
 from torchair.ge_concrete_graph.utils import dtype_promote
 
 
@@ -36,7 +36,7 @@ def native_dropout_checkpoint(
         prob = dtype_promote(prob, target_dtype=tensor_input.dtype)
         shape = ge.Shape(tensor_input)
         if rng_state is None:
-            seed, offset = get_ge_rng_state(philox_num=10)
+            seed, offset = _get_ge_rng_state(philox_num=10)
         else:
             seed, offset = ge.Unpack(rng_state, num=2, axis=0)
         # DropOutGenMask use seed and seed1 to generator a seed, list this:

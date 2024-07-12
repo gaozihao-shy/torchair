@@ -8,7 +8,7 @@ from torch._dynamo.utils import detect_fake_mode
 from torch._subclasses.fake_tensor import FakeTensor
 
 from torchair.core.utils import logger
-from torchair.ge_concrete_graph.ge_graph import is_sym, Tensor
+from torchair.ge.ge_graph import _is_sym, Tensor
 from torchair.ge_concrete_graph.continguous import gen_contiguous_storagesize, gen_contiguous_stride, optimize_view
 
 view_white_list = {'aten.permute.default': 0, 'aten.view.default': 0, 'aten.transpose.int': 0, 'aten.t.default': 0}
@@ -75,7 +75,7 @@ def set_fake_mapsym(view_list, fake):
     mapsym = {}
     if isinstance(view_list, Tensor):
         for idx, sym in enumerate(view_list.meta):
-            if is_sym(sym):
+            if _is_sym(sym):
                 mapsym[str(sym)] = view_list.node.input[idx]
         fake.set_mapsym(mapsym)
 
@@ -94,7 +94,7 @@ def is_view_case(target, args, meta_outputs):
 
         if str(target) == "aten.view.default":
             set_fake_mapsym(args[1], fake)
-            if not all([(not is_sym(meta_dim) or str(meta_dim) in fake.mapsym.keys()) \
+            if not all([(not _is_sym(meta_dim) or str(meta_dim) in fake.mapsym.keys()) \
                 for meta_dim in meta_outputs.size()]):
                 return False
         setattr(args[input_tensor_index], "view_faketensor", fake)

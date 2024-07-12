@@ -5,10 +5,10 @@ from typing import Any, Dict, List, Tuple, Union, Callable
 import torch
 from torchair.core.utils import logger
 from torchair.ge_concrete_graph.ge_ir_pb2 import GraphDef
-from torchair.ge_concrete_graph.ge_graph import is_sym, Tensor, torch_type_to_ge_type, get_default_ge_graph
+from torchair.ge.ge_graph import _is_sym, Tensor, _torch_type_to_ge_type, _get_default_ge_graph
 from torchair.ge_concrete_graph import ge_apis as ge
 from torchair._utils.path_manager import PathManager
-from torchair.ge.attr import _compat_as_bytes as compat_as_bytes
+from torchair.ge.attr import _compat_as_bytes as _compat_as_bytes
 from torchair.ge import DataType
 
 
@@ -47,15 +47,15 @@ def convert_to_tensorboard(ge_graph: GraphDef):
                 node.input.append(input)
         for k, v in op.attr.items():
             attr = tf.AttrValue()
-            attr.s = compat_as_bytes(str(v))
+            attr.s = _compat_as_bytes(str(v))
             node.attr[k].CopyFrom(attr)
         for desc in op.input_desc:
             attr = tf.AttrValue()
-            attr.s = compat_as_bytes(str(desc))
+            attr.s = _compat_as_bytes(str(desc))
             node.attr["[i]" + desc.name].CopyFrom(attr)
         for desc in op.output_desc:
             attr = tf.AttrValue()
-            attr.s = compat_as_bytes(str(desc))
+            attr.s = _compat_as_bytes(str(desc))
             node.attr["[o]" + desc.name].CopyFrom(attr)
         graph.node.append(node)
     return graph
@@ -102,11 +102,11 @@ class _GraphPbtxt:
                 else:
                     self.input(op_input)
             for k, v in op.attr.items():
-                self.attr(k, compat_as_bytes(str(v)))
+                self.attr(k, _compat_as_bytes(str(v)))
             for desc in op.input_desc:
-                self.attr(f'[i]{desc.name}', compat_as_bytes(str(desc)))
+                self.attr(f'[i]{desc.name}', _compat_as_bytes(str(desc)))
             for desc in op.output_desc:
-                self.attr(f'[o]{desc.name}', compat_as_bytes(str(desc)))
+                self.attr(f'[o]{desc.name}', _compat_as_bytes(str(desc)))
 
 
 def convert_to_pbtxt(ge_graph: GraphDef):
@@ -122,7 +122,7 @@ def dtype_promote(*tensors: Any, target_dtype: Union[torch.dtype, DataType]) -> 
     if len(tensors) == 0:
         raise AssertionError("No object to dtype promotion.")
 
-    target_dtype = torch_type_to_ge_type(target_dtype) if isinstance(
+    target_dtype = _torch_type_to_ge_type(target_dtype) if isinstance(
         target_dtype, torch.dtype) else target_dtype
     result = []
     for arg in tensors:
@@ -131,7 +131,7 @@ def dtype_promote(*tensors: Any, target_dtype: Union[torch.dtype, DataType]) -> 
                 arg = ge.Cast(arg, dst_type=target_dtype)
             result.append(arg)
         elif isinstance(arg, torch.Tensor):
-            if torch_type_to_ge_type(arg.dtype) != target_dtype:
+            if _torch_type_to_ge_type(arg.dtype) != target_dtype:
                 arg = ge.Cast(arg, dst_type=target_dtype)
             result.append(arg)
         else:
@@ -149,7 +149,7 @@ def specific_op_input_layout(
     indices = [indices] if not isinstance(indices, List) else indices
     for index in indices:
         op.node.attr['input_layout_info'].list.i.append(index)
-        op.node.attr['input_layout_info'].list.s.append(compat_as_bytes(layout))
+        op.node.attr['input_layout_info'].list.s.append(_compat_as_bytes(layout))
 
 
 def specific_op_output_layout(
@@ -161,7 +161,7 @@ def specific_op_output_layout(
     indices = [indices] if not isinstance(indices, List) else indices
     for index in indices:
         op.node.attr['output_layout_info'].list.i.append(index)
-        op.node.attr['output_layout_info'].list.s.append(compat_as_bytes(layout))
+        op.node.attr['output_layout_info'].list.s.append(_compat_as_bytes(layout))
 
 
 def force_op_unknown_shape(op: Tensor):
@@ -210,19 +210,19 @@ def dump_graph(path: str, graph):
 
 def get_used_syms_in_meta(meta):
     used_syms_in_meta = set()
-    if is_sym(meta):
+    if _is_sym(meta):
         used_syms_in_meta.update(meta.node.expr.free_symbols)
         return used_syms_in_meta
-    if is_sym(meta.storage_offset()):
+    if _is_sym(meta.storage_offset()):
         used_syms_in_meta.update(meta.storage_offset().node.expr.free_symbols)
     output_shape = list(meta.size())
     output_stride = list(meta.stride())
 
     for shape in output_shape:
-        if is_sym(shape):
+        if _is_sym(shape):
             used_syms_in_meta.update(shape.node.expr.free_symbols)
     for stride in output_stride:
-        if is_sym(stride):
+        if _is_sym(stride):
             used_syms_in_meta.update(stride.node.expr.free_symbols)
     return used_syms_in_meta
 
@@ -342,7 +342,7 @@ def get_group_name_and_record(tag, rank_list, group_size):
     else:
         raise ValueError("The initialized aggregate communication backend is not a CPU or NPU.")
     # record rank list for export
-    get_default_ge_graph().record_process_group(group_name, rank_list)
+    _get_default_ge_graph().record_process_group(group_name, rank_list)
     return group_name
 
 

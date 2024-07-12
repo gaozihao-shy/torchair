@@ -20,7 +20,7 @@ from torch import Generator, contiguous_format, inf, strided, SymInt
 from torch.types import Device, Number, _bool, _complex, _device, _dtype, _float, _int, _layout, _qscheme, _size
 from torchair.ge_concrete_graph import ge_apis as ge
 from torchair.ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter, declare_supported
-from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec, torch_type_to_ge_type
+from torchair.ge.ge_graph import Tensor, TensorSpec, _torch_type_to_ge_type
 from torchair.ge_concrete_graph.utils import dtype_promote
 from torchair.ge_concrete_graph.supported_declaration import F32, F16, Support
 from torchair.ge_concrete_graph.ge_converter.aten.slice_backward import check_if_skip
@@ -95,7 +95,7 @@ def conveter_aten_slice_scatter_default(
         end = ge.Gather(input_sizes, dim)
 
     input_sizes, start, limit, delta = dtype_promote(input_sizes, start, end, \
-                                                     step, target_dtype=torch_type_to_ge_type(torch.int32))
+                                                     step, target_dtype=_torch_type_to_ge_type(torch.int32))
     
     dims_to_expand = [i for i in range(src.rank)]
     dims_to_expand.remove(dim)

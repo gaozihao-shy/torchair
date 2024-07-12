@@ -19,7 +19,7 @@ from torch import Generator, contiguous_format, inf, strided, SymInt
 from torch.types import Device, Number, _bool, _complex, _device, _dtype, _float, _int, _layout, _qscheme, _size
 from torchair.ge_concrete_graph import ge_apis as ge
 from torchair.ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter, register_checkpoint_func
-from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec, DataType, get_ge_rng_state
+from torchair.ge.ge_graph import Tensor, TensorSpec, DataType, _get_ge_rng_state
 
 
 @register_checkpoint_func([torch.ops.aten.randperm.default])
@@ -34,7 +34,7 @@ def randperm_checkpoint(
         rng_state: Optional[Tensor] = None
 ):
     if rng_state is None:
-        seed, offset = get_ge_rng_state(philox_num=10, gen=generator)
+        seed, offset = _get_ge_rng_state(philox_num=10, gen=generator)
     else:
         seed, offset = ge.Unpack(rng_state, num=2, axis=0)
     layout = 1

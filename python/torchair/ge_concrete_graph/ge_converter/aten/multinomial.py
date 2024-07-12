@@ -20,7 +20,7 @@ from torch.types import Device, Number, _bool, _complex, _device, _dtype, _float
 from torchair.ge_concrete_graph import ge_apis as ge
 from torchair.ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter, declare_supported, \
     register_checkpoint_func
-from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec, DataType, get_ge_rng_state
+from torchair.ge.ge_graph import Tensor, TensorSpec, DataType, _get_ge_rng_state
 from torchair.ge_concrete_graph.supported_declaration import _TypedTensor, F32, F16, F64, I32, I16, I64, I8, U8, BOOL, \
     Support
 
@@ -38,7 +38,7 @@ def multinomial_default_checkpoint(
     if cur_dim not in {1, 2}:
         raise RuntimeError("torch.ops.aten.multinomial.default, dim of input tensor can only be 1 or 2.")
     if rng_state is None:
-        seed, offset = get_ge_rng_state(philox_num=10, gen=generator)
+        seed, offset = _get_ge_rng_state(philox_num=10, gen=generator)
     else:
         seed, offset = ge.Unpack(rng_state, num=2, axis=0)
     return (seed, offset), ge.MultinomialWithReplacement(self, seed, offset, numsamples=num_samples)

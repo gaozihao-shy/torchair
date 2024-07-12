@@ -19,7 +19,7 @@ from torch import Generator, contiguous_format, inf, strided, SymInt
 from torch.types import Device, Number, _bool, _complex, _device, _dtype, _float, _int, _layout, _qscheme, _size
 from torchair.ge_concrete_graph import ge_apis as ge
 from torchair.ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter
-from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec, torch_type_to_ge_type
+from torchair.ge.ge_graph import Tensor, TensorSpec, _torch_type_to_ge_type
 
 
 @register_fx_node_ge_converter(torch.ops.aten.scalar_tensor.default)
@@ -35,7 +35,7 @@ def conveter_aten_scalar_tensor_default(
     """NB: aten::scalar_tensor(Scalar s, *, ScalarType? dtype=None, Layout? layout=None, Device? device=None, bool? pin_memory=None) -> Tensor"""
     if isinstance(s, Tensor):
         return s
-    return ge.Const(s, torch_type_to_ge_type(dtype))
+    return ge.Const(s, _torch_type_to_ge_type(dtype))
 
 
 @register_fx_node_ge_converter(torch.ops.aten.scalar_tensor.out)
