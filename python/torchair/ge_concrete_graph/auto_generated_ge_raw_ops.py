@@ -42371,12 +42371,15 @@ def SigmoidFocalLoss(pred: Tensor, target: Tensor, weight: Optional[Tensor], *, 
 
 # This api is auto-generated from IR DynamicQuant
 @auto_convert_to_tensor([False, False], [False, True])
-def DynamicQuant(x: Tensor, smooth_scales: Optional[Tensor], *, dependencies=[], node_name=None):
+def DynamicQuant(x: Tensor, smooth_scales: Optional[Tensor], *, is_symmetrical: bool=True, dst_type: int=2, dependencies=[], node_name=None):
     """REG_OP(DynamicQuant)\n
 .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))\n
 .OPTIONAL_INPUT(smooth_scales, TensorType({DT_FLOAT16, DT_BF16}))\n
 .OUTPUT(y, TensorType({DT_INT8}))\n
 .OUTPUT(scale, TensorType({DT_FLOAT}))\n
+.OUTPUT(offset, TensorType({DT_FLOAT}))\n
+.ATTR(is_symmetrical, Bool, true)\n
+.ATTR(dst_type, int, DataType::DT_INT8)\n
 """
 
     op = get_default_ge_graph().op.add()
@@ -42401,6 +42404,10 @@ def DynamicQuant(x: Tensor, smooth_scales: Optional[Tensor], *, dependencies=[],
         op.input_desc.add().CopyFrom(get_invalid_desc())
         op.input_desc[-1].name = "smooth_scales"
 
+    # process attrs
+    op.attr["is_symmetrical"].b = is_symmetrical
+    op.attr["dst_type"].i = 2
+
     # process outputs
     output_index = 0
     op.output_desc.add().name = "y"
@@ -42409,6 +42416,11 @@ def DynamicQuant(x: Tensor, smooth_scales: Optional[Tensor], *, dependencies=[],
     op.output_desc.add().name = "scale"
     scale = Tensor(op, output_index)
     output_index += 1
+    if not is_symmetrical:
+        op.output_desc.add().name = "offset"
+        offset = Tensor(op, output_index)
+        output_index += 1
+        return y, scale, offset
 
     # return outputs
     return y, scale
