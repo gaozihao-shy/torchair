@@ -13,10 +13,12 @@ from torchair.ge_concrete_graph.supported_declaration import F16, BF16, Support
 def conveter_npu_dynamic_quant_default(
     input_data: Tensor,
     smooth_scales: Optional[Tensor] = None,
-    is_symmetrical: bool = True,
-    dst_type: torch.dtype = torch.int8,
+    group_index: Optional[Tensor] = None,
     meta_outputs: List[TensorSpec] = None
 ):
-    assert(dst_type == torch.int8) # 当前仅支持int8
-    output_type = DataType.DT_INT8
-    return ge.DynamicQuant(input_data, smooth_scales, is_symmetrical, output_type)
+    # 当前仅支持对称、INT8
+    is_symmetrical = True
+    dst_type = DataType.DT_INT8
+    if group_index is None:
+        return ge.DynamicQuant(input_data, smooth_scales)
+    return ge.DynamicQuant(input_data, smooth_scales, group_index, is_symmetrical, dst_type)

@@ -46,10 +46,12 @@ namespace ge {
 * dst_type: The expected output dtype, default and only DT_INT8(torch.int8) now. The type support int.
 */
 
+
 REG_OP(DynamicQuant)
     .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))
     .OPTIONAL_INPUT(smooth_scales, TensorType({DT_FLOAT16, DT_BF16}))
-    .OUTPUT(y, TensorType({DT_INT8}))
+    .OPTIONAL_INPUT(group_index, TensorType({DT_INT32, DT_INT64}))
+    .OUTPUT(y, TensorType({DT_INT8, DT_INT4}))
     .OUTPUT(scale, TensorType({DT_FLOAT}))
     .OUTPUT(offset, TensorType({DT_FLOAT}))
     .ATTR(is_symmetrical, Bool, true)

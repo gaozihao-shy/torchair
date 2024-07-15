@@ -42371,11 +42371,12 @@ def SigmoidFocalLoss(pred: Tensor, target: Tensor, weight: Optional[Tensor], *, 
 
 # This api is auto-generated from IR DynamicQuant
 @auto_convert_to_tensor([False, False], [False, True])
-def DynamicQuant(x: Tensor, smooth_scales: Optional[Tensor], *, is_symmetrical: bool=True, dst_type: int=2, dependencies=[], node_name=None):
+def DynamicQuant(x: Tensor, *, smooth_scales: Optional[Tensor]=None, group_index: Optional[Tensor]=None, is_symmetrical: bool=True, dst_type: int=2, dependencies=[], node_name=None):
     """REG_OP(DynamicQuant)\n
 .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))\n
 .OPTIONAL_INPUT(smooth_scales, TensorType({DT_FLOAT16, DT_BF16}))\n
-.OUTPUT(y, TensorType({DT_INT8}))\n
+.OPTIONAL_INPUT(group_index, TensorType({DT_INT32, DT_INT64}))\n
+.OUTPUT(y, TensorType({DT_INT8, DT_INT4}))\n
 .OUTPUT(scale, TensorType({DT_FLOAT}))\n
 .OUTPUT(offset, TensorType({DT_FLOAT}))\n
 .ATTR(is_symmetrical, Bool, true)\n
@@ -42404,9 +42405,18 @@ def DynamicQuant(x: Tensor, smooth_scales: Optional[Tensor], *, is_symmetrical: 
         op.input_desc.add().CopyFrom(get_invalid_desc())
         op.input_desc[-1].name = "smooth_scales"
 
+    if group_index is not None:
+        op.input.append(group_index.tensor)
+        op.input_desc.add().CopyFrom(group_index.desc)
+        op.input_desc[-1].name = "group_index"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "group_index"
+
     # process attrs
-    op.attr["is_symmetrical"].b = is_symmetrical
-    op.attr["dst_type"].i = 2
+    # op.attr["is_symmetrical"].b = is_symmetrical
+    # op.attr["dst_type"].i = 2
 
     # process outputs
     output_index = 0
@@ -42415,12 +42425,12 @@ def DynamicQuant(x: Tensor, smooth_scales: Optional[Tensor], *, is_symmetrical: 
     output_index += 1
     op.output_desc.add().name = "scale"
     scale = Tensor(op, output_index)
-    output_index += 1
-    if not is_symmetrical:
-        op.output_desc.add().name = "offset"
-        offset = Tensor(op, output_index)
-        output_index += 1
-        return y, scale, offset
+    # output_index += 1
+    # if not is_symmetrical:
+    #     op.output_desc.add().name = "offset"
+    #     offset = Tensor(op, output_index)
+    #     output_index += 1
+    #     return y, scale, offset
 
     # return outputs
     return y, scale
