@@ -22,7 +22,7 @@ from torchair.ge_concrete_graph.fx2ge_converter import register_fx_node_ge_conve
 from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec, DataType
 from torchair.ge_concrete_graph.supported_declaration import _TypedTensor, F32, F16, F64, I32, I16, I64, I8, U8, BOOL, \
     Support
-from torchair.ge_concrete_graph.utils import dtype_promote
+from torchair.ge_concrete_graph.ge_converter.utils import ge_transpose_optimized
 
 
 @declare_supported(
@@ -38,7 +38,6 @@ def conveter_aten_t_default(self: Tensor, meta_outputs: TensorSpec = None):
         return ge.Identity(self)
     elif self.rank == 2:
         perm = [1, 0]
-        perm = dtype_promote(perm, target_dtype=DataType.DT_INT64)
-        return ge.Transpose(self, perm)
+        return ge_transpose_optimized(self, perm, meta_outputs)
     else:
         raise RuntimeError("torch.ops.aten.t.default unsupported case!")

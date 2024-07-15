@@ -22,7 +22,7 @@ from torchair.ge_concrete_graph.fx2ge_converter import register_fx_node_ge_conve
 from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec, DataType
 from torchair.ge_concrete_graph.supported_declaration import _TypedTensor, F32, F16, F64, I32, I16, I64, I8, U8, BOOL, \
     Support
-from torchair.ge_concrete_graph.utils import dtype_promote
+from torchair.ge_concrete_graph.ge_converter.utils import ge_transpose_optimized
 
 
 
@@ -39,8 +39,7 @@ def conveter_aten_transpose_int(
     """NB: aten::transpose.int(Tensor(a) self, int dim0, int dim1) -> Tensor(a)"""
     perm_list = [i for i in range(self.rank)]
     perm_list[dim0], perm_list[dim1] = perm_list[dim1], perm_list[dim0]
-    perm_list = dtype_promote(perm_list, target_dtype=DataType.DT_INT64)
-    return ge.Transpose(self, perm_list)
+    return ge_transpose_optimized(self, perm_list, meta_outputs)
 
 
 @register_fx_node_ge_converter(torch.ops.aten.transpose.Dimname)
