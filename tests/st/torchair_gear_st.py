@@ -245,9 +245,9 @@ class TorchairSt(unittest.TestCase):
         torch.utils.rename_privateuse1_backend("npu")
 
         with _GeGraph() as graph:
-            x = ge._Data(index=0, shape=[2, 2],
+            x = ge.Data(index=0, shape=[2, 2],
                         dtype=DataType.DT_INT32, placement='NPU')
-            y = ge._Data(index=1, shape=[],
+            y = ge.Data(index=1, shape=[],
                         dtype=DataType.DT_INT32, placement='CPU')
             z = ge.Mul(x, y)
             output = ge.NetOutput([z])
@@ -275,11 +275,11 @@ class TorchairSt(unittest.TestCase):
         torch.utils.rename_privateuse1_backend("npu")
 
         with _GeGraph() as graph:
-            x = ge._Data(index=0, shape=[2, 2],
+            x = ge.Data(index=0, shape=[2, 2],
                         dtype=DataType.DT_INT32, placement='NPU')
-            y = ge._Data(index=1, shape=[],
+            y = ge.Data(index=1, shape=[],
                         dtype=DataType.DT_INT32, placement='CPU')
-            w = ge._Data(index=2, shape=[2, 2],
+            w = ge.Data(index=2, shape=[2, 2],
                         dtype=DataType.DT_INT32, placement='NPU')
             z1 = ge.Mul(x, y)
             z2 = ge.Mul(w, y)

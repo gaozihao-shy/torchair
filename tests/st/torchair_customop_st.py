@@ -4,7 +4,7 @@ import unittest
 import torchair
 import torchair.ge as ge
 from torchair._ge_concrete_graph import ge_apis as raw_ops
-from torchair.ge.ge_graph import _GeGraph
+from torchair.ge.ge_graph import _GeGraph as GeGraph
 from torchair._ge_concrete_graph.ge_ir_pb2 import OpDef
 
 torchair.logger.setLevel(logging.DEBUG)
@@ -12,9 +12,9 @@ torchair.logger.setLevel(logging.DEBUG)
 
 class CustomOpSt(unittest.TestCase):
     def test_custom_basic(self):
-        with _GeGraph():
-            data1 = raw_ops._Data(index=0, dtype=ge.DataType.DT_FLOAT, placement='CPU', node_name='data1')
-            data2 = raw_ops._Data(index=1, dtype=ge.DataType.DT_FLOAT, placement='CPU', node_name='data2')
+        with GeGraph():
+            data1 = raw_ops.Data(index=0, dtype=ge.DataType.DT_FLOAT, placement='CPU', node_name='data1')
+            data2 = raw_ops.Data(index=1, dtype=ge.DataType.DT_FLOAT, placement='CPU', node_name='data2')
 
             tensor = ge.custom_op('CustomOp', inputs={'x1': data1, 'x2': data2}, outputs=['y'])
             self.assertTrue(isinstance(tensor, raw_ops.Tensor))
@@ -30,9 +30,9 @@ class CustomOpSt(unittest.TestCase):
             self.assertEqual(op_def.output_desc[0].name, 'y')
 
     def test_custom_not_change_input(self):
-        with _GeGraph():
-            data1 = raw_ops._Data(index=0, dtype=ge.DataType.DT_FLOAT, placement='CPU', node_name='data1')
-            data2 = raw_ops._Data(index=1, dtype=ge.DataType.DT_FLOAT, placement='CPU', node_name='data2')
+        with GeGraph():
+            data1 = raw_ops.Data(index=0, dtype=ge.DataType.DT_FLOAT, placement='CPU', node_name='data1')
+            data2 = raw_ops.Data(index=1, dtype=ge.DataType.DT_FLOAT, placement='CPU', node_name='data2')
 
             serialized_desc1 = data1.node.output_desc[0].SerializeToString()
             serialized_desc2 = data2.node.output_desc[0].SerializeToString()
@@ -60,7 +60,7 @@ class CustomOpSt(unittest.TestCase):
         attrs['list_list_i'] = ge.attr.ListListInt([[1, 2], [3, 4]])
         attrs['list_list_float'] = ge.attr.ListListFloat([[1.0, 2.0], [3.0, 4.0]])
 
-        with _GeGraph():
+        with GeGraph():
             tensor = ge.custom_op('CustomOp', inputs=None, outputs=['y'], attrs=attrs)
         self.assertTrue(isinstance(tensor, raw_ops.Tensor))
         op_def: OpDef = tensor.node
@@ -71,8 +71,8 @@ class CustomOpSt(unittest.TestCase):
             self.assertEqual(attrs[k].get(v), attrs.get(k))
 
     def test_custom_with_dynamic_input(self):
-        with _GeGraph():
-            data = raw_ops._Data(index=0, dtype=ge.DataType.DT_FLOAT, placement='CPU', node_name='data')
+        with GeGraph():
+            data = raw_ops.Data(index=0, dtype=ge.DataType.DT_FLOAT, placement='CPU', node_name='data')
             tensor = ge.custom_op('CustomOp', inputs={'x': [data] * 3}, outputs=['y'])
         op_def: OpDef = tensor.node
 
@@ -86,7 +86,7 @@ class CustomOpSt(unittest.TestCase):
         self.assertEqual(op_def.input_desc[2].name, 'x2')
 
     def test_custom_with_optional_input(self):
-        with _GeGraph():
+        with GeGraph():
             tensor = ge.custom_op('CustomOp', inputs={'x': None}, outputs=['y'])
         op_def: OpDef = tensor.node
 
@@ -96,7 +96,7 @@ class CustomOpSt(unittest.TestCase):
         self.assertEqual(op_def.input_desc[0].name, 'x')
 
     def test_custom_with_dynamic_output(self):
-        with _GeGraph():
+        with GeGraph():
             tensors = ge.custom_op('CustomOp', inputs=None, outputs=['x', ('y', 1), ('z', 2)])
         self.assertTrue(isinstance(tensors, tuple))
         self.assertEqual(len(tensors), 3)
@@ -119,39 +119,39 @@ class CustomOpSt(unittest.TestCase):
         self.assertEqual(op_def.output_desc[3].name, 'z1')
 
     def test_custom_with_no_output(self):
-        with _GeGraph():
+        with GeGraph():
             tensors = ge.custom_op('CustomOp', inputs=None, outputs=None)
         self.assertTrue(tensors is None)
 
     def test_custom_with_no_input(self):
-        with _GeGraph():
+        with GeGraph():
             tensor = ge.custom_op('CustomOp', inputs=None, outputs=['y'])
         op_def: OpDef = tensor.node
         self.assertEqual(len(op_def.input), 0)
         self.assertEqual(len(op_def.input_desc), 0)
 
     def test_custom_with_invalid_input(self):
-        with self.assertRaises(AssertionError) as cm, _GeGraph():
+        with self.assertRaises(AssertionError) as cm, GeGraph():
             ge.custom_op('CustomOp', inputs=3, outputs=None)
 
         self.assertEqual(str(cm.exception),
                          "Invalid input type:int vs expect one of [None, dict] for custom op 'CustomOp'.")
 
-        with self.assertRaises(AssertionError) as cm, _GeGraph():
+        with self.assertRaises(AssertionError) as cm, GeGraph():
             ge.custom_op('CustomOp', inputs={'x': 3}, outputs=None)
 
         self.assertEqual(str(cm.exception),
                          "Invalid input 'x' type:int vs expect one of [None, ge.Tensor, list[ge.Tensor]] "
                          "for custom op 'CustomOp'.")
 
-        with self.assertRaises(AssertionError) as cm, _GeGraph():
+        with self.assertRaises(AssertionError) as cm, GeGraph():
             ge.custom_op('CustomOp', inputs={'x': [3]}, outputs=None)
 
         self.assertEqual(str(cm.exception),
                          "Invalid input 'x'[0] type:int vs expect 'ge.Tensor' for custom op 'CustomOp'.")
 
     def test_custom_with_invalid_attr(self):
-        with self.assertRaises(AssertionError) as cm, _GeGraph():
+        with self.assertRaises(AssertionError) as cm, GeGraph():
             ge.custom_op('CustomOp', attrs={'x': 3}, inputs=None, outputs=None)
 
         self.assertEqual(str(cm.exception),
@@ -161,21 +161,21 @@ class CustomOpSt(unittest.TestCase):
                          "ge.attr.ListStr, ge.attr.Str] for custom op 'CustomOp'.")
 
     def test_custom_with_invalid_output(self):
-        with self.assertRaises(AssertionError) as cm, _GeGraph():
+        with self.assertRaises(AssertionError) as cm, GeGraph():
             ge.custom_op('CustomOp', inputs=None, outputs=3)
 
         self.assertEqual(str(cm.exception),
                          "Invalid output type:int vs expect one of [list, tuple] for custom "
                          "op 'CustomOp'.")
 
-        with self.assertRaises(AssertionError) as cm, _GeGraph():
+        with self.assertRaises(AssertionError) as cm, GeGraph():
             ge.custom_op('CustomOp', inputs=None, outputs=[3])
 
         self.assertEqual(str(cm.exception),
                          "Invalid output type:int vs expect one of [str, tuple[str, int]] for custom "
                          "op 'CustomOp'.")
 
-        with self.assertRaises(AssertionError) as cm, _GeGraph():
+        with self.assertRaises(AssertionError) as cm, GeGraph():
             ge.custom_op('CustomOp', inputs=None, outputs=[('y',)])
 
         self.assertEqual(str(cm.exception),

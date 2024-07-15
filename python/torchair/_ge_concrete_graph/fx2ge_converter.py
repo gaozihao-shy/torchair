@@ -43,7 +43,7 @@ from torchair._utils.export_utils import make_export_graph, get_export_file_name
 from torchair.inference._gear_utils import generate_dynamic_dims_option, get_dim_gears
 from torchair.ge.ge_graph import _ge_proto_dtype_to_ge_dtype
 from torchair.ge.attr import _compat_as_bytes
-from torchair.ge import  DataType, Format
+from torchair.ge import DataType, Format
 from . import ge_apis as ge
 
 
@@ -708,7 +708,7 @@ class GeConcreteGraph(ConcreteGraphBase):
         self._fx_input_names.append(target)
         if _is_sym(meta_outputs):
             self._all_sym_input_idx[(meta_outputs).node.expr] = data_index
-            data = ge._Data(index=data_index, dtype=_sym_to_ge_dtype(meta_outputs), shape=[], placement='CPU',
+            data = ge.Data(index=data_index, dtype=_sym_to_ge_dtype(meta_outputs), shape=[], placement='CPU',
                            node_name=target)
             input_info = _GeInputInfo(value_type=_ValueType.TENSOR, func=_ValueInput(data_index), shape=[])
         else:
@@ -718,7 +718,7 @@ class GeConcreteGraph(ConcreteGraphBase):
             dtype = _torch_type_to_ge_type(meta_outputs.dtype)
             shape = generate_shape_from_tensor(meta_outputs)
             placement = 'CPU' if (meta_outputs.device is None or meta_outputs.device.type == 'cpu') else 'NPU'
-            data = ge._Data(index=data_index, dtype=dtype, shape=shape, placement=placement, node_name=target)
+            data = ge.Data(index=data_index, dtype=dtype, shape=shape, placement=placement, node_name=target)
             input_info = _GeInputInfo(
                 value_type=_ValueType.PARAMETER if isinstance(meta_outputs, torch.nn.Parameter) else _ValueType.TENSOR,
                 func=_TensorInput(data_index) if meta_outputs.is_contiguous() else _DiscontiguousTensorInput(

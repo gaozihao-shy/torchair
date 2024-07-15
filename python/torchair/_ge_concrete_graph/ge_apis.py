@@ -4,7 +4,9 @@ from torchair._ge_concrete_graph.ge_ir_pb2 import GraphDef, OpDef, TensorDescrip
 from torchair._ge_concrete_graph.ge_ir_pb2 import DataType as ProtoDataType
 from torchair.ge.ge_graph import _get_default_ge_graph, _next_unique_name
 from torchair.ge.ge_graph import _auto_convert_to_tensor as auto_convert_to_tensor
-from torchair.ge.ge_graph import _Tensor, _Data, Const, Cast
+from torchair.ge.ge_graph import Const, Cast
+from torchair.ge.ge_graph import _Tensor as Tensor
+from torchair.ge.ge_graph import _Data as Data
 from torchair._ge_concrete_graph.auto_generated_ge_raw_ops import *
 from torchair._ge_concrete_graph.dynamic_output_ops import *
 

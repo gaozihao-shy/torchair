@@ -5,10 +5,10 @@ import functools
 import threading
 import contextlib
 import inspect
-import numpy as np
 from enum import Enum
 from abc import abstractmethod
 
+import numpy as np
 import torch
 from torch.fx.node import Argument, Target
 from torch.utils._mode_utils import no_dispatch
@@ -845,7 +845,8 @@ class _TensorSpec(TensorSpec):
         return len(self._symsize)
 
     def __repr__(self) -> str:
-        return f'_TensorSpec(dtype={_ge_proto_dtype_str(_ge_dtype_to_ge_proto_dtype(self._ge_dtype))}, size={self._symsize})'
+        return f'_TensorSpec(dtype={_ge_proto_dtype_str(_ge_dtype_to_ge_proto_dtype(self._ge_dtype))}, \
+        size={self._symsize})'
 
 
 class _Tensor(Tensor):
@@ -947,6 +948,7 @@ def _array_default_f32(v, dtype=None):
         dtype = np.float32
     return np.array(v, dtype=dtype)
 
+
 def _list_depth_check(inputs):
     list_depth = 1
 
@@ -998,7 +1000,7 @@ def _parse_inputs(inputs, mode='input'):
 
 def _parse_kwargs(kwargs):
     kwargs_list = []
-    for k,v in kwargs.items():
+    for k, v in kwargs.items():
         if isinstance(v, str):
             v = f'"{v}"'
         kwargs_list.append(f'{k}={v}')

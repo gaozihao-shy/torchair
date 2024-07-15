@@ -50,7 +50,7 @@ def optimize_sym_pack(graph: GraphDef):
             pack_input_idx_list = [host_data_ops[pack_in] for pack_in in pack_op.input]
 
             with graph:
-                new_data = ge._Data(index=graph.num_inputs,
+                new_data = ge.Data(index=graph.num_inputs,
                                    dtype=_ge_proto_dtype_to_ge_dtype(pack_op.input_desc[0].dtype),
                                    shape=[len(pack_op.input)],
                                    placement='CPU',
