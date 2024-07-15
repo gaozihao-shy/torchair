@@ -63,7 +63,7 @@ cost = end -start
 
 ```python
 import torch_npu
-import torchair.ge_concrete_graph.ge_converter.experimental.patch_for_hcom_allreduce
+import torchair._ge_concrete_graph.ge_converter.experimental.patch_for_hcom_allreduce
 ```
 
 ```python

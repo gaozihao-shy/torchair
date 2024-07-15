@@ -44,7 +44,7 @@ int main(int argc, char** argv) {
        << ", skipped " << unsupported << kEnd;
 
   file << "from typing import Any, Dict, List, Tuple, Union, Callable, Optional" << kEnd;
-  file << "from torchair.ge_concrete_graph.ge_ir_pb2 import GraphDef, OpDef, TensorDescriptor, TensorDef" << kEnd;
+  file << "from torchair._ge_concrete_graph.ge_ir_pb2 import GraphDef, OpDef, TensorDescriptor, TensorDef" << kEnd;
   file << "from torchair.ge.ge_graph import _get_default_ge_graph as get_default_ge_graph" << kEnd;
   file << "from torchair.ge.ge_graph import _get_invalid_desc as get_invalid_desc" << kEnd;
   file << "from torchair.ge.ge_graph import _next_unique_name as next_unique_name" << kEnd;

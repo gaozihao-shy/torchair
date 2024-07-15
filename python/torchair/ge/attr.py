@@ -1,4 +1,4 @@
-from torchair.ge_concrete_graph.ge_ir_pb2 import AttrDef as _AttrDef
+from torchair._ge_concrete_graph.ge_ir_pb2 import AttrDef as _AttrDef
 
 _ListTypeMap = {
     "list.s": 0,
