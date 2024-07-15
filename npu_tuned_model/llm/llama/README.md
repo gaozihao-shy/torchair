@@ -55,7 +55,7 @@ cost = end - start # 每个step的耗时统计
 
 ```python
 import torch_npu
-import torchair._ge_concrete_graph.ge_converter.experimental.patch_for_hcom_allreduce
+import torchair.ge_concrete_graph.ge_converter.experimental.patch_for_hcom_allreduce
 ```
 
 # 性能优化

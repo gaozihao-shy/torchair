@@ -165,8 +165,6 @@ def npu_all_to_all_single_patch_dist(
     output_tensor.copy_(npu_out)
 
 
-torch.distributed.all_to_all_single = npu_all_to_all_single_patch_dist
-
 # 谨记 这个是非原地语义 output入参是为了表达 output tensor中的shape信息，不能使用其地址
 op_all_to_all = npu_define_lib.define(
     "all_to_all(Tensor[] input, Tensor[] output, str tag, int[] ranks, int group_size) -> Tensor[]")
@@ -267,6 +265,3 @@ def npu_all_to_all_patch_dist(
 
     for i, _ in enumerate(output_tensor_list):
         output_tensor_list[i].copy_(npu_out_list[i])
-
-
-torch.distributed.all_to_all = npu_all_to_all_patch_dist

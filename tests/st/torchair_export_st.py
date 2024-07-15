@@ -7,7 +7,6 @@ import unittest.mock
 import torch
 import torch.distributed._functional_collectives as funcol
 import torchair
-import torchair._ge_concrete_graph.ge_converter.experimental.hcom_allreduce
 from torchair._ge_concrete_graph.ge_ir_pb2 import ModelDef
 from torchair.core.utils import logger
 
@@ -504,7 +503,7 @@ class AllReduceSingeGroup(torch.nn.Module):
 
     def forward(self, x, y):
         x = x + y + self.p + self.p2
-        torch.distributed.all_reduce(x)
+        torch.distributed.all_reduce(x, op=torch.distributed.ReduceOp.SUM)
         return x
 
 

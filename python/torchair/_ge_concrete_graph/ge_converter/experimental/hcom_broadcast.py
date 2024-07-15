@@ -55,4 +55,3 @@ def npu_broadcast_patch_dist(input_tensor, src, group=None, async_op=False):
 
 npu_define_lib.impl(op_broadcast, broadcast_meta, 'Meta')
 npu_define_lib.impl(op_broadcast, broadcast_npu, 'PrivateUse1')
-torch.distributed.broadcast = npu_broadcast_patch_dist
