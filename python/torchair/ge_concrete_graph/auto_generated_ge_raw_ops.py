@@ -42370,8 +42370,8 @@ def SigmoidFocalLoss(pred: Tensor, target: Tensor, weight: Optional[Tensor], *, 
 
 
 # This api is auto-generated from IR DynamicQuant
-@auto_convert_to_tensor([False, False], [False, True])
-def DynamicQuant(x: Tensor, *, smooth_scales: Optional[Tensor]=None, group_index: Optional[Tensor]=None, is_symmetrical: bool=True, dst_type: int=2, dependencies=[], node_name=None):
+@auto_convert_to_tensor([False, False, False], [False, True, True], inputs_tensor_type=[TensorType.TT_UNKNOWN, TensorType.TT_UNKNOWN, TensorType.TT_INDEX_NUMBER])
+def DynamicQuant(x: Tensor, smooth_scales: Optional[Tensor], group_index: Optional[Tensor], *, is_symmetrical: bool=True, dst_type: int=2, dependencies=[], node_name=None):
     """REG_OP(DynamicQuant)\n
 .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))\n
 .OPTIONAL_INPUT(smooth_scales, TensorType({DT_FLOAT16, DT_BF16}))\n
@@ -42395,7 +42395,6 @@ def DynamicQuant(x: Tensor, *, smooth_scales: Optional[Tensor]=None, group_index
     op.input.append(x.tensor)
     op.input_desc.add().CopyFrom(x.desc)
     op.input_desc[-1].name = "x"
-
     if smooth_scales is not None:
         op.input.append(smooth_scales.tensor)
         op.input_desc.add().CopyFrom(smooth_scales.desc)
@@ -42404,19 +42403,18 @@ def DynamicQuant(x: Tensor, *, smooth_scales: Optional[Tensor]=None, group_index
         op.input.append('')
         op.input_desc.add().CopyFrom(get_invalid_desc())
         op.input_desc[-1].name = "smooth_scales"
-
     if group_index is not None:
         op.input.append(group_index.tensor)
         op.input_desc.add().CopyFrom(group_index.desc)
         op.input_desc[-1].name = "group_index"
-    else:
-        op.input.append('')
-        op.input_desc.add().CopyFrom(get_invalid_desc())
-        op.input_desc[-1].name = "group_index"
+    # else:
+    #     op.input.append('')
+    #     op.input_desc.add().CopyFrom(get_invalid_desc())
+    #     op.input_desc[-1].name = "group_index"
 
     # process attrs
     # op.attr["is_symmetrical"].b = is_symmetrical
-    # op.attr["dst_type"].i = 2
+    # op.attr["dst_type"].i = dst_type
 
     # process outputs
     output_index = 0
@@ -42425,14 +42423,15 @@ def DynamicQuant(x: Tensor, *, smooth_scales: Optional[Tensor]=None, group_index
     output_index += 1
     op.output_desc.add().name = "scale"
     scale = Tensor(op, output_index)
-    # output_index += 1
-    # if not is_symmetrical:
-    #     op.output_desc.add().name = "offset"
-    #     offset = Tensor(op, output_index)
-    #     output_index += 1
-    #     return y, scale, offset
-
+    output_index += 1
+    
     # return outputs
+    if not is_symmetrical:
+        op.output_desc.add().name = "offset"
+        offset = Tensor(op, output_index)
+        output_index += 1
+
+        return y, scale, offset
     return y, scale
 
 
