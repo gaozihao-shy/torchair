@@ -9,13 +9,13 @@ from torchair.configs.compiler_config import CompilerConfig
 from torchair.core.utils import logger
 from torchair.inference import set_dim_gears
 from torchair.core._backend import TorchNpuGraph
-from torchair.ge_concrete_graph import ge_apis as ge
-from torchair.ge_concrete_graph.fx2ge_converter import GeConcreteGraph
-from torchair.ge_concrete_graph.ge_graph import GeGraph, DataType
+from torchair._ge_concrete_graph import ge_apis as ge
+from torchair._ge_concrete_graph.fx2ge_converter import GeConcreteGraph
+from torchair.ge.ge_graph import _GeGraph, DataType
 from torchair.core._backend import initialize_graph_engine
-from torchair.ge_concrete_graph.fx2ge_converter import ExecutorType, Placement, _normalize_ge_graph
+from torchair._ge_concrete_graph.fx2ge_converter import ExecutorType, Placement, _normalize_ge_graph
 from torchair.inference._gear_utils import generate_dynamic_dims_option
-from torchair.ge_concrete_graph.ge_graph import _ValueType, _GeInputInfo
+from torchair.ge.ge_graph import _ValueType, _GeInputInfo
 
 
 logger.setLevel(logging.DEBUG)
@@ -244,7 +244,7 @@ class TorchairSt(unittest.TestCase):
         npu_device = _privateuse1_backend.npu_device()
         torch.utils.rename_privateuse1_backend("npu")
 
-        with GeGraph() as graph:
+        with _GeGraph() as graph:
             x = ge.Data(index=0, shape=[2, 2],
                         dtype=DataType.DT_INT32, placement='NPU')
             y = ge.Data(index=1, shape=[],
@@ -274,7 +274,7 @@ class TorchairSt(unittest.TestCase):
         npu_device = _privateuse1_backend.npu_device()
         torch.utils.rename_privateuse1_backend("npu")
 
-        with GeGraph() as graph:
+        with _GeGraph() as graph:
             x = ge.Data(index=0, shape=[2, 2],
                         dtype=DataType.DT_INT32, placement='NPU')
             y = ge.Data(index=1, shape=[],

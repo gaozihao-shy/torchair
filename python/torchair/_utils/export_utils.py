@@ -3,12 +3,12 @@ from typing import TypedDict
 import torch
 
 from torchair.core.utils import logger
-from torchair.ge_concrete_graph import ge_apis as ge
-from torchair.ge_concrete_graph.ge_graph import torch_type_to_ge_type
-from torchair.ge_concrete_graph.ge_graph import compat_as_bytes, GeGraph
-from torchair.ge_concrete_graph.utils import dump_graph
+from torchair._ge_concrete_graph import ge_apis as ge
+from torchair.ge.ge_graph import _torch_type_to_ge_type
+from torchair.ge.ge_graph import _GeGraph
+from torchair._ge_concrete_graph.utils import dump_graph
 from torchair._utils.path_manager import PathManager
-from torchair.ge_concrete_graph.ge_ir_pb2 import ModelDef, GraphDef
+from torchair._ge_concrete_graph.ge_ir_pb2 import ModelDef, GraphDef
 
 
 def _sort_graph_data_index(graph: GraphDef):
@@ -61,7 +61,7 @@ def get_export_file_name(export_name):
 
 def _make_const_node(input_tensor, name):
     y = ge.Const(input_tensor.cpu(),
-                 dtype=torch_type_to_ge_type(input_tensor.dtype),
+                 dtype=_torch_type_to_ge_type(input_tensor.dtype),
                  node_name=name,
                  readable=False)
     return y
@@ -100,7 +100,7 @@ def _convert_data_to_const(inputs, export_graph, file_path, weight_name):
             logger.debug(f'  Weight {i} dtype: {inp.dtype} shape: {inp.shape}')
             if weight_externalized:
                 y = ge.FileConstant(shape=list(inp.shape),
-                                    dtype=torch_type_to_ge_type(inp.dtype),
+                                    dtype=_torch_type_to_ge_type(inp.dtype),
                                     file_path=file_path + "/" + file_id.replace(".", "_"),
                                     node_name=export_graph.op[i].name)
             else:
@@ -142,7 +142,7 @@ _next_export_graph_id = 0
 
 
 def make_export_graph(ori_graph, inputs, root_file_path, weight_name):
-    export_graph = GeGraph()
+    export_graph = _GeGraph()
     export_graph.MergeFrom(ori_graph._proto)
     export_graph.set_used_process_group(ori_graph.used_process_group)
     logger.debug(f'exported graph name: {export_graph.name}')

@@ -1,8 +1,8 @@
 from typing import Dict, Union, List, Optional, Tuple
+
 from torchair.ge.attr import _Attr
-from torchair.ge_concrete_graph.ge_graph import get_default_ge_graph, next_unique_name
-from torchair.ge_concrete_graph.ge_graph import Tensor
-from torchair.ge_concrete_graph.ge_graph import get_invalid_desc
+from torchair.ge.ge_graph import _get_default_ge_graph, _next_unique_name, _get_invalid_desc
+from torchair.ge.ge_graph import _Tensor as Tensor
 
 
 def _assemble_inputs(op, inputs):
@@ -23,7 +23,7 @@ def _assemble_inputs(op, inputs):
 
         if tensor is None:
             op.input.append('')
-            op.input_desc.add().CopyFrom(get_invalid_desc())
+            op.input_desc.add().CopyFrom(_get_invalid_desc())
             op.input_desc[-1].name = name
             continue
 
@@ -96,9 +96,9 @@ def _assemble_outputs(op, outputs):
 def custom_op(op_type: str, *, inputs: Optional[Dict[str, Optional[Union['Tensor', List['Tensor']]]]],
               outputs: Optional[List[Union[str, Tuple[str, int]]]], attrs: Optional[Dict[str, '_Attr']] = None,
               node_name: Optional[str] = None):
-    op = get_default_ge_graph().op.add()
+    op = _get_default_ge_graph().op.add()
     op.type = op_type
-    op.name = next_unique_name(node_name, op_type)
+    op.name = _next_unique_name(node_name, op_type)
 
     _assemble_inputs(op, inputs)
     _assemble_attrs(op, attrs)

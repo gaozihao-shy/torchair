@@ -179,7 +179,7 @@ print(graph_result)
     2. **converter的函数签名**
         
         ```python
-        from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec
+        from torchair.ge.ge_graph import Tensor, TensorSpec
 
         @register_fx_node_ge_converter(torch.ops.aten.add.Tensor)
         def conveter_aten_add_Tensor(
@@ -192,7 +192,7 @@ print(graph_result)
         ```
         我们逐行解释下上述代码片段：
         ```python
-        from torchair.ge_concrete_graph.ge_graph import Tensor, TensorSpec
+        from torchair.ge.ge_graph import Tensor, TensorSpec
         ```
         文件的开头从GE graph的文件中导入了Tensor和TensorSpec，这两个类分别表示GE图上的Tensor和TensorSpec。
         需要特别注意的是，Tensor和TensorSpec绝不是运行时的真实数据，你只能从Tensor上获得dtype和rank信息，而不能从Tensor上获得shape和数据。
@@ -217,7 +217,7 @@ print(graph_result)
         表示fx图上的aten.add.Tensor节点的alpha入参，其类型为Number(字面值)或者GE图上的Tensor，其默认值为1。
 
         ```python
-        meta_outputs: Union[TensorSpec, List[TensorSpec]] = None):
+        meta_outputs: Union[TensorSpec, List[TensorSpec]] = None:
         ```
         可以发现conveter_aten_add_Tensor函数的入参与torch.ops.aten.add.Tensor几乎完全一致，但是多一个名为meta_outputs的入参外完全一致。
         meta_outputs是GE graph下定义的`TensorSpec`或`List[TensorSpec]`(aten节点有动态输出时)类型，TensorSpec是对一个节点输出的描述信息。meta_outputs是在指示converter，最终你应该输入一个什么样的Tensor。meta_outputs由原始fx节点输出的aten.Tensor转换而来，包含dtype和rank信息。
