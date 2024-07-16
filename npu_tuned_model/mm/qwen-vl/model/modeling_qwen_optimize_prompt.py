@@ -832,8 +832,7 @@ class QWenLMHeadModel(QWenPreTrainedModel):
                                                                           past_key_values[0][0], past_key_values_length)
 
         # ifa Computational optimization inputs
-        kv_padding_size = torch.tensor(self.model.max_position_embeddings - self.prompt_length,
-                                       device=position_ids.device)
+        kv_padding_size = torch.tensor(self.config.max_position_embeddings - prompt_length, device=position_ids.device)
         actual_seq_len = (position_ids[:, -1] + 1).cpu().tolist()
 
         model_inputs.update(
@@ -861,7 +860,7 @@ class QWenLMHeadModel(QWenPreTrainedModel):
     def _mark_model_inputs_static(self, model_inputs):
         for key, value in model_inputs.items():
             if key == "past_key_values":
-                for i in range(self.model.num_hidden_layers):
+                for i in range(self.config.num_hidden_layers):
                     torch._dynamo.mark_static(value[i][0])
                     torch._dynamo.mark_static(value[i][1])
             elif isinstance(value, torch.Tensor):
@@ -1201,7 +1200,7 @@ def apply_rotary_pos_emb(q, k, cos, sin):
     batch, seq_len, num_heads, head_dim = q.shape
     cos = cos.expand(batch, seq_len, 1, head_dim)
     sin = sin.expand(batch, seq_len, 1, head_dim)
-    return torch_npu.npu_apply_rotary_pos_emb(q, k, cos, sin)
+    return torch_npu.npu_apply_rotary_pos_emb(q.contiguous(), k.contiguous(), cos, sin)
 
 
 class _RMSNorm(torch.nn.Module):

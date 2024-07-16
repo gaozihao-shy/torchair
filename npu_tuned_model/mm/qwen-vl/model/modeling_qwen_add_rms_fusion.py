@@ -1155,7 +1155,7 @@ def apply_rotary_pos_emb(q, k, cos, sin):
     batch, seq_len, num_heads, head_dim = q.shape
     cos = cos.expand(batch, seq_len, 1, head_dim)
     sin = sin.expand(batch, seq_len, 1, head_dim)
-    return torch_npu.npu_apply_rotary_pos_emb(q, k, cos, sin)
+    return torch_npu.npu_apply_rotary_pos_emb(q.contiguous(), k.contiguous(), cos, sin)
 
 
 class _RMSNorm(torch.nn.Module):

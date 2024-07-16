@@ -213,12 +213,6 @@ class QWenAttention(nn.Module):
         value = self._split_heads(value, self.num_heads, self.head_dim)
 
         if rotary_pos_emb is not None:
-            # if q_len > 1:
-            #     cur_len = query.shape[1]
-            #     rotary_pos_emb = [i[:, 0 - cur_len:, :, :] for i in rotary_pos_emb]
-            # else:
-            #     cur_len = updated_kv_positions.reshape(-1)[0]
-            #     rotary_pos_emb = [i[:, cur_len:cur_len + 1, :, :] for i in rotary_pos_emb]
             rotary_pos_emb = (rotary_pos_emb,) * 2
             q_pos_emb, k_pos_emb = rotary_pos_emb
             # Slice the pos emb for current inference
