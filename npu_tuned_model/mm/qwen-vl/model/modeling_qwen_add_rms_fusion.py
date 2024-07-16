@@ -534,6 +534,7 @@ class QWenModel(QWenPreTrainedModel):
             from torchair.configs.compiler_config import CompilerConfig
             config = CompilerConfig()
             config.experimental_config.frozen_parameter = True
+            config.experimental_config.tiling_schedule_optimize = True
             npu_backend = tng.get_npu_backend(compiler_config=config)
             self._wrap_qwen_block = torch.compile(self._wrap_qwen_block, dynamic=False, fullgraph=True,
                                                   backend=npu_backend)

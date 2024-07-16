@@ -174,7 +174,7 @@ class QWenAttention(nn.Module):
 
         return attn_output, attn_weights
 
-    def _flash_attn(self, q_len, query, key, value, attention_mask=None):
+    def _flash_attn(self, q_len, query, key, value, kv_padding_size, actual_seq_len, attention_mask=None):
         attention_mask = attention_mask.to(torch.bool)
         if q_len > 1:
             attn_output = torch_npu.npu_prompt_flash_attention(query, key.contiguous(),
@@ -188,6 +188,8 @@ class QWenAttention(nn.Module):
                                                               value.contiguous(), num_heads=self.num_heads,
                                                               input_layout="BSND",
                                                               scale_value=self.scale_value,
+                                                              actual_seq_lengths=actual_seq_len,
+                                                              kv_padding_size=kv_padding_size,
                                                               atten_mask=attention_mask)
         return attn_output
 
@@ -208,6 +210,8 @@ class QWenAttention(nn.Module):
         registered_causal_mask: Optional[torch.Tensor] = None,
         layer_past: Optional[Tuple[torch.Tensor]] = None,
         updated_kv_positions: Optional[torch.LongTensor] = None,
+        kv_padding_size: Optional[torch.LongTensor] = None,
+        actual_seq_len: Optional[list] = None,
         attention_mask: Optional[torch.FloatTensor] = None,
         head_mask: Optional[torch.FloatTensor] = None,
         encoder_hidden_states: Optional[torch.Tensor] = None,
@@ -240,7 +244,7 @@ class QWenAttention(nn.Module):
             seq_end = key.size(1)
             query = query * self.logn_tensor[:, seq_start:seq_end, :, :].expand_as(query)
 
-        attn_output = self._flash_attn(q_len, query, key, value, attention_mask)
+        attn_output = self._flash_attn(q_len, query, key, value, kv_padding_size, actual_seq_len, attention_mask)
         context_layer = self._merge_heads(
             attn_output, self.num_heads, self.head_dim
         )
@@ -295,6 +299,8 @@ class QWenBlock(nn.Module):
         past_residual: Optional[torch.Tensor] = None,
         rotary_pos_emb: Optional[List[torch.Tensor]] = None,
         updated_kv_positions: Optional[torch.LongTensor] = None,
+        kv_padding_size: Optional[torch.LongTensor] = None,
+        actual_seq_len: Optional[list] = None,
         registered_causal_mask: Optional[torch.Tensor] = None,
         layer_past: Optional[Tuple[torch.Tensor]] = None,
         attention_mask: Optional[torch.FloatTensor] = None,
@@ -312,6 +318,8 @@ class QWenBlock(nn.Module):
             registered_causal_mask=registered_causal_mask,
             layer_past=layer_past,
             updated_kv_positions=updated_kv_positions,
+            kv_padding_size=kv_padding_size,
+            actual_seq_len=actual_seq_len,
             attention_mask=attention_mask,
             head_mask=head_mask,
             use_cache=use_cache,
@@ -443,6 +451,8 @@ class QWenModel(QWenPreTrainedModel):
                          past_key_values,
                          rotary_pos_emb,
                          updated_kv_positions,
+                         kv_padding_size,
+                         actual_seq_len,
                          attention_mask,
                          head_mask,
                          encoder_hidden_states,
@@ -484,6 +494,8 @@ class QWenModel(QWenPreTrainedModel):
                     layer_past=layer_past,
                     rotary_pos_emb=rotary_pos_emb,
                     updated_kv_positions=updated_kv_positions,
+                    kv_padding_size=kv_padding_size,
+                    actual_seq_len=actual_seq_len,
                     registered_causal_mask=self.registered_causal_mask,
                     attention_mask=attention_mask,
                     head_mask=head_mask[i],
@@ -520,6 +532,8 @@ class QWenModel(QWenPreTrainedModel):
         img_pos: Optional[torch.LongTensor] = None,
         rotary_pos_emb: Optional[List[torch.Tensor]] = None,
         updated_kv_positions: Optional[torch.LongTensor] = None,
+        kv_padding_size: Optional[torch.LongTensor] = None,
+        actual_seq_len: Optional[list] = None,
         inputs_embeds: Optional[torch.FloatTensor] = None,
         encoder_hidden_states: Optional[torch.Tensor] = None,
         encoder_attention_mask: Optional[torch.FloatTensor] = None,
@@ -534,6 +548,7 @@ class QWenModel(QWenPreTrainedModel):
             from torchair.configs.compiler_config import CompilerConfig
             config = CompilerConfig()
             config.experimental_config.frozen_parameter = True
+            config.experimental_config.tiling_schedule_optimize = True
             npu_backend = tng.get_npu_backend(compiler_config=config)
             self._wrap_qwen_block = torch.compile(self._wrap_qwen_block, dynamic=False, fullgraph=True,
                                                   backend=npu_backend)
@@ -609,6 +624,8 @@ class QWenModel(QWenPreTrainedModel):
                                                                                                 past_key_values,
                                                                                                 rotary_pos_emb,
                                                                                                 updated_kv_positions,
+                                                                                                kv_padding_size,
+                                                                                                actual_seq_len,
                                                                                                 attention_mask,
                                                                                                 head_mask,
                                                                                                 encoder_hidden_states,
@@ -814,6 +831,11 @@ class QWenLMHeadModel(QWenPreTrainedModel):
         attention_mask = self.transformer._prepare_decoder_attention_mask(attention_mask, (batch_size, seq_length),
                                                                           past_key_values[0][0], past_key_values_length)
 
+        # ifa Computational optimization inputs
+        kv_padding_size = torch.tensor(self.model.max_position_embeddings - self.prompt_length,
+                                       device=position_ids.device)
+        actual_seq_len = (position_ids[:, -1] + 1).cpu().tolist()
+
         model_inputs.update(
             {
                 "past_key_values": past_key_values,
@@ -825,10 +847,25 @@ class QWenLMHeadModel(QWenPreTrainedModel):
                 "img_pos": img_pos,
                 "rotary_pos_emb": rotary_pos_emb,
                 "updated_kv_positions": updated_kv_positions,
+                "kv_padding_size": kv_padding_size,
+                "actual_seq_len": actual_seq_len,
             }
         )
+
+        # 在走动态图模式场景下，实际增量是静态图，所以标记增量的输入tensor为static
+        # fa算子设置了actual_seq_len，需要走动态图mark_static
+        if actual_seq_len is not None:
+            self._mark_model_inputs_static(model_inputs)
         return model_inputs
 
+    def _mark_model_inputs_static(self, model_inputs):
+        for key, value in model_inputs.items():
+            if key == "past_key_values":
+                for i in range(self.model.num_hidden_layers):
+                    torch._dynamo.mark_static(value[i][0])
+                    torch._dynamo.mark_static(value[i][1])
+            elif isinstance(value, torch.Tensor):
+                torch._dynamo.mark_static(value)
     def forward(
         self,
         input_ids: Optional[torch.LongTensor] = None,
@@ -841,6 +878,8 @@ class QWenLMHeadModel(QWenPreTrainedModel):
         img_pos: Optional[torch.LongTensor] = None,
         rotary_pos_emb: Optional[List[torch.Tensor]] = None,
         updated_kv_positions: Optional[torch.LongTensor] = None,
+        kv_padding_size: Optional[torch.LongTensor] = None,
+        actual_seq_len: Optional[list] = None,
         inputs_embeds: Optional[torch.FloatTensor] = None,
         encoder_hidden_states: Optional[torch.Tensor] = None,
         encoder_attention_mask: Optional[torch.FloatTensor] = None,
@@ -866,6 +905,8 @@ class QWenLMHeadModel(QWenPreTrainedModel):
             img_pos=img_pos,
             rotary_pos_emb=rotary_pos_emb,
             updated_kv_positions=updated_kv_positions,
+            kv_padding_size=kv_padding_size,
+            actual_seq_len=actual_seq_len,
             inputs_embeds=inputs_embeds,
             encoder_hidden_states=encoder_hidden_states,
             encoder_attention_mask=encoder_attention_mask,
