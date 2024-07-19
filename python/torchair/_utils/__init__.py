@@ -15,6 +15,8 @@ from torch._dynamo.symbolic_convert import break_graph_if_unsupported, Instructi
 from torch._dynamo.exc import Unsupported
 from torch._dynamo.variables.lists import TupleVariable
 from torch._dynamo.variables.nn_module import NNModuleVariable
+from torch._prims_common import  corresponding_complex_dtype
+from torch._refs import _broadcast_shapes
 
 
 aten = torch.ops.aten
@@ -108,6 +110,11 @@ def meta__native_batch_norm_legit_no_training(
     save_mean = input.new_zeros((0,))
     save_rstd = input.new_zeros((0,))
     return output, save_mean, save_rstd
+
+@register_meta_npu(aten.view_as_complex.default)
+def meta_native_view_as_complex(self: Tensor):
+    out_shape = _broadcast_shapes(self.shape)
+    return self.new_empty(out_shape, dtype=corresponding_complex_dtype(self.dtype))
 
 
 def patch_torch_decomp_decompositions():
