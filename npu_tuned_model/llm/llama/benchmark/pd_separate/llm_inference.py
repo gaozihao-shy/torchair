@@ -52,7 +52,7 @@ class SeparateDeployModelRunner:
 
         deepspeed.init_distributed(dist_backend="hccl")
         if os.getenv("EXE_MODE", None) == "dynamo":
-            import torchair._ge_concrete_graph.ge_converter.experimental.patch_for_hcom_allreduce
+            import torchair.ge_concrete_graph.ge_converter.experimental.patch_for_hcom_allreduce
 
         deepspeed_model = deepspeed.init_inference(
             model=self.model,

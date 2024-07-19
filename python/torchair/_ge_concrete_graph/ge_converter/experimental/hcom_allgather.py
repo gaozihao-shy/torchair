@@ -158,4 +158,3 @@ def npu_all_gather_patch_dist(output_tensor_list, tensor, group=None, async_op=F
 
 npu_define_lib.impl(op_allgather, allgather_meta, 'Meta')
 npu_define_lib.impl(op_allgather, allgather_npu, 'PrivateUse1')
-torch.distributed.all_gather = npu_all_gather_patch_dist
