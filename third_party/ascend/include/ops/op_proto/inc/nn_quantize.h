@@ -29,20 +29,34 @@ namespace ge {
 * @brief Function DynamicQuant.
 
 * @par Inputs:
-* one input, including:
+* three inputs, including:
 * @li x: A matrix Tensor, to be quantized. The type support float16, bfloat16.
 * @li smooth_scales: A matrix Tensor, to smooth x before quantization. The type support float16, bfloat16. \n
+* @li group_index: A matrix Tensor, to assign different smooth_scales for rows of x. The type support int32. \n
 
 * @par Outputs:
-* two outputs, including:
+* three outputs, including:
 * y: A matrix Tensor, quantized from x. The type support int8.
 * scale: A matrix Tensor, scale factor used in quantization. The type support float32.
+* offset: A matrix Tensor, offset factor used in quantization. The type support float32.
+*         The offset is valid only in symmetrical quantization.
+
+* @par Attributes:
+* two attributes, including:
+* is_symmetrical: switch to symmetrical/asymmetrical quantization, default true(symmetrical). The type support bool.
+* dst_type: The expected output dtype, default and only DT_INT8(torch.int8) now. The type support int.
 */
+
+
 REG_OP(DynamicQuant)
     .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))
     .OPTIONAL_INPUT(smooth_scales, TensorType({DT_FLOAT16, DT_BF16}))
-    .OUTPUT(y, TensorType({DT_INT8}))
+    .OPTIONAL_INPUT(group_index, TensorType({DT_INT32}))
+    .OUTPUT(y, TensorType({DT_INT8, DT_INT4}))
     .OUTPUT(scale, TensorType({DT_FLOAT}))
+    .OUTPUT(offset, TensorType({DT_FLOAT}))
+    .ATTR(is_symmetrical, Bool, true)
+    .ATTR(dst_type, int, DataType::DT_INT8)
     .OP_END_FACTORY_REG(DynamicQuant)
 
 } // namespace ge
