@@ -79,10 +79,9 @@ def conveter_aten_randint_default(
 ):
     """NB: aten::randint(SymInt high, SymInt[] size, *, ScalarType? dtype=4, Layout? layout=None, Device? device=None, bool? pin_memory=None) -> Tensor"""
     if isinstance(size, Tensor):
-        raise RuntimeError("torch.ops.aten.randint.default ge converter is not supported"
-                                  " when size is tensor")
+        raise RuntimeError("torch.ops.aten.randint.default ge converter is not supported when size is tensor.")
     if not isinstance(high, Tensor) and high <= 0:
-        raise RuntimeError(f"from must be less than to, but now from is 0, to is {high}")
+        raise RuntimeError(f"from must be less than high, but now from is 0, high is {high}")
 
     _, result = randint_checkpoint(high, size, None, dtype, layout, device, pin_memory, meta_outputs, None)
     return result

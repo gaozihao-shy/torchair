@@ -43,7 +43,7 @@ def conveter_aten_new_empty_default(
         dtype = torch_type_to_ge_type(dtype)
     size = dtype_promote(size, target_dtype=DataType.DT_INT32)
     if layout is not None and layout != torch.strided:
-        raise RuntimeError("torch.ops.aten.new_empty.default ge_converter is only supported on dense tensor now!")
+        raise RuntimeError(f"torch.ops.aten.new_empty.default layout only support torch.strided, but now is {layout}!")
     return ge.Empty(size, dtype=dtype)
 
 
