@@ -1,17 +1,25 @@
+import dataclasses
 import os
-import logging
-import shutil
 from typing import Any, Dict, Iterator, List, Optional, Tuple, Union
+
 import torch
 import torch.distributed as dist
-import torch_npu
 import torchair
-from torchair.core.utils import logger
+
+import torchair.inference
+from torchair.inference._cache_compiler import CompiledModel, ModelCacheSaver
 from torchair.configs.compiler_config import CompilerConfig
+
 
 config = CompilerConfig()
 npu_backend = torchair.get_npu_backend(compiler_config=config)
 torchair.patch_for_hcom()
+
+
+@dataclasses.dataclass
+class InputMeta:
+    data: torch.Tensor
+    is_prompt: bool
 
 
 class allgather(torch.nn.Module):
@@ -39,6 +47,28 @@ class Broadcast(torch.nn.Module):
     def forward(self, x, src):
         dist.broadcast(x, src)
         return x
+
+
+class AllGatherCache(torch.nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.cached_prompt = torchair.inference.cache_compile(self.prompt, ge_cache=True)
+        self.cached_decode = torchair.inference.cache_compile(self.decode, ge_cache=True)
+
+    def _forward(self, x, y):
+        torch.distributed.all_gather(x, y.data)
+        return x
+
+    def forward(self, x: List[torch.Tensor], y: InputMeta):
+        if y.is_prompt:
+            return self.cached_prompt(x, y)
+        return self.cached_decode(x, y)
+
+    def prompt(self, x, y):
+        return self._forward(x, y)
+
+    def decode(self, x, y):
+        return self._forward(x, y)
 
 
 def test_allgather_dynamic(rank, world_size):
@@ -270,6 +300,41 @@ def test_broadcast_dynamic(rank, world_size):
     dist.destroy_process_group()
 
 
+def test_allgather_create_ge_cache(rank, world_size):
+    torch.npu.set_device("npu:" + str(rank))
+    dist.init_process_group("hccl", rank=rank, world_size=world_size, group_name="glf")
+    x = torch.ones(2, 2, dtype=torch.int64).to("npu:" + str(rank)) + 1 + 2 * rank
+    tensor_list = [torch.zeros(2, 2, dtype=torch.int64).to("npu:" + str(rank)) for _ in range(2)]
+    cache_mod = AllGatherCache()
+    mod = allgather()
+    mod = mod.to("npu:" + str(rank))
+    cache_mod = cache_mod.to("npu:" + str(rank))
+    ori_result = mod(tensor_list, x)
+    prompt1 = InputMeta(x, True)
+    prompt_cache_bin = CompiledModel.get_cache_bin(cache_mod.prompt, ge_cache=True)
+    ModelCacheSaver.remove_cache(os.path.abspath(os.path.dirname(prompt_cache_bin)))
+    compile_result = cache_mod(tensor_list, prompt1)
+    for i, t in enumerate(compile_result):
+        assert t.equal(ori_result[i])
+
+
+def test_allgather_run_ge_cache(rank, world_size):
+    torch.npu.set_device("npu:" + str(rank))
+    dist.init_process_group("hccl", rank=rank, world_size=world_size, group_name="glf")
+    x = torch.ones(2, 2, dtype=torch.int64).to("npu:" + str(rank)) + 1 + 2 * rank
+    tensor_list = [torch.zeros(2, 2, dtype=torch.int64).to("npu:" + str(rank)) for _ in range(2)]
+    cache_mod = AllGatherCache()
+    mod = allgather()
+    mod = mod.to("npu:" + str(rank))
+    cache_mod = cache_mod.to("npu:" + str(rank))
+    ori_result = mod(tensor_list, x)
+    torch._dynamo.reset()
+    prompt1 = InputMeta(x, True)
+    compile_result = cache_mod(tensor_list, prompt1)
+    for i, t in enumerate(compile_result):
+        assert t.equal(ori_result[i])
+
+
 def mp():
     world_size = 2
     # == == == == == == == == =  case1 allgather动态入图 == == == == == == == == ==
@@ -305,6 +370,12 @@ def mp():
     # =================  case 11 broadcast动态入图==================
     torch.multiprocessing.spawn(test_broadcast_dynamic, args=(world_size,), nprocs=world_size, join=True)
     print("==================case 11 pass =============================", flush=True)
+    # =================  case 12 创建多卡gecache==================
+    torch.multiprocessing.spawn(test_allgather_create_ge_cache, args=(world_size,), nprocs=world_size, join=True)
+    print("==================case 12 pass =============================", flush=True)
+    # =================  case 13 使用多卡gecache==================
+    torch.multiprocessing.spawn(test_allgather_run_ge_cache, args=(world_size,), nprocs=world_size, join=True)
+    print("==================case 13 pass =============================", flush=True)
     print("==================all case allgather、allgather_in_tensor、broadcast pass =================", flush=True)
 
 
