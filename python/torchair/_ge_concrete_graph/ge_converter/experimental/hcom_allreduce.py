@@ -31,9 +31,12 @@ def convert_reduce_op(op):
 
 
 def npu_allreduce_patch_dist(tensor, op="sum", group=None, async_op=False):
+    if async_op:
+        return torch.distributed.distributed_c10d.all_reduce(tensor, op, group, async_op)
     op = convert_reduce_op(op)
     group = _world.default_pg if group is None else group
     tensor.copy_(torch.distributed._functional_collectives.all_reduce(tensor, op, group))
+    return
 
 
 def patch_for_deepspeed_allreduce():
