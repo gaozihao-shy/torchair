@@ -1,5 +1,5 @@
 from typing import Any, Dict, List, Tuple, Union, Callable, Optional
-
+import importlib
 from torchair._ge_concrete_graph.ge_ir_pb2 import GraphDef, OpDef, TensorDescriptor, TensorDef
 from torchair._ge_concrete_graph.ge_ir_pb2 import DataType as ProtoDataType
 from torchair.ge._ge_graph import get_default_ge_graph, next_unique_name
@@ -10,8 +10,12 @@ from torchair.ge._ge_graph import trans_to_list_list_int, trans_to_list_list_flo
 from torchair.ge._ge_graph import _ge_dtype_to_ge_proto_dtype
 
 from torchair.ge._ge_graph import Cast, Const, Data
-from torchair._ge_concrete_graph.auto_generated_ge_raw_ops import *
 from torchair._ge_concrete_graph.dynamic_output_ops import *
+
+auto_generated_ge_raw_ops = importlib.import_module("torchair._ge_concrete_graph.auto_generated_ge_raw_ops")
+for func_name in dir(auto_generated_ge_raw_ops):
+    if not func_name.startswith("__"):
+        globals()[func_name] = getattr(auto_generated_ge_raw_ops, func_name)
 
 
 @auto_convert_to_tensor([], [])
