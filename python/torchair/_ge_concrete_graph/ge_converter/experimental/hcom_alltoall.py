@@ -151,6 +151,11 @@ def npu_all_to_all_single_patch_dist(
     group=None,
     async_op=False,
 ):
+    if async_op:
+        return torch.distributed.distributed_c10d.all_to_all_single(output_tensor, input_tensor,
+                                                                    output_split_sizes,
+                                                                    input_split_sizes,
+                                                                    group, async_op)
     c10d._check_single_tensor(output_tensor, "output_tensor")
     c10d._check_single_tensor(input_tensor, "input_tensor")
     c10d._ensure_all_tensors_same_dtype(output_tensor, input_tensor)
@@ -163,6 +168,7 @@ def npu_all_to_all_single_patch_dist(
     npu_out = torch.ops.npu_define.all_to_all_single(input_tensor, output_split_sizes, input_split_sizes,
                                                      tag, ranklist, len(ranklist))
     output_tensor.copy_(npu_out)
+    return
 
 
 # 谨记 这个是非原地语义 output入参是为了表达 output tensor中的shape信息，不能使用其地址
@@ -249,6 +255,8 @@ def npu_all_to_all_patch_dist(
         group=None,
         async_op=False,
 ):
+    if async_op:
+        return torch.distributed.distributed_c10d.all_to_all(output_tensor_list, input_tensor_list, group, async_op)
     if len(input_tensor_list) != len(output_tensor_list):
         raise AssertionError
     if group is None:
@@ -265,3 +273,4 @@ def npu_all_to_all_patch_dist(
 
     for i, _ in enumerate(output_tensor_list):
         output_tensor_list[i].copy_(npu_out_list[i])
+    return

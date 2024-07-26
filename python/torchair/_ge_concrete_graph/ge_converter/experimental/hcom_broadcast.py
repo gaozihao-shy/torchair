@@ -45,12 +45,15 @@ def conveter_broadcast(
 
 
 def npu_broadcast_patch_dist(input_tensor, src, group=None, async_op=False):
+    if async_op:
+        return torch.distributed.distributed_c10d.broadcast(input_tensor, src, group, async_op)
     if group is None:
         group = c10d._world.default_pg
     ranks = torch.distributed.get_process_group_ranks(group)
     tag = c10d._get_group_tag(group)
     out = torch.ops.npu_define.broadcast(input_tensor, src, tag, ranks, len(ranks))
     input_tensor.copy_(out)
+    return
 
 
 npu_define_lib.impl(op_broadcast, broadcast_meta, 'Meta')

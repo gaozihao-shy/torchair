@@ -51,6 +51,8 @@ def conveter_allgather_in_tensor(
 
 
 def npu_allgather_in_tensor_patch_dist(output_tensor, input_tensor, group=None, async_op=False):
+    if async_op:
+        return torch.distributed.distributed_c10d.all_gather(output_tensor, input_tensor, group, async_op)
     if group is None:
         group = c10d._world.default_pg
     ranklist = torch.distributed.get_process_group_ranks(group)
@@ -59,11 +61,11 @@ def npu_allgather_in_tensor_patch_dist(output_tensor, input_tensor, group=None, 
     ops_output_tensor = output_tensor.new_empty(output_tensor.size())
     out = torch.ops.npu_define.allgather_in_tensor(ops_output_tensor, input_tensor, tag, ranklist, size_)
     output_tensor.copy_(out)
+    return
 
 
 npu_define_lib.impl(op_allgather_in_tensor, allgather_in_tensor_meta, 'Meta')
 npu_define_lib.impl(op_allgather_in_tensor, allgather_in_tensor_npu, 'PrivateUse1')
-torch.distributed.all_gather_into_tensor = npu_allgather_in_tensor_patch_dist
 
 
 def allgather_npu(
@@ -141,6 +143,8 @@ def allgather_decomposition(
 
 
 def npu_all_gather_patch_dist(output_tensor_list, tensor, group=None, async_op=False):
+    if async_op:
+        return torch.distributed.all_gather(output_tensor_list, tensor, group, async_op)
     if group is None:
         group = c10d._world.default_pg
     ranklist = torch.distributed.get_process_group_ranks(group)
@@ -154,6 +158,7 @@ def npu_all_gather_patch_dist(output_tensor_list, tensor, group=None, async_op=F
     npu_out_list = torch.ops.npu_define.allgather(output_tensor_list, tensor, tag, ranklist, size_)
     for i, _ in enumerate(output_tensor_list):
         output_tensor_list[i].copy_(npu_out_list[i])
+    return
 
 
 npu_define_lib.impl(op_allgather, allgather_meta, 'Meta')
