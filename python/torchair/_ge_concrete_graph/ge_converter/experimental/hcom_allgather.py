@@ -53,8 +53,11 @@ def conveter_allgather_in_tensor(
 def npu_allgather_in_tensor_patch_dist(output_tensor, input_tensor, group=None, async_op=False):
     if not torch.distributed._functional_collectives._are_we_tracing():
         return torch.distributed.distributed_c10d.all_gather_into_tensor(output_tensor, input_tensor, group, async_op)
-    if not async_op:
-        AssertionError(f'Unsupport async_op = True in compile')
+    if async_op:
+        AssertionError(f'When you enable torch.compile or use the cache_compile feature, '
+                       f'use the patch_for_hcom interface to ensure that collective communication functions '
+                       f'are included in the graph. However, unlike the eager mode, the compile mode '
+                       f'does not support the async_op = True parameter for collective communication APIs.')
     if group is None:
         group = c10d._world.default_pg
     ranklist = torch.distributed.get_process_group_ranks(group)
@@ -146,8 +149,11 @@ def allgather_decomposition(
 def npu_all_gather_patch_dist(output_tensor_list, tensor, group=None, async_op=False):
     if not torch.distributed._functional_collectives._are_we_tracing():
         return torch.distributed.distributed_c10d.all_gather(output_tensor_list, tensor, group, async_op)
-    if not async_op:
-        AssertionError(f'Unsupport async_op = True in compile')
+    if async_op:
+        AssertionError(f'When you enable torch.compile or use the cache_compile feature, '
+                       f'use the patch_for_hcom interface to ensure that collective communication functions '
+                       f'are included in the graph. However, unlike the eager mode, the compile mode '
+                       f'does not support the async_op = True parameter for collective communication APIs.')
     if group is None:
         group = c10d._world.default_pg
     ranklist = torch.distributed.get_process_group_ranks(group)
