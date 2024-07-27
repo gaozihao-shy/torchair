@@ -148,6 +148,7 @@ if __name__ == "__main__":
         "input_max_len": 1024,  # 输入padding的长度
         "max_new_tokens": 1024,  # 最大输出token个数
     }
+    os.environ["DYNAMIC_COMPILE"] = "True"
     os.environ["EXE_MODE"] = args.execute_mode
     run_llama(args.model_path, **config)
     logging.info("model run success")
