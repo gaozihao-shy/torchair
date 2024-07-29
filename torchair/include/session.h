@@ -10,6 +10,8 @@
 #include "ge/ge_allocator.h"
 
 namespace tng {
+const uint32_t INNER_CANN_VERSION_NO_C_API = 1;
+const uint32_t INNER_CANN_VERSION_HAS_C_API = 2;
 class Session {
  public:
   static Session &GetInstance() {
@@ -45,6 +47,8 @@ class Session {
 
   Status UpdateGraphRefreshableFeatureMemoryBase(uint32_t id, const void *const memory, size_t size);
 
+  uint32_t GetInnerCannVersion();
+
  private:
   Session() : initialized_(false), status_(Status::Success()){};
   std::mutex mu_;
@@ -53,6 +57,7 @@ class Session {
   Status status_;
   int32_t device_index_ = -1;
   bool auto_tune_init_ = false;
+  uint32_t inner_cann_version_ = INNER_CANN_VERSION_NO_C_API;
 };
 }  // namespace tng
 
