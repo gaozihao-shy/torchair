@@ -12,11 +12,11 @@ def codegen(graph):
     if os.environ.get('ASCIR_NOT_READY', None) == "1":
         return codegen_stub(graph)
 
-    from pyautofuse import Autofuser, ascir
+    from pyautofuse import Autofuser, AutofuserOptions, ascir
     print("Graph before fuse")
     print(ascir.utils.debug_str(graph))
 
-    fuser = Autofuser({})
+    fuser = Autofuser(AutofuserOptions())
     fused_graph = fuser.autofuse(graph)
     print("Graph after fuse")
     for i in range(len(fused_graph)):
