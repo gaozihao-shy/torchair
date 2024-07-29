@@ -44,11 +44,11 @@ def conveter_aten_minimum_default(
     """NB: aten::minimum(Tensor self, Tensor other) -> Tensor"""
     if meta_outputs.dtype == DataType.DT_BOOL:
         return ge.Mul(self, other)
-    self, other = dtype_promote(self, other, target_dtype=meta_outputs.dtype)
     if meta_outputs.dtype in [DataType.DT_UINT8, DataType.DT_INT16]:
         self, other = dtype_promote(self, other, target_dtype=DataType.DT_INT32)
         outputs = ge.Minimum(self, other)
         return dtype_promote(outputs, target_dtype=meta_outputs.dtype)
+    self, other = dtype_promote(self, other, target_dtype=meta_outputs.dtype)
     return ge.Minimum(self, other)
 
 
