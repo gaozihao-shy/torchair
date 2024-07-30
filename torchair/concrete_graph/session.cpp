@@ -1,5 +1,6 @@
 #include <future>
 #include <chrono>
+#include <dlfcn.h>
 
 #include "checker.h"
 #include "logger.h"
@@ -16,6 +17,18 @@ std::unique_ptr<ge::Session> global_ge_session = nullptr;
 }  // namespace
 
 namespace tng {
+Status GetInternalCannVersion(uint32_t &inner_cann_version_) {
+  void *handle = nullptr;
+  handle = dlopen("libgexx.so", RTLD_NOW);
+  TNG_ASSERT_NOTNULL(handle, "libgexx.so dlopen failed.");
+  if (dlsym(handle, "GeSessionLoadGraph") && dlsym(handle, "GeSessionExecuteGraphWithStreamAysnc")) {
+    inner_cann_version_ = INNER_CANN_VERSION_HAS_C_API;
+  }
+  dlclose(handle);
+  TNG_LOG(INFO) << "Get inner cann api version is " << inner_cann_version_;
+  return Status::Success();
+}
+
 Status Session::Initialize(const std::map<std::string, std::string> &options) {
   if (initialized_) {
     return status_;
@@ -56,6 +69,7 @@ Status Session::Initialize(const std::map<std::string, std::string> &options) {
   TNG_ASSERT(ret == ACL_ERROR_NONE, "ACL set device id failed, return %d", ret);
 
   initialized_ = true;
+  TNG_RETURN_IF_ERROR(GetInternalCannVersion(inner_cann_version_));
   return status_;
 }
 
@@ -190,5 +204,9 @@ Status Session::UpdateGraphRefreshableFeatureMemoryBase(uint32_t id, const void 
   TNG_RETURN_IF_ERROR(EnsureInitialized());
   TNG_ASSERT_GE_OK(global_ge_session->UpdateGraphRefreshableFeatureMemoryBase(id, memory, size));
   return Status::Success();
+}
+
+uint32_t Session::GetInnerCannVersion() {
+  return inner_cann_version_;
 }
 }  // namespace tng
