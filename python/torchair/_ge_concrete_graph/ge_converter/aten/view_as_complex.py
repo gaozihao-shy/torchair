@@ -24,12 +24,6 @@ from torchair._ge_concrete_graph.supported_declaration import _TypedTensor, F32,
     I64, I8, U8, BOOL, Support
 
 
-@declare_supported(
-    [
-        Support(F32(4, 2)),
-        Support(F32(4, 3, 2))
-    ]
-)
 @register_fx_node_ge_converter(torch.ops.aten.view_as_complex.default)
 def conveter_aten_view_as_complex_default(self: Tensor, meta_outputs: TensorSpec = None):
     """NB: aten::view_as_complex(Tensor(a) self) -> Tensor(a)"""
