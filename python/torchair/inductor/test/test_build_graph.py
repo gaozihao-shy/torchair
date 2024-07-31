@@ -94,30 +94,19 @@ class BuildGraphTest(unittest.TestCase):
 
         self.assertEqual(len(kernel_capture.kernels), 1)
         self.assert_graph_equal(kernel_capture.graph_str(0, "NpuKernel0Graph"), f"""
-            def NpuKernel0Graph():
-
-                import os
-                if os.getenv('ASCIR_NOT_READY', None) == "1":
-                    return None
-                from pyautofuse import ascir
                 NpuKernel0Graph = ascir.HintGraph('NpuKernel0Graph')
                 s0 = NpuKernel0Graph.create_size("s0")
                 s1 = NpuKernel0Graph.create_size("s1")
                 z0 = NpuKernel0Graph.create_axis("z0", ascir.SizeExpr([s0,s1]))
-                size_vars = ascir.ops.Data('size_vars')
-                size_vars.attr.sched.exec_order = 0
-                size_vars.attr.sched.axis = []
-                size_vars.y.dtype = ascir.dtypes.float32
-                size_vars.y.size = [ascir.SizeExpr([s0]), ascir.SizeExpr([s1])]
                 arg2_1 = ascir.ops.Data('arg2_1')
-                arg2_1.attr.sched.exec_order = 1
+                arg2_1.attr.sched.exec_order = 0
                 arg2_1.attr.sched.axis = [z0]
                 arg2_1.y.size = [ascir.SizeExpr([s0,s1])]
                 arg2_1.y.dtype = ascir.dtypes.float16
                 arg2_1.y.axis = [z0]
                 arg2_1.y.strides = [ascir.SizeExpr([])]
                 load = ascir.ops.Load('load')
-                load.attr.sched.exec_order = 2
+                load.attr.sched.exec_order = 1
                 load.attr.sched.axis = [z0]
                 load.x = arg2_1.y
                 load.y.dtype = ascir.dtypes.float16
@@ -125,7 +114,7 @@ class BuildGraphTest(unittest.TestCase):
                 load.y.strides = [ascir.SizeExpr([])]
                 load.y.size = [ascir.SizeExpr([s0,s1])]
                 abs = ascir.ops.Abs('abs')
-                abs.attr.sched.exec_order = 3
+                abs.attr.sched.exec_order = 2
                 abs.attr.sched.axis = [z0]
                 abs.x = load.y
                 abs.y.dtype = ascir.dtypes.float16
@@ -133,7 +122,7 @@ class BuildGraphTest(unittest.TestCase):
                 abs.y.strides = [ascir.SizeExpr([])]
                 abs.y.size = [ascir.SizeExpr([s0,s1])]
                 store = ascir.ops.Store('store')
-                store.attr.sched.exec_order = 4
+                store.attr.sched.exec_order = 3
                 store.attr.sched.axis = [z0]
                 store.x = abs.y
                 store.y.dtype = ascir.dtypes.float16
@@ -141,16 +130,14 @@ class BuildGraphTest(unittest.TestCase):
                 store.y.strides = [ascir.SizeExpr([])]
                 store.y.size = [ascir.SizeExpr([s0,s1])]
                 buf0 = ascir.ops.Output('buf0')
-                buf0.attr.sched.exec_order = 5
+                buf0.attr.sched.exec_order = 4
                 buf0.attr.sched.axis = [z0]
                 buf0.y.size = [ascir.SizeExpr([s0]), ascir.SizeExpr([s1])]
                 buf0.y.dtype = ascir.dtypes.float16
                 buf0.x = store.y
 
-                NpuKernel0Graph.set_inputs([size_vars, arg2_1])
-                NpuKernel0Graph.set_outputs([buf0])
-                return NpuKernel0Graph
-            """)
+                NpuKernel0Graph.set_inputs([arg2_1])
+                NpuKernel0Graph.set_outputs([buf0])""")
 
     def test_softmax_graph(self):
         @torch.compile(dynamic=True)
@@ -163,33 +150,22 @@ class BuildGraphTest(unittest.TestCase):
             test_softmax(x)
 
         self.assertEqual(len(kernel_capture.kernels), 1)
-        self.assert_graph_equal(kernel_capture.graph_str(0, "NpuKernel0Graph"), f"""
-            def NpuKernel0Graph():
-
-                import os
-                if os.getenv('ASCIR_NOT_READY', None) == "1":
-                    return None
-                from pyautofuse import ascir
-                NpuKernel0Graph = ascir.HintGraph('NpuKernel0Graph')
+        self.assert_graph_equal(kernel_capture.graph_str(0, "NpuKernel0Graph"),
+                                f"""NpuKernel0Graph = ascir.HintGraph('NpuKernel0Graph')
                 s0 = NpuKernel0Graph.create_size("s0")
                 s1 = NpuKernel0Graph.create_size("s1")
                 s2 = NpuKernel0Graph.create_size("s2")
                 z0 = NpuKernel0Graph.create_axis("z0", ascir.SizeExpr([s0,s1]))
                 z1 = NpuKernel0Graph.create_axis("z1", ascir.SizeExpr([s2]))
-                size_vars = ascir.ops.Data('size_vars')
-                size_vars.attr.sched.exec_order = 0
-                size_vars.attr.sched.axis = []
-                size_vars.y.dtype = ascir.dtypes.float32
-                size_vars.y.size = [ascir.SizeExpr([s0]), ascir.SizeExpr([s1]), ascir.SizeExpr([s2])]
                 arg3_1 = ascir.ops.Data('arg3_1')
-                arg3_1.attr.sched.exec_order = 1
+                arg3_1.attr.sched.exec_order = 0
                 arg3_1.attr.sched.axis = [z0, z1]
                 arg3_1.y.size = [ascir.SizeExpr([s0,s1]), ascir.SizeExpr([s2])]
                 arg3_1.y.dtype = ascir.dtypes.float16
                 arg3_1.y.axis = [z0, z1]
                 arg3_1.y.strides = [ascir.SizeExpr([s2]), ascir.SizeExpr([])]
                 load = ascir.ops.Load('load')
-                load.attr.sched.exec_order = 2
+                load.attr.sched.exec_order = 1
                 load.attr.sched.axis = [z0, z1]
                 load.x = arg3_1.y
                 load.y.dtype = ascir.dtypes.float16
@@ -197,7 +173,7 @@ class BuildGraphTest(unittest.TestCase):
                 load.y.strides = [ascir.SizeExpr([s2]), ascir.SizeExpr([])]
                 load.y.size = [ascir.SizeExpr([s0,s1]), ascir.SizeExpr([s2])]
                 cast = ascir.ops.Cast('cast')
-                cast.attr.sched.exec_order = 3
+                cast.attr.sched.exec_order = 2
                 cast.attr.sched.axis = [z0, z1]
                 cast.x = load.y
                 cast.dst_type = ascir.dtypes.float32
@@ -206,7 +182,7 @@ class BuildGraphTest(unittest.TestCase):
                 cast.y.strides = [ascir.SizeExpr([s2]), ascir.SizeExpr([])]
                 cast.y.size = [ascir.SizeExpr([s0,s1]), ascir.SizeExpr([s2])]
                 max = ascir.ops.Max('max')
-                max.attr.sched.exec_order = 4
+                max.attr.sched.exec_order = 3
                 max.attr.sched.axis = [z0, z1]
                 max.x = cast.y
                 max.attr.hint.compute_type = 'reduce'
@@ -215,7 +191,7 @@ class BuildGraphTest(unittest.TestCase):
                 max.y.strides = [ascir.SizeExpr([]), ascir.SizeExpr([0])]
                 max.y.size = [ascir.SizeExpr([s0,s1]), ascir.SizeExpr([])]
                 store = ascir.ops.Store('store')
-                store.attr.sched.exec_order = 5
+                store.attr.sched.exec_order = 4
                 store.attr.sched.axis = [z0, z1]
                 store.x = max.y
                 store.y.dtype = ascir.dtypes.float32
@@ -223,7 +199,7 @@ class BuildGraphTest(unittest.TestCase):
                 store.y.strides = [ascir.SizeExpr([]), ascir.SizeExpr([0])]
                 store.y.size = [ascir.SizeExpr([s0,s1]), ascir.SizeExpr([])]
                 buf0 = ascir.ops.Workspace('buf0')
-                buf0.attr.sched.exec_order = 6
+                buf0.attr.sched.exec_order = 5
                 buf0.attr.sched.axis = [z0, z1]
                 buf0.y.size = [ascir.SizeExpr([s0,s1]), ascir.SizeExpr([])]
                 buf0.y.dtype = ascir.dtypes.float32
@@ -231,7 +207,7 @@ class BuildGraphTest(unittest.TestCase):
                 buf0.y.axis = [z0, z1]
                 buf0.y.strides = [ascir.SizeExpr([]), ascir.SizeExpr([0])]
                 load1 = ascir.ops.Load('load1')
-                load1.attr.sched.exec_order = 7
+                load1.attr.sched.exec_order = 6
                 load1.attr.sched.axis = [z0, z1]
                 load1.x = buf0.y
                 load1.y.dtype = ascir.dtypes.float32
@@ -239,7 +215,7 @@ class BuildGraphTest(unittest.TestCase):
                 load1.y.strides = [ascir.SizeExpr([]), ascir.SizeExpr([0])]
                 load1.y.size = [ascir.SizeExpr([s0,s1]), ascir.SizeExpr([])]
                 broadcast = ascir.ops.Broadcast('broadcast')
-                broadcast.attr.sched.exec_order = 8
+                broadcast.attr.sched.exec_order = 7
                 broadcast.attr.sched.axis = [z0, z1]
                 broadcast.x = load1.y
                 broadcast.y.dtype = ascir.dtypes.float32
@@ -247,7 +223,7 @@ class BuildGraphTest(unittest.TestCase):
                 broadcast.y.strides = [ascir.SizeExpr([s2]), ascir.SizeExpr([])]
                 broadcast.y.size = [ascir.SizeExpr([s0,s1]), ascir.SizeExpr([s2])]
                 sub = ascir.ops.Sub('sub')
-                sub.attr.sched.exec_order = 9
+                sub.attr.sched.exec_order = 8
                 sub.attr.sched.axis = [z0, z1]
                 sub.x1 = cast.y
                 sub.x2 = broadcast.y
@@ -256,7 +232,7 @@ class BuildGraphTest(unittest.TestCase):
                 sub.y.strides = [ascir.SizeExpr([s2]), ascir.SizeExpr([])]
                 sub.y.size = [ascir.SizeExpr([s0,s1]), ascir.SizeExpr([s2])]
                 exp = ascir.ops.Exp('exp')
-                exp.attr.sched.exec_order = 10
+                exp.attr.sched.exec_order = 9
                 exp.attr.sched.axis = [z0, z1]
                 exp.x = sub.y
                 exp.y.dtype = ascir.dtypes.float32
@@ -264,7 +240,7 @@ class BuildGraphTest(unittest.TestCase):
                 exp.y.strides = [ascir.SizeExpr([s2]), ascir.SizeExpr([])]
                 exp.y.size = [ascir.SizeExpr([s0,s1]), ascir.SizeExpr([s2])]
                 store1 = ascir.ops.Store('store1')
-                store1.attr.sched.exec_order = 11
+                store1.attr.sched.exec_order = 10
                 store1.attr.sched.axis = [z0, z1]
                 store1.x = exp.y
                 store1.y.dtype = ascir.dtypes.float32
@@ -272,7 +248,7 @@ class BuildGraphTest(unittest.TestCase):
                 store1.y.strides = [ascir.SizeExpr([s2]), ascir.SizeExpr([])]
                 store1.y.size = [ascir.SizeExpr([s0,s1]), ascir.SizeExpr([s2])]
                 buf1 = ascir.ops.Workspace('buf1')
-                buf1.attr.sched.exec_order = 12
+                buf1.attr.sched.exec_order = 11
                 buf1.attr.sched.axis = [z0, z1]
                 buf1.y.size = [ascir.SizeExpr([s0,s1]), ascir.SizeExpr([s2])]
                 buf1.y.dtype = ascir.dtypes.float32
@@ -280,7 +256,7 @@ class BuildGraphTest(unittest.TestCase):
                 buf1.y.axis = [z0, z1]
                 buf1.y.strides = [ascir.SizeExpr([s2]), ascir.SizeExpr([])]
                 load2 = ascir.ops.Load('load2')
-                load2.attr.sched.exec_order = 13
+                load2.attr.sched.exec_order = 12
                 load2.attr.sched.axis = [z0, z1]
                 load2.x = buf1.y
                 load2.y.dtype = ascir.dtypes.float32
@@ -288,7 +264,7 @@ class BuildGraphTest(unittest.TestCase):
                 load2.y.strides = [ascir.SizeExpr([s2]), ascir.SizeExpr([])]
                 load2.y.size = [ascir.SizeExpr([s0,s1]), ascir.SizeExpr([s2])]
                 sum = ascir.ops.Sum('sum')
-                sum.attr.sched.exec_order = 14
+                sum.attr.sched.exec_order = 13
                 sum.attr.sched.axis = [z0, z1]
                 sum.x = load2.y
                 sum.attr.hint.compute_type = 'reduce'
@@ -297,7 +273,7 @@ class BuildGraphTest(unittest.TestCase):
                 sum.y.strides = [ascir.SizeExpr([]), ascir.SizeExpr([0])]
                 sum.y.size = [ascir.SizeExpr([s0,s1]), ascir.SizeExpr([])]
                 store2 = ascir.ops.Store('store2')
-                store2.attr.sched.exec_order = 15
+                store2.attr.sched.exec_order = 14
                 store2.attr.sched.axis = [z0, z1]
                 store2.x = sum.y
                 store2.y.dtype = ascir.dtypes.float32
@@ -305,7 +281,7 @@ class BuildGraphTest(unittest.TestCase):
                 store2.y.strides = [ascir.SizeExpr([]), ascir.SizeExpr([0])]
                 store2.y.size = [ascir.SizeExpr([s0,s1]), ascir.SizeExpr([])]
                 buf2 = ascir.ops.Workspace('buf2')
-                buf2.attr.sched.exec_order = 16
+                buf2.attr.sched.exec_order = 15
                 buf2.attr.sched.axis = [z0, z1]
                 buf2.y.size = [ascir.SizeExpr([s0,s1]), ascir.SizeExpr([])]
                 buf2.y.dtype = ascir.dtypes.float32
@@ -313,7 +289,7 @@ class BuildGraphTest(unittest.TestCase):
                 buf2.y.axis = [z0, z1]
                 buf2.y.strides = [ascir.SizeExpr([]), ascir.SizeExpr([0])]
                 load3 = ascir.ops.Load('load3')
-                load3.attr.sched.exec_order = 17
+                load3.attr.sched.exec_order = 16
                 load3.attr.sched.axis = [z0, z1]
                 load3.x = buf2.y
                 load3.y.dtype = ascir.dtypes.float32
@@ -321,7 +297,7 @@ class BuildGraphTest(unittest.TestCase):
                 load3.y.strides = [ascir.SizeExpr([]), ascir.SizeExpr([0])]
                 load3.y.size = [ascir.SizeExpr([s0,s1]), ascir.SizeExpr([])]
                 broadcast1 = ascir.ops.Broadcast('broadcast1')
-                broadcast1.attr.sched.exec_order = 18
+                broadcast1.attr.sched.exec_order = 17
                 broadcast1.attr.sched.axis = [z0, z1]
                 broadcast1.x = load3.y
                 broadcast1.y.dtype = ascir.dtypes.float32
@@ -329,7 +305,7 @@ class BuildGraphTest(unittest.TestCase):
                 broadcast1.y.strides = [ascir.SizeExpr([s2]), ascir.SizeExpr([])]
                 broadcast1.y.size = [ascir.SizeExpr([s0,s1]), ascir.SizeExpr([s2])]
                 truediv = ascir.ops.TrueDiv('truediv')
-                truediv.attr.sched.exec_order = 19
+                truediv.attr.sched.exec_order = 18
                 truediv.attr.sched.axis = [z0, z1]
                 truediv.x1 = load2.y
                 truediv.x2 = broadcast1.y
@@ -338,7 +314,7 @@ class BuildGraphTest(unittest.TestCase):
                 truediv.y.strides = [ascir.SizeExpr([s2]), ascir.SizeExpr([])]
                 truediv.y.size = [ascir.SizeExpr([s0,s1]), ascir.SizeExpr([s2])]
                 cast1 = ascir.ops.Cast('cast1')
-                cast1.attr.sched.exec_order = 20
+                cast1.attr.sched.exec_order = 19
                 cast1.attr.sched.axis = [z0, z1]
                 cast1.x = truediv.y
                 cast1.dst_type = ascir.dtypes.float16
@@ -347,7 +323,7 @@ class BuildGraphTest(unittest.TestCase):
                 cast1.y.strides = [ascir.SizeExpr([s2]), ascir.SizeExpr([])]
                 cast1.y.size = [ascir.SizeExpr([s0,s1]), ascir.SizeExpr([s2])]
                 store3 = ascir.ops.Store('store3')
-                store3.attr.sched.exec_order = 21
+                store3.attr.sched.exec_order = 20
                 store3.attr.sched.axis = [z0, z1]
                 store3.x = cast1.y
                 store3.y.dtype = ascir.dtypes.float16
@@ -355,14 +331,13 @@ class BuildGraphTest(unittest.TestCase):
                 store3.y.strides = [ascir.SizeExpr([s2]), ascir.SizeExpr([])]
                 store3.y.size = [ascir.SizeExpr([s0,s1]), ascir.SizeExpr([s2])]
                 buf3 = ascir.ops.Output('buf3')
-                buf3.attr.sched.exec_order = 22
+                buf3.attr.sched.exec_order = 21
                 buf3.attr.sched.axis = [z0, z1]
                 buf3.y.size = [ascir.SizeExpr([]), ascir.SizeExpr([s0]), ascir.SizeExpr([s1]), ascir.SizeExpr([s2])]
                 buf3.y.dtype = ascir.dtypes.float16
                 buf3.x = store3.y
-                NpuKernel0Graph.set_inputs([size_vars, arg3_1])
-                NpuKernel0Graph.set_outputs([buf3])
-                return NpuKernel0Graph""")
+                NpuKernel0Graph.set_inputs([arg3_1])
+                NpuKernel0Graph.set_outputs([buf3])""")
 
     def test_embeding_fallback(self):
         """

@@ -1,6 +1,7 @@
 import atexit
 import functools
 import operator
+import os
 from collections import defaultdict
 import contextlib
 from typing import Iterable, Dict, List, Set
@@ -291,3 +292,20 @@ def draw_asc_graph_dot(asc_graph: ASCGraph, file_path=None):
     graph = make_graph_dot(asc_graph)
     file_path = file_path if file_path else f"./{asc_graph.name}.svg"
     graph.write_svg(file_path)
+
+
+def save_asserts(name, context, fn):
+    debug_dir = os.getenv("NPU_INDUCTOR_DEBUG_DIR", None)
+    if debug_dir is None:
+        return
+
+    if not os.path.exists(debug_dir):
+        raise ValueError(f'{debug_dir}(env:NPU_INDUCTOR_DEBUG_DIR) not existed')
+
+    if not os.path.isdir(debug_dir):
+        raise ValueError(f'{debug_dir}(env:NPU_INDUCTOR_DEBUG_DIR) is file')
+
+    asserts_dir = os.path.join(debug_dir, name)
+    os.makedirs(asserts_dir, exist_ok=True)
+    with open(os.path.join(asserts_dir, fn), 'w+') as f:
+        f.write(context)
