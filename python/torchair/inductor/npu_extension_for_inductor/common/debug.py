@@ -307,5 +307,7 @@ def save_asserts(name, context, fn):
 
     asserts_dir = os.path.join(debug_dir, name)
     os.makedirs(asserts_dir, exist_ok=True)
-    with open(os.path.join(asserts_dir, fn), 'w+') as f:
+
+    fd = os.open(os.path.join(asserts_dir, fn), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
+    with os.fdopen(fd, 'w+') as f:
         f.write(context)

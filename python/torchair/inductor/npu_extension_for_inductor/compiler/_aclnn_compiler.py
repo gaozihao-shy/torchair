@@ -1,7 +1,6 @@
 import contextlib
 import os
 import re
-import itertools
 import tempfile
 from ctypes import cdll, c_size_t, c_int64, c_void_p
 import subprocess
@@ -130,9 +129,10 @@ def build_ascend_lib(spec: FusedKernelSpec, *, output_path):
         exec(compile(py_code.getvalue(), '<string>', 'exec'), mod.__dict__, mod.__dict__)
 
     core_type = os.getenv("NPU_CORE_TYPE", "ascend910b1")
-    lib_kernel = os.path.join(output_path, f"kernel_{core_type}.so")
-    run_jit_command(output_file=output_path, soc_version=core_type)
-    return lib_kernel
+    lib_file = os.path.join(output_path, f"kernel_{core_type}.so")
+    run_jit_command(output_file=lib_file, soc_version=core_type)
+
+    return lib_file
 
 
 @never_change_dir
@@ -198,7 +198,7 @@ class DummyNpuInductorKernel:
 
 def compile_ascendc(artifacts: Dict):
     kernel_spec = FusedKernelSpec(**artifacts)
-    lib_dir = os.path.join(".npu_kernels", kernel_spec.name)
+    lib_dir = os.path.join(os.getcwd(), ".npu_kernels", kernel_spec.name)
     os.makedirs(lib_dir, exist_ok=True)
 
     lib_kernel = build_ascend_lib(kernel_spec, output_path=lib_dir)
@@ -206,6 +206,6 @@ def compile_ascendc(artifacts: Dict):
     save_asserts(kernel_spec.name, cpp_source, 'inductor_wrapper.cpp')
 
     lib_wrapper = os.path.join(lib_dir, f"wrapper.so")
-    _build_cpp(cpp_source, output_file=os.path.abspath(lib_wrapper))
+    _build_cpp(cpp_source, output_file=lib_wrapper)
     kernel = NpuInductorKernel(lib_wrapper, name=kernel_spec.name)
     return kernel
