@@ -1,9 +1,9 @@
 import os
 import json
 import itertools
+from types import ModuleType
 
 from torch._inductor.codegen.common import IndentedBuffer
-from npu_extension_for_inductor.common.revert_ascir import HintGraph
 from npu_extension_for_inductor.common.asc_graph import ASCGraph
 from npu_extension_for_inductor.common.debug import save_asserts
 
@@ -51,21 +51,21 @@ def codegen_kernel_def(graph: ASCGraph, var_name=None) -> str:
         if os.getenv('ASCIR_NOT_READY', None) == "1":
             graph_py_code.splice("from npu_extension_for_inductor.common.revert_ascir import RevertAscir")
             graph_py_code.splice("ascir = RevertAscir()")
-
+            graph_py_code.splice(graph.codegen())
+            graph_py_code.splice(f'tiling_def, host_impl, device_impl = {graph.name}.codegen()')
         else:
             graph_py_code.splice(f"from pyautofuse import ascir")
+            graph_py_code.splice(f'from pyautofuse import Autofuser, AutofuserOptions')
+            graph_py_code.splice(graph.codegen())
+            graph_py_code.splice(f'''
+            fuser = Autofuser(AutofuserOptions())
+            fused_{graph.name} = fuser.autofuse({graph.name})
+            op_proto, tiling_def, host_impl, device_impl = fuser.codegen({graph.name}, fused_{graph.name})
+            ''')
+        save_asserts(graph.name, graph_py_code.getvalue(), 'asc_graph_python.py')
 
-        graph_py_code.splice(graph.codegen())
-        graph_py_code.splice(f'''
-        from npu_extension_for_inductor.codegen._asc_codegen import codegen_ascendc_impl
-        tiling_def, host_impl, device_impl = codegen_ascendc_impl({graph.name})
-        ''')
-
-        from types import ModuleType
         codegen_mod = ModuleType('codegen_mod')
         local_vars = dict()
-
-        save_asserts(graph.name, graph_py_code.getvalue(), 'asc_graph_python.py')
         exec(compile(graph_py_code.getvalue(), '<string>', 'exec'), codegen_mod.__dict__, local_vars)
 
         artifacts = dict()
@@ -81,27 +81,6 @@ def codegen_kernel_def(graph: ASCGraph, var_name=None) -> str:
         kernel_def.writeline(f"{var_name} = npu_compiler.aclnn({graph_fn}_artifacts)")
 
     return kernel_def.getvalue()
-
-
-def codegen_ascendc_impl(graph: 'HintGraph'):
-    if isinstance(graph, HintGraph):
-        return graph.codegen()
-
-    from pyautofuse import Autofuser, AutofuserOptions, ascir
-
-    save_asserts(graph.name, ascir.utils.debug_str(graph), 'asc_graph_before_fuse.txt')
-
-    fuser = Autofuser(AutofuserOptions())
-    fused_graph = fuser.autofuse(graph)
-
-    content = ''
-    for i, patten in enumerate(fused_graph):
-        content += f"Impl {i}\n"
-        content += ascir.utils.debug_str(patten) + '\n'
-    save_asserts(graph.name, content, 'asc_graph_after_fuse.txt')
-
-    op_proto, tiling_def, host_tiling, op_kernel = fuser.codegen(graph, fused_graph)
-    return tiling_def, host_tiling, op_kernel
 
 
 def codegen_cpp_wrapper(graph: ASCGraph):
