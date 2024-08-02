@@ -113,6 +113,11 @@ def build_ascend_lib(spec: FusedKernelSpec, *, output_path):
 
     core_type = os.getenv("NPU_CORE_TYPE", "ascend910b1")
     lib_file = os.path.join(output_path, f"kernel_{core_type}.so")
+
+    if os.getenv('ASCIR_NOT_READY', None) == "1":
+        _build_cpp('\n'.join([spec.tiling_def, spec.host_impl, spec.device_impl]), output_file=lib_file)
+        return lib_file
+
     run_jit_command(output_file=lib_file, soc_version=core_type)
 
     return lib_file

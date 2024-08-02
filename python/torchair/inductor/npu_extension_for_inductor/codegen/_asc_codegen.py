@@ -110,7 +110,7 @@ def codegen_cpp_wrapper(graph: ASCGraph):
     typedef int (*TilingFuncType)({', '.join(tiling_signature)});
     typedef int (*LaunchFuncType)({', '.join(launch_signature)});
     static TilingFuncType tiling_fn = reinterpret_cast<TilingFuncType>(GetFunc("{graph.name}TilingFunc"));
-    static LaunchFuncType launch_fn = reinterpret_cast<LaunchFuncType>(GetFunc("acllaunch_{graph.name}"));
+    static LaunchFuncType launch_fn = reinterpret_cast<LaunchFuncType>(GetFunc("aclrtlaunch_{graph.name}"));
     extern "C" int wrapper({signature}) {{
         {tiling_dtype} tiling_data;
         int64_t workspace_size = 0;
