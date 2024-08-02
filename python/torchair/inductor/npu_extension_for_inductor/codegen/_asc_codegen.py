@@ -107,8 +107,8 @@ def codegen_cpp_wrapper(graph: ASCGraph):
     launch_signature.append(f"{tiling_dtype} *tiling_data")
 
     wrapper.splice(f'''
-    typedef void (*TilingFuncType)({', '.join(tiling_signature)});
-    typedef void (*LaunchFuncType)({', '.join(launch_signature)});
+    typedef int (*TilingFuncType)({', '.join(tiling_signature)});
+    typedef int (*LaunchFuncType)({', '.join(launch_signature)});
     static TilingFuncType tiling_fn = reinterpret_cast<TilingFuncType>(GetFunc("{graph.name}TilingFunc"));
     static LaunchFuncType launch_fn = reinterpret_cast<LaunchFuncType>(GetFunc("acllaunch_{graph.name}"));
     extern "C" int wrapper({signature}) {{
@@ -120,9 +120,11 @@ def codegen_cpp_wrapper(graph: ASCGraph):
             if (launch_fn == nullptr) std::cerr << "{graph.name} kernel launch func not found" << std::endl;
             return -1;
         }}
-        tiling_fn({', '.join(tiling_args + ["&tiling_data", "&workspace_size", "&block_dim"])});
-        launch_fn({', '.join(["block_dim", "GetStream(stream)"] + launch_args + ["&tiling_data"])});
-        return 0;
+        int result = tiling_fn({', '.join(tiling_args + ["&tiling_data", "&workspace_size", "&block_dim"])});
+        if (result != 0) {{
+            return result;
+        }}
+        return launch_fn({', '.join(["block_dim", "GetStream(stream)"] + launch_args + ["&tiling_data"])});
     }}
     ''')
 
