@@ -31,44 +31,45 @@ def codegen_cpp_source(kernel_spec: FusedKernelSpec, kernel_path: str):
 
     wrapper.splice(kernel_spec.tiling_def)
 
-    wrapper.splice(f"""
+    wrapper.writeline(f'const char *kernel_file = "{kernel_path}";')
+    wrapper.splice("""
     const static bool debug = std::getenv("NPU_INDUCTOR_DEBUG") != nullptr;
     #undef DLOG
     #define DLOG() if (debug) std::cerr
     static void *handle = nullptr;
     static bool initialized = false;
-    namespace {{
-    __attribute__((constructor)) void Init() {{
+    namespace {
+    __attribute__((constructor)) void Init() {
         if (initialized) return;
-        handle = dlopen("{kernel_path}", RTLD_NOW | RTLD_LOCAL);
-        if (!handle) {{
-            std::cerr << "Failed to load {kernel_path}: " << dlerror() << std::endl;
+        handle = dlopen(kernel_file, RTLD_NOW | RTLD_LOCAL);
+        if (!handle) {
+            std::cerr << "Failed to load " << kernel_file << ": " << dlerror() << std::endl;
             return;
-        }}
-        DLOG() << "Kernel api lib {kernel_path} load succeed" << std::endl;
+        }
+        DLOG() << "Kernel api lib " << kernel_file << " load succeed" << std::endl;
         initialized = true;
-    }}
-    __attribute__((destructor)) void DeInit() {{
-        if (handle) {{
+    }
+    __attribute__((destructor)) void DeInit() {
+        if (handle) {
             dlclose(handle);
             handle = nullptr;
-        }}
+        }
         initialized = false;
-    }}
-    inline void *GetFunc(const char *func_name) {{
-        if (handle == nullptr) {{
+    }
+    inline void *GetFunc(const char *func_name) {
+        if (handle == nullptr) {
             return nullptr;
-        }}
+        }
         void *func = dlsym(handle, func_name);
-        if (func == nullptr) {{
+        if (func == nullptr) {
             std::cerr << "Failed to load api func: " << dlerror() << std::endl;
-        }}
+        }
         return func;
-    }}
-    inline void *GetStream(void *stream) {{
+    }
+    inline void *GetStream(void *stream) {
         return (stream == nullptr) ? c10_npu::getCurrentNPUStream().stream() : stream;
-    }}
-    }} // namespace
+    }
+    } // namespace
     """)
     wrapper.splice(kernel_spec.cpp_wrapper)
 

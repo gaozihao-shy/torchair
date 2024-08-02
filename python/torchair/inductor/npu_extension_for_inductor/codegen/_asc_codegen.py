@@ -107,10 +107,6 @@ def codegen_cpp_wrapper(graph: ASCGraph):
     launch_signature.append(f"{tiling_dtype} *tiling_data")
 
     wrapper.splice(f'''
-    /* The following functions will be defined by the compiler later.
-    void *GetStream(void *stream); // return current stream if stream is nullptr else return stream
-    void *GetFunc(const char *func_name); // return function pointer by name from compiled kernel library
-    */
     typedef void (*TilingFuncType)({', '.join(tiling_signature)});
     typedef void (*LaunchFuncType)({', '.join(launch_signature)});
     static TilingFuncType tiling_fn = reinterpret_cast<TilingFuncType>(GetFunc("{graph.name}TilingFunc"));
