@@ -587,6 +587,59 @@ def map_graph_rng_state(gen: torch.Generator = None):
     return _GraphRngState(gen)
 
 
+def encode_pg_tag_ranklist(tag, rank_list):
+    return f"tag={tag};rank_list={','.join(str(i) for i in rank_list)}"
+
+
+def rename_cached_pgname(graph_proto, pg_name_to_tag_ranklist):
+    if len(pg_name_to_tag_ranklist) == 0:
+        return
+    for op in graph_proto.op:
+        group_name = op.attr["group"].s.decode()
+        if group_name not in pg_name_to_tag_ranklist:
+            continue
+        rank_list, tag = pg_name_to_tag_ranklist[group_name]
+        op.attr["group"].s = compat_as_bytes(encode_pg_tag_ranklist(tag, rank_list))
+
+
+def codegen_refresh_cache_pgname(used_process_group):
+    from torch._inductor.utils import IndentedBuffer
+    code = IndentedBuffer()
+    code.writelines([f'def init_process_group():'])
+    with code.indent():
+        fun_encode_pg_tag_ranklist_source = inspect.getsource(encode_pg_tag_ranklist)
+        code.writelines(fun_encode_pg_tag_ranklist_source.splitlines())
+        code.writelines(['', f'cache_inited_group = {{}}',
+                         f'used_process_group = {list(used_process_group.values())}',
+                         f'rank = torch.distributed.get_rank()'])
+        code.writelines([f'for rank_list, tag in used_process_group:'])
+        with code.indent():
+            code.writelines([f'pg = torch.distributed.distributed_c10d._find_pg_by_ranks_and_tag(tag, rank_list)'])
+            code.writelines([f'if pg is None:'])
+            with code.indent():
+                code.writelines([f'raise AssertionError(f"During cache loading, "',
+                                 f'f"the pg with the same name created during save cache could not be found. "',
+                                 f'f"Possible reasons for this situation include an inconsistency in the number "',
+                                 f'f"of pgs created during save cache and the input parameters when loading cache,"',
+                                 f'f" which makes it impossible to find the created pg through the tag. "',
+                                 f'f"Please check the script, or delete the cache files of the cache_module "',
+                                 f'f"and try again.")'])
+            code.writelines([f'new_group_name = pg._get_backend(torch.device("npu")).'
+                             f'get_hccl_comm_name(rank, create_if_not_found=True)'])
+            code.writelines([f'cache_inited_group[encode_pg_tag_ranklist(tag, rank_list)] = new_group_name'])
+
+        code.writelines(['', 'for op in ge_graph._proto.op:'])
+        with code.indent():
+            code.writelines(['tag_ranklist = op.attr["group"].s.decode()',
+                                'if tag_ranklist not in cache_inited_group:'])
+            with code.indent():
+                code.writelines(['continue'])
+            code.writelines([f'from torchair.ge.attr import Str',
+                             f'Str(cache_inited_group[tag_ranklist]).merge_to(op.attr["group"])'])
+    code.writelines([f'init_process_group()'])
+    return code
+
+
 class GeGraph(object):
     def __init__(self, model_def=None, serialized_model_def=None, name=None):
         from torchair.core._backend import TorchNpuGraph
@@ -727,8 +780,8 @@ class GeGraph(object):
     def used_process_group(self):
         return self._used_process_group
 
-    def record_process_group(self, group_name, rank_list):
-        self._used_process_group[group_name] = rank_list
+    def record_process_group(self, group_name, rank_list, tag):
+        self._used_process_group[group_name] = (rank_list, tag)
 
     def set_used_process_group(self, used_process_group):
         self._used_process_group = used_process_group
