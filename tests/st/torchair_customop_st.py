@@ -68,7 +68,7 @@ class CustomOpSt(unittest.TestCase):
         self.assertEqual(len(op_def.attr), len(attrs))
         for k, v in op_def.attr.items():
             self.assertTrue(k in attrs)
-            self.assertEqual(attrs[k].get(v), attrs.get(k))
+            self.assertEqual(attrs[k].get(v), attrs.get(k).value)
 
     def test_custom_with_dynamic_input(self):
         with GeGraph():

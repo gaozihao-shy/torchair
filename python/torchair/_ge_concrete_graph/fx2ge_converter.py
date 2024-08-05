@@ -27,7 +27,7 @@ from torchair._ge_concrete_graph.ge_ir_pb2 import GraphDef, TensorDescriptor, Te
 from torchair._ge_concrete_graph.ge_ir_pb2 import DataType as ProtoDataType
 from torchair.ge._ge_graph import Tensor as GeTensor
 from torchair.ge._ge_graph import _ValueInput, _TensorInput, _DiscontiguousTensorInput, _RngStatusInput, \
-    _ValueType, _GeInputInfo
+    _ValueType, _GeInputInfo, codegen_refresh_cache_pgname, rename_cached_pgname
 from torchair.ge._ge_graph import torch_type_to_ge_type, torch_type_to_ge_proto_type, default_ge_graph, \
     GeGraph, attr_scope, compat_as_bytes, DataType, Format, TensorSpec, is_sym, sym_to_ge_dtype, assert_args_checkout
 from torchair._ge_concrete_graph.graph_pass import optimize_sym_pack, optimize_reference_op_redundant_copy, \
@@ -610,7 +610,7 @@ class GeConcreteGraph(ConcreteGraphBase):
         self._is_compiled = True
         logger.info(f'end compile graph: {self.graph.name} and start run graph.')
 
-    def codegen(self, extend_config):
+    def codegen(self, extend_config, enable_cache=False):
         from torch._inductor.utils import IndentedBuffer
         if self._config.experimental_config.enable_ref_data or self.config.export.export_mode \
                 or self.config.aoe_config.aoe_mode.value is not None:
@@ -626,6 +626,10 @@ class GeConcreteGraph(ConcreteGraphBase):
         from torchair._ge_concrete_graph.fx2ge_converter import _update_constplaceholder_attr_from_inputs
         from torchair._ge_concrete_graph.fx2ge_converter import _update_internal_format_from_inputs
         ''')
+        need_rebuild_pg = enable_cache and (len(self.graph.used_process_group) != 0)
+        if need_rebuild_pg:
+            rename_cached_pgname(self.graph._proto, self.graph.used_process_group)
+
         head.writelines(['', f'serialized_graph = {self.graph.SerializeToString()}'])
         head.writelines(['', f'global_compile_options = {{}}'])
         local_compile_options, global_compile_options = self._normalize_ge_option()
@@ -638,7 +642,10 @@ class GeConcreteGraph(ConcreteGraphBase):
             head.writeline(f'local_compile_options["{k}"] = "{v}"')
         head.writelines(['', 'initialize_graph_engine(global_compile_options)',
                          'ge_graph = GeGraph(serialized_model_def=serialized_graph)'])
-        head.writeline(f'ge_graph.set_used_process_group({self.graph.used_process_group})')
+
+        if need_rebuild_pg:
+            create_pgname_code = codegen_refresh_cache_pgname(self.graph.used_process_group)
+            head.splice(create_pgname_code)
         kernel = IndentedBuffer()
         kernel.writelines(['', '_is_first_run = True', f'def kernel(*args):'])
         with kernel.indent():
@@ -651,7 +658,7 @@ class GeConcreteGraph(ConcreteGraphBase):
                 kernel.writelines(['_is_first_run = False',
                                    '_update_constplaceholder_attr_from_inputs(ge_graph, args)',
                                    '_update_internal_format_from_inputs(ge_graph, ge_inputs)',
-                                   'ge_graph.load(local_compile_options, create_pg=True)',
+                                   'ge_graph.load(local_compile_options, create_pg=False)',
                                    'ge_graph.compile()'])
 
             kernel.writeline('')
