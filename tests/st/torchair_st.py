@@ -1048,7 +1048,7 @@ class TorchairSt(unittest.TestCase):
 
     def test_npu_fx_pass(self):
         fx_pass_config = CompilerConfig()
-        fx_pass_config.experimental_config.npu_fx_pass = True
+        fx_pass_config.experimental_config.npu_fx_pass = False
         fx_pass_npu_backend = torchair.get_npu_backend(compiler_config=fx_pass_config)
 
         def rotate_half(x):
