@@ -5,7 +5,7 @@ import torch
 from torchair.core.utils import logger
 from torchair._ge_concrete_graph.ge_ir_pb2 import GraphDef
 from torchair.ge._ge_graph import compat_as_bytes, DataType, is_sym, Tensor, torch_type_to_ge_type, \
-    get_default_ge_graph
+    get_default_ge_graph, encode_pg_tag_ranklist
 from torchair._ge_concrete_graph import ge_apis as ge
 from torchair._utils.path_manager import PathManager
 from typing import Any, Dict, List, Tuple, Union, Callable
@@ -334,14 +334,14 @@ def get_group_name_and_record(tag, rank_list, group_size):
     device = torch.distributed.distributed_c10d._get_pg_default_device(pg)
     if device.type == "cpu":
         # create unqiue group name to same pg by tag and ranklist
-        group_name = f"tag:{tag};rank_list:{','.join(str(i) for i in rank_list)}"
+        group_name = encode_pg_tag_ranklist(tag, rank_list)
     elif device.type == "npu":
         rank = torch.distributed.get_rank()
-        group_name = pg._get_backend(torch.device("npu")).get_hccl_comm_name(rank)
+        group_name = pg._get_backend(torch.device("npu")).get_hccl_comm_name(rank, create_if_not_found=True)
     else:
         raise ValueError("The initialized aggregate communication backend is not a CPU or NPU.")
     # record rank list for export
-    get_default_ge_graph().record_process_group(group_name, rank_list)
+    get_default_ge_graph().record_process_group(group_name, rank_list, tag)
     return group_name
 
 
@@ -349,16 +349,18 @@ def record_pg_to_graph(graph):
     # This func will update pg to graph, special for op like MC2, who is not record process group in convert
     if not torch.distributed.is_initialized():
         return
-    all_create_pg = {}
+    all_created_pg = {}
     rank = torch.distributed.get_rank()
     for pg in torch.distributed.distributed_c10d._world.pg_map.keys():
         if torch.distributed.distributed_c10d.get_backend(pg) != "hccl":
             continue
-        pg_rank_list = torch.distributed.distributed_c10d.get_process_group_ranks(pg)
-        hcom_pg_name = pg._get_backend(torch.device("npu")).get_hccl_comm_name(rank)
-        all_create_pg[hcom_pg_name] = pg_rank_list
+        hcom_pg_name = pg._get_backend(torch.device("npu")).get_hccl_comm_name(rank, create_if_not_found=False)
+        if hcom_pg_name != "":
+            pg_rank_list = torch.distributed.distributed_c10d.get_process_group_ranks(pg)
+            tag = torch.distributed.distributed_c10d._get_group_tag(pg)
+            all_created_pg[hcom_pg_name] = pg_rank_list, tag
 
     for op in graph.op:
         group_name = op.attr["group"].s.decode()
-        if group_name in all_create_pg:
-            graph.record_process_group(group_name, all_create_pg[group_name])
+        if group_name in all_created_pg:
+            graph.record_process_group(group_name, all_created_pg[group_name][0], all_created_pg[group_name][1])
