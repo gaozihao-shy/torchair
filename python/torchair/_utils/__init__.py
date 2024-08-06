@@ -147,7 +147,8 @@ def npu_patch_meta():
     for op_overload, fn in npu_meta_table.items():
         if not isinstance(op_overload, OpOverload):
             raise AssertionError
-        decomposition_table[op_overload] = fn
+        if op_overload is not aten.view_as_complex.default:    
+            decomposition_table[op_overload] = fn
         op_overload.py_kernels.pop(DispatchKey.Meta, None)
         op_overload.py_impl(DispatchKey.Meta)(fn)
 
