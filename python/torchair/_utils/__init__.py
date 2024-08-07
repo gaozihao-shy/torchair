@@ -39,6 +39,7 @@ def run_once(f):
 npu_meta_table = {}
 break_fn_table = {}
 break_mapping_table = {}
+avoid_make_fallback_table = []
 
 
 def _add_op_to_meta_table(op, fn):
@@ -63,6 +64,27 @@ def register_meta_npu(op):
         return fn
 
     return meta_decorator
+
+
+def _add_op_to_avoid_table(op, fn):
+    overloads = []
+    if isinstance(op, OpOverload):
+        overloads.append(op)
+    else:
+        if not isinstance(op, OpOverloadPacket):
+            raise AssertionError
+        for ol in op.overloads():
+            overloads.append(getattr(op, ol))
+
+    for op_overload in overloads:
+        avoid_make_fallback_table.append(op_overload)
+
+
+def make_avoid_make_fallback_table(op):
+    def make_avoid_table(fn: Callable):
+        _add_op_to_avoid_table(op, fn)
+
+    return make_avoid_table
 
 
 def register_break_fn(meta_class, op_name):
@@ -117,6 +139,7 @@ def meta_native_view_as_real(self: Tensor):
     return self.new_empty(out_shape, dtype=corresponding_real_dtype(self.dtype))
 
 
+@make_avoid_make_fallback_table(aten.view_as_complex.default)
 @register_meta_npu(aten.view_as_complex.default)
 def meta_view_as_complex(self: Tensor):
     out_shape = _broadcast_shapes(self.shape)
@@ -147,7 +170,7 @@ def npu_patch_meta():
     for op_overload, fn in npu_meta_table.items():
         if not isinstance(op_overload, OpOverload):
             raise AssertionError
-        if op_overload is not aten.view_as_complex.default:    
+        if op_overload not in avoid_make_fallback_table:    
             decomposition_table[op_overload] = fn
         op_overload.py_kernels.pop(DispatchKey.Meta, None)
         op_overload.py_impl(DispatchKey.Meta)(fn)

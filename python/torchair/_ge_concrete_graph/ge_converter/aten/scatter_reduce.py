@@ -47,7 +47,7 @@ def conveter_aten_scatter_reduce_two(
         return ge.ScatterElements(self, index, src, axis=dim)
 
     if (reduce == "sum"):
-        return ge.ScatterElements(self, index, src, axis=dim, reduction='add')
+        return ge.ScatterAddWithAxis(self, index, src, axis=dim)
     elif (reduce == "prod"):
         return ge.ScatterElements(self, index, src, axis=dim, reduction='mul')
     elif (reduce == "mean"):
@@ -57,7 +57,7 @@ def conveter_aten_scatter_reduce_two(
         counts_ = ge.ScatterElements(counts, index, src_cnt, axis=dim, reduction='add')
         return ge.RealDiv(res, counts_)
     else:
-        raise RuntimeError(f"torch.ops.aten.scatter_reduce.two not support the reduce type {reduce}!")
+        raise NotImplementedError(f"torch.ops.aten.scatter_reduce.two not support the reduce type {reduce}!")
 
 
 @register_fx_node_ge_converter(torch.ops.aten.scatter_reduce.two_out)
