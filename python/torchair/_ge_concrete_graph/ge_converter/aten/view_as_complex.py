@@ -37,5 +37,4 @@ def conveter_aten_view_as_complex_default(self: Tensor, meta_outputs: TensorSpec
         raise RuntimeError(f"torch.ops.aten.view_as_complex.default converter only support float32.")
     real = ge.GatherV2(self, 0, [-1], negative_index_support=True)
     imag = ge.GatherV2(self, 1, [-1], negative_index_support=True)
-    complex_out = ge.Complex(real, imag)
-    return complex_out
+    return ge.Complex(real, imag)
