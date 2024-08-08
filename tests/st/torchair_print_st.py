@@ -10,16 +10,16 @@ class CapturedStdout:
         self.stdout = io.StringIO()
         self._original_stdout = sys.stdout
 
-    def non_empty_lines(self):
-        lines = [s.strip() for s in self.stdout.getvalue().split("\n")]
-        return [s for s in lines if s]
-
     def __enter__(self):
         sys.stdout = self.stdout
         return self
 
     def __exit__(self, exc_type, exc_value, traceback):
         sys.stdout = self._original_stdout
+
+    def non_empty_lines(self):
+        lines = [s.strip() for s in self.stdout.getvalue().split("\n")]
+        return [s for s in lines if s]
 
 
 class NpuPrintSt(unittest.TestCase):
@@ -58,16 +58,16 @@ add(abs(x), 1) = [[2 ... 2]
         lines = stdout.non_empty_lines()
         expect_lines = [s.strip() for s in expect_output.split("\n") if s.strip()]
         self.assertEqual(len(lines), len(expect_lines))
-        for i in range(len(lines)):
-            self.assertEqual(lines[i], expect_lines[i])
+        for x, y in zip(lines, expect_lines):
+            self.assertEqual(x, y)
 
         compiled_model = torch.compile(model)
         with CapturedStdout() as stdout:
             compiled_model(t)
         lines = stdout.non_empty_lines()
         self.assertEqual(len(lines), len(expect_lines))
-        for i in range(len(lines)):
-            self.assertEqual(lines[i], expect_lines[i])
+        for x, y in zip(lines, expect_lines):
+            self.assertEqual(x, y)
 
 
 if __name__ == '__main__':

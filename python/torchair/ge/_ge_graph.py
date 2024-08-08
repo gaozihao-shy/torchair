@@ -757,9 +757,6 @@ class GeGraph(object):
             logger.warning(f'Input info has been recorded repeatedly for data {name}')
         self._named_inputs_info[name] = input_info
 
-    def dont_prune_me(self, op):
-        self._dont_prune_me_ops.append(op)
-
     @property
     def must_keep_ops(self):
         return self._dont_prune_me_ops
@@ -767,6 +764,9 @@ class GeGraph(object):
     @property
     def named_inputs_info(self):
         return self._named_inputs_info
+
+    def dont_prune_me(self, op):
+        self._dont_prune_me_ops.append(op)
 
 
 class _GeGraphStack(threading.local):
@@ -964,6 +964,7 @@ def get_ge_rng_state(philox_num: int = -1, gen: torch.Generator = None) -> Tuple
 
 def dont_prune_me(op: Tensor):
     return get_default_ge_graph().dont_prune_me(op)
+
 
 def array_default_f32(v, dtype=None):
     if isinstance(v, np.ndarray):

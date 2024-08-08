@@ -3,13 +3,13 @@ from typing import List
 
 import torch
 import numpy as np
-from ._lib import lib
 from torchair._ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter
 from torchair.ge._ge_graph import Tensor, TensorSpec, ControlTensor, DataType
 from torchair.ge._ge_graph import dont_prune_me
 from torchair.ge._ge_graph import get_default_ge_graph
 from torchair.ge import attr
 from torchair._ge_concrete_graph import ge_apis as ge
+from ._lib import lib
 
 lib.define(
     """

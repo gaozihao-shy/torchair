@@ -23,6 +23,13 @@ public:
 
   ChannelData &operator=(ChannelData &&) = delete;
 
+  ChannelData(const ChannelData &) = delete;
+
+  ChannelData(ChannelData &&other) noexcept : dataset(other.dataset), items(std::move(other.items)) {
+    other.items.clear();
+    other.dataset = nullptr;
+  }
+
   ChannelData Move() {
     acltdtDataset *owned_dataset = dataset;
     auto owned_items = items;

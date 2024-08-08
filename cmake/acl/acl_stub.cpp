@@ -1,5 +1,6 @@
 #include <thread>
 #include <chrono>
+#include <string>
 #include "acl/acl_rt.h"
 #include "acl/acl_tdt.h"
 #include "acl/acl_op_compiler.h"
@@ -81,7 +82,6 @@ size_t acltdtGetDataSizeFromItem(const acltdtDataItem *dataItem) {
 
 size_t acltdtGetDimNumFromItem(const acltdtDataItem *dataItem) {
   return 0;
-
 }
 
 aclError acltdtGetSliceInfoFromItem(const acltdtDataItem *dataItem, size_t *sliceNum,
@@ -114,7 +114,6 @@ acltdtDataset *acltdtCreateDataset() {
 
 aclError acltdtDestroyDataset(acltdtDataset *dataset) {
   return ACL_ERROR_NONE;
-
 }
 
 acltdtDataItem *acltdtGetDataItem(const acltdtDataset *dataset, size_t index) {
@@ -132,12 +131,10 @@ size_t acltdtGetDatasetSize(const acltdtDataset *dataset) {
 
 const char *acltdtGetDatasetName(const acltdtDataset *dataset) {
   return kMsg.c_str();
-
 }
 
 aclError acltdtStopChannel(acltdtChannelHandle *handle) {
   return ACL_ERROR_NONE;
-
 }
 
 acltdtChannelHandle *acltdtCreateChannelWithCapacity(uint32_t deviceId,
@@ -154,7 +151,7 @@ aclError acltdtDestroyChannel(acltdtChannelHandle *handle) {
 aclError acltdtReceiveTensor(const acltdtChannelHandle *handle,
                              acltdtDataset *dataset,
                              int32_t timeout) {
-  std::this_thread::sleep_for(std::chrono::seconds(2));
+  std::this_thread::sleep_for(std::chrono::seconds(1));
   return ACL_ERROR_NONE;
 }
 
