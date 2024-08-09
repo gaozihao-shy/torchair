@@ -31,23 +31,23 @@ def summarize_tensor(tensor: torch.Tensor, summarize_num) -> str:
             if nums < 0 or array.shape[0] <= 2 * nums:
                 return f"[{' '.join([_value(a) for a in array])}]"
             first = ' '.join([_value(a) for a in array[:nums]])
-            last = ' '.join([_value(a) for a in array[-nums:]])
+            last = ' '.join([_value(a) for a in array[array.shape[0] - nums:]])
             return f"[{first} ... {last}]"
 
         if nums < 0 or array.shape[0] <= 2 * nums:
-            sub_arrays_str = '\n'.join([_summarize_array(a, nums) for a in array])
+            sub_arrays_str = '\n '.join([_summarize_array(a, nums) for a in array])
             return f"[{sub_arrays_str}]"
 
         sub_arrays = [_summarize_array(a, nums) for a in array[:nums]]
         sub_arrays.append('...')
-        sub_arrays.extend([_summarize_array(a, nums) for a in array[-nums:]])
-        sub_arrays_str = '\n'.join(sub_arrays)
+        sub_arrays.extend([_summarize_array(a, nums) for a in array[array.shape[0] - nums:]])
+        sub_arrays_str = '\n '.join(sub_arrays)
         return f"[{sub_arrays_str}]"
 
     if tensor.dtype == torch.bfloat16:
         tensor = tensor.detach().float()
-    if summarize_num < -1:
-        raise ValueError(f"summarize_num={summarize_num} must be non-negative or -1 for all elements")
+    if summarize_num < -1 or summarize_num == 0:
+        raise ValueError(f"summarize_num must be positive or -1 for all elements, got {summarize_num}")
     return _summarize_array(tensor.detach().cpu().numpy(), summarize_num)
 
 
@@ -60,8 +60,8 @@ def kernel(
 ) -> List[torch.Tensor]:
     if len(tensors) == 0:
         raise RuntimeError("print op requires at least one tensor")
-    if summarize_num < -1:
-        raise ValueError(f"summarize_num={summarize_num} must be non-negative or -1 for all elements")
+    if summarize_num < -1 or summarize_num == 0:
+        raise ValueError(f"summarize_num must be positive or -1 for all elements, got {summarize_num}")
     return tensors
 
 
