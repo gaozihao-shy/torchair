@@ -9,6 +9,7 @@ from torchair.ge._ge_graph import dont_prune_me
 from torchair.ge._ge_graph import get_default_ge_graph
 from torchair.ge import attr
 from torchair._ge_concrete_graph import ge_apis as ge
+from torchair.core._backend import init_device_stdout_channel
 from ._lib import lib
 
 lib.define(
@@ -27,13 +28,13 @@ def summarize_tensor(tensor: torch.Tensor, summarize_num) -> str:
             return _value(array)
 
         if array.ndim == 1:
-            if array.shape[0] <= 2 * nums:
+            if nums < 0 or array.shape[0] <= 2 * nums:
                 return f"[{' '.join([_value(a) for a in array])}]"
             first = ' '.join([_value(a) for a in array[:nums]])
             last = ' '.join([_value(a) for a in array[-nums:]])
             return f"[{first} ... {last}]"
 
-        if array.shape[0] <= 2 * nums:
+        if nums < 0 or array.shape[0] <= 2 * nums:
             sub_arrays_str = '\n'.join([_summarize_array(a, nums) for a in array])
             return f"[{sub_arrays_str}]"
 
@@ -45,6 +46,8 @@ def summarize_tensor(tensor: torch.Tensor, summarize_num) -> str:
 
     if tensor.dtype == torch.bfloat16:
         tensor = tensor.detach().float()
+    if summarize_num < -1:
+        raise ValueError(f"summarize_num={summarize_num} must be non-negative or -1 for all elements")
     return _summarize_array(tensor.detach().cpu().numpy(), summarize_num)
 
 
@@ -57,6 +60,8 @@ def kernel(
 ) -> List[torch.Tensor]:
     if len(tensors) == 0:
         raise RuntimeError("print op requires at least one tensor")
+    if summarize_num < -1:
+        raise ValueError(f"summarize_num={summarize_num} must be non-negative or -1 for all elements")
     return tensors
 
 
@@ -110,6 +115,7 @@ def convert_print(tensors: List[Tensor],
                   placeholder: str,
                   summarize_num: int,
                   meta_outputs: List[TensorSpec] = None):
+    init_device_stdout_channel()
     printable_tensors = [ge.Cast(t, dst_type=DataType.DT_FLOAT) if t.dtype == DataType.DT_BF16 else t for t in tensors]
     msg = ge.StringFormat(printable_tensors, template=msg_format, placeholder=placeholder, summarize=summarize_num)
     ge.PrintV2(msg)
