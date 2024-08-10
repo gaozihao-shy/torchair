@@ -32,10 +32,9 @@ class _Attr:
         if self.list_type is None:
             if not obj.HasField(self.field):
                 return None
-        else:
-            if not obj.HasField('list') or obj.list.val_type != self.list_type:
-                return None
-        return self.getter(obj)
+        elif not obj.HasField('list') or obj.list.val_type != self.list_type:
+            return None
+        return self._wrap(self.getter(obj))
 
     def _wrap(self, value):
         if isinstance(value, type(self)):

@@ -595,6 +595,8 @@ def rename_cached_pgname(graph_proto, pg_name_to_tag_ranklist):
     if len(pg_name_to_tag_ranklist) == 0:
         return
     for op in graph_proto.op:
+        if "group" not in op.attr:
+            continue
         group_name = op.attr["group"].s.decode()
         if group_name not in pg_name_to_tag_ranklist:
             continue
@@ -628,7 +630,9 @@ def codegen_refresh_cache_pgname(used_process_group):
 
         from torchair.ge.attr import Str
         for op in ge_graph._proto.op:
-            tag_ranklist = Str.get(op.attr["group"])
+            if "group" not in op.attr:
+                continue
+            tag_ranklist = Str.get(op.attr["group"]).value
             if tag_ranklist not in cache_inited_group:
                 continue
             Str(cache_inited_group[tag_ranklist]).merge_to(op.attr["group"])
@@ -683,6 +687,8 @@ class GeGraph(object):
                 created_group[hcom_pg_name] = hcom_pg_name
 
             for op in self._proto.op:
+                if "group" not in op.attr:
+                    continue
                 group_name = op.attr["group"].s.decode()
                 if group_name not in self.used_process_group:
                     continue

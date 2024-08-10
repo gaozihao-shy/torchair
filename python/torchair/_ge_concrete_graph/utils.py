@@ -361,6 +361,8 @@ def record_pg_to_graph(graph):
             all_created_pg[hcom_pg_name] = pg_rank_list, tag
 
     for op in graph.op:
+        if "group" not in op.attr:
+            continue
         group_name = op.attr["group"].s.decode()
         if group_name in all_created_pg:
             graph.record_process_group(group_name, all_created_pg[group_name][0], all_created_pg[group_name][1])
