@@ -119,6 +119,66 @@ std::unique_ptr<LoopGuard> LoopGuard::Create(std::vector<Axis> axes, const LoopO
   return loop_guard;
 }
 
+void AscIRUtils::AxisOperSet(ascir::Graph &graph, std::vector<std::string> &node_names,
+                             const std::function<void(ascir::NodeView &node)> &operation) {
+  for (auto iter = node_names.begin(); iter != node_names.end(); ++iter) {
+    auto &nodes_name = *iter;
+    auto node = graph.Find(nodes_name.c_str());
+    operation(node);
+  }
+}
+
+void AscIRUtils::set_multi_api_types_and_utils(ascir::Graph &graph,
+                                               std::unordered_map<std::string, NodeApi> &node_reg_api) {
+  for (auto iter = node_reg_api.begin(); iter != node_reg_api.end(); ++iter) {
+    auto node = graph.Find(iter->first.c_str());
+    node.attr.api.type = iter->second.type;
+    node.attr.api.unit = iter->second.unit;
+  }
+}
+
+void AscIRAllocMemUtils::SetOutputsMemAttrWithBuffer(NodeView &node, MemHardware mem_hardware,
+                                                     Position position_type, int64_t buf_id, int64_t output_index,
+                                                     int64_t ref_tensor, int64_t merge_scope) {
+  node.outputs[output_index].mem.tensor_id = tensor_id_++;
+  node.outputs[output_index].mem.alloc_type = ALLOC_TYPE_BUFFER;
+  node.outputs[output_index].mem.hardware = mem_hardware;
+  node.outputs[output_index].mem.position = position_type;
+  node.outputs[output_index].buf.id = buf_id;
+  node.outputs[output_index].que.id = ID_NONE;
+  node.outputs[output_index].que.depth = ID_NONE;
+  node.outputs[output_index].que.buf_num = ID_NONE;
+  node.outputs[output_index].opt.ref_tensor = ref_tensor;
+  node.outputs[output_index].opt.merge_scope = merge_scope;
+}
+
+void AscIRAllocMemUtils::SetOutputsMemAttrWithQueue(NodeView &node, MemHardware mem_hardware,
+                                                    Position position_type, int64_t queue_id, int64_t queue_depth,
+                                                    int64_t queue_buffer_number, int64_t output_index,
+                                                    int64_t ref_tensor, int64_t merge_scope) {
+  node.outputs[output_index].mem.tensor_id = tensor_id_++;
+  node.outputs[output_index].mem.alloc_type = ALLOC_TYPE_QUEUE;
+  node.outputs[output_index].mem.hardware = mem_hardware;
+  node.outputs[output_index].mem.position = position_type;
+  node.outputs[output_index].buf.id = ID_NONE;
+  node.outputs[output_index].que.id = queue_id;
+  node.outputs[output_index].que.depth = queue_depth;
+  node.outputs[output_index].que.buf_num = queue_buffer_number;
+  node.outputs[output_index].opt.ref_tensor = ref_tensor;
+  node.outputs[output_index].opt.merge_scope = merge_scope;
+}
+
+void AscIRAllocMemUtils::SetOutputsMemAttrWithGlobal(NodeView &node, MemHardware mem_hardware,
+                                                     Position position_type, int64_t output_index, int64_t ref_tensor,
+                                                     int64_t merge_scope) {
+  node.outputs[output_index].mem.tensor_id = tensor_id_++;
+  node.outputs[output_index].mem.alloc_type = ALLOC_TYPE_GLOBAL;
+  node.outputs[output_index].mem.hardware = mem_hardware;
+  node.outputs[output_index].mem.position = position_type;
+  node.outputs[output_index].opt.ref_tensor = ref_tensor;
+  node.outputs[output_index].opt.merge_scope = merge_scope;
+}
+
 void AddToGraphFollowOp(const ge::Operator &op, ge::Operator &new_op) {
   auto node = ge::NodeUtilsEx::GetNodeFromOperator(op);
   if (node == nullptr) {
