@@ -27,15 +27,16 @@ from torchair._ge_concrete_graph.ge_ir_pb2 import GraphDef, TensorDescriptor, Te
 from torchair._ge_concrete_graph.ge_ir_pb2 import DataType as ProtoDataType
 from torchair.ge._ge_graph import Tensor as GeTensor
 from torchair.ge._ge_graph import _ValueInput, _TensorInput, _DiscontiguousTensorInput, _RngStatusInput, \
-    _ValueType, _GeInputInfo, codegen_refresh_cache_pgname, rename_cached_pgname
+    _ValueType, _GeInputInfo
 from torchair.ge._ge_graph import torch_type_to_ge_type, torch_type_to_ge_proto_type, default_ge_graph, \
     GeGraph, attr_scope, compat_as_bytes, DataType, Format, TensorSpec, is_sym, sym_to_ge_dtype, assert_args_checkout
 from torchair._ge_concrete_graph.graph_pass import optimize_sym_pack, optimize_reference_op_redundant_copy, \
     replace_data_to_refdata, get_frozen_flag, frozen_data_by_constplaceholder
 from torchair._ge_concrete_graph.utils import convert_to_tensorboard, dump_graph, force_op_unknown_shape, \
     is_host_data_tensor, get_used_sym_value_mapping, Placement, compute_value_of_sym, \
-    generate_sym_exper, get_sym_int_value, generate_shape_from_tensor, update_op_input_name_from_mapping, \
-    record_pg_to_graph
+    generate_sym_exper, get_sym_int_value, generate_shape_from_tensor, update_op_input_name_from_mapping
+from torchair._ge_concrete_graph.hcom_utils import record_pg_to_graph, codegen_refresh_cache_pgname, \
+    rename_cached_pgname
 from torchair._ge_concrete_graph.supported_declaration import Support
 from torchair._ge_concrete_graph.continguous_utils import guard_view_input
 from torchair._ge_concrete_graph.export_config_generete import generate_config
@@ -628,9 +629,12 @@ class GeConcreteGraph(ConcreteGraphBase):
         ''')
         need_rebuild_pg = enable_cache and (len(self.graph.used_process_group) != 0)
         if need_rebuild_pg:
-            rename_cached_pgname(self.graph._proto, self.graph.used_process_group)
-
-        head.writelines(['', f'serialized_graph = {self.graph.SerializeToString()}'])
+            cache_graph = GeGraph()
+            cache_graph.MergeFrom(self.graph._proto)
+            rename_cached_pgname(cache_graph._proto, self.graph.used_process_group)
+            head.writelines(['', f'serialized_graph = {cache_graph.SerializeToString()}'])
+        else:
+            head.writelines(['', f'serialized_graph = {self.graph.SerializeToString()}'])
         head.writelines(['', f'global_compile_options = {{}}'])
         local_compile_options, global_compile_options = self._normalize_ge_option()
         for k, v in global_compile_options.items():
