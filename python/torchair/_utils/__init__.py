@@ -42,7 +42,7 @@ break_mapping_table = {}
 avoid_make_fallback_table = []
 
 
-def _add_op_to_meta_table(op, fn):
+def _add_op_to_meta_table(op, fn, avoid_fallback_flag=False):
     overloads = []
     if isinstance(op, OpOverload):
         overloads.append(op)
@@ -56,35 +56,16 @@ def _add_op_to_meta_table(op, fn):
         if op_overload in npu_meta_table:
             raise RuntimeError(f"duplicate registrations for npu_meta_table {op_overload}")
         npu_meta_table[op_overload] = fn
+        if avoid_fallback_flag:
+            avoid_make_fallback_table.append(op_overload)
 
 
-def register_meta_npu(op):
+def register_meta_npu(op, avoid_fallback_flag=False):
     def meta_decorator(fn: Callable):
-        _add_op_to_meta_table(op, fn)
+        _add_op_to_meta_table(op, fn, avoid_fallback_flag)
         return fn
 
     return meta_decorator
-
-
-def _add_op_to_avoid_table(op, fn):
-    overloads = []
-    if isinstance(op, OpOverload):
-        overloads.append(op)
-    else:
-        if not isinstance(op, OpOverloadPacket):
-            raise AssertionError
-        for ol in op.overloads():
-            overloads.append(getattr(op, ol))
-
-    for op_overload in overloads:
-        avoid_make_fallback_table.append(op_overload)
-
-
-def make_avoid_make_fallback_table(op):
-    def make_avoid_table(fn: Callable):
-        _add_op_to_avoid_table(op, fn)
-
-    return make_avoid_table
 
 
 def register_break_fn(meta_class, op_name):
@@ -139,8 +120,7 @@ def meta_native_view_as_real(self: Tensor):
     return self.new_empty(out_shape, dtype=corresponding_real_dtype(self.dtype))
 
 
-@make_avoid_make_fallback_table(aten.view_as_complex.default)
-@register_meta_npu(aten.view_as_complex.default)
+@register_meta_npu(aten.view_as_complex.default, True)
 def meta_view_as_complex(self: Tensor):
     out_shape = _broadcast_shapes(self.shape)
     return self.new_empty(out_shape, dtype=corresponding_complex_dtype(self.dtype))
