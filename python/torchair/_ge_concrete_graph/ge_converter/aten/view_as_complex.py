@@ -22,6 +22,7 @@ from torchair._ge_concrete_graph.fx2ge_converter import register_fx_node_ge_conv
 from torchair.ge._ge_graph import Tensor, TensorSpec, DataType
 from torchair._ge_concrete_graph.supported_declaration import _TypedTensor, F32, F16, F64, I32, I16, \
     I64, I8, U8, BOOL, Support
+from torchair._ge_concrete_graph.utils import dtype_promote    
 
 
 @declare_supported(
@@ -34,7 +35,7 @@ from torchair._ge_concrete_graph.supported_declaration import _TypedTensor, F32,
 def conveter_aten_view_as_complex_default(self: Tensor, meta_outputs: TensorSpec = None):
     """NB: aten::view_as_complex(Tensor(a) self) -> Tensor(a)"""
     if (self.dtype != DataType.DT_FLOAT):
-        raise RuntimeError(f"torch.ops.aten.view_as_complex.default converter only support float32.")
+        self = dtype_promote(self, target_dtype=DataType.DT_FLOAT) 
     real = ge.GatherV2(self, 0, [-1], negative_index_support=True)
     imag = ge.GatherV2(self, 1, [-1], negative_index_support=True)
     return ge.Complex(real, imag)
