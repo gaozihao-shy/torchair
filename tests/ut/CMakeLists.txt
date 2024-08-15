@@ -12,6 +12,11 @@ file(GLOB_RECURSE NPU_EXECUTOR_SOURCES
         )
 
 add_executable(torchair_ut_main ${TEST_SOURCES})
+target_include_directories(torchair_ut_main PRIVATE 
+        ${TORCHAIR_SRC_DIR}/third_party/ascend/include/metadef/
+        ${TORCHAIR_SRC_DIR}/third_party/ascend/include/metadef/external/
+        ${TORCHAIR_SRC_DIR}/third_party/ascend/include/air/external/
+        )
 target_compile_options(torchair_ut_main PRIVATE
         -O0 -g --coverage -fprofile-arcs -ftest-coverage)
 target_link_options(torchair_ut_main PRIVATE -Wl,--copy-dt-needed-entries)
