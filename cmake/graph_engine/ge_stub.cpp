@@ -3,6 +3,7 @@
 #include <mutex>
 
 #include "external/graph/types.h"
+#include "exe_graph/runtime/tensor.h"
 #include "ge/ge_api.h"
 
 namespace {
@@ -302,3 +303,17 @@ Status GEFinalize() {
   return ge::SUCCESS;
 }
 }  // namespace ge
+
+extern "C" {
+ge::Status GeSessionLoadGraph(ge::Session &session, uint32_t graph_id,
+                              const std::map<ge::AscendString, ge::AscendString> &option, void *stream) {
+  std::cerr << "[STUB] GeSessionLoadGraph" << std::endl;
+  return ge::SUCCESS;
+}
+ge::Status GeSessionExecuteGraphWithStreamAsync(ge::Session &session, uint32_t graph_id, void *stream,
+                                                const std::vector<gert::Tensor> &inputs,
+                                                std::vector<gert::Tensor> &outputs) {
+  std::cerr << "[STUB] GeSessionExecuteGraphWithStreamAsync" << std::endl;
+  return ge::SUCCESS;
+}
+}

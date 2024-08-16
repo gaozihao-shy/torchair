@@ -1,12 +1,12 @@
 #include <future>
 #include <chrono>
 #include <utility>
+#include <dlfcn.h>
 
 #include "checker.h"
 #include "logger.h"
 #include "session.h"
 
-#include "ge/ge_api.h"
 #include "ge/ge_api_types.h"
 #include "acl/acl_rt.h"
 #include "acl/acl_tdt.h"
@@ -15,6 +15,7 @@
 
 namespace {
 std::unique_ptr<ge::Session> global_ge_session = nullptr;
+void *libge_runner_handle = nullptr;
 }  // namespace
 
 namespace tng {
@@ -58,6 +59,14 @@ Status Session::Initialize(const std::map<std::string, std::string> &options) {
   auto ret = aclrtSetDevice(device_index_);
   TNG_ASSERT(ret == ACL_ERROR_NONE, "ACL set device id failed, return %d", ret);
 
+  libge_runner_handle = dlopen("libge_runner.so", RTLD_NOW);
+  TNG_ASSERT_NOTNULL(libge_runner_handle, "libge_runner.so dlopen failed, %s", dlerror());
+  fast_load_graph_ = reinterpret_cast<GeSessionLoadGraphFunc *>(dlsym(libge_runner_handle, "GeSessionLoadGraph"));
+  fast_execute_graph_async_ =
+      reinterpret_cast<GeFastExecuteGraphFunc *>(dlsym(libge_runner_handle, "GeSessionExecuteGraphWithStreamAsync"));
+  TNG_LOG(DEBUG) << "Current cann version " << (fast_load_graph_ != nullptr ? "support" : "unsupport")
+                 << " GeSessionLoadGraph api; " << (fast_execute_graph_async_ != nullptr ? "support" : "unsupport")
+                 << " GeSessionExecuteGraphWithStreamAsync api";
   initialized_ = true;
   return status_;
 }
@@ -84,6 +93,13 @@ Status Session::Finalize() {
 
   global_ge_session.reset(nullptr);
   StopStdoutChannel(device_index_); // Stopped after all graph run finished
+
+  fast_load_graph_ = nullptr;
+  fast_execute_graph_async_ = nullptr;
+  if (libge_runner_handle) {
+    dlclose(libge_runner_handle);
+    libge_runner_handle = nullptr;
+  }
   if (!run_with_torch_npu_) {
     TNG_ASSERT_GE_OK(ge::GEFinalize());
   }
@@ -193,6 +209,23 @@ Status Session::UpdateGraphFeatureMemoryBase(uint32_t id, const void *const memo
 Status Session::UpdateGraphRefreshableFeatureMemoryBase(uint32_t id, const void *const memory, size_t size) {
   TNG_RETURN_IF_ERROR(EnsureInitialized());
   TNG_ASSERT_GE_OK(global_ge_session->UpdateGraphRefreshableFeatureMemoryBase(id, memory, size));
+  return Status::Success();
+}
+
+Status Session::FastLoadGraph(uint32_t graph_id, const std::map<ge::AscendString, ge::AscendString> &option,
+                              void *stream) {
+  TNG_RETURN_IF_ERROR(EnsureInitialized());
+  TNG_ASSERT_NOTNULL(fast_load_graph_, "fast_load_graph_ should not nullptr, when call FastLoadGraph.");
+  TNG_ASSERT_GE_OK(fast_load_graph_(*global_ge_session, graph_id, option, stream));
+  return Status::Success();
+}
+
+Status Session::FastExecuteGraph(uint32_t graph_id, const std::vector<gert::Tensor> &inputs,
+                                 std::vector<gert::Tensor> &outputs, void *stream) {
+  TNG_RETURN_IF_ERROR(EnsureInitialized());
+  TNG_ASSERT_NOTNULL(fast_execute_graph_async_,
+                     "fast_execute_graph_async_ should not nullptr, when call FastExecuteGraph.");
+  TNG_ASSERT_GE_OK(fast_execute_graph_async_(*global_ge_session, graph_id, stream, inputs, outputs));
   return Status::Success();
 }
 }  // namespace tng
