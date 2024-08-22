@@ -27,6 +27,14 @@ def _get_model_weight_names(model: torch.nn.Module):
 
 
 def _get_export_config(model, export_path: str, export_name: str, config=CompilerConfig()):
+    def check_config_conflict():
+        if config.experimental_config.frozen_parameter:
+            raise AssertionError(
+                "The frozen_parameter feature is not supported when using the dynamo_export feature.")
+        if config.aoe_config.aoe_mode.value:
+            raise AssertionError(
+                "The aoe_config is not supported when using the dynamo_export feature.")
+    check_config_conflict()
     config.export.export_mode = True
     config.export.export_path_dir = export_path
     config.export.export_name = export_name

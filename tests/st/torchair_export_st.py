@@ -8,6 +8,7 @@ import torch
 import torch.distributed._functional_collectives as funcol
 import torchair
 from torchair._ge_concrete_graph.ge_ir_pb2 import ModelDef
+from torchair.configs.compiler_config import CompilerConfig
 from torchair.core.utils import logger
 
 os.environ['TNG_LOG_LEVEL'] = '0'
@@ -332,7 +333,6 @@ class TorchairSt(unittest.TestCase):
         model = Model()
         x = torch.randn([2, 4], dtype=torch.bfloat16)
         y = torch.randn([2, 4], dtype=torch.float16)
-        from torchair.configs.compiler_config import CompilerConfig
         export_path1 = "test_export_file_path"
         config = CompilerConfig()
         config.export.experimental.enable_record_nn_module_stack = True
@@ -494,6 +494,36 @@ class TorchairSt(unittest.TestCase):
             src2 = f.read()
         assert src2.count(sub_str) == 1
 
+    def test_config_conflict(self):
+        class Model(torch.nn.Module):
+
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x, y):
+                x = x + y
+                return x
+
+        model = Model()
+        x = torch.randn(2, 4)
+        y = torch.randn(2, 4)
+        config1 = CompilerConfig()
+        config1.experimental_config.frozen_parameter = True
+        export_path = "test_config_conflict"
+        try:
+            torchair.dynamo_export(x, y, model=model, config=config1, export_path=export_path)
+        except AssertionError as e:
+            self.assertTrue("frozen_parameter feature is not supported" in str(e))
+        self.assertFalse(os.path.exists(export_path))
+
+        config2 = CompilerConfig()
+        config2.aoe_config.aoe_mode = "2"
+        try:
+            torchair.dynamo_export(x, y, model=model, config=config2, export_path=export_path)
+        except AssertionError as e:
+            self.assertTrue("aoe_config is not supported" in str(e))
+        self.assertFalse(os.path.exists(export_path))
+
 
 class AllReduceSingeGroup(torch.nn.Module):
     def __init__(self):
@@ -550,7 +580,6 @@ def example(rank, world_size):
     mod2 = AllReduceMultiGroup()
     xx2 = torch.ones([3], dtype=torch.int32)
     torchair.dynamo_export(xx2, model=mod2, dynamic=False, export_path="false_export_path2")
-    from torchair.configs.compiler_config import CompilerConfig
     config = CompilerConfig()
     config.export.experimental.auto_atc_config_generated = True
     torchair.dynamo_export(xx2, model=mod2, dynamic=True, export_path="true_export_path2",
@@ -567,7 +596,6 @@ def example_atc_config_generated(rank, world_size):
     x = torch.ones([2, 2], dtype=torch.int32)
     y = torch.ones([2, 2], dtype=torch.int32)
     mod = AllReduceSingeGroup()
-    from torchair.configs.compiler_config import CompilerConfig
     config = CompilerConfig()
     config.export.experimental.auto_atc_config_generated = True
     torchair.dynamo_export(x, y, model=mod, config=config)
