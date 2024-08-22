@@ -472,7 +472,9 @@ class NPUScheduling(BaseScheduling):
         # Manual combine size vars with tensor sizes
         workspace_var_name = f"{camel_to_snake(kernel.kernel_name)}_workspace"
         # Todo: symbolic workspace size
-        wrapper.writeline(f"{workspace_var_name} = torch.empty(1024 * 1024).npu() # Todo: symbolic workspace size")
+        device = f'{call_args[0]}.device' if len(call_args) else 'npu'
+        wrapper.writeline("# Todo: symbolic workspace size")
+        wrapper.writeline(f"{workspace_var_name} = torch.empty(1024 * 1024, device={device})")
         used_sizes = list(sorted(kernel.graph.size_vars))
         call_args.append(workspace_var_name)
         call_args.extend([f"{v}={v}" for v in used_sizes])
