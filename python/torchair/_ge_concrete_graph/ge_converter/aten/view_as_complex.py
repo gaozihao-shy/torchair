@@ -34,8 +34,7 @@ from torchair._ge_concrete_graph.utils import dtype_promote
 @register_fx_node_ge_converter(torch.ops.aten.view_as_complex.default)
 def conveter_aten_view_as_complex_default(self: Tensor, meta_outputs: TensorSpec = None):
     """NB: aten::view_as_complex(Tensor(a) self) -> Tensor(a)"""
-    if (self.dtype != DataType.DT_FLOAT):
-        self = dtype_promote(self, target_dtype=DataType.DT_FLOAT) 
+    self = dtype_promote(self, target_dtype=DataType.DT_FLOAT) 
     real = ge.GatherV2(self, 0, [-1], negative_index_support=True)
     imag = ge.GatherV2(self, 1, [-1], negative_index_support=True)
     return ge.Complex(real, imag)
