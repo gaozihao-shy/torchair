@@ -43,7 +43,7 @@ def conveter_aten_scatter_add_default(
         dim += self.rank
     last_dim = -1 + self.rank
     if dim != last_dim:
-        if self.symsize==index.symsize:
+        if self.symsize == index.symsize:
             perm = []
             for i in range(self.rank):
                 perm.append(i)
@@ -55,7 +55,7 @@ def conveter_aten_scatter_add_default(
             res = ge.ScatterElementsV2(transpose_self, transpose_idx, transpose_src, axis=last_dim, reduction='add')
             return ge.Transpose(res, perm)
         else:
-            return  ge.ScatterElements(self, index, src, axis=dim, reduction='add')
+            return ge.ScatterElements(self, index, src, axis=dim, reduction='add')
 
     return ge.ScatterElementsV2(self, index, src, axis=dim, reduction='add')
 
