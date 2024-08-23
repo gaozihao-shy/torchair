@@ -4,6 +4,7 @@ add_library(test_ascir OBJECT
     test_header_generator.cpp
         test_ascir_graph.cpp
         test_cg_util.cpp
+    test_ascir_simplify_interface.cpp
 )
 target_include_directories(test_ascir PRIVATE
     ${ASCEND_ROOT}/x86_64-linux/include

@@ -20,7 +20,8 @@
 #include "ascir.h"
 namespace ascir {
 namespace cg {
-#define THROW(condition) if (!(condition)) throw std::runtime_error("Check Failed: " #condition);
+#define THROW(condition) \
+  if (!(condition)) throw std::runtime_error("Check Failed: " #condition);
 struct LoopOption {
   bool pad_tensor_axes_to_loop;
 };
@@ -98,6 +99,40 @@ class VectorizedLoopGuard {
        guarder_##counter = nullptr)
 #define OPTION_LOOP_COUNTER(counter, axes, option) OPTION_LOOP_COUNTER_1(counter, axes, option)
 #define OPTION_LOOP(axes, option) OPTION_LOOP_COUNTER(__COUNTER__, axes, option)
+
+#define AXIS_OPER_LOOP(names) \
+  for (auto iter = names.begin(); iter != names.end(); ++iter)
+
+#define SET_API_TYPE_AND_UNIT(graph, name, api_type, api_unit) \
+  do {                                                         \
+    auto node = graph.Find(name);                              \
+    node.attr.api.type = api_type;                             \
+    node.attr.api.unit = api_unit;                             \
+  } while (0)
+
+class AscIRUtils {
+ public:
+  static void AxisOperSet(ascir::Graph &graph, std::vector<std::string> &node_names, const std::function<void(ascir::NodeView &node)> &operation);
+  static void set_multi_api_types_and_utils(ascir::Graph &graph, std::unordered_map<std::string, NodeApi> &node_reg_api);
+};
+
+class AscIRAllocMemUtils {
+ public:
+  explicit AscIRAllocMemUtils(ascir::Graph &graph) : graph_(graph) {}
+  void SetOutputsMemAttrWithBuffer(NodeView &node, MemHardware mem_hardware, Position position_type, int64_t buf_id,
+                                   int64_t output_index = 0, int64_t ref_tensor = ID_NONE,
+                                   int64_t merge_scope = ID_NONE);
+  void SetOutputsMemAttrWithQueue(NodeView &node, MemHardware mem_hardware, Position position_type, int64_t queue_id,
+                                  int64_t queue_depth = 2, int64_t queue_buffer_number = 2, int64_t output_index = 0,
+                                  int64_t ref_tensor = ID_NONE, int64_t merge_scope = ID_NONE);
+  void SetOutputsMemAttrWithGlobal(NodeView &node, MemHardware mem_hardware, Position position_type,
+                                   int64_t output_index = 0, int64_t ref_tensor = ID_NONE,
+                                   int64_t merge_scope = ID_NONE);
+
+ private:
+  int64_t  tensor_id_ = 0;
+  ascir::Graph &graph_;
+};
 
 #define SET_SCHED_AXIS_IF_IN_CONTEXT()                            \
   do {                                                            \

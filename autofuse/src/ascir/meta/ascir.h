@@ -979,6 +979,11 @@ struct SchAttr {
   inline SchAttr(ge::GeTensorDesc *desc) : desc(desc) {}
 };
 
+struct NodeApi{
+  ApiType type;
+  ComputeUnit unit;
+};
+
 struct NodeAttr {
   static constexpr char SCHED_EXEC_ORDER[] = "ascir.op.sched.exec_order";
   static constexpr char SCHED_AXIS[] = "ascir.op.sched.axis";
