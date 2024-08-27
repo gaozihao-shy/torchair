@@ -72,7 +72,7 @@ def _aten_scatter_reduce_add(
         data = ge.ScatterElements(self, index, src_temp, axis=dim)
         self = data
     if dim != last_dim:
-        if self.symsize==index.symsize:
+        if self.symsize == index.symsize:
             perm = []
             for i in range(self.rank):
                 perm.append(i)
@@ -85,7 +85,7 @@ def _aten_scatter_reduce_add(
             res = ge.ScatterElementsV2(transpose_self, transpose_idx, transpose_src, axis=last_dim, reduction='add')
             return ge.Transpose(res, perm)
         else:
-            return  ge.ScatterElements(self, index, src, axis=dim, reduction='add')
+            return ge.ScatterElements(self, index, src, axis=dim, reduction='add')
 
     return ge.ScatterElementsV2(self, index, src, axis=dim, reduction='add')
 
@@ -103,6 +103,7 @@ def _aten_scatter_reduce_prod(
         return ge.ScatterElements(data, index, src, axis=dim, reduction='mul')
 
     return ge.ScatterElements(self, index, src, axis=dim, reduction='mul')
+
 
 def _aten_scatter_reduce_mean(
     self: Tensor,
@@ -122,6 +123,7 @@ def _aten_scatter_reduce_mean(
         return ge.FloorDiv(res, counts_res)
 
     return ge.RealDiv(res, counts_res)
+
 
 @register_fx_node_ge_converter(torch.ops.aten.scatter_reduce.two_out)
 def conveter_aten_scatter_reduce_two_out(
