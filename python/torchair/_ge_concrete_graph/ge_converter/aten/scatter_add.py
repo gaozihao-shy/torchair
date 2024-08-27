@@ -39,7 +39,7 @@ def conveter_aten_scatter_add_default(
     self: Tensor, dim: int, index: Tensor, src: Tensor, meta_outputs: TensorSpec = None
 ):
     """NB: aten::scatter_add(Tensor self, int dim, Tensor index, Tensor src) -> Tensor"""
-        if dim < 0:
+    if dim < 0:
         dim += self.rank
     last_dim = -1 + self.rank
     if dim != last_dim:
