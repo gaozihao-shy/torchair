@@ -180,11 +180,6 @@ struct InputDef {
         ss << k4Space << "op.input.append(" << sig << ".tensor)" << kEnd;
         ss << k4Space << "op.input_desc.add().CopyFrom(" << sig << ".desc)" << kEnd;
         ss << k4Space << "op.input_desc[-1].name = " << Brack(name) << kEnd;
-
-        ss << "else:" << kEnd;
-        ss << k4Space << "op.input.append('')" << kEnd;
-        ss << k4Space << "op.input_desc.add().CopyFrom(get_invalid_desc())" << kEnd;
-        ss << k4Space << "op.input_desc[-1].name = " << Brack(name);
       }
     } else {
       ss << "assert isinstance(" << sig << ", (tuple, list))" << kEnd;
@@ -192,6 +187,11 @@ struct InputDef {
       ss << k4Space << "op.input.append(v.tensor)" << kEnd;
       ss << k4Space << "op.input_desc.add().CopyFrom(v.desc)" << kEnd;
       ss << k4Space << "op.input_desc[-1].name = " << Brack(name) << " + str(i)";
+    }
+  }
+  void GenOptionalInput(Code& ss) const {
+    if (is_optional) {
+      ss << "(" << sig << ", "<< Brack(name) << "), ";
     }
   }
 };
@@ -300,6 +300,14 @@ struct AttrDef {
 struct AttrDefWithDefault : public AttrDef {
   std::string value;
   void GenSig(Code& ss) const { ss << sig << ": " << type << "=" << value; }
+  void GenCode(Code &ss) const {
+    ss << "if " << sig << " != " << value << ":" << kEnd;
+    ss << k4Space;
+    AttrDef::GenCode(ss);
+  }
+  void GenOptional(Code &ss) const {
+    ss << "(" << sig << ", " << Brack(name) << ", " << value << "), ";
+  }
 };
 
 struct OpDef {
@@ -420,10 +428,26 @@ struct OpDef {
     ss.Indent();
   }
 
+  void GenCompatCheck(Code& ss) {
+    ss << "optional_input = [";
+    for (auto& input : inputs) {
+      input.GenOptionalInput(ss);
+    }
+    ss << "]" << kEnd;
+
+    ss << "optional_attr = [";
+    for (auto& attr : attrs_with_default) {
+      attr.GenOptional(ss);
+    }
+    ss << "]" << kEnd;
+
+    ss << "CheckSupportCann(" << Brack(op) << ", optional_input, optional_attr)" << kEnd;
+  }
+
   void GenCode(Code& ss) {
     ss.Indent();
     ss << R"(""")" << doc << R"(""")" << kEnd;
-
+    GenCompatCheck(ss);
     GenNewLine(ss);
     ss << "op = get_default_ge_graph().op.add()" << kEnd;
     ss << "op.type = " << Brack(op) << kEnd;
