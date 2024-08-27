@@ -33644,7 +33644,15 @@ def ScatterElements(data: Tensor, indices: Tensor, updates: Tensor, *, axis: int
 
 # This api is auto-generated from IR ScatterElementsV2
 @auto_convert_to_tensor([False, False, False], [False, False, False], inputs_tensor_type=[TensorType.TT_NUMBER, TensorType.TT_INDEX_NUMBER, TensorType.TT_NUMBER])
-def ScatterElementsV2(data: Tensor, indices: Tensor, updates: Tensor, *, axis: int=0, reduction: str="none", dependencies=[], node_name=None):
+def ScatterElementsV2(
+    data: Tensor, 
+    indices: Tensor, 
+    updates: Tensor, 
+    *, 
+    axis: int=0, 
+    reduction: str="none", 
+    dependencies=[], 
+    node_name=None):
     """REG_OP(ScatterElementsV2)\n
 .INPUT(data, TensorType::NumberType())\n
 .INPUT(indices, TensorType::IndexNumberType())\n
