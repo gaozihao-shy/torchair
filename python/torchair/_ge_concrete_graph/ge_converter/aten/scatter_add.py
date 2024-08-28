@@ -39,25 +39,54 @@ def conveter_aten_scatter_add_default(
     self: Tensor, dim: int, index: Tensor, src: Tensor, meta_outputs: TensorSpec = None
 ):
     """NB: aten::scatter_add(Tensor self, int dim, Tensor index, Tensor src) -> Tensor"""
+    #index is empty tensor, return self
+    for elem in index.symsize:
+        if elem == 0:
+            return self
     if dim < 0:
         dim += self.rank
     last_dim = -1 + self.rank
+
+    #input dim is not last dim
     if dim != last_dim:
-        if self.symsize == index.symsize:
-            perm = []
-            for i in range(self.rank):
-                perm.append(i)
-            perm[dim], perm[last_dim] = perm[last_dim], perm[dim]
-            perm = dtype_promote(perm, target_dtype=DataType.DT_INT64)
-            transpose_self = ge.Transpose(self, perm)
-            transpose_idx = ge.Transpose(index, perm)
-            transpose_src = ge.Transpose(src, perm)
+        perm = []
+        for i in range(self.rank):
+            perm.append(i)
+        perm[dim], perm[last_dim] = perm[last_dim], perm[dim]
+        perm = dtype_promote(perm, target_dtype=DataType.DT_INT64)
+        transpose_self = ge.Transpose(self, perm)
+        transpose_idx = ge.Transpose(index, perm)
+        transpose_src = ge.Transpose(src, perm)
+        if (UseScatterElementsV2(self, dim, index)):
             res = ge.ScatterElementsV2(transpose_self, transpose_idx, transpose_src, axis=last_dim, reduction='add')
             return ge.Transpose(res, perm)
         else:
-            return ge.ScatterElements(self, index, src, axis=dim, reduction='add')
+            return  ge.ScatterElements(self, index, src, axis=dim, reduction='add')
 
-    return ge.ScatterElementsV2(self, index, src, axis=dim, reduction='add')
+    if (UseScatterElementsV2(self, dim, index)):
+        return ge.ScatterElementsV2(self, index, src, axis=dim, reduction='add')
+    else:
+        return  ge.ScatterElements(self, index, src, axis=dim, reduction='add')
+
+
+def CanCombineAxisV2(data, dim, index):
+    for i in range(data.rank):
+        if data.symsize[i] != index.symsize[i]:
+            if (i != dim and i != 0 and i != data.rank - 1):
+                return False
+    return True
+
+
+def UseScatterElementsV2(data, dim, index):
+    #only these dtype can use V2
+    if data.dtype not in [DataType.DT_FLOAT, DataType.DT_FLOAT16, DataType.DT_BF16, DataType.DT_INT32, 
+                          DataType.DT_INT8, DataType.DT_UINT8]:
+        return False
+    if (dim != data.rank - 1) and (dim != 0) :
+        return False
+    if ( not CanCombineAxisV2(data, dim, index)):
+        return False
+    return True
 
 
 @register_fx_node_ge_converter(torch.ops.aten.scatter_add.out)
