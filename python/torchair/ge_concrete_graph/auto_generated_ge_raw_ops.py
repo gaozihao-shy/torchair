@@ -15358,7 +15358,7 @@ def IndexByTensor(x: Tensor,
     # process attrs
     op.attr["indices_mask"].list.val_type = 2
     op.attr["indices_mask"].list.i.extend(indices_mask)
-    
+
     # process outputs
     output_index = 0
     op.output_desc.add().name = "y"
@@ -41893,7 +41893,7 @@ def RotaryMulGrad(x: Tensor, r1: Tensor, r2: Tensor, dy:  Tensor, *, need_backwa
 
     # process attrs
     op.attr["need_backward"].b = need_backward
-    
+
     # process outputs
     output_index = 0
     op.output_desc.add().name = "dx"
@@ -43126,12 +43126,12 @@ def RmsNorm(x: Tensor, gamma: Tensor, *, epsilon: float=0.000001, dependencies=[
 # This api is auto-generated from IR RmsNorm
 @auto_convert_to_tensor([False, False, False, False], [False, False, False, False])
 def RmsNormGrad(
-    dy: Tensor, 
-    x: Tensor, 
-    rstd: Tensor, 
-    gamma: Tensor, 
-    *, 
-    dependencies=[], 
+    dy: Tensor,
+    x: Tensor,
+    rstd: Tensor,
+    gamma: Tensor,
+    *,
+    dependencies=[],
     node_name=None):
     """REG_OP(RmsNormGrad)\n
 .INPUT(dy, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
@@ -74827,7 +74827,7 @@ def WarpPerspective(x: Tensor, matrix: Tensor, *, out_height: int, out_width: in
     y = Tensor(op, output_index)
     output_index += 1
 
-    
+
     return y
 
 # This api is auto-generated from IR ReduceMeanWithCast
@@ -74841,15 +74841,15 @@ def ReduceMeanWithCast(x: Tensor, axes: Tensor, *, keep_dims: bool=False, noop_w
 .ATTR(noop_with_empty_axes, Bool, true)\n
 .ATTR(dtype, Type, DT_UNDEFINED)\n
 """
-  
+
   op = get_default_ge_graph().op.add()
   op.type = "ReduceMeanWithCast"
   op.name = next_unique_name(node_name, "ReduceMeanWithCast")
-  
+
   # process dependices
   for dependency in dependencies:
     op.input.append(dependency.controller)
-  
+
   # process inputs
   op.input.append(x.tensor)
   op.input_desc.add().CopyFrom(x.desc)
@@ -74857,19 +74857,19 @@ def ReduceMeanWithCast(x: Tensor, axes: Tensor, *, keep_dims: bool=False, noop_w
   op.input.append(axes.tensor)
   op.input_desc.add().CopyFrom(axes.desc)
   op.input_desc[-1].name = "axes"
-  
+
   # process attrs
   op.attr["keep_dims"].b = keep_dims
   op.attr["noop_with_empty_axes"].b = noop_with_empty_axes
   op.attr["dtype"].dt = dtype
-  
+
   # process outputs
   output_index = 0
   op.output_desc.add().name = "y"
   y = Tensor(op, output_index)
   output_index += 1
-  
-  
+
+
   return y
 
 
@@ -75193,7 +75193,7 @@ def MatmulAllReduce(x1: Tensor,
         op.input.append('')
         op.input_desc.add().CopyFrom(get_invalid_desc())
         op.input_desc[-1].name = "pertoken_scale"
-        
+
     # process attrs
     op.attr["group"].s = compat_as_bytes(group)
     op.attr["reduce_op"].s = compat_as_bytes(reduce_op)
@@ -75362,6 +75362,7 @@ def WeightQuantBatchMatmulV2(x: Tensor,
                              transpose_x: bool = False,
                              transpose_weight: bool = False,
                              antiquant_group_size: int = 0,
+                             dtype: int = -1,
                              dependencies=[],
                              node_name=None):
     """REG_OP(WeightQuantBatchMatmulV2)\n
@@ -75376,6 +75377,7 @@ def WeightQuantBatchMatmulV2(x: Tensor,
     .ATTR(transpose_x, Bool, false)\n
     .ATTR(transpose_weight, Bool, false)\n
     .ATRR(antiquant_group_size, Int, 0)\n
+    .ATRR(dtype, Int, -1)\n
     """
 
     op = get_default_ge_graph().op.add()
@@ -75429,6 +75431,7 @@ def WeightQuantBatchMatmulV2(x: Tensor,
     op.attr["transpose_x"].b = transpose_x
     op.attr["transpose_weight"].b = transpose_weight
     op.attr["antiquant_group_size"].i = antiquant_group_size
+    op.attr["dtype"].i = dtype
 
     # process outputs
     output_index = 0
@@ -75442,13 +75445,13 @@ def WeightQuantBatchMatmulV2(x: Tensor,
 
 # This api is auto-generated from IR LayerNormV4
 @auto_convert_to_tensor([False, False, False, False], [False, False, True, True])
-def LayerNormV4(x: Tensor, 
-                normalized_shape: Tensor, 
-                gamma: Optional[Tensor], 
-                beta: Optional[Tensor], 
-                *, 
-                epsilon: float=0.000010, 
-                dependencies=[], 
+def LayerNormV4(x: Tensor,
+                normalized_shape: Tensor,
+                gamma: Optional[Tensor],
+                beta: Optional[Tensor],
+                *,
+                epsilon: float=0.000010,
+                dependencies=[],
                 node_name=None):
     """REG_OP(LayerNormV4)\n
     .INPUT(x, "T1")\n
@@ -75514,11 +75517,11 @@ def LayerNormV4(x: Tensor,
 
 # This api is auto-generated from IR Sxpy
 @auto_convert_to_tensor([False, False, False], [False, False, True])
-def Sxpy(x1: Tensor, 
-         x2: Tensor, 
-         alpha: Optional[Tensor], 
-         *, 
-         dependencies=[], 
+def Sxpy(x1: Tensor,
+         x2: Tensor,
+         alpha: Optional[Tensor],
+         *,
+         dependencies=[],
          node_name=None):
     """REG_OP(Sxpy)\n
     .INPUT(x1, "T1")\n
@@ -75593,11 +75596,11 @@ def ConstPlaceHolder(*,
     op = get_default_ge_graph().op.add()
     op.type = "ConstPlaceHolder"
     op.name = next_unique_name(node_name, "ConstPlaceHolder")
-    
+
     # process dependices
     for dependency in dependencies:
         op.input.append(dependency.controller)
-    
+
     # process inputs
 
     # process attrs
@@ -75644,11 +75647,11 @@ def QuantBatchMatmulV3(x1: Tensor, x2: Tensor, scale: Tensor, offset: Optional[T
     op = get_default_ge_graph().op.add()
     op.type = "QuantBatchMatmulV3"
     op.name = next_unique_name(node_name, "QuantBatchMatmulV3")
-  
+
     # process dependices
     for dependency in dependencies:
         op.input.append(dependency.controller)
-  
+
     # process inputs
     op.input.append(x1.tensor)
     op.input_desc.add().CopyFrom(x1.desc)
@@ -75683,12 +75686,12 @@ def QuantBatchMatmulV3(x1: Tensor, x2: Tensor, scale: Tensor, offset: Optional[T
         op.input.append('')
         op.input_desc.add().CopyFrom(get_invalid_desc())
         op.input_desc[-1].name = "pertoken_scale"
-  
+
     # process attrs
     op.attr["dtype"].i = dtype
     op.attr["transpose_x1"].b = transpose_x1
     op.attr["transpose_x2"].b = transpose_x2
-  
+
     # process outputs
     output_index = 0
     op.output_desc.add().name = "y"
@@ -75701,12 +75704,12 @@ def QuantBatchMatmulV3(x1: Tensor, x2: Tensor, scale: Tensor, offset: Optional[T
 
 # This api is auto-generated from IR TomeMerge
 @auto_convert_to_tensor([False, False, False, False], [False, False, False, False])
-def TomeMerge(token_a: Tensor, 
-              token_b: Tensor, 
-              topk_indice: Tensor, 
-              arg_max: Tensor, 
-              topRate: float=0.500000, 
-              dependencies=[], 
+def TomeMerge(token_a: Tensor,
+              token_b: Tensor,
+              topk_indice: Tensor,
+              arg_max: Tensor,
+              topRate: float=0.500000,
+              dependencies=[],
               node_name=None):
     """    REG_OP(TomeMerge)\n
     .INPUT(token_a, TensorType({DT_FLOAT16}))\n
@@ -75763,13 +75766,13 @@ def TomeMerge(token_a: Tensor,
 
 # This api is auto-generated from IR TomeUnmerge
 @auto_convert_to_tensor([False, False, False, False, False], [False, False, False, False, False])
-def TomeUnmerge(atten_out: Tensor, 
-                Ori_IndiceA: Tensor, 
-                Ori_IndiceB: Tensor, 
-                TOPK_Indice: Tensor, 
-                Arg_Max: Tensor, *, 
-                top_r_rate: float=0.500000, 
-                dependencies=[], 
+def TomeUnmerge(atten_out: Tensor,
+                Ori_IndiceA: Tensor,
+                Ori_IndiceB: Tensor,
+                TOPK_Indice: Tensor,
+                Arg_Max: Tensor, *,
+                top_r_rate: float=0.500000,
+                dependencies=[],
                 node_name=None):
     """REG_OP(TomeUnmerge)\n
     .INPUT(atten_out, TensorType({DT_FLOAT16}))\n
@@ -75827,7 +75830,7 @@ def TransQuantParamV2(scale: Tensor, offset: Optional[Tensor], *, dependencies=[
     .OPTIONAL_INPUT(offset, TensorType({DT_FLOAT}))\n
     .OUTPUT(y, TensorType({DT_INT64}))\n
     """
-  
+
     op = get_default_ge_graph().op.add()
     op.type = "TransQuantParamV2"
     op.name = next_unique_name(node_name, "TransQuantParamV2")
@@ -75835,7 +75838,7 @@ def TransQuantParamV2(scale: Tensor, offset: Optional[Tensor], *, dependencies=[
     # process dependices
     for dependency in dependencies:
         op.input.append(dependency.controller)
-  
+
     # process inputs
     op.input.append(scale.tensor)
     op.input_desc.add().CopyFrom(scale.desc)
@@ -75998,8 +76001,8 @@ def MoeInitRouting(x: Tensor,
                    row_idx: Tensor,
                    expert_idx: Tensor,
                    *,
-                   active_num: int, 
-                   dependencies=[], 
+                   active_num: int,
+                   dependencies=[],
                    node_name=None):
     """REG_OP(MoeInitRouting)\n
     .INPUT(x, "T1")\n
