@@ -57,19 +57,19 @@ def conveter_aten_scatter_add_default(
         transpose_self = ge.Transpose(self, perm)
         transpose_idx = ge.Transpose(index, perm)
         transpose_src = ge.Transpose(src, perm)
-        if (UseScatterElementsV2(self, dim, index)):
+        if (use_scatterelements_v2(self, dim, index)):
             res = ge.ScatterElementsV2(transpose_self, transpose_idx, transpose_src, axis=last_dim, reduction='add')
             return ge.Transpose(res, perm)
         else:
             return ge.ScatterElements(self, index, src, axis=dim, reduction='add')
 
-    if (UseScatterElementsV2(self, dim, index)):
+    if (use_scatterelements_v2(self, dim, index)):
         return ge.ScatterElementsV2(self, index, src, axis=dim, reduction='add')
     else:
         return ge.ScatterElements(self, index, src, axis=dim, reduction='add')
 
 
-def CanCombineAxisV2(data, dim, index):
+def can_combineaxis_v2(data, dim, index):
     for i in range(data.rank):
         if data.symsize[i] != index.symsize[i]:
             if (i != dim and i != 0 and i != data.rank - 1):
@@ -77,14 +77,14 @@ def CanCombineAxisV2(data, dim, index):
     return True
 
 
-def UseScatterElementsV2(data, dim, index):
+def use_scatterelements_v2(data, dim, index):
     #only these dtype can use V2
     if data.dtype not in [DataType.DT_FLOAT, DataType.DT_FLOAT16, DataType.DT_BF16, DataType.DT_INT32, 
                           DataType.DT_INT8, DataType.DT_UINT8]:
         return False
     if (dim != data.rank - 1) and (dim != 0) :
         return False
-    if ( not CanCombineAxisV2(data, dim, index)):
+    if (not can_combineaxis_v2(data, dim, index)):
         return False
     return True
 
