@@ -61,12 +61,12 @@ def conveter_aten_scatter_add_default(
             res = ge.ScatterElementsV2(transpose_self, transpose_idx, transpose_src, axis=last_dim, reduction='add')
             return ge.Transpose(res, perm)
         else:
-            return  ge.ScatterElements(self, index, src, axis=dim, reduction='add')
+            return ge.ScatterElements(self, index, src, axis=dim, reduction='add')
 
     if (UseScatterElementsV2(self, dim, index)):
         return ge.ScatterElementsV2(self, index, src, axis=dim, reduction='add')
     else:
-        return  ge.ScatterElements(self, index, src, axis=dim, reduction='add')
+        return ge.ScatterElements(self, index, src, axis=dim, reduction='add')
 
 
 def CanCombineAxisV2(data, dim, index):
