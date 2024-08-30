@@ -1,3 +1,4 @@
+import os
 import functools
 import unittest
 import io
@@ -56,7 +57,7 @@ add(abs(x), 1) = [[2 ... 2]
         for x, y in zip(lines, expect_lines):
             self.assertEqual(x, y)
 
-        compiled_model = torch.compile(func)
+        compiled_model = torch.compile(func, backend='aot_eager')
         with CapturedStdout() as stdout:
             compiled_model(t)
         lines = stdout.non_empty_lines()
@@ -93,7 +94,25 @@ add(abs(x), 1) = [[2 2]
         for x, y in zip(lines, expect_lines):
             self.assertEqual(x, y)
 
-        compiled_model = torch.compile(func)
+        compiled_model = torch.compile(func, backend='aot_eager')
+        with CapturedStdout() as stdout:
+            compiled_model(t)
+        lines = stdout.non_empty_lines()
+        self.assertEqual(len(lines), len(expect_lines))
+        for x, y in zip(lines, expect_lines):
+            self.assertEqual(x, y)
+
+    def test_inplace_after_print(self):
+        def func(v):
+            torchair.ops.npu_print(v, summarize_size=-1)
+            v.add_(1)
+            torchair.ops.npu_print(v, summarize_size=-1)
+            return v
+
+        t = torch.arange(2, dtype=torch.bfloat16)
+
+        expect_lines = ["[0 1]", "[1 2]"]
+        compiled_model = torch.compile(func, backend='aot_eager')
         with CapturedStdout() as stdout:
             compiled_model(t)
         lines = stdout.non_empty_lines()

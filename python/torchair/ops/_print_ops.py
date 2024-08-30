@@ -1,6 +1,7 @@
 from typing import List
 
 import torch
+from torch.fx.node import has_side_effect
 import numpy as np
 from torchair._ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter
 from torchair.ge._ge_graph import Tensor, TensorSpec, ControlTensor, DataType
@@ -13,9 +14,10 @@ from ._lib import lib
 
 lib.define(
     """
-    print(Tensor[] tensors, str msg_format, str placeholder, int summarize_size) -> Tensor[]
+    print(Tensor[] tensors, str msg_format, str placeholder, int summarize_size) -> None
     """
 )
+has_side_effect(torch.ops.air.print.default)
 
 
 def summarize_tensor(tensor: torch.Tensor, summarize_size) -> str:
@@ -56,8 +58,8 @@ def kernel_meta(
         msg_format: str,
         placeholder: str,
         summarize_size: int
-) -> List[torch.Tensor]:
-    return tensors
+):
+    return None
 
 
 def kernel_impl(
@@ -65,12 +67,11 @@ def kernel_impl(
         msg_format: str,
         placeholder: str,
         summarize_size: int
-) -> List[torch.Tensor]:
+):
     for t in tensors:
         tensor_str = summarize_tensor(t.detach(), summarize_size)
         msg_format = msg_format.replace(placeholder, tensor_str, 1)
     print(msg_format, flush=True)
-    return tensors
 
 
 torch.library.impl(lib, "print", "CPU")(kernel_impl)
@@ -92,10 +93,10 @@ def _npu_print(*args, summarize_size):
     i = 0
     placeholder = '{}'
     while placeholder in joint_str:
-        placeholder = f'{{_{i}}}'
+        placeholder = f'{{{i}}}'
         i += 1
     msg_format = " ".join([placeholder if isinstance(arg, torch.Tensor) else str(arg) for arg in args])
-    return torch.ops.air.print(tensors, msg_format, placeholder, summarize_size)
+    torch.ops.air.print(tensors, msg_format, placeholder, summarize_size)
 
 
 @register_fx_node_ge_converter(torch.ops.air.print.default)
@@ -112,4 +113,3 @@ def convert_print(tensors: List[Tensor],
     attr.Str('extend').merge_to(print_op.attr['_kernel'])
     outputs = ControlTensor(print_op)
     dont_prune_me(outputs)
-    return [ge.Identity(x, dependencies=[outputs]) for x in tensors]
