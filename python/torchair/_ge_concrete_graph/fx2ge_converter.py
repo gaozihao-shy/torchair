@@ -59,17 +59,17 @@ def _mapping_assign_op_to_graph_output(graph: GraphDef):
         raise AssertionError("NetOutput not found")
 
     def _mapping_to_graph_output(graph: GraphDef, graph_out: OpDef, assign_node_out: GeTensor, value_tensor: str):
-        row_index_to_data_index = {}
+        raw_index_to_data_index = {}
         for i, name in enumerate(graph_out.input):
             if not name.endswith(":-1"):
-                row_index_to_data_index[i] = len(row_index_to_data_index)
+                raw_index_to_data_index[i] = len(raw_index_to_data_index)
         output_ref_index_list = []
         for i, name in enumerate(graph_out.input):
             if name == assign_node_out.tensor:
                 graph_out.input[i] = value_tensor
-                output_ref_index_list.append(row_index_to_data_index[i])
+                output_ref_index_list.append(raw_index_to_data_index[i])
             elif name == value_tensor:
-                output_ref_index_list.append(row_index_to_data_index[i])
+                output_ref_index_list.append(raw_index_to_data_index[i])
         if len(output_ref_index_list) != 0:
             return output_ref_index_list
 

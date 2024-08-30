@@ -176,20 +176,21 @@ add(abs(x), 1) = [[2 2]
 
         class FakeTorchNpu:
 
+            def __getattr__(self, item):
+                return self
+
             @staticmethod
             def get_npu_format(*args, **kwargs):
                 return 0
 
-            def __getattr__(self, item):
-                return self
-
-        sys.modules['torch_npu'] = FakeTorchNpu()
-
         try:
+            origin_torch_npu = sys.modules.get('torch_npu', None)
+            sys.modules['torch_npu'] = FakeTorchNpu()
             compiled_model = torch.compile(func, backend=torchair.get_npu_backend())
             compiled_model(t)
         finally:
-            torch.utils.rename_privateuse1_backend("cpu")
+            if origin_torch_npu:
+                sys.modules['torch_npu'] = origin_torch_npu
 
         self.assertTrue(True)  # assert not raise
 
