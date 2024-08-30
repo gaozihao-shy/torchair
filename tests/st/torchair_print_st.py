@@ -120,6 +120,21 @@ add(abs(x), 1) = [[2 2]
         for x, y in zip(lines, expect_lines):
             self.assertEqual(x, y)
 
+    def test_side_effect_print(self):
+        def func(v):
+            torchair.ops.npu_print(v, summarize_size=-1)
+
+        t = torch.arange(2, dtype=torch.bfloat16)
+
+        expect_lines = ["[0 1]"]
+        compiled_model = torch.compile(func, backend='aot_eager')
+        with CapturedStdout() as stdout:
+            compiled_model(t)
+        lines = stdout.non_empty_lines()
+        self.assertEqual(len(lines), len(expect_lines))
+        for x, y in zip(lines, expect_lines):
+            self.assertEqual(x, y)
+
     def test_npu_backend(self):
         def func(v):
             torchair.ops.npu_print("x =", v)
@@ -144,6 +159,39 @@ add(abs(x), 1) = [[2 2]
         compiled_model(t)
 
         self.assertTrue(reached)
+
+    def test_npu_backend_with_inplace(self):
+        from torchair.core import _npu_graph_executor
+        import _privateuse1_backend
+        npu_device = _privateuse1_backend.npu_device()
+        torch.utils.rename_privateuse1_backend("npu")
+
+        def func(v):
+            torchair.ops.npu_print(v)
+            v.add_(1)
+            return v
+
+        t = torch.ones(2, device='npu')
+        t.is_npu = True
+
+        class FakeTorchNpu:
+
+            @staticmethod
+            def get_npu_format(*args, **kwargs):
+                return 0
+
+            def __getattr__(self, item):
+                return self
+
+        sys.modules['torch_npu'] = FakeTorchNpu()
+
+        try:
+            compiled_model = torch.compile(func, backend=torchair.get_npu_backend())
+            compiled_model(t)
+        finally:
+            torch.utils.rename_privateuse1_backend("cpu")
+
+        self.assertTrue(True)  # assert not raise
 
     def test_invalid_summarize(self):
         self.assertRaises(ValueError, torchair.ops.npu_print, "x =", torch.ones(2, 2), summarize_size=0)
