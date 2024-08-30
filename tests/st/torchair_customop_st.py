@@ -6,6 +6,7 @@ import torchair.ge as ge
 from torchair._ge_concrete_graph import ge_apis as raw_ops
 from torchair.ge._ge_graph import GeGraph, compat_as_bytes
 from torchair._ge_concrete_graph.ge_ir_pb2 import OpDef
+from torchair._ge_concrete_graph.ge_converter.compat_ir import CheckSupportCann
 
 torchair.logger.setLevel(logging.DEBUG)
 
@@ -246,6 +247,15 @@ class CustomOpSt(unittest.TestCase):
         # 枚举值考虑扩展不做长度校验，取典型值保证接口功能
         self.assertIn('FORMAT_FRACTAL_NZ', dir(torchair.ge.Format))
         self.assertIn('DT_BF16', dir(torchair.ge.DataType))
+
+    def test_check_support_cann(self):
+        # CheckSupportCann("Add")
+        try:
+            CheckSupportCann("IncreFlashAttention",
+                            {"pse_shift" : None, "query" : None},
+                            {"num_heads": ge.attr.Int(8), "scale_value" : ge.attr.Float(0.0001)})
+        except AssertionError as e:
+            print(e)
 
 
 if __name__ == '__main__':

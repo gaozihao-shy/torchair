@@ -172,26 +172,14 @@ struct InputDef {
   void GenCode(Code& ss) const {
     if (!is_dynamic) {
       if (!is_optional) {
-        ss << "op.input.append(" << sig << ".tensor)" << kEnd;
-        ss << "op.input_desc.add().CopyFrom(" << sig << ".desc)" << kEnd;
-        ss << "op.input_desc[-1].name = " << Brack(name);
+        ss << "inputs[" << Brack(name) << "]" << " = "<< sig;
       } else {
         ss << "if " << sig << " is not None:" << kEnd;
-        ss << k4Space << "op.input.append(" << sig << ".tensor)" << kEnd;
-        ss << k4Space << "op.input_desc.add().CopyFrom(" << sig << ".desc)" << kEnd;
-        ss << k4Space << "op.input_desc[-1].name = " << Brack(name) << kEnd;
-
-        ss << "else:" << kEnd;
-        ss << k4Space << "op.input.append('')" << kEnd;
-        ss << k4Space << "op.input_desc.add().CopyFrom(get_invalid_desc())" << kEnd;
-        ss << k4Space << "op.input_desc[-1].name = " << Brack(name);
+        ss << k4Space << "inputs[" << Brack(name) << "]" << " = "<< sig;
       }
     } else {
       ss << "assert isinstance(" << sig << ", (tuple, list))" << kEnd;
-      ss << "for i, v in enumerate(" << sig << "):" << kEnd;
-      ss << k4Space << "op.input.append(v.tensor)" << kEnd;
-      ss << k4Space << "op.input_desc.add().CopyFrom(v.desc)" << kEnd;
-      ss << k4Space << "op.input_desc[-1].name = " << Brack(name) << " + str(i)";
+      ss << "inputs[" << Brack(name) << "]" << " = "<< sig;
     }
   }
 };
@@ -207,16 +195,9 @@ struct OutputDef {
   }
   void GenCode(Code& ss) const {
     if (is_dynamic) {
-      ss << sig << " = []" << kEnd;
-      ss << "for i in range(output_index, output_index + size_of_" << sig << ")"
-         << ":" << kEnd;
-      ss << k4Space << "op.output_desc.add().name = " << Brack(name) << " + str(i - output_index)" << kEnd;
-      ss << k4Space << sig << ".append(Tensor(op, i))" << kEnd;
-      ss << "output_index += size_of_" << sig;
+      ss << "outputs.append((" << Brack(name) << ", size_of_" << sig << "))";
     } else {
-      ss << "op.output_desc.add().name = " << Brack(name) << kEnd;
-      ss << sig << " = Tensor(op, output_index)" << kEnd;
-      ss << "output_index += 1";
+      ss << "outputs.append(" << Brack(name) << ")";
     }
   }
 };
@@ -261,45 +242,57 @@ struct AttrDef {
   std::string type;
   std::string proto;
   void GenSig(Code& ss) const { ss << sig << ": " << type; }
-  void GenCode(Code& ss) const {
-    if (proto == "i" || proto == "f" || proto == "b" || proto == "dt") {
-      ss << "op.attr[" << Brack(name) << "]." << proto << " = " << sig;
-      return;
+  std::string GenAttrCode() const {
+    if (proto == "i") {
+      return "Int(";
     }
-    if (proto == "t") {
-      ss << "op.attr[" << Brack(name) << "]." << proto << ".CopyFrom(" << sig << ")";
-      return;
+    if (proto == "f") {
+      return "Float(";
     }
-    if (proto == "list.i" || proto == "list.t" || proto == "list.f" || proto == "list.b" || proto == "list.dt") {
-      ss << "op.attr[" << Brack(name) << "].list.val_type = " << GetListValueType(proto) << kEnd;
-      ss << "op.attr[" << Brack(name) << "]." << proto << ".extend(" << sig << ")";
-      return;
+    if (proto == "b") {
+      return "Bool(";
+    }
+    if (proto == "dt") {
+      return "DataType(";
+    }
+    if (proto == "list.i") {
+      return "ListInt(";
+    }
+    if (proto == "list.f") {
+      return "ListFloat(";
+    }
+    if (proto == "list.b") {
+      return "ListBool(";
+    }
+    if (proto == "list.dt") {
+      return "ListDataType(";
     }
     if (proto == "s") {
-      ss << "op.attr[" << Brack(name) << "]." << proto << " = compat_as_bytes(" << sig << ")";
-      return;
+      return "Str(";
     }
     if (proto == "list.s") {
-      ss << "op.attr[" << Brack(name) << "].list.val_type = " << GetListValueType(proto) << kEnd;
-      ss << "op.attr[" << Brack(name) << "]." << proto << ".extend(compat_as_bytes_list(" << sig << "))";
-      return;
+      return "ListStr(";
     }
     if (proto == "list_list_int") {
-      ss << "op.attr[" << Brack(name) << "]." << proto << ".CopyFrom(trans_to_list_list_int(" << sig << "))";
-      return;
+      return "ListListInt(";
     }
     if (proto == "list_list_float") {
-      ss << "op.attr[" << Brack(name) << "]." << proto << ".CopyFrom(trans_to_list_list_float(" << sig << "))";
-      return;
+      return "ListListFloat(";
     }
+  }
 
-    ss << "op.attr[" << Brack(name) << "]." << proto << " = " << sig;
+  void GenCode(Code& ss) const {
+    ss << "attrs[" << Brack(name) << "] = attr." << GenAttrCode() << sig << ")";
   }
 };
 
 struct AttrDefWithDefault : public AttrDef {
   std::string value;
   void GenSig(Code& ss) const { ss << sig << ": " << type << "=" << value; }
+  void GenCode(Code& ss) const {
+    ss << "if " << sig << " != " << value << ":" << kEnd;
+    ss << k4Space << "attrs[" << Brack(name) << "] = attr." << GenAttrCode()<< sig << ")";
+  }
 };
 
 struct OpDef {
@@ -425,17 +418,8 @@ struct OpDef {
     ss << R"(""")" << doc << R"(""")" << kEnd;
 
     GenNewLine(ss);
-    ss << "op = get_default_ge_graph().op.add()" << kEnd;
-    ss << "op.type = " << Brack(op) << kEnd;
-    ss << "op.name = next_unique_name(node_name, " << Brack(op) << ")" << kEnd;
-
-    GenNewLine(ss);
-    ss << "# process dependices" << kEnd;
-    ss << "for dependency in dependencies:" << kEnd;
-    ss << k4Space << "op.input.append(dependency.controller)" << kEnd;
-
-    GenNewLine(ss);
     ss << "# process inputs" << kEnd;
+    ss << "inputs = {}" << kEnd;
     for (auto& input : inputs) {
       input.GenCode(ss);
       ss << kEnd;
@@ -443,9 +427,13 @@ struct OpDef {
 
     GenNewLine(ss);
     ss << "# process attrs" << kEnd;
+    ss << "attrs = {}" << kEnd;
     for (auto& attr : attrs) {
       attr.GenCode(ss);
       ss << kEnd;
+    }
+    if (attrs_with_default.size() != 0) {
+      ss << "# process optional attrs, not set default attr value" << kEnd;
     }
     for (auto& attr : attrs_with_default) {
       attr.GenCode(ss);
@@ -454,17 +442,14 @@ struct OpDef {
 
     GenNewLine(ss);
     ss << "# process outputs" << kEnd;
-    ss << "output_index = 0" << kEnd;
+    ss << "outputs = []" << kEnd;
     for (auto& output : outputs) {
       output.GenCode(ss);
       ss << kEnd;
     }
 
     GenNewLine(ss);
-    ss << "# return outputs" << kEnd;
-    GenReturn(ss);
-    ss << kEnd;
-
+    ss << "return custom_op(" << Brack(op) << ", inputs=inputs, attrs=attrs, outputs=outputs)" << kEnd;
     ss.Dedent();
   }
 
