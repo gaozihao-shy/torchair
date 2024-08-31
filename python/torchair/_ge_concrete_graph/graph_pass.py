@@ -372,7 +372,7 @@ def explict_order_for_side_effect_nodes(graph: GeGraph, graph_output_ref_input=N
     ordered_nodes = dict(sorted(strict_order_nodes.items())).values()
     ordered_nodes = [op for op in ordered_nodes if op.type not in ["NetOutput", "Data"]]
 
-    if len(ordered_nodes) <= 1:
+    if len(ordered_nodes) == 0:
         return
     for i, op in enumerate(ordered_nodes[:-1]):
         dst: OpDef = ordered_nodes[i + 1]
@@ -380,3 +380,7 @@ def explict_order_for_side_effect_nodes(graph: GeGraph, graph_output_ref_input=N
         logger.debug(f"Strict order add control edge from {op.name} to {dst.name}.")
         if control not in dst.input:
             dst.input.append(control)
+    # Keep the last node connected to the net output to prevent side effect nodes pruned by ge
+    sink_controller = ControlTensor(ordered_nodes[-1]).controller
+    if ordered_nodes[-1].name not in [v.split(":")[0] for v in net_output.input]:
+        net_output.input.append(sink_controller)

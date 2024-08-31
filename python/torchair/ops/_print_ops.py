@@ -111,5 +111,3 @@ def convert_print(tensors: List[Tensor],
     ge.PrintV2(msg)
     print_op = get_default_ge_graph().op[-1]
     attr.Str('extend').merge_to(print_op.attr['_kernel'])
-    outputs = ControlTensor(print_op)
-    dont_prune_me(outputs)
