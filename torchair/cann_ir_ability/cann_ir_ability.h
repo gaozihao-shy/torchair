@@ -8,8 +8,8 @@
 #include "torch/torch.h"
 
 namespace cann_ir_ability {
-std::pair<uint32_t, pybind11::dict> GetIRCompatAbility(const std::string &optype,
-                                                       const std::vector<std::string> &optional_input_names);
+std::pair<std::string, pybind11::dict> GetIRCompatAbility(
+    const std::string &optype, const std::vector<std::string> &optional_input_names) noexcept;
 }  // namespace cann_ir_ability
 
 #endif  // TORCH_AIR_TORCH_AIR_CORE_CANN_IR_ABILITY_H_

@@ -6,7 +6,7 @@ import torchair.ge as ge
 from torchair._ge_concrete_graph import ge_apis as raw_ops
 from torchair.ge._ge_graph import GeGraph, compat_as_bytes
 from torchair._ge_concrete_graph.ge_ir_pb2 import OpDef
-from torchair._ge_concrete_graph.ge_converter.compat_ir import CheckSupportCann
+from torchair._ge_concrete_graph.ge_converter.compat_ir import is_cann_compat, ge_op, IrDef
 
 torchair.logger.setLevel(logging.DEBUG)
 
@@ -248,14 +248,175 @@ class CustomOpSt(unittest.TestCase):
         self.assertIn('FORMAT_FRACTAL_NZ', dir(torchair.ge.Format))
         self.assertIn('DT_BF16', dir(torchair.ge.DataType))
 
-    def test_check_support_cann(self):
-        # CheckSupportCann("Add")
-        try:
-            CheckSupportCann("IncreFlashAttention",
-                            {"pse_shift" : None, "query" : None},
-                            {"num_heads": ge.attr.Int(8), "scale_value" : ge.attr.Float(0.0001)})
-        except AssertionError as e:
-            print(e)
+    def test_is_cann_compat(self):
+        # V1是老cann的能力，V2是新cann的能力
+        # 老PTA + 老cann
+        success = is_cann_compat(optype="TestV1",
+                                 runtime_optional_inputs={"x3": None},
+                                 runtime_optional_attrs={
+                                     "attr2": ge.attr.Float(1.0)},
+                                 ir_optional_inputs={"x3": None})
+        self.assertEqual(success, None)
+
+        # 新PTA + 新cann
+        success = is_cann_compat(optype="TestV2",
+                                 runtime_optional_inputs={
+                                     "x3": None, "x4": None},
+                                 runtime_optional_attrs={"attr2": ge.attr.Float(
+                                     1.0), "attr3": ge.attr.Str("BSH")},
+                                 ir_optional_inputs={"x3": None, "x4": None})
+        self.assertEqual(success, None)
+
+        # 老PTA + 新cann
+        success = is_cann_compat(optype="TestV2",
+                                 runtime_optional_inputs={"x3": None},
+                                 runtime_optional_attrs={
+                                     "attr2": ge.attr.Float(1.0)},
+                                 ir_optional_inputs={"x3": None})
+        self.assertEqual(success, None)
+
+        # 新PTA + 老cann, 可选输入不传、attr为默认值，已被滤除
+        success = is_cann_compat(optype="TestV1",
+                                 runtime_optional_inputs={"x3": None},
+                                 runtime_optional_attrs={
+                                     "attr2": ge.attr.Float(1.0)},
+                                 ir_optional_inputs={"x3": None})
+        self.assertEqual(success, None)
+
+        # 使用不支持的optype
+        with self.assertRaises(AssertionError) as cm, GeGraph():
+            is_cann_compat(optype="TestV3",
+                           runtime_optional_inputs={},
+                           runtime_optional_attrs={},
+                           ir_optional_inputs={})
+
+        self.assertEqual(str(cm.exception),
+                         f"Call get_ir_compat_ability failed, unsupport optype TestV3 , "
+                         f"maybe you need upgrade cann version.")
+
+        # 新PTA + 老cann，可选输入不为空
+        with self.assertRaises(AssertionError) as cm, GeGraph():
+            is_cann_compat(optype="TestV1",
+                           runtime_optional_inputs={"x3": None, "x4": None},
+                           runtime_optional_attrs={
+                               "attr2": ge.attr.Float(1.0)},
+                           ir_optional_inputs={"x3": None, "x4": None})
+
+        self.assertEqual(str(cm.exception),
+                         f"optype TestV1 unsupport optional input ['x4'], optional attr [] , "
+                         f"please upgrade cann version.")
+
+        # 新PTA + 老cann， 可选attr不是默认值
+        with self.assertRaises(AssertionError) as cm, GeGraph():
+            is_cann_compat(optype="TestV1",
+                           runtime_optional_inputs={"x3": None},
+                           runtime_optional_attrs={"attr2": ge.attr.Float(
+                               1.0), "attr3": ge.attr.Str("BSH")},
+                           ir_optional_inputs={"x3": None, "x4": None})
+
+        self.assertEqual(str(cm.exception),
+                         f"optype TestV1 unsupport optional input [], optional attr ['attr3'] , "
+                         f"please upgrade cann version.")
+
+    def test_ir_def(self):
+        ir = IrDef("TestV1") \
+            .input("x1", "DT_FLOAT16, DT_BF16, DT_FLOAT32, DT_INT8") \
+            .dynamic_input("x2", "DT_FLOAT16, DT_BF16, DT_FLOAT32, DT_INT8") \
+            .optional_input("x3", "DT_FLOAT16, DT_BF16") \
+            .required_attr("attr1", ge.attr.Int) \
+            .attr("attr2", ge.attr.Float(1.000000)) \
+            .output("y1", "DT_FLOAT16, DT_BF16, DT_FLOAT32, DT_INT8") \
+            .dynamic_output("y2", "DT_FLOAT16, DT_BF16, DT_FLOAT32, DT_INT8")
+        self.assertEqual("TestV1", ir.op_type)
+        self.assertIn("x1", ir.required_inputs.keys())
+        self.assertEqual(
+            "DT_FLOAT16, DT_BF16, DT_FLOAT32, DT_INT8", ir.required_inputs["x1"])
+        self.assertIn("x2", ir.dynamic_inputs.keys())
+        self.assertEqual(
+            "DT_FLOAT16, DT_BF16, DT_FLOAT32, DT_INT8", ir.dynamic_inputs["x2"])
+        self.assertIn("x3", ir.optional_inputs.keys())
+        self.assertEqual("DT_FLOAT16, DT_BF16", ir.optional_inputs["x3"])
+        self.assertIn("attr1", ir.required_attrs.keys())
+        self.assertEqual(ge.attr.Int, ir.required_attrs["attr1"])
+        self.assertIn("attr2", ir.optional_attrs.keys())
+        self.assertEqual(ge.attr.Float(1.000000), ir.optional_attrs["attr2"])
+        self.assertIn("y1", ir.outputs.keys())
+        self.assertEqual(
+            "DT_FLOAT16, DT_BF16, DT_FLOAT32, DT_INT8", ir.outputs["y1"])
+        self.assertIn("y2", ir.dynamic_outputs.keys())
+        self.assertEqual(
+            "DT_FLOAT16, DT_BF16, DT_FLOAT32, DT_INT8", ir.dynamic_outputs["y2"])
+
+    def test_ge_op_basic(self):
+        ir = IrDef("TestV1") \
+            .input("x1", "DT_FLOAT16, DT_BF16, DT_FLOAT32, DT_INT8") \
+            .dynamic_input("x2", "DT_FLOAT16, DT_BF16, DT_FLOAT32, DT_INT8") \
+            .optional_input("x3", "DT_FLOAT16, DT_BF16") \
+            .required_attr("attr1", ge.attr.Int) \
+            .attr("attr2", ge.attr.Float(1.000000)) \
+            .output("y1", "DT_FLOAT16, DT_BF16, DT_FLOAT32, DT_INT8") \
+            .dynamic_output("y2", "DT_FLOAT16, DT_BF16, DT_FLOAT32, DT_INT8")
+        with GeGraph():
+            data1 = raw_ops.Data(
+                index=0, dtype=ge.DataType.DT_FLOAT, placement='CPU', node_name='data1')
+            data2 = raw_ops.Data(
+                index=1, dtype=ge.DataType.DT_FLOAT, placement='CPU', node_name='data2')
+            data3 = raw_ops.Data(
+                index=2, dtype=ge.DataType.DT_FLOAT, placement='CPU', node_name='data3')
+
+            tensor = ge_op(op_type='TestV1', inputs={'x1': data1, 'x2': data2, 'x3': data3},
+                           attrs={"attr1": ge.attr.Int(1), "attr2": ge.attr.Float(1.000000)},
+                           outputs=["y1", ("y2", 2)],
+                           ir=ir)
+
+            self.assertTrue(isinstance(tensor[0], raw_ops.Tensor))
+            op_def: OpDef = tensor[0].node
+
+            self.assertEqual(op_def.type, 'TestV1')
+            self.assertEqual(len(op_def.input), 3)
+            self.assertEqual(op_def.input[0], 'data1:0')
+            self.assertEqual(op_def.input[1], 'data2:0')
+            self.assertEqual(op_def.input[2], 'data3:0')
+            self.assertEqual(op_def.input_desc[0].name, 'x1')
+            self.assertEqual(op_def.input_desc[1].name, 'x2')
+            self.assertEqual(op_def.input_desc[2].name, 'x3')
+            self.assertIn("attr1", op_def.attr)
+            self.assertEqual(op_def.attr["attr1"].i, 1)
+            self.assertNotIn("attr2", op_def.attr)  # 默认值被删除了
+            self.assertEqual(len(op_def.output_desc), 3)
+            self.assertEqual(op_def.output_desc[0].name, 'y1')
+            self.assertEqual(op_def.output_desc[1].name, 'y20')
+            self.assertEqual(op_def.output_desc[2].name, 'y21')
+
+    def test_ge_op_optional(self):
+        ir = IrDef("TestV1") \
+            .input("x1", "DT_FLOAT16, DT_BF16, DT_FLOAT32, DT_INT8") \
+            .dynamic_input("x2", "DT_FLOAT16, DT_BF16, DT_FLOAT32, DT_INT8") \
+            .optional_input("x3", "DT_FLOAT16, DT_BF16") \
+            .required_attr("attr1", ge.attr.Int) \
+            .attr("attr2", ge.attr.Float(1.000000)) \
+            .output("y1", "DT_FLOAT16, DT_BF16, DT_FLOAT32, DT_INT8") \
+            .dynamic_output("y2", "DT_FLOAT16, DT_BF16, DT_FLOAT32, DT_INT8")
+        with GeGraph():
+            data1 = raw_ops.Data(
+                index=0, dtype=ge.DataType.DT_FLOAT, placement='CPU', node_name='data1')
+            data2 = raw_ops.Data(
+                index=1, dtype=ge.DataType.DT_FLOAT, placement='CPU', node_name='data2')
+
+            tensor = ge_op(op_type='TestV1', inputs={'x1': data1, 'x2': data2, 'x3': None},
+                           attrs={"attr1": ge.attr.Int(
+                               1), "attr2": ge.attr.Float(3.000000), },
+                           outputs=["y1", ("y2", 2),],
+                           ir=ir)
+
+            self.assertTrue(isinstance(tensor[0], raw_ops.Tensor))
+            op_def: OpDef = tensor[0].node
+            self.assertEqual(op_def.type, 'TestV1')
+            self.assertEqual(len(op_def.input), 2)  # 可选输入不占位
+            self.assertIn("attr1", op_def.attr)
+            self.assertEqual(op_def.attr["attr1"].i, 1)
+            self.assertIn("attr2", op_def.attr)  # 非默认值不能删
+            self.assertEqual(op_def.attr["attr2"].f, 3.000000)
 
 
 if __name__ == '__main__':

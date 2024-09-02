@@ -6,34 +6,26 @@
 #include "torch/csrc/autograd/utils/wrap_outputs.h"
 
 namespace py = pybind11;
-
-namespace {
-constexpr uint32_t kSuccess = 0;
-constexpr uint32_t kFunExeFailure = 1;
-constexpr uint32_t kNotInitCann = 2;
-constexpr uint32_t kOpNotExist = 3;
-}  // namespace
-
 namespace cann_ir_ability {
 
-std::pair<uint32_t, py::dict> GetIRCompatAbility(const std::string &optype,
-                                                 const std::vector<std::string> &input_names) {
+std::pair<std::string, py::dict> GetIRCompatAbility(const std::string &optype,
+                                                    const std::vector<std::string> &ir_optional_inputs) noexcept {
   py::dict ability;
   std::vector<ge::AscendString> all_ops;
   auto ret = ge::OperatorFactory::GetOpsTypeList(all_ops);
   if (ret != ge::GRAPH_SUCCESS) {
-    TNG_LOG(DEBUG) << "OperatorFactory GetOpsTypeList failed.";
-    return {kFunExeFailure, ability};
+    return {"Call get_ir_compat_ability inner error, OperatorFactory GetOpsTypeList failed.", ability};
   }
   if (all_ops.size() == 0) {
-    TNG_LOG(DEBUG) << "OperatorFactory GetOpsTypeList all_ops size is 0.";
-    return {kNotInitCann, ability};
+    return {"Call get_ir_compat_ability find ir list size is 0, maybe you need set npu device frist.", ability};
   }
 
   bool is_exist = ge::OperatorFactory::IsExistOp(optype.c_str());
   if (!is_exist) {
     TNG_LOG(DEBUG) << "OperatorFactory find op " << optype << " failed.";
-    return {kOpNotExist, ability};
+    std::string error_msg =
+        "Call get_ir_compat_ability failed, unsupport optype " + optype + " , maybe you need upgrade cann version.";
+    return {error_msg, ability};
   }
 
   std::map<ge::AscendString, ge::AscendString> attr_names_types;
@@ -42,7 +34,7 @@ std::pair<uint32_t, py::dict> GetIRCompatAbility(const std::string &optype,
   auto res = op.GetAllIrAttrNamesAndTypes(attr_names_types);
   if (res != ge::GRAPH_SUCCESS) {
     TNG_LOG(DEBUG) << "OperatorFactory op " << optype << " try to get all ir attr failed.";
-    return {kFunExeFailure, ability};
+    return {"Call get_ir_compat_ability inner error, set env variable TNG_LOG_LEVEL=0 of more details.", ability};
   }
 
   py::list attr_list;
@@ -51,18 +43,18 @@ std::pair<uint32_t, py::dict> GetIRCompatAbility(const std::string &optype,
   }
 
   ge::TensorDesc td;
-  py::list input_names_list;
-  for (auto input_name : input_names) {
+  py::list optional_input_names;
+  for (auto input_name : ir_optional_inputs) {
     auto ret = op.UpdateInputDesc(input_name.c_str(), td);
     if (ret != ge::GRAPH_SUCCESS) {
       TNG_LOG(DEBUG) << "OperatorFactory op " << optype << " try to get input " << input_name << " failed.";
       continue;
     }
-    input_names_list.append(input_name);
+    optional_input_names.append(input_name);
   }
 
   ability[py::cast("attr")] = attr_list;
-  ability[py::cast("input_names")] = input_names_list;
-  return {kSuccess, ability};
+  ability[py::cast("optional_inputs")] = optional_input_names;
+  return {"", ability};
 }
 }  // namespace cann_ir_ability

@@ -3,7 +3,6 @@ from torchair.ge.attr import _Attr
 from torchair.ge._ge_graph import get_default_ge_graph, next_unique_name
 from torchair.ge._ge_graph import Tensor
 from torchair.ge._ge_graph import get_invalid_desc
-from torchair._ge_concrete_graph.ge_converter.compat_ir import CheckSupportCann
 
 
 def _assemble_inputs(op, inputs):
@@ -103,7 +102,6 @@ def custom_op(op_type: str, *, inputs: Optional[Dict[str, Optional[Union['Tensor
 
     _assemble_inputs(op, inputs)
     _assemble_attrs(op, attrs)
-    CheckSupportCann(op_type, inputs, attrs)
     return _assemble_outputs(op, outputs)
 
 

@@ -61,8 +61,7 @@ std::string DebugString(const tng::Placement &placement) {
 }
 
 std::string DebugString(const ge::DataType &dtype) {
-  // return compat::DebugString(dtype);
-  return "";
+  return compat::DebugString(dtype);
 }
 
 std::string DebugString(const std::vector<ge::DataType> &dtypes) {

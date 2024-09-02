@@ -51,7 +51,8 @@ int main(int argc, char** argv) {
   file << "from torchair.ge._ge_graph import compat_as_bytes, compat_as_bytes_list" << kEnd;
   file << "from torchair.ge._ge_graph import trans_to_list_list_int, trans_to_list_list_float" << kEnd;
   file << "from torchair.ge._ge_graph import get_invalid_desc" << kEnd;
-  file << "from torchair.ge import attr, custom_op" << kEnd;
+  file << "from torchair.ge import attr" << kEnd;
+  file << "from torchair._ge_concrete_graph.ge_converter.compat_ir import ge_op, IrDef" << kEnd;
   file << ss.str() << kEnd;
   file << code.str() << kEnd;
 

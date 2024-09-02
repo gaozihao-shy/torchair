@@ -159,6 +159,7 @@ struct InputDef {
   bool is_dynamic = false;
   bool is_optional = false;
   std::string tensorType = "TensorType.TT_UNKNOWN";
+  std::string tensorTypeStr = "";
   std::string TypeIndicator() const {
     if (is_dynamic) {
       return "List[Tensor]";
@@ -170,17 +171,19 @@ struct InputDef {
   }
   void GenSig(Code& ss) const { ss << sig << ": " << TypeIndicator(); }
   void GenCode(Code& ss) const {
-    if (!is_dynamic) {
-      if (!is_optional) {
-        ss << "inputs[" << Brack(name) << "]" << " = "<< sig;
-      } else {
-        ss << "if " << sig << " is not None:" << kEnd;
-        ss << k4Space << "inputs[" << Brack(name) << "]" << " = "<< sig;
-      }
-    } else {
-      ss << "assert isinstance(" << sig << ", (tuple, list))" << kEnd;
-      ss << "inputs[" << Brack(name) << "]" << " = "<< sig;
+    ss << k4Space << Brack(name) << ": " << sig << ",";
+  }
+  void GenIrDefCode(Code& ss) const {
+    if (is_dynamic) {
+      ss << k4Space << ".dynamic_input(" << Brack(name) << ", " << Brack(tensorTypeStr) << ") \\";
+      return;
     }
+    if (is_optional) {
+      ss << k4Space << ".optional_input(" << Brack(name) << ", " << Brack(tensorTypeStr) << ") \\";
+      return;
+    }
+    ss << k4Space << ".input(" << Brack(name) << ", " << Brack(tensorTypeStr) << ") \\";
+    return;
   }
 };
 
@@ -188,6 +191,7 @@ struct OutputDef {
   std::string name;
   std::string sig;
   bool is_dynamic = false;
+  std::string tensorTypeStr = "";
   void GenSig(Code& ss) const {
     if (is_dynamic) {
       ss << "size_of_" << sig << ": int";
@@ -195,9 +199,17 @@ struct OutputDef {
   }
   void GenCode(Code& ss) const {
     if (is_dynamic) {
-      ss << "outputs.append((" << Brack(name) << ", size_of_" << sig << "))";
+      ss << "(" << Brack(name) << ", size_of_" << sig << "),";
     } else {
-      ss << "outputs.append(" << Brack(name) << ")";
+      ss << Brack(name) << ",";
+    }
+  }
+
+  void GenIrDefCode(Code& ss) const {
+    if (is_dynamic) {
+      ss << k4Space << ".dynamic_output(" << Brack(name) << " , " << Brack(tensorTypeStr) << ") \\";
+    } else {
+      ss << k4Space << ".output(" << Brack(name) << " , " << Brack(tensorTypeStr) << ") \\";
     }
   }
 };
@@ -244,54 +256,57 @@ struct AttrDef {
   void GenSig(Code& ss) const { ss << sig << ": " << type; }
   std::string GenAttrCode() const {
     if (proto == "i") {
-      return "Int(";
+      return "Int";
     }
     if (proto == "f") {
-      return "Float(";
+      return "Float";
     }
     if (proto == "b") {
-      return "Bool(";
+      return "Bool";
     }
     if (proto == "dt") {
-      return "DataType(";
+      return "DataType";
     }
     if (proto == "list.i") {
-      return "ListInt(";
+      return "ListInt";
     }
     if (proto == "list.f") {
-      return "ListFloat(";
+      return "ListFloat";
     }
     if (proto == "list.b") {
-      return "ListBool(";
+      return "ListBool";
     }
     if (proto == "list.dt") {
-      return "ListDataType(";
+      return "ListDataType";
     }
     if (proto == "s") {
-      return "Str(";
+      return "Str";
     }
     if (proto == "list.s") {
-      return "ListStr(";
+      return "ListStr";
     }
     if (proto == "list_list_int") {
-      return "ListListInt(";
+      return "ListListInt";
     }
     if (proto == "list_list_float") {
-      return "ListListFloat(";
+      return "ListListFloat";
     }
   }
 
   void GenCode(Code& ss) const {
-    ss << "attrs[" << Brack(name) << "] = attr." << GenAttrCode() << sig << ")";
+    ss << k4Space << Brack(name) << ": attr." << GenAttrCode() << "(" << sig << "),";
+  }
+
+  void GenIrDefCode(Code& ss) const {
+    ss << k4Space << ".required_attr(" << Brack(name) << ", attr." << GenAttrCode() << ") \\";
   }
 };
 
 struct AttrDefWithDefault : public AttrDef {
   std::string value;
   void GenSig(Code& ss) const { ss << sig << ": " << type << "=" << value; }
-  void GenCode(Code& ss) const {
-    ss << "if " << sig << " != " << value << ":" << kEnd;
-    ss << k4Space << "attrs[" << Brack(name) << "] = attr." << GenAttrCode()<< sig << ")";
+  void GenIrDefCode(Code& ss) const {
+    ss << k4Space << ".attr(" << Brack(name) << ", attr." << GenAttrCode() << "(" << value << ")) \\";
   }
 };
 
@@ -419,38 +434,75 @@ struct OpDef {
 
     GenNewLine(ss);
     ss << "# process inputs" << kEnd;
-    ss << "inputs = {}" << kEnd;
+    ss << "inputs = {" << kEnd;
     for (auto& input : inputs) {
       input.GenCode(ss);
       ss << kEnd;
     }
+    ss << "}" << kEnd;
 
     GenNewLine(ss);
     ss << "# process attrs" << kEnd;
-    ss << "attrs = {}" << kEnd;
+    ss << "attrs = {" << kEnd;
     for (auto& attr : attrs) {
       attr.GenCode(ss);
       ss << kEnd;
-    }
-    if (attrs_with_default.size() != 0) {
-      ss << "# process optional attrs, not set default attr value" << kEnd;
     }
     for (auto& attr : attrs_with_default) {
       attr.GenCode(ss);
       ss << kEnd;
     }
+    ss << "}" << kEnd;
 
     GenNewLine(ss);
     ss << "# process outputs" << kEnd;
-    ss << "outputs = []" << kEnd;
+    ss << "outputs = [" << kEnd;
     for (auto& output : outputs) {
       output.GenCode(ss);
       ss << kEnd;
     }
+    ss << "]" << kEnd;
 
     GenNewLine(ss);
-    ss << "return custom_op(" << Brack(op) << ", inputs=inputs, attrs=attrs, outputs=outputs)" << kEnd;
+    ss << "return ge_op(" << kEnd;
+    ss << k4Space << "op_type=" << Brack(op) << "," << kEnd;
+    ss << k4Space << "inputs=inputs," << kEnd;
+    ss << k4Space << "attrs=attrs," << kEnd;
+    ss << k4Space << "outputs=outputs," << kEnd;
+    ss << k4Space << "ir=";
+    GenIrDef(ss);
+    ss << ")" << kEnd;
     ss.Dedent();
+  }
+
+  void GenIrDef(Code& ss) {
+    Code buffer;
+    buffer << "IrDef(" << Brack(op) << ") \\" << kEnd;
+    buffer.Indent();
+    for (auto& input : inputs) {
+      input.GenIrDefCode(buffer);
+      buffer << kEnd;
+    }
+
+    for (auto& attr : attrs) {
+      attr.GenIrDefCode(buffer);
+      buffer << kEnd;
+    }
+    for (auto& attr : attrs_with_default) {
+      attr.GenIrDefCode(buffer);
+      buffer << kEnd;
+    }
+
+    for (auto& output : outputs) {
+      output.GenIrDefCode(buffer);
+      buffer << kEnd;
+    }
+    std::string temp = buffer.str();
+    // 删除尾部的反斜杠
+    temp.pop_back();
+    temp.pop_back();
+    temp.pop_back();
+    ss << temp << kEnd;
   }
 
   void Gen(Code& ss) {
@@ -622,14 +674,16 @@ class OpDefBuilder {
     def.is_dynamic = is_dynamic;
     def.is_optional = is_optional;
     def.tensorType = GenTensorTypeStr(tensorType);
+    def.tensorTypeStr = GenTensorTypeIrStr(tensorType);
     
     def_.inputs.push_back(def);
     return *this;
   }
-  OpDefBuilder& Output(const std::string& input, bool is_dynamic = false) {
+  OpDefBuilder& Output(const std::string& input, const std::string &tensorType, bool is_dynamic = false) {
     OutputDef def;
     def.name = input;
     def.is_dynamic = is_dynamic;
+    def.tensorTypeStr = GenTensorTypeIrStr(tensorType);
     def_.outputs.push_back(def);
     return *this;
   }
@@ -677,6 +731,16 @@ class OpDefBuilder {
     return kTensorTypeUnknown;
   }
 
+  std::string GenTensorTypeIrStr(const std::string &str) {
+    size_t start = str.find("{") + 1;
+    size_t end = str.rfind("}");
+    if (start != std::string::npos && end != std::string::npos && start < end) {
+        return str.substr(start, end - start);
+    } else {
+        return "";
+    }
+  }
+
   OpDef def_;
   std::stringstream ss_;
   std::string err_;
@@ -692,8 +756,8 @@ class OpDefBuilder {
 #define INPUT(x, t) Input(#x, #t).Record(".INPUT(" CONCATENATE_STR(x, t) ")")
 #define DYNAMIC_INPUT(x, t) Input(#x, #t, true).Record(".DYNAMIC_INPUT(" CONCATENATE_STR(x, t) ")")
 #define OPTIONAL_INPUT(x, t) Input(#x, #t, false, true).Record(".OPTIONAL_INPUT(" CONCATENATE_STR(x, t) ")")
-#define OUTPUT(x, ...) Output(#x).Record(".OUTPUT(" CONCATENATE_STR(x, __VA_ARGS__) ")")
-#define DYNAMIC_OUTPUT(x, ...) Output(#x, true).Record(".DYNAMIC_OUTPUT(" CONCATENATE_STR(x, __VA_ARGS__) ")")
+#define OUTPUT(x, t) Output(#x, #t).Record(".OUTPUT(" CONCATENATE_STR(x, t) ")")
+#define DYNAMIC_OUTPUT(x, t) Output(#x, #t, true).Record(".DYNAMIC_OUTPUT(" CONCATENATE_STR(x, t) ")")
 #define ATTR(x, T, ...)                                                    \
   AttrWithDefault(#x, Value<T>::Type(), Value<T>::Proto(), T(__VA_ARGS__)) \
     .Record(".ATTR(" CONCATENATE_STR(x, T, __VA_ARGS__) ")")
