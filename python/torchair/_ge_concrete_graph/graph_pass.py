@@ -320,7 +320,7 @@ def remove_dead_data_and_reorder_data_index(graph: GraphDef):
     return saved_inputs_info
 
 
-_SIDE_EFFECT_OPS = {"PrintV2", "Print", "Assert"}
+_SIDE_EFFECT_OPS = {"PrintV2"}
 
 
 def explict_order_for_side_effect_nodes(graph: GeGraph, graph_output_ref_input=None):
@@ -348,6 +348,10 @@ def explict_order_for_side_effect_nodes(graph: GeGraph, graph_output_ref_input=N
             logger.debug(f"Strict order find side effect op {op.name} in order {order}.")
             strict_order_nodes[order] = op
         op_hint_order[op.name] = order
+
+    if len(strict_order_nodes) == 0:
+        logger.debug("No side effect op found in graph, skip strict order optimization.")
+        return
 
     graph_output_ref_input = graph_output_ref_input or {}
     mutate_net_inputs: Set[str] = set()
