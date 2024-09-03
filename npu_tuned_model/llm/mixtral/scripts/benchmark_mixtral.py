@@ -38,7 +38,7 @@ class ModelRunner:
         self.model = None
         self.device = None
         self.local_rank = int(os.getenv("LOCAL_RANK", "0"))
-        self.world_size = int(os.getenv("WORLD_SIZE", "0"))
+        self.world_size = int(os.getenv("WORLD_SIZE", "1"))
 
     def init_model(self):
         logging.info("Set execution using npu index: %s", self.local_rank)
@@ -113,6 +113,7 @@ def parse_args():
     parser.add_argument('--model_path', type=str, help="Location of model weights")
     parser.add_argument('--execute_mode', type=str, default="dynamo", choices=["dynamo", "eager"],
                         help="eager or dynamo")
+    parser.add_argument('--local-rank', type=int, default=0, help="Local rank id")
     parser_args = parser.parse_args()
     return parser_args
 

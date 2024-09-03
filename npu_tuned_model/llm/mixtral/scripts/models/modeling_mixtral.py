@@ -18,6 +18,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 """ PyTorch Mixtral model."""
+import os
 import inspect
 import math
 import warnings
@@ -51,7 +52,7 @@ from transformers.utils import (
     replace_return_docstrings,
 )
 from transformers.utils.import_utils import is_torch_fx_available
-from transformers.model.mixtral.configuration_mixtral import MixtralConfig
+from transformers.models.mixtral.configuration_mixtral import MixtralConfig
 
 
 if is_flash_attn_2_available():
@@ -277,6 +278,7 @@ class MixtralAttention(nn.Module):
 
     def __init__(self, config: MixtralConfig, layer_idx: Optional[int] = None):
         super().__init__()
+        self.world_size = int(os.getenv("WORLD_SIZE", "1"))
         self.config = config
         self.layer_idx = layer_idx
         if layer_idx is None:
