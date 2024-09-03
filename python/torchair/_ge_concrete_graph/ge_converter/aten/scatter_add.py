@@ -84,7 +84,7 @@ def use_scatterelements_v2(data, dim, index):
         return False
     if dim != data.rank - 1 and dim != 0 :
         return False
-    if not can_combineaxis_v2(data, dim, index))
+    if not can_combineaxis_v2(data, dim, index):
         return False
     return True
 
