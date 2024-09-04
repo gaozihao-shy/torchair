@@ -22,31 +22,39 @@ def split_w(src_model, dst_model, world_size, local_rank):
     k_dim = dst_model.model.layers[0].self_attn.num_key_value_heads_per_rank * \
                 dst_model.model.layers[0].self_attn.head_dim
     
-    for i, block in enumerate(dst_model.model.layers):
-        dst_model.model.layers[i].self_attn.q_proj.weight.data =
+    for i, block in enumerate(src_model.model.layers):
+        dst_model.model.layers[i].self_attn.q_proj.weight.data = \
             block.self_attn.q_proj.weight.data[local_rank*q_dim:(local_rank+1)*q_dim, :].contiguous()
-        dst_model.model.layers[i].self_attn.k_proj.weight.data =
+        dst_model.model.layers[i].self_attn.k_proj.weight.data = \
             block.self_attn.k_proj.weight.data[local_rank*k_dim:(local_rank+1)*k_dim, :].contiguous()
-        dst_model.model.layers[i].self_attn.v_proj.weight.data =
+        dst_model.model.layers[i].self_attn.v_proj.weight.data = \
             block.self_attn.v_proj.weight.data[local_rank*k_dim:(local_rank+1)*k_dim, :].contiguous()
-        dst_model.model.layers[i].self_attn.o_proj.weight.data =
+        dst_model.model.layers[i].self_attn.o_proj.weight.data = \
             block.self_attn.o_proj.weight.data[:, local_rank*q_dim:(local_rank+1)*q_dim].contiguous()
         
-        dst_model.model.layers[i].block_sparse_moe.gate.weight.data = 
+        dst_model.model.layers[i].block_sparse_moe.gate.weight.data = \
             block.block_sparse_moe.gate.weight.data
-        dst_model.model.layers[i].input_layernorm.weight.data =
+        dst_model.model.layers[i].input_layernorm.weight.data = \
             block.input_layernorm.weight.data
-        dst_model.model.layers[i].post_attention_layernorm.weight.data =
+        dst_model.model.layers[i].post_attention_layernorm.weight.data = \
             block.post_attention_layernorm.weight.data
         
         for j, expert in enumerate(block.block_sparse_moe.experts):
             ffn_dim = dst_model.model.layers[i].block_sparse_moe.experts[j].ffn_dim
-            dst_model.layers[i].block_sparse_moe.experts[j].w1.weight.data =
+            dst_model.model.layers[i].block_sparse_moe.experts[j].w1.weight.data = \
                 expert.w1.weight.data[local_rank*ffn_dim:(local_rank+1)*ffn_dim, :].contiguous()
-            dst_model.layers[i].block_sparse_moe.experts[j].w3.weight.data =
+            dst_model.model.layers[i].block_sparse_moe.experts[j].w3.weight.data = \
                 expert.w3.weight.data[local_rank*ffn_dim:(local_rank+1)*ffn_dim, :].contiguous()
-            dst_model.layers[i].block_sparse_moe.experts[j].w2.weight.data =
-                expert.w2.weight.data[local_rank*ffn_dim:(local_rank+1)*ffn_dim, :].contiguous()
+            dst_model.model.layers[i].block_sparse_moe.experts[j].w2.weight.data = \
+                expert.w2.weight.data[:, local_rank*ffn_dim:(local_rank+1)*ffn_dim].contiguous()
+
+
+def copy_files_with_prefix(src_dir, dst_dir, prefix):
+    for file in os.listdir(src_dir):
+        if file.startswith(prefix):
+            src_file = os.path.join(src_dir, file)
+            dst_file = os.path.join(dst_dir, file)
+            shutil.copy2(src_file, dst_file)
 
 
 def parse_args():
@@ -79,6 +87,7 @@ if __name__ == "__main__":
                      name, params.size(), params.dtype)
     logging.info("Total param size before tensor parallel: %s", src_param_size)
     split_w(src_model, dst_model, world_size, local_rank)
+    copy_files_with_prefix(args.model_path, save_path, "tokenizer")
     dst_param_size = 0
     for name, params in dst_model.named_parameters():
         size_per_param = np.prod(params.size())

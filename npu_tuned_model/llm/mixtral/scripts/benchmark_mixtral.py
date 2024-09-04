@@ -31,7 +31,6 @@ logging.getLogger("paramiko").setLevel(logging.ERROR)
 
 class ModelRunner:
     def __init__(self, model_path, **kwargs):
-        self.model_path = model_path
         self.dtype = kwargs.get("dtype", torch.bfloat16)
         self.max_position_embeddings = kwargs.get("max_position_embeddings", 131072)
         self.tokenizer = None
@@ -39,11 +38,16 @@ class ModelRunner:
         self.device = None
         self.local_rank = int(os.getenv("LOCAL_RANK", "0"))
         self.world_size = int(os.getenv("WORLD_SIZE", "1"))
+        self.model_path = os.path.join(model_path, f"rank_{self.local_rank}")
 
     def init_model(self):
         logging.info("Set execution using npu index: %s", self.local_rank)
         self.device = torch.device("%s:%s" % ("npu", self.local_rank))
         torch.npu.set_device(self.device)
+
+        if torch.npu.is_available() and self.world_size > 1:
+            torch.distributed.init_process_group(
+                backend="hccl", world_size=self.world_size, rank=self.local_rank)
 
         logging.info("Try to load pretrained model in path: %s", self.model_path)
         self.model = MixtralForCausalLM.from_pretrained(self.model_path,
@@ -58,43 +62,70 @@ class ModelRunner:
         self.model.to(self.device)
         logging.info("The final model structure is: \n %s", self.model)
 
-    def model_generate(self, prompts, decode_out=False, **kwargs):
+    def model_generate(self, prompts, **kwargs):
         inputs = self.tokenizer(prompts,
                                 return_tensors="pt",  # 返回pytorch tensor
                                 truncation=True,
                                 padding='max_length',
                                 max_length=kwargs.get("input_max_len", 1024))
 
-        kwargs_params = self._generate_params(inputs, kwargs.get("max_new_tokens", 1024))
-        start_time = time.time()
-        generate_ids = self.model.generate(**kwargs_params)
-        elapse = time.time() - start_time
-        logging.info("Model execute success, time cost: %.2fs", elapse)
+        # kwargs_params = self._generate_params(inputs, kwargs.get("max_new_tokens", 1024))
+        # start_time = time.time()
+        # generate_ids = self.model.generate(**kwargs_params)
+        # elapse = time.time() - start_time
+        # logging.info("Model execute success, time cost: %.2fs", elapse)
 
-        if not decode_out:
-            return
-        input_tokens = len(inputs.input_ids[0])
-        output_tokens = len(generate_ids[0])
-        new_tokens = output_tokens - input_tokens
-        res = self.tokenizer.batch_decode(generate_ids[:, input_tokens:],
-                                          skip_special_tokens=True,
-                                          clean_up_tokenization_spaces=False)
+        # input_tokens = len(inputs.input_ids[0])
+        # output_tokens = len(generate_ids[0])
+        # new_tokens = output_tokens - input_tokens
+        # res = self.tokenizer.batch_decode(generate_ids[:, input_tokens:],
+        #                                   skip_special_tokens=True,
+        #                                   clean_up_tokenization_spaces=False)
 
-        if isinstance(res, list):
-            for answer in res:
-                logging.info("Inference decode result: \n%s", answer)
-        else:
-            logging.info("Inference decode result: \n%s", res)
-        logging.info("Output tokens number: %s, input tokens number:%s, total new tokens generated: %s",
-                     output_tokens, input_tokens, new_tokens)
+        # if isinstance(res, list):
+        #     for answer in res:
+        #         logging.info("Inference decode result: \n%s", answer)
+        # else:
+        #     logging.info("Inference decode result: \n%s", res)
+        # logging.info("Output tokens number: %s, input tokens number:%s, total new tokens generated: %s",
+        #              output_tokens, input_tokens, new_tokens)
+        input_ids = inputs.input_ids
+        batch_size, _ = input_ids.size()
+        attention_mask = inputs.attention_mask
+        generate_tokens = 0
+        past_key_values = None
 
-    def _generate_params(self, inputs, max_new_tokens):
-        kwargs_params = {"max_new_tokens": max_new_tokens}
-        for key in inputs.keys():
-            kwargs_params.update({
-                key: inputs[key].to(self.device)
-            })
-        return kwargs_params
+        while True:
+            model_inputs = self.model.prepare_inputs_for_generation(input_ids,
+                                attention_mask=attention_mask,
+                                past_key_values=past_key_values,
+                                use_cache=True)
+            
+            torch.npu.synchronize()
+            start_time = time.time()
+            outputs = self.model(**model_inputs)
+            past_key_values = outputs.past_key_values
+            torch.npu.synchronize()
+            end_time = time.time()
+            next_token_logits = outputs.logits[:, -1, :]
+            next_tokens = torch.argmax(next_token_logits, dim=-1)
+            generate_tokens += 1
+            attention_mask = torch.concat([attention_mask,
+                                torch.ones((batch_size, 1), device=attention_mask.device,
+                                dtype=attention_mask.dtype)], axis=-1)
+            if self.local_rank == 0:
+                if generate_tokens == 1:
+                    logging.info("Prefill inference time cost: %.2fs", end_time - start_time)
+                else:
+                    logging.info("Decode inference time cost: %.2fs", end_time - start_time)
+            
+            if generate_tokens >= max_new_tokens:
+                break
+            
+            input_ids = torch.cat([input_ids, next_tokens[:, None]], dim=-1)
+        
+        answer = tokenizer.batch_decode(input_ids, skip_special_tokens=True)
+        logging.info("Inference decode result: \n%s", answer)
 
 
 # prompts的size大小决定了模型执行时的batch size大小
@@ -126,7 +157,7 @@ def run_mixtral(model_path, **kwargs):
     # warmup
     model_runner.model_generate(_PROMPTS, **kwargs)
     # generate perf data
-    model_runner.model_generate(_PROMPTS, decode_out=True, **kwargs)
+    model_runner.model_generate(_PROMPTS, **kwargs)
 
 
 if __name__ == "__main__":
