@@ -74,6 +74,8 @@ class ModelRunner:
         attention_mask = inputs.attention_mask
         generate_tokens = 0
         past_key_values = None
+        prefill_time = 0
+        decode_time = 0
 
         while True:
             model_inputs = self.model.prepare_inputs_for_generation(input_ids,
@@ -82,8 +84,7 @@ class ModelRunner:
                                 use_cache=True)
             
             torch.npu.synchronize()
-            prefill_time = 0
-            decode_time = 0
+            
             start_time = time.time()
             with torch.no_grad():
                 outputs = self.model(**model_inputs)
@@ -96,26 +97,24 @@ class ModelRunner:
             attention_mask = torch.concat([attention_mask,
                                 torch.ones((batch_size, 1), device=attention_mask.device,
                                 dtype=attention_mask.dtype)], axis=-1)
-            if self.local_rank == 0:
-                if generate_tokens == 1:
-                    prefill_time += end_time - start_time
-                else:
-                    decode_time += end_time - start_time
-            
+            if generate_tokens == 1:
+                prefill_time += end_time - start_time
+            else:
+                decode_time += end_time - start_time
             if generate_tokens >= max_new_tokens:
                 break
             
             input_ids = torch.cat([input_ids, next_tokens[:, None]], dim=-1)
-        
-        logging.info("Prefill inference time cost: %.2fs", prefill_time)
-        if max_new_tokens > 1:
-            logging.info("Avg decode inference time cost: %.2fs", decode_time // (max_new_tokens - 1))
         res = self.tokenizer.batch_decode(input_ids, skip_special_tokens=True)
-        if isinstance(res, list):
-            for answer in res:
-                logging.info("Inference decode result: \n%s", answer)
-        else:
-            logging.info("Inference decode result: \n%s", res)
+        if self.local_rank == 0:
+            logging.info("Prefill inference time cost: %.2fs", prefill_time)
+            if generate_tokens > 1:
+                logging.info("Avg decode inference time cost: %.2fs", decode_time / (generate_tokens - 1))
+            if isinstance(res, list):
+                for answer in res:
+                    logging.info("Inference decode result: \n%s", answer)
+            else:
+                logging.info("Inference decode result: \n%s", res)
 
 
 # prompts的size大小决定了模型执行时的batch size大小

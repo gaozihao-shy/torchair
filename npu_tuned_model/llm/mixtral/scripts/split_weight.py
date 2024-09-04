@@ -1,6 +1,7 @@
 import os
 import argparse
 import logging
+import shutil
 import numpy as np
 import torch
 from transformers import AutoModelForCausalLM
@@ -87,7 +88,7 @@ if __name__ == "__main__":
                      name, params.size(), params.dtype)
     logging.info("Total param size before tensor parallel: %s", src_param_size)
     split_w(src_model, dst_model, world_size, local_rank)
-    copy_files_with_prefix(args.model_path, save_path, "tokenizer")
+    
     dst_param_size = 0
     for name, params in dst_model.named_parameters():
         size_per_param = np.prod(params.size())
@@ -97,4 +98,5 @@ if __name__ == "__main__":
     logging.info("Total param size after tensor parallel: %s", dst_param_size)
 
     dst_model.save_pretrained(save_path)
+    copy_files_with_prefix(args.model_path, save_path, "tokenizer")
     logging.info("Split weight for rank %s finished, save path is: %s", local_rank, save_path)
