@@ -69,26 +69,6 @@ class ModelRunner:
                                 padding='max_length',
                                 max_length=kwargs.get("input_max_len", 1024)).to(self.device)
 
-        # kwargs_params = self._generate_params(inputs, kwargs.get("max_new_tokens", 1024))
-        # start_time = time.time()
-        # generate_ids = self.model.generate(**kwargs_params)
-        # elapse = time.time() - start_time
-        # logging.info("Model execute success, time cost: %.2fs", elapse)
-
-        # input_tokens = len(inputs.input_ids[0])
-        # output_tokens = len(generate_ids[0])
-        # new_tokens = output_tokens - input_tokens
-        # res = self.tokenizer.batch_decode(generate_ids[:, input_tokens:],
-        #                                   skip_special_tokens=True,
-        #                                   clean_up_tokenization_spaces=False)
-
-        # if isinstance(res, list):
-        #     for answer in res:
-        #         logging.info("Inference decode result: \n%s", answer)
-        # else:
-        #     logging.info("Inference decode result: \n%s", res)
-        # logging.info("Output tokens number: %s, input tokens number:%s, total new tokens generated: %s",
-        #              output_tokens, input_tokens, new_tokens)
         input_ids = inputs.input_ids
         batch_size, _ = input_ids.size()
         attention_mask = inputs.attention_mask
@@ -102,6 +82,8 @@ class ModelRunner:
                                 use_cache=True)
             
             torch.npu.synchronize()
+            prefill_time = 0
+            decode_time = 0
             start_time = time.time()
             with torch.no_grad():
                 outputs = self.model(**model_inputs)
@@ -116,16 +98,19 @@ class ModelRunner:
                                 dtype=attention_mask.dtype)], axis=-1)
             if self.local_rank == 0:
                 if generate_tokens == 1:
-                    logging.info("Prefill inference time cost: %.2fs", end_time - start_time)
+                    prefill_time += end_time - start_time
                 else:
-                    logging.info("Decode inference time cost: %.2fs", end_time - start_time)
+                    decode_time += end_time - start_time
             
             if generate_tokens >= max_new_tokens:
                 break
             
             input_ids = torch.cat([input_ids, next_tokens[:, None]], dim=-1)
         
-        res = tokenizer.batch_decode(input_ids, skip_special_tokens=True)
+        logging.info("Prefill inference time cost: %.2fs", prefill_time)
+        if max_new_tokens > 1:
+            logging.info("Avg decode inference time cost: %.2fs", decode_time // (max_new_tokens - 1))
+        res = self.tokenizer.batch_decode(input_ids, skip_special_tokens=True)
         if isinstance(res, list):
             for answer in res:
                 logging.info("Inference decode result: \n%s", answer)
@@ -138,9 +123,11 @@ _PROMPTS = [
     "用一句话描述地球为什么是独一无二的。",
     "给出一段对话，使用合适的语气和回答方式继续对话。\n对话：\nA：你今天看起来很高兴，发生了什么好事？\nB：是的，我刚刚得到一份来自"
     "梅西银行的工作通知书。\nA：哇，恭喜你！你打算什么时候开始工作？\nB：下个月开始，所以我现在正为这份工作做准备。",
-    "基于以下提示填写以下句子的空格。\n提示：\n- 提供多种现实世界的场景\n- 空格应填写一个形容词或一个形容词短语\n句子:\n______出去"
-    "享受户外活动，包括在公园里散步，穿过树林或在海岸边散步。",
-    "请生成一个新闻标题，描述一场正在发生的大型自然灾害。",
+    "Let x = 1. What is x << 3 in Python 3? the answer is",
+    "In Python 3, what is ['a', 'Chemistry', 0, 1][-3]?",
+    "The study of older adults and aging is reffered to as",
+    "What's your name?",
+    "Hello my name is",
 ]
 
 
@@ -168,7 +155,7 @@ def run_mixtral(model_path, **kwargs):
 if __name__ == "__main__":
     args = parse_args()
     input_max_len = 1024  # 输入padding的长度
-    max_new_tokens = 100  # 最大输出token个数
+    max_new_tokens = 32  # 最大输出token个数
     max_position_embeddings = (input_max_len + max_new_tokens)  # 用于申请kv_cache时指定seq_len长度
     config = {
         "dtype": torch.bfloat16,  # 和模型权重目录下config.json中torch_dtype一致
