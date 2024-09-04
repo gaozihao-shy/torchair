@@ -31,6 +31,7 @@ logging.getLogger("paramiko").setLevel(logging.ERROR)
 
 class ModelRunner:
     def __init__(self, model_path, **kwargs):
+        self.model_path = model_path
         self.dtype = kwargs.get("dtype", torch.bfloat16)
         self.max_position_embeddings = kwargs.get("max_position_embeddings", 131072)
         self.tokenizer = None
@@ -38,16 +39,11 @@ class ModelRunner:
         self.device = None
         self.local_rank = int(os.getenv("LOCAL_RANK", "0"))
         self.world_size = int(os.getenv("WORLD_SIZE", "1"))
-        self.model_path = os.path.join(model_path, f"rank_{self.local_rank}")
 
     def init_model(self):
         logging.info("Set execution using npu index: %s", self.local_rank)
         self.device = torch.device("%s:%s" % ("npu", self.local_rank))
         torch.npu.set_device(self.device)
-
-        if torch.npu.is_available() and self.world_size > 1:
-            torch.distributed.init_process_group(
-                backend="hccl", world_size=self.world_size, rank=self.local_rank)
 
         logging.info("Try to load pretrained model in path: %s", self.model_path)
         self.model = MixtralForCausalLM.from_pretrained(self.model_path,
