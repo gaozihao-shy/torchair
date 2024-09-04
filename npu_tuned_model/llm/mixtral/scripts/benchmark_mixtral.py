@@ -51,9 +51,9 @@ class ModelRunner:
 
         logging.info("Try to load pretrained model in path: %s", self.model_path)
         self.model = MixtralForCausalLM.from_pretrained(self.model_path,
-                                                      low_cpu_mem_usage=True,
-                                                      torch_dtype=self.dtype,
-                                                      max_position_embeddings=self.max_position_embeddings)
+                                                low_cpu_mem_usage=True,
+                                                torch_dtype=self.dtype,
+                                                max_position_embeddings=self.max_position_embeddings)
         self.tokenizer = AutoTokenizer.from_pretrained(self.model_path, padding_side="right", truncation_side='right')
         if self.tokenizer.pad_token is None:
             self.tokenizer.pad_token = self.tokenizer.eos_token
@@ -67,7 +67,7 @@ class ModelRunner:
                                 return_tensors="pt",  # 返回pytorch tensor
                                 truncation=True,
                                 padding='max_length',
-                                max_length=kwargs.get("input_max_len", 1024))
+                                max_length=kwargs.get("input_max_len", 1024)).to(self.device)
 
         # kwargs_params = self._generate_params(inputs, kwargs.get("max_new_tokens", 1024))
         # start_time = time.time()
@@ -103,7 +103,8 @@ class ModelRunner:
             
             torch.npu.synchronize()
             start_time = time.time()
-            outputs = self.model(**model_inputs)
+            with torch.no_grad():
+                outputs = self.model(**model_inputs)
             past_key_values = outputs.past_key_values
             torch.npu.synchronize()
             end_time = time.time()
@@ -124,8 +125,12 @@ class ModelRunner:
             
             input_ids = torch.cat([input_ids, next_tokens[:, None]], dim=-1)
         
-        answer = tokenizer.batch_decode(input_ids, skip_special_tokens=True)
-        logging.info("Inference decode result: \n%s", answer)
+        res = tokenizer.batch_decode(input_ids, skip_special_tokens=True)
+        if isinstance(res, list):
+            for answer in res:
+                logging.info("Inference decode result: \n%s", answer)
+        else:
+            logging.info("Inference decode result: \n%s", res)
 
 
 # prompts的size大小决定了模型执行时的batch size大小
@@ -163,7 +168,7 @@ def run_mixtral(model_path, **kwargs):
 if __name__ == "__main__":
     args = parse_args()
     input_max_len = 1024  # 输入padding的长度
-    max_new_tokens = 1024  # 最大输出token个数
+    max_new_tokens = 100  # 最大输出token个数
     max_position_embeddings = (input_max_len + max_new_tokens)  # 用于申请kv_cache时指定seq_len长度
     config = {
         "dtype": torch.bfloat16,  # 和模型权重目录下config.json中torch_dtype一致
