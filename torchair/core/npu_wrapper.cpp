@@ -20,7 +20,7 @@
 
 #include "torchair.h"
 #include "llm_datadist/llm_datadist.h"
-#include "cann_ir_ability/cann_ir_ability.h"
+#include "cann_ir_ability.h"
 
 namespace py = pybind11;
 namespace npu {

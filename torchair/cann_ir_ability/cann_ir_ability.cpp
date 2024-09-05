@@ -5,36 +5,42 @@
 #include "torch/csrc/Exceptions.h"
 #include "torch/csrc/autograd/utils/wrap_outputs.h"
 
+#define IR_INFO_LENS 3
+
 namespace py = pybind11;
+
+namespace {
+  enum class IrElement {
+    kRequireInput,
+    kOptionalInput,
+    kDynamicInput,
+    kRequireAttr,
+    kOptionalAttr,
+    kRequireOutput,
+    kDynamicOutput,
+    kMaxIrElement,
+  };
+}
+
 namespace cann_ir_ability {
 
-std::pair<std::string, py::dict> GetIRCompatAbility(const std::string &optype,
-                                                    const std::vector<std::string> &ir_optional_inputs) noexcept {
+std::pair<std::string, py::dict> GetIRCompatAbility(
+    const std::string &optype, const std::vector<std::vector<std::tuple<int64_t, std::string>>> &ir) noexcept {
   py::dict ability;
-  std::vector<ge::AscendString> all_ops;
-  auto ret = ge::OperatorFactory::GetOpsTypeList(all_ops);
-  if (ret != ge::GRAPH_SUCCESS) {
-    return {"Call get_ir_compat_ability inner error, OperatorFactory GetOpsTypeList failed.", ability};
-  }
-  if (all_ops.size() == 0) {
-    return {"Call get_ir_compat_ability find ir list size is 0, maybe you need set npu device frist.", ability};
-  }
-
   bool is_exist = ge::OperatorFactory::IsExistOp(optype.c_str());
   if (!is_exist) {
-    TNG_LOG(DEBUG) << "OperatorFactory find op " << optype << " failed.";
     std::string error_msg =
-        "Call get_ir_compat_ability failed, unsupport optype " + optype + " , maybe you need upgrade cann version.";
+        "OperatorFactory find op optype " + optype + " failed, maybe you need upgrade cann version.";
     return {error_msg, ability};
   }
 
   std::map<ge::AscendString, ge::AscendString> attr_names_types;
   auto op = ge::OperatorFactory::CreateOperator("op_name", optype.c_str());
-  op.BreakConnect();
   auto res = op.GetAllIrAttrNamesAndTypes(attr_names_types);
   if (res != ge::GRAPH_SUCCESS) {
-    TNG_LOG(DEBUG) << "OperatorFactory op " << optype << " try to get all ir attr failed.";
-    return {"Call get_ir_compat_ability inner error, set env variable TNG_LOG_LEVEL=0 of more details.", ability};
+    std::string error_msg =
+        "OperatorFactory op " + optype + " , GetAllIrAttrNamesAndTypes failed.";
+    return {error_msg, ability};
   }
 
   py::list attr_list;
@@ -42,9 +48,21 @@ std::pair<std::string, py::dict> GetIRCompatAbility(const std::string &optype,
     attr_list.append(item.first.GetString());
   }
 
+  if (ir.size() != IR_INFO_LENS) {
+    std::string error_msg =
+        "ir size need equal 3, expect indexed input, attr, output, but ir size is " + std::to_string(ir.size());
+    return {error_msg, ability};
+  }
+
   ge::TensorDesc td;
   py::list optional_input_names;
-  for (auto input_name : ir_optional_inputs) {
+  for (auto input_info : ir[0]) {
+    int64_t input_type;
+    std::string input_name;
+    std::tie(input_type, input_name) = input_info;
+    if (input_type != static_cast<int64_t>(IrElement::kOptionalInput)) {
+      continue;
+    }
     auto ret = op.UpdateInputDesc(input_name.c_str(), td);
     if (ret != ge::GRAPH_SUCCESS) {
       TNG_LOG(DEBUG) << "OperatorFactory op " << optype << " try to get input " << input_name << " failed.";

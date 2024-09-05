@@ -159,7 +159,7 @@ struct InputDef {
   bool is_dynamic = false;
   bool is_optional = false;
   std::string tensorType = "TensorType.TT_UNKNOWN";
-  std::string tensorTypeStr = "";
+  std::string tensorTypeStr;
   std::string TypeIndicator() const {
     if (is_dynamic) {
       return "List[Tensor]";
@@ -191,7 +191,7 @@ struct OutputDef {
   std::string name;
   std::string sig;
   bool is_dynamic = false;
-  std::string tensorTypeStr = "";
+  std::string tensorTypeStr;
   void GenSig(Code& ss) const {
     if (is_dynamic) {
       ss << "size_of_" << sig << ": int";
@@ -405,7 +405,7 @@ struct OpDef {
   }
 
   void GenDoc(Code& ss) const {
-    ss << kEnd << kEnd;
+    ss << kEnd;
     ss << "# This api is auto-generated from IR " << op << kEnd;
   }
 
