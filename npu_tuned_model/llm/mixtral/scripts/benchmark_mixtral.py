@@ -125,6 +125,7 @@ _PROMPTS = [
     "Let x = 1. What is x << 3 in Python 3? the answer is",
     "In Python 3, what is ['a', 'Chemistry', 0, 1][-3]?",
     "The study of older adults and aging is reffered to as",
+    "Why is the sky blue?",
     "What's your name?",
     "Hello my name is",
 ]
