@@ -318,7 +318,6 @@ class MixtralAttention(nn.Module):
             max_position_embeddings=self.max_position_embeddings,
             base=self.rope_theta,
         )
-        self.scale_fa = 1 / (self.head_dim ** 0.5)
 
     def _shape(self, tensor: torch.Tensor, seq_len: int, bsz: int):
         return tensor.view(bsz, seq_len, self.num_heads, self.head_dim).transpose(1, 2).contiguous()
@@ -365,45 +364,25 @@ class MixtralAttention(nn.Module):
             torch_npu.scatter_update_(past_value, kv_len, value_states, -2)
 
         # repeat k/v heads if n_kv_heads < n_heads
-        # if q_len == 1:
-        #     key_states, value_states = past_key, past_value
-        # key_states = repeat_kv(key_states, self.num_key_value_groups)
-        # value_states = repeat_kv(value_states, self.num_key_value_groups)
-
-        # attn_weights = torch.matmul(query_states, key_states.transpose(2, 3)) / math.sqrt(self.head_dim)
-
-        # if attention_mask is not None:
-        #     attn_weights = attn_weights + attention_mask
-
-        # # upcast attention to fp32
-        # attn_weights = nn.functional.softmax(attn_weights, dim=-1, dtype=torch.float32).to(query_states.dtype)
-        # attn_weights = nn.functional.dropout(attn_weights, p=self.attention_dropout, training=self.training)
-        # attn_output = torch.matmul(attn_weights, value_states)
-
-        # if attn_output.size() != (bsz, self.num_heads_per_rank, q_len, self.head_dim):
-        #     raise ValueError(
-        #         f"`attn_output` should be of size {(bsz, self.num_heads_per_rank, q_len, self.head_dim)}, but is"
-        #         f" {attn_output.size()}"
-        #     )
         if q_len == 1:
             key_states, value_states = past_key, past_value
-            attn_output, _ = torch.ops.npu.npu_fused_infer_attention_score(
-                query_states, key_states, value_states,
-                num_heads=self.num_heads_per_rank,
-                num_key_value_heads=self.num_key_value_heads_per_rank,
-                input_layout="BNSD",
-                atten_mask=attention_mask,
-                scale_value=self.scale_fa
-            )
-        else:
-            attn_output, _ = torch.ops.npu.npu_fused_infer_attention_score(
-                query_states, key_states, value_states,
-                num_heads=self.num_heads_per_rank,
-                num_key_value_heads=self.num_key_value_heads_per_rank,
-                input_layout="BNSD",
-                atten_mask=attention_mask,
-                scale_value=self.scale_fa,
-                next_tokens=0
+        key_states = repeat_kv(key_states, self.num_key_value_groups)
+        value_states = repeat_kv(value_states, self.num_key_value_groups)
+
+        attn_weights = torch.matmul(query_states, key_states.transpose(2, 3)) / math.sqrt(self.head_dim)
+
+        if attention_mask is not None:
+            attn_weights = attn_weights + attention_mask
+
+        # upcast attention to fp32
+        attn_weights = nn.functional.softmax(attn_weights, dim=-1, dtype=torch.float32).to(query_states.dtype)
+        attn_weights = nn.functional.dropout(attn_weights, p=self.attention_dropout, training=self.training)
+        attn_output = torch.matmul(attn_weights, value_states)
+
+        if attn_output.size() != (bsz, self.num_heads_per_rank, q_len, self.head_dim):
+            raise ValueError(
+                f"`attn_output` should be of size {(bsz, self.num_heads_per_rank, q_len, self.head_dim)}, but is"
+                f" {attn_output.size()}"
             )
 
         attn_output = attn_output.transpose(1, 2).contiguous()
