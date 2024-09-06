@@ -89,6 +89,7 @@ class ModelRunner:
                                 is_prefill=is_prefill,
                                 kv_len=kv_len,
                                 share_mask_tril=share_mask_tril,
+                                world_size=self.world_size,
                                 use_cache=True)
             
             torch.npu.synchronize()

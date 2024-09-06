@@ -30,6 +30,7 @@ import torch.utils.checkpoint
 from torch import nn
 from torch.nn import BCEWithLogitsLoss, CrossEntropyLoss, MSELoss
 import torch.distributed as dist
+import torch_npu
 
 from transformers.activations import ACT2FN
 from transformers.cache_utils import Cache, DynamicCache
@@ -348,7 +349,7 @@ class MixtralAttention(nn.Module):
 
         kv_seq_len = key_states.shape[-2]
         if past_key_value is not None:
-            kv_seq_len += past_key_value[0][0].size()[-2]
+            kv_seq_len = past_key_value[0][0].size()[-2]
 
         cos, sin = self.rotary_emb(value_states, seq_len=kv_seq_len)
         query_states, key_states = apply_rotary_pos_emb(query_states, key_states, cos, sin, position_ids)
@@ -363,23 +364,14 @@ class MixtralAttention(nn.Module):
             torch_npu.scatter_update_(past_value, kv_len, value_states, -2)
 
         # repeat k/v heads if n_kv_heads < n_heads
-        key_states = repeat_kv(past_key, self.num_key_value_groups)
-        value_states = repeat_kv(past_value, self.num_key_value_groups)
+        if q_len == 1:
+            key_states, value_states = past_key, past_value
+        key_states = repeat_kv(key_states, self.num_key_value_groups)
+        value_states = repeat_kv(value_states, self.num_key_value_groups)
 
         attn_weights = torch.matmul(query_states, key_states.transpose(2, 3)) / math.sqrt(self.head_dim)
 
-        if attn_weights.size() != (bsz, self.num_heads_per_rank, q_len, kv_seq_len):
-            raise ValueError(
-                f"Attention weights should be of size {(bsz, self.num_heads_per_rank, q_len, kv_seq_len)}, but is"
-                f" {attn_weights.size()}"
-            )
-
         if attention_mask is not None:
-            if attention_mask.size() != (bsz, 1, q_len, kv_seq_len):
-                raise ValueError(
-                    f"Attention mask should be of size {(bsz, 1, q_len, kv_seq_len)}, but is {attention_mask.size()}"
-                )
-
             attn_weights = attn_weights + attention_mask
 
         # upcast attention to fp32
@@ -1493,13 +1485,14 @@ class MixtralForCausalLM(MixtralPreTrainedModel):
         world_size=1,
         **kwargs   
     ):
-        batch_size, _ = input_ids.size()
+        batch_size, seq_len = input_ids.size()
         if past_key_values is None:
             past_key_values = self.init_cache(input_ids, world_size)
         if is_prefill:
             position_ids = attention_mask.long().cumsum(-1) - 1
             position_ids.masked_fill_(attention_mask == 0, 1)
-            attention_mask = share_mask_tril * attention_mask[:, None, :, None].to(torch.bool)
+            attention_mask = share_mask_tril[:, :, :seq_len, :seq_len] * \
+                                attention_mask[:, None, :, None].to(torch.bool)
             kv_len = torch.zeros((position_ids.size()[0]), dtype=torch.int32, device=input_ids.device)
         else:
             attention_mask = torch.index_select(share_mask_tril[0][0],
