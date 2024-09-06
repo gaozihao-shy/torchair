@@ -72,15 +72,23 @@ class ModelRunner:
         input_ids = inputs.input_ids
         batch_size, _ = input_ids.size()
         attention_mask = inputs.attention_mask
+        is_prefill = True
         generate_tokens = 0
         past_key_values = None
         prefill_time = 0
         decode_time = 0
+        kv_len = None
+        generate_ids = input_ids
+        share_mask_tril = torch.tril(torch.ones((batch_size, 1, self.max_position_embeddings,
+                                    self.max_position_embeddings), dtype=torch.bool, device=input_ids.device))
 
         while True:
-            model_inputs = self.model.prepare_inputs_for_generation(input_ids,
+            model_inputs = self.model.prepare_inputs_for_generation_new(input_ids,
                                 attention_mask=attention_mask,
                                 past_key_values=past_key_values,
+                                is_prefill=is_prefill,
+                                kv_len=kv_len,
+                                share_mask_tril=share_mask_tril,
                                 use_cache=True)
             
             torch.npu.synchronize()
@@ -91,12 +99,13 @@ class ModelRunner:
             past_key_values = outputs.past_key_values
             torch.npu.synchronize()
             end_time = time.time()
-            next_token_logits = outputs.logits[:, -1, :]
+            kv_len = torch.max(model_inputs["position_ids"], axis=1)[0] + 1
+            attention_mask = model_inputs["attention_mask"]
+            next_token_logits = outputs.logits
             next_tokens = torch.argmax(next_token_logits, dim=-1)
             generate_tokens += 1
-            attention_mask = torch.concat([attention_mask,
-                                torch.ones((batch_size, 1), device=attention_mask.device,
-                                dtype=attention_mask.dtype)], axis=-1)
+            is_prefill = False
+
             if generate_tokens == 1:
                 prefill_time += end_time - start_time
             else:
@@ -104,8 +113,10 @@ class ModelRunner:
             if generate_tokens >= max_new_tokens:
                 break
             
-            input_ids = torch.cat([input_ids, next_tokens[:, None]], dim=-1)
-        res = self.tokenizer.batch_decode(input_ids, skip_special_tokens=True)
+            generate_ids = torch.cat([generate_ids, next_tokens], dim=-1)
+            input_ids = next_tokens
+
+        res = self.tokenizer.batch_decode(generate_ids, skip_special_tokens=True)
         if self.local_rank == 0:
             logging.info("Prefill inference time cost: %.2fs", prefill_time)
             if generate_tokens > 1:

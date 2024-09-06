@@ -324,6 +324,7 @@ class MixtralAttention(nn.Module):
     def forward(
         self,
         hidden_states: torch.Tensor,
+        kv_len: torch.IntTensor,
         attention_mask: Optional[torch.Tensor] = None,
         position_ids: Optional[torch.LongTensor] = None,
         past_key_value: Optional[Cache] = None,
@@ -347,23 +348,23 @@ class MixtralAttention(nn.Module):
 
         kv_seq_len = key_states.shape[-2]
         if past_key_value is not None:
-            if self.layer_idx is None:
-                raise ValueError(
-                    f"The cache structure has changed since version v4.36. If you are using {self.__class__.__name__} "
-                    "for auto-regressive decoding with k/v caching, please make sure to initialize the attention class "
-                    "with a layer index."
-                )
-            kv_seq_len += past_key_value.get_usable_length(kv_seq_len, self.layer_idx)
+            kv_seq_len += past_key_value[0][0].size()[-2]
+
         cos, sin = self.rotary_emb(value_states, seq_len=kv_seq_len)
         query_states, key_states = apply_rotary_pos_emb(query_states, key_states, cos, sin, position_ids)
 
+        past_key = None
+        past_value = None
         if past_key_value is not None:
             cache_kwargs = {"sin": sin, "cos": cos}  # Specific to RoPE models
-            key_states, value_states = past_key_value.update(key_states, value_states, self.layer_idx, cache_kwargs)
+            past_key = past_key_value[self.layer_idx][0]
+            past_value = past_key_value[self.layer_idx][1]
+            torch_npu.scatter_update_(past_key, kv_len, key_states, -2)
+            torch_npu.scatter_update_(past_value, kv_len, value_states, -2)
 
         # repeat k/v heads if n_kv_heads < n_heads
-        key_states = repeat_kv(key_states, self.num_key_value_groups)
-        value_states = repeat_kv(value_states, self.num_key_value_groups)
+        key_states = repeat_kv(past_key, self.num_key_value_groups)
+        value_states = repeat_kv(past_value, self.num_key_value_groups)
 
         attn_weights = torch.matmul(query_states, key_states.transpose(2, 3)) / math.sqrt(self.head_dim)
 
@@ -907,6 +908,7 @@ class MixtralDecoderLayer(nn.Module):
     def forward(
         self,
         hidden_states: torch.Tensor,
+        kv_len: torch.IntTensor,
         attention_mask: Optional[torch.Tensor] = None,
         position_ids: Optional[torch.LongTensor] = None,
         past_key_value: Optional[Tuple[torch.Tensor]] = None,
@@ -943,6 +945,7 @@ class MixtralDecoderLayer(nn.Module):
         # Self Attention
         hidden_states, self_attn_weights, present_key_value = self.self_attn(
             hidden_states=hidden_states,
+            kv_len=kv_len,
             attention_mask=attention_mask,
             position_ids=position_ids,
             past_key_value=past_key_value,
@@ -1114,6 +1117,7 @@ class MixtralModel(MixtralPreTrainedModel):
     def forward(
         self,
         input_ids: torch.LongTensor = None,
+        kv_len: torch.IntTensor = None,
         attention_mask: Optional[torch.Tensor] = None,
         position_ids: Optional[torch.LongTensor] = None,
         past_key_values: Optional[List[torch.FloatTensor]] = None,
@@ -1155,10 +1159,7 @@ class MixtralModel(MixtralPreTrainedModel):
                 use_cache = False
 
         if use_cache:
-            use_legacy_cache = not isinstance(past_key_values, Cache)
-            if use_legacy_cache:
-                past_key_values = DynamicCache.from_legacy_cache(past_key_values)
-            past_key_values_length = past_key_values.get_usable_length(seq_length)
+            past_key_values_length = past_key_values[0][0].size()[-2]
 
         if position_ids is None:
             device = input_ids.device if input_ids is not None else inputs_embeds.device
@@ -1171,38 +1172,6 @@ class MixtralModel(MixtralPreTrainedModel):
 
         if inputs_embeds is None:
             inputs_embeds = self.embed_tokens(input_ids)
-
-        if attention_mask is not None and self._attn_implementation == "flash_attention_2" and use_cache:
-            is_padding_right = attention_mask[:, -1].sum().item() != batch_size
-            if is_padding_right:
-                raise ValueError(
-                    "You are attempting to perform batched generation with padding_side='right'"
-                    " this may lead to unexpected behaviour for Flash Attention version of Mixtral. Make sure to "
-                    " call `tokenizer.padding_side  = 'left'` before tokenizing the input. "
-                )
-
-        if self._attn_implementation == "flash_attention_2":
-            # 2d mask is passed through the layers
-            attention_mask = attention_mask if (attention_mask is not None and 0 in attention_mask) else None
-        elif self._attn_implementation == "sdpa" and not output_attentions:
-            # output_attentions=True can not be supported when using SDPA, and we fall back on
-            # the manual implementation that requires a 4D causal mask in all cases.
-            attention_mask = _prepare_4d_causal_attention_mask_for_sdpa(
-                attention_mask,
-                (batch_size, seq_length),
-                inputs_embeds,
-                past_key_values_length,
-                sliding_window=self.config.sliding_window,
-            )
-        else:
-            # 4d mask is passed through the layers
-            attention_mask = _prepare_4d_causal_attention_mask(
-                attention_mask,
-                (batch_size, seq_length),
-                inputs_embeds,
-                past_key_values_length,
-                sliding_window=self.config.sliding_window,
-            )
 
         hidden_states = inputs_embeds
 
@@ -1230,6 +1199,7 @@ class MixtralModel(MixtralPreTrainedModel):
             else:
                 layer_outputs = decoder_layer(
                     hidden_states,
+                    kv_len,
                     attention_mask=attention_mask,
                     position_ids=position_ids,
                     past_key_value=past_key_values,
@@ -1257,7 +1227,7 @@ class MixtralModel(MixtralPreTrainedModel):
 
         next_cache = None
         if use_cache:
-            next_cache = next_decoder_cache.to_legacy_cache() if use_legacy_cache else next_decoder_cache
+            next_cache = next_decoder_cache
 
         if not return_dict:
             return tuple(
@@ -1279,6 +1249,7 @@ class MixtralForCausalLM(MixtralPreTrainedModel):
 
     def __init__(self, config):
         super().__init__(config)
+        self.config = config
         self.model = MixtralModel(config)
         self.vocab_size = config.vocab_size
         self.lm_head = nn.Linear(config.hidden_size, config.vocab_size, bias=False)
@@ -1312,6 +1283,7 @@ class MixtralForCausalLM(MixtralPreTrainedModel):
     def forward(
         self,
         input_ids: torch.LongTensor = None,
+        kv_len: torch.IntTensor = None,
         attention_mask: Optional[torch.Tensor] = None,
         position_ids: Optional[torch.LongTensor] = None,
         past_key_values: Optional[List[torch.FloatTensor]] = None,
@@ -1362,6 +1334,7 @@ class MixtralForCausalLM(MixtralPreTrainedModel):
         # decoder outputs consists of (dec_features, layer_state, dec_hidden, dec_attn)
         outputs = self.model(
             input_ids=input_ids,
+            kv_len=kv_len,
             attention_mask=attention_mask,
             position_ids=position_ids,
             past_key_values=past_key_values,
@@ -1374,6 +1347,12 @@ class MixtralForCausalLM(MixtralPreTrainedModel):
         )
 
         hidden_states = outputs[0]
+
+        if hidden_states.size()[1] > 1:
+            gather_index, _ = torch.max(position_ids, dim=-1)
+            gather_index = gather_index.unsqueeze(1).unsqueeze(2).repeat(1, 1, hidden_states.shape[-1])
+            hidden_states = torch.gather(hidden_states, 1, gather_index)
+
         logits = self.lm_head(hidden_states)
         logits = logits.float()
 
@@ -1477,6 +1456,65 @@ class MixtralForCausalLM(MixtralPreTrainedModel):
                 "use_cache": kwargs.get("use_cache"),
                 "attention_mask": attention_mask,
                 "output_router_logits": output_router_logits,
+            }
+        )
+        return model_inputs
+
+    def init_cache(
+        self,
+        input_ids,
+        world_size=1,
+    ):
+        batch_size, _ = input_ids.size()
+        past_key_values = ()
+        cache_shape = (
+                        batch_size,
+                        self.config.num_key_value_heads // world_size,
+                        self.config.max_position_embeddings,
+                        self.config.hidden_size // self.config.num_attention_heads
+                      )
+
+        for i in range(self.config.num_hidden_layers):
+            key_cache = torch.zeros(cache_shape, dtype=self.config.torch_dtype, device=input_ids.device)
+            value_cache = torch.zeros(cache_shape, dtype=self.config.torch_dtype, device=input_ids.device)
+            past_key_values += ((key_cache, value_cache),)
+
+        return past_key_values
+
+    def prepare_inputs_for_generation_new(
+        self,
+        input_ids,
+        past_key_values=None,
+        attention_mask=None,
+        inputs_embeds=None,
+        is_prefill=None,
+        kv_len=None,
+        share_mask_tril=None,
+        world_size=1,
+        **kwargs   
+    ):
+        batch_size, _ = input_ids.size()
+        if past_key_values is None:
+            past_key_values = self.init_cache(input_ids, world_size)
+        if is_prefill:
+            position_ids = attention_mask.long().cumsum(-1) - 1
+            position_ids.masked_fill_(attention_mask == 0, 1)
+            attention_mask = share_mask_tril * attention_mask[:, None, :, None].to(torch.bool)
+            kv_len = torch.zeros((position_ids.size()[0]), dtype=torch.int32, device=input_ids.device)
+        else:
+            attention_mask = torch.index_select(share_mask_tril[0][0],
+                                index=kv_len, dim=-2).unsqueeze(1).unsqueeze(1)
+            position_ids = kv_len.unsqueeze(1)
+        attention_mask = ~attention_mask * (-65536.0)
+        model_inputs = {}
+        model_inputs.update(
+            {
+                "input_ids": input_ids,
+                "position_ids": position_ids,
+                "past_key_values": past_key_values,
+                "use_cache": kwargs.get("use_cache"),
+                "attention_mask": attention_mask,
+                "kv_len": kv_len,
             }
         )
         return model_inputs
