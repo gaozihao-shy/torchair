@@ -75,9 +75,31 @@ class ModelRunner:
         config.experimental_config.frozen_parameter = True
         config.experimental_config.tiling_schedule_optimize = True
         npu_backend = tng.get_npu_backend(compiler_config=config)
-        self.model = torch.compile(self.model, dynamic=True, fullgraph=True, backend=npu_backend)
+        self.model.model = torch.compile(self.model.model, dynamic=True, fullgraph=True, backend=npu_backend)
+    
+    def mark_inputs(self, model_inputs):
+        if self.execute_mode == "dynamo":
+            input_ids = model_inputs.get("input_ids")
+            kv_len = model_inputs.get("kv_len")
+            attention_mask = model_inputs.get("attention_mask")
+            position_ids = model_inputs.get("position_ids")
+            past_key_values = model_inputs.get("past_key_values")
 
-    def model_generate(self, prompts, **kwargs):
+            # prefill with dynamic sequence length, decode with static sequencen length
+            torch._dynamo.mark_static(kv_len)
+            for item in past_key_values:
+                for sub_item in item:
+                    torch._dynamo.mark_static(sub_item)
+            
+            if input_ids.shape[1] == 1:
+                torch._dynamo.mark_static(input_ids)
+                if attention_mask is not None:
+                    torch._dynamo.mark_static(attention_mask)
+                torch._dynamo.mark_static(position_ids)
+            else:
+                torch._dynamo.mark_static(kv_len)
+
+    def model_generate(self, prompts, warm_up=False, **kwargs):
         inputs = self.tokenizer(prompts,
                                 return_tensors="pt",  # 返回pytorch tensor
                                 truncation=True,
@@ -108,15 +130,16 @@ class ModelRunner:
                                 use_cache=True)
             
             torch.npu.synchronize()
-            
             start_time = time.time()
+            if warm_up:
+                self.mark_inputs(model_inputs)
             with torch.no_grad():
                 logits = self.model(**model_inputs)
             torch.npu.synchronize()
             end_time = time.time()
-            kv_len = torch.max(model_inputs["position_ids"], axis=1)[0] + 1
-            attention_mask = model_inputs["attention_mask"]
-            past_key_values = model_inputs["past_key_values"]
+            kv_len = torch.max(model_inputs.get("position_ids"), axis=1)[0] + 1
+            attention_mask = model_inputs.get("attention_mask")
+            past_key_values = model_inputs.get("past_key_values")
             next_tokens = torch.argmax(logits, dim=-1)
             generate_tokens += 1
             is_prefill = False
@@ -133,9 +156,9 @@ class ModelRunner:
 
         res = self.tokenizer.batch_decode(generate_ids, skip_special_tokens=True)
         if self.local_rank == 0:
-            logging.info("Prefill inference time cost: %.2fs", prefill_time)
+            logging.info("Prefill inference time cost: %.2fms", prefill_time * 1000)
             if generate_tokens > 1:
-                logging.info("Avg decode inference time cost: %.2fs", decode_time / (generate_tokens - 1))
+                logging.info("Avg decode inference time cost: %.2fms", decode_time / (generate_tokens - 1) * 1000)
             if isinstance(res, list):
                 for answer in res:
                     logging.info("Inference decode result: \n%s", answer)
