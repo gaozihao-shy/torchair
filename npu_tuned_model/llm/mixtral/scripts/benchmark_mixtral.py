@@ -30,7 +30,7 @@ logging.getLogger("paramiko").setLevel(logging.ERROR)
 
 
 class ModelRunner:
-    def __init__(self, model_path, **kwargs):
+    def __init__(self, model_path, execute_mode, **kwargs):
         self.dtype = kwargs.get("dtype", torch.bfloat16)
         self.max_position_embeddings = kwargs.get("max_position_embeddings", 131072)
         self.tokenizer = None
@@ -39,6 +39,7 @@ class ModelRunner:
         self.local_rank = int(os.getenv("LOCAL_RANK", "0"))
         self.world_size = int(os.getenv("WORLD_SIZE", "1"))
         self.model_path = os.path.join(model_path, f"rank_{self.local_rank}")
+        self.execute_mode = execute_mode
 
     def init_model(self):
         logging.info("Set execution using npu index: %s", self.local_rank)
@@ -61,6 +62,20 @@ class ModelRunner:
 
         self.model.to(self.device)
         logging.info("The final model structure is: \n %s", self.model)
+        if self.execute_mode == "dynamo":
+            logging.info("Try to compile model")
+            self.graph_compile()
+    
+    def graph_compile(self):
+        import torchair as tng
+        import torchair.ge_concrete_graph.ge_converter.experimental.patch_for_hcom_allreduce
+        from torchair.configs.compiler_config import CompilerConfig
+
+        config = CompilerConfig()
+        config.experimental_config.frozen_parameter = True
+        config.experimental_config.tiling_schedule_optimize = True
+        npu_backend = tng.get_npu_backend(compiler_config=config)
+        self.model = torch.compile(self.model, dynamic=True, fullgraph=True, backend=npu_backend)
 
     def model_generate(self, prompts, **kwargs):
         inputs = self.tokenizer(prompts,
@@ -152,8 +167,8 @@ def parse_args():
     return parser_args
 
 
-def run_mixtral(model_path, **kwargs):
-    model_runner = ModelRunner(model_path, **kwargs)
+def run_mixtral(model_path, execute_mode, **kwargs):
+    model_runner = ModelRunner(model_path, execute_mode, **kwargs)
     # 表示在图模式下开启算子二进制复用，提高图模式下编译阶段性能
     torch.npu.set_compile_mode(jit_compile=False)
     model_runner.init_model()
@@ -175,5 +190,5 @@ if __name__ == "__main__":
         "max_position_embeddings": max_position_embeddings
     }
     os.environ["EXE_MODE"] = args.execute_mode
-    run_mixtral(args.model_path, **config)
+    run_mixtral(args.model_path, args.execute_mode, **config)
     logging.info("model run success")
