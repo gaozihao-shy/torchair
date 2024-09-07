@@ -196,7 +196,7 @@ def run_mixtral(model_path, execute_mode, **kwargs):
     torch.npu.set_compile_mode(jit_compile=False)
     model_runner.init_model()
     # warmup
-    model_runner.model_generate(_PROMPTS, **kwargs)
+    model_runner.model_generate(_PROMPTS, warm_up=True, **kwargs)
     # generate perf data
     model_runner.model_generate(_PROMPTS, **kwargs)
 
