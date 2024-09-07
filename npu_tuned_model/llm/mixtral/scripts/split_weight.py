@@ -14,7 +14,7 @@ logging.basicConfig(format='%(asctime)s - %(levelname)s - [LLM](%(filename)s:%(l
 logging.getLogger("paramiko").setLevel(logging.ERROR)
 
 
-def split_w(src_model, dst_model, world_size, local_rank):
+def split_w(src_model, dst_model, world_size, local_rank, use_gmm_kernel=True):
     dst_model.lm_head.weight.data = src_model.lm_head.weight.data
     dst_model.model.embed_tokens.weight.data = src_model.model.embed_tokens.weight.data
     dst_model.model.norm.weight.data = src_model.model.norm.weight.data
@@ -40,14 +40,31 @@ def split_w(src_model, dst_model, world_size, local_rank):
         dst_model.model.layers[i].post_attention_layernorm.weight.data = \
             block.post_attention_layernorm.weight.data
         
+        expert_num = block.block_sparse_moe.num_experts
+        group_w1_list = []
+        group_w2_list = []
+        group_w3_list = []
         for j, expert in enumerate(block.block_sparse_moe.experts):
-            ffn_dim = dst_model.model.layers[i].block_sparse_moe.experts[j].ffn_dim
-            dst_model.model.layers[i].block_sparse_moe.experts[j].w1.weight.data = \
-                expert.w1.weight.data[local_rank*ffn_dim:(local_rank+1)*ffn_dim, :].contiguous()
-            dst_model.model.layers[i].block_sparse_moe.experts[j].w3.weight.data = \
-                expert.w3.weight.data[local_rank*ffn_dim:(local_rank+1)*ffn_dim, :].contiguous()
-            dst_model.model.layers[i].block_sparse_moe.experts[j].w2.weight.data = \
-                expert.w2.weight.data[:, local_rank*ffn_dim:(local_rank+1)*ffn_dim].contiguous()
+            if use_gmm_kernel:
+                ffn_dim = dst_model.model.layers[i].block_sparse_moe.experts.ffn_dim
+                group_w1_list.append(expert.w1.weight.data[local_rank*ffn_dim:(local_rank+1)*ffn_dim, :].contiguous())
+                group_w2_list.append(expert.w2.weight.data[:, local_rank*ffn_dim:(local_rank+1)*ffn_dim].contiguous())
+                group_w3_list.append(expert.w3.weight.data[local_rank*ffn_dim:(local_rank+1)*ffn_dim, :].contiguous())
+            else:
+                ffn_dim = dst_model.model.layers[i].block_sparse_moe.experts[j].ffn_dim
+                dst_model.model.layers[i].block_sparse_moe.experts[j].w1.weight.data = \
+                    expert.w1.weight.data[local_rank*ffn_dim:(local_rank+1)*ffn_dim, :].contiguous()
+                dst_model.model.layers[i].block_sparse_moe.experts[j].w3.weight.data = \
+                    expert.w3.weight.data[local_rank*ffn_dim:(local_rank+1)*ffn_dim, :].contiguous()
+                dst_model.model.layers[i].block_sparse_moe.experts[j].w2.weight.data = \
+                    expert.w2.weight.data[:, local_rank*ffn_dim:(local_rank+1)*ffn_dim].contiguous()
+
+        if use_gmm_kernel:
+            dst_model.model.layers[i].block_sparse_moe.experts.group_w2.data = \
+                torch.cat(group_w2_list, dim=0).view(expert_num, -1, ffn_dim).contiguous()
+            group_w1 = torch.cat(group_w1_list, dim=0).view(expert_num, ffn_dim, -1).contiguous()
+            group_w3 = torch.cat(group_w3_list, dim=0).view(expert_num, ffn_dim, -1).contiguous()
+            dst_model.model.layers[i].block_sparse_moe.experts.group_w1_w3.data = torch.cat([group_w1, group_w3], dim=1)
 
 
 def copy_files_with_prefix(src_dir, dst_dir, prefix):

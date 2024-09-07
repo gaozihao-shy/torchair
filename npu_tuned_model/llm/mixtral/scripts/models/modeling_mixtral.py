@@ -29,8 +29,10 @@ import torch.nn.functional as F
 import torch.utils.checkpoint
 from torch import nn
 from torch.nn import BCEWithLogitsLoss, CrossEntropyLoss, MSELoss
+from torch.nn.parameter import Parameter
 import torch.distributed as dist
 import torch_npu
+from mindspeed.ops import gmm
 
 from transformers.activations import ACT2FN
 from transformers.cache_utils import Cache, DynamicCache
@@ -393,7 +395,7 @@ class MixtralAttention(nn.Module):
                 num_key_value_heads=self.num_key_value_heads_per_rank,
                 input_layout="BNSD",
                 atten_mask=attention_mask,
-                scale_value=self.scale_fa
+                scale=self.scale_fa
             )
         else:
             attn_output, _ = torch.ops.npu.npu_fused_infer_attention_score(
@@ -402,7 +404,7 @@ class MixtralAttention(nn.Module):
                 num_key_value_heads=self.num_key_value_heads_per_rank,
                 input_layout="BNSD",
                 atten_mask=attention_mask,
-                scale_value=self.scale_fa,
+                scale=self.scale_fa,
                 next_tokens=0
             )
 
@@ -907,6 +909,97 @@ class MixtralSparseMoeBlock(nn.Module):
         return final_hidden_states, router_logits
 
 
+class MixtralBlockSparseTop2MLPGMM(nn.Module):
+    def __init__(self, config: MixtralConfig):
+        super().__init__()
+        self.world_size = int(os.getenv("WORLD_SIZE", "1"))
+        self.ffn_dim = config.intermediate_size // self.world_size
+        self.hidden_dim = config.hidden_size
+        self.num_experts = config.num_local_experts
+
+
+        self.group_w1_w3 = Parameter(torch.ones(self.num_experts, self.ffn_dim * 2, self.hidden_dim),
+                                    requires_grad=False)
+        self.group_w2 = Parameter(torch.ones(self.num_experts, self.hidden_dim, self.ffn_dim * 2),
+                                    requires_grad=False)
+
+        self.act_fn = ACT2FN[config.hidden_act]
+
+    def forward(self, hidden_states, expert_tokens):
+        mm1_mm3 = gmm.npu_gmm(hidden_states, torch.transpose(self.group_w1_w3, 1, 2),
+                                bias=None, group_list=expert_tokens, group_type=0)
+        mm1, mm3 = mm1_mm3.chunk(2, dim=-1)
+        intermediate_hidden_states = self.act_fn(mm1) * mm3
+        hidden_states = gmm.npu_gmm(intermediate_hidden_states, torch.transpose(self.group_w2, 1, 2),
+                                    bias=None, group_list=expert_tokens, group_type=0)
+
+        return hidden_states
+
+
+class MixtralSparseMoeBlockWithGMM(nn.Module):
+    def __init__(self, config):
+        super().__init__()
+        self.world_size = int(os.getenv("WORLD_SIZE", "1"))
+        self.hidden_dim = config.hidden_size
+        self.ffn_dim = config.intermediate_size
+        self.num_experts = config.num_local_experts
+        self.top_k = config.num_experts_per_tok
+
+        # gating
+        self.gate = nn.Linear(self.hidden_dim, self.num_experts, bias=False)
+
+        self.experts = MixtralBlockSparseTop2MLPGMM(config)
+
+    def one_hot(self, tensor, num_classes):
+        index = torch.arange(0, num_classes, dtype=toech.float32, device=tensor.device)
+        return (
+            tensor.view([*tensor.shape, 1]) == index.view([1] * tensor.ndim + [num_classes])
+        ).to(torch.float32)
+
+    def forward(self, hidden_states: torch.Tensor) -> torch.Tensor:
+        """ """
+        batch_size, sequence_length, hidden_dim = hidden_states.shape
+        hidden_states = hidden_states.view(-1, hidden_dim)
+        # router_logits: (batch * sequence_length, n_experts)
+        router_logits = self.gate(hidden_states)
+
+        routing_weights = F.softmax(router_logits, dim=1, dtype=torch.float)
+        routing_weights, selected_experts = torch.topk(routing_weights, self.top_k, dim=-1)
+        routing_weights /= routing_weights.sum(dim=-1, keepdim=True)
+        # we cast back to the input dtype
+        routing_weights = routing_weights.to(hidden_states.dtype)
+
+        selected_experts = selected_experts.view(-1)
+        selected_experts_fp32 = selected_experts.to(torch.int32).to(torch.float)
+
+        _, sorted_indices = torch.sort(selected_experts_fp32, dim=-1)
+        hidden_states = hidden_states.unsqueeze(1).repeat((1, self.top_k, 1)).view(-1, hidden_dim)
+        # hidden_states_sorted_by_experts shape is [bs*seq*topk, hidden_size] -> [experts_num*expert_capacity, hidden_size]
+        hidden_states_sorted_by_experts = torch.index_select(hidden_states, 0, sorted_indices)
+        # expert_mask shape is [bs*seq*topk, expert_num]
+        expert_mask = self.one_hot(selected_experts_fp32, num_classes=self.num_experts)
+        # expert_tokens shape is [expert_num, ]
+        expert_tokens = torch.sum(expert_mask, dim=0)
+        expert_tokens = torch.cumsum(expert_tokens, dim=0).to(torch.int64)
+        # hidden_states_sorted_by_experts shape is [bs*seq*topk, hidden_size]
+        hidden_states_sorted_by_experts = self.experts(hidden_states_sorted_by_experts, expert_tokens)
+        sorted_indices_fp32 = sorted_indices.to(torch.int32).to(torch.float)
+        _, unsort_indices = torch.sort(sorted_indices_fp32, dim=-1)
+        # hidden_states shape is [bs*seq*topk, hidden_size]
+        hidden_states = torch.index_select(hidden_states_sorted_by_experts, 0, unsort_indices)
+        # hidden_states shape is [bs*seq, topk, hidden_size]
+        hidden_states = hidden_states.view(-1, self.top_k, hidden_dim)
+        # hidden_states shape is [bs*seq, topk, hidden_size]
+        hidden_states = hidden_states * routing_weights.unsqueeze(-1)
+        # hidden_states shape is [bs*seq, hidden_size]
+        hidden_states = torch.sum(hidden_states, dim=1)
+
+        if self.world_size > 1:
+            dist.all_reduce(hidden_states)
+        hidden_states = hidden_states.view(batch_size, -1, hidden_dim)
+        return final_hidden_states, router_logits
+
+    
 class MixtralDecoderLayer(nn.Module):
     def __init__(self, config: MixtralConfig, layer_idx: int):
         super().__init__()
@@ -914,7 +1007,7 @@ class MixtralDecoderLayer(nn.Module):
 
         self.self_attn = MIXTRAL_ATTENTION_CLASSES[config._attn_implementation](config, layer_idx)
 
-        self.block_sparse_moe = MixtralSparseMoeBlock(config)
+        self.block_sparse_moe = MixtralSparseMoeBlockWithGMM(config)
         self.input_layernorm = MixtralRMSNorm(config.hidden_size, eps=config.rms_norm_eps)
         self.post_attention_layernorm = MixtralRMSNorm(config.hidden_size, eps=config.rms_norm_eps)
 
