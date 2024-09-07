@@ -899,7 +899,7 @@ class MixtralBlockSparseTop2MLPGMM(nn.Module):
 
         self.group_w1_w3 = Parameter(torch.ones(self.num_experts, self.ffn_dim * 2, self.hidden_dim),
                                     requires_grad=False)
-        self.group_w2 = Parameter(torch.ones(self.num_experts, self.hidden_dim, self.ffn_dim * 2),
+        self.group_w2 = Parameter(torch.ones(self.num_experts, self.hidden_dim, self.ffn_dim),
                                     requires_grad=False)
 
         self.act_fn = ACT2FN[config.hidden_act]
@@ -930,7 +930,7 @@ class MixtralSparseMoeBlockWithGMM(nn.Module):
         self.experts = MixtralBlockSparseTop2MLPGMM(config)
 
     def one_hot(self, tensor, num_classes):
-        index = torch.arange(0, num_classes, dtype=toech.float32, device=tensor.device)
+        index = torch.arange(0, num_classes, dtype=torch.float32, device=tensor.device)
         return (
             tensor.view([*tensor.shape, 1]) == index.view([1] * tensor.ndim + [num_classes])
         ).to(torch.float32)
@@ -975,7 +975,7 @@ class MixtralSparseMoeBlockWithGMM(nn.Module):
 
         if self.world_size > 1:
             dist.all_reduce(hidden_states)
-        hidden_states = hidden_states.view(batch_size, -1, hidden_dim)
+        final_hidden_states = hidden_states.view(batch_size, -1, hidden_dim)
         return final_hidden_states, router_logits
 
     
