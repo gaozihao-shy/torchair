@@ -96,14 +96,13 @@ class ModelRunner:
             
             start_time = time.time()
             with torch.no_grad():
-                outputs = self.model(**model_inputs)
-            past_key_values = outputs.past_key_values
+                logits = self.model(**model_inputs)
             torch.npu.synchronize()
             end_time = time.time()
             kv_len = torch.max(model_inputs["position_ids"], axis=1)[0] + 1
             attention_mask = model_inputs["attention_mask"]
-            next_token_logits = outputs.logits
-            next_tokens = torch.argmax(next_token_logits, dim=-1)
+            past_key_values = model_inputs["past_key_values"]
+            next_tokens = torch.argmax(logits, dim=-1)
             generate_tokens += 1
             is_prefill = False
 

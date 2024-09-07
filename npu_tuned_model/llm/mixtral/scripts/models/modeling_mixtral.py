@@ -35,6 +35,7 @@ import torch_npu
 from mindspeed.ops import gmm
 
 from transformers.activations import ACT2FN
+from transformers.cache_utils import Cache
 from transformers.modeling_outputs import (
     MoeCausalLMOutputWithPast,
     MoeModelOutputWithPast,
@@ -217,10 +218,8 @@ class MixtralAttention(nn.Module):
         attention_mask: Optional[torch.Tensor] = None,
         position_ids: Optional[torch.LongTensor] = None,
         past_key_value: Optional[Cache] = None,
-        output_attentions: bool = False,
-        use_cache: bool = False,
         **kwargs,
-    ) -> Tuple[torch.Tensor, Optional[torch.Tensor], Optional[Tuple[torch.Tensor]]]:
+    ) -> Tuple[torch.Tensor]:
         if "padding_mask" in kwargs:
             warnings.warn(
                 "Passing `padding_mask` is deprecated and will be removed in v4.37. Please make sure use `attention_mask` instead.`"
@@ -278,13 +277,10 @@ class MixtralAttention(nn.Module):
 
         attn_output = self.o_proj(attn_output)
 
-        if not output_attentions:
-            attn_weights = None
-
         if self.world_size > 1:
             dist.all_reduce(attn_output)
 
-        return attn_output, attn_weights, past_key_value
+        return attn_output
 
 
 class MixtralBlockSparseTop2MLP(nn.Module):
@@ -494,7 +490,7 @@ class MixtralDecoderLayer(nn.Module):
         position_ids: Optional[torch.LongTensor] = None,
         past_key_value: Optional[Tuple[torch.Tensor]] = None,
         **kwargs,
-    ) -> Tuple[torch.FloatTensor, Optional[Tuple[torch.FloatTensor, torch.FloatTensor]]]:
+    ) -> Tuple[torch.FloatTensor]:
         if "padding_mask" in kwargs:
             warnings.warn(
                 "Passing `padding_mask` is deprecated and will be removed in v4.37. Please make sure use `attention_mask` instead.`"
@@ -521,14 +517,12 @@ class MixtralDecoderLayer(nn.Module):
         hidden_states = self.input_layernorm(hidden_states)
 
         # Self Attention
-        hidden_states, self_attn_weights, present_key_value = self.self_attn(
+        hidden_states = self.self_attn(
             hidden_states=hidden_states,
             kv_len=kv_len,
             attention_mask=attention_mask,
             position_ids=position_ids,
             past_key_value=past_key_value,
-            output_attentions=output_attentions,
-            use_cache=use_cache,
         )
         hidden_states = residual + hidden_states
 
@@ -706,7 +700,7 @@ class MixtralModel(MixtralPreTrainedModel):
         hidden_states = inputs_embeds
 
         for decoder_layer in self.layers:
-            layer_outputs = decoder_layer(
+            hidden_states = decoder_layer(
                 hidden_states,
                 kv_len,
                 attention_mask=attention_mask,
@@ -798,7 +792,7 @@ class MixtralForCausalLM(MixtralPreTrainedModel):
             past_key_values=past_key_values,
         )
 
-        hidden_states = outputs[0]
+        hidden_states = outputs
 
         if hidden_states.size()[1] > 1:
             gather_index, _ = torch.max(position_ids, dim=-1)
