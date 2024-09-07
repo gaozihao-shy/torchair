@@ -83,7 +83,7 @@ class ModelRunner:
                                     self.max_position_embeddings), dtype=torch.bool, device=input_ids.device))
 
         while True:
-            model_inputs = self.model.prepare_inputs_for_generation_new(input_ids,
+            model_inputs = self.model.prepare_inputs_for_generation(input_ids,
                                 attention_mask=attention_mask,
                                 past_key_values=past_key_values,
                                 is_prefill=is_prefill,
