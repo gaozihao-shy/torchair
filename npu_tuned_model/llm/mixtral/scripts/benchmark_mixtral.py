@@ -116,8 +116,7 @@ class ModelRunner:
         decode_time = 0
         kv_len = None
         generate_ids = input_ids
-        share_mask_tril = torch.tril(torch.ones((batch_size, 1, self.max_position_embeddings,
-                                    self.max_position_embeddings), dtype=torch.bool, device=input_ids.device))
+        share_mask_tril = ~torch.tril(torch.ones((2048, 2048)), dtype=torch.bool, device=input_ids.device))
 
         while True:
             model_inputs = self.model.prepare_inputs_for_generation(input_ids,

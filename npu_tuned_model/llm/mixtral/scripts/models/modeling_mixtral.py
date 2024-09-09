@@ -216,6 +216,7 @@ class MixtralAttention(nn.Module):
         self,
         hidden_states: torch.Tensor,
         kv_len: torch.IntTensor,
+        actual_seq_lengths_kv: list,
         attention_mask: Optional[torch.Tensor] = None,
         position_ids: Optional[torch.LongTensor] = None,
         past_key_value: Optional[Cache] = None,
@@ -260,6 +261,7 @@ class MixtralAttention(nn.Module):
                     num_key_value_heads=self.num_key_value_heads_per_rank,
                     input_layout="BNSD",
                     atten_mask=attention_mask,
+                    actual_seq_lengths_kv=actual_seq_lengths_kv,
                     scale=self.scale_fa
                 )
         else:
@@ -269,6 +271,7 @@ class MixtralAttention(nn.Module):
                 num_key_value_heads=self.num_key_value_heads_per_rank,
                 input_layout="BNSD",
                 atten_mask=attention_mask,
+                sparse_mode=2,
                 scale=self.scale_fa,
                 next_tokens=0
             )
@@ -487,6 +490,7 @@ class MixtralDecoderLayer(nn.Module):
         self,
         hidden_states: torch.Tensor,
         kv_len: torch.IntTensor,
+        actual_seq_lengths_kv: list,
         attention_mask: Optional[torch.Tensor] = None,
         position_ids: Optional[torch.LongTensor] = None,
         past_key_value: Optional[Tuple[torch.Tensor]] = None,
@@ -521,6 +525,7 @@ class MixtralDecoderLayer(nn.Module):
         hidden_states = self.self_attn(
             hidden_states=hidden_states,
             kv_len=kv_len,
+            actual_seq_lengths_kv=actual_seq_lengths_kv,
             attention_mask=attention_mask,
             position_ids=position_ids,
             past_key_value=past_key_value,
@@ -679,6 +684,7 @@ class MixtralModel(MixtralPreTrainedModel):
         self,
         input_ids: torch.LongTensor,
         kv_len: torch.IntTensor = None,
+        actual_seq_lengths_kv: list = None,
         attention_mask: Optional[torch.Tensor] = None,
         position_ids: Optional[torch.LongTensor] = None,
         past_key_values: Optional[List[torch.FloatTensor]] = None,
@@ -704,6 +710,7 @@ class MixtralModel(MixtralPreTrainedModel):
             hidden_states = decoder_layer(
                 hidden_states,
                 kv_len,
+                actual_seq_lengths_kv,
                 attention_mask=attention_mask,
                 position_ids=position_ids,
                 past_key_value=past_key_values
@@ -754,6 +761,7 @@ class MixtralForCausalLM(MixtralPreTrainedModel):
         self,
         input_ids: torch.LongTensor = None,
         kv_len: torch.IntTensor = None,
+        actual_seq_lengths_kv: list = None,
         attention_mask: Optional[torch.Tensor] = None,
         position_ids: Optional[torch.LongTensor] = None,
         past_key_values: Optional[List[torch.FloatTensor]] = None,
@@ -788,6 +796,7 @@ class MixtralForCausalLM(MixtralPreTrainedModel):
         outputs = self.model(
             input_ids=input_ids,
             kv_len=kv_len,
+            actual_seq_lengths_kv=actual_seq_lengths_kv,
             attention_mask=attention_mask,
             position_ids=position_ids,
             past_key_values=past_key_values,
@@ -844,14 +853,13 @@ class MixtralForCausalLM(MixtralPreTrainedModel):
         if is_prefill:
             position_ids = attention_mask.long().cumsum(-1) - 1
             position_ids.masked_fill_(attention_mask == 0, 1)
-            attention_mask = share_mask_tril[:, :, :seq_len, :seq_len] * \
-                                attention_mask[:, None, :, None].to(torch.bool)
+            attention_mask = share_mask_tril
             kv_len = torch.zeros((position_ids.size()[0]), dtype=torch.int32, device=input_ids.device)
+            actual_seq_lengths_kv = None
         else:
-            attention_mask = torch.index_select(share_mask_tril[0][0],
-                                index=kv_len, dim=-2).unsqueeze(1).unsqueeze(1)
+            attention_mask = None
             position_ids = kv_len.unsqueeze(1)
-        attention_mask = ~attention_mask * (-65536.0)
+            actual_seq_lengths_kv = (kv_len + 1).cpu().detach().numpy().tolist()
         model_inputs = {}
         model_inputs.update(
             {
@@ -860,6 +868,7 @@ class MixtralForCausalLM(MixtralPreTrainedModel):
                 "past_key_values": past_key_values,
                 "attention_mask": attention_mask,
                 "kv_len": kv_len,
+                "actual_seq_lengths_kv": actual_seq_lengths_kv
             }
         )
         return model_inputs
