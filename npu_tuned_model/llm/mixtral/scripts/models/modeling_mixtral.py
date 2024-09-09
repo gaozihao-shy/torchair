@@ -99,14 +99,23 @@ class MixtralRotaryEmbedding(nn.Module):
         self.register_buffer("cos_cached", emb.cos().to(dtype), persistent=False)
         self.register_buffer("sin_cached", emb.sin().to(dtype), persistent=False)
 
-    def forward(self, x, seq_len=None):
+    def forward(self, x, kv_len, max_seq_len=None):
         # x: [bs, num_attention_heads, seq_len, head_size]
-        if seq_len > self.max_seq_len_cached:
-            self._set_cos_sin_cache(seq_len=seq_len, device=x.device, dtype=x.dtype)
-
+        if max_seq_len > self.max_seq_len_cached:
+            self._set_cos_sin_cache(seq_len=max_seq_len, device=x.device, dtype=x.dtype)
+        
+        batch_size, seq_len, _ = x.size()
+        if seq_len == 1:
+            # BD -> BNSD
+            cos = torch.index_select(self.cos_cached, dim=0, index=kv_len).unsqueeze(1).unsqueeze(1)
+            sin = torch.index_select(self.sin_cached, dim=0, index=kv_len).unsqueeze(1).unsqueeze(1)
+        else:
+            # SD -> BSND
+            cos = self.cos_cached[:seq_len].unsqueeze(0).unsqueeze(2).repeat(batch_size, 1, 1, 1)
+            sin = self.sin_cached[:seq_len].unsqueeze(0).unsqueeze(2).repeat(batch_size, 1, 1, 1)
         return (
-            self.cos_cached[:seq_len].to(dtype=x.dtype),
-            self.sin_cached[:seq_len].to(dtype=x.dtype),
+            cos.to(dtype=x.dtype),
+            sin.to(dtype=x.dtype),
         )
 
 
@@ -119,7 +128,7 @@ def rotate_half(x):
 
 
 # Copied from transformers.models.mistral.modeling_mistral.apply_rotary_pos_emb
-def apply_rotary_pos_emb(q, k, cos, sin, position_ids, unsqueeze_dim=1):
+def apply_rotary_pos_emb(q, k, cos, sin, position_ids):
     """Applies Rotary Position Embedding to the query and key tensors.
 
     Args:
@@ -130,20 +139,10 @@ def apply_rotary_pos_emb(q, k, cos, sin, position_ids, unsqueeze_dim=1):
         position_ids (`torch.Tensor`):
             The position indices of the tokens corresponding to the query and key tensors. For example, this can be
             used to pass offsetted position ids when working with a KV-cache.
-        unsqueeze_dim (`int`, *optional*, defaults to 1):
-            The 'unsqueeze_dim' argument specifies the dimension along which to unsqueeze cos[position_ids] and
-            sin[position_ids] so that they can be properly broadcasted to the dimensions of q and k. For example, note
-            that cos[position_ids] and sin[position_ids] have the shape [batch_size, seq_len, head_dim]. Then, if q and
-            k have the shape [batch_size, heads, seq_len, head_dim], then setting unsqueeze_dim=1 makes
-            cos[position_ids] and sin[position_ids] broadcastable to the shapes of q and k. Similarly, if q and k have
-            the shape [batch_size, seq_len, heads, head_dim], then set unsqueeze_dim=2.
     Returns:
         `tuple(torch.Tensor)` comprising of the query and key tensors rotated using the Rotary Position Embedding.
     """
-    cos = cos[position_ids].unsqueeze(unsqueeze_dim)
-    sin = sin[position_ids].unsqueeze(unsqueeze_dim)
-    q_embed = (q * cos) + (rotate_half(q) * sin)
-    k_embed = (k * cos) + (rotate_half(k) * sin)
+    q_embed, k_embed = torch_npu.npu_apply_rotary_pos_emb(q, k, cos, sin, layout='BSH')
     return q_embed, k_embed
 
 
@@ -217,6 +216,7 @@ class MixtralAttention(nn.Module):
         hidden_states: torch.Tensor,
         kv_len: torch.IntTensor,
         actual_seq_lengths_kv: list,
+        cos_sin: torch.Tensor,
         attention_mask: Optional[torch.Tensor] = None,
         position_ids: Optional[torch.LongTensor] = None,
         past_key_value: Optional[Cache] = None,
@@ -232,21 +232,29 @@ class MixtralAttention(nn.Module):
         key_states = self.k_proj(hidden_states)
         value_states = self.v_proj(hidden_states)
 
-        query_states = query_states.view(bsz, q_len, self.num_heads_per_rank, self.head_dim).transpose(1, 2)
-        key_states = key_states.view(bsz, q_len, self.num_key_value_heads_per_rank, self.head_dim).transpose(1, 2)
-        value_states = value_states.view(bsz, q_len, self.num_key_value_heads_per_rank, self.head_dim).transpose(1, 2)
+        query_states = query_states.view(bsz, q_len, self.num_heads_per_rank, self.head_dim)
+        key_states = key_states.view(bsz, q_len, self.num_key_value_heads_per_rank, self.head_dim)
+        value_states = value_states.view(bsz, q_len, self.num_key_value_heads_per_rank, self.head_dim)
 
         kv_seq_len = key_states.shape[-2]
         if past_key_value is not None:
             kv_seq_len = past_key_value[0][0].size()[-2]
 
-        cos, sin = self.rotary_emb(value_states, seq_len=kv_seq_len)
+        cos, sin = cos_sin
         query_states, key_states = apply_rotary_pos_emb(query_states, key_states, cos, sin, position_ids)
+
+        if q_len == 1:
+            query_states = query_states.view(bsz, self.num_heads_per_rank, q_len, self.head_dim)
+            key_states = key_states.view(bsz, self.num_key_value_heads_per_rank, q_len, self.head_dim)
+            value_states = value_states.view(bsz, self.num_key_value_heads_per_rank, q_len, self.head_dim)
+        else:
+            query_states = query_states.transpose(1, 2)
+            key_states = key_states.transpose(1, 2)
+            value_states = value_states.transpose(1, 2)
 
         past_key = None
         past_value = None
         if past_key_value is not None:
-            cache_kwargs = {"sin": sin, "cos": cos}  # Specific to RoPE models
             past_key = past_key_value[self.layer_idx][0]
             past_value = past_key_value[self.layer_idx][1]
             torch_npu.scatter_update_(past_key, kv_len, key_states, -2)
@@ -491,6 +499,7 @@ class MixtralDecoderLayer(nn.Module):
         hidden_states: torch.Tensor,
         kv_len: torch.IntTensor,
         actual_seq_lengths_kv: list,
+        cos_sin: torch.Tensor,
         attention_mask: Optional[torch.Tensor] = None,
         position_ids: Optional[torch.LongTensor] = None,
         past_key_value: Optional[Tuple[torch.Tensor]] = None,
@@ -526,6 +535,7 @@ class MixtralDecoderLayer(nn.Module):
             hidden_states=hidden_states,
             kv_len=kv_len,
             actual_seq_lengths_kv=actual_seq_lengths_kv,
+            cos_sin=cos_sin,
             attention_mask=attention_mask,
             position_ids=position_ids,
             past_key_value=past_key_value,
@@ -668,7 +678,14 @@ class MixtralModel(MixtralPreTrainedModel):
         )
         self.norm = MixtralRMSNorm(config.hidden_size, eps=config.rms_norm_eps)
 
-        self.gradient_checkpointing = False
+        self.max_position_embeddings = config.max_position_embeddings
+
+        self.rotary_emb = MixtralRotaryEmbedding(
+            config.hidden_size // config.num_heads,
+            max_position_embeddings=self.max_position_embeddings,
+            base=config.rope_theta,
+        )
+
         # Initialize weights and apply final processing
         self.post_init()
 
@@ -706,11 +723,14 @@ class MixtralModel(MixtralPreTrainedModel):
 
         hidden_states = inputs_embeds
 
+        cos_sin = self.rotary_emb(hidden_states, kv_len, self.max_position_embeddings)
+
         for decoder_layer in self.layers:
             hidden_states = decoder_layer(
                 hidden_states,
                 kv_len,
                 actual_seq_lengths_kv,
+                cos_sin=cos_sin,
                 attention_mask=attention_mask,
                 position_ids=position_ids,
                 past_key_value=past_key_values
