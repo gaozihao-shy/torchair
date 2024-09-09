@@ -181,7 +181,7 @@ class MixtralAttention(nn.Module):
         self.hidden_size = config.hidden_size
         self.hidden_size_per_rank = self.hidden_size // self.world_size
         self.num_heads = config.num_attention_heads
-        self.num_heads_per_rank = config.num_attention_heads //self.world_size
+        self.num_heads_per_rank = config.num_attention_heads // self.world_size
         self.head_dim = self.hidden_size // self.num_heads
         self.num_key_value_heads = config.num_key_value_heads
         self.num_key_value_heads_per_rank = config.num_key_value_heads // self.world_size
@@ -250,8 +250,7 @@ class MixtralAttention(nn.Module):
             key_states = key_states.transpose(1, 2)
             value_states = value_states.transpose(1, 2)
 
-        past_key = None
-        past_value = None
+        past_key, past_value = None, None
         if past_key_value is not None:
             past_key = past_key_value[self.layer_idx][0]
             past_value = past_key_value[self.layer_idx][1]
@@ -262,25 +261,14 @@ class MixtralAttention(nn.Module):
         if q_len == 1:
             key_states, value_states = past_key, past_value
             attn_output, _ = torch.ops.npu.npu_fused_infer_attention_score(
-                    query_states, key_states, value_states,
-                    num_heads=self.num_heads_per_rank,
-                    num_key_value_heads=self.num_key_value_heads_per_rank,
-                    input_layout="BNSD",
-                    atten_mask=attention_mask,
-                    actual_seq_lengths_kv=actual_seq_lengths_kv,
-                    scale=self.scale_fa
-                )
+                    query_states, key_states, value_states, num_heads=self.num_heads_per_rank,
+                    num_key_value_heads=self.num_key_value_heads_per_rank, input_layout="BNSD",
+                    atten_mask=attention_mask, actual_seq_lengths_kv=actual_seq_lengths_kv scale=self.scale_fa)
         else:
             attn_output, _ = torch.ops.npu.npu_fused_infer_attention_score(
-                query_states, key_states, value_states,
-                num_heads=self.num_heads_per_rank,
-                num_key_value_heads=self.num_key_value_heads_per_rank,
-                input_layout="BNSD",
-                atten_mask=attention_mask,
-                sparse_mode=2,
-                scale=self.scale_fa,
-                next_tokens=0
-            )
+                query_states, key_states, value_states, num_heads=self.num_heads_per_rank,
+                num_key_value_heads=self.num_key_value_heads_per_rank, input_layout="BNSD",
+                atten_mask=attention_mask, sparse_mode=2, scale=self.scale_fa, next_tokens=0)
 
         attn_output = attn_output.transpose(1, 2).contiguous()
         attn_output = attn_output.reshape(bsz, q_len, self.hidden_size_per_rank)
@@ -514,8 +502,8 @@ class MixtralDecoderLayer(nn.Module):
                 Whether or not to return the attentions tensors of all attention layers. See `attentions` under
                 returned tensors for more detail.
             output_router_logits (`bool`, *optional*):
-                Whether or not to return the logits of all the routers. They are useful for computing the router loss, and
-                should not be returned during inference.
+                Whether or not to return the logits of all the routers. They are useful for computing the router loss,
+                and should not be returned during inference.
             use_cache (`bool`, *optional*):
                 If set to `True`, `past_key_values` key value states are returned and can be used to speed up decoding
                 (see `past_key_values`).

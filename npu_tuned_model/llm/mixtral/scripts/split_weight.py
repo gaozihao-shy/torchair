@@ -26,46 +26,46 @@ def split_w(src_model, dst_model, world_size, local_rank, use_qkv_fusion=True, u
     for i, block in enumerate(src_model.model.layers):
         if use_qkv_fusion:
             dst_model.model.layers[i].self_attn.c_attn.weight.data = \
-                torch.cat([block.self_attn.q_proj.weight.data[local_rank*q_dim: (local_rank+1)*q_dim, :],
-                        block.self_attn.k_proj.weight.data[local_rank*k_dim: (local_rank+1)*k_dim, :],
-                        block.self_attn.v_proj.weight.data[local_rank*k_dim: (local_rank+1)*k_dim, :]],
+                torch.cat([block.self_attn.q_proj.weight.data[local_rank * q_dim: (local_rank + 1) * q_dim, :],
+                        block.self_attn.k_proj.weight.data[local_rank * k_dim: (local_rank + 1) * k_dim, :],
+                        block.self_attn.v_proj.weight.data[local_rank * k_dim: (local_rank + 1) * k_dim, :]],
                         axis=0).contiguous()
         else:
             dst_model.model.layers[i].self_attn.q_proj.weight.data = \
-                block.self_attn.q_proj.weight.data[local_rank*q_dim: (local_rank+1)*q_dim, :].contiguous()
+                block.self_attn.q_proj.weight.data[local_rank * q_dim: (local_rank + 1) * q_dim, :].contiguous()
             dst_model.model.layers[i].self_attn.k_proj.weight.data = \
-                block.self_attn.k_proj.weight.data[local_rank*k_dim: (local_rank+1)*k_dim, :].contiguous()
+                block.self_attn.k_proj.weight.data[local_rank * k_dim: (local_rank + 1) * k_dim, :].contiguous()
             dst_model.model.layers[i].self_attn.v_proj.weight.data = \
-                block.self_attn.v_proj.weight.data[local_rank*k_dim: (local_rank+1)*k_dim, :].contiguous()
+                block.self_attn.v_proj.weight.data[local_rank * k_dim: (local_rank + 1) * k_dim, :].contiguous()
         dst_model.model.layers[i].self_attn.o_proj.weight.data = \
-            block.self_attn.o_proj.weight.data[:, local_rank*q_dim: (local_rank+1)*q_dim].contiguous()
+            block.self_attn.o_proj.weight.data[:, local_rank * q_dim: (local_rank + 1) * q_dim].contiguous()
         
         dst_model.model.layers[i].block_sparse_moe.gate.weight.data = block.block_sparse_moe.gate.weight.data
         dst_model.model.layers[i].input_layernorm.weight.data = block.input_layernorm.weight.data
         dst_model.model.layers[i].post_attention_layernorm.weight.data = block.post_attention_layernorm.weight.data
         
         expert_num = block.block_sparse_moe.num_experts
-        group_w1_list, group_w2_list, group_w3_list = [], [], []
+        w1_list, w2_list, w3_list = [], [], []
         for j, expert in enumerate(block.block_sparse_moe.experts):
             if use_gmm_kernel:
                 ffn_dim = dst_model.model.layers[i].block_sparse_moe.experts.ffn_dim
-                group_w1_list.append(expert.w1.weight.data[local_rank*ffn_dim: (local_rank+1)*ffn_dim, :].contiguous())
-                group_w2_list.append(expert.w2.weight.data[:, local_rank*ffn_dim: (local_rank+1)*ffn_dim].contiguous())
-                group_w3_list.append(expert.w3.weight.data[local_rank*ffn_dim: (local_rank+1)*ffn_dim, :].contiguous())
+                w1_list.append(expert.w1.weight.data[local_rank * ffn_dim: (local_rank + 1) * ffn_dim, :].contiguous())
+                w2_list.append(expert.w2.weight.data[:, local_rank * ffn_dim: (local_rank + 1) * ffn_dim].contiguous())
+                w3_list.append(expert.w3.weight.data[local_rank * ffn_dim: (local_rank + 1) * ffn_dim, :].contiguous())
             else:
                 ffn_dim = dst_model.model.layers[i].block_sparse_moe.experts[j].ffn_dim
                 dst_model.model.layers[i].block_sparse_moe.experts[j].w1.weight.data = \
-                    expert.w1.weight.data[local_rank*ffn_dim: (local_rank+1)*ffn_dim, :].contiguous()
+                    expert.w1.weight.data[local_rank * ffn_dim: (local_rank + 1) * ffn_dim, :].contiguous()
                 dst_model.model.layers[i].block_sparse_moe.experts[j].w3.weight.data = \
-                    expert.w3.weight.data[local_rank*ffn_dim: (local_rank+1)*ffn_dim, :].contiguous()
+                    expert.w3.weight.data[local_rank * ffn_dim: (local_rank + 1) * ffn_dim, :].contiguous()
                 dst_model.model.layers[i].block_sparse_moe.experts[j].w2.weight.data = \
-                    expert.w2.weight.data[:, local_rank*ffn_dim: (local_rank+1)*ffn_dim].contiguous()
+                    expert.w2.weight.data[:, local_rank * ffn_dim: (local_rank + 1) * ffn_dim].contiguous()
 
         if use_gmm_kernel:
             dst_model.model.layers[i].block_sparse_moe.experts.group_w2.data = \
-                torch.cat(group_w2_list, dim=0).view(expert_num, -1, ffn_dim).contiguous()
-            group_w1 = torch.cat(group_w1_list, dim=0).view(expert_num, ffn_dim, -1).contiguous()
-            group_w3 = torch.cat(group_w3_list, dim=0).view(expert_num, ffn_dim, -1).contiguous()
+                torch.cat(w2_list, dim=0).view(expert_num, -1, ffn_dim).contiguous()
+            group_w1 = torch.cat(w1_list, dim=0).view(expert_num, ffn_dim, -1).contiguous()
+            group_w3 = torch.cat(w3_list, dim=0).view(expert_num, ffn_dim, -1).contiguous()
             dst_model.model.layers[i].block_sparse_moe.experts.group_w1_w3.data = torch.cat([group_w1, group_w3], dim=1)
 
 
