@@ -173,8 +173,8 @@ _PROMPTS = [
 
 def parse_args():
     parser = argparse.ArgumentParser(description="llm run parameters")
-    parser.add_argument('--model_path', type=str, help="Location of model weights")
-    parser.add_argument('--execute_mode', type=str, default="dynamo", choices=["dynamo", "eager"],
+    parser.add_argument('--model-path', type=str, help="Location of model weights")
+    parser.add_argument('--execute-mode', type=str, default="dynamo", choices=["dynamo", "eager"],
                         help="eager or dynamo")
     parser.add_argument('--local-rank', type=int, default=0, help="Local rank id")
     parser_args = parser.parse_args()

@@ -51,14 +51,14 @@ def split_w(src_model, dst_model, world_size, local_rank):
     for i, block in enumerate(src_model.model.layers):
         # Attention层q/k/v Weight在N轴上进行切分
         dst_model.model.layers[i].self_attn.q_proj.weight.data = \
-            block.self_attn.q_proj.weight.data[local_rank*q_dim: (local_rank+1)*q_dim, :].contiguous()
+            block.self_attn.q_proj.weight.data[local_rank * q_dim: (local_rank + 1) * q_dim, :].contiguous()
         dst_model.model.layers[i].self_attn.k_proj.weight.data = \
-            block.self_attn.k_proj.weight.data[local_rank*k_dim: (local_rank+1)*k_dim, :].contiguous()
+            block.self_attn.k_proj.weight.data[local_rank * k_dim: (local_rank + 1) * k_dim, :].contiguous()
         dst_model.model.layers[i].self_attn.v_proj.weight.data = \
-            block.self_attn.v_proj.weight.data[local_rank*k_dim: (local_rank+1)*k_dim, :].contiguous()
+            block.self_attn.v_proj.weight.data[local_rank * k_dim: (local_rank + 1) * k_dim, :].contiguous()
         # Attention层proj Weight在K轴上进行切分
         dst_model.model.layers[i].self_attn.o_proj.weight.data = \
-            block.self_attn.o_proj.weight.data[:, local_rank*q_dim: (local_rank+1)*q_dim].contiguous()
+            block.self_attn.o_proj.weight.data[:, local_rank * q_dim: (local_rank + 1) * q_dim].contiguous()
         
         dst_model.model.layers[i].block_sparse_moe.gate.weight.data = \
             block.block_sparse_moe.gate.weight.data
@@ -71,12 +71,12 @@ def split_w(src_model, dst_model, world_size, local_rank):
             ffn_dim = dst_model.model.layers[i].block_sparse_moe.experts[j].ffn_dim
             # MOE层每个专家中的w1/w3 weight在N轴上进行切分
             dst_model.model.layers[i].block_sparse_moe.experts[j].w1.weight.data = \
-                expert.w1.weight.data[local_rank*ffn_dim: (local_rank+1)*ffn_dim, :].contiguous()
+                expert.w1.weight.data[local_rank * ffn_dim: (local_rank + 1) * ffn_dim, :].contiguous()
             dst_model.model.layers[i].block_sparse_moe.experts[j].w3.weight.data = \
-                expert.w3.weight.data[local_rank*ffn_dim: (local_rank+1)*ffn_dim, :].contiguous()
+                expert.w3.weight.data[local_rank * ffn_dim: (local_rank + 1) * ffn_dim, :].contiguous()
             # MOE层每个专家中的w2 weight在K轴上进行切分
             dst_model.model.layers[i].block_sparse_moe.experts[j].w2.weight.data = \
-                expert.w2.weight.data[:, local_rank*ffn_dim: (local_rank+1)*ffn_dim].contiguous()
+                expert.w2.weight.data[:, local_rank * ffn_dim: (local_rank + 1) * ffn_dim].contiguous()
 ```
 
 - Attention层和MOE层结尾处插入allreduce算子
@@ -419,7 +419,7 @@ export HCCL_OP_EXPANSION_MODE=AIV # HCCL AIVector Core加速
 
 ```shell
 # 图模式
-python -m torch.distributed.launch --nproc_per_node=8 scripts/benchmark_mixtral.py --model_path "path_to_mixtral_model_after_tp" --execute_mode dynamo
+python -m torch.distributed.launch --nproc_per_node=8 scripts/benchmark_mixtral.py --model-path "path_to_mixtral_model_after_tp" --execute-mode dynamo
 # 单算子
-python -m torch.distributed.launch --nproc_per_node=8 scripts/benchmark_mixtral.py --model_path "path_to_mixtral_model_after_tp" --execute_mode eager
+python -m torch.distributed.launch --nproc_per_node=8 scripts/benchmark_mixtral.py --model-path "path_to_mixtral_model_after_tp" --execute-mode eager
 ```
