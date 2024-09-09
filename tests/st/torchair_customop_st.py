@@ -270,35 +270,27 @@ class CustomOpSt(unittest.TestCase):
         # V1是老cann的能力，V2是新cann的能力
         # 老PTA + 老cann
         success = is_cann_compat(optype="TestV1",
-                                 runtime_optional_inputs={"x3": None},
-                                 runtime_optional_attrs={
-                                     "attr2": ge.attr.Float(1.0)},
-                                 ir_def=ir_v1)
-        self.assertEqual(success, None)
+                                 runtime_optional_inputs=("x3",),
+                                 runtime_optional_attrs=("attr2",))
+        self.assertEqual(success, "")
 
         # 新PTA + 新cann
         success = is_cann_compat(optype="TestV2",
-                                 runtime_optional_inputs={
-                                     "x3": None, "x4": None},
-                                 runtime_optional_attrs={"attr2": ge.attr.Float(
-                                     1.0), "attr3": ge.attr.Str("BSH")},
-                                 ir_def=ir_v2)
-        self.assertEqual(success, None)
+                                 runtime_optional_inputs=("x3", "x4"),
+                                 runtime_optional_attrs=("attr2", "attr3"))
+        self.assertEqual(success, "")
 
         # 老PTA + 新cann
         success = is_cann_compat(optype="TestV2",
-                                 runtime_optional_inputs={"x3": None},
-                                 runtime_optional_attrs={
-                                     "attr2": ge.attr.Float(1.0)},
-                                 ir_def=ir_v2)
-        self.assertEqual(success, None)
+                                 runtime_optional_inputs=("x3",),
+                                 runtime_optional_attrs=("attr2",))
+        self.assertEqual(success, "")
 
         # 新PTA + 老cann, 可选输入不传，新增optional_attr为默认值(因此已被滤除，所以输入没有attr3)
         success = is_cann_compat(optype="TestV1",
-                                 runtime_optional_inputs={"x3": None},
-                                 runtime_optional_attrs={"attr2": ge.attr.Float(1.0)},
-                                 ir_def=ir_v1)
-        self.assertEqual(success, None)
+                                 runtime_optional_inputs=("x3",),
+                                 runtime_optional_attrs=("attr2",))
+        self.assertEqual(success, "")
 
     def test_is_cann_compat_assert_raise(self):
         ir_v1 = IrDef("TestV1") \
@@ -311,35 +303,29 @@ class CustomOpSt(unittest.TestCase):
             .dynamic_output("y2", "DT_FLOAT16, DT_BF16, DT_FLOAT32, DT_INT8")
         # V1是老cann的能力，V2是新cann的能力
         # 使用不支持的optype
-        with self.assertRaises(AssertionError) as cm, GeGraph():
-            is_cann_compat(optype="TestV3", runtime_optional_inputs={}, runtime_optional_attrs={},
-                           ir_def=ir_v1)
+        error_msg = is_cann_compat(
+            optype="TestV100", runtime_optional_inputs=(), runtime_optional_attrs=())
 
-        self.assertEqual(str(cm.exception),
-                         f"OperatorFactory find op optype TestV3 failed, "
+        self.assertEqual(error_msg,
+                         f"OperatorFactory find optype TestV100 failed, "
                          f"maybe you need upgrade cann version.")
 
         # 新PTA + 老cann，可选输入不为空
-        with self.assertRaises(AssertionError) as cm, GeGraph():
-            is_cann_compat(optype="TestV1",
-                           runtime_optional_inputs={"x3": None, "x4": None},
-                           runtime_optional_attrs={"attr2": ge.attr.Float(1.0)},
-                           ir_def=ir_v1)
+        error_msg = is_cann_compat(optype="TestV1",
+                                   runtime_optional_inputs=("x3", "x4"),
+                                   runtime_optional_attrs=("attr2",))
 
-        self.assertEqual(str(cm.exception),
-                         f"optype TestV1 unsupport optional input ['x4'], optional attr [] , "
+        self.assertEqual(error_msg,
+                         f"optype TestV1 unsupport optional input [x4], optional attr [], "
                          f"please upgrade cann version.")
 
         # 新PTA + 老cann， 可选attr不是默认值
-        with self.assertRaises(AssertionError) as cm, GeGraph():
-            is_cann_compat(optype="TestV1",
-                           runtime_optional_inputs={"x3": None},
-                           runtime_optional_attrs={"attr2": ge.attr.Float(
-                               1.0), "attr3": ge.attr.Str("BSH")},
-                           ir_def=ir_v1)
+        error_msg = is_cann_compat(optype="TestV1",
+                                   runtime_optional_inputs=("x3",),
+                                   runtime_optional_attrs=("attr2", "attr3"))
 
-        self.assertEqual(str(cm.exception),
-                         f"optype TestV1 unsupport optional input [], optional attr ['attr3'] , "
+        self.assertEqual(error_msg,
+                         f"optype TestV1 unsupport optional input [], optional attr [attr3], "
                          f"please upgrade cann version.")
 
     def test_ir_def(self):
@@ -454,20 +440,17 @@ class CustomOpSt(unittest.TestCase):
             self.assertIn("attr2", op_def.attr)  # 非默认值不能删
             self.assertEqual(op_def.attr["attr2"].f, 3.000000)
 
-    def test_get_ir_compat_ability(self):
+    def test_check_cann_compat(self):
         from torchair.core import _torchair
-        error_msg, ablility = _torchair.get_ir_compat_ability("TestV1", [[(IrElement.OptionalInput, "x3")],
-                                                                         [(IrElement.OptionalAttr, "unused")],
-                                                                         [(IrElement.RequireOutput, "unused")]
-                                                                        ])
-        self.assertEqual(1, len(ablility["optional_inputs"]))
-        self.assertEqual("x3", ablility["optional_inputs"][0])
+        error_msg = _torchair.check_cann_compat(
+            "TestV1", ["x3"], ["attr2"])
         self.assertEqual(error_msg, "")
 
-        error_msg, ablility = _torchair.get_ir_compat_ability("TestV1", [[(IrElement.OptionalInput, "inputname")]])
-        self.assertEqual(0, len(ablility))
+        error_msg = _torchair.check_cann_compat(
+            "TestV1", ["inputname"], ["attr2"])
         self.assertEqual(error_msg,
-                         f"ir size need equal 3, expect indexed input, attr, output, but ir size is 1")
+                         f"optype TestV1 unsupport optional input [inputname], optional attr [], "
+                         f"please upgrade cann version.")
 
 
 if __name__ == '__main__':

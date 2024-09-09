@@ -99,35 +99,13 @@ def ge_op(op_type: str, *, inputs: Optional[Dict[str, Optional[Union['Tensor', L
             k for k, v in attrs.items() if k in optional_attrs and v != optional_attrs[k]
         ])
 
-    is_cann_compat(op_type, runtime_optional_inputs=required_optional_input,
-                   runtime_optional_attrs=required_optional_attr, ir_def=ir)
+    error_msg = is_cann_compat(op_type, runtime_optional_inputs=tuple(required_optional_input),
+                               runtime_optional_attrs=tuple(required_optional_attr))
+    if error_msg != "":
+        raise AssertionError(error_msg)
     return custom_op(op_type=op_type, inputs=inputs, outputs=outputs, attrs=attrs, node_name=node_name)
 
 
-def is_cann_compat(optype, runtime_optional_inputs, runtime_optional_attrs, ir_def: IrDef):
-    ir_info = []
-    ir_info.append(tuple([(info[0], info[1]) for info in ir_def.indexed_inputs]))
-    ir_info.append(tuple([(info[0], info[1]) for info in ir_def.indexed_attrs]))
-    ir_info.append(tuple([(info[0], info[1]) for info in ir_def.indexed_outputs]))
-    error_msg, op_campat_ability = get_cann_ir_ability(optype, tuple(ir_info))
-    if error_msg != "":
-        raise AssertionError(error_msg)
-
-    unsupport_optional_input = []
-    unsupport_optional_attr = []
-    for input_name in runtime_optional_inputs:
-        if input_name not in op_campat_ability["optional_inputs"]:
-            unsupport_optional_input.append(input_name)
-    for attr in runtime_optional_attrs:
-        if attr not in op_campat_ability["attr"]:
-            unsupport_optional_attr.append(attr)
-
-    if len(unsupport_optional_input) != 0 or len(unsupport_optional_attr) != 0:
-        raise AssertionError(
-            f"optype {optype} unsupport optional input {unsupport_optional_input}, "
-            f"optional attr {unsupport_optional_attr} , please upgrade cann version.")
-
-
 @lru_cache(maxsize=4096)
-def get_cann_ir_ability(optype, ir_info):
-    return _torchair.get_ir_compat_ability(optype, ir_info)
+def is_cann_compat(optype, runtime_optional_inputs, runtime_optional_attrs):
+    return _torchair.check_cann_compat(optype, runtime_optional_inputs, runtime_optional_attrs)
