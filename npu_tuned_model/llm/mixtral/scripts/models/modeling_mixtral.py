@@ -544,7 +544,7 @@ class MixtralDecoderLayer(nn.Module):
         hidden_states, router_logits = self.block_sparse_moe(hidden_states)
         outputs = (residual, hidden_states)
 
-        return hidden_states
+        return outputs
 
 
 MIXTRAL_START_DOCSTRING = r"""
@@ -728,7 +728,7 @@ class MixtralModel(MixtralPreTrainedModel):
                 kv_len,
                 actual_seq_lengths_kv,
                 cos_sin=cos_sin,
-                past_residual=residual
+                past_residual=residual,
                 attention_mask=attention_mask,
                 position_ids=position_ids,
                 past_key_value=past_key_values
