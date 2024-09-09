@@ -65,12 +65,12 @@ class MixtralRMSNorm(nn.Module):
         self.weight = nn.Parameter(torch.ones(hidden_size))
         self.variance_epsilon = eps
 
-    def forward(self, hidden_states):
-        input_dtype = hidden_states.dtype
-        hidden_states = hidden_states.to(torch.float32)
-        variance = hidden_states.pow(2).mean(-1, keepdim=True)
-        hidden_states = hidden_states * torch.rsqrt(variance + self.variance_epsilon)
-        return self.weight * hidden_states.to(input_dtype)
+    def forward(self, hidden_states, residual: Optional[torch.Tensor] = None):
+        if residual is None:
+            return (torch_npu.npu_rms_norm(hidden_states, self.weight, self.variance_epsilon)[0], hidden_states)
+        else:
+            y, _, x = torch_npu.npu_add_rms_norm(residual, hidden_states, self.weight, self.variance_epsilon)
+            return (y, x)
 
 
 # Copied from transformers.models.mistral.modeling_mistral.MistralRotaryEmbedding with Mistral->Mixtral
@@ -500,6 +500,7 @@ class MixtralDecoderLayer(nn.Module):
         kv_len: torch.IntTensor,
         actual_seq_lengths_kv: list,
         cos_sin: torch.Tensor,
+        past_residual: Optional[torch.Tensor] = None,
         attention_mask: Optional[torch.Tensor] = None,
         position_ids: Optional[torch.LongTensor] = None,
         past_key_value: Optional[Tuple[torch.Tensor]] = None,
@@ -526,9 +527,7 @@ class MixtralDecoderLayer(nn.Module):
                 (see `past_key_values`).
         """
 
-        residual = hidden_states
-
-        hidden_states = self.input_layernorm(hidden_states)
+        hidden_states, residual = self.input_layernorm(hidden_states, past_residual)
 
         # Self Attention
         hidden_states = self.self_attn(
@@ -540,13 +539,10 @@ class MixtralDecoderLayer(nn.Module):
             position_ids=position_ids,
             past_key_value=past_key_value,
         )
-        hidden_states = residual + hidden_states
 
-        # Fully Connected
-        residual = hidden_states
-        hidden_states = self.post_attention_layernorm(hidden_states)
+        hidden_states, residual = self.post_attention_layernorm(hidden_states, residual)
         hidden_states, router_logits = self.block_sparse_moe(hidden_states)
-        hidden_states = residual + hidden_states
+        outputs = (residual, hidden_states)
 
         return hidden_states
 
@@ -720,23 +716,25 @@ class MixtralModel(MixtralPreTrainedModel):
             position_ids = position_ids.view(-1, seq_length).long()
 
         inputs_embeds = self.embed_tokens(input_ids)
-
         hidden_states = inputs_embeds
+
+        residual = None
 
         cos_sin = self.rotary_emb(hidden_states, kv_len, self.max_position_embeddings)
 
         for decoder_layer in self.layers:
-            hidden_states = decoder_layer(
+            residual, hidden_states = decoder_layer(
                 hidden_states,
                 kv_len,
                 actual_seq_lengths_kv,
                 cos_sin=cos_sin,
+                past_residual=residual
                 attention_mask=attention_mask,
                 position_ids=position_ids,
                 past_key_value=past_key_values
             )
 
-        hidden_states = self.norm(hidden_states)
+        hidden_states, _ = self.norm(hidden_states, residual)
 
         return hidden_states
 
