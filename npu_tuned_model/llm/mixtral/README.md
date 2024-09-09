@@ -361,8 +361,8 @@ export HCCL_OP_EXPANSION_MODE=AIV
     <td class="tg-0pky">16</td>
     <td class="tg-0pky">437.56ms</td>
     <td class="tg-0pky">14.67ms</td>
-    <td class="tg-0pky"> - ms</td>
-    <td class="tg-0pky"> - ms</td>
+    <td class="tg-0pky">1169ms</td>
+    <td class="tg-0pky">34.89ms</td>
   </tr>
   <tr>
     <td class="tg-0pky">32</td>
@@ -375,8 +375,9 @@ export HCCL_OP_EXPANSION_MODE=AIV
     <td class="tg-0pky">64</td>
     <td class="tg-0pky">1699.85ms</td>
     <td class="tg-0pky">18.42ms</td>
-    <td class="tg-0pky"> - ms</td>
-    <td class="tg-0pky"> - ms</td>
+    <td class="tg-0pky">4582.65ms</td>
+    <td class="tg-0pky">44.08.
+        ms</td>
   </tr>
 </tbody>
 </table>
