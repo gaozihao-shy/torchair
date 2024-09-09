@@ -232,9 +232,9 @@ class MixtralAttention(nn.Module):
         key_states = self.k_proj(hidden_states)
         value_states = self.v_proj(hidden_states)
 
-        query_states = query_states.view(bsz, q_len, self.num_heads_per_rank, self.head_dim)
-        key_states = key_states.view(bsz, q_len, self.num_key_value_heads_per_rank, self.head_dim)
-        value_states = value_states.view(bsz, q_len, self.num_key_value_heads_per_rank, self.head_dim)
+        query_states = query_states.view(bsz, q_len, self.num_heads_per_rank, self.head_dim).contiguous()
+        key_states = key_states.view(bsz, q_len, self.num_key_value_heads_per_rank, self.head_dim).contiguous()
+        value_states = value_states.view(bsz, q_len, self.num_key_value_heads_per_rank, self.head_dim).contiguous()
 
         kv_seq_len = key_states.shape[-2]
         if past_key_value is not None:
@@ -681,7 +681,7 @@ class MixtralModel(MixtralPreTrainedModel):
         self.max_position_embeddings = config.max_position_embeddings
 
         self.rotary_emb = MixtralRotaryEmbedding(
-            config.hidden_size // config.num_heads,
+            config.hidden_size // config.num_attention_heads,
             max_position_embeddings=self.max_position_embeddings,
             base=config.rope_theta,
         )
