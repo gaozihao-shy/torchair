@@ -196,9 +196,11 @@ class MixtralAttention(nn.Module):
                 f"hidden_size must be divisible by num_heads (got `hidden_size`: {self.hidden_size}"
                 f" and `num_heads`: {self.num_heads})."
             )
-        self.q_proj = nn.Linear(self.hidden_size, self.num_heads_per_rank * self.head_dim, bias=False)
-        self.k_proj = nn.Linear(self.hidden_size, self.num_key_value_heads_per_rank * self.head_dim, bias=False)
-        self.v_proj = nn.Linear(self.hidden_size, self.num_key_value_heads_per_rank * self.head_dim, bias=False)
+
+        self.kv_hidden_size_per_rank = self.num_key_value_heads_per_rank * self.head_dim
+        self.c_attn = nn.Linear(self.hidden_size,
+                                self.hidden_size_per_rank + self.kv_hidden_size_per_rank * 2,
+                                bias=False)
         self.o_proj = nn.Linear(self.num_heads_per_rank * self.head_dim, self.hidden_size, bias=False)
 
         self.rotary_emb = MixtralRotaryEmbedding(
@@ -228,9 +230,9 @@ class MixtralAttention(nn.Module):
             )
         bsz, q_len, _ = hidden_states.size()
 
-        query_states = self.q_proj(hidden_states)
-        key_states = self.k_proj(hidden_states)
-        value_states = self.v_proj(hidden_states)
+        qkv = self.c_attn(hidden_states)
+        query_states, key_states, value_states = qkv.split((self.hidden_size_per_rank, self.kv_hidden_size_per_rank,
+                                                            self.kv_hidden_size_per_rank), dim=2)
 
         query_states = query_states.view(bsz, q_len, self.num_heads_per_rank, self.head_dim).contiguous()
         key_states = key_states.view(bsz, q_len, self.num_key_value_heads_per_rank, self.head_dim).contiguous()

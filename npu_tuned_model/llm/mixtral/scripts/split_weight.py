@@ -14,7 +14,7 @@ logging.basicConfig(format='%(asctime)s - %(levelname)s - [LLM](%(filename)s:%(l
 logging.getLogger("paramiko").setLevel(logging.ERROR)
 
 
-def split_w(src_model, dst_model, world_size, local_rank, use_gmm_kernel=True):
+def split_w(src_model, dst_model, world_size, local_rank, use_qkv_fusion=True, use_gmm_kernel=True):
     dst_model.lm_head.weight.data = src_model.lm_head.weight.data
     dst_model.model.embed_tokens.weight.data = src_model.model.embed_tokens.weight.data
     dst_model.model.norm.weight.data = src_model.model.norm.weight.data
@@ -24,14 +24,24 @@ def split_w(src_model, dst_model, world_size, local_rank, use_gmm_kernel=True):
                 dst_model.model.layers[0].self_attn.head_dim
     
     for i, block in enumerate(src_model.model.layers):
-        dst_model.model.layers[i].self_attn.q_proj.weight.data = \
-            block.self_attn.q_proj.weight.data[local_rank*q_dim:(local_rank+1)*q_dim, :].contiguous()
-        dst_model.model.layers[i].self_attn.k_proj.weight.data = \
-            block.self_attn.k_proj.weight.data[local_rank*k_dim:(local_rank+1)*k_dim, :].contiguous()
-        dst_model.model.layers[i].self_attn.v_proj.weight.data = \
-            block.self_attn.v_proj.weight.data[local_rank*k_dim:(local_rank+1)*k_dim, :].contiguous()
-        dst_model.model.layers[i].self_attn.o_proj.weight.data = \
-            block.self_attn.o_proj.weight.data[:, local_rank*q_dim:(local_rank+1)*q_dim].contiguous()
+        if use_qkv_fusion:
+            dst_model.model.layers[i].self_attn.c_attn.weight.data = \
+                torch.cat(
+                    [
+                        block.self_attn.q_proj.weight.data[local_rank*q_dim:(local_rank+1)*q_dim, :],
+                        block.self_attn.k_proj.weight.data[local_rank*k_dim:(local_rank+1)*k_dim, :],
+                        block.self_attn.v_proj.weight.data[local_rank*k_dim:(local_rank+1)*k_dim, :]
+                    ], axis=0
+                ).contiguous()
+        else:
+            dst_model.model.layers[i].self_attn.q_proj.weight.data = \
+                block.self_attn.q_proj.weight.data[local_rank*q_dim:(local_rank+1)*q_dim, :].contiguous()
+            dst_model.model.layers[i].self_attn.k_proj.weight.data = \
+                block.self_attn.k_proj.weight.data[local_rank*k_dim:(local_rank+1)*k_dim, :].contiguous()
+            dst_model.model.layers[i].self_attn.v_proj.weight.data = \
+                block.self_attn.v_proj.weight.data[local_rank*k_dim:(local_rank+1)*k_dim, :].contiguous()
+            dst_model.model.layers[i].self_attn.o_proj.weight.data = \
+                block.self_attn.o_proj.weight.data[:, local_rank*q_dim:(local_rank+1)*q_dim].contiguous()
         
         dst_model.model.layers[i].block_sparse_moe.gate.weight.data = \
             block.block_sparse_moe.gate.weight.data
