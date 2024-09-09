@@ -85,7 +85,7 @@ class ModelRunner:
             position_ids = model_inputs.get("position_ids")
             past_key_values = model_inputs.get("past_key_values")
 
-            # prefill with dynamic sequence length, decode with static sequencen length
+            # prefill with dynamic sequence length, decode with static sequence length
             torch._dynamo.mark_static(kv_len)
             for item in past_key_values:
                 for sub_item in item:

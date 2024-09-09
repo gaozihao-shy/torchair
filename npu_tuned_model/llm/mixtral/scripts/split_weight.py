@@ -40,8 +40,8 @@ def split_w(src_model, dst_model, world_size, local_rank, use_qkv_fusion=True, u
                 block.self_attn.k_proj.weight.data[local_rank*k_dim:(local_rank+1)*k_dim, :].contiguous()
             dst_model.model.layers[i].self_attn.v_proj.weight.data = \
                 block.self_attn.v_proj.weight.data[local_rank*k_dim:(local_rank+1)*k_dim, :].contiguous()
-            dst_model.model.layers[i].self_attn.o_proj.weight.data = \
-                block.self_attn.o_proj.weight.data[:, local_rank*q_dim:(local_rank+1)*q_dim].contiguous()
+        dst_model.model.layers[i].self_attn.o_proj.weight.data = \
+            block.self_attn.o_proj.weight.data[:, local_rank*q_dim:(local_rank+1)*q_dim].contiguous()
         
         dst_model.model.layers[i].block_sparse_moe.gate.weight.data = \
             block.block_sparse_moe.gate.weight.data
