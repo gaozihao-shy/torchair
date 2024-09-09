@@ -20,7 +20,7 @@ Mixtral 8*7B参数量为47B，Mixtral 8\*22B参数量为142B，FP16/BF16权重�
   self.o_proj = nn.Linear(self.num_heads * self.head_dim, self.hidden_size, bias=False)
   # 新代码
   self.hidden_size_per_rank = self.hidden_size // self.world_size
-  self.num_heads_per_rank = config.num_attention_heads //self.world_size
+  self.num_heads_per_rank = config.num_attention_heads // self.world_size
   self.num_key_value_heads_per_rank = config.num_key_value_heads // self.world_size
   self.q_proj = nn.Linear(self.hidden_size, self.num_heads_per_rank * self.head_dim, bias=False)
   self.k_proj = nn.Linear(self.hidden_size, self.num_key_value_heads_per_rank * self.head_dim, bias=False)
@@ -51,14 +51,14 @@ def split_w(src_model, dst_model, world_size, local_rank):
     for i, block in enumerate(src_model.model.layers):
         # Attention层q/k/v Weight在N轴上进行切分
         dst_model.model.layers[i].self_attn.q_proj.weight.data = \
-            block.self_attn.q_proj.weight.data[local_rank*q_dim:(local_rank+1)*q_dim, :].contiguous()
+            block.self_attn.q_proj.weight.data[local_rank*q_dim: (local_rank+1)*q_dim, :].contiguous()
         dst_model.model.layers[i].self_attn.k_proj.weight.data = \
-            block.self_attn.k_proj.weight.data[local_rank*k_dim:(local_rank+1)*k_dim, :].contiguous()
+            block.self_attn.k_proj.weight.data[local_rank*k_dim: (local_rank+1)*k_dim, :].contiguous()
         dst_model.model.layers[i].self_attn.v_proj.weight.data = \
-            block.self_attn.v_proj.weight.data[local_rank*k_dim:(local_rank+1)*k_dim, :].contiguous()
+            block.self_attn.v_proj.weight.data[local_rank*k_dim: (local_rank+1)*k_dim, :].contiguous()
         # Attention层proj Weight在K轴上进行切分
         dst_model.model.layers[i].self_attn.o_proj.weight.data = \
-            block.self_attn.o_proj.weight.data[:, local_rank*q_dim:(local_rank+1)*q_dim].contiguous()
+            block.self_attn.o_proj.weight.data[:, local_rank*q_dim: (local_rank+1)*q_dim].contiguous()
         
         dst_model.model.layers[i].block_sparse_moe.gate.weight.data = \
             block.block_sparse_moe.gate.weight.data
@@ -71,12 +71,12 @@ def split_w(src_model, dst_model, world_size, local_rank):
             ffn_dim = dst_model.model.layers[i].block_sparse_moe.experts[j].ffn_dim
             # MOE层每个专家中的w1/w3 weight在N轴上进行切分
             dst_model.model.layers[i].block_sparse_moe.experts[j].w1.weight.data = \
-                expert.w1.weight.data[local_rank*ffn_dim:(local_rank+1)*ffn_dim, :].contiguous()
+                expert.w1.weight.data[local_rank*ffn_dim: (local_rank+1)*ffn_dim, :].contiguous()
             dst_model.model.layers[i].block_sparse_moe.experts[j].w3.weight.data = \
-                expert.w3.weight.data[local_rank*ffn_dim:(local_rank+1)*ffn_dim, :].contiguous()
+                expert.w3.weight.data[local_rank*ffn_dim: (local_rank+1)*ffn_dim, :].contiguous()
             # MOE层每个专家中的w2 weight在K轴上进行切分
             dst_model.model.layers[i].block_sparse_moe.experts[j].w2.weight.data = \
-                expert.w2.weight.data[:, local_rank*ffn_dim:(local_rank+1)*ffn_dim].contiguous()
+                expert.w2.weight.data[:, local_rank*ffn_dim: (local_rank+1)*ffn_dim].contiguous()
 ```
 
 - Attention层和MOE层结尾处插入allreduce算子
@@ -159,7 +159,7 @@ CANN提供了[GroupedMatmul][docs/ops/gmm.md · Ascend/MindSpeed - Gitee.com](ht
 ```python
 # scripts/models/modeling_mixtral.py
 # class MixtralSparseMoeBlockWithGMM
-# router_logits: (batch * sequence_length, n_experts)
+# router_logits shape is (batch * sequence_length, n_experts)
 router_logits = self.gate(hidden_states)
 
 routing_weights = F.softmax(router_logits, dim=1, dtype=torch.float)
@@ -179,7 +179,7 @@ selected_experts_fp32 = selected_experts.to(torch.int32).to(torch.float)
 
 _, sorted_indices = torch.sort(selected_experts_fp32, dim=-1)
 hidden_states = hidden_states.unsqueeze(1).repeat((1, self.top_k, 1)).view(-1, hidden_dim)
-# hidden_states_sorted_by_experts shape is [bs*seq*topk, hidden_size] -> [experts_num*expert_capacity, hidden_size]
+# hidden_states_sorted_by_experts is [bs*seq*topk, hidden_size]->[experts_num*expert_capacity, hidden_size]
 hidden_states_sorted_by_experts = torch.index_select(hidden_states, 0, sorted_indices)
 ```
 

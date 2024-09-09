@@ -100,7 +100,7 @@ class MixtralRotaryEmbedding(nn.Module):
         self.register_buffer("sin_cached", emb.sin().to(dtype), persistent=False)
 
     def forward(self, x, kv_len, max_seq_len=None):
-        # x: [bs, num_attention_heads, seq_len, head_size]
+        # x shape is [bs, num_attention_heads, seq_len, head_size]
         if max_seq_len > self.max_seq_len_cached:
             self._set_cos_sin_cache(seq_len=max_seq_len, device=x.device, dtype=x.dtype)
         
@@ -224,10 +224,6 @@ class MixtralAttention(nn.Module):
         past_key_value: Optional[Cache] = None,
         **kwargs,
     ) -> Tuple[torch.Tensor]:
-        if "padding_mask" in kwargs:
-            warnings.warn(
-                "Passing `padding_mask` is deprecated and will be removed in v4.37. Please make sure use `attention_mask` instead.`"
-            )
         bsz, q_len, _ = hidden_states.size()
 
         qkv = self.c_attn(hidden_states)
@@ -359,7 +355,7 @@ class MixtralSparseMoeBlock(nn.Module):
         if self.training and self.jitter_noise > 0:
             hidden_states *= torch.empty_like(hidden_states).uniform_(1.0 - self.jitter_noise, 1.0 + self.jitter_noise)
         hidden_states = hidden_states.view(-1, hidden_dim)
-        # router_logits: (batch * sequence_length, n_experts)
+        # router_logits shape is (batch * sequence_length, n_experts)
         router_logits = self.gate(hidden_states)
 
         routing_weights = F.softmax(router_logits, dim=1, dtype=torch.float)
@@ -445,7 +441,7 @@ class MixtralSparseMoeBlockWithGMM(nn.Module):
         """ """
         batch_size, sequence_length, hidden_dim = hidden_states.shape
         hidden_states = hidden_states.view(-1, hidden_dim)
-        # router_logits: (batch * sequence_length, n_experts)
+        # router_logits shape is (batch * sequence_length, n_experts)
         router_logits = self.gate(hidden_states)
 
         routing_weights = F.softmax(router_logits, dim=1, dtype=torch.float)
@@ -459,7 +455,7 @@ class MixtralSparseMoeBlockWithGMM(nn.Module):
 
         _, sorted_indices = torch.sort(selected_experts_fp32, dim=-1)
         hidden_states = hidden_states.unsqueeze(1).repeat((1, self.top_k, 1)).view(-1, hidden_dim)
-        # hidden_states_sorted_by_experts shape is [bs*seq*topk, hidden_size] -> [experts_num*expert_capacity, hidden_size]
+        # hidden_states_sorted_by_experts is [bs*seq*topk, hidden_size]->[experts_num*expert_capacity, hidden_size]
         hidden_states_sorted_by_experts = torch.index_select(hidden_states, 0, sorted_indices)
         # expert_mask shape is [bs*seq*topk, expert_num]
         expert_mask = self.one_hot(selected_experts_fp32, num_classes=self.num_experts)
@@ -508,10 +504,6 @@ class MixtralDecoderLayer(nn.Module):
         past_key_value: Optional[Tuple[torch.Tensor]] = None,
         **kwargs,
     ) -> Tuple[torch.FloatTensor]:
-        if "padding_mask" in kwargs:
-            warnings.warn(
-                "Passing `padding_mask` is deprecated and will be removed in v4.37. Please make sure use `attention_mask` instead.`"
-            )
         """
         Args:
             hidden_states (`torch.FloatTensor`): input to the layer of shape `(batch, seq_len, embed_dim)`

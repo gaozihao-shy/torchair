@@ -71,10 +71,10 @@ class ModelRunner:
         import torchair.ge_concrete_graph.ge_converter.experimental.patch_for_hcom_allreduce
         from torchair.configs.compiler_config import CompilerConfig
 
-        config = CompilerConfig()
-        config.experimental_config.frozen_parameter = True
-        config.experimental_config.tiling_schedule_optimize = True
-        npu_backend = tng.get_npu_backend(compiler_config=config)
+        compiler_config = CompilerConfig()
+        compiler_config.experimental_config.frozen_parameter = True
+        compiler_config.experimental_config.tiling_schedule_optimize = True
+        npu_backend = tng.get_npu_backend(compiler_config=compiler_config)
         self.model.model = torch.compile(self.model.model, dynamic=True, fullgraph=True, backend=npu_backend)
     
     def mark_inputs(self, model_inputs):
@@ -100,10 +100,7 @@ class ModelRunner:
                 torch._dynamo.mark_static(kv_len)
 
     def model_generate(self, prompts, warm_up=False, **kwargs):
-        inputs = self.tokenizer(prompts,
-                                return_tensors="pt",  # 返回pytorch tensor
-                                truncation=True,
-                                padding='max_length',
+        inputs = self.tokenizer(prompts, return_tensors="pt", truncation=True, padding='max_length',
                                 max_length=kwargs.get("input_max_len", 1024)).to(self.device)
 
         input_ids = inputs.input_ids
@@ -119,14 +116,9 @@ class ModelRunner:
         share_mask_tril = ~torch.tril(torch.ones((2048, 2048), dtype=torch.bool, device=input_ids.device))
 
         while True:
-            model_inputs = self.model.prepare_inputs_for_generation(input_ids,
-                                attention_mask=attention_mask,
-                                past_key_values=past_key_values,
-                                is_prefill=is_prefill,
-                                kv_len=kv_len,
-                                share_mask_tril=share_mask_tril,
-                                world_size=self.world_size,
-                                use_cache=True)
+            model_inputs = self.model.prepare_inputs_for_generation(input_ids, attention_mask=attention_mask,
+                                past_key_values=past_key_values, is_prefill=is_prefill, kv_len=kv_len,
+                                share_mask_tril=share_mask_tril, world_size=self.world_size)
             
             torch.npu.synchronize()
             start_time = time.time()
