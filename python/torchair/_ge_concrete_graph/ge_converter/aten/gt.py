@@ -19,7 +19,7 @@ from torch import Generator, contiguous_format, inf, strided, SymInt
 from torch.types import Device, Number, _bool, _complex, _device, _dtype, _float, _int, _layout, _qscheme, _size
 from torchair._ge_concrete_graph import ge_apis as ge
 from torchair._ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter, declare_supported
-from torchair.ge._ge_graph import Tensor, TensorSpec
+from torchair.ge._ge_graph import Tensor, TensorSpec, DataType
 from torchair._ge_concrete_graph.supported_declaration import _TypedTensor, F32, F16, F64, I32, I16, I64, I8, U8, BOOL, \
     Support
 from torchair._ge_concrete_graph.utils import dtype_promote
@@ -51,16 +51,18 @@ def conveter_aten_gt_Tensor(self: Tensor, other: Tensor, meta_outputs: TensorSpe
 @declare_supported([
     Support(F32(1024, 1024), 0),
     Support(F32(1024, 1024), 1.0),
+    Support(U8(1024, 1024), 1224.58),
+    Support(BOOL(3, 4), 123.0),
 ])
 @register_fx_node_ge_converter(torch.ops.aten.gt.Scalar)
 def conveter_aten_gt_Scalar(
     self: Tensor, other: Union[Number, Tensor], meta_outputs: TensorSpec = None
 ):
     """NB: aten::gt.Scalar(Tensor self, Scalar other) -> Tensor"""
-    target_dtype = get_gt_dtype(self.meta, other.meta if isinstance(other, torch.Tensor) else other)
-    if target_dtype:
-        self, other = dtype_promote(self, other, target_dtype=target_dtype)
-    return ge.Greater(self, other)
+    if self.dtype == DataType.DT_BOOL:
+        self, other = dtype_promote(self, other, target_dtype=DataType.DT_FLOAT)
+        return ge.Greater(self, other)
+    return ge.Greater(self, ge.Cast(other, dst_type=self.dtype))
 
 
 @register_fx_node_ge_converter(torch.ops.aten.gt.Scalar_out)
