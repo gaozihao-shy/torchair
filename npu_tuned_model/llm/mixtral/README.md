@@ -402,8 +402,8 @@ pip install -e MindSpeed
 **设置环境变量**
 
 ```shell
-cann_path=/usr/local/Ascend # 昇腾cann包安装目录
-source ${cann_path}/latest/bin/setenv.bash  
+cann_path=/usr/local/Ascend 
+source ${cann_path}/latest/bin/setenv.bash # 昇腾cann包安装目录   
 
 export ASCEND_HOME_PATH=${cann_path}/latest
 export HCCL_OP_EXPANSION_MODE=AIV # HCCL AIVector Core加速
