@@ -79,7 +79,7 @@ def copy_files_with_prefix(src_dir, dst_dir, prefix):
 
 def parse_args():
     parser = argparse.ArgumentParser(description="split weight parameters with tensor parallel")
-    parser.add_argument('--model-path', type=str, help="Location of model weights")
+    parser.add_argument('--model-path', type=str, help="Path of model weights")
     parser.add_argument('--output-path', type=str, help="The output directory where the results are saved")
     parser_args = parser.parse_args()
     return parser_args
