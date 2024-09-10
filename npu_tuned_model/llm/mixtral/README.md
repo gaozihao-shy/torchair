@@ -403,7 +403,7 @@ pip install -e MindSpeed
 
 ```shell
 cann_path=/usr/local/Ascend # 昇腾cann包安装目录
-source ${cann_path}/latest/bin/setenv.bash
+source ${cann_path}/latest/bin/setenv.bash 
 export ASCEND_HOME_PATH=${cann_path}/latest
 
 export HCCL_OP_EXPANSION_MODE=AIV # HCCL AIVector Core加速
@@ -411,11 +411,21 @@ export HCCL_OP_EXPANSION_MODE=AIV # HCCL AIVector Core加速
 
 **手动切分权重**
 
-可执行当前目录下的split_weight.sh，其中WORLD_SIZE表示推理的卡数，path_to_mixtral_model_origin为原始完整权重路径，path_to_mixtral_model_tp为TP切分后的新权重落盘路径
+循环调用scripts/split_weight.py处理每个device对应的权重。其中WORLD_SIZE表示推理的卡数，path_to_mixtral_model_origin为原始完整权重路径，path_to_mixtral_model_tp为TP切分后的新权重落盘路径
+
+```shell
+export WORLD_SIZE=8
+
+for((i=0; i<${WORLD_SIZE}; i++))
+do
+    export LOCAL_RANK=$i
+    python scripts/split_weight.py --model-path "path_to_mixtral_model_origin" --output-path "path_to_mixtral_model_after_tp"
+done
+```
 
 **mixtral多卡推理**
 
-可执行当前目录下的mixtral_run.sh，其中nproc_per_node表示推理的卡数，path_to_mixtral_model_after_tp为TP切分后的新权重落盘路径
+执行如下命令，其中nproc_per_node表示推理的卡数，path_to_mixtral_model_after_tp为TP切分后的新权重落盘路径，execute-mode用于区分单算子和图模式。
 
 ```shell
 # 图模式
