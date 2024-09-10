@@ -1,6 +1,6 @@
 # Mixtral
 
-本模块主要是Mixtral模型在npu上的推理适配迁移点介绍，使用transformers==4.40.0版本。
+本模块主要是Mixtral模型在npu上的推理适配点介绍，使用transformers==4.40.0版本，基于其中的src/transformers/models/mixtral/modeling_mixtral.py进行迁移。
 
 # 手动Tensor并行
 
