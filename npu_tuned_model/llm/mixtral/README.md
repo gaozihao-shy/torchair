@@ -158,7 +158,7 @@ CANN提供了[GroupedMatmul][docs/ops/gmm.md · Ascend/MindSpeed - Gitee.com](ht
 
 ```python
 # scripts/models/modeling_mixtral.py
-# class MixtralSparseMoeBlockWithGMM
+# class MixtralSparseMoeBlock
 # router_logits shape is (batch * sequence_length, n_experts)
 router_logits = self.gate(hidden_states)
 
@@ -173,7 +173,7 @@ routing_weights = routing_weights.to(hidden_states.dtype)
 
 ```python
 # scripts/models/modeling_mixtral.py
-# class MixtralSparseMoeBlockWithGMM
+# class MixtralSparseMoeBlock
 selected_experts = selected_experts.view(-1)
 selected_experts_fp32 = selected_experts.to(torch.int32).to(torch.float)
 
@@ -187,7 +187,7 @@ hidden_states_sorted_by_experts = torch.index_select(hidden_states, 0, sorted_in
 
 ```python
 # scripts/models/modeling_mixtral.py
-# class MixtralSparseMoeBlockWithGMM
+# class MixtralSparseMoeBlock
 # expert_mask shape is [bs*seq*topk, expert_num]
 expert_mask = self.one_hot(selected_experts_fp32, num_classes=self.num_experts)
 # expert_tokens shape is [expert_num, ]
@@ -199,7 +199,7 @@ expert_tokens = torch.cumsum(expert_tokens, dim=0).to(torch.int64)
 
 ```python
 # scripts/models/modeling_mixtral.py
-# class MixtralBlockSparseTop2MLPGMM
+# class MixtralBlockSparseTop2MLP
 mm1_mm3 = gmm.npu_gmm(hidden_states, torch.transpose(self.group_w1_w3, 1, 2),
                         bias=None, group_list=expert_tokens, group_type=0)
 mm1, mm3 = mm1_mm3.chunk(2, dim=-1)
@@ -212,7 +212,7 @@ hidden_states = gmm.npu_gmm(intermediate_hidden_states, torch.transpose(self.gro
 
 ```python
 # scripts/models/modeling_mixtral.py
-# class MixtralSparseMoeBlockWithGMM
+# class MixtralSparseMoeBlock
 sorted_indices_fp32 = sorted_indices.to(torch.int32).to(torch.float)
 _, unsort_indices = torch.sort(sorted_indices_fp32, dim=-1)
 # hidden_states shape is [bs*seq*topk, hidden_size]
@@ -376,11 +376,11 @@ export HCCL_OP_EXPANSION_MODE=AIV
     <td class="tg-0pky">1699.85ms</td>
     <td class="tg-0pky">18.42ms</td>
     <td class="tg-0pky">4582.65ms</td>
-    <td class="tg-0pky">44.08.
-        ms</td>
+    <td class="tg-0pky">44.08ms</td>
   </tr>
 </tbody>
 </table>
+
 
 # 性能测试
 

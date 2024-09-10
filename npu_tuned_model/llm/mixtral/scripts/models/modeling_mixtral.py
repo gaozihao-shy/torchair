@@ -476,14 +476,6 @@ class __MixtralBlockSparseTop2MLP(nn.Module):
         return current_hidden_states
 
 
-class MixtralBLockSparseTop2MLP(MixtralBlockSparseTop2MLP):
-    def __init__(self, *args, **kwargs):
-        logger.warning_once(
-            "MixtralBLockSparseTop2MLP is deprecated by MixtralBlockSparseTop2MLP and will be removed in v4.40."
-        )
-        super().__init__(*args, **kwargs)
-
-
 class __MixtralSparseMoeBlock(nn.Module):
     """
     This implementation is
@@ -579,6 +571,14 @@ class MixtralBlockSparseTop2MLP(nn.Module):
         return hidden_states
 
 
+class MixtralBLockSparseTop2MLP(MixtralBlockSparseTop2MLP):
+    def __init__(self, *args, **kwargs):
+        logger.warning_once(
+            "MixtralBLockSparseTop2MLP is deprecated by MixtralBlockSparseTop2MLP and will be removed in v4.40."
+        )
+        super().__init__(*args, **kwargs)
+
+
 class MixtralSparseMoeBlock(nn.Module):
     def __init__(self, config):
         super().__init__()
@@ -591,7 +591,7 @@ class MixtralSparseMoeBlock(nn.Module):
         # gating
         self.gate = nn.Linear(self.hidden_dim, self.num_experts, bias=False)
 
-        self.experts = MixtralBlockSparseTop2MLPGMM(config)
+        self.experts = MixtralBlockSparseTop2MLP(config)
 
     def one_hot(self, tensor, num_classes):
         index = torch.arange(0, num_classes, dtype=torch.float32, device=tensor.device)
