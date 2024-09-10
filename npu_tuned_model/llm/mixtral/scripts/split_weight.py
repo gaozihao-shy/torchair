@@ -118,4 +118,4 @@ if __name__ == "__main__":
 
     part_model.save_pretrained(save_path)
     copy_files_with_prefix(args.model_path, save_path, "tokenizer")
-    logging.info("Split weight for rank %s finished, save path is: %s", local_rank, save_path)
+    logging.info("Split weight for rank %s finished, save path is: %s", rank_id, save_path)

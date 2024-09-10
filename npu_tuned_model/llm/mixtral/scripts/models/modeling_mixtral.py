@@ -263,7 +263,7 @@ class MixtralAttention(nn.Module):
             attn_output, _ = torch.ops.npu.npu_fused_infer_attention_score(
                     query_states, key_states, value_states, num_heads=self.num_heads_per_rank,
                     num_key_value_heads=self.num_key_value_heads_per_rank, input_layout="BNSD",
-                    atten_mask=attention_mask, actual_seq_lengths_kv=actual_seq_lengths_kv scale=self.scale_fa)
+                    atten_mask=attention_mask, actual_seq_lengths_kv=actual_seq_lengths_kv, scale=self.scale_fa)
         else:
             attn_output, _ = torch.ops.npu.npu_fused_infer_attention_score(
                 query_states, key_states, value_states, num_heads=self.num_heads_per_rank,
