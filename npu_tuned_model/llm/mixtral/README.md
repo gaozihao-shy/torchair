@@ -1,6 +1,6 @@
 # Mixtral
 
-本模块主要是Mixtral模型在npu上的推理适配点介绍，使用transformers==4.40.0版本，基于其中的src/transformers/models/mixtral/modeling_mixtral.py进行迁移。
+本模块主要是Mixtral模型在npu上的推理适配点介绍，使用transformers==4.40.0版本，基于其中的[modeling_mixtral.py](https://github.com/huggingface/transformers/blob/v4.40.0/src/transformers/models/mixtral/modeling_mixtral.py)进行迁移。
 
 # 手动Tensor并行
 
@@ -142,7 +142,7 @@ def mark_inputs(self, model_inputs):
 
 # 性能优化
 
-**注**：Mixtral结构中的非MOE部分与Llama类似，通用优化点可参考[Llama](https://gitee.com/ascend/torchair/tree/master/npu_tuned_model/llm/llama)的改动，如固定kv cache大小、替换FlashAttention&&cos/sin优化、Add+RMSNorm融合、全量优化LM Head计算量、qkv融合。本sample重点展示其余改动点。
+**注**：在modeling_mixtral.py中，被修改的原函数都加了‘__’前缀，可用于对比修改后的函数变化。Mixtral结构中的非MOE部分与Llama类似，通用优化点可参考[Llama](https://gitee.com/ascend/torchair/tree/master/npu_tuned_model/llm/llama)的改动，如固定kv cache大小、替换FlashAttention&&cos/sin优化、Add+RMSNorm融合、全量优化LM Head计算量、qkv融合。本sample重点展示其余改动点。
 
 ## GMM使能&&Routing优化
 
