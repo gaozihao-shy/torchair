@@ -403,7 +403,7 @@ pip install -e MindSpeed
 
 ```shell
 cann_path=/usr/local/Ascend # 昇腾cann包安装目录
-source ${cann_path}/latest/bin/setenv.bash
+source ${cann_path}/latest/bin/setenv.bash 
 export ASCEND_HOME_PATH=${cann_path}/latest
 export HCCL_OP_EXPANSION_MODE=AIV # HCCL AIVector Core加速
 ```
