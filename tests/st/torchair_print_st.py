@@ -179,7 +179,7 @@ add(abs(x), 1) = [[2 2]
 
         t = torch.tensor([True, False])
 
-        expect_lines = ["1 0"]
+        expect_lines = ["[1 0]"]
         with CapturedStdout() as stdout:
             compiled_model(t)
         lines = stdout.non_empty_lines()

@@ -22,11 +22,8 @@ has_side_effect(torch.ops.air.print.default)
 
 def summarize_tensor(tensor: torch.Tensor, summarize_size) -> str:
     def _value(v):
-        if isinstance(v, float):
-            return f"{v:.0f}" if v.is_integer() else f"{v}"
-        if isinstance(v, (bool, np.bool_)):
-            return "1" if v else "0"
-        return f"{v}"
+        v = float(v)
+        return f"{v:.0f}" if v.is_integer() else f"{v}"
 
     def _summarize_array(array, nums):
         if not isinstance(array, np.ndarray):
