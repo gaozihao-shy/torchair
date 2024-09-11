@@ -28,6 +28,9 @@ def summarize_tensor(tensor: torch.Tensor, summarize_size) -> str:
         if not isinstance(array, np.ndarray):
             return _value(array)
 
+        if array.ndim == 0:
+            return _value(array.item())
+
         if array.ndim == 1:
             if nums < 0 or array.shape[0] <= 2 * nums:
                 return f"[{' '.join([_value(a) for a in array])}]"
