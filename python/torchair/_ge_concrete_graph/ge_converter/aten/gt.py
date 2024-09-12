@@ -60,10 +60,10 @@ def conveter_aten_gt_Scalar(
     self: Tensor, other: Union[Number, Tensor], meta_outputs: TensorSpec = None
 ):
     """NB: aten::gt.Scalar(Tensor self, Scalar other) -> Tensor"""
-    target_dtype = get_gt_dtype(self.meta, other.meta if isinstance(other, Tensor) else other)
-    if target_dtype:
-        self, other = dtype_promote(self, other, target_dtype=target_dtype)
-    return ge.Greater(self, other)
+    if self.dtype == DataType.DT_BOOL:
+        self, other = dtype_promote(self, other, target_dtype=DataType.DT_FLOAT)
+        return ge.Greater(self, other)
+    return ge.Greater(self, ge.Cast(other, dst_type=self.dtype))
 
 
 @register_fx_node_ge_converter(torch.ops.aten.gt.Scalar_out)
