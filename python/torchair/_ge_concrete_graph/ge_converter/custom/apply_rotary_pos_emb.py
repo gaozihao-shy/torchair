@@ -14,6 +14,7 @@ from typing import (
     overload,
 )
 
+import os
 import torch
 from torch import Generator, contiguous_format, inf, strided, SymInt
 from torch.types import Device, Number, _bool, _complex, _device, _dtype, _float, _int, _layout, _qscheme, _size
@@ -51,4 +52,26 @@ def conveter_npu_apply_rotary_pos_emb_default(
     if layout != 'BSH':
         raise NotImplementedError("layout only support BSH now!")
 
-    return ge.ApplyRotaryPosEmb(q, k, cos, sin, layout=1)
+    def verify_version():
+        version_list = ["7.2", "7.3"]
+        version_info = os.path.join(os.getenv("ASCEND_OPP_PATH"), "version.info")
+        if not os.path.exists(version_info):
+            return True
+        version_str = ""
+        with open(version_info, "r") as fd:
+            for line in fd.readlines():
+                version_str = line.strip()
+                if "Version" in version_str:
+                    break
+        version_str = version_str.split("=")[-1]
+        for ver in version_list:
+            if version_str.startswith(ver):
+                return False
+        return True
+
+    if verify_version():
+        tm_q = ge.TensorMove(q)
+        tm_k = ge.TensorMove(k)
+        return ge.ApplyRotaryPosEmb(tm_q, tm_k, cos, sin, layout=1)
+    else:
+        return ge.ApplyRotaryPosEmb(q, k, cos, sin, layout=1)
