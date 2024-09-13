@@ -34,7 +34,8 @@ def get_gt_dtype(self, other):
         target_dtype = torch.float
     return target_dtype
 
-def get_gtScalar_dtype(self, other):
+
+def get_gtscalar_dtype(self, other):
     if self.dtype == DataType.DT_BOOL:
         return torch.float
 
@@ -73,7 +74,7 @@ def conveter_aten_gt_Scalar(
     self: Tensor, other: Union[Number, Tensor], meta_outputs: TensorSpec = None
 ):
     """NB: aten::gt.Scalar(Tensor self, Scalar other) -> Tensor"""
-    target_type = get_gtScalar_dtype(self, other)
+    target_type = get_gtscalar_dtype(self, other)
     self, other = dtype_promote(self, other, target_dtype=target_type)
     
     return ge.Greater(self, other)
