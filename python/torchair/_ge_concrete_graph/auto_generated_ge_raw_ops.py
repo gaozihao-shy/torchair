@@ -21785,7 +21785,6 @@ def _ForeachErf(x: List[Tensor], *, size_of_y: int, dependencies=[], node_name=N
         y.append(Tensor(op, i))
     output_index += size_of_y
 
-    # return outputs
     return y
 
 
@@ -21823,7 +21822,6 @@ def _ForeachErfc(x: List[Tensor], *, size_of_y: int, dependencies=[], node_name=
         y.append(Tensor(op, i))
     output_index += size_of_y
 
-    # return outputs
     return y
 
 

@@ -30,5 +30,5 @@ from torchair._ge_concrete_graph.supported_declaration import F32, F16, BF16, Su
 )
 @register_fx_node_ge_converter(torch.ops.aten._foreach_cos.default)
 def conveter_aten__foreach_cos_default(self: List[Tensor], meta_outputs: List[TensorSpec] = None):
-    # size_of_y = len(self)
+
     return ge.ForeachCos(self)
