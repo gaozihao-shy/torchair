@@ -23,6 +23,7 @@ from torchair._ge_concrete_graph.fx2ge_converter import register_fx_node_ge_conv
 from torchair.ge._ge_graph import Tensor, TensorSpec
 from torchair._ge_concrete_graph.supported_declaration import _TypedTensor, F32, F16, Support
 from torchair._ge_concrete_graph.utils import dtype_promote
+from torchair._ge_concrete_graph.utils import get_cann_opp_version
 
 
 @declare_supported(
@@ -52,24 +53,14 @@ def conveter_npu_apply_rotary_pos_emb_default(
     if layout != 'BSH':
         raise NotImplementedError("layout only support BSH now!")
 
-    def verify_version():
-        version_list = ["7.2", "7.3"]
-        version_info = os.path.join(os.getenv("ASCEND_OPP_PATH"), "version.info")
-        if not os.path.exists(version_info):
-            return True
-        version_str = ""
-        with open(version_info, "r") as fd:
-            for line in fd.readlines():
-                version_str = line.strip()
-                if "Version" in version_str:
-                    break
-        version_str = version_str.split("=")[-1]
-        for ver in version_list:
-            if version_str.startswith(ver):
-                return False
-        return True
-
-    if verify_version():
+    version_list = ["7.2", "7.3"]
+    opp_ver = get_cann_opp_version()
+    insert_tensor_move = True
+    for ver in version_list:
+        if opp_ver.startswith(ver):
+            insert_tensor_move = False
+            break
+    if insert_tensor_move:
         tm_q = ge.TensorMove(q)
         tm_k = ge.TensorMove(k)
         return ge.ApplyRotaryPosEmb(tm_q, tm_k, cos, sin, layout=1)
