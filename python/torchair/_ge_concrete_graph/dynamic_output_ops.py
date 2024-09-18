@@ -629,7 +629,6 @@ def Unpack(x: Tensor, *, num: int, axis: int = 0, dependencies=[], node_name=Non
   .REQUIRED_ATTR(num, Int)\n
   .ATTR(axis, Int, 0)\n
   """
-
     size_of_y = num
     return raw_ops._Unpack(x, size_of_y=size_of_y, num=num, axis=axis, dependencies=dependencies, node_name=node_name)
 
@@ -637,9 +636,9 @@ def Unpack(x: Tensor, *, num: int, axis: int = 0, dependencies=[], node_name=Non
 @auto_convert_to_tensor([True], [False])
 def ForeachLog1p(x: List[Tensor], *, dependencies=[], node_name=None):
     """REG_OP(ForeachLog1p)\n
-.DYNAMIC_INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16}))\n
-.DYNAMIC_OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16}))\n
-"""
+  .DYNAMIC_INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16}))\n
+  .DYNAMIC_OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16}))\n
+  """
     size_of_y = len(x)
     return raw_ops._ForeachLog1p(x, size_of_y=size_of_y, dependencies=dependencies, node_name=node_name)
 
@@ -647,18 +646,19 @@ def ForeachLog1p(x: List[Tensor], *, dependencies=[], node_name=None):
 @auto_convert_to_tensor([True], [False])
 def ForeachLog2(x: List[Tensor], *, dependencies=[], node_name=None):
     """REG_OP(ForeachLog2)\n
-.DYNAMIC_INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16}))\n
-.DYNAMIC_OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16}))\n
-"""
+  .DYNAMIC_INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16}))\n
+  .DYNAMIC_OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16}))\n
+  """
     size_of_y = len(x)
     return raw_ops._ForeachLog2(x, size_of_y=size_of_y, dependencies=dependencies, node_name=node_name)
+
 
 @auto_convert_to_tensor([True], [False])
 def ForeachSigmoid(x: List[Tensor], *, dependencies=[], node_name=None):
     """REG_OP(ForeachSigmoid)\n
-.DYNAMIC_INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16}))\n
-.DYNAMIC_OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16}))\n
-"""
+  .DYNAMIC_INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16}))\n
+  .DYNAMIC_OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16}))\n
+  """
     size_of_y = len(x)
     return raw_ops._ForeachSigmoid(x, size_of_y=size_of_y, dependencies=dependencies, node_name=node_name)
 
@@ -666,9 +666,9 @@ def ForeachSigmoid(x: List[Tensor], *, dependencies=[], node_name=None):
 @auto_convert_to_tensor([True], [False])
 def ForeachSin(x: List[Tensor], *, dependencies=[], node_name=None):
     """REG_OP(ForeachSin)\n
-.DYNAMIC_INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16}))\n
-.DYNAMIC_OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16}))\n
-"""
+  .DYNAMIC_INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16}))\n
+  .DYNAMIC_OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16}))\n
+  """
     size_of_y = len(x)
     return raw_ops._ForeachSin(x, size_of_y=size_of_y, dependencies=dependencies, node_name=node_name)
 
@@ -676,9 +676,9 @@ def ForeachSin(x: List[Tensor], *, dependencies=[], node_name=None):
 @auto_convert_to_tensor([True], [False])
 def ForeachSinh(x: List[Tensor], *, dependencies=[], node_name=None):
     """REG_OP(ForeachSinh)\n
-.DYNAMIC_INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16}))\n
-.DYNAMIC_OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16}))\n
-"""
+  .DYNAMIC_INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16}))\n
+  .DYNAMIC_OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16}))\n
+  """
     size_of_y = len(x)
     return raw_ops._ForeachSinh(x, size_of_y=size_of_y, dependencies=dependencies, node_name=node_name)
 
@@ -686,9 +686,9 @@ def ForeachSinh(x: List[Tensor], *, dependencies=[], node_name=None):
 @auto_convert_to_tensor([True], [False])
 def ForeachTan(x: List[Tensor], *, dependencies=[], node_name=None):
     """REG_OP(ForeachTan)\n
-.DYNAMIC_INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16}))\n
-.DYNAMIC_OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16}))\n
-"""
+  .DYNAMIC_INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16}))\n
+  .DYNAMIC_OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16}))\n
+  """
     size_of_y = len(x)
     return raw_ops._ForeachTan(x, size_of_y=size_of_y, dependencies=dependencies, node_name=node_name)
 
@@ -696,9 +696,9 @@ def ForeachTan(x: List[Tensor], *, dependencies=[], node_name=None):
 @auto_convert_to_tensor([True], [False])
 def ForeachTanh(x: List[Tensor], *, dependencies=[], node_name=None):
     """REG_OP(ForeachTanh)\n
-.DYNAMIC_INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16}))\n
-.DYNAMIC_OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16}))\n
-"""
+  .DYNAMIC_INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16}))\n
+  .DYNAMIC_OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16}))\n
+  """
     size_of_y = len(x)
     return raw_ops._ForeachTanh(x, size_of_y=size_of_y, dependencies=dependencies, node_name=node_name)
 
@@ -706,9 +706,10 @@ def ForeachTanh(x: List[Tensor], *, dependencies=[], node_name=None):
 @auto_convert_to_tensor([True, False], [False, False])
 def ForeachRoundOffNumber(x: List[Tensor], roundMode: int, *, dependencies=[], node_name=None):
     """REG_OP(ForeachRoundOffNumber)\n
-.DYNAMIC_INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16}))\n
-.REQUIRED_ATTR(roundMode, Int)\n
-.DYNAMIC_OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16}))\n
-"""
+  .DYNAMIC_INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16}))\n
+  .REQUIRED_ATTR(roundMode, Int)\n
+  .DYNAMIC_OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16}))\n
+  """
     size_of_y = len(x)
-    return raw_ops._ForeachRoundOffNumber(x, roundMode=roundMode, size_of_y=size_of_y, dependencies=dependencies, node_name=node_name)
+    return raw_ops._ForeachRoundOffNumber(x, roundMode=roundMode, size_of_y=size_of_y,
+                                          dependencies=dependencies, node_name=node_name)

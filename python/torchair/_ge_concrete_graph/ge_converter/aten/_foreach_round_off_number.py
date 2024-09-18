@@ -20,18 +20,18 @@ from torch.types import Device, Number, _bool, _complex, _device, _dtype, _float
 from torchair._ge_concrete_graph import ge_apis as ge
 from torchair._ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter, declare_supported
 from torchair.ge._ge_graph import Tensor, TensorSpec, DataType
-from torchair._ge_concrete_graph.supported_declaration import _TypedTensor, F32, F16, BF16, F64, I32, I16, I64, I8, U8, BOOL, \
+from torchair._ge_concrete_graph.supported_declaration import _TypedTensor, F32, F16, BF16, F64, I32, I16, I64, I8, U8,\
     Support
-from torchair._ge_concrete_graph.utils import dtype_promote
 
 
 def split_float_int_tensor(self: List[Tensor]):
     int_idx = []
     int_tensor = []
     float_tensor = []
-    for id, a in enumerate(self):
-        if self[id].dtype in [DataType.DT_INT8, DataType.DT_UINT8, DataType.DT_INT16, DataType.DT_INT32, DataType.DT_UINT32, DataType.DT_INT64, DataType.DT_UINT64]:
-            int_idx.append(id)
+    for i, a in enumerate(self):
+        if self[i].dtype in [DataType.DT_INT8, DataType.DT_UINT8, DataType.DT_INT16,
+                             DataType.DT_INT32, DataType.DT_UINT32, DataType.DT_INT64, DataType.DT_UINT64]:
+            int_idx.append(i)
             int_tensor.append(a)
         else:
             float_tensor.append(a)
@@ -39,8 +39,8 @@ def split_float_int_tensor(self: List[Tensor]):
 
 
 @declare_supported([
-    Support([F32(2,2)]),
-    Support([F16(2,2), BF16(2,2)]),
+    Support([F32(2, 2)]),
+    Support([F16(2, 2), I32(2, 2), BF16(2, 2)]),
 ])
 @register_fx_node_ge_converter(torch.ops.aten._foreach_floor.default)
 def conveter_aten__foreach_floor_default(self: List[Tensor], roundMode: int = 2, meta_outputs: List[TensorSpec] = None):
@@ -70,8 +70,8 @@ def conveter_aten__foreach_frac_default(self: List[Tensor], roundMode: int = 7, 
 
 
 @declare_supported([
-    Support([F32(2,2)]),
-    Support([F16(2,2), BF16(2,2)]),
+    Support([F32(2, 2)]),
+    Support([F16(2, 2), BF16(2, 2)]),
 ])
 @register_fx_node_ge_converter(torch.ops.aten._foreach_ceil.default)
 def conveter_aten__foreach_ceil_default(self: List[Tensor], roundMode: int = 3, meta_outputs: List[TensorSpec] = None):
@@ -80,8 +80,8 @@ def conveter_aten__foreach_ceil_default(self: List[Tensor], roundMode: int = 3, 
 
 
 @declare_supported([
-    Support([F32(2,2), F16(2,2), BF16(2,2)]),
-    Support([I32(2,2), I64(2,2)]),
+    Support([F32(2, 2), F16(2, 2), BF16(2, 2)]),
+    Support([I32(2, 2), I64(2, 2)]),
 ])
 @register_fx_node_ge_converter(torch.ops.aten._foreach_round.default)
 def conveter_aten__foreach_round_default(self: List[Tensor], roundMode: int = 4, meta_outputs: List[TensorSpec] = None):
@@ -97,8 +97,8 @@ def conveter_aten__foreach_round_default(self: List[Tensor], roundMode: int = 4,
 
 
 @declare_supported([
-    Support([F32(2,2)]),
-    Support([F16(2,2), BF16(2,2)]),
+    Support([F32(2, 2)]),
+    Support([F16(2, 2), BF16(2, 2)]),
 ])
 @register_fx_node_ge_converter(torch.ops.aten._foreach_trunc.default)
 def conveter_aten__foreach_trunc_default(self: List[Tensor], roundMode: int = 5, meta_outputs: List[TensorSpec] = None):
