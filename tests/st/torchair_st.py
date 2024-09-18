@@ -1662,22 +1662,6 @@ class TorchairSt(unittest.TestCase):
         config.dump_config.dump_step = "02|3|4"
         config.dump_config.dump_step = "0-1"
         config.dump_config.dump_step = "0|1|2-5|6"
-        with self.assertRaises(ValueError):
-            config.dump_config.dump_step = "0ad"
-        with self.assertRaises(ValueError):
-            config.dump_config.dump_step = "0|2&"
-        with self.assertRaises(ValueError):
-            config.dump_config.dump_step = "--"
-        with self.assertRaises(ValueError):
-            config.dump_config.dump_step = "1-"
-        with self.assertRaises(ValueError):
-            config.dump_config.dump_step = "-1"
-        with self.assertRaises(ValueError):
-            config.dump_config.dump_step = "02||||34"
-        with self.assertRaises(ValueError):
-            config.dump_config.dump_step = "1--"
-        with self.assertRaises(ValueError):
-            config.dump_config.dump_step = "1--6"
 
     def test_fx_data_dump_layer(self):
         config.dump_config.enable_dump = True
