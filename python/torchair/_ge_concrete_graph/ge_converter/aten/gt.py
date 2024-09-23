@@ -51,6 +51,7 @@ def conveter_aten_gt_Tensor(self: Tensor, other: Tensor, meta_outputs: TensorSpe
 @declare_supported([
     Support(F32(1024, 1024), 0),
     Support(F32(1024, 1024), 1.0),
+    Support(I8(1024, 1024), F32(1024, 1024)),
 ])
 @register_fx_node_ge_converter(torch.ops.aten.gt.Scalar)
 def conveter_aten_gt_Scalar(
