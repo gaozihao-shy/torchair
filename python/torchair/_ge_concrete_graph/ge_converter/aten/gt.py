@@ -17,10 +17,9 @@ from typing import (
 import torch
 from torch import Generator, contiguous_format, inf, strided, SymInt
 from torch.types import Device, Number, _bool, _complex, _device, _dtype, _float, _int, _layout, _qscheme, _size
-import torch._prims_common as utils
 from torchair._ge_concrete_graph import ge_apis as ge
 from torchair._ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter, declare_supported
-from torchair.ge._ge_graph import Tensor, TensorSpec, DataType, ge_type_to_torch_type, torch_type_to_ge_type
+from torchair.ge._ge_graph import Tensor, TensorSpec
 from torchair._ge_concrete_graph.supported_declaration import _TypedTensor, F32, F16, F64, I32, I16, I64, I8, U8, BOOL, \
     Support
 from torchair._ge_concrete_graph.utils import dtype_promote
@@ -33,19 +32,6 @@ def get_gt_dtype(self, other):
     if target_dtype == torch.bool:
         target_dtype = torch.float
     return target_dtype
-
-
-def get_gtscalar_dtype(self, other):
-    if self.dtype == DataType.DT_BOOL:
-        return torch.float
-
-    self_dtype = ge_type_to_torch_type(self.dtype)
-    if isinstance(other, Tensor):
-        other_dtype = ge_type_to_torch_type(other.dtype)
-    else:
-        other_dtype = utils.type_to_dtype(type(other))
-
-    return utils.get_higher_dtype(self_dtype, other_dtype)
 
 
 @declare_supported([
@@ -65,17 +51,15 @@ def conveter_aten_gt_Tensor(self: Tensor, other: Tensor, meta_outputs: TensorSpe
 @declare_supported([
     Support(F32(1024, 1024), 0),
     Support(F32(1024, 1024), 1.0),
-    Support(U8(1024, 1024), 1.0),
-    Support(BOOL(1024, 1024), 1.0),
-    Support(I32(1024, 1024), 1.0),
 ])
 @register_fx_node_ge_converter(torch.ops.aten.gt.Scalar)
 def conveter_aten_gt_Scalar(
     self: Tensor, other: Union[Number, Tensor], meta_outputs: TensorSpec = None
 ):
     """NB: aten::gt.Scalar(Tensor self, Scalar other) -> Tensor"""
-    target_type = get_gtscalar_dtype(self, other)
-    self, other = dtype_promote(self, other, target_dtype=target_type)
+    target_dtype = get_gt_dtype(self.meta, other.meta if isinstance(other, Tensor) else other)
+    if target_dtype:
+        self, other = dtype_promote(self, other, target_dtype=target_dtype)
     
     return ge.Greater(self, other)
 
