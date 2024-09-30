@@ -80,9 +80,12 @@ REG_OP(MatmulAllReduce)
 * @brief Fusion op of allgather and matmul.
 * @par Inputs:
 * three inputs, including:
-* @li x1: A matrix Tensor. The type support float16, bfloat16.
-* @li x2: A matrix Tensor. The type support float16, bfloat16.
-* @li bias: A matrix Tensor. The type support float16, bfloat16. \n
+* @li x1: A matrix Tensor. The type support float16, bfloat16, float8_e4m3fn, float8_e5m2, hifloat8.
+* @li x2: A matrix Tensor. The type support float16, bfloat16, float8_e4m3fn, float8_e5m2, hifloat8.
+* @li scale_inv1: A matrix Tensor. The type support float32.
+* @li scale_inv2: A matrix Tensor. The type support float32.
+* @li bias: A matrix Tensor. The type support float16, bfloat16, float32.
+* @li scale: A matrix Tensor. The type support float32. \n
 *
 * @par Attributes:
 * @li group: A required String identifying the group of ranks
@@ -93,23 +96,36 @@ REG_OP(MatmulAllReduce)
 * [K, N] before multiplication. Default: "false".
 * @li gather_index: A int. Represents the input index for doing gather.
   Default: "0".
-* @li comm_turn: A int. Number of communications with AICPU. Default: "0". \n
+* @li comm_turn: A int. Number of communications with AICPU. Default: "0".
+* @li rank_size: A int. Number of rank num. Default: "0".
+* @li is_gather_out: A bool. If True, output gather_out matrix. Default: "true".
+* @li is_amax_out: A bool. If True, output amax matrix. Default: "true".
+* @li y_dtype: A int. Type of the matmul output. Default: "0". \n
 *
 * @par Outputs:
 * @li y: A matrix Tensor. The type support float16, bfloat16.
-* @li gather_out: A matrix Tensor. The type support float16, bfloat16. \n
+* @li gather_out: A matrix Tensor. The type support float16, bfloat16, float8_e4m3fn, float8_e5m2, hifloat8.
+* @li amax: A matrix Tensor. The type support float32. \n
 */
 REG_OP(AllGatherMatmul)
-    .INPUT(x1, TensorType({DT_FLOAT16, DT_BF16}))
-    .INPUT(x2, TensorType({DT_FLOAT16, DT_BF16}))
-    .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT16, DT_BF16}))
-    .OUTPUT(y, TensorType({DT_FLOAT16, DT_BF16}))
-    .OUTPUT(gather_out, TensorType({DT_FLOAT16, DT_BF16}))
+    .INPUT(x1, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2, DT_HIFLOAT8}))
+    .INPUT(x2, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2, DT_HIFLOAT8}))
+    .OPTIONAL_INPUT(scale_inv1, TensorType({DT_FLOAT}))
+    .OPTIONAL_INPUT(scale_inv2, TensorType({DT_FLOAT}))
+    .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
+    .OPTIONAL_INPUT(scale, TensorType({DT_FLOAT}))
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
+    .OUTPUT(gather_out, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2, DT_HIFLOAT8}))
+    .OUTPUT(amax, TensorType({DT_FLOAT}))
     .REQUIRED_ATTR(group, String)
     .ATTR(is_trans_a, Bool, false)
     .ATTR(is_trans_b, Bool, false)
     .ATTR(gather_index, Int, 0)
     .ATTR(comm_turn, Int, 0)
+    .ATTR(rank_size, Int, 0)
+    .ATTR(is_gather_out, Bool, true)
+    .ATTR(is_amax_out, Bool, false)
+    .ATTR(y_dtype, Int, 0)
     .OP_END_FACTORY_REG(AllGatherMatmul)
 
 /**

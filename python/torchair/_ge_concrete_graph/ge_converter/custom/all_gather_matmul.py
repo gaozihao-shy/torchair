@@ -27,7 +27,7 @@ from torchair._ge_concrete_graph.supported_declaration import _TypedTensor, F32,
 @declare_supported(
     [
         Support(F16(1024, 1024), F16(1024, 1024), hcom="94430305206192", world_size=8, gather_index=0,
-            gather_output=True, comm_turn=0),
+            gather_output=True, comm_turn=0, amax_output=False, y_dtype=0),
     ]
 )
 @register_fx_node_ge_converter(torch.ops.npu.npu_all_gather_base_mm.default)
@@ -36,25 +36,36 @@ def convert_npu_all_gather_base_mm(
     x2: Tensor,
     hcom: str,
     world_size: int,
+    scale_inv1: Optional[Tensor] = None,
+    scale_inv2: Optional[Tensor] = None,
     bias: Optional[Tensor] = None,
+    scale: Optional[Tensor] = None,
     gather_index: int=0,
     gather_output: bool=True,
     comm_turn: int = 0,
+    amax_output: bool=False,
+    y_dtype: int = 0,
     meta_outputs: TensorSpec = None
 ):
     transpose_x1 = False
     transpose_x2 = False
     '''NB: npu::npu_all_gather_base_mm(Tensor self, Tensor x2, str hcom, int world_size, *,
-       Tensor? bias=None, int gather_index=0, bool gather_output=True, int comm_turn=0) -> (Tensor, Tensor)'''
+       Tensor? scale_inv1=None, Tensor? scale_inv2=None, Tensor? bias=None, Tensor? scale=None, int gather_index=0,
+       bool gather_output=True, int comm_turn=0, bool amax_output=False, int y_dtype=0) -> (Tensor, Tensor, Tensor)'''
     check_dtype(self, x2, bias=bias)
     return ge.AllGatherMatmul(self,
                               x2,
+                              scale_inv1=scale_inv1,
+                              scale_inv2=scale_inv2,
                               bias=bias,
+                              scale=scale,
                               group=hcom,
                               gather_index=gather_index,
                               is_trans_a=transpose_x1,
                               is_trans_b=transpose_x2,
-                              comm_turn=comm_turn)
+                              comm_turn=comm_turn,
+                              amax_output=amax_output,
+                              y_dtype=y_dtype)
 
 
 def check_dtype(x1: Tensor, x2: Tensor, bias: Optional[Tensor]):
