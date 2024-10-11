@@ -124,7 +124,7 @@ class OpSummary:
         for axis, axis_size in self.graph.axis_vars.items():
             hint_axis_size = eval(f"{axis_size}", dict((str(s), v) for s, v in zip(self.graph.size_vars, sym_vals)))
             axis_hint_sizes[axis] = hint_axis_size
-        loop_size = functools.reduce(operator.mul, axis_hint_sizes.values())
+        loop_size = functools.reduce(operator.mul, axis_hint_sizes.values(), 1)
         axis_hint_sizes['loop_size'] = loop_size
         args_key = ','.join(
             [f"{k}={v}" for k, v in list(zip(self.graph.size_vars, sym_vals)) + list(axis_hint_sizes.items())])

@@ -80,6 +80,9 @@ class Reduction:
     value: str
     src: str
 
+    def __getitem__(self, index):  # Welford reduction
+        return self
+
     def __str__(self) -> str:
         return self.src
 
