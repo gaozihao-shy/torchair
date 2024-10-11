@@ -238,6 +238,49 @@ REG_OP(MatmulReduceScatter)
     .OP_END_FACTORY_REG(MatmulReduceScatter)
 
 /**
+* @brief Backwards calculation of MoeFinalizeRoutingV2.
+* @par Inputs:
+* @li grad_y: A 2D Tensor. Type is BFloat16, Float16 or Float32. Shape supports (NUM\_ROWS, H).
+* @li expanded_row_idx: A 1D Tensor. Type is Int32. Shape supports (NUM\_ROWS\*K). Values in Tensor are
+      [-1, NUM\_ROWS\*K-1] or [-1, active_num-1] or [-1, expert_num*expert_capacity-1].
+* @li expanded_x: A optional 2D or 3D Tensor. Type is BFloat16, Float16 or Float32. Shape supports (NUM\_ROWS\*K, H),
+      (active_num, H) or (expert_num, expert_capacity, H).
+* @li scales: An optional 2D Tensor. Type is BFloat16, Float16 or Float32. Shape supports (NUM\_ROWS, K).
+* @li expert_idx: An optional 2D Tensor. Type is Int32. Shape supports (NUM\_ROWS, K). Values in Tensor are
+      [0, expert_num-1].
+* @li bias: An optional 2D Tensor. Type is BFloat16, Float16 or Float32. Shape supports (expert_num, H).
+* @par Outputs:
+* @li grad_expanded_x: A 2D Tensor. Type is BFloat16, Float16 or Float32. Shape supports (NUM\_ROWS\*K, H),
+      (active_num, H) or (expert_num, expert_capacity, H).
+* @li grad_scales: A 2D Tensor. Type is BFloat16, Float16 or Float32. Shape supports (NUM\_ROWS, K).
+* @par Attributes:
+* @li drop_pad_mode: drop mode. Type is Int32. Default: 0. Value supports 0 or 1. When drop_pad_mode is 0 and
+      active_num is 0, expanded_x and grad_expanded_x shape are (NUM\_ROWS\*K, H). When drop_pad_mode is 0 and
+      active_num is between (0, NUM\_ROWS\*K), expanded_x and grad_expanded_x shape are (active_num, H).
+      When drop_pad_mode is 1, expert_num and expert_capacity are required and should be greater than 0,
+      expanded_x and grad_expanded_x shape are (expert_num, expert_capacity, H). 
+* @li active_num: active expert num. Type is Int32. Default: 0.
+* @li expert_num: expert num. Type is Int32. Default: 0.
+* @li expert_capacity: expert capacity. Type is Int32. Default: 0.
+*/
+REG_OP(MoeFinalizeRoutingV2Grad)
+    .INPUT(grad_y, "T1")
+    .INPUT(expanded_row_idx, "T2")
+    .OPTIONAL_INPUT(expanded_x, "T1")
+    .OPTIONAL_INPUT(scales, "T1")
+    .OPTIONAL_INPUT(expert_idx, "T2")
+    .OPTIONAL_INPUT(bias, "T1")
+    .OUTPUT(grad_expanded_x, "T1")
+    .OUTPUT(grad_scales, "T1")
+    .DATATYPE(T1, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .DATATYPE(T2, TensorType({DT_INT32}))
+    .ATTR(drop_pad_mode, Int, 0)
+    .ATTR(active_num, Int, 0)
+    .ATTR(expert_num, Int, 0)
+    .ATTR(expert_capacity, Int, 0)
+    .OP_END_FACTORY_REG(MoeFinalizeRoutingV2Grad)
+
+/**
 * @brief Function QuantBatchMatmulV3.
 
 * @par Inputs:

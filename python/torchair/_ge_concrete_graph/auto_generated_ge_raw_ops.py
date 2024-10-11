@@ -9,7 +9,8 @@ from torchair.ge._ge_graph import compat_as_bytes, compat_as_bytes_list
 from torchair.ge._ge_graph import trans_to_list_list_int, trans_to_list_list_float
 from torchair.ge._ge_graph import get_invalid_desc
 from torchair._ge_concrete_graph.compat_ir import ge_op, IrDef
-from torchair.ge import attr
+from torchair.ge import Tensor, DataType, attr
+from torchair._ge_concrete_graph.ge_converter import ge_op, IrDef
 # IR Const skipped as Deformed prototype
 # IR Constant skipped as Deformed prototype
 # IR Data skipped as Deformed prototype
@@ -76763,6 +76764,72 @@ def MoeFinalizeRoutingV2(expanded_x: Tensor, expanded_row_idx: Tensor, x1: Optio
     output_index += 1
 
     return y
+
+
+# This api is auto-generated from IR MoeFinalizeRoutingV2Grad
+@auto_convert_to_tensor([False, False, False, False, False, False], [False, False, True, True, True, True])
+def MoeFinalizeRoutingV2Grad(grad_y: Tensor, expanded_row_idx: Tensor, expanded_x: Optional[Tensor],
+                             scales: Optional[Tensor], expert_idx: Optional[Tensor], bias: Optional[Tensor], *,
+                             drop_pad_mode: int=0, active_num: int=0, expert_num: int=0, expert_capacity: int=0,
+                             dependencies=[], node_name=None):
+    """REG_OP(MoeFinalizeRoutingV2Grad)\n
+           .INPUT(grad_y, "T1")\n
+           .INPUT(expanded_row_idx, "T2")\n
+           .OPTIONAL_INPUT(expanded_x, "T1")\n
+           .OPTIONAL_INPUT(scales, "T1")\n
+           .OPTIONAL_INPUT(expert_idx, "T2")\n
+           .OPTIONAL_INPUT(bias, "T1")\n
+           .OUTPUT(grad_expanded_x, "T1")\n
+           .OUTPUT(grad_scales, "T1")\n
+           .ATTR(drop_pad_mode, Int, 0)\n
+           .ATTR(active_num, Int, 0)\n
+           .ATTR(expert_num, Int, 0)\n
+           .ATTR(expert_capacity, Int, 0)\n
+    """
+
+    # process inputs
+    inputs = {
+        "grad_y": grad_y,
+        "expanded_row_idx": expanded_row_idx,
+        "expanded_x": expanded_x,
+        "scales": scales,
+        "expert_idx": expert_idx,
+        "bias": bias,
+    }
+
+    # process attrs
+    attrs = {
+        "drop_pad_mode": attr.Int(drop_pad_mode),
+        "active_num": attr.Int(active_num),
+        "expert_num": attr.Int(expert_num),
+        "expert_capacity": attr.Int(expert_capacity),
+    }
+
+    # process outputs
+    outputs = [
+    "grad_expanded_x",
+    "grad_scales",
+    ]
+
+    return ge_op(
+        op_type="MoeFinalizeRoutingV2Grad",
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
+        ir=IrDef("MoeFinalizeRoutingV2Grad") \
+        .input("grad_y", "") \
+        .input("expanded_row_idx", "") \
+        .optional_input("expanded_x", "") \
+        .optional_input("scales", "") \
+        .optional_input("expert_idx", "") \
+        .optional_input("bias", "") \
+        .attr("drop_pad_mode", attr.Int(0)) \
+        .attr("active_num", attr.Int(0)) \
+        .attr("expert_num", attr.Int(0)) \
+        .attr("expert_capacity", attr.Int(0)) \
+        .output("grad_expanded_x" , "") \
+        .output("grad_scales" , "")
+    )
 
 
 #This api is auto-generated from IR Cmo
