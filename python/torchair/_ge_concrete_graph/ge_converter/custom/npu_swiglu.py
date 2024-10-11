@@ -32,10 +32,10 @@ from torchair._ge_concrete_graph.utils import dtype_promote
 @register_fx_node_ge_converter(torch.ops.npu.npu_swiglu.default)
 def conveter_aten_swiglu_default(
         self: Tensor,
-        dim: int=-1,
+        dim: int = -1,
         meta_outputs: TensorSpec = None):
     """ NB: aten::swiglu(Tensor self) -> Tensor """
-    return ge.SwiGlu(self,dim= dim)
+    return ge.SwiGlu(self, dim = dim)
 
 
 @register_fx_node_ge_converter(torch.ops.npu.npu_swiglu.out)

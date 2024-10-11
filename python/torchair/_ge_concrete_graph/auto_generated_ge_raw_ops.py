@@ -76799,7 +76799,7 @@ def Cmo(src: Tensor, *, max_size: int, type: int=6, dependencies=[], node_name=N
 
 # This api is auto-generated from IR SwiGlu
 @auto_convert_to_tensor([False], [False])
-def SwiGlu(x: Tensor, *, dim: int=-1, dependencies=[], node_name=None):
+def SwiGlu(x: Tensor, *, dim: int = -1, dependencies = [], node_name = None):
     """REG_OP(SwiGlu)\n
 .INPUT(x, "T")\n
 .OUTPUT(y, "T")\n
@@ -76833,7 +76833,7 @@ def SwiGlu(x: Tensor, *, dim: int=-1, dependencies=[], node_name=None):
 
 # This api is auto-generated from IR SwiGluGrad
 @auto_convert_to_tensor([False, False], [False, False])
-def SwiGluGrad(y_grad: Tensor,x: Tensor, *, dim: int=-1, dependencies=[], node_name=None):
+def SwiGluGrad(y_grad: Tensor, x: Tensor, *, dim: int=-1, dependencies=[], node_name=None):
     """REG_OP(SwiGluGrad)\n
 .INPUT(y_grad, "T")\n
 .INPUT(x, "T")\n
