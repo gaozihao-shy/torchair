@@ -146,6 +146,55 @@ REG_OP(GeluGrad)
     .OP_END_FACTORY_REG(GeluGrad)
 
 /**
+* @brief The GELUV2 activation function is x*Φ(x),
+* where Φ(x) the standard Gaussian cumulative distribution function.
+
+* @par Inputs:
+* One input, including: \n
+* x: A Tensor. Must be one of the following types: bfloat16, float16, float32. \n
+
+* @par Outputs:
+* y: A Tensor. Has the same type as "x". \n
+
+* @par Attributes:
+* approximate: A optional string. The gelu approximation algorithm to use: 'none' or 'tanh', default is 'none'. \n
+
+* @par Third-party framework compatibility:
+* Compatible with the Pytorch operator Gelu.
+*/
+REG_OP(GeluV2)
+    .INPUT(x, "T")
+    .OUTPUT(y, "T")
+    .DATATYPE(T, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
+    .ATTR(approximate, String, "none")
+    .OP_END_FACTORY_REG(GeluV2)
+
+/**
+* @brief Computes the gradient for the gelu of "x" .
+
+* @par Inputs:
+* Two inputs, including:
+* @li dy: A Tensor. Must be one of the following types:bfloat16, float16, float32.
+* @li x: A Tensor of the same type as "dy".
+
+* @par Outputs:
+* z: A Tensor. Has the same type as "dy".
+
+* @par Attributes:
+* approximate: A optional string. The gelu grad approximation algorithm to use: 'none' or 'tanh', default is 'none'. \n
+
+* @par Third-party framework compatibility
+* Compatible with the Pytorch operator GeluGrad.
+*/
+REG_OP(GeluGradV2)
+    .INPUT(dy, "T")
+    .INPUT(x, "T")
+    .OUTPUT(z, "T")
+    .DATATYPE(T, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
+    .ATTR(approximate, String, "none")
+    .OP_END_FACTORY_REG(GeluGradV2)
+
+/**
 *@brief The FastGelu activation function is x*e^(0.851*x)*(x-|x|)/(1+e^(-1.702|x|)). \n
 
 *@par Inputs:

@@ -52373,6 +52373,80 @@ def GeluGrad(dy: Tensor, x: Tensor, y: Tensor, *, dependencies=[], node_name=Non
     return z
 
 
+# This api is auto-generated from IR GeluV2
+@auto_convert_to_tensor([False], [False])
+def GeluV2(x: Tensor, *, approximate: str="none", dependencies=[], node_name=None):
+    """REG_OP(GeluV2)\n
+.INPUT(x, "T")\n
+.OUTPUT(y, "T")\n
+.ATTR(approximate, String, "none")\n
+"""
+
+    op = get_default_ge_graph().op.add()
+    op.type = "GeluV2"
+    op.name = next_unique_name(node_name, "GeluV2")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    op.input.append(x.tensor)
+    op.input_desc.add().CopyFrom(x.desc)
+    op.input_desc[-1].name = "x"
+
+    # process attrs
+    op.attr["approximate"].s = compat_as_bytes(approximate)
+
+    # process outputs
+    output_index = 0
+    op.output_desc.add().name = "y"
+    y = Tensor(op, output_index)
+    output_index += 1
+
+    # return outputs
+    return y
+
+
+# This api is auto-generated from IR GeluGradV2
+@auto_convert_to_tensor([False, False], [False, False])
+def GeluGradV2(dy: Tensor, x: Tensor, *, approximate: str="none", dependencies=[], node_name=None):
+    """REG_OP(GeluGradV2)\n
+.INPUT(dy, "T")\n
+.INPUT(x, "T")\n
+.OUTPUT(z, "T")\n
+.ATTR(approximate, String, "none")\n
+"""
+
+    op = get_default_ge_graph().op.add()
+    op.type = "GeluGradV2"
+    op.name = next_unique_name(node_name, "GeluGradV2")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    op.input.append(dy.tensor)
+    op.input_desc.add().CopyFrom(dy.desc)
+    op.input_desc[-1].name = "dy"
+    op.input.append(x.tensor)
+    op.input_desc.add().CopyFrom(x.desc)
+    op.input_desc[-1].name = "x"
+
+    # process attrs
+    op.attr["approximate"].s = compat_as_bytes(approximate)
+
+    # process outputs
+    output_index = 0
+    op.output_desc.add().name = "z"
+    z = Tensor(op, output_index)
+    output_index += 1
+
+    # return outputs
+    return z
+
+
 # This api is auto-generated from IR FastGelu
 @auto_convert_to_tensor([False], [False])
 def FastGelu(x: Tensor, *, dependencies=[], node_name=None):
