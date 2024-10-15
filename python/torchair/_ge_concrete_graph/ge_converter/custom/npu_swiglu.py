@@ -35,4 +35,4 @@ def conveter_aten_swiglu_default(
         dim: int = -1,
         meta_outputs: TensorSpec = None):
     """ NB: aten::swiglu(Tensor self) -> Tensor """
-    return ge.SwiGlu(self, dim = dim)
+    return ge.SwiGlu(self, dim=dim)
