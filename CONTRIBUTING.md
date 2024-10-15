@@ -407,3 +407,66 @@ print(graph_result)
     > **需要注意:**
     > 本段接口可以导出图的相关信息，请用户加强对相关数据的保护。
     > 请在接口的功能完成之后及时关闭相关选项。
+
+# 调整interpolate下的默认decomposition
+  **动机：**
+  pytorch中存在一些默认的decomposition旨在将算子decompose为更小的[算子集合](https://pytorch.org/docs/stable/torch.compiler_ir.html)，例如aten.upsample_nearest2d算子会在torch.compile的模式下被拆解为一系列小算子。
+  该行为有时不符合预期：
+  （1）、拆解为小算子后，对于特定的backend可能造成性能的裂化。
+  （2）、在export场景，不希望被拆解。
+  因此提供一种方式，在torchair中屏蔽原生pytorch中的某些decomposition。
+  **decomposition实现原理：**
+  1、使用装饰器register_decomposition将特定的atenIR拆解为被装饰函数所调用的小算子。
+'''
+@register_decomposition(aten.upsample_nearest2d.vec)
+@aten.upsample_nearest2d.vec.py_impl(DispatchKey.CompositeImplicitAutograd)
+@aten.upsample_nearest2d.vec.py_impl(DispatchKey.Autograd)
+def upsample_nearest2d_vec(input, output_size, scale_factors):
+    osize = upsample_compute_output_size(input.size(), output_size, scale_factors)
+    scale_h = get_scale_value(scale_factors, 0)
+    scale_w = get_scale_value(scale_factors, 1)
+
+    return upsample_nearest2d(input, osize, scale_h, scale_w)
+'''
+  2、[特殊场景]某些atenIR存在特殊的dispatch key，如DispatchKey.CompositeImplicitAutograd。该dispatch key对应的C++
+  实现，是无法进行dynamic=True时torch.compile模式下的sym符号推导。此时，通过aten.upsample_nearest2d.vec.py_impl装饰器
+  将该dispatch key注册python实现解决该问题。
+  **调整默认decomposition:**
+  通过上述分析，可以发现interpolate api下涉及的decomposition均来自于被aten.upsample_nearest2d.vec.py_impl所装饰的函数。
+  因此解决方案为，将被装饰函数最后一行的'upsample_nearest2d'替换为'torch.ops.aten.upsample_nearest2d'的算子IR调用，同时
+  取消'torch.ops.aten.upsample_nearest2d'算子的对应的decomposition注册。
+  关键实现：
+'''
+def new_upsample_nearest2d_vec(input_tensor, output_size, scale_factors):
+    osize = upsample_compute_output_size(
+        input_tensor.size(), output_size, scale_factors)
+    scale_h = get_scale_value(scale_factors, 0)
+    scale_w = get_scale_value(scale_factors, 1)
+
+    return torch.ops.aten.upsample_nearest2d(input_tensor, osize, scale_h, scale_w)
+
+replace_aten_ops = {
+    'aten.upsample_nearest2d.vec': new_upsample_nearest2d_vec,
+}
+
+disable_aten_ops = [
+    'aten.upsample_nearest2d.default',
+]
+
+def adjust_implicit_decomposition():
+    for op_override in decomposition_table.keys():
+        if str(op_override) in disable_aten_ops:
+            if DispatchKey.Autograd in op_override.py_kernels:
+                op_override.py_kernels.pop(DispatchKey.Autograd)
+            if DispatchKey.CompositeImplicitAutograd in op_override.py_kernels:
+                op_override.py_kernels.pop(
+                    DispatchKey.CompositeImplicitAutograd)
+        if str(op_override) in replace_aten_ops:
+            if DispatchKey.Autograd in op_override.py_kernels:
+                op_override.py_kernels[DispatchKey.Autograd] = replace_aten_ops[str(
+                    op_override)]
+            if DispatchKey.CompositeImplicitAutograd in op_override.py_kernels:
+                op_override.py_kernels[DispatchKey.CompositeImplicitAutograd] = replace_aten_ops[str(
+                    op_override)]
+'''
+    综上所述，如果您有屏蔽某些aten算子的decomposition的需求使用上述方法，欢迎贡献相关代码至python/torchair/_utils/adjust_implicit_decomposition.py。
