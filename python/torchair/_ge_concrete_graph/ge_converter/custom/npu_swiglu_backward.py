@@ -36,4 +36,4 @@ def conveter_aten_swiglu_backward_default(
         dim: int = -1,
         meta_outputs: TensorSpec = None):
     """ NB: aten::swiglu_backward(Tensor y_grad, Tensor self) -> Tensor """
-    return ge.SwiGluGrad(y_grad, x, dim = dim)
+    return ge.SwiGluGrad(y_grad, x, dim= dim)
