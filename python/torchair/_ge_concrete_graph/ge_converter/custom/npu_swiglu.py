@@ -36,10 +36,3 @@ def conveter_aten_swiglu_default(
         meta_outputs: TensorSpec = None):
     """ NB: aten::swiglu(Tensor self) -> Tensor """
     return ge.SwiGlu(self, dim = dim)
-
-
-@register_fx_node_ge_converter(torch.ops.npu.npu_swiglu.out)
-def conveter_aten_swiglu_out(
-        self: Tensor, dim: int, *, out: Tensor = None, meta_outputs: TensorSpec = None
-):
-    """NB: aten::swiglu.out(Tensor self, *, Tensor(a!) out) -> Tensor(a!)"""
