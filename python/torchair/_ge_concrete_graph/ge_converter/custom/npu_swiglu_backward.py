@@ -27,7 +27,7 @@ from torchair._ge_concrete_graph.utils import dtype_promote
 
 @declare_supported([
     Support(F32(2, 2), F32(2, 2)),
-    Support(F16(2, 2), F32(2, 2)),
+    Support(F16(2, 2), F16(2, 2)),
 ])
 @register_fx_node_ge_converter(torch.ops.npu.npu_swiglu_backward.default)
 def conveter_aten_swiglu_backward_default(
