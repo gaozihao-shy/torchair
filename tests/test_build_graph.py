@@ -2,15 +2,13 @@ import contextlib
 import os
 import unittest
 from typing import List, Set
+import torch
+from torch._inductor.virtualized import V
+import npu_extension_for_inductor
+from npu_extension_for_inductor.npu import NPUKernel, DummyKernel
 
 os.environ['ASCIR_NOT_READY'] = '1'
 os.environ['NPU_INDUCTOR_DUMMY_KERNEL'] = '1'
-os.environ['TORCH_COMPILE_DEBUG'] = '1'
-
-import npu_extension_for_inductor
-from npu_extension_for_inductor.npu import NPUKernel
-import torch
-from torch._inductor.virtualized import V
 
 
 @contextlib.contextmanager
@@ -29,7 +27,7 @@ class KernelCapture:
         self.origin = V.set_kernel_handler
 
     def watch_npu_kernel(self, kernel):
-        if type(kernel) is NPUKernel:
+        if isinstance(kernel, NPUKernel) and not isinstance(kernel, DummyKernel):
             self.kernels.add(kernel)
         return self.origin(kernel)
 

@@ -75,13 +75,16 @@ run_test() {
   rm -rf "${TEST_PATH}"
   mkdir -pv "${TEST_PATH}"
   cp -r "${TORCHAIR_ROOT}/python" "${TEST_PATH}"
+  export PYTHONPATH="${TEST_PATH}/python"
+  cd "${TEST_PATH}"
 
-  cd "${TEST_PATH}/python" && ${PYTHON_BIN_PATH} -m pip install -e . && cd "${TEST_PATH}"
   if [[ "X$TYPE" = "Xut" ]]; then
     ${PYTHON_BIN_PATH} -m unittest discover -s "${TORCHAIR_ROOT}/tests" -p "test_*.py"
   elif [[ "X$TYPE" = "Xst" ]]; then
     ${PYTHON_BIN_PATH} -m unittest discover -s "${TORCHAIR_ROOT}/tests" -p "test_*.py"
   fi
+  mkdir -pv "${TORCHAIR_ROOT}/coverage"
+  lcov --capture --initial --directory . --output-file "${TORCHAIR_ROOT}/coverage/coverage.info"
 }
 
 main() {
