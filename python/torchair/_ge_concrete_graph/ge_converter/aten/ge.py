@@ -25,6 +25,7 @@ from torchair._ge_concrete_graph.supported_declaration import _TypedTensor, F32,
     U8, BOOL, Support
 from torchair._ge_concrete_graph.utils import dtype_promote
 
+
 def check_support_dtype(self, other):
     self_dtype = self.dtype
     if isinstance(other, Tensor):
