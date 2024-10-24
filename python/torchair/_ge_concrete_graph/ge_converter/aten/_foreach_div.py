@@ -27,7 +27,7 @@ def conveter_aten__foreach_div_Scalar(
     self: List[Tensor], scalar: Union[Number, Tensor], meta_outputs: List[TensorSpec] = None
 ):
     """NB: aten::_foreach_div.Scalar(Tensor[] self, Scalar scalar) -> Tensor[]"""
-    raise NotImplementedError("torch.ops.aten._foreach_div.Scalar ge_converter is not implemented!")
+    return ge.ForeachDivScalar(self, scalar)
 
 
 @register_fx_node_ge_converter(torch.ops.aten._foreach_div.List)
@@ -35,7 +35,7 @@ def conveter_aten__foreach_div_List(
     self: List[Tensor], other: List[Tensor], meta_outputs: List[TensorSpec] = None
 ):
     """NB: aten::_foreach_div.List(Tensor[] self, Tensor[] other) -> Tensor[]"""
-    raise NotImplementedError("torch.ops.aten._foreach_div.List ge_converter is not implemented!")
+    return ge.ForeachDivList(self, other)
 
 
 @register_fx_node_ge_converter(torch.ops.aten._foreach_div.ScalarList)
@@ -43,7 +43,7 @@ def conveter_aten__foreach_div_ScalarList(
     self: List[Tensor], scalars: Union[List[Number], Tensor], meta_outputs: List[TensorSpec] = None
 ):
     """NB: aten::_foreach_div.ScalarList(Tensor[] self, Scalar[] scalars) -> Tensor[]"""
-    raise NotImplementedError("torch.ops.aten._foreach_div.ScalarList ge_converter is not implemented!")
+    return ge.ForeachDivScalarList(self, scalars)
 
 
 @register_fx_node_ge_converter(torch.ops.aten._foreach_div.Scalar_out)
@@ -54,7 +54,7 @@ def conveter_aten__foreach_div_Scalar_out(
     out: List[Tensor] = None
 ):
     """NB: aten::_foreach_div.Scalar_out(Tensor[] self, Scalar scalar, *, Tensor(a!)[] out) -> ()"""
-    raise NotImplementedError("torch.ops.aten._foreach_div.Scalar_out ge_converter is not implemented!")
+    raise RuntimeError("torch.ops.aten._foreach_div.Scalar_out ge_converter is not supported!")
 
 
 @register_fx_node_ge_converter(torch.ops.aten._foreach_div.List_out)
@@ -65,7 +65,7 @@ def conveter_aten__foreach_div_List_out(
     out: List[Tensor] = None
 ):
     """NB: aten::_foreach_div.List_out(Tensor[] self, Tensor[] other, *, Tensor(a!)[] out) -> ()"""
-    raise NotImplementedError("torch.ops.aten._foreach_div.List_out ge_converter is not implemented!")
+    raise RuntimeError("torch.ops.aten._foreach_div.List_out ge_converter is not supported!")
 
 
 @register_fx_node_ge_converter(torch.ops.aten._foreach_div.ScalarList_out)
@@ -76,4 +76,4 @@ def conveter_aten__foreach_div_ScalarList_out(
     out: List[Tensor] = None
 ):
     """NB: aten::_foreach_div.ScalarList_out(Tensor[] self, Scalar[] scalars, *, Tensor(a!)[] out) -> ()"""
-    raise NotImplementedError("torch.ops.aten._foreach_div.ScalarList_out ge_converter is not implemented!")
+    raise RuntimeError("torch.ops.aten._foreach_div.ScalarList_out ge_converter is not supported!")
