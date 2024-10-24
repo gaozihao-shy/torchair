@@ -35,7 +35,7 @@ def conveter_aten__foreach_mul_List(
     self: List[Tensor], other: List[Tensor], meta_outputs: List[TensorSpec] = None
 ):
     """NB: aten::_foreach_mul.List(Tensor[] self, Tensor[] other) -> Tensor[]"""
-    return ge.ForeachMulList(self,other)
+    return ge.ForeachMulList(self, other)
 
 
 @register_fx_node_ge_converter(torch.ops.aten._foreach_mul.ScalarList)

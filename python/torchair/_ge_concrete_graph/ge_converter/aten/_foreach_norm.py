@@ -27,7 +27,7 @@ def conveter_aten__foreach_norm_scalar(
     self: List[Tensor],
     scalar: Union[Number, Tensor] = 2,
     meta_outputs: List[TensorSpec] = None):
-    """NB: aten::_foreach_lerp.Scalar(Tensor[] self, Tensor[] tensors1, Scalar weight) -> Tensor[]"""
+    """NB: aten::_foreach_norm.Scalar(Tensor[] self, Union[Number, Tensor] scalar) -> Tensor[]"""
     return ge.ForeachNorm(self, scalar)
 
 
