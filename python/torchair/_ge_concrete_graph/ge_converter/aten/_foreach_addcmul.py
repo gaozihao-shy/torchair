@@ -31,7 +31,7 @@ def conveter_aten__foreach_addcmul_Scalar(
     meta_outputs: List[TensorSpec] = None,
 ):
     """NB: aten::_foreach_addcmul.Scalar(Tensor[] self, Tensor[] tensor1, Tensor[] tensor2, Scalar value=1) -> Tensor[]"""
-    raise NotImplementedError("torch.ops.aten._foreach_addcmul.Scalar ge_converter is not implemented!")
+    return ge.ForeachAddcmulScalar(self, tensor1, tensor2, value)
 
 
 @register_fx_node_ge_converter(torch.ops.aten._foreach_addcmul.ScalarList)
