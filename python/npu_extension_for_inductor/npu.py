@@ -17,7 +17,7 @@ import torch  # noqa
 from torch._inductor.codegen.triton import TritonScheduling
 
 from torch._inductor.codegen.wrapper import WrapperCodeGen
-from torch._inductor.ir import LoopBody, TensorBox, IRNode, Loops, StorageBox, FlexibleLayout, ComputedBuffer, Pointwise
+from torch._inductor.ir import LoopBody
 from torch._inductor.scheduler import BaseSchedulerNode, BaseScheduling, SchedulerNode
 from torch._inductor.utils import sympy_symbol, get_kernel_metadata
 from torch._inductor.virtualized import V
@@ -197,7 +197,6 @@ class NPUKernel(Kernel):
         signature_args = ', '.join(args + ["*"] + kw_args) if len(kw_args) else ', '.join(args)
         call_args = ', '.join(call_args + [f"{v}={v}" for v in kw_args])
 
-        graph_fn = self.graph.name
         self._kernel_def.clear()
         kernel_var_name = f"{self._kernel}_compiled"
 
@@ -394,25 +393,27 @@ class NPUScheduling(BaseScheduling):
         self._fuse_judge = TritonScheduling(scheduler)
 
     def can_fuse_npu(self, node1: BaseSchedulerNode, node2: BaseSchedulerNode):
-        if len(node1.get_nodes()) == 0 or len(node2.get_nodes()) == 0:
-            return True
-        body1 = getattr(node1.get_nodes()[0], "_body", None)
-        body2 = getattr(node2.get_nodes()[0], "_body", None)
-        assert body1 and body2, f"Node {node1.node.name} or {node2.node.name} has no body"
-        if str(body1.var_ranges) != str(body2.var_ranges):
-            print(f"Cannot fuse {node1.debug_str()} and {node2.debug_str()} due to different var_ranges", flush=True)
+        def get_cat_names(node):
+            cat_names = []
+            for snode in node.get_nodes():
+                if 'ops.concat' in snode.debug_str():
+                    cat_names.append(snode.get_name())
+            return cat_names
+
+        if len(get_cat_names(node1)) > 0:
             return False
-        return True
+
+        node2_cat_names = get_cat_names(node2)
+        if len(node2_cat_names) != 1:
+            return False
+
+        return node2_cat_names[0] in [u.get_name() for u in node1.users]
 
     def can_fuse_vertical(self, node1: BaseSchedulerNode, node2: BaseSchedulerNode):
-        if os.getenv("NPU_INDUCTOR_NO_FUSE", None) == "1":
-            return False
-        return self._fuse_judge.can_fuse_vertical(node1, node2) and self.can_fuse_npu(node1, node2)
+        return self._fuse_judge.can_fuse_vertical(node1, node2) or self.can_fuse_npu(node1, node2)
 
     def can_fuse_horizontal(self, node1: BaseSchedulerNode, node2: BaseSchedulerNode):
-        if os.getenv("NPU_INDUCTOR_NO_FUSE", None) == "1":
-            return False
-        return self._fuse_judge.can_fuse_vertical(node1, node2) and self.can_fuse_npu(node1, node2)
+        return self._fuse_judge.can_fuse_vertical(node1, node2) or self.can_fuse_npu(node1, node2)
 
     def group_fn(self, sizes):
         return self._fuse_judge.group_fn(sizes)
@@ -502,105 +503,3 @@ class NpuWrapperCodeGen(WrapperCodeGen):
                 from npu_extension_for_inductor import compiler as npu_compiler
             """
         )
-
-
-def as_default_inductor_backend():
-    from torch._inductor.codegen.common import register_backend_for_device
-    register_backend_for_device("cpu", NPUScheduling, NpuWrapperCodeGen)
-    register_backend_for_device("npu", NPUScheduling, NpuWrapperCodeGen)
-    import atexit
-    atexit.register(lambda: OP_SUMMARY.save())
-
-    from torch._inductor.lowering import fallback_handler
-    from torch._inductor.lowering import lowerings
-
-    def _wrap_npu(op, f):
-        class _OpState:
-            CACHED_STATE: Dict[str, "_OpState"] = dict()
-
-            @classmethod
-            def get_cached_state(cls, op, tensor_box) -> "_OpState":
-                if op not in cls.CACHED_STATE:
-                    state = _OpState(op)
-                    with patch.object(FlexibleLayout, "allow_indexing", True):
-                        is_supported_box(tensor_box, state)
-                    cls.CACHED_STATE[op] = state
-                return cls.CACHED_STATE[op]
-
-            def __init__(self, op):
-                self.op = op
-                self.fallback_reason: str = ""
-
-            def fallback(self, reason: str):
-                self.fallback_reason = reason
-
-            @property
-            def is_supported(self):
-                return not self.fallback_reason
-
-        def is_supported_box(tensor_box, state: _OpState):
-            if not isinstance(tensor_box, TensorBox):
-                return True
-            if not isinstance(tensor_box.data, StorageBox):
-                return True
-            if not isinstance(tensor_box.data.data, (Pointwise, Reduction)):
-                return True
-
-            box: StorageBox = tensor_box.data
-            buffer = ComputedBuffer(
-                name=str(op),
-                layout=FlexibleLayout(
-                    device=box.data.get_device(),
-                    dtype=box.data.get_dtype(),
-                    size=box.data.get_size(),
-                ).as_fixed(),
-                data=box.data)
-
-            _, body = buffer.simplify_and_reorder()
-            buf_desc = dict()
-            buf_desc[buffer.name] = BufDesc(size=buffer.layout.size, dtype=box.data.get_dtype(), is_output=True)
-            for buf in buffer.get_reads():
-                if buf.name not in buf_desc:
-                    buf_desc[buf.name] = BufDesc(size=buf.size, dtype=V.graph.get_dtype(buf.name))
-            ranges = body.var_ranges
-            indexes = list(body.indexing_exprs.values())
-            kernel = DummyKernel(var_ranges=ranges, indexing_exprs=indexes, buf_desc=buf_desc)
-            kernel.node_to_bounds = body.bounds().get_bounds()
-
-            ranges = [[sympy.Symbol(f"{k}")] for k in dict(body.var_ranges).keys()]
-
-            with kernel:
-                body(*ranges)
-
-            if kernel.graph.fallback_reason:
-                state.fallback(kernel.graph.fallback_reason)
-                return False
-
-            return True
-
-        @functools.wraps(f)
-        def wrapper(*args, **kwargs):
-            if os.getenv("NPU_INDUCTOR_ALWAYS_FALLBACK", None) == "1" and isinstance(op, torch._ops.OpOverload):
-                print(f"Fallback {op} as: env NPU_INDUCTOR_ALWAYS_FALLBACK=1", flush=True)
-                return fallback_handler(op, add_to_fallback_set=False)(*args, **kwargs)
-
-            if "inductor" in str(op):
-                return fallback_handler(op, add_to_fallback_set=False)(*args, **kwargs)
-
-            tensor_box = f(*args, **kwargs)
-
-            if os.getenv("NPU_INDUCTOR_DISABLE_FALLBACK", None) == "1":
-                return tensor_box
-
-            state: _OpState = _OpState.get_cached_state(op, tensor_box)
-            if not state.is_supported:
-                print(f"Fallback {op} as: {state.fallback_reason}", flush=True)
-                OP_SUMMARY.fallback(op, state.fallback_reason)
-                return fallback_handler(op, add_to_fallback_set=False)(*args, **kwargs)
-
-            return tensor_box
-
-        return wrapper
-
-    for op, lower_fn in lowerings.items():
-        lowerings[op] = _wrap_npu(op, lower_fn)

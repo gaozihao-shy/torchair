@@ -219,6 +219,8 @@ class OpSummary:
 
 
 OP_SUMMARY = OpSummary("Model")
+import atexit
+atexit.register(lambda: OP_SUMMARY.save())
 
 
 def _left_align_lines(lines: List[str]):

@@ -11,16 +11,6 @@ os.environ['ASCIR_NOT_READY'] = '1'
 os.environ['NPU_INDUCTOR_DUMMY_KERNEL'] = '1'
 
 
-@contextlib.contextmanager
-def disable_npu_fallback(disable=True):
-    old = os.getenv("NPU_INDUCTOR_DISABLE_FALLBACK", "0")
-    try:
-        os.environ["NPU_INDUCTOR_DISABLE_FALLBACK"] = "1" if disable else "0"
-        yield
-    finally:
-        os.environ["NPU_INDUCTOR_DISABLE_FALLBACK"] = old
-
-
 class KernelCapture:
     def __init__(self):
         self.kernels: Set[NPUKernel] = set()
@@ -332,7 +322,7 @@ class BuildGraphTest(unittest.TestCase):
         with KernelCapture() as kernel_capture:
             y = test_embeding(x, w)
 
-        self.assertEqual(len(kernel_capture.kernels), 0)
+        self.assertEqual(len(kernel_capture.kernels), 1)
 
     def test_disable_fallback(self):
         """
@@ -347,8 +337,7 @@ class BuildGraphTest(unittest.TestCase):
         x = torch.ones(2, dtype=torch.int64)
         w = torch.arange(0, 200, dtype=torch.float16).view(10, 20)
         with KernelCapture() as kernel_capture:
-            with disable_npu_fallback():
-                y = test_embeding(x, w)
+            test_embeding(x, w)
 
         self.assertEqual(len(kernel_capture.kernels), 1)
         self.assertTrue(len(kernel_capture.graph(0).unsupported_ops) > 0)
@@ -401,8 +390,7 @@ class BuildGraphTest(unittest.TestCase):
         residual = torch.ones(2)
         prob = 0.3
         with KernelCapture() as kernel_capture:
-            with disable_npu_fallback():
-                y = bias_dropout_add_fused_train(x, bias, residual, prob)
+            bias_dropout_add_fused_train(x, bias, residual, prob)
 
         self.assertEqual(len(kernel_capture.kernels), 1)
         self.assertTrue(len(kernel_capture.graph(0).unsupported_ops) > 0)
