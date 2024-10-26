@@ -5,7 +5,7 @@ from typing import List, Set
 import torch
 from torch._inductor.virtualized import V
 import npu_extension_for_inductor
-from npu_extension_for_inductor.npu import NPUKernel, DummyKernel
+from npu_extension_for_inductor.npu import NPUKernel
 
 os.environ['ASCIR_NOT_READY'] = '1'
 os.environ['NPU_INDUCTOR_DUMMY_KERNEL'] = '1'
@@ -17,7 +17,7 @@ class KernelCapture:
         self.origin = V.set_kernel_handler
 
     def watch_npu_kernel(self, kernel):
-        if isinstance(kernel, NPUKernel) and not isinstance(kernel, DummyKernel):
+        if isinstance(kernel, NPUKernel):
             self.kernels.add(kernel)
         return self.origin(kernel)
 

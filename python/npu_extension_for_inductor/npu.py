@@ -362,12 +362,6 @@ class NPUKernel(Kernel):
         return str(index)
 
 
-class DummyKernel(NPUKernel):
-    def __init__(self, *args, **kwargs):
-        with patch.object(NPUKernel, "next_kernel_name", lambda: "DummyKernel"):
-            super().__init__(*args, **kwargs)
-
-
 def _node_comment(node: Union[BaseSchedulerNode, List[BaseSchedulerNode]]):
     node = node if isinstance(node, (list, tuple)) else [node]
     origin_str, detailed_origin_str = get_kernel_metadata(node, V.graph.wrapper_code)
