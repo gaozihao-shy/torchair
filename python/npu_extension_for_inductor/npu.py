@@ -386,7 +386,8 @@ class NPUScheduling(BaseScheduling):
         self.scheduler = scheduler
         self._fuse_judge = TritonScheduling(scheduler)
 
-    def can_fuse_npu(self, node1: BaseSchedulerNode, node2: BaseSchedulerNode):
+    @classmethod
+    def can_fuse_npu(cls, node1: BaseSchedulerNode, node2: BaseSchedulerNode):
         def get_cat_names(node):
             cat_names = []
             for snode in node.get_nodes():
@@ -407,7 +408,7 @@ class NPUScheduling(BaseScheduling):
         return self._fuse_judge.can_fuse_vertical(node1, node2) or self.can_fuse_npu(node1, node2)
 
     def can_fuse_horizontal(self, node1: BaseSchedulerNode, node2: BaseSchedulerNode):
-        return self._fuse_judge.can_fuse_vertical(node1, node2) or self.can_fuse_npu(node1, node2)
+        return self._fuse_judge.can_fuse_horizontal(node1, node2)
 
     def group_fn(self, sizes):
         return self._fuse_judge.group_fn(sizes)
