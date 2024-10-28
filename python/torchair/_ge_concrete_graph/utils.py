@@ -416,8 +416,8 @@ def foreach_promote_int64(x):
     if not isinstance(x, Tensor):
         x_dtype = torch_type_to_ge_type(utils.type_to_dtype(type(x)))
         if x_dtype == DataType.DT_INT64:
-             x = dtype_promote(x, target_dtype=DataType.DT_FLOAT)
+            x = dtype_promote(x, target_dtype=DataType.DT_FLOAT)
     else:
         if x.dtype == DataType.DT_INT64:
-             x = dtype_promote(x, target_dtype=DataType.DT_FLOAT)
+            x = dtype_promote(x, target_dtype=DataType.DT_FLOAT)
     return x
