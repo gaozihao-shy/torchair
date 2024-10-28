@@ -39,13 +39,6 @@ def conveter_aten__foreach_add_Scalar(
     return ge.ForeachAddScalar(self, scalar)
 
 
-@declare_supported(
-    [
-        Support([F32(2, 2, 2),F32(2,3), F32(2,3)], [F32(2, 2, 2),F32(2,3), F32(2,3)]),
-        Support([F16(2, 2, 2),F16(2,3), F16(2,3)], [F16(2, 2, 2),F16(2,3), F16(2,3)]),
-        Support([BF16(2, 2, 2),BF16(2,3), BF16(2,3)], [BF16(2, 2, 2),BF16(2,3), BF16(2,3)]),
-    ]
-)
 @register_fx_node_ge_converter(torch.ops.aten._foreach_add.List)
 def conveter_aten__foreach_add_List(
     self: List[Tensor],
