@@ -3,7 +3,6 @@ import contextlib
 import sympy
 
 import torch
-import torch._prims_common as utils
 from torchair.core.utils import logger
 from torchair._ge_concrete_graph.ge_ir_pb2 import GraphDef
 from torchair.ge._ge_graph import compat_as_bytes, DataType, is_sym, Tensor, \
@@ -410,14 +409,3 @@ def normalize_max_value(srcdtype: DataType):
     else:
         max_value = float("inf")
     return max_value
-
-
-def foreach_promote_int64(x):
-    if not isinstance(x, Tensor):
-        x_dtype = torch_type_to_ge_type(utils.type_to_dtype(type(x)))
-        if x_dtype == DataType.DT_INT64:
-            x = dtype_promote(x, target_dtype=DataType.DT_FLOAT)
-    else:
-        if x.dtype == DataType.DT_INT64:
-            x = dtype_promote(x, target_dtype=DataType.DT_FLOAT)
-    return x
