@@ -25,9 +25,9 @@ from torchair._ge_concrete_graph.supported_declaration import F32, F16, BF16, I3
 
 @declare_supported(
     [
-        Support([F32(2, 2, 2), F32(2,3), F32(2,3)], [F32(2, 2, 2), F32(2,3), F32(2,3)]),
-        Support([F16(2, 2, 2), F16(2,3), F16(2,3)], [F16(2, 2, 2), F16(2,3), F16(2,3)]),
-        Support([BF16(2, 2, 2), BF16(2,3), BF16(2,3)], [BF16(2, 2, 2), BF16(2,3), BF16(2,3)]),
+        Support([F32(2, 2, 2), F32(2, 3), F32(2, 3)], [F32(2, 2, 2), F32(2, 3), F32(2, 3)]),
+        Support([F16(2, 2, 2), F16(2, 3), F16(2, 3)], [F16(2, 2, 2), F16(2, 3), F16(2, 3)]),
+        Support([BF16(2, 2, 2), BF16(2, 3), BF16(2, 3)], [BF16(2, 2, 2), BF16(2, 3), BF16(2, 3)]),
     ]
 )
 @register_fx_node_ge_converter(torch.ops.aten._foreach_pow.List)
@@ -40,9 +40,9 @@ def conveter_aten__foreach_pow_List(
 
 @declare_supported(
     [
-        Support([F32(2, 2, 2), F32(2,3), F32(2,3)], 1.),
-        Support([F16(2, 2, 2), F16(2,3), F16(2,3)], 1.),
-        Support([BF16(2, 2, 2), BF16(2,3), BF16(2,3)], 1.),
+        Support([F32(2, 2, 2), F32(2, 3), F32(2, 3)], 1.),
+        Support([F16(2, 2, 2), F16(2, 3), F16(2, 3)], 1.),
+        Support([BF16(2, 2, 2), BF16(2, 3), BF16(2, 3)], 1.),
     ]
 )
 @register_fx_node_ge_converter(torch.ops.aten._foreach_pow.Scalar)
@@ -55,9 +55,9 @@ def conveter_aten__foreach_pow_Scalar(
 
 @declare_supported(
     [
-        Support([F32(2, 2, 2), F32(2,3), F32(2,3)], [1., 1., 1.]),
-        Support([F16(2, 2, 2), F16(2,3), F16(2,3)], [1., 1., 1.]),
-        Support([BF16(2, 2, 2), BF16(2,3), BF16(2,3)], [1., 1., 1.]),
+        Support([F32(2, 2, 2), F32(2, 3), F32(2, 3)], [1., 1., 1.]),
+        Support([F16(2, 2, 2), F16(2, 3), F16(2, 3)], [1., 1., 1.]),
+        Support([BF16(2, 2, 2), BF16(2, 3), BF16(2, 3)], [1., 1., 1.]),
     ]
 )
 @register_fx_node_ge_converter(torch.ops.aten._foreach_pow.ScalarList)
