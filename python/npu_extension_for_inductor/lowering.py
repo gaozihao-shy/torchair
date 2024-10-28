@@ -6,6 +6,13 @@ from torch._inductor.lowering import register_lowering
 from torch._inductor.virtualized import ops
 
 
+class UBConcat(Pointwise):
+    def __init__(self, *args, dim, input_sizes, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.dim = dim
+        self.input_sizes = input_sizes
+
+
 @register_lowering(torch.ops.aten.cat)
 def pointwise_cat(inputs, dim=0):
     for inp in inputs:
@@ -25,11 +32,13 @@ def pointwise_cat(inputs, dim=0):
     new_size = list(inputs[0].get_size())
     new_size[dim] = inputs_ranges[-1][-1]
 
-    box = Pointwise.create(
+    box = UBConcat.create(
         device=inputs[0].get_device(),
         dtype=inputs[0].get_dtype(),
         inner_fn=inner_fn,
         ranges=new_size,
+        dim=dim,
+        input_sizes=[inp.get_size() for inp in inputs]
     )
     box.realize()
     return box
