@@ -22,10 +22,10 @@ class KernelCapture:
         return self.origin(kernel)
 
     def kernel(self, index):
-        return list(self.kernels)[index]
+        return sorted(self.kernels, key=lambda k: k.kernel_name)[index]
 
     def graph(self, index):
-        return list(self.kernels)[index].graph
+        return sorted(self.kernels, key=lambda k: k.kernel_name)[index].graph
 
     def graph_str(self, index, replace_name):
         graph = self.graph(index)
@@ -355,7 +355,7 @@ class BuildGraphTest(unittest.TestCase):
         with KernelCapture() as kernel_capture:
             inference(data1, data2)
 
-        output = kernel_capture.graph(0).ops[-1]
+        output = kernel_capture.graph(-1).ops[-1]
         self.assertEqual([str(v) for v in output.attrs[f'{output.name}.y.size']][:2], ['2', '2'])
 
     def test_view_road_transpose_broadcast(self):

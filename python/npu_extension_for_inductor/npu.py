@@ -1,6 +1,7 @@
 import dataclasses
 import functools
 import itertools
+import contextlib
 import os
 from typing import List, Iterable, Dict, Union
 from unittest.mock import patch
@@ -25,7 +26,7 @@ from torch._inductor.codegen.common import (
     IndentedBuffer,
     SizeArg, Kernel, OpOverrides,
 )
-from npu_extension_for_inductor.common.symbols import AscExpr, Loop
+from npu_extension_for_inductor.common.symbols import AscExpr, Loop, DenseLoop
 from npu_extension_for_inductor.common.utils import TypeUtils
 from npu_extension_for_inductor.ir import IR as ir, _Tensor, _Scalar
 
@@ -104,7 +105,7 @@ class NPUKernel(Kernel):
     overrides = NPUOverrides
     _index = 0
 
-    def __init__(self, *, var_ranges, indexing_exprs, buf_desc, comments=None):
+    def __init__(self, *, buf_desc, comments=None):
         super().__init__()
         self._buf_desc: Dict[str:BufDesc] = buf_desc
         self.dtype = next(iter(self._buf_desc.values())).asc_dtype
@@ -113,34 +114,23 @@ class NPUKernel(Kernel):
         self._kernel_def = IndentedBuffer()
         self.graph = ASCGraph(name=f"{self._kernel}Graph")
         self._indirect_to_scalar: Dict[str, _Scalar] = dict()
-        self._size_vars = set()
-        self._axis_exprs = dict()
-        for axis, expr in var_ranges.items():
-            expr = V.graph.sizevars.simplify(expr)
-            self._size_vars.update(expr.free_symbols)
-            self._axis_exprs[sympy.Symbol(axis.name)] = expr
-        for expr in indexing_exprs:
-            expr = V.graph.sizevars.simplify(expr)
-            self._size_vars.update([s for s in expr.free_symbols if s.name.startswith('s')])
-        for desc in self._buf_desc.values():
-            desc.size = [V.graph.sizevars.simplify(v) for v in desc.size]
-            for size in desc.size:
-                self._size_vars.update(size.free_symbols)
-        self._size_vars = sorted(self._size_vars, key=lambda x: x.name)
-        for size in self._size_vars:
-            self.graph.size(size.name)
-        self._axis_exprs = dict(sorted(self._axis_exprs.items(), key=lambda item: item[0].name))
-        for axis, range_expr in self._axis_exprs.items():
-            self.graph.axis(axis.name, range_expr)
-
-        self._contiguous_loop = Loop()
-        self._contiguous_loop.axis = list(self._axis_exprs.keys())
-        self._contiguous_loop.size = list(self._axis_exprs.values())
-        self._contiguous_loop.contiguous_()
+        self._current_loop = None
+        self._current_input_index = 0
 
     @property
     def contiguous_loop(self):
-        return self._contiguous_loop
+        return self._current_loop
+
+    @contextlib.contextmanager
+    def set_current_loop(self, loop: DenseLoop):
+        assert isinstance(loop, DenseLoop)
+        self._current_input_index = 0
+        prior = self._current_loop
+        self._current_loop = loop
+        try:
+            yield
+        finally:
+            self._current_loop = prior
 
     def indirect_indexing(self, index_var, size, check=False) -> sympy.Symbol:
         indirect_sym = sympy_symbol(f"npu_scalar{len(self._indirect_to_scalar)}")
@@ -172,10 +162,12 @@ class NPUKernel(Kernel):
         reduce_dims = [i for i in range(len(loop.stride)) if str(loop.stride[i]) == "0"]
         return reduce_dims, loop
 
-    def _index_to_loop(self, index: sympy.Expr):
+    def _index_to_loop(self, index: sympy.Expr, axises=None, sizes=None):
         loop = Loop()
         loop.offset = index
-        for axis, range in self._axis_exprs.items():
+        axises = axises if axises else self.contiguous_loop.axis
+        sizes = sizes if sizes else self.contiguous_loop.size
+        for axis, range in zip(axises, sizes):
             loop.stride.append(index.coeff(axis))
             loop.offset = simplify(loop.offset.subs(axis, 0))
             loop.axis.append(axis)
@@ -295,7 +287,12 @@ class NPUKernel(Kernel):
         else:
             data = buf.src
 
-        loop = self._index_to_loop(index)
+        if hasattr(self.current_node.node.data, 'input_sizes'):
+            sizes = self.current_node.node.data.input_sizes[self._current_input_index]
+        else:
+            sizes = self.contiguous_loop.size
+        self._current_input_index += 1
+        loop = self._index_to_loop(index, sizes=sizes)
         scalars: Dict[str, _Scalar] = self._get_npu_scalar(index)
         if len(scalars):
             return ir.load_indirect(data.as_loop(loop), *[v.cse for v in scalars.values()], expr=str(index),
@@ -303,7 +300,7 @@ class NPUKernel(Kernel):
         if loop.is_contiguous():
             load = ir.load(data.as_loop(loop=loop), loop=loop)
         else:
-            road = self._get_view_road(loop, self._contiguous_loop)
+            road = self._get_view_road(loop, DenseLoop(axis=loop.axis, size=sizes))
             loop = road[0].src
             load = ir.load(data.as_loop(loop=loop), loop=loop)
             print(f"Road for index {index} from {loop} to {self.contiguous_loop}", flush=True)
@@ -422,20 +419,9 @@ class NPUScheduling(BaseScheduling):
         """
         Generate a kernel given a list of pre-fused nodes.
         """
-        print(f"Codegen for {'Fused' if len(nodes) > 1 else ''}SchedulerNode", flush=True)
         buf_desc = dict()
-        var_ranges = None
-        indexing_exprs = []
         output_bufs = []
-        for i, node in enumerate(nodes):
-            body: LoopBody = getattr(node, "_body")
-
-            print(f"Body of {node.node.name}: {body.debug_str()}", flush=True)
-            if i == 0:
-                var_ranges = body.var_ranges
-            else:
-                assert str(var_ranges) == str(body.var_ranges), f"{var_ranges} != {body.var_ranges}"
-            indexing_exprs += list(body.indexing_exprs.values())
+        for node in nodes:
             inner_user_num = sum([user.node in nodes for user in node.users])
             is_output = inner_user_num != len(node.users)
             if is_output:
@@ -446,17 +432,35 @@ class NPUScheduling(BaseScheduling):
                 if buf.name not in buf_desc:
                     buf_desc[buf.name] = BufDesc(size=buf.size, dtype=V.graph.get_dtype(buf.name))
 
-        ranges = [[sympy.Symbol(f"{k}")] for k in dict(var_ranges).keys()]
-
         wrapper: WrapperCodeGen = V.graph.wrapper_code
         comments = _node_comment(nodes)
-        kernel = NPUKernel(var_ranges=var_ranges, indexing_exprs=indexing_exprs, buf_desc=buf_desc, comments=comments)
         for comment in comments:
             wrapper.writeline(comment)
 
+        kernel = NPUKernel(buf_desc=buf_desc, comments=comments)
         for i, node in enumerate(nodes):
-            with kernel, kernel.set_current_node(node):
-                node.run(*ranges)
+            print(f"Codegen [{i+1}/{len(nodes)}] {node.debug_str()}", flush=True)
+
+            body = getattr(node, '_body')
+            var_ranges = body.var_ranges
+            indexing_exprs = body.indexing_exprs
+            axis_indexings = []
+            node_axis = dict()
+            for axis, axis_size in dict(var_ranges).items():
+                index = sympy.Symbol(f'{node.node.name}_{axis}') if len(nodes) > 1 else sympy.Symbol(axis.name)
+                axis_indexings.append([index])
+                node_axis[index] = V.graph.sizevars.simplify(axis_size)
+                kernel.graph.axis(index.name, node_axis[index])
+
+            for indexing_expr in itertools.chain(indexing_exprs, var_ranges.values()):
+                indexing_expr = V.graph.sizevars.simplify(indexing_expr)
+                size_vars = [s for s in indexing_expr.free_symbols if s.name.startswith('s')]
+                for v in sorted(size_vars, key=lambda x: x.name):
+                    kernel.graph.size(v.name)
+
+            dense_loop = DenseLoop(axis=list(node_axis.keys()), size=list(node_axis.values()))
+            with kernel, kernel.set_current_node(node), kernel.set_current_loop(dense_loop):
+                node.run(*axis_indexings)
 
         wrapper.header.splice("\n\n")
         wrapper.header.splice(kernel.codegen())
