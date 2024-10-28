@@ -20,6 +20,7 @@ from torch.types import Device, Number, _bool, _complex, _device, _dtype, _float
 from torchair._ge_concrete_graph import ge_apis as ge
 from torchair._ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter
 from torchair.ge._ge_graph import Tensor, TensorSpec
+from torchair._ge_concrete_graph.utils import foreach_promote_int64
 
 
 @register_fx_node_ge_converter(torch.ops.aten._foreach_pow.List)
@@ -35,7 +36,7 @@ def conveter_aten__foreach_pow_Scalar(
     self: List[Tensor], exponent: Union[Number, Tensor], meta_outputs: List[TensorSpec] = None
 ):
     """NB: aten::_foreach_pow.Scalar(Tensor[] self, Scalar exponent) -> Tensor[]"""
-    return ge.ForeachPowScalar(self, exponent)
+    return ge.ForeachPowScalar(self, foreach_promote_int64(exponent))
 
 
 @register_fx_node_ge_converter(torch.ops.aten._foreach_pow.ScalarList)

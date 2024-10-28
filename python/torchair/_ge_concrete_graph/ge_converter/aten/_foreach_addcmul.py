@@ -20,6 +20,7 @@ from torch.types import Device, Number, _bool, _complex, _device, _dtype, _float
 from torchair._ge_concrete_graph import ge_apis as ge
 from torchair._ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter
 from torchair.ge._ge_graph import Tensor, TensorSpec
+from torchair._ge_concrete_graph.utils import foreach_promote_int64
 
 
 @register_fx_node_ge_converter(torch.ops.aten._foreach_addcmul.Scalar)
@@ -31,7 +32,7 @@ def conveter_aten__foreach_addcmul_Scalar(
     meta_outputs: List[TensorSpec] = None,
 ):
     """NB: aten::_foreach_addcmul.Scalar(Tensor[] self, Tensor[] tensor1, Tensor[] tensor2, Scalar value=1) -> Tensor[]"""
-    return ge.ForeachAddcmulScalar(self, tensor1, tensor2, value)
+    return ge.ForeachAddcmulScalar(self, tensor1, tensor2, foreach_promote_int64(value))
 
 
 @register_fx_node_ge_converter(torch.ops.aten._foreach_addcmul.ScalarList)

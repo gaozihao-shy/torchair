@@ -20,6 +20,7 @@ from torch.types import Device, Number, _bool, _complex, _device, _dtype, _float
 from torchair._ge_concrete_graph import ge_apis as ge
 from torchair._ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter
 from torchair.ge._ge_graph import Tensor, TensorSpec
+from torchair._ge_concrete_graph.utils import foreach_promote_int64
 
 
 @register_fx_node_ge_converter(torch.ops.aten._foreach_lerp.Scalar)
@@ -29,7 +30,7 @@ def conveter_aten__foreach_lerp_scalar(
     weight: Union[Number, Tensor],
     meta_outputs: List[TensorSpec] = None):
     """NB: aten::_foreach_lerp.Scalar(Tensor[] self, Tensor[] tensors1, Scalar weight) -> Tensor[]"""
-    return ge.ForeachLerpScalar(self, tensor1, weight)
+    return ge.ForeachLerpScalar(self, tensor1, foreach_promote_int64(weight))
 
 
 @register_fx_node_ge_converter(torch.ops.aten._foreach_lerp.List)

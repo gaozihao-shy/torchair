@@ -20,6 +20,7 @@ from torch.types import Device, Number, _bool, _complex, _device, _dtype, _float
 from torchair._ge_concrete_graph import ge_apis as ge
 from torchair._ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter
 from torchair.ge._ge_graph import Tensor, TensorSpec
+from torchair._ge_concrete_graph.utils import foreach_promote_int64
 
 
 @register_fx_node_ge_converter(torch.ops.aten._foreach_maximum.Scalar)
@@ -28,7 +29,7 @@ def conveter_aten__foreach_maximum_scalar(
     scalar: Union[Number, Tensor],
     meta_outputs: List[TensorSpec] = None):
     """NB: aten::_foreach_lerp.Scalar(Tensor[] self, Tensor[] tensors1, Scalar weight) -> Tensor[]"""
-    return ge.ForeachMaximumScalar(self, scalar)
+    return ge.ForeachMaximumScalar(self, foreach_promote_int64(scalar))
 
 
 @register_fx_node_ge_converter(torch.ops.aten._foreach_maximum.ScalarList)
