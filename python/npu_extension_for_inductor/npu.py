@@ -2,6 +2,7 @@ import dataclasses
 import functools
 import itertools
 import contextlib
+import logging
 import os
 from typing import List, Iterable, Dict, Union
 from unittest.mock import patch
@@ -220,7 +221,7 @@ class NPUKernel(Kernel):
             svg_path = svg_path if svg_path else f"./{self.graph.name}.svg"
             dot_graph.write_svg(svg_path)
         except ImportError:
-            print(f"Unable to save dot for kernel {self.kernel_name} as pydot not installed", flush=True)
+            logging.info(f"Unable to save dot for kernel {self.kernel_name} as pydot not installed", flush=True)
 
     def benchmark(self, file_path=None):
         file_path = file_path if file_path else f"./{self._kernel}_benchmark.py"
@@ -304,9 +305,9 @@ class NPUKernel(Kernel):
             road = self._get_view_road(loop, DenseLoop(axis=loop.axis, size=sizes))
             loop = road[0].src
             load = ir.load(data.as_loop(loop=loop), loop=loop)
-            print(f"Road for index {index} from {loop} to {self.contiguous_loop}", flush=True)
+            logging.info(f"Road for index {index} from {loop} to {self.contiguous_loop}", flush=True)
             for op in road:
-                print(f"  {op.kind} from {op.src} to {op.dst}", flush=True)
+                logging.info(f"  {op.kind} from {op.src} to {op.dst}", flush=True)
                 load = getattr(ir, op.kind)(load, loop=op.dst)
         return load
 
@@ -440,7 +441,7 @@ class NPUScheduling(BaseScheduling):
 
         kernel = NPUKernel(buf_desc=buf_desc, comments=comments)
         for i, node in enumerate(nodes):
-            print(f"Codegen [{i+1}/{len(nodes)}] {node.debug_str()}", flush=True)
+            logging.info(f"Codegen [{i+1}/{len(nodes)}] {node.debug_str()}", flush=True)
 
             body = getattr(node, '_body')
             var_ranges = body.var_ranges

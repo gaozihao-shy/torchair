@@ -81,9 +81,9 @@ run_test() {
   cd "${TEST_PATH}"
 
   if [[ "X$TYPE" = "Xut" ]]; then
-    ${PYTHON_BIN_PATH} -m unittest discover -s "${TORCHAIR_ROOT}/tests" -p "test_*.py" -k "${TESTCASE_FILTER}"
+    ${PYTHON_BIN_PATH} -m unittest discover -s "${TORCHAIR_ROOT}/tests" -p "test_*.py" -v -k "${TESTCASE_FILTER}"
   elif [[ "X$TYPE" = "Xst" ]]; then
-    ${PYTHON_BIN_PATH} -m unittest discover -s "${TORCHAIR_ROOT}/tests" -p "test_*.py" -k "${TESTCASE_FILTER}"
+    ${PYTHON_BIN_PATH} -m unittest discover -s "${TORCHAIR_ROOT}/tests" -p "test_*.py" -v -k "${TESTCASE_FILTER}"
   fi
   mkdir -pv "${TORCHAIR_ROOT}/coverage"
   lcov --capture --initial --directory . --output-file "${TORCHAIR_ROOT}/coverage/coverage.info"
