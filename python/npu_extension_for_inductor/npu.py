@@ -387,6 +387,7 @@ class NPUScheduling(BaseScheduling):
 
     @classmethod
     def can_fuse_npu(cls, node1: BaseSchedulerNode, node2: BaseSchedulerNode):
+        print(f"Can fuse npu {node1.debug_str()} {node2.debug_str()}")
         def get_cat_names(node):
             cat_names = []
             for snode in node.get_nodes():

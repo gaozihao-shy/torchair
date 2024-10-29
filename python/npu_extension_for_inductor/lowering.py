@@ -15,6 +15,7 @@ class UBConcat(Pointwise):
 
 @register_lowering(torch.ops.aten.cat)
 def pointwise_cat(inputs, dim=0):
+    print("Lowering cat")
     for inp in inputs:
         inp.realize()
 
