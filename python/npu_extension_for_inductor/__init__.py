@@ -16,7 +16,6 @@ register_backend_for_device("npu", NPUScheduling, NpuWrapperCodeGen)
 def _wrap_npu(op, f):
     @functools.wraps(f)
     def wrapper(*args, **kwargs):
-        print(f"Lowering {op}")
         if os.getenv("NPU_INDUCTOR_ALWAYS_FALLBACK", None) == "1" and isinstance(op, torch._ops.OpOverload):
             return fallback_handler(op, add_to_fallback_set=False)(*args, **kwargs)
 

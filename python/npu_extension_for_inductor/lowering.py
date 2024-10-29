@@ -13,7 +13,7 @@ class UBConcat(Pointwise):
         self.input_sizes = input_sizes
 
 
-@register_lowering(torch.ops.aten.cat)
+@register_lowering(torch.ops.aten.cat.default)
 def pointwise_cat(inputs, dim=0):
     print("Lowering cat")
     for inp in inputs:
