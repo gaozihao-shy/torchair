@@ -106,10 +106,9 @@ class NPUKernel(Kernel):
     overrides = NPUOverrides
     _index = 0
 
-    def __init__(self, *, buf_desc, comments=None):
+    def __init__(self, nodes, *, comments=None):
         super().__init__()
-        self._buf_desc: Dict[str:BufDesc] = buf_desc
-        self.dtype = next(iter(self._buf_desc.values())).asc_dtype
+        self._buf_desc: Dict[str:BufDesc] = {}
         self._comments: List[str] = comments
         self._kernel = NPUKernel.next_kernel_name()
         self._kernel_def = IndentedBuffer()
@@ -118,9 +117,44 @@ class NPUKernel(Kernel):
         self._current_loop = None
         self._current_input_index = 0
 
+        for node in nodes:
+            inner_user_num = sum([user.node in nodes for user in node.users])
+            is_output = inner_user_num != len(node.users)
+            self._buf_desc[node.node.name] = BufDesc(size=node.node.layout.size,
+                                                     dtype=V.graph.get_dtype(node.node.name), is_output=is_output)
+            for buf in node.read_writes.reads:
+                if buf.name not in self._buf_desc:
+                    self._buf_desc[buf.name] = BufDesc(size=buf.size, dtype=V.graph.get_dtype(buf.name))
+        self.dtype = next(iter(self._buf_desc.values())).asc_dtype
+
+    def __enter__(self):
+        super().__enter__()
+        assert self.overrides
+        self.overrides(V.get_ops_handler())
+        self.exit_stack.enter_context(V.set_ops_handler(NpuCSEProxy(V.get_ops_handler())))
+        self.exit_stack.enter_context(V.set_kernel_handler(self))
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        super().__exit__(exc_type, exc_val, exc_tb)
+
     @property
     def contiguous_loop(self):
         return self._current_loop
+
+    @property
+    def kernel_name(self):
+        return self._kernel
+
+    @property
+    def assert_function(self):
+        return "ascir.Assert"
+
+    @classmethod
+    def next_kernel_name(cls):
+        name = f"NpuKernel{cls._index}"
+        cls._index += 1
+        return name
 
     @contextlib.contextmanager
     def set_current_loop(self, loop: DenseLoop):
@@ -141,44 +175,6 @@ class NPUKernel(Kernel):
         assert src is not None
         self._indirect_to_scalar[str(indirect_sym)] = _Scalar(_Tensor(getattr(src, output_name)), size, check)
         return indirect_sym
-
-    def __enter__(self):
-        super().__enter__()
-        assert self.overrides
-        self.overrides(V.get_ops_handler())
-        self.exit_stack.enter_context(V.set_ops_handler(NpuCSEProxy(V.get_ops_handler())))
-        self.exit_stack.enter_context(V.set_kernel_handler(self))
-        return self
-
-    def __exit__(self, exc_type, exc_val, exc_tb):
-        super().__exit__(exc_type, exc_val, exc_tb)
-
-    def _buf_size(self, buf):
-        return [str(AscExpr(s)) for s in self._buf_desc[buf].size]
-
-    def _buf_dtype(self, buf):
-        return TypeUtils.torch_to_asc(self._buf_desc[buf].dtype)
-
-    def _get_reduce_dims_and_loop(self, index: sympy.Expr):
-        loop = self._index_to_loop(index)
-        reduce_dims = [i for i in range(len(loop.stride)) if str(loop.stride[i]) == "0"]
-        return reduce_dims, loop
-
-    def _index_to_loop(self, index: sympy.Expr, axises=None, sizes=None):
-        loop = Loop()
-        loop.offset = index
-        axises = axises if axises else self.contiguous_loop.axis
-        sizes = sizes if sizes else self.contiguous_loop.size
-        for axis, range in zip(axises, sizes):
-            loop.stride.append(index.coeff(axis))
-            loop.offset = simplify(loop.offset.subs(axis, 0))
-            loop.axis.append(axis)
-            loop.size.append(sympy.S.One if str(loop.stride[-1]) == "0" else range)
-        return loop
-
-    @property
-    def kernel_name(self):
-        return self._kernel
 
     def codegen(self):
         code = IndentedBuffer()
@@ -238,6 +234,99 @@ class NPUKernel(Kernel):
                 becnhmark_code.writeline(f"pass")
             f.write(becnhmark_code.getvalue())
 
+    def load(self, name: str, index: sympy.Expr):
+        buf: BufDesc = self._buf_desc[name]
+        if not buf.src:
+            self.graph.input(name, self.args.input(name))
+            data = ir.data(name=name, sizes=buf.asc_size, dtype=buf.asc_dtype)
+            buf.src = data
+        else:
+            data = buf.src
+
+        if hasattr(self.current_node.node.data, 'input_sizes'):
+            sizes = self.current_node.node.data.input_sizes[self._current_input_index]
+        else:
+            sizes = self.contiguous_loop.size
+        self._current_input_index += 1
+        loop = self._index_to_loop(index, sizes=sizes)
+        scalars: Dict[str, _Scalar] = self._get_npu_scalar(index)
+        if len(scalars):
+            return ir.load_indirect(data.as_loop(loop), *[v.cse for v in scalars.values()], expr=str(index),
+                                    syms=[f"{str(k)}={str(v.cse)}(\\<{v.max_value})" for k, v in scalars.items()])
+        if loop.is_contiguous():
+            load = ir.load(data.as_loop(loop=loop), loop=loop)
+        else:
+            road = self._get_view_road(loop, DenseLoop(axis=loop.axis, size=sizes))
+            loop = road[0].src
+            load = ir.load(data.as_loop(loop=loop), loop=loop)
+            logging.info(f"Road for index {index} from {loop} to {self.contiguous_loop}", flush=True)
+            for op in road:
+                logging.info(f"  {op.kind} from {op.src} to {op.dst}", flush=True)
+                load = getattr(ir, op.kind)(load, loop=op.dst)
+        return load
+
+    def store_reduction(self, name, index, value: Reduction):
+        reduce_dims, loop = self._get_reduce_dims_and_loop(index)
+        reduction = ir.reduction(value.value, reduce_type=value.reduction_type, loop=loop)
+        reduction = NPUOverrides.to_dtype(reduction, dst_dtype=value.dtype, src_dtype=value.src_dtype)
+
+        store = ir.store(reduction, loop=loop)
+        value.src = self._mark_buf_src(name, store)
+        self.cse.store_cache.pop(name)  # Inductor cse always cache value, but we don't want to cache it
+        return store
+
+    def store(self, name, index, value, mode=None):
+        store = ir.store(value, loop=self._index_to_loop(index))
+        self._mark_buf_src(name, store)
+        self.cse.store_cache.pop(name)  # Inductor cse always cache value, but we don't want to cache it
+        return store
+
+    def reduction(self, dtype, src_dtype, reduction_type, value):
+        return Reduction(dtype, src_dtype, reduction_type, value, '')
+
+    def rename_indexing(self, index) -> sympy.Expr:
+        if isinstance(index, sympy.Symbol) and index.name.startswith("s"):
+            self.graph.size(index.name)
+            return index
+        return super().rename_indexing(index)
+
+    def index_to_str(self, index):
+        return str(index)
+
+    def _buf_size(self, buf):
+        return [str(AscExpr(s)) for s in self._buf_desc[buf].size]
+
+    def _buf_dtype(self, buf):
+        return TypeUtils.torch_to_asc(self._buf_desc[buf].dtype)
+
+    def _get_reduce_dims_and_loop(self, index: sympy.Expr):
+        loop = self._index_to_loop(index)
+        reduce_dims = [i for i in range(len(loop.stride)) if str(loop.stride[i]) == "0"]
+        return reduce_dims, loop
+
+    def _index_to_loop(self, index: sympy.Expr, axises=None, sizes=None):
+        loop = Loop()
+        loop.offset = index
+        axises = axises if axises else self.contiguous_loop.axis
+        sizes = sizes if sizes else self.contiguous_loop.size
+        for axis, axis_size in zip(axises, sizes):
+            loop.stride.append(index.coeff(axis))
+            loop.offset = simplify(loop.offset.subs(axis, 0))
+            loop.axis.append(axis)
+            loop.size.append(sympy.S.One if str(loop.stride[-1]) == "0" else axis_size)
+        return loop
+
+    def _mark_buf_src(self, name, src):
+        buf: BufDesc = self._buf_desc[name]
+        if buf.is_output:
+            data = ir.output(name=name, input=src, sizes=buf.asc_size, dtype=buf.asc_dtype)
+        else:
+            data = ir.workspace(name=name, input=src, sizes=buf.asc_size, dtype=buf.asc_dtype)
+        buf.src = data
+        if buf.is_output:
+            self.graph.output(name, self.args.output(name))
+        return data
+
     def _get_npu_scalar(self, index: sympy.Expr):
         scalars = dict()
         for s in index.free_symbols:
@@ -279,86 +368,6 @@ class NPUKernel(Kernel):
             road.append(MoveOp(kind="reinterpret_view", src=src, dst=dst))
 
         return road
-
-    def load(self, name: str, index: sympy.Expr):
-        buf: BufDesc = self._buf_desc[name]
-        if not buf.src:
-            self.graph.input(name, self.args.input(name))
-            data = ir.data(name=name, sizes=buf.asc_size, dtype=buf.asc_dtype)
-            buf.src = data
-        else:
-            data = buf.src
-
-        if hasattr(self.current_node.node.data, 'input_sizes'):
-            sizes = self.current_node.node.data.input_sizes[self._current_input_index]
-        else:
-            sizes = self.contiguous_loop.size
-        self._current_input_index += 1
-        loop = self._index_to_loop(index, sizes=sizes)
-        scalars: Dict[str, _Scalar] = self._get_npu_scalar(index)
-        if len(scalars):
-            return ir.load_indirect(data.as_loop(loop), *[v.cse for v in scalars.values()], expr=str(index),
-                                    syms=[f"{str(k)}={str(v.cse)}(\\<{v.max_value})" for k, v in scalars.items()])
-        if loop.is_contiguous():
-            load = ir.load(data.as_loop(loop=loop), loop=loop)
-        else:
-            road = self._get_view_road(loop, DenseLoop(axis=loop.axis, size=sizes))
-            loop = road[0].src
-            load = ir.load(data.as_loop(loop=loop), loop=loop)
-            logging.info(f"Road for index {index} from {loop} to {self.contiguous_loop}", flush=True)
-            for op in road:
-                logging.info(f"  {op.kind} from {op.src} to {op.dst}", flush=True)
-                load = getattr(ir, op.kind)(load, loop=op.dst)
-        return load
-
-    def _mark_buf_src(self, name, src):
-        buf: BufDesc = self._buf_desc[name]
-        if buf.is_output:
-            data = ir.output(name=name, input=src, sizes=buf.asc_size, dtype=buf.asc_dtype)
-        else:
-            data = ir.workspace(name=name, input=src, sizes=buf.asc_size, dtype=buf.asc_dtype)
-        buf.src = data
-        if buf.is_output:
-            self.graph.output(name, self.args.output(name))
-        return data
-
-    def store_reduction(self, name, index, value: Reduction):
-        reduce_dims, loop = self._get_reduce_dims_and_loop(index)
-        reduction = ir.reduction(value.value, reduce_type=value.reduction_type, loop=loop)
-        reduction = NPUOverrides.to_dtype(reduction, dst_dtype=value.dtype, src_dtype=value.src_dtype)
-
-        store = ir.store(reduction, loop=loop)
-        value.src = self._mark_buf_src(name, store)
-        self.cse.store_cache.pop(name)  # Inductor cse always cache value, but we don't want to cache it
-        return store
-
-    def store(self, name, index, value, mode=None):
-        store = ir.store(value, loop=self._index_to_loop(index))
-        self._mark_buf_src(name, store)
-        self.cse.store_cache.pop(name)  # Inductor cse always cache value, but we don't want to cache it
-        return store
-
-    def reduction(self, dtype, src_dtype, reduction_type, value):
-        return Reduction(dtype, src_dtype, reduction_type, value, '')
-
-    def rename_indexing(self, index) -> sympy.Expr:
-        if isinstance(index, sympy.Symbol) and index.name.startswith("s"):
-            self.graph.size(index.name)
-            return index
-        return super().rename_indexing(index)
-
-    @property
-    def assert_function(self):
-        return "ascir.Assert"
-
-    @classmethod
-    def next_kernel_name(cls):
-        name = f"NpuKernel{cls._index}"
-        cls._index += 1
-        return name
-
-    def index_to_str(self, index):
-        return str(index)
 
 
 def _node_comment(node: Union[BaseSchedulerNode, List[BaseSchedulerNode]]):
@@ -421,25 +430,12 @@ class NPUScheduling(BaseScheduling):
         """
         Generate a kernel given a list of pre-fused nodes.
         """
-        buf_desc = dict()
-        output_bufs = []
-        for node in nodes:
-            inner_user_num = sum([user.node in nodes for user in node.users])
-            is_output = inner_user_num != len(node.users)
-            if is_output:
-                output_bufs.append(node)
-            buf_desc[node.node.name] = BufDesc(size=node.node.layout.size, dtype=V.graph.get_dtype(node.node.name),
-                                               is_output=is_output)
-            for buf in node.read_writes.reads:
-                if buf.name not in buf_desc:
-                    buf_desc[buf.name] = BufDesc(size=buf.size, dtype=V.graph.get_dtype(buf.name))
-
         wrapper: WrapperCodeGen = V.graph.wrapper_code
         comments = _node_comment(nodes)
         for comment in comments:
             wrapper.writeline(comment)
 
-        kernel = NPUKernel(buf_desc=buf_desc, comments=comments)
+        kernel = NPUKernel(nodes, comments=comments)
         for i, node in enumerate(nodes):
             logging.info(f"Codegen [{i+1}/{len(nodes)}] {node.debug_str()}", flush=True)
 

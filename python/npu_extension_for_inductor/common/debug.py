@@ -219,7 +219,6 @@ class OpSummary:
 
 
 OP_SUMMARY = OpSummary("Model")
-import atexit
 atexit.register(lambda: OP_SUMMARY.save())
 
 

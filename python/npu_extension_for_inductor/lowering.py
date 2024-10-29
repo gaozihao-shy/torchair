@@ -1,6 +1,6 @@
-import torch
-import sympy
 from typing import List, Tuple
+import sympy
+import torch
 from torch._inductor.ir import Pointwise
 from torch._inductor.lowering import register_lowering
 from torch._inductor.virtualized import ops

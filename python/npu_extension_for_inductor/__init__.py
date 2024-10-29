@@ -7,17 +7,17 @@ from torch._inductor.lowering import fallback_handler
 from torch._inductor.codegen.common import register_backend_for_device
 from torch._inductor.scheduler import Scheduler
 from npu_extension_for_inductor.npu import NPUScheduling, NpuWrapperCodeGen
-from npu_extension_for_inductor.lowering import *
+from npu_extension_for_inductor import lowering as npu_lowering
 
 register_backend_for_device("cpu", NPUScheduling, NpuWrapperCodeGen)
 register_backend_for_device("npu", NPUScheduling, NpuWrapperCodeGen)
 
 
-def _wrap_npu(op, f):
+def _wrap_npu(aten_fn, f):
     @functools.wraps(f)
     def wrapper(*args, **kwargs):
-        if os.getenv("NPU_INDUCTOR_ALWAYS_FALLBACK", None) == "1" and isinstance(op, torch._ops.OpOverload):
-            return fallback_handler(op, add_to_fallback_set=False)(*args, **kwargs)
+        if os.getenv("NPU_INDUCTOR_ALWAYS_FALLBACK", None) == "1" and isinstance(aten_fn, torch._ops.OpOverload):
+            return fallback_handler(aten_fn, add_to_fallback_set=False)(*args, **kwargs)
 
         return f(*args, **kwargs)
 
