@@ -22,10 +22,10 @@ class KernelCapture:
         return self.origin(kernel)
 
     def kernel(self, index):
-        return sorted(self.kernels, key=lambda k: k.kernel_name)[index]
+        return sorted(self.kernels, key=lambda k: int(k.kernel_name[9:]))[index]
 
     def graph(self, index):
-        return sorted(self.kernels, key=lambda k: k.kernel_name)[index].graph
+        return self.kernel(index).graph
 
     def graph_str(self, index, replace_name):
         graph = self.graph(index)
@@ -445,6 +445,155 @@ class BuildGraphTest(unittest.TestCase):
             y = bias_dropout_add_fused_train(x, bias, residual, prob)
 
         self.assertEqual(len(kernel_capture.kernels), 1)
+
+    def test_cat_lowering(self):
+        @torch.compile(dynamic=True)
+        def test_cat(x, y):
+            return torch.cat([x, y], dim=1)
+
+        with KernelCapture() as kernel_capture:
+            x = torch.ones(2, 3, dtype=torch.float16)
+            y = torch.ones(2, 4, dtype=torch.float16)
+            test_cat(x, y)
+
+        self.assertEqual(len(kernel_capture.kernels), 1)
+        self.assert_graph_equal(kernel_capture.graph_str(0, "NpuKernel0Graph"),
+                                """NpuKernel0Graph = ascir.HintGraph('NpuKernel0Graph')
+                                s0 = NpuKernel0Graph.create_size("s0")
+                                s1 = NpuKernel0Graph.create_size("s1")
+                                s2 = NpuKernel0Graph.create_size("s2")
+                                z0 = NpuKernel0Graph.create_axis("z0", ascir.SizeExpr([s0]))
+                                z1 = NpuKernel0Graph.create_axis("z1", ascir.SizeExpr([s1]) + ascir.SizeExpr([s2]))
+                                arg2_1 = ascir.ops.Data('arg2_1')
+                                arg2_1.attr.sched.exec_order = 0
+                                arg2_1.attr.sched.axis = [z0, z1]
+                                arg2_1.y.size = [ascir.SizeExpr([s0]), ascir.SizeExpr([s1])]
+                                arg2_1.y.dtype = ascir.dtypes.float16
+                                arg2_1.y.axis = [z0, z1]
+                                arg2_1.y.strides = [ascir.SizeExpr([s1]), ascir.SizeExpr([])]
+                                load = ascir.ops.Load('load')
+                                load.attr.sched.exec_order = 1
+                                load.attr.sched.axis = [z0, z1]
+                                load.x = arg2_1.y
+                                load.y.axis = [z0, z1]
+                                load.y.strides = [ascir.SizeExpr([s1]), ascir.SizeExpr([])]
+                                load.y.size = [ascir.SizeExpr([s0]), ascir.SizeExpr([s1])]
+                                arg4_1 = ascir.ops.Data('arg4_1')
+                                arg4_1.attr.sched.exec_order = 2
+                                arg4_1.attr.sched.axis = [z0, z1]
+                                arg4_1.y.size = [ascir.SizeExpr([s0]), ascir.SizeExpr([s2])]
+                                arg4_1.y.dtype = ascir.dtypes.float16
+                                arg4_1.y.axis = [z0, z1]
+                                arg4_1.y.strides = [ascir.SizeExpr([s2]), ascir.SizeExpr([])]
+                                load1 = ascir.ops.Load('load1')
+                                load1.attr.sched.exec_order = 3
+                                load1.attr.sched.axis = [z0, z1]
+                                load1.x = arg4_1.y
+                                load1.y.axis = [z0, z1]
+                                load1.y.strides = [ascir.SizeExpr([s2]), ascir.SizeExpr([])]
+                                load1.y.size = [ascir.SizeExpr([s0]), ascir.SizeExpr([s2])]
+                                concat = ascir.ops.Concat('concat')
+                                concat.attr.sched.exec_order = 4
+                                concat.attr.sched.axis = [z0, z1]
+                                concat.x0 = load.y
+                                concat.x1 = load1.y
+                                concat.y.axis = [z0, z1]
+                                concat.y.strides = [ascir.SizeExpr([s1]) + ascir.SizeExpr([s2]), ascir.SizeExpr([])]
+                                concat.y.size = [ascir.SizeExpr([s0]), ascir.SizeExpr([s1]) + ascir.SizeExpr([s2])]
+                                store = ascir.ops.Store('store')
+                                store.attr.sched.exec_order = 5
+                                store.attr.sched.axis = [z0, z1]
+                                store.x = concat.y
+                                store.y.axis = [z0, z1]
+                                store.y.strides = [ascir.SizeExpr([s1]) + ascir.SizeExpr([s2]), ascir.SizeExpr([])]
+                                store.y.size = [ascir.SizeExpr([s0]), ascir.SizeExpr([s1]) + ascir.SizeExpr([s2])]
+                                buf0 = ascir.ops.Output('buf0')
+                                buf0.attr.sched.exec_order = 6
+                                buf0.attr.sched.axis = [z0, z1]
+                                buf0.y.size = [ascir.SizeExpr([s0]), ascir.SizeExpr([s1]) + ascir.SizeExpr([s2])]
+                                buf0.y.dtype = ascir.dtypes.float16
+                                buf0.x = store.y
+                                NpuKernel0Graph.set_inputs([arg2_1, arg4_1])
+                                NpuKernel0Graph.set_outputs([buf0])
+                                """)
+
+    def test_cat_lowering_with_transpose(self):
+        @torch.compile(dynamic=True)
+        def test_cat(x, y):
+            return torch.cat([x, y], dim=1)
+
+        with KernelCapture() as kernel_capture:
+            x = torch.ones(2, 3, dtype=torch.float16)
+            y = torch.ones(4, 2, dtype=torch.float16)
+            test_cat(x, y.t())
+
+        self.assertEqual(len(kernel_capture.kernels), 1)
+        self.assert_graph_equal(kernel_capture.graph_str(0, "NpuKernel0Graph"),
+                                """NpuKernel0Graph = ascir.HintGraph('NpuKernel0Graph')
+                                s0 = NpuKernel0Graph.create_size("s0")
+                                s1 = NpuKernel0Graph.create_size("s1")
+                                s2 = NpuKernel0Graph.create_size("s2")
+                                z0 = NpuKernel0Graph.create_axis("z0", ascir.SizeExpr([s0]))
+                                z1 = NpuKernel0Graph.create_axis("z1", ascir.SizeExpr([s1]) + ascir.SizeExpr([s2]))
+                                arg2_1 = ascir.ops.Data('arg2_1')
+                                arg2_1.attr.sched.exec_order = 0
+                                arg2_1.attr.sched.axis = [z0, z1]
+                                arg2_1.y.size = [ascir.SizeExpr([s0]), ascir.SizeExpr([s1])]
+                                arg2_1.y.dtype = ascir.dtypes.float16
+                                arg2_1.y.axis = [z0, z1]
+                                arg2_1.y.strides = [ascir.SizeExpr([s1]), ascir.SizeExpr([])]
+                                load = ascir.ops.Load('load')
+                                load.attr.sched.exec_order = 1
+                                load.attr.sched.axis = [z0, z1]
+                                load.x = arg2_1.y
+                                load.y.axis = [z0, z1]
+                                load.y.strides = [ascir.SizeExpr([s1]), ascir.SizeExpr([])]
+                                load.y.size = [ascir.SizeExpr([s0]), ascir.SizeExpr([s1])]
+                                arg4_1 = ascir.ops.Data('arg4_1')
+                                arg4_1.attr.sched.exec_order = 2
+                                arg4_1.attr.sched.axis = [z0, z1]
+                                arg4_1.y.size = [ascir.SizeExpr([s2]), ascir.SizeExpr([s0])]
+                                arg4_1.y.dtype = ascir.dtypes.float16
+                                arg4_1.y.axis = [z1, z0]
+                                arg4_1.y.strides = [ascir.SizeExpr([s0]), ascir.SizeExpr([])]
+                                load1 = ascir.ops.Load('load1')
+                                load1.attr.sched.exec_order = 3
+                                load1.attr.sched.axis = [z0, z1]
+                                load1.x = arg4_1.y
+                                load1.y.axis = [z1, z0]
+                                load1.y.strides = [ascir.SizeExpr([s0]), ascir.SizeExpr([])]
+                                load1.y.size = [ascir.SizeExpr([s2]), ascir.SizeExpr([s0])]
+                                transpose = ascir.ops.Transpose('transpose')
+                                transpose.attr.sched.exec_order = 4
+                                transpose.attr.sched.axis = [z0, z1]
+                                transpose.x0 = load1.y
+                                transpose.y.axis = [z0, z1]
+                                transpose.y.strides = [ascir.SizeExpr([s2]), ascir.SizeExpr([])]
+                                transpose.y.size = [ascir.SizeExpr([s0]), ascir.SizeExpr([s2])]
+                                concat = ascir.ops.Concat('concat')
+                                concat.attr.sched.exec_order = 5
+                                concat.attr.sched.axis = [z0, z1]
+                                concat.x0 = load.y
+                                concat.x1 = transpose.y
+                                concat.y.axis = [z0, z1]
+                                concat.y.strides = [ascir.SizeExpr([s1]) + ascir.SizeExpr([s2]), ascir.SizeExpr([])]
+                                concat.y.size = [ascir.SizeExpr([s0]), ascir.SizeExpr([s1]) + ascir.SizeExpr([s2])]
+                                store = ascir.ops.Store('store')
+                                store.attr.sched.exec_order = 6
+                                store.attr.sched.axis = [z0, z1]
+                                store.x = concat.y
+                                store.y.axis = [z0, z1]
+                                store.y.strides = [ascir.SizeExpr([s1]) + ascir.SizeExpr([s2]), ascir.SizeExpr([])]
+                                store.y.size = [ascir.SizeExpr([s0]), ascir.SizeExpr([s1]) + ascir.SizeExpr([s2])]
+                                buf0 = ascir.ops.Output('buf0')
+                                buf0.attr.sched.exec_order = 7
+                                buf0.attr.sched.axis = [z0, z1]
+                                buf0.y.size = [ascir.SizeExpr([s0]), ascir.SizeExpr([s1]) + ascir.SizeExpr([s2])]
+                                buf0.y.dtype = ascir.dtypes.float16
+                                buf0.x = store.y
+                                NpuKernel0Graph.set_inputs([arg2_1, arg4_1])
+                                NpuKernel0Graph.set_outputs([buf0])
+                                """)
 
 
 if __name__ == '__main__':
