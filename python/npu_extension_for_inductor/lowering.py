@@ -28,7 +28,7 @@ def pointwise_cat(inputs, dim=0):
         prev_end = inputs_ranges[-1][-1]  # type: ignore[assignment]
 
     def inner_fn(idx):
-        return ops.concat(inputs_loaders[0](idx), inputs_loaders[1](idx))
+        return ops.concat(*[loader(idx) for loader in inputs_loaders])
 
     new_size = list(inputs[0].get_size())
     new_size[dim] = inputs_ranges[-1][-1]
