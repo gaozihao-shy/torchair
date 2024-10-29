@@ -125,6 +125,7 @@ class NPUKernel(Kernel):
     def set_current_loop(self, loop: DenseLoop):
         assert isinstance(loop, DenseLoop)
         self._current_input_index = 0
+        self.graph.set_current_loop(loop)
         prior = self._current_loop
         self._current_loop = loop
         try:
