@@ -56,11 +56,47 @@ class NPUOverrides(OpOverrides):
 
     @staticmethod
     def constant(value, dtype):
-        return ir.constant(value=value, dtype=TypeUtils.torch_to_asc(dtype))
+        return ir.constant(value=value)
 
     @staticmethod
     def masked(mask, body, other):
         return ir.masked(mask, body(), other)
+
+    @staticmethod
+    def reciprocal(x):
+        return ir.div(ir.constant("1"), x)
+
+    @staticmethod
+    def square(x):
+        return ir.mul(x, x)
+
+    @staticmethod
+    def bitwise_not(x):
+        return ir.bitwise_not(x)
+
+    @staticmethod
+    def bitwise_and(x, y):
+        return ir.bitwise_and(x, y)
+
+    @staticmethod
+    def bitwise_or(x, y):
+        return ir.bitwise_or(x, y)
+
+    @staticmethod
+    def bitwise_xor(x, y):
+        return ir.bitwise_xor(x, y)
+
+    @staticmethod
+    def bitwise_left_shift(x, y):
+        return ir.bitwise_left_shift(x, y)
+
+    @staticmethod
+    def bitwise_right_shift(x, y):
+        return ir.bitwise_right_shift(x, y)
+
+    @staticmethod
+    def load_seed(name, offset):
+        return ir.load_seed(name=name, offset=sympy.Integer(offset))
 
 
 class BufDesc:
