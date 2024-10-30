@@ -496,8 +496,7 @@ class BuildGraphTest(unittest.TestCase):
                                 concat = ascir.ops.Concat('concat')
                                 concat.attr.sched.exec_order = 4
                                 concat.attr.sched.axis = [z0, z1]
-                                concat.x0 = load.y
-                                concat.x1 = load1.y
+                                concat.x = [load.y, load1.y]
                                 concat.y.axis = [z0, z1]
                                 concat.y.strides = [ascir.SizeExpr([s1]) + ascir.SizeExpr([s2]), ascir.SizeExpr([])]
                                 concat.y.size = [ascir.SizeExpr([s0]), ascir.SizeExpr([s1]) + ascir.SizeExpr([s2])]
@@ -586,8 +585,7 @@ class BuildGraphTest(unittest.TestCase):
                                 concat = ascir.ops.Concat('concat')
                                 concat.attr.sched.exec_order = 5
                                 concat.attr.sched.axis = [z0, z1]
-                                concat.x0 = load.y
-                                concat.x1 = transpose.y
+                                concat.x = [load.y, transpose.y]
                                 concat.y.axis = [z0, z1]
                                 concat.y.strides = [ascir.SizeExpr([s1]) + ascir.SizeExpr([s2]), ascir.SizeExpr([])]
                                 concat.y.size = [ascir.SizeExpr([s0]), ascir.SizeExpr([s1]) + ascir.SizeExpr([s2])]
