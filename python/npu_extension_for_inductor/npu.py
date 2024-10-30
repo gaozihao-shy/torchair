@@ -39,6 +39,9 @@ class NPUOverrides(OpOverrides):
     def __init__(self, parent):
         super().__init__(parent)
 
+    def __getattr__(self, item):
+        return getattr(ir, item)
+
     @staticmethod
     def to_dtype(x, dst_dtype, src_dtype=None):
         if dst_dtype == src_dtype:
@@ -58,9 +61,6 @@ class NPUOverrides(OpOverrides):
     @staticmethod
     def masked(mask, body, other):
         return ir.masked(mask, body(), other)
-
-    def __getattr__(self, item):
-        return getattr(ir, item)
 
 
 class BufDesc:
