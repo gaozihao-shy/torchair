@@ -161,8 +161,9 @@ class NPUKernel(Kernel):
         for node in nodes:
             inner_user_num = sum([user.node in nodes for user in node.users])
             is_output = inner_user_num != len(node.users)
-            self._buf_desc[node.node.name] = BufDesc(size=node.node.layout.size,
-                                                     dtype=V.graph.get_dtype(node.node.name), is_output=is_output)
+            layout_size = [V.graph.sizevars.simplify(s) for s in node.node.layout.size]
+            self._buf_desc[node.node.name] = BufDesc(size=layout_size, dtype=V.graph.get_dtype(node.node.name),
+                                                     is_output=is_output)
             for buf in node.read_writes.reads:
                 if buf.name not in self._buf_desc:
                     self._buf_desc[buf.name] = BufDesc(size=buf.size, dtype=V.graph.get_dtype(buf.name))
