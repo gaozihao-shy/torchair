@@ -164,7 +164,7 @@ class AscOps:
         return lambda name: self.graph.add_op(item, name=name)
 
 
-class HintGraph:
+class ASCHintGraph:
     BLOCK_DIM = 8  # 计算核心数量
     BLOCK_SIZE = 512  # 单个核心数据块大小
     TILE_SIZE = 128  # 单指令操作数据量
@@ -300,12 +300,14 @@ class HintGraph:
 class RevertAscir(_Track):
     def __init__(self):
         super().__init__('')
-        self.__dict__['graph'] = ASCGraph()
-        self.graph.set_current_loop(_Track(''))
-        self.__dict__['ops'] = AscOps(self.graph)
         self.__dict__['dtypes'] = AscDtypes()
-        self.__dict__['HintGraph'] = lambda name: HintGraph(name, self.graph)
         self.__dict__['SizeExpr'] = lambda syms: functools.reduce(lambda x, y: x * y, syms + [sympy.S.One])
+
+    def HintGraph(self, name):
+        graph = ASCGraph()
+        graph.set_current_loop(_Track(''))
+        self.__dict__['ops'] = AscOps(graph)
+        return ASCHintGraph(name, graph)
 
 
 class AutofuserOptions:

@@ -56,11 +56,6 @@ def codegen_kernel_def(graph: ASCGraph, var_name=None) -> str:
     ''')
     save_asserts(graph.name, graph_py_code.getvalue(), 'asc_graph_python.py')
 
-    if os.getenv('ASCIR_NOT_READY', None) == "1":
-        from npu_extension_for_inductor.common.revert_ascir import AutofuseStub, AscCompilerStub
-        sys.modules['pyautofuse'] = AutofuseStub()
-        sys.modules['compile_adapter'] = AscCompilerStub()
-
     local_vars = dict()
     exec(compile(graph_py_code.getvalue(), '<string>', 'exec'), globals(), local_vars)
 
