@@ -302,8 +302,9 @@ class RevertAscir(_Track):
         super().__init__('')
         self.__dict__['dtypes'] = AscDtypes()
         self.__dict__['SizeExpr'] = lambda syms: functools.reduce(lambda x, y: x * y, syms + [sympy.S.One])
+        self.__dict__['HintGraph'] = self.hint_graph
 
-    def HintGraph(self, name):
+    def hint_graph(self, name):
         graph = ASCGraph()
         graph.set_current_loop(_Track(''))
         self.__dict__['ops'] = AscOps(graph)
@@ -319,18 +320,20 @@ class Autofuser:
     def __init__(self, *args, **kwargs):
         pass
 
-    def autofuse(self, graph):
+    @staticmethod
+    def autofuse(graph):
         return graph
 
-    def codegen(self, graph, fused_graph):
+    @staticmethod
+    def codegen(graph, fused_graph):
         return None, *graph.codegen()
 
 
 class AutofuseStub:
     def __init__(self):
         self.ascir = RevertAscir()
-        self.Autofuser = Autofuser
-        self.AutofuserOptions = AutofuserOptions
+        self.__dict__['Autofuser'] = Autofuser
+        self.__dict__['AutofuserOptions'] = AutofuserOptions
 
 
 class AscCompilerStub:
