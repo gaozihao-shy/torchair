@@ -96,7 +96,7 @@ class NPUOverrides(OpOverrides):
 
     @staticmethod
     def load_seed(name, offset):
-        return ir.load_seed(name=name, offset=sympy.Integer(offset))
+        return ir.load_seed(offset=sympy.Integer(offset))
 
 
 class BufDesc:
