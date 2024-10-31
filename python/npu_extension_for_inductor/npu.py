@@ -293,14 +293,14 @@ class NPUKernel(Kernel):
         loop = self._index_to_loop(index, sizes=sizes)
         scalars: Dict[str, _Scalar] = self._get_npu_scalar(index)
         if len(scalars):
-            return ir.load_indirect(data.as_loop(loop), *[v.cse for v in scalars.values()], expr=str(index),
+            return ir.load_indirect(data, *[v.cse for v in scalars.values()], expr=str(index),
                                     syms=[f"{str(k)}={str(v.cse)}(\\<{v.max_value})" for k, v in scalars.items()])
         if loop.is_contiguous():
-            load = ir.load(data.as_loop(loop=loop), loop=loop)
+            load = ir.load(data, loop=loop)
         else:
             road = self._get_view_road(loop, DenseLoop(axis=loop.axis, size=sizes))
             loop = road[0].src
-            load = ir.load(data.as_loop(loop=loop), loop=loop)
+            load = ir.load(data, loop=loop)
             logging.info(f"Road for index {index} from {loop} to {self.contiguous_loop}")
             for op in road:
                 logging.info(f"  {op.kind} from {op.src} to {op.dst}")

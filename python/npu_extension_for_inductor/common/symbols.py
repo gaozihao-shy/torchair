@@ -218,7 +218,7 @@ class Loop:
         stride = []
         multiplier = sympy.S.One
         for s in reversed(self.size):
-            stride.append(V.graph.sizevars.simplify(multiplier))
+            stride.append(V.graph.sizevars.simplify(multiplier) if str(s) != "1" else sympy.S.Zero)
             multiplier *= s
 
         return list(reversed(stride))
