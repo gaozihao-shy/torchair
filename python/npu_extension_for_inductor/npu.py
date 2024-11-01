@@ -106,6 +106,11 @@ class ASCBuffer:
         self.stride = [V.graph.sizevars.simplify(s) for s in layout.stride]
         self.offset = V.graph.sizevars.simplify(layout.offset)
         self.device = layout.device.type
+
+        self._hint_size = [Loop.get_hint(s) for s in self.size]
+        self._hint_stride = [Loop.get_hint(s) for s in self.stride]
+        self._hint_offset = Loop.get_hint(self.offset)
+
         self.src = None
 
     @property
@@ -123,6 +128,11 @@ class ASCBuffer:
         self.src.op.set_private_attr(f'layout.size', self.size)
         self.src.op.set_private_attr(f'layout.stride', self.stride)
         self.src.op.set_private_attr(f'layout.offset', self.offset)
+
+        self.src.op.set_private_attr(f'layout.hint.size', self._hint_size)
+        self.src.op.set_private_attr(f'layout.hint.stride', self._hint_stride)
+        self.src.op.set_private_attr(f'layout.hint.offset', self._hint_offset)
+
         return self.src
 
 @dataclasses.dataclass
