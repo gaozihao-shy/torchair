@@ -40,7 +40,7 @@ class ASCGraph:
         return None
 
     @staticmethod
-    def is_hbm(op):
+    def is_memory_op(op):
         return op.op_type in ["Data", "Output", "Workspace"]
 
     def set_current_loop(self, loop: DenseLoop):
@@ -54,7 +54,7 @@ class ASCGraph:
             name = f"{name}{'' if num == 0 else num}"
         op = _Op(type, name)
         op.attr.sched.exec_order = len(self.ops)
-        if not ASCGraph.is_hbm(op):
+        if not ASCGraph.is_memory_op(op):
             op.attr.sched.axis = self._current_loop.axis
         self.ops.append(op)
         buffer_name = name

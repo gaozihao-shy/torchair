@@ -1,14 +1,13 @@
+import logging
 import unittest
 from typing import Set
-import os
-os.environ['ASCIR_NOT_READY'] = '1'
-import logging
-logging.basicConfig(level=logging.INFO)
 
-import torch
-from torch._inductor.virtualized import V
-import npu_extension_for_inductor
 from npu_extension_for_inductor.npu import NPUKernel
+import npu_extension_for_inductor
+from torch._inductor.virtualized import V
+import torch
+
+logging.basicConfig(level=logging.INFO)
 
 
 class KernelCapture:

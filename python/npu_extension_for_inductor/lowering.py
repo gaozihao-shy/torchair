@@ -1,8 +1,8 @@
 from typing import List, Tuple
-import sympy
 import functools
 import operator
 import torch
+import sympy
 from torch._inductor.virtualized import V
 from torch._inductor.lowering import register_lowering
 from torch._inductor.virtualized import ops
@@ -29,10 +29,10 @@ def pointwise_cat(inputs, dim=0):
     input_sizes = []
     inputs_loaders = [inp.make_loader() for inp in inputs]
     inputs_ranges: List[Tuple[sympy.Expr, sympy.Expr]] = []
-    prev_end = 0
+    pre_end = 0
     for inp in inputs:
-        inputs_ranges.append((prev_end, prev_end + inp.get_size()[dim]))  # type: ignore[arg-type]
-        prev_end = inputs_ranges[-1][-1]  # type: ignore[assignment]
+        inputs_ranges.append((pre_end, pre_end + inp.get_size()[dim]))
+        pre_end = inputs_ranges[-1][-1]
         input_sizes.append(get_input_size(inp.get_size()[dim]))
 
     def inner_fn(idx):
