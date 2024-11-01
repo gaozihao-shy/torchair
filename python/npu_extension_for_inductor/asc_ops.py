@@ -127,30 +127,26 @@ def reduction(x, *, reduce_type):
     return op.y
 
 
-def data(*, name, input=None, dtype):
+def data(*, name, dtype):
     graph = V.kernel.graph
     op = graph.add_op("Data", name=name)
     op.y.dtype = dtype
-    if input:
-        op.x = input
     return op.y
 
 
-def output(*, name, input=None, dtype):
+def output(*, name, src, dtype):
     graph = V.kernel.graph
     op = graph.add_op("Output", name=name)
+    op.x = src
     op.y.dtype = dtype
-    if input:
-        op.x = input
     return op.y
 
 
-def workspace(*, name, input=None, dtype):
+def workspace(*, name, src, dtype):
     graph = V.kernel.graph
     op = graph.add_op("Workspace", name=name)
+    op.x = src
     op.y.dtype = dtype
-    if input:
-        op.x = input
     return op.y
 
 

@@ -135,6 +135,7 @@ class ASCBuffer:
 
         return self.src
 
+
 @dataclasses.dataclass
 class Reduction:
     dtype: torch.dtype
@@ -368,8 +369,8 @@ class NPUKernel(Kernel):
         buf: ASCBuffer = self.get_asc_buffer(name)
         if name in self._output_buffers:
             self.graph.output(name, self.args.output(name))
-            return buf.bind(ir.output(name=name, input=src, dtype=buf.asc_dtype))
-        return buf.bind(ir.workspace(name=name, input=src, dtype=buf.asc_dtype))
+            return buf.bind(ir.output(name=name, src=src, dtype=buf.asc_dtype))
+        return buf.bind(ir.workspace(name=name, src=src, dtype=buf.asc_dtype))
 
     def _get_reduce_dims_and_loop(self, index: sympy.Expr):
         loop = self._index_to_loop(index)
