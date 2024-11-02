@@ -378,13 +378,12 @@ class BuildGraphTest(unittest.TestCase):
         self.assertTrue(kernel_capture.graph(0).get_op("transpose"))
 
     def test_unsupported_view_road(self):
-        @torch.compile(dynamic=True)
         def test_unsupported_view_road(x):
             return torch.diagonal(x).abs()
 
         with KernelCapture() as kernel_capture:
             x = torch.ones(4, 4, dtype=torch.float16)
-            test_unsupported_view_road(x)
+            torch.compile(dynamic=True)(test_unsupported_view_road)(x)
 
         self.assertEqual(len(kernel_capture.kernels), 1)
         self.assertTrue(kernel_capture.graph(0).get_op("reinterpretview"))
