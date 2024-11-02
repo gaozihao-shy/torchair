@@ -1,3 +1,4 @@
+import functools
 import operator
 from typing import List
 
@@ -174,19 +175,6 @@ class Loop:
         self.stride: List[sympy.Expr] = stride if stride is not None else []
         self.offset: sympy.Expr = offset if offset is not None else sympy.Symbol("0")
 
-    def transpose(self, dim0, dim1):
-        def swap(arr, i, j):
-            swapped = arr.copy()
-            swapped[i], swapped[j] = swapped[j], swapped[i]
-            return swapped
-
-        loop = Loop()
-        loop.axis = swap(self.axis, dim0, dim1)
-        loop.stride = swap(self.stride, dim0, dim1)
-        loop.size = swap(self.size, dim0, dim1)
-        loop.offset = self.offset
-        return loop
-
     @staticmethod
     def get_hint(sym):
         try:
@@ -211,7 +199,7 @@ class Loop:
 
     def __eq__(self, other: 'Loop') -> bool:
         return str(self.axis) == str(other.axis) and str(self.size) == str(other.size) and \
-               str(self.stride) == str(other.stride) and str(self.offset) == str(other.offset)
+            str(self.stride) == str(other.stride) and str(self.offset) == str(other.offset)
 
     def is_contiguous(self):
         if len(self.axis) == 0:
@@ -233,6 +221,23 @@ class Loop:
 
         self.stride = self.contiguous_stride()
         return self
+
+    def transpose_(self, dim0, dim1):
+        def swap(swapped, i, j):
+            swapped[i], swapped[j] = swapped[j], swapped[i]
+
+        swap(self.axis, dim0, dim1)
+        swap(self.stride, dim0, dim1)
+        swap(self.size, dim0, dim1)
+        return self
+
+    def broadcast_(self, dim, size):
+        self.size[dim] = size
+        self.stride[:dim] = [size * stride for stride in self.stride[:dim]]
+        self.stride[dim] = functools.reduce(operator.mul, self.size[dim+1:], sympy.S.One)
+
+    def copy(self):
+        return Loop(axis=self.axis.copy(), size=self.size.copy(), stride=self.stride.copy(), offset=self.offset)
 
     @property
     def asc_offset(self):
