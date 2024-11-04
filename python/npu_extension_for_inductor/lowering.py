@@ -14,8 +14,8 @@ def pointwise_cat(inputs, dim=0):
     for inp in inputs:
         inp.realize()
 
-    before_axis = V.graph.sizevars.simplify(functools.reduce(operator.mul, inp.get_size()[:dim], sympy.S.One))
-    after_axis = V.graph.sizevars.simplify(functools.reduce(operator.mul, inp.get_size()[dim + 1:], sympy.S.One))
+    before_axis = V.graph.sizevars.simplify(functools.reduce(operator.mul, inputs[0].get_size()[:dim], sympy.S.One))
+    after_axis = V.graph.sizevars.simplify(functools.reduce(operator.mul, inputs[0].get_size()[dim + 1:], sympy.S.One))
 
     def get_input_size(concat_axis):
         input_size = []
