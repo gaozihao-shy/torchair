@@ -32,7 +32,7 @@ from torchair._ge_concrete_graph.utils import dtype_promote
 @register_fx_node_ge_converter(torch.ops.aten.sin.default)
 def conveter_aten_sin_default(self: Tensor, meta_outputs: TensorSpec = None):
     """NB: aten::sin(Tensor self) -> Tensor"""
-    return ge.Sin(self)
+    return ge.Cos(self)
 
 
 @register_fx_node_ge_converter(torch.ops.aten.sin.out)
