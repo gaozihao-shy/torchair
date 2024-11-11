@@ -115,4 +115,4 @@ def conveter_math_floor(
 ):
     if not isinstance(self, Tensor):
         return math.floor(self)
-    return ge.Floor(self)
+    return ge.Cast(ge.Floor(self), dst_type=meta_outputs.dtype)

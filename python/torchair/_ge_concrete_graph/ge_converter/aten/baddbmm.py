@@ -19,7 +19,7 @@ from torch import Generator, contiguous_format, inf, strided, SymInt
 from torch.types import Device, Number, _bool, _complex, _device, _dtype, _float, _int, _layout, _qscheme, _size
 from torchair._ge_concrete_graph import ge_apis as ge
 from torchair._ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter, declare_supported
-from torchair.ge._ge_graph import Tensor, TensorSpec
+from torchair.ge._ge_graph import Tensor, TensorSpec, _ge_dtype_to_ge_proto_dtype
 from torchair._ge_concrete_graph.supported_declaration import _TypedTensor, F32, F16, F64, I32, I16, I64, I8, U8, BOOL, \
     Support
 from torchair._ge_concrete_graph.utils import dtype_promote
@@ -43,9 +43,9 @@ def conveter_aten_baddbmm_default(
     """NB: aten::baddbmm(Tensor self, Tensor batch1, Tensor batch2, *, Scalar beta=1, Scalar alpha=1) -> Tensor"""
     batch_matmul_tensor = ge.BatchMatMul(batch1, batch2)
     alpha_mul_tensor = ge.Mul(batch_matmul_tensor, alpha)
+    alpha_mul_tensor.desc.dtype = _ge_dtype_to_ge_proto_dtype(meta_outputs.dtype)
     beta_mul_tensor = ge.Mul(self, beta)
-    alpha_mul_tensor, beta_mul_tensor = dtype_promote(alpha_mul_tensor, beta_mul_tensor,
-                                                      target_dtype=meta_outputs.dtype)
+    beta_mul_tensor.desc.dtype = _ge_dtype_to_ge_proto_dtype(meta_outputs.dtype)
     return ge.Add(alpha_mul_tensor, beta_mul_tensor)
 
 
