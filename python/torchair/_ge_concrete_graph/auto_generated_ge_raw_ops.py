@@ -73,6 +73,81 @@ def Aipp(images: Tensor, params: Optional[Tensor], *, aipp_config_path: str="./a
     return features
 
 
+# This api is auto-generated from IR GeluV2
+@auto_convert_to_tensor([False], [False])
+def GeluV2(x: Tensor, *, approximate: str="none", dependencies=[], node_name=None): 
+    """REG_OP(GeluV2)\n
+    .INPUT(x, "T")\n
+    .OUTPUT(y, "T")\n
+    .ATTR(approximate, String, "none")\n
+    """
+
+    # process inputs
+    inputs = {
+        "x": x,
+    }
+
+    # process attrs
+    attrs = {
+        "approximate": attr.Str(approximate),
+    }
+
+    # process outputs
+    outputs = [
+        "y",
+    ]
+
+    return ge_op(
+        op_type="GeluV2", 
+        inputs = inputs, 
+        attrs = attrs, 
+        outputs = outputs, 
+        ir=IrDef("GeluV2") \
+         .input("x", "") \
+         .attr("approximate", attr.Str("none")) \
+         .output("y", "")
+    )
+
+
+# This api is auto-generated from IR GeluGradV2
+@auto_convert_to_tensor([False, False], [False, False])
+def GeluGradV2(dy: Tensor, x: Tensor, *, approximate: str="none", dependencies=[], node_name=None): 
+    """REG_OP(GeluGradV2)\n
+    .INPUT(dy, "T")\n
+    .INPUT(x, "T")\n
+    .OUTPUT(z, "T")\n
+    .ATTR(approximate, String, "none")\n
+    """
+
+    # process inputs
+    inputs = {
+        "dy": dy,
+        "x": x,
+    }
+
+    # process attrs
+    attrs = {
+        "approximate": attr.Str(approximate),
+    }
+
+    # process outputs
+    outputs = [
+        "z",
+    ]
+
+    return ge_op(
+        op_type="GeluGradV2", 
+        inputs = inputs, 
+        attrs = attrs, 
+        outputs = outputs, 
+        ir=IrDef("GeluGradV2") \
+         .input("dy", "") \
+         .input("x", "") \
+         .attr("approximate", attr.Str("none")) \
+         .output("z", "")
+    )
+
+
 # This api is auto-generated from IR AippData
 @auto_convert_to_tensor([False], [False], inputs_tensor_type=[TensorType.TT_ALL])
 def AippData(data: Tensor, *, index: int=0, dependencies=[], node_name=None):
@@ -19113,6 +19188,484 @@ def MoeFinalizeRouting(expanded_x: Tensor, x1: Tensor, x2: Optional[Tensor], bia
     return y
 
 
+# This api is auto-generated from IR ForeachAddcdivScalar
+@auto_convert_to_tensor([True, True, True, False], [False, False, False, False])
+def _ForeachAddcdivScalar(x: List[Tensor], x1: List[Tensor], x2: List[Tensor], scalar: Tensor, *, size_of_y: int, dependencies=[], node_name=None):
+    """REG_OP(ForeachAddcdivScalar)\n
+.DYNAMIC_INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32}))\n
+.DYNAMIC_INPUT(x1, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32}))\n
+.DYNAMIC_INPUT(x2, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32}))\n
+.INPUT(scalar, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32}))\n
+.DYNAMIC_OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32}))\n
+"""
+    op = get_default_ge_graph().op.add()
+    op.type = "ForeachAddcdivScalar"
+    op.name = next_unique_name(node_name, "ForeachAddcdivScalar")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    if not isinstance(x, (tuple, list)):
+        raise AssertionError
+    for i, v in enumerate(x):
+        op.input.append(v.tensor)
+        op.input_desc.add().CopyFrom(v.desc)
+        op.input_desc[-1].name = "x1" + str(i)
+
+    if not isinstance(x1, (tuple, list)):
+        raise AssertionError
+    for i, v in enumerate(x1):
+        op.input.append(v.tensor)
+        op.input_desc.add().CopyFrom(v.desc)
+        op.input_desc[-1].name = "x2" + str(i)
+
+    if not isinstance(x2, (tuple, list)):
+        raise AssertionError
+    for i, v in enumerate(x2):
+        op.input.append(v.tensor)
+        op.input_desc.add().CopyFrom(v.desc)
+        op.input_desc[-1].name = "x3" + str(i)
+
+    op.input.append(scalar.tensor)
+    op.input_desc.add().CopyFrom(scalar.desc)
+    op.input_desc[-1].name = "scalar"
+
+    # process attrs
+
+    # process outputs
+    output_index = 0
+    y = []
+    for i in range(output_index, output_index + size_of_y):
+        op.output_desc.add().name = "y" + str(i - output_index)
+        y.append(Tensor(op, i))
+    output_index += size_of_y
+
+    return y
+
+
+# This api is auto-generated from IR ForeachAddcdivScalarList
+@auto_convert_to_tensor([True, True, True, False], [False, False, False, False])
+def _ForeachAddcdivScalarList(x: List[Tensor], x1: List[Tensor], x2: List[Tensor], scalar: Tensor, *, size_of_y: int, dependencies=[], node_name=None):
+    """REG_OP(ForeachAddcdivScalarList)\n
+.DYNAMIC_INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32}))\n
+.DYNAMIC_INPUT(x1, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32}))\n
+.DYNAMIC_INPUT(x2, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32}))\n
+.INPUT(scalar, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32}))\n
+.DYNAMIC_OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32}))\n
+"""
+    op = get_default_ge_graph().op.add()
+    op.type = "ForeachAddcdivScalarList"
+    op.name = next_unique_name(node_name, "ForeachAddcdivScalarList")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    if not isinstance(x, (tuple, list)):
+        raise AssertionError
+    for i, v in enumerate(x):
+        op.input.append(v.tensor)
+        op.input_desc.add().CopyFrom(v.desc)
+        op.input_desc[-1].name = "x1" + str(i)
+
+    if not isinstance(x1, (tuple, list)):
+        raise AssertionError
+    for i, v in enumerate(x1):
+        op.input.append(v.tensor)
+        op.input_desc.add().CopyFrom(v.desc)
+        op.input_desc[-1].name = "x2" + str(i)
+
+    if not isinstance(x2, (tuple, list)):
+        raise AssertionError
+    for i, v in enumerate(x2):
+        op.input.append(v.tensor)
+        op.input_desc.add().CopyFrom(v.desc)
+        op.input_desc[-1].name = "x3" + str(i)
+
+    op.input.append(scalar.tensor)
+    op.input_desc.add().CopyFrom(scalar.desc)
+    op.input_desc[-1].name = "scalars"
+
+    # process attrs
+
+    # process outputs
+    output_index = 0
+    y = []
+    for i in range(output_index, output_index + size_of_y):
+        op.output_desc.add().name = "y" + str(i - output_index)
+        y.append(Tensor(op, i))
+    output_index += size_of_y
+
+    return y
+
+
+# This api is auto-generated from IR ForeachAddcdivList
+@auto_convert_to_tensor([True, True, True, False], [False, False, False, False])
+def _ForeachAddcdivList(x: List[Tensor], x1: List[Tensor], x2: List[Tensor], scalar: Tensor, *, size_of_y: int, dependencies=[], node_name=None):
+    """REG_OP(ForeachAddcdivList)\n
+.DYNAMIC_INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32}))\n
+.DYNAMIC_INPUT(x1, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32}))\n
+.DYNAMIC_INPUT(x2, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32}))\n
+.INPUT(scalar, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32}))\n
+.DYNAMIC_OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32}))\n
+"""
+    op = get_default_ge_graph().op.add()
+    op.type = "ForeachAddcdivList"
+    op.name = next_unique_name(node_name, "ForeachAddcdivList")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    if not isinstance(x, (tuple, list)):
+        raise AssertionError
+    for i, v in enumerate(x):
+        op.input.append(v.tensor)
+        op.input_desc.add().CopyFrom(v.desc)
+        op.input_desc[-1].name = "x1" + str(i)
+
+    if not isinstance(x1, (tuple, list)):
+        raise AssertionError
+    for i, v in enumerate(x1):
+        op.input.append(v.tensor)
+        op.input_desc.add().CopyFrom(v.desc)
+        op.input_desc[-1].name = "x2" + str(i)
+
+    if not isinstance(x2, (tuple, list)):
+        raise AssertionError
+    for i, v in enumerate(x2):
+        op.input.append(v.tensor)
+        op.input_desc.add().CopyFrom(v.desc)
+        op.input_desc[-1].name = "x3" + str(i)
+
+    op.input.append(scalar.tensor)
+    op.input_desc.add().CopyFrom(scalar.desc)
+    op.input_desc[-1].name = "scalars"
+
+    # process attrs
+
+    # process outputs
+    output_index = 0
+    y = []
+    for i in range(output_index, output_index + size_of_y):
+        op.output_desc.add().name = "y" + str(i - output_index)
+        y.append(Tensor(op, i))
+    output_index += size_of_y
+
+    return y
+
+
+# This api is auto-generated from IR ForeachAddcmulScalar
+@auto_convert_to_tensor([True, True, True, False], [False, False, False, False])
+def _ForeachAddcmulScalar(x1: List[Tensor], x2: List[Tensor], x3: List[Tensor], scalar: Tensor, *, size_of_y: int, dependencies=[], node_name=None):
+    """REG_OP(ForeachAddcmulScalar)\n
+.DYNAMIC_INPUT(x1, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16}))\n
+.DYNAMIC_INPUT(x2, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16}))\n
+.DYNAMIC_INPUT(x3, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16}))\n
+.INPUT(scalar, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16}))\n
+.DYNAMIC_OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16}))\n
+"""
+
+    op = get_default_ge_graph().op.add()
+    op.type = "ForeachAddcmulScalar"
+    op.name = next_unique_name(node_name, "ForeachAddcmulScalar")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    if not isinstance(x1, (tuple, list)):
+        raise AssertionError
+    for i, v in enumerate(x1):
+        op.input.append(v.tensor)
+        op.input_desc.add().CopyFrom(v.desc)
+        op.input_desc[-1].name = "x1" + str(i)
+    if not isinstance(x2, (tuple, list)):
+        raise AssertionError
+    for i, v in enumerate(x2):
+        op.input.append(v.tensor)
+        op.input_desc.add().CopyFrom(v.desc)
+        op.input_desc[-1].name = "x2" + str(i)
+    if not isinstance(x3, (tuple, list)):
+        raise AssertionError
+    for i, v in enumerate(x3):
+        op.input.append(v.tensor)
+        op.input_desc.add().CopyFrom(v.desc)
+        op.input_desc[-1].name = "x3" + str(i)
+    op.input.append(scalar.tensor)
+    op.input_desc.add().CopyFrom(scalar.desc)
+    op.input_desc[-1].name = "scalar"
+
+    # process attrs
+
+    # process outputs
+    output_index = 0
+    y = []
+    for i in range(output_index, output_index + size_of_y):
+        op.output_desc.add().name = "y" + str(i - output_index)
+        y.append(Tensor(op, i))
+    output_index += size_of_y
+
+    # return outputs
+    return y
+
+
+# This api is auto-generated from IR ForeachAddcmulScalarList
+@auto_convert_to_tensor([True, True, True, False], [False, False, False, False])
+def _ForeachAddcmulScalarList(x1: List[Tensor], x2: List[Tensor], x3: List[Tensor], scalar: Tensor, *, size_of_y: int, dependencies=[], node_name=None):
+    """REG_OP(ForeachAddcmulScalarList)\n
+.DYNAMIC_INPUT(x1, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16}))\n
+.DYNAMIC_INPUT(x2, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16}))\n
+.DYNAMIC_INPUT(x3, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16}))\n
+.INPUT(scalar, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16}))\n
+.DYNAMIC_OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16}))\n
+"""
+
+    op = get_default_ge_graph().op.add()
+    op.type = "ForeachAddcmulScalarList"
+    op.name = next_unique_name(node_name, "ForeachAddcmulScalarList")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    if not isinstance(x1, (tuple, list)):
+        raise AssertionError
+    for i, v in enumerate(x1):
+        op.input.append(v.tensor)
+        op.input_desc.add().CopyFrom(v.desc)
+        op.input_desc[-1].name = "x1" + str(i)
+    if not isinstance(x2, (tuple, list)):
+        raise AssertionError
+    for i, v in enumerate(x2):
+        op.input.append(v.tensor)
+        op.input_desc.add().CopyFrom(v.desc)
+        op.input_desc[-1].name = "x2" + str(i)
+    if not isinstance(x3, (tuple, list)):
+        raise AssertionError
+    for i, v in enumerate(x3):
+        op.input.append(v.tensor)
+        op.input_desc.add().CopyFrom(v.desc)
+        op.input_desc[-1].name = "x3" + str(i)
+    op.input.append(scalar.tensor)
+    op.input_desc.add().CopyFrom(scalar.desc)
+    op.input_desc[-1].name = "scalars"
+
+    # process attrs
+
+    # process outputs
+    output_index = 0
+    y = []
+    for i in range(output_index, output_index + size_of_y):
+        op.output_desc.add().name = "y" + str(i - output_index)
+        y.append(Tensor(op, i))
+    output_index += size_of_y
+
+    return y
+
+
+# This api is auto-generated from IR ForeachAddcmulList
+@auto_convert_to_tensor([True, True, True, False], [False, False, False, False])
+def _ForeachAddcmulList(x: List[Tensor], x1: List[Tensor], x2: List[Tensor], scalar: Tensor, *, size_of_y: int, dependencies=[], node_name=None):
+    """REG_OP(ForeachAddcmulList)\n
+.DYNAMIC_INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32}))\n
+.DYNAMIC_INPUT(x1, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32}))\n
+.DYNAMIC_INPUT(x2, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32}))\n
+.INPUT(scalar, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32}))\n
+.DYNAMIC_OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32}))\n
+"""
+    op = get_default_ge_graph().op.add()
+    op.type = "ForeachAddcmulList"
+    op.name = next_unique_name(node_name, "ForeachAddcmulList")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    if not isinstance(x, (tuple, list)):
+        raise AssertionError
+    for i, v in enumerate(x):
+        op.input.append(v.tensor)
+        op.input_desc.add().CopyFrom(v.desc)
+        op.input_desc[-1].name = "x1" + str(i)
+
+    if not isinstance(x1, (tuple, list)):
+        raise AssertionError
+    for i, v in enumerate(x1):
+        op.input.append(v.tensor)
+        op.input_desc.add().CopyFrom(v.desc)
+        op.input_desc[-1].name = "x2" + str(i)
+
+    if not isinstance(x2, (tuple, list)):
+        raise AssertionError
+    for i, v in enumerate(x2):
+        op.input.append(v.tensor)
+        op.input_desc.add().CopyFrom(v.desc)
+        op.input_desc[-1].name = "x3" + str(i)
+
+    op.input.append(scalar.tensor)
+    op.input_desc.add().CopyFrom(scalar.desc)
+    op.input_desc[-1].name = "scalars"
+
+    # process attrs
+
+    # process outputs
+    output_index = 0
+    y = []
+    for i in range(output_index, output_index + size_of_y):
+        op.output_desc.add().name = "y" + str(i - output_index)
+        y.append(Tensor(op, i))
+    output_index += size_of_y
+
+    return y
+
+
+# This api is auto-generated from IR ForeachLerpScalar
+@auto_convert_to_tensor([True, True, False], [False, False, False])
+def _ForeachLerpScalar(x1: List[Tensor], x2: List[Tensor], weight: Tensor, *, size_of_y: int, dependencies=[], node_name=None):
+    """REG_OP(ForeachLerpScalar)\n
+    .DYNAMIC_INPUT(x1, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
+    .DYNAMIC_INPUT(x2, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
+    .INPUT(weight, TensorType({DT_FLOAT, DT_FLOAT16}))\n
+    .DYNAMIC_OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
+"""
+
+    op = get_default_ge_graph().op.add()
+    op.type = "ForeachLerpScalar"
+    op.name = next_unique_name(node_name, "ForeachLerpScalar")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    if not isinstance(x1, (tuple, list)):
+        raise AssertionError
+    for i, v in enumerate(x1):
+        op.input.append(v.tensor)
+        op.input_desc.add().CopyFrom(v.desc)
+        op.input_desc[-1].name = "x1" + str(i)
+    if not isinstance(x2, (tuple, list)):
+        raise AssertionError
+    for i, v in enumerate(x2):
+        op.input.append(v.tensor)
+        op.input_desc.add().CopyFrom(v.desc)
+        op.input_desc[-1].name = "x2" + str(i)
+    op.input.append(weight.tensor)
+    op.input_desc.add().CopyFrom(weight.desc)
+    op.input_desc[-1].name = "weight"
+
+    # process attrs
+
+    # process outputs
+    output_index = 0
+    y = []
+    for i in range(output_index, output_index + size_of_y):
+        op.output_desc.add().name = "y" + str(i - output_index)
+        y.append(Tensor(op, i))
+    output_index += size_of_y
+
+    return y
+
+
+# This api is auto-generated from IR ForeachLerpList
+@auto_convert_to_tensor([True, True, True], [False, False, False])
+def _ForeachLerpList(x1: List[Tensor], x2: List[Tensor], weights: List[Tensor], *, size_of_y: int, dependencies=[], node_name=None):
+    """REG_OP(ForeachLerpList)\n
+    .DYNAMIC_INPUT(x1, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
+    .DYNAMIC_INPUT(x2, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
+    .INPUT(weight, TensorType({DT_FLOAT, DT_FLOAT16}))\n
+    .DYNAMIC_OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
+"""
+
+    op = get_default_ge_graph().op.add()
+    op.type = "ForeachLerpList"
+    op.name = next_unique_name(node_name, "ForeachLerpList")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    if not isinstance(x1, (tuple, list)):
+        raise AssertionError
+    for i, v in enumerate(x1):
+        op.input.append(v.tensor)
+        op.input_desc.add().CopyFrom(v.desc)
+        op.input_desc[-1].name = "x1" + str(i)
+    if not isinstance(x2, (tuple, list)):
+        raise AssertionError
+    for i, v in enumerate(x2):
+        op.input.append(v.tensor)
+        op.input_desc.add().CopyFrom(v.desc)
+        op.input_desc[-1].name = "x2" + str(i)
+
+    if not isinstance(weights, (tuple, list)):
+        raise AssertionError
+    for i, v in enumerate(weights):
+        op.input.append(v.tensor)
+        op.input_desc.add().CopyFrom(v.desc)
+        op.input_desc[-1].name = "weight" + str(i)
+
+    output_index = 0
+    y = []
+    for i in range(output_index, output_index + size_of_y):
+        op.output_desc.add().name = "y" + str(i - output_index)
+        y.append(Tensor(op, i))
+    output_index += size_of_y
+
+    return y
+
+
+# This api is auto-generated from IR ForeachNorm
+@auto_convert_to_tensor([True, False], [False, False])
+def _ForeachNorm(x1: List[Tensor], scalar: Tensor, *, size_of_y: int, dependencies=[], node_name=None):
+    """REG_OP(ForeachNorm)\n
+    .DYNAMIC_INPUT(x1, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
+    .INPUT(scalar, TensorType({DT_FLOAT, DT_FLOAT16}))\n
+    .DYNAMIC_OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
+"""
+
+    op = get_default_ge_graph().op.add()
+    op.type = "ForeachNorm"
+    op.name = next_unique_name(node_name, "ForeachNorm")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    if not isinstance(x1, (tuple, list)):
+        raise AssertionError
+    for i, v in enumerate(x1):
+        op.input.append(v.tensor)
+        op.input_desc.add().CopyFrom(v.desc)
+        op.input_desc[-1].name = "x" + str(i)
+    
+    op.input.append(scalar.tensor)
+    op.input_desc.add().CopyFrom(scalar.desc)
+    op.input_desc[-1].name = "scalar"
+
+    # process attrs
+
+    # process outputs
+    output_index = 0
+    y = []
+    for i in range(output_index, output_index + size_of_y):
+        op.output_desc.add().name = "y" + str(i - output_index)
+        y.append(Tensor(op, i))
+    output_index += size_of_y
+
+    return y
+
+
 # This api is auto-generated from IR ForeachAddScalarInplace
 @auto_convert_to_tensor([True, False], [False, False])
 def ForeachAddScalarInplace(x: List[Tensor], scalar: Tensor, *, dependencies=[], node_name=None):
@@ -20770,6 +21323,45 @@ def _ForeachPowList(x1: List[Tensor], x2: List[Tensor], *, size_of_y: int, depen
     output_index += size_of_y
 
     # return outputs
+    return y
+
+
+# This api is auto-generated from IR ForeachPowScalarAndTensor
+@auto_convert_to_tensor([False, True], [False, False])
+def _ForeachPowScalarAndTensor(scalar: Tensor, x: List[Tensor], *, size_of_y: int, dependencies=[], node_name=None):
+    """REG_OP(ForeachPowScalarAndTensor)\n
+.INPUT(scalar, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32}))\n
+.DYNAMIC_INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32}))\n
+.DYNAMIC_OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32}))\n
+"""
+
+    op = get_default_ge_graph().op.add()
+    op.type = "ForeachPowScalarAndTensor"
+    op.name = next_unique_name(node_name, "ForeachPowScalarAndTensor")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    op.input.append(scalar.tensor)
+    op.input_desc.add().CopyFrom(scalar.desc)
+    op.input_desc[-1].name = "scalar"
+
+    if not isinstance(x, (tuple, list)):
+        raise AssertionError
+    for i, v in enumerate(x):
+        op.input.append(v.tensor)
+        op.input_desc.add().CopyFrom(v.desc)
+        op.input_desc[-1].name = "x" + str(i)
+
+    output_index = 0
+    y = []
+    for i in range(output_index, output_index + size_of_y):
+        op.output_desc.add().name = "y" + str(i - output_index)
+        y.append(Tensor(op, i))
+    output_index += size_of_y
+
     return y
 
 
@@ -75943,7 +76535,7 @@ def QuantBatchMatmulV3(x1: Tensor, x2: Tensor, scale: Tensor, offset: Optional[T
     .INPUT(x2, TensorType({DT_INT8, DT_INT4}))\n
     .INPUT(scale, TensorType({DT_UINT64, DT_FLOAT, DT_BF16}))\n
     .OPTIONAL_INPUT(offset, TensorType({DT_FLOAT}))\n
-    .OPTIONAL_INPUT(bias, TensorType({DT_INT32}))\n
+    .OPTIONAL_INPUT(bias, TensorType({DT_INT32, DT_BF16, DT_FLOAT16, DT_FLOAT}))\n
     .OPTIONAL_INPUT(pertoken_scale, TensorType({DT_FLOAT}))\n
     .OUTPUT(y, TensorType({DT_FLOAT16, DT_INT8, DT_BF16}))\n
     .REQUIRED_ATTR(dtype, Int)\n
@@ -76765,37 +77357,45 @@ def MoeFinalizeRoutingV2(expanded_x: Tensor, expanded_row_idx: Tensor, x1: Optio
     return y
 
 
-#This api is auto-generated from IR Cmo
+# This api is auto-generated from IR Cmo
 @auto_convert_to_tensor([False], [False], inputs_tensor_type=[TensorType.TT_NUMBER])
-def Cmo(src: Tensor, *, max_size: int, type: int=6, dependencies=[], node_name=None):
+def Cmo(src: Tensor, *, max_size: int, type: int=6, offset: int=0, dependencies=[], node_name=None):
     """REG_OP(Cmo)\n
 .INPUT(src, TensorType::NumberType())\n
 .REQUIRED_ATTR(max_size, Int)\n
 .ATTR(type, Int, 6)\n
+.ATTR(offset, Int, 0)\n
 """
 
-    op = get_default_ge_graph().op.add()
-    op.type = "Cmo"
-    op.name = next_unique_name(node_name, "Cmo")
-
-    # process dependices
-    for dependency in dependencies:
-        op.input.append(dependency.controller)
-
     # process inputs
-    op.input.append(src.tensor)
-    op.input_desc.add().CopyFrom(src.desc)
-    op.input_desc[-1].name = "src"
+    inputs = {
+        "src": src,
+    }
 
     # process attrs
-    op.attr["max_size"].i = max_size
-    op.attr["type"].i = type
+    attrs = {
+        "max_size": attr.Int(max_size),
+        "type": attr.Int(type),
+        "offset": attr.Int(offset),
+    }
 
     # process outputs
-    output_index = 0
+    outputs = [
+    ]
 
-    # return outputs
-    return
+    return ge_op(
+        op_type="Cmo",
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
+        dependencies=dependencies,
+        ir=IrDef("Cmo") \
+        .input("src", "") \
+        .required_attr("max_size", attr.Int) \
+        .attr("type", attr.Int(6)) \
+        .attr("offset", attr.Int(0))
+    )
+
 
 # This api is auto-generated from IR SwiGlu
 @auto_convert_to_tensor([False], [False])
@@ -76865,4 +77465,5 @@ def SwiGluGrad(y_grad: Tensor, x: Tensor, *, dim: int=-1, dependencies=[], node_
     y = Tensor(op, output_index)
     output_index += 1
 
-    return y                   
+    return y
+
