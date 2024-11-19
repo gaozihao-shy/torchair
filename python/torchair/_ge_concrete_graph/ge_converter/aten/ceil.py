@@ -30,7 +30,7 @@ from torchair._ge_concrete_graph.supported_declaration import F32, F16, Support
 @register_fx_node_ge_converter(torch.ops.aten.ceil.default)
 def conveter_aten_ceil_default(self: Tensor, meta_outputs: TensorSpec = None):
     """NB: aten::ceil(Tensor self) -> Tensor"""
-    return ge.Ceil(self)
+    return ge.Cast(ge.Ceil(self), dst_type=meta_outputs.dtype)
 
 
 @register_fx_node_ge_converter(torch.ops.aten.ceil.out)
