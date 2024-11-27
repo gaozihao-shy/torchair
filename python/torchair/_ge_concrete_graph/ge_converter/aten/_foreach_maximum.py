@@ -37,7 +37,7 @@ def conveter_aten__foreach_maximum_scalar(
     self: List[Tensor],
     scalar: Union[Number, Tensor],
     meta_outputs: List[TensorSpec] = None):
-    """NB: aten::_foreach_lerp.Scalar(Tensor[] self, Tensor[] tensors1, Scalar weight) -> Tensor[]"""
+    """NB: aten::_foreach_maximum.Scalar(Tensor[] self, Scalar scalar) -> Tensor[]"""
     return ge.ForeachMaximumScalar(self, scalar)
 
 
@@ -54,7 +54,7 @@ def conveter_aten__foreach_maximum_scalarlist(
     self: List[Tensor],
     scalars: Union[List[Number], Tensor],
     meta_outputs: List[TensorSpec] = None):
-    """NB: aten::_foreach_lerp.Scalar(Tensor[] self, Tensor[] tensors1, Scalar weight) -> Tensor[]"""
+    """NB: aten::_foreach_maximum.ScalarList(Tensor[] self, Scalar[] scalars) -> Tensor[]"""
     if len(scalars) > 0 and isinstance(scalars[0], int):
         scalars = dtype_promote(scalars, target_dtype=DataType.DT_INT64)
     return ge.ForeachMaximumScalarList(self, scalars)
@@ -72,5 +72,5 @@ def conveter_aten__foreach_maximum_list(
     self: List[Tensor],
     other: List[Tensor],
     meta_outputs: List[TensorSpec] = None):
-    """NB: aten::_foreach_lerp.Scalar(Tensor[] self, Tensor[] tensors1, Scalar weight) -> Tensor[]"""
+    """NB: aten::_foreach_maximum.List(Tensor[] self, Tensor[] other) -> Tensor[]"""
     return ge.ForeachMaximumList(self, other)
