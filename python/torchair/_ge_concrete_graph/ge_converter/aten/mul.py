@@ -61,15 +61,14 @@ def conveter_aten_mul_Tensor(self: Tensor, other: Tensor, meta_outputs: TensorSp
 
 @declare_supported([
     Support(F32(2, 2), 2),
-    Support(F16(2, 2), 2),
-    Support(BF16(2, 2), 2),
 ])
 @register_fx_node_ge_converter(torch.ops.aten.mul.Scalar)
 def conveter_aten_mul_Scalar(
     self: Tensor, other: Union[Number, Tensor], meta_outputs: TensorSpec = None
 ):
     """NB: aten::mul.Scalar(Tensor self, Scalar other) -> Tensor"""
-    return conveter_aten_mul_Tensor(self, other, meta_outputs=meta_outputs)
+    self, other = dtype_promote(self, other, target_dtype=meta_outputs.dtype)
+    return ge.Mul(self, other)
 
 
 @register_fx_node_ge_converter(torch.ops.aten.mul.out)
