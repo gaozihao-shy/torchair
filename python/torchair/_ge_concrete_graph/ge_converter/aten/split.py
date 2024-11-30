@@ -35,7 +35,6 @@ def conveter_aten_split_Tensor(
     self: Tensor, split_size: Union[int, Tensor], dim: int = 0, meta_outputs: List[TensorSpec] = None
 ):
     """NB: aten::split.Tensor(Tensor(a -> *) self, SymInt split_size, int dim=0) -> Tensor(a)[]"""
-    split_sizes = split_size
     if dim > 2147483647:
         dim = dtype_promote(dim, target_dtype=DataType.DT_INT64)
     else:
