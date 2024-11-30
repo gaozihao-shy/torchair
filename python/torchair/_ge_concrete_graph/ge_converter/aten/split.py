@@ -24,7 +24,9 @@ from torchair._ge_concrete_graph.supported_declaration import _TypedTensor, F32,
     Support
 from torchair._ge_concrete_graph.utils import dtype_promote
 
-
+@declare_supported([
+    Support(F16(7, 2), 2)
+])
 @register_fx_node_ge_converter(torch.ops.aten.split.Tensor)
 def conveter_aten_split_Tensor(
     self: Tensor, split_size: Union[int, Tensor], dim: int = 0, meta_outputs: List[TensorSpec] = None
