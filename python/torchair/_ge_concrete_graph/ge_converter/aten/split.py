@@ -26,7 +26,9 @@ from torchair._ge_concrete_graph.utils import dtype_promote
 
 
 @declare_supported([
-    Support(F16(7, 2), 2)
+    Support(F16(7, 2), 2),
+    Support(F16(8, 2), 2),
+    Support(F16(7, 2), 4)
 ])
 @register_fx_node_ge_converter(torch.ops.aten.split.Tensor)
 def conveter_aten_split_Tensor(
@@ -38,17 +40,11 @@ def conveter_aten_split_Tensor(
         dim = dtype_promote(dim, target_dtype=DataType.DT_INT64)
     else:
         dim = dtype_promote(dim, target_dtype=DataType.DT_INT32)
-    if isinstance(split_sizes, int):
-        split_sizes = [split_size for _ in range(len(meta_outputs))]
-        split_sizes[-1] = -1
-        split_sizes = dtype_promote(split_sizes, target_dtype=DataType.DT_INT64)
-        return ge.SplitV(self, split_sizes, dim, num_split=len(meta_outputs))
-    elif isinstance(split_sizes, Tensor):
-        split_sizes = [split_size for _ in range(len(meta_outputs))]
-        split_sizes[-1] = -1
-        split_sizes = ge.Pack(split_sizes, N=len(meta_outputs))
-        split_sizes = dtype_promote(split_sizes, target_dtype=DataType.DT_INT64)
-        return ge.SplitV(self, split_sizes, dim, num_split=len(meta_outputs))
+    split_sizes = [split_size for _ in range(len(meta_outputs))]
+    split_sizes[-1] = -1
+    split_sizes = ge.Pack(split_sizes, N=len(meta_outputs))
+    split_sizes = dtype_promote(split_sizes, target_dtype=DataType.DT_INT64)
+    return ge.SplitV(self, split_sizes, dim, num_split=len(meta_outputs))
 
 
 @register_fx_node_ge_converter(torch.ops.aten.split.sizes)
