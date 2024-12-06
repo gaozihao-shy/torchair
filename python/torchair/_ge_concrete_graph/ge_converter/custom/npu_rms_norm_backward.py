@@ -38,4 +38,6 @@ def conveter_npu_rms_norm_backward_default(
 ):
     """NB: npu::npu_rms_norm_backward(Tensor dy, Tensor self, Tensor gamma, Tensor rstd) -> (Tensor, Tensor)"""
     dx, dgamma = ge.RmsNormGrad(grad, self, rstd, gamma)
+    if len(meta_outputs) > 1:
+        dgamma = dtype_promote(dgamma, target_dtype=meta_outputs[1].dtype)
     return dx, dgamma
