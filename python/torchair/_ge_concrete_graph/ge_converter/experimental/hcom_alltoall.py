@@ -29,25 +29,35 @@ def all_to_all_single_decomposition(
     group_size: int,
 ):
     if input_split_sizes is None and output_split_sizes is None:
-        input_split_sizes = []
-        output_split_sizes = []
+        input_split_sizes_numel = []
+        output_split_sizes_numel = []
         spilt_size = input_tensor.numel() // group_size
         for i in range(group_size):
-            input_split_sizes.append(spilt_size)
-            output_split_sizes.append(spilt_size)
+            input_split_sizes_numel.append(spilt_size)
+            output_split_sizes_numel.append(spilt_size)
+    else:
+        if len(input_split_sizes) != len(output_split_sizes):
+            raise AssertionError
+        input_split_sizes_numel = []
+        output_split_sizes_numel = []
+        if input_tensor.dim() == 1:
+            input_split_sizes_numel = input_split_sizes
+            output_split_sizes_numel = output_split_sizes
+        else:
+            for i in range(group_size):
+                input_split_sizes_numel.append(input_tensor[0].numel() * input_split_sizes[i])
+                output_split_sizes_numel.append(input_tensor[0].numel() * output_split_sizes[i])
 
     send_counts = []
     recv_counts = []
     send_displacements = [0]
     recv_displacements = [0]
-    if len(input_split_sizes) != len(output_split_sizes):
-        raise AssertionError
-    for i, split_size in enumerate(input_split_sizes):
+    for i, split_size in enumerate(input_split_sizes_numel):
         send_counts.append(split_size)
         if i > 0:
             send_displacements.append(send_displacements[i - 1] + send_counts[i - 1])
 
-    for i, split_size in enumerate(output_split_sizes):
+    for i, split_size in enumerate(output_split_sizes_numel):
         recv_counts.append(split_size)
         if i > 0:
             recv_displacements.append(recv_displacements[i - 1] + recv_counts[i - 1])
@@ -115,7 +125,11 @@ def npu_all_to_all_single_npu_meta(
     group_size: int,
 ):
     out_size = list(input_tensor.size())
-    out_size[0] = sum(recv_counts)
+    if input_tensor.dim() == 1:
+        out_size[0] = sum(recv_counts)
+    else:
+        per_comm_numel = input_tensor[0].numel()
+        out_size[0] = sum(recv_counts) // per_comm_numel
     return input_tensor.new_empty(out_size)
 
 
