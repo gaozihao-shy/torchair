@@ -192,10 +192,9 @@ def compile_ascendc(artifacts: Dict):
     os.makedirs(lib_dir, exist_ok=True)
 
     lib_wrapper = os.path.join(lib_dir, f"wrapper.so")
-    core_type = os.getenv("NPU_CORE_TYPE", "ascend910b1")
-    lib_kernel = os.path.join(lib_dir, f"kernel_{core_type}.so")
+    lib_kernel = os.path.join(lib_dir, f"kernel.so")
 
-    jit_command = setup_asc_jit_command(kernel_spec, output_file=lib_kernel, core_type=core_type)
+    jit_command = setup_asc_jit_command(kernel_spec, output_file=lib_kernel)
     save_asserts(kernel_spec.name, jit_command, 'asc_graph_build_kernel.py')
 
     def cache_command(cache_file, content, func, target):
