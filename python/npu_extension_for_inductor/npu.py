@@ -570,6 +570,7 @@ class NPUScheduling(BaseScheduling):
         call_args.append(workspace_var_name)
         call_args.extend([f"{v}={v}" for v in used_sizes])
         wrapper.writeline(wrapper.wrap_kernel_call(kernel.kernel_name, [str(v) for v in call_args]))
+        wrapper.writeline(f"del {workspace_var_name}")
 
     def codegen_sync(self):
         raise NotImplementedError()
