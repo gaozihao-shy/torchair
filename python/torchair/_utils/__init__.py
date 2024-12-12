@@ -463,4 +463,7 @@ def get_npu_default_decompositions():
         default_decompositions.append(torch.ops.npu_define.all_to_all)
     if "torchair._ge_concrete_graph.ge_converter.experimental.hcom_allgather" in sys.modules:
         default_decompositions.append(torch.ops.npu_define.allgather)
+        default_decompositions.append(torch.ops.npu_define.allgather_in_tensor_uneven)
+    if "torchair._ge_concrete_graph.ge_converter.experimental.hcom_reducescatter" in sys.modules:
+        default_decompositions.append(torch.ops.npu_define.reduce_scatter_tensor_uneven)
     return get_decompositions(default_decompositions)
