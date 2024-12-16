@@ -122,7 +122,7 @@ def npu_reduce_scatter_tenor_uneven_patch_dist(
     async_op=False,
 ):
     if not torch.distributed._functional_collectives._are_we_tracing():
-        return torch.distributed.distributed_c10d.reduce_scatter_tensor_uneven(output_tensor, input_tensor, op,
+        return torch.distributed.distributed_c10d.reduce_scatter_tensor_uneven(output_tensor, input_tensor, input_split_sizes, op,
                                                                                group, async_op)
     if async_op:
         AssertionError(f'When you enable torch.compile or use the cache_compile feature, '
@@ -135,7 +135,7 @@ def npu_reduce_scatter_tenor_uneven_patch_dist(
         group = c10d._world.default_pg
     ranklist = torch.distributed.get_process_group_ranks(group)
     tag = c10d._get_group_tag(group)
-    npu_out = torch.ops.npu_define.reduce_scatter_tensor_uneven(input_tensor, input_split_sizes=input_split_sizes,
+    npu_out = torch.ops.npu_define.reduce_scatter_tensor_uneven(output_tensor, input_tensor, input_split_sizes=input_split_sizes,
                                                                 op=op, tag=tag, ranklist=ranklist,
                                                                 group_size=len(ranklist))
     output_tensor.copy_(npu_out)
