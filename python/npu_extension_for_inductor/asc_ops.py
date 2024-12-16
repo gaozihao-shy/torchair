@@ -4,6 +4,14 @@ import torch
 
 
 # TODO: autogen for all ascir ops
+def index_expr(expr, dtype):
+    graph = V.kernel.graph
+    op = graph.add_op("IndexExpr")
+    op.expr = sorted(list(graph.size_vars)).index(str(expr))
+    op.y.dtype = TypeUtils.torch_to_asc(dtype)
+    return op.y
+
+
 def abs(x):
     graph = V.kernel.graph
     op = graph.add_op("Abs")
