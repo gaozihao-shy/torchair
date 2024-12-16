@@ -84,7 +84,7 @@ def reduce_scatter_tensor_uneven_npu_meta(
 ):
     out_size = list(input_tensor.size())
     out_size[0] = recv_count // input_tensor[0].numel()
-    return torch.empty_like(recv_count)
+    return input_tensor.new_empty(out_size)
 
 
 npu_define_lib.impl(op_reduce_scatter_tensor_uneven, npu_reduce_scatter_tensor_uneven, 'PrivateUse1')
@@ -108,7 +108,7 @@ def convert_reduce_scatter_tensor_uneven_npu(
     send_counts, send_displacements, recv_count = dtype_promote(send_counts,
         send_displacements, recv_count, target_dtype=DataType.DT_INT64)
     group_name = get_group_name_and_record(tag, rank_list, group_size)
-    return ge.HcomReduceScatterV(self, send_counts=send_counts, send_displacements=send_displacements,
+    return ge.HcomReduceScatterV(self, send_counts=send_counts, send_displs=send_displacements,
                                  reduction=normalize_reduceop_type(reduce_type), recv_count=recv_count,
                                  group=group_name)
 
