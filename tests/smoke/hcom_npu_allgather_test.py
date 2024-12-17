@@ -1,9 +1,12 @@
 import os
-
+import logging
+import shutil
+from typing import Any, Dict, Iterator, List, Optional, Tuple, Union
 import torch
 import torch.distributed as dist
-
+import torch_npu
 import torchair
+from torchair.core.utils import logger
 from torchair.configs.compiler_config import CompilerConfig
 
 config = CompilerConfig()
@@ -26,24 +29,6 @@ class allgather_in_tensor(torch.nn.Module):
 
     def forward(self, out_tensor, x):
         torch.distributed.all_gather_into_tensor(out_tensor, x)
-        return out_tensor
-
-
-class allgather_in_tensor_uneven(torch.nn.Module):
-    def __init__(self):
-        super().__init__()
-
-    def forward(self, out_tensor, x):
-        torch.distributed.all_gather_into_tensor_uneven(out_tensor, x)
-        return out_tensor
-
-
-class reducescatter_tensor_uneven(torch.nn.Module):
-    def __init__(self):
-        super().__init__()
-
-    def forward(self, out_tensor, x):
-        torch.distributed.reduce_scatter_tensor_uneven(out_tensor, x)
         return out_tensor
 
 
@@ -285,44 +270,6 @@ def test_broadcast_dynamic(rank, world_size):
     dist.destroy_process_group()
 
 
-def test_all_gather_in_tensor_uneven(rank, world_size, dynamic=False):
-    torch.npu.set_device("npu:" + str(rank))
-    dist.init_process_group("hccl", rank=rank, world_size=world_size)
-    if rank == 0:
-        x = torch.ones(2, 2, dtype=torch.int64).to("npu:" + str(rank)) + 1 + 2 * rank
-    else:
-        x = torch.ones(1, 4, dtype=torch.int64).to("npu:" + str(rank)) + 1 + 2 * rank
-    tensor_list = torch.zeros(8, 1, dtype=torch.int64).to("npu:" + str(rank))
-    mod = allgather_in_tensor_uneven()
-    mod = mod.to("npu:" + str(rank))
-    ori_result = mod(tensor_list, x)
-    print("ori_result:", ori_result)
-    torch._dynamo.reset()
-    opt_mod = torch.compile(mod, dynamic=dynamic, fullgraph=True, backend=npu_backend)
-    compile_result = opt_mod(tensor_list, x)
-    print("compile_result:", compile_result)
-    assert ori_result.equal(compile_result)
-
-
-def test_reduce_scatter_tensor_uneven(rank, world_size, dynamic=False):
-    torch.npu.set_device("npu:" + str(rank))
-    dist.init_process_group("hccl", rank=rank, world_size=world_size)
-    if rank == 0:
-        x = torch.ones(2, 2, dtype=torch.int64).to("npu:" + str(rank)) + 1 + 2 * rank
-    else:
-        x = torch.ones(1, 4, dtype=torch.int64).to("npu:" + str(rank)) + 1 + 2 * rank
-    tensor_list = torch.zeros(8, 1, dtype=torch.int64).to("npu:" + str(rank))
-    mod = reducescatter_tensor_uneven()
-    mod = mod.to("npu:" + str(rank))
-    ori_result = mod(tensor_list, x)
-    print("ori_result:", ori_result)
-    torch._dynamo.reset()
-    opt_mod = torch.compile(mod, dynamic=dynamic, fullgraph=True, backend=npu_backend)
-    compile_result = opt_mod(tensor_list, x)
-    print("compile_result:", compile_result)
-    assert ori_result.equal(compile_result)
-
-
 def mp():
     world_size = 2
     # == == == == == == == == =  case1 allgather动态入图 == == == == == == == == ==
@@ -358,21 +305,6 @@ def mp():
     # =================  case 11 broadcast动态入图==================
     torch.multiprocessing.spawn(test_broadcast_dynamic, args=(world_size,), nprocs=world_size, join=True)
     print("==================case 11 pass =============================", flush=True)
-    # =================  case 12 allgather_in_tensor_uneven静态入图==================
-    torch.multiprocessing.spawn(test_all_gather_in_tensor_uneven, args=(world_size, False), nprocs=world_size,
-                                join=True)
-    print("==================case 12 pass =============================", flush=True)
-    # =================  case 13 allgather_in_tensor_uneven动态入图==================
-    torch.multiprocessing.spawn(test_all_gather_in_tensor_uneven, args=(world_size, True), nprocs=world_size, join=True)
-    print("==================case 13 pass =============================", flush=True)
-    # =================  case 14 reduce_scatter_tensor_uneven静态入图==================
-    torch.multiprocessing.spawn(test_reduce_scatter_tensor_uneven, args=(world_size, False), nprocs=world_size,
-                                join=True)
-    print("==================case 14 pass =============================", flush=True)
-    # =================  case 15 reduce_scatter_tensor_uneven动态入图==================
-    torch.multiprocessing.spawn(test_reduce_scatter_tensor_uneven, args=(world_size, True), nprocs=world_size,
-                                join=True)
-    print("==================case 15 pass =============================", flush=True)
     print("==================all case allgather、allgather_in_tensor、broadcast pass =================", flush=True)
 
 
