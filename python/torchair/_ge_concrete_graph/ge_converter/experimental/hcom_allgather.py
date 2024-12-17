@@ -275,9 +275,7 @@ def allgather_in_tensor_uneven_decomposition(
             recv_displacements.append(recv_displacements[i - 1] + recv_counts[i - 1])
     npu_output_tensor = torch.ops.npu_define.allgather_in_tensor_uneven_npu(input_tensor, send_count, recv_counts,
                                                                             recv_displacements, tag, ranks, group_size)
-    out_size = list(input_tensor.size())
-    out_size[0] = sum(output_split_sizes)
-    return torch.reshape(npu_output_tensor, out_size)
+    return torch.reshape(npu_output_tensor, output_tensor.size())
 
 
 def npu_allgather_uneven_patch_dist(output_tensor, input_tensor, output_split_sizes=None, group=None, async_op=False):
@@ -294,8 +292,7 @@ def npu_allgather_uneven_patch_dist(output_tensor, input_tensor, output_split_si
     ranklist = torch.distributed.get_process_group_ranks(group)
     tag = c10d._get_group_tag(group)
     size_ = len(ranklist)
-    npu_out = torch.ops.npu_define.allgather_in_tensor_uneven(output_tensor, input_tensor, output_split_sizes, tag,
+    ops_output_tensor = output_tensor.new_empty(output_tensor.size())
+    npu_out = torch.ops.npu_define.allgather_in_tensor_uneven(ops_output_tensor, input_tensor, output_split_sizes, tag,
                                                               ranklist, size_)
-    out_size = list(input_tensor.size())
-    out_size[0] = sum(output_split_sizes)
-    return torch.reshape(npu_out, out_size)
+    output_tensor.copy_(npu_out)
