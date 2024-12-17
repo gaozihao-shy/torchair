@@ -1,14 +1,15 @@
-from typing import Any, Dict, Iterator, List, Optional, Tuple, Union, Callable
+from typing import Any, List, Union
+
 import torch
-from torch._decomp import register_decomposition
 import torch.distributed.distributed_c10d as c10d
-from torchair.ge._ge_graph import Tensor, DataType
+from torch._decomp import register_decomposition
+
 from torchair._ge_concrete_graph import ge_apis as ge
 from torchair._ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter
 from torchair._ge_concrete_graph.hcom_utils import get_group_name_and_record
 from torchair._ge_concrete_graph.utils import dtype_promote
+from torchair.ge._ge_graph import Tensor, DataType
 from .hcom_allreduce import npu_define_lib
-from .hcom_broadcast import op_broadcast
 
 op_allgather = npu_define_lib.define(
     "allgather(Tensor[] tensor_list,Tensor input, str tag, int[] ranks, int group_size) -> Tensor[]")
@@ -118,12 +119,12 @@ def allgather_in_same_size(output_tensor_list, input_tensor, tag, ranks, group_s
     for i in range(group_size):
         ops_output_tensor.append(input_tensor)
         recv_out_counts.append(input_tensor.shape[0])
-    #1、把input_tensor进行按照0维度进行拼接成一个tensor用于allgather_in_tensor输入
+    # 1、把input_tensor进行按照0维度进行拼接成一个tensor用于allgather_in_tensor输入
     ops_output_tensor_cat = torch.cat(ops_output_tensor, dim=0)
     out = torch.ops.npu_define.allgather_in_tensor(ops_output_tensor_cat, input_tensor, tag, ranks, group_size)
-    #2、返回值按照dim=0进行切分
+    # 2、返回值按照dim=0进行切分
     npu_output_tensor_list = list(torch.split(out, recv_out_counts, dim=0))
-    #3、reshape成用户size的tensor
+    # 3、reshape成用户size的tensor
     for i, output_tensor in enumerate(npu_output_tensor_list):
         output_tensor_list[i] = torch.reshape(output_tensor, output_shape_size[i])
     return output_tensor_list
@@ -138,7 +139,7 @@ def allgather_in_different_size(output_tensor_list, input_tensor, tag, ranks, gr
         output_shape_size.append(list(output_tensor.size()))
         recv_counts.append(output_tensor.numel())
         if i > 0:
-            recv_displacements.append(recv_displacements[i- 1] + recv_counts[i - 1])
+            recv_displacements.append(recv_displacements[i - 1] + recv_counts[i - 1])
     npu_out = torch.ops.npu_define.allgather_in_tensor_uneven_npu(input_tensor, send_count, recv_counts,
                                                                   recv_displacements, tag, ranks, group_size)
     flatten_tensor = npu_out.flatten()
@@ -165,7 +166,6 @@ def convert_allgather_in_tensor_uneven_npu(
     group_name = get_group_name_and_record(tag, rank_list, group_size)
     return ge.HcomAllGatherV(self, send_count=send_count, recv_counts=recv_counts,
                              recv_displs=recv_displacements, group=group_name)
-
 
 
 @register_decomposition(torch.ops.npu_define.allgather)
@@ -215,7 +215,7 @@ def npu_allgather_in_tensor_uneven(
         output_split_sizes: List[int],
         tag: str,
         ranks: List[int],
-        group_size:int
+        group_size: int
 ):
     pg = c10d._find_or_create_pg_by_ranks_and_tag(tag, ranks, group_size)
     c10d.all_gather_into_tensor_uneven(output_tensor, input_tensor, output_split_sizes=output_split_sizes,
@@ -246,6 +246,7 @@ def allgather_in_tensor_uneven_meta(
         group_size: int
 ):
     return output_tensor.new_empty(output_tensor.size())
+
 
 npu_define_lib.impl(op_allgather_in_tensor_uneven_npu, allgather_in_tensor_uneven_npu_meta, 'Meta')
 
@@ -278,6 +279,7 @@ def allgather_in_tensor_uneven_decomposition(
     out_size[0] = sum(output_split_sizes)
     return torch.reshape(npu_output_tensor, out_size)
 
+
 def npu_allgather_uneven_patch_dist(output_tensor, input_tensor, output_split_sizes=None, group=None, async_op=False):
     if not torch.distributed._functional_collectives._are_we_tracing():
         return torch.distributed.distributed_c10d.all_gather_into_tensor_uneven(output_tensor, input_tensor,
@@ -292,6 +294,6 @@ def npu_allgather_uneven_patch_dist(output_tensor, input_tensor, output_split_si
     ranklist = torch.distributed.get_process_group_ranks(group)
     tag = c10d._get_group_tag(group)
     size_ = len(ranklist)
-    npu_out = torch.ops.npu_define.allgather_in_tensor_uneven(output_tensor, input_tensor, output_split_sizes, tag, ranklist, size_)
+    npu_out = torch.ops.npu_define.allgather_in_tensor_uneven(output_tensor, input_tensor, output_split_sizes, tag,
+                                                              ranklist, size_)
     output_tensor.copy_(npu_out)
-

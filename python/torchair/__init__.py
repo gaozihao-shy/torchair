@@ -1,28 +1,27 @@
-import os
-import torch
 import pkg_resources
+import torch
 
-from torchair._ge_concrete_graph.ge_converter.experimental.hcom_reducescatter import \
-    npu_reduce_scatter_tenor_uneven_patch_dist
-from torchair.npu_fx_compiler import get_compiler
-from torchair.npu_fx_compiler import get_npu_backend
-from torchair.npu_export import dynamo_export
-from torchair.configs.compiler_config import CompilerConfig
-from torchair._ge_concrete_graph import ge_converter
-from torchair._ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter as _register_fx_node_ge_converter
-from torchair.experimental.inference import use_internal_format_weight
-from torchair.core.utils import logger
-from torchair._ge_concrete_graph.ge_converter.experimental.hcom_allreduce import npu_allreduce_patch_dist, \
-patch_for_deepspeed_allreduce
-from torchair._ge_concrete_graph.ge_converter.experimental.hcom_allgather import npu_all_gather_patch_dist, \
-    npu_allgather_in_tensor_patch_dist, npu_allgather_uneven_patch_dist
-from torchair._ge_concrete_graph.ge_converter.experimental.hcom_broadcast import npu_broadcast_patch_dist
-from torchair._ge_concrete_graph.ge_converter.experimental.hcom_alltoall import npu_all_to_all_single_patch_dist, \
-npu_all_to_all_patch_dist
+import torchair.ge
 import torchair.inference
 import torchair.llm_datadist
 import torchair.ops
-import torchair.ge
+from torchair._ge_concrete_graph import ge_converter
+from torchair._ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter as _register_fx_node_ge_converter
+from torchair._ge_concrete_graph.ge_converter.experimental.hcom_allgather import npu_all_gather_patch_dist, \
+    npu_allgather_in_tensor_patch_dist, npu_allgather_uneven_patch_dist
+from torchair._ge_concrete_graph.ge_converter.experimental.hcom_allreduce import npu_allreduce_patch_dist, \
+    patch_for_deepspeed_allreduce
+from torchair._ge_concrete_graph.ge_converter.experimental.hcom_alltoall import npu_all_to_all_single_patch_dist, \
+    npu_all_to_all_patch_dist
+from torchair._ge_concrete_graph.ge_converter.experimental.hcom_broadcast import npu_broadcast_patch_dist
+from torchair._ge_concrete_graph.ge_converter.experimental.hcom_reducescatter import \
+    npu_reduce_scatter_tenor_uneven_patch_dist
+from torchair.configs.compiler_config import CompilerConfig
+from torchair.core.utils import logger
+from torchair.experimental.inference import use_internal_format_weight
+from torchair.npu_export import dynamo_export
+from torchair.npu_fx_compiler import get_compiler
+from torchair.npu_fx_compiler import get_npu_backend
 
 __all__ = ['get_compiler', 'get_npu_backend', 'dynamo_export', 'CompilerConfig',
            'use_internal_format_weight', 'logger', 'register_fx_node_ge_converter',
