@@ -35,7 +35,7 @@ def reduce_scatter_tensor_uneven_decomposition(
         input_split_sizes = [input_tensor.size(0) // group_size for _ in ranks]
     input_row_size = input_tensor.numel() // input_tensor.size(0) if input_tensor.size(0) != 0 else 1
     send_counts = []
-    recv_count = output_tensor.size(0) * input_row_size
+    recv_count = output_tensor.numel()
     send_displacements = [0]
     for i, split_size in enumerate(input_split_sizes):
         send_counts.append(split_size * input_row_size)
@@ -45,7 +45,7 @@ def reduce_scatter_tensor_uneven_decomposition(
     npu_output_tensor = torch.ops.npu_define.reduce_scatter_tensor_uneven_npu(input_tensor, send_counts,
                                                                               send_displacements,
                                                                               recv_count, op, tag, ranks, group_size)
-    return torch.reshape(npu_output_tensor, list(output_tensor.size()))
+    return torch.reshape(npu_output_tensor, output_tensor.size())
 
 
 def npu_reduce_scatter_tensor_uneven(
