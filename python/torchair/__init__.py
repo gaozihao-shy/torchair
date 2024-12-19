@@ -2,8 +2,6 @@ import os
 import torch
 import pkg_resources
 
-from torchair._ge_concrete_graph.ge_converter.experimental.hcom_reducescatter import \
-    npu_reduce_scatter_tenor_uneven_patch_dist
 from torchair.npu_fx_compiler import get_compiler
 from torchair.npu_fx_compiler import get_npu_backend
 from torchair.npu_export import dynamo_export
@@ -19,6 +17,8 @@ from torchair._ge_concrete_graph.ge_converter.experimental.hcom_allgather import
 from torchair._ge_concrete_graph.ge_converter.experimental.hcom_broadcast import npu_broadcast_patch_dist
 from torchair._ge_concrete_graph.ge_converter.experimental.hcom_alltoall import npu_all_to_all_single_patch_dist, \
 npu_all_to_all_patch_dist
+from torchair._ge_concrete_graph.ge_converter.experimental.hcom_reducescatter import \
+    npu_reduce_scatter_tenor_uneven_patch_dist
 import torchair.inference
 import torchair.llm_datadist
 import torchair.ops
