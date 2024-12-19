@@ -10,6 +10,7 @@ from torchair._ge_concrete_graph.hcom_utils import get_group_name_and_record
 from torchair._ge_concrete_graph.utils import dtype_promote
 from torchair.ge._ge_graph import Tensor, DataType
 from .hcom_allreduce import npu_define_lib
+from .hcom_broadcast import op_broadcast
 
 op_allgather = npu_define_lib.define(
     "allgather(Tensor[] tensor_list,Tensor input, str tag, int[] ranks, int group_size) -> Tensor[]")
@@ -131,22 +132,14 @@ def allgather_in_same_size(output_tensor_list, input_tensor, tag, ranks, group_s
 
 
 def allgather_in_different_size(output_tensor_list, input_tensor, tag, ranks, group_size):
-    output_shape_size = []
-    send_count = input_tensor.numel()
-    recv_counts = []
-    recv_displacements = [0]
-    for i, output_tensor in enumerate(output_tensor_list):
-        output_shape_size.append(list(output_tensor.size()))
-        recv_counts.append(output_tensor.numel())
-        if i > 0:
-            recv_displacements.append(recv_displacements[i - 1] + recv_counts[i - 1])
-    npu_out = torch.ops.npu_define.allgather_in_tensor_uneven_npu(input_tensor, send_count, recv_counts,
-                                                                  recv_displacements, tag, ranks, group_size)
-    flatten_tensor = npu_out.flatten()
+    rank = torch.distributed.get_rank()
     npu_output_tensor_list = []
-    for i, shape_size in enumerate(output_shape_size):
-        npu_output_tensor_list.append(torch.reshape(flatten_tensor[sum(recv_counts[:i]):sum(recv_counts[:i + 1])],
-                                                    shape_size))
+    for i, output_tensor in enumerate(output_tensor_list):
+        ops_input_tensor = output_tensor
+        if i == rank:
+            ops_input_tensor = input_tensor
+        out = torch.ops.npu_define.broadcast(ops_input_tensor, i, tag, ranks, group_size)
+        npu_output_tensor_list.append(out.reshape(output_tensor.size()))
     return npu_output_tensor_list
 
 
