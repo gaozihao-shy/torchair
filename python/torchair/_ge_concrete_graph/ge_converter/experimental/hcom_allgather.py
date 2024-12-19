@@ -1,19 +1,29 @@
 from typing import Any, Dict, Iterator, List, Optional, Tuple, Union, Callable
+
 import torch
-from torch._decomp import register_decomposition
 import torch.distributed.distributed_c10d as c10d
-from torchair.ge._ge_graph import Tensor
+from torch._decomp import register_decomposition
+
 from torchair._ge_concrete_graph import ge_apis as ge
 from torchair._ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter
 from torchair._ge_concrete_graph.hcom_utils import get_group_name_and_record
+from torchair._ge_concrete_graph.utils import dtype_promote
+from torchair.ge._ge_graph import Tensor, DataType
 from .hcom_allreduce import npu_define_lib
-from .hcom_broadcast import op_broadcast
 
 op_allgather = npu_define_lib.define(
     "allgather(Tensor[] tensor_list,Tensor input, str tag, int[] ranks, int group_size) -> Tensor[]")
 
 op_allgather_in_tensor = npu_define_lib.define(
     "allgather_in_tensor(Tensor out, Tensor input, str tag, int[] ranks, int group_size) -> Tensor")
+
+op_allgather_in_tensor_uneven = npu_define_lib.define(
+    "allgather_in_tensor_uneven(Tensor out, Tensor input, \
+    SymInt[]? output_split_sizes, str tag, int[] ranks, int group_size) -> Tensor")
+
+op_allgather_in_tensor_uneven_npu = npu_define_lib.define(
+    "allgather_in_tensor_uneven_npu(Tensor input, SymInt send_count, SymInt[] recv_counts, \
+    SymInt[] recv_displacements, str tag, int[] ranks, int group_size) -> Tensor")
 
 
 def allgather_in_tensor_npu(
@@ -109,27 +119,53 @@ def allgather_in_same_size(output_tensor_list, input_tensor, tag, ranks, group_s
     for i in range(group_size):
         ops_output_tensor.append(input_tensor)
         recv_out_counts.append(input_tensor.shape[0])
-    #1、把input_tensor进行按照0维度进行拼接成一个tensor用于allgather_in_tensor输入
+    # 1、把input_tensor进行按照0维度进行拼接成一个tensor用于allgather_in_tensor输入
     ops_output_tensor_cat = torch.cat(ops_output_tensor, dim=0)
     out = torch.ops.npu_define.allgather_in_tensor(ops_output_tensor_cat, input_tensor, tag, ranks, group_size)
-    #2、返回值按照dim=0进行切分
+    # 2、返回值按照dim=0进行切分
     npu_output_tensor_list = list(torch.split(out, recv_out_counts, dim=0))
-    #3、reshape成用户size的tensor
+    # 3、reshape成用户size的tensor
     for i, output_tensor in enumerate(npu_output_tensor_list):
         output_tensor_list[i] = torch.reshape(output_tensor, output_shape_size[i])
     return output_tensor_list
 
 
 def allgather_in_different_size(output_tensor_list, input_tensor, tag, ranks, group_size):
-    rank = torch.distributed.get_rank()
-    npu_output_tensor_list = []
+    output_shape_size = []
+    send_count = input_tensor.numel()
+    recv_counts = []
+    recv_displacements = [0]
     for i, output_tensor in enumerate(output_tensor_list):
-        ops_input_tensor = output_tensor
-        if i == rank:
-            ops_input_tensor = input_tensor
-        out = torch.ops.npu_define.broadcast(ops_input_tensor, i, tag, ranks, group_size)
-        npu_output_tensor_list.append(out.reshape(output_tensor.size()))
+        output_shape_size.append(list(output_tensor.size()))
+        recv_counts.append(output_tensor.numel())
+        if i > 0:
+            recv_displacements.append(recv_displacements[i - 1] + recv_counts[i - 1])
+    npu_out = torch.ops.npu_define.allgather_in_tensor_uneven_npu(input_tensor, send_count, recv_counts,
+                                                                  recv_displacements, tag, ranks, group_size)
+    flatten_tensor = npu_out.flatten()
+    npu_output_tensor_list = []
+    for i, shape_size in enumerate(output_shape_size):
+        npu_output_tensor_list.append(torch.reshape(flatten_tensor[sum(recv_counts[:i]):sum(recv_counts[:i + 1])],
+                                                    shape_size))
     return npu_output_tensor_list
+
+
+@register_fx_node_ge_converter(torch.ops.npu_define.allgather_in_tensor_uneven_npu.default)
+def convert_allgather_in_tensor_uneven_npu(
+        self: Tensor,
+        send_count: Union[Tensor, int],
+        recv_counts: Union[Tensor, List[int]],
+        recv_displacements: Union[Tensor, List[int]],
+        tag: str,
+        rank_list: List,
+        group_size: int,
+        meta_outputs: Any = None,
+):
+    send_count, recv_counts, recv_displacements = dtype_promote(send_count, recv_counts, recv_displacements,
+                                                                target_dtype=DataType.DT_INT64)
+    group_name = get_group_name_and_record(tag, rank_list, group_size)
+    return ge.HcomAllGatherV(self, send_count=send_count, recv_counts=recv_counts,
+                             recv_displs=recv_displacements, group=group_name)
 
 
 @register_decomposition(torch.ops.npu_define.allgather)
@@ -171,3 +207,92 @@ def npu_all_gather_patch_dist(output_tensor_list, tensor, group=None, async_op=F
 
 npu_define_lib.impl(op_allgather, allgather_meta, 'Meta')
 npu_define_lib.impl(op_allgather, allgather_npu, 'PrivateUse1')
+
+
+def npu_allgather_in_tensor_uneven(
+        output_tensor: torch.Tensor,
+        input_tensor: torch.Tensor,
+        output_split_sizes: Optional[List[int]],
+        tag: str,
+        ranks: List[int],
+        group_size: int
+):
+    pg = c10d._find_or_create_pg_by_ranks_and_tag(tag, ranks, group_size)
+    c10d.all_gather_into_tensor_uneven(output_tensor, input_tensor, output_split_sizes=output_split_sizes,
+                                       group=pg, async_op=False)
+    return output_tensor
+
+
+def allgather_in_tensor_uneven_npu_meta(
+        input_tensor: torch.Tensor,
+        send_count: int,
+        recv_counts: List[int],
+        recv_displacements: List[int],
+        tag: str,
+        ranklist: List,
+        group_size: int
+):
+    out_size = list(input_tensor.size())
+    out_size[0] = sum(recv_counts) // input_tensor[0].numel()
+    return input_tensor.new_empty(out_size)
+
+
+def allgather_in_tensor_uneven_meta(
+        output_tensor: torch.Tensor,
+        input_tensor: torch.Tensor,
+        output_split_size: Optional[List[int]],
+        tag: str,
+        ranks: List[int],
+        group_size: int
+):
+    return output_tensor.new_empty(output_tensor.size())
+
+
+npu_define_lib.impl(op_allgather_in_tensor_uneven_npu, allgather_in_tensor_uneven_npu_meta, 'Meta')
+
+npu_define_lib.impl(op_allgather_in_tensor_uneven, npu_allgather_in_tensor_uneven, 'PrivateUse1')
+npu_define_lib.impl(op_allgather_in_tensor_uneven, allgather_in_tensor_uneven_meta, 'Meta')
+
+
+@register_decomposition(torch.ops.npu_define.allgather_in_tensor_uneven)
+def allgather_in_tensor_uneven_decomposition(
+        output_tensor: torch.Tensor,
+        input_tensor: torch.Tensor,
+        output_split_sizes: Optional[List[int]],
+        tag: str,
+        ranks: List[int],
+        group_size: int
+):
+    if output_split_sizes is None:
+        output_split_sizes = [input_tensor.size(0) for _ in ranks]
+    output_row_size = input_tensor.numel() // input_tensor.size(0) if input_tensor.size(0) != 0 else 1
+    send_count = input_tensor.numel()
+    recv_counts = []
+    recv_displacements = [0]
+    for i, output_split_size in enumerate(output_split_sizes):
+        recv_counts.append(output_split_size * output_row_size)
+        if i > 0:
+            recv_displacements.append(recv_displacements[i - 1] + recv_counts[i - 1])
+    npu_output_tensor = torch.ops.npu_define.allgather_in_tensor_uneven_npu(input_tensor, send_count, recv_counts,
+                                                                            recv_displacements, tag, ranks, group_size)
+    return torch.reshape(npu_output_tensor, output_tensor.size())
+
+
+def npu_allgather_uneven_patch_dist(output_tensor, input_tensor, output_split_sizes=None, group=None, async_op=False):
+    if not torch.distributed._functional_collectives._are_we_tracing():
+        return torch.distributed.distributed_c10d.all_gather_into_tensor_uneven(output_tensor, input_tensor,
+                                                                                output_split_sizes, group, async_op)
+    if async_op:
+        AssertionError(f'When you enable torch.compile or use the cache_compile feature, '
+                       f'use the patch_for_hcom interface to ensure that collective communication functions '
+                       f'are included in the graph. However, unlike the eager mode, the compile mode '
+                       f'does not support the async_op = True parameter for collective communication APIs.')
+    if group is None:
+        group = c10d._world.default_pg
+    ranklist = torch.distributed.get_process_group_ranks(group)
+    tag = c10d._get_group_tag(group)
+    size_ = len(ranklist)
+    ops_output_tensor = output_tensor.new_empty(output_tensor.size())
+    npu_out = torch.ops.npu_define.allgather_in_tensor_uneven(ops_output_tensor, input_tensor, output_split_sizes, tag,
+                                                              ranklist, size_)
+    output_tensor.copy_(npu_out)
