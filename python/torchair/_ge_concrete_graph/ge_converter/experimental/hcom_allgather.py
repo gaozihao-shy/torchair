@@ -283,7 +283,7 @@ def npu_allgather_uneven_patch_dist(output_tensor, input_tensor, output_split_si
         return torch.distributed.distributed_c10d.all_gather_into_tensor_uneven(output_tensor, input_tensor,
                                                                                 output_split_sizes, group, async_op)
     if async_op:
-        AssertionError(f'When you enable torch.compile or use the cache_compile feature, '
+        raise AssertionError(f'When you enable torch.compile or use the cache_compile feature, '
                        f'use the patch_for_hcom interface to ensure that collective communication functions '
                        f'are included in the graph. However, unlike the eager mode, the compile mode '
                        f'does not support the async_op = True parameter for collective communication APIs.')
@@ -296,3 +296,4 @@ def npu_allgather_uneven_patch_dist(output_tensor, input_tensor, output_split_si
     npu_out = torch.ops.npu_define.allgather_in_tensor_uneven(ops_output_tensor, input_tensor, output_split_sizes, tag,
                                                               ranklist, size_)
     output_tensor.copy_(npu_out)
+    return output_tensor

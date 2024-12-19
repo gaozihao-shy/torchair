@@ -118,7 +118,7 @@ def convert_reduce_scatter_tensor_uneven_npu(
                                  group=group_name)
 
 
-def npu_reduce_scatter_tenor_uneven_patch_dist(
+def npu_reduce_scatter_tensor_uneven_patch_dist(
         output_tensor,
         input_tensor,
         input_split_sizes=None,
@@ -131,7 +131,7 @@ def npu_reduce_scatter_tenor_uneven_patch_dist(
                                                                                input_split_sizes,
                                                                                op, group, async_op)
     if async_op:
-        AssertionError(f'When you enable torch.compile or use the cache_compile feature, '
+        raise AssertionError(f'When you enable torch.compile or use the cache_compile feature, '
                        f'use the patch_for_hcom interface to ensure that collective communication functions '
                        f'are included in the graph. However, unlike the eager mode, the compile mode '
                        f'does not support the async_op = True parameter for collective communication APIs.')
@@ -146,3 +146,4 @@ def npu_reduce_scatter_tenor_uneven_patch_dist(
                                                                 op=op, tag=tag, ranks=ranklist,
                                                                 group_size=len(ranklist))
     output_tensor.copy_(npu_out)
+    return output_tensor
