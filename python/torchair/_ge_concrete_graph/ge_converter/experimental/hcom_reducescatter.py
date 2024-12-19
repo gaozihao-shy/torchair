@@ -65,13 +65,13 @@ def npu_reduce_scatter_tensor_uneven(
 
 
 def npu_reduce_scatter_tensor_uneven_meta(
-        output_tensor,
-        input_tensor,
-        input_split_sizes,
+        output_tensor: torch.tensor,
+        input_tensor: torch.Tensor,
+        input_split_sizes: Optional[List[int]],
         op: str,
-        tag,
-        ranks,
-        group_size
+        tag: str,
+        ranks: List[int],
+        group_size: int
 ):
     return torch.empty_like(output_tensor)
 

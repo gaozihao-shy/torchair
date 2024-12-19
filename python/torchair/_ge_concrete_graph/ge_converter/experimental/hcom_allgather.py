@@ -1,4 +1,4 @@
-from typing import Any, List, Union
+from typing import Any, Dict, Iterator, List, Optional, Tuple, Union, Callable
 
 import torch
 import torch.distributed.distributed_c10d as c10d
@@ -212,7 +212,7 @@ npu_define_lib.impl(op_allgather, allgather_npu, 'PrivateUse1')
 def npu_allgather_in_tensor_uneven(
         output_tensor: torch.Tensor,
         input_tensor: torch.Tensor,
-        output_split_sizes: List[int],
+        output_split_sizes: Optional[List[int]],
         tag: str,
         ranks: List[int],
         group_size: int
@@ -240,7 +240,7 @@ def allgather_in_tensor_uneven_npu_meta(
 def allgather_in_tensor_uneven_meta(
         output_tensor: torch.Tensor,
         input_tensor: torch.Tensor,
-        output_split_size: List[int],
+        output_split_size: Optional[List[int]],
         tag: str,
         ranks: List[int],
         group_size: int
@@ -258,7 +258,7 @@ npu_define_lib.impl(op_allgather_in_tensor_uneven, allgather_in_tensor_uneven_me
 def allgather_in_tensor_uneven_decomposition(
         output_tensor: torch.Tensor,
         input_tensor: torch.Tensor,
-        output_split_sizes: List[int],
+        output_split_sizes: Optional[List[int]],
         tag: str,
         ranks: List[int],
         group_size: int
