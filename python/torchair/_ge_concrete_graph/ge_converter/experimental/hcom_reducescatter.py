@@ -59,7 +59,7 @@ def npu_reduce_scatter_tensor_uneven(
 ):
     op = convert_reduce_op(op)
     pg = c10d._find_or_create_pg_by_ranks_and_tag(tag, ranks, group_size)
-    c10d.reduce_scatter_tensor_uneven(output_tensor, input_tensor, input_split_sizes=input_split_sizes,
+    torch.distributed.reduce_scatter_tensor_uneven(output_tensor, input_tensor, input_split_sizes=input_split_sizes,
                                       op=op, group=pg, async_op=False)
     return output_tensor
 
@@ -127,7 +127,7 @@ def npu_reduce_scatter_tensor_uneven_patch_dist(
         async_op=False,
 ):
     if not torch.distributed._functional_collectives._are_we_tracing():
-        return torch.distributed.distributed_c10d.reduce_scatter_tensor_uneven(output_tensor, input_tensor,
+        return torch.distributed.reduce_scatter_tensor_uneven(output_tensor, input_tensor,
                                                                                input_split_sizes,
                                                                                op, group, async_op)
     if async_op:
