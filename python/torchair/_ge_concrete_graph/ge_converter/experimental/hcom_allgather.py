@@ -273,7 +273,8 @@ def allgather_in_tensor_uneven_decomposition(
     return torch.reshape(npu_output_tensor, output_tensor.size())
 
 
-def npu_allgather_uneven_patch_dist(output_tensor, input_tensor, output_split_sizes=None, group=None, async_op=False):
+def npu_allgather_into_tensor_uneven_patch_dist(output_tensor, input_tensor, output_split_sizes=None, group=None,
+                                                async_op=False):
     if not torch.distributed._functional_collectives._are_we_tracing():
         return torch.distributed.all_gather_into_tensor_uneven(output_tensor, input_tensor,
                                                                                 output_split_sizes, group, async_op)
