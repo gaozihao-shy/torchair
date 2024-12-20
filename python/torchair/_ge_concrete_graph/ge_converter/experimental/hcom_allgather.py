@@ -258,6 +258,8 @@ def allgather_in_tensor_uneven_decomposition(
 ):
     if output_split_sizes is None:
         output_split_sizes = [output_tensor.size(0) // group_size for _ in ranks]
+    if sum(output_split_sizes) != output_tensor.size(0):
+        raise AssertionError(f'Split sizes sum does not match total dim 0 size')
     output_row_size = output_tensor.numel() // output_tensor.size(0) if output_tensor.size(0) != 0 else 1
     send_count = input_tensor.numel()
     recv_counts = []
