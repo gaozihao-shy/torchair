@@ -36,8 +36,8 @@ class AllGatherInTensorUneven(torch.nn.Module):
     def __init__(self):
         super().__init__()
 
-    def forward(self, out_tensor, x):
-        torch.distributed.all_gather_into_tensor_uneven(out_tensor, x)
+    def forward(self, out_tensor, x, output_split_sizes=None):
+        torch.distributed.all_gather_into_tensor_uneven(out_tensor, x, output_split_sizes)
         return out_tensor
 
 
@@ -45,8 +45,8 @@ class ReduceScatterTensorUneven(torch.nn.Module):
     def __init__(self):
         super().__init__()
 
-    def forward(self, out_tensor, x):
-        torch.distributed.reduce_scatter_tensor_uneven(out_tensor, x)
+    def forward(self, out_tensor, x, intput_split_sizes=None):
+        torch.distributed.reduce_scatter_tensor_uneven(out_tensor, x, intput_split_sizes)
         return out_tensor
 
 
@@ -228,10 +228,10 @@ def test_allgather_in_tensor_uneven_different_size(rank, world_size, dynamic=Fal
     torch.npu.set_device("npu:" + str(rank))
     dist.init_process_group("hccl", rank=rank, world_size=world_size)
     if rank == 0:
-        x = torch.ones(4, 2, dtype=torch.int64).to("npu:" + str(rank)) + 1 + 2 * rank
+        x = torch.ones(4, 2, dtype=torch.int32).to("npu:" + str(rank)) + 1 + 2 * rank
     else:
-        x = torch.ones(1, 2, dtype=torch.int64).to("npu:" + str(rank)) + 1 + 2 * rank
-    tensor_list = torch.zeros(5, 2, dtype=torch.int64).to("npu:" + str(rank))
+        x = torch.ones(1, 2, dtype=torch.int32).to("npu:" + str(rank)) + 1 + 2 * rank
+    tensor_list = torch.zeros(5, 2, dtype=torch.int32).to("npu:" + str(rank))
     output_split_sizes = [4, 1]
     mod = AllGatherInTensorUneven()
     mod = mod.to("npu:" + str(rank))
@@ -247,8 +247,8 @@ def test_allgather_in_tensor_uneven_different_size(rank, world_size, dynamic=Fal
 def test_allgather_in_tensor_uneven_same_size(rank, world_size, dynamic=False):
     torch.npu.set_device("npu:" + str(rank))
     dist.init_process_group("hccl", rank=rank, world_size=world_size)
-    x = torch.ones(2, 2, dtype=torch.int64).to("npu:" + str(rank)) + 1 + 2 * rank
-    tensor_list = torch.zeros(4, 2, dtype=torch.int64).to("npu:" + str(rank))
+    x = torch.ones(2, 2, dtype=torch.int32).to("npu:" + str(rank)) + 1 + 2 * rank
+    tensor_list = torch.zeros(4, 2, dtype=torch.int32).to("npu:" + str(rank))
     mod = AllGatherInTensorUneven()
     mod = mod.to("npu:" + str(rank))
     ori_result = mod(tensor_list, x)
@@ -263,9 +263,9 @@ def test_allgather_in_tensor_uneven_same_size(rank, world_size, dynamic=False):
 def test_reducescatter_tensor_uneven_same_size(rank, world_size, dynamic=False):
     torch.npu.set_device("npu:" + str(rank))
     dist.init_process_group("hccl", rank=rank, world_size=world_size)
-    tensor_in = torch.arange(world_size * 2, dtype=torch.int64).to("npu:" + str(rank))
+    tensor_in = torch.arange(world_size * 2, dtype=torch.int32).to("npu:" + str(rank))
     tensor_in = torch.reshape(tensor_in, (world_size, 2))
-    tensor_out = torch.zeros(2, dtype=torch.int64).to("npu:" + str(rank))
+    tensor_out = torch.zeros(2, dtype=torch.int32).to("npu:" + str(rank))
     mod = ReduceScatterTensorUneven()
     mod = mod.to("npu:" + str(rank))
     ori_result = mod(tensor_out, tensor_in)
@@ -280,13 +280,13 @@ def test_reducescatter_tensor_uneven_same_size(rank, world_size, dynamic=False):
 def test_reducescatter_tensor_uneven_different_size(rank, world_size, dynamic=False):
     torch.npu.set_device("npu:" + str(rank))
     dist.init_process_group("hccl", rank=rank, world_size=world_size)
-    tensor_in = torch.arange(5 * 2, dtype=torch.int64).to("npu:" + str(rank))
+    tensor_in = torch.arange(5 * 2, dtype=torch.int32).to("npu:" + str(rank))
     tensor_in = torch.reshape(tensor_in, (5, 2))
     input_split_sizes = [4, 1]
     if rank == 0:
-        tensor_out = torch.zeros(4, 2, dtype=torch.int64).to("npu:" + str(rank))
+        tensor_out = torch.zeros(4, 2, dtype=torch.int32).to("npu:" + str(rank))
     else:
-        tensor_out = torch.zeros(1, 2, dtype=torch.int64).to("npu:" + str(rank))
+        tensor_out = torch.zeros(1, 2, dtype=torch.int32).to("npu:" + str(rank))
     mod = ReduceScatterTensorUneven()
     mod = mod.to("npu:" + str(rank))
     ori_result = mod(tensor_out, tensor_in, input_split_sizes)
