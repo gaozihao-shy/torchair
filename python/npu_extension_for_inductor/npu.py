@@ -56,7 +56,7 @@ class NPUOverrides(OpOverrides):
 
     @staticmethod
     def constant(value, dtype):
-        return ir.constant(repr(value))
+        return ir.constant(repr(value), TypeUtils.torch_to_asc(dtype))
 
     @staticmethod
     def masked(mask, body, other):
