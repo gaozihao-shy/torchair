@@ -263,7 +263,7 @@ def test_allgather_in_tensor_uneven_same_size(rank, world_size, dynamic=False):
 def test_reducescatter_tensor_uneven_same_size(rank, world_size, dynamic=False):
     torch.npu.set_device("npu:" + str(rank))
     dist.init_process_group("hccl", rank=rank, world_size=world_size)
-    tensor_in = torch.arange(world_size, dtype=torch.int64).to("npu:" + str(rank))
+    tensor_in = torch.arange(world_size * 2, dtype=torch.int64).to("npu:" + str(rank))
     tensor_in = torch.reshape(tensor_in, (world_size, 2))
     tensor_out = torch.zeros(2, dtype=torch.int64).to("npu:" + str(rank))
     mod = ReduceScatterTensorUneven()
