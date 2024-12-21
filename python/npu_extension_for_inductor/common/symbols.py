@@ -231,8 +231,9 @@ class Loop:
 
         return list(reversed(stride))
 
-    def contiguous_(self):
-        self.offset = sympy.S.Zero
+    def contiguous_(self, zero_offset=False):
+        if zero_offset:
+            self.offset = sympy.S.Zero
         if len(self.axis) == 0:
             return self
 

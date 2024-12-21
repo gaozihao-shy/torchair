@@ -359,7 +359,7 @@ class NPUKernel(Kernel):
         kernel_arg = f"{name}_{loop.encode()}"
         exist_tensor = self.graph.get_tensor(kernel_arg)
         if exist_tensor is not None:
-            return exist_tensor, loop.copy().contiguous_()
+            return exist_tensor, loop.copy().contiguous_(zero_offset=True)
 
         # kernel arg: input of kernel call
         # wrapper arg: input of cpp wrapper call
@@ -372,7 +372,7 @@ class NPUKernel(Kernel):
         wrapper_arg = f"{kernel_arg}_contiguous"
         self._torch_arg_wrappers[wrapper_arg] = loop.codegen_contiguous(torch_arg)
         self.graph.input(kernel_arg, wrapper_arg)
-        return data, loop.copy().contiguous_()
+        return data, loop.copy().contiguous_(zero_offset=True)
 
     def _store_buffer(self, name, src):
         buf: ASCBuffer = self.get_asc_buffer(name)
