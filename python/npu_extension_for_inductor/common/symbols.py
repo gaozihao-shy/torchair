@@ -182,16 +182,6 @@ class Loop:
         return str(self.axis) == str(other.axis) and str(self.size) == str(other.size) and \
             str(self.stride) == str(other.stride) and str(self.offset) == str(other.offset)
 
-    def encode(self):
-        size_str = "_".join([str(s) for s in self.size])
-        stride_str = "_".join([str(s) for s in self.stride])
-        return f"shape{size_str}stride{stride_str}offset{self.offset}"
-
-    def codegen_contiguous(self, name):
-        size = f"{tuple(self.size)}"
-        stride = f"{tuple(self.stride)}"
-        return f"reinterpret_tensor({name}, {size}, {stride}, {self.offset}).contiguous()"
-
     @staticmethod
     def get_hint(sym):
         try:
@@ -265,6 +255,16 @@ class Loop:
 
     def copy(self):
         return Loop(axis=self.axis.copy(), size=self.size.copy(), stride=self.stride.copy(), offset=self.offset)
+
+    def encode(self):
+        size_str = "_".join([str(s) for s in self.size])
+        stride_str = "_".join([str(s) for s in self.stride])
+        return f"shape{size_str}stride{stride_str}offset{self.offset}"
+
+    def codegen_contiguous(self, name):
+        size = f"{tuple(self.size)}"
+        stride = f"{tuple(self.stride)}"
+        return f"reinterpret_tensor({name}, {size}, {stride}, {self.offset}).contiguous()"
 
 
 class DenseLoop(Loop):
