@@ -62,8 +62,9 @@ def _wrap_npu(aten_fn, f):
             return fallback_handler(aten_fn, add_to_fallback_set=False)(*args, **kwargs)
 
         for arg in args:
-            if _is_int64_box(arg):
+            if _is_int64_box(arg) and os.getenv("NPU_INDUCTOR_FALLBACK_INT64", "1") == "1":
                 LOWER_SUMMARY.add_fallback(aten_fn)
+                print(f"Fallback {aten_fn} due to int64 box {arg}", flush=True)
                 return fallback_handler(aten_fn, add_to_fallback_set=False)(*args, **kwargs)
 
         LOWER_SUMMARY.add(aten_fn)
