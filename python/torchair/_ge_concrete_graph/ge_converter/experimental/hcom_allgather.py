@@ -213,8 +213,11 @@ def npu_allgather_in_tensor_uneven(
     pg = c10d._find_or_create_pg_by_ranks_and_tag(tag, ranks, group_size)
 
     import torch_npu
-    torch_npu.distributed.distributed_c10d.distributed.all_gather_into_tensor_uneven(output_tensor, input_tensor, output_split_sizes=output_split_sizes,
-                                       group=pg, async_op=False)
+    torch_npu.distributed.distributed_c10d.all_gather_into_tensor_uneven(output_tensor,
+                                                                         input_tensor,
+                                                                         output_split_sizes=output_split_sizes,
+                                                                         group=pg,
+                                                                         async_op=False)
     return output_tensor
 
 

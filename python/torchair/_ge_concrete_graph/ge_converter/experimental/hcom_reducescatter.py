@@ -63,8 +63,12 @@ def npu_reduce_scatter_tensor_uneven(
     pg = c10d._find_or_create_pg_by_ranks_and_tag(tag, ranks, group_size)
 
     import torch_npu
-    torch_npu.distributed.distributed_c10d.reduce_scatter_tensor_uneven(output_tensor, input_tensor, input_split_sizes=input_split_sizes,
-                                      op=op, group=pg, async_op=False)
+    torch_npu.distributed.distributed_c10d.reduce_scatter_tensor_uneven(output_tensor,
+                                                                        input_tensor,
+                                                                        input_split_sizes=input_split_sizes,
+                                                                        op=op,
+                                                                        group=pg,
+                                                                        async_op=False)
     return output_tensor
 
 
@@ -132,9 +136,8 @@ def npu_reduce_scatter_tensor_uneven_patch_dist(
 ):
     if not torch.distributed._functional_collectives._are_we_tracing():
         import torch_npu
-        return torch_npu.distributed.reduce_scatter_tensor_uneven(output_tensor, input_tensor,
-                                                                               input_split_sizes,
-                                                                               op, group, async_op)
+        return torch_npu.distributed.reduce_scatter_tensor_uneven(output_tensor, input_tensor, input_split_sizes, op,
+                                                                  group, async_op)
     if async_op:
         raise AssertionError(f'When you enable torch.compile or use the cache_compile feature, '
                        f'use the patch_for_hcom interface to ensure that collective communication functions '
