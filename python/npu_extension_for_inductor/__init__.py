@@ -1,8 +1,8 @@
+import atexit
 import functools
 import os
 import torch
 import sys
-import atexit
 
 from torch._inductor.lowering import lowerings
 from torch._inductor.lowering import fallback_handler
@@ -22,21 +22,21 @@ class LowerSummary:
         self.lowered_ops = dict()
         self.fallback_ops = dict()
 
-    def add(self, op):
-        self.lowered_ops[op] = self.lowered_ops.get(op, 0) + 1
+    def add_lowered(self, aten_op):
+        self.lowered_ops[aten_op] = self.lowered_ops.get(aten_op, 0) + 1
 
-    def add_fallback(self, op):
-        self.fallback_ops[op] = self.fallback_ops.get(op, 0) + 1
+    def add_fallback(self, aten_op):
+        self.fallback_ops[aten_op] = self.fallback_ops.get(aten_op, 0) + 1
 
     def save(self):
         with open(self.fn, "w") as f:
-            for op, count in self.lowered_ops.items():
-                f.write(f"{op}: {count}\n")
-                print(f"Lowered {op}: {count}", flush=True)
+            for aten_op, count in self.lowered_ops.items():
+                f.write(f"{aten_op}: {count}\n")
+                print(f"Lowered {aten_op}: {count}", flush=True)
 
-            for op, count in self.fallback_ops.items():
-                f.write(f"Fallback {op}: {count}\n")
-                print(f"Fallback {op}: {count}", flush=True)
+            for aten_op, count in self.fallback_ops.items():
+                f.write(f"Fallback {aten_op}: {count}\n")
+                print(f"Fallback {aten_op}: {count}", flush=True)
 
 
 LOWER_SUMMARY = LowerSummary("lower_summary.txt")
@@ -67,7 +67,7 @@ def _wrap_npu(aten_fn, f):
                 print(f"Fallback {aten_fn} due to int64 box {arg}", flush=True)
                 return fallback_handler(aten_fn, add_to_fallback_set=False)(*args, **kwargs)
 
-        LOWER_SUMMARY.add(aten_fn)
+        LOWER_SUMMARY.add_lowered(aten_fn)
         return f(*args, **kwargs)
 
     return wrapper
@@ -84,11 +84,11 @@ def _wrap_fallback(aten_fn):
 for op, lower_fn in lowerings.items():
     lowerings[op] = _wrap_npu(op, lower_fn)
 
-_npu_supported_ops_prefix = None
-if _npu_supported_ops_prefix is not None:
+npu_supported_ops_prefix = None
+if npu_supported_ops_prefix is not None:
     for op, lower_fn in lowerings.items():
         if isinstance(op, (OpOverload, OpOverloadPacket)) and \
-                all(not str(op).startswith(prefix) for prefix in _npu_supported_ops_prefix):
+                all(not str(op).startswith(prefix) for prefix in npu_supported_ops_prefix):
             lowerings[op] = _wrap_fallback(op)
 
 
