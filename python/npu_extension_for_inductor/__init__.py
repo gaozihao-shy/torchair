@@ -2,11 +2,13 @@ import functools
 import os
 import torch
 import sys
+import atexit
 
 from torch._inductor.lowering import lowerings
 from torch._inductor.lowering import fallback_handler
 from torch._inductor.codegen.common import register_backend_for_device
 from torch._inductor.scheduler import Scheduler
+from torch._ops import OpOverload, OpOverloadPacket
 from npu_extension_for_inductor.npu import NPUScheduling, NpuWrapperCodeGen
 from npu_extension_for_inductor import lowering as npu_lowering
 
@@ -14,19 +16,66 @@ register_backend_for_device("cpu", NPUScheduling, NpuWrapperCodeGen)
 register_backend_for_device("npu", NPUScheduling, NpuWrapperCodeGen)
 
 
+class LowerSummary:
+    def __init__(self, fn):
+        self.fn = fn
+        self.lowered_ops = dict()
+        self.fallback_ops = dict()
+
+    def add(self, op):
+        self.lowered_ops[op] = self.lowered_ops.get(op, 0) + 1
+
+
+    def add_fallback(self, op):
+        self.fallback_ops[op] = self.fallback_ops.get(op, 0) + 1
+
+
+    def save(self):
+        with open(self.fn, "w") as f:
+            for op, count in self.lowered_ops.items():
+                f.write(f"{op}: {count}\n")
+                print(f"Lowered {op}: {count}", flush=True)
+
+            for op, count in self.fallback_ops.items():
+                f.write(f"Fallback {op}: {count}\n")
+                print(f"Fallback {op}: {count}", flush=True)
+
+
+LOWER_SUMMARY = LowerSummary("lower_summary.txt")
+atexit.register(lambda: LOWER_SUMMARY.save())
+
+
 def _wrap_npu(aten_fn, f):
     @functools.wraps(f)
     def wrapper(*args, **kwargs):
-        if os.getenv("NPU_INDUCTOR_ALWAYS_FALLBACK", None) == "1" and isinstance(aten_fn, torch._ops.OpOverload):
+        if os.getenv("NPU_INDUCTOR_ALWAYS_FALLBACK", None) == "1" and \
+                isinstance(aten_fn, (OpOverload, OpOverloadPacket)):
+            LOWER_SUMMARY.add_fallback(aten_fn)
             return fallback_handler(aten_fn, add_to_fallback_set=False)(*args, **kwargs)
 
+        LOWER_SUMMARY.add(aten_fn)
         return f(*args, **kwargs)
+
+    return wrapper
+
+
+def _wrap_fallback(aten_fn):
+    def wrapper(*args, **kwargs):
+        LOWER_SUMMARY.add_fallback(aten_fn)
+        return fallback_handler(aten_fn, add_to_fallback_set=False)(*args, **kwargs)
 
     return wrapper
 
 
 for op, lower_fn in lowerings.items():
     lowerings[op] = _wrap_npu(op, lower_fn)
+
+_npu_supported_ops_prefix = None
+if _npu_supported_ops_prefix is not None:
+    for op, lower_fn in lowerings.items():
+        if isinstance(op, (OpOverload, OpOverloadPacket)) and \
+                all(not str(op).startswith(prefix) for prefix in _npu_supported_ops_prefix):
+            lowerings[op] = _wrap_fallback(op)
 
 
 def patch_fn(model, fn):
