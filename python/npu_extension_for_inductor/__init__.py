@@ -25,10 +25,8 @@ class LowerSummary:
     def add(self, op):
         self.lowered_ops[op] = self.lowered_ops.get(op, 0) + 1
 
-
     def add_fallback(self, op):
         self.fallback_ops[op] = self.fallback_ops.get(op, 0) + 1
-
 
     def save(self):
         with open(self.fn, "w") as f:
@@ -45,6 +43,16 @@ LOWER_SUMMARY = LowerSummary("lower_summary.txt")
 atexit.register(lambda: LOWER_SUMMARY.save())
 
 
+def _is_int64_box(box):
+    if hasattr(box, 'dtype') and box.dtype == torch.int64:
+        return True
+    if hasattr(box, 'layout') and _is_int64_box(box.layout):
+        return True
+    if hasattr(box, 'data') and _is_int64_box(box.data):
+        return True
+    return False
+
+
 def _wrap_npu(aten_fn, f):
     @functools.wraps(f)
     def wrapper(*args, **kwargs):
@@ -52,6 +60,11 @@ def _wrap_npu(aten_fn, f):
                 isinstance(aten_fn, (OpOverload, OpOverloadPacket)):
             LOWER_SUMMARY.add_fallback(aten_fn)
             return fallback_handler(aten_fn, add_to_fallback_set=False)(*args, **kwargs)
+
+        for arg in args:
+            if _is_int64_box(arg):
+                LOWER_SUMMARY.add_fallback(aten_fn)
+                return fallback_handler(aten_fn, add_to_fallback_set=False)(*args, **kwargs)
 
         LOWER_SUMMARY.add(aten_fn)
         return f(*args, **kwargs)
