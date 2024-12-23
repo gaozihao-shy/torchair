@@ -211,7 +211,9 @@ def npu_allgather_in_tensor_uneven(
         group_size: int
 ):
     pg = c10d._find_or_create_pg_by_ranks_and_tag(tag, ranks, group_size)
-    torch.distributed.all_gather_into_tensor_uneven(output_tensor, input_tensor, output_split_sizes=output_split_sizes,
+
+    import torch_npu
+    torch_npu.distributed.distributed_c10d.distributed.all_gather_into_tensor_uneven(output_tensor, input_tensor, output_split_sizes=output_split_sizes,
                                        group=pg, async_op=False)
     return output_tensor
 
@@ -276,7 +278,8 @@ def allgather_in_tensor_uneven_decomposition(
 def npu_allgather_into_tensor_uneven_patch_dist(output_tensor, input_tensor, output_split_sizes=None, group=None,
                                                 async_op=False):
     if not torch.distributed._functional_collectives._are_we_tracing():
-        return torch.distributed.all_gather_into_tensor_uneven(output_tensor, input_tensor,
+        import torch_npu
+        return torch_npu.distributed.all_gather_into_tensor_uneven(output_tensor, input_tensor,
                                                                                 output_split_sizes, group, async_op)
     if async_op:
         raise AssertionError(f'When you enable torch.compile or use the cache_compile feature, '
