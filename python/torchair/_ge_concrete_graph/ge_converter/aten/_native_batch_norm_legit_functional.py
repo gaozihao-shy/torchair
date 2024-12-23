@@ -66,10 +66,11 @@ def conveter_aten__native_batch_norm_legit_functional_default(
     running_var = ge.TensorMove(running_var)
 
     if dim == 2 or dim == 3:
-            input = ge.Unsqueeze(input, axes=list(range(dim, 4)))
+        input = ge.Unsqueeze(input, axes=list(range(dim, 4)))
 
     output, mean, var, save_mean, save_rstd = ge.BatchNormV3(input, weight, bias, running_mean, \
-                                             running_var, epsilon=eps, momentum=momentum, is_training = training)
+                                                            running_var, epsilon=eps, \
+                                                            momentum=momentum, is_training = training)
     if dim <= 4:
         specific_op_input_layout(output, indices=list(range(5)), layout="NCHW")
         specific_op_output_layout(output, indices=list(range(5)), layout="NCHW")
