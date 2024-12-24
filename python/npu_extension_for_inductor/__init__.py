@@ -84,11 +84,11 @@ def _wrap_fallback(aten_fn):
 for op, lower_fn in lowerings.items():
     lowerings[op] = _wrap_npu(op, lower_fn)
 
-npu_supported_ops_prefix = None
-if npu_supported_ops_prefix is not None:
+NPU_SUPPORTED_OPS_PREFIX = None
+if NPU_SUPPORTED_OPS_PREFIX is not None:
     for op, lower_fn in lowerings.items():
         if isinstance(op, (OpOverload, OpOverloadPacket)) and \
-                all(not str(op).startswith(prefix) for prefix in npu_supported_ops_prefix):
+                all(not str(op).startswith(prefix) for prefix in NPU_SUPPORTED_OPS_PREFIX):
             lowerings[op] = _wrap_fallback(op)
 
 
