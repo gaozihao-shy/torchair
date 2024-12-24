@@ -70,7 +70,7 @@ def conveter_aten__native_batch_norm_legit_functional_default(
 
     output, mean, var, save_mean, save_rstd = ge.BatchNormV3(input, weight, bias, running_mean, \
                                                             running_var, epsilon=eps, \
-                                                            momentum=momentum, is_training = training)
+                                                            momentum=momentum, is_training=training)
     if dim <= 4:
         specific_op_input_layout(output, indices=list(range(5)), layout="NCHW")
         specific_op_output_layout(output, indices=list(range(5)), layout="NCHW")
