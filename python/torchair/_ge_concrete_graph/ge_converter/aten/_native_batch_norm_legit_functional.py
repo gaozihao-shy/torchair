@@ -81,3 +81,4 @@ def conveter_aten__native_batch_norm_legit_functional_default(
         specific_op_output_layout(output, indices=list(range(5)), layout="NCDHW")
 
     result = (output, mean, var, save_mean, save_rstd)
+    return result
