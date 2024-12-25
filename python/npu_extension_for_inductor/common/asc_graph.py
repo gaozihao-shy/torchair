@@ -123,8 +123,10 @@ class ASCGraph:
         for i, op in enumerate(self.ops):
             graph.splice(op.codegen())
         # Inputs and outputs
+        leaf_nodes = self.inputs[:]
+        leaf_nodes.extend([op.name for op in self.ops if op.op_type == "Constant"])
         graph.splice(f"""
-        {var_name}.set_inputs([{', '.join([s for s in self.inputs])}])
+        {var_name}.set_inputs([{', '.join([s for s in leaf_nodes])}])
         {var_name}.set_outputs([{', '.join([s for s in self.outputs])}])
         """)
         return graph
