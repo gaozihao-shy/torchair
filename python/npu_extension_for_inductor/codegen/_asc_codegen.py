@@ -51,8 +51,7 @@ def codegen_kernel_def(graph: ASCGraph, var_name=None) -> str:
     graph_py_code.splice(f'from pyautofuse import Autofuser, AutofuserOptions')
     graph_py_code.splice(graph.codegen())
     graph_py_code.splice(f'''
-    #fuser = Autofuser(AutofuserOptions())
-    fuser = Autofuser(AutofuserOptions(tiling_lib_path='/home/xr/codes/ascgen-dev/att/build/libatt.so', tiling_lib_codegen_symbol='GenTilingImplAutoFuse'))
+    fuser = Autofuser(AutofuserOptions())
     fused_{graph.name} = fuser.autofuse({graph.name})
     op_proto, tiling_def, host_impl, device_impl = fuser.codegen({graph.name}, fused_{graph.name})
     ''')
