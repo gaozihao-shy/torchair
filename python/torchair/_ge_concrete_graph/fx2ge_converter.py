@@ -203,9 +203,20 @@ def _wrap_converter(converter: Callable):
         if meta_outputs is not None:
             set_ge_outputs(ge_outputs, meta_outputs)
 
+        set_stream_label_and_priority(ge_outputs)
         return ge_outputs
 
     return wrapped_converter
+
+
+def set_stream_label_and_priority(ge_outputs):
+    stream_tag = GeConcreteGraph.get_stream_tag()
+    if stream_tag != None:
+        if isinstance(ge_outputs, ge.Tensor):
+            ge_outputs.node.attr["_stream_label"].s = compat_as_bytes(stream_tag)
+        elif isinstance(ge_outputs, (list, tuple)) and all([isinstance(v, ge.Tensor) for v in ge_outputs]):
+            for i, ge_output in enumerate(ge_outputs):
+                ge_output.node.attr["_stream_label"].s = compat_as_bytes(stream_tag)
 
 
 class ExportSuccess(Exception):
@@ -486,6 +497,8 @@ class ViewOfInput:
 
 
 class GeConcreteGraph(ConcreteGraphBase):
+    _stream_tag: str = None
+
     def __init__(self, config: CompilerConfig, name=None):
         self._graph = GeGraph(name=name)
         self._fx_outputs = []
@@ -503,6 +516,7 @@ class GeConcreteGraph(ConcreteGraphBase):
         self._is_compiled = False
         self._all_sym_input_idx = {}
         self._all_meta_tensor_input = {}
+		GeConcreteGraph._stream_tag = None
 
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
         if not self._is_compiled:
@@ -978,3 +992,12 @@ class GeConcreteGraph(ConcreteGraphBase):
             return ge_inputs
 
         return full_inputs_func
+
+
+    @staticmethod
+    def set_stream_tag(stream_tag: str):
+        GeConcreteGraph._stream_tag = stream_tag
+
+    @staticmethod
+    def get_stream_tag():
+        return GeConcreteGraph._stream_tag
