@@ -137,6 +137,9 @@ def constant(value: str, dtype=None):
     graph = V.kernel.graph
     op = graph.add_op("Constant")
     op.value = value
+
+    if str(dtype) != "int64" and dtype is not None:
+        op.y.dtype = dtype
     return op.y
 
 
