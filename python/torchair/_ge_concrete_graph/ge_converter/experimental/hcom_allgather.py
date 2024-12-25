@@ -150,8 +150,8 @@ def convert_allgather_in_tensor_uneven(
         group_size: int,
         meta_outputs: Any = None,
 ):
-    for shape in self._symsize:
-        if is_sym(shape):
+    for dim in self.symsize():
+        if is_sym(dim):
             raise NotImplementedError("No support dynamic: allgather_in_tensor_uneven")
     send_count, recv_counts, recv_displacements = dtype_promote(send_count, recv_counts, recv_displacements,
                                                                 target_dtype=DataType.DT_INT64)
@@ -246,6 +246,6 @@ def npu_allgather_into_tensor_uneven_patch_dist(output_tensor, input_tensor, out
         recv_counts.append(output_split_size * output_row_size)
         if i > 0:
             recv_displacements.append(recv_displacements[i - 1] + recv_counts[i - 1])
-    npu_output_tensor = torch.ops.npu_define.allgather_in_tensor_uneven(input_tensor, send_count, recv_counts,
-                                                                            recv_displacements, tag, rank_list, group_size)
-    output_tensor.copy_(npu_output_tensor.reshape(output_tensor.size()))
+    npu_output = torch.ops.npu_define.allgather_in_tensor_uneven(input_tensor, send_count, recv_counts,
+                                                                 recv_displacements, tag, rank_list, group_size)
+    output_tensor.copy_(npu_output.reshape(output_tensor.size()))

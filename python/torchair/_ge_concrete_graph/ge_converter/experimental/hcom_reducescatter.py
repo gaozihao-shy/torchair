@@ -47,8 +47,8 @@ def convert_reduce_scatter_tensor_uneven(
         group_size: int,
         meta_outputs: Any = None,
 ):
-    for shape in self._symsize:
-        if is_sym(shape):
+    for dim in self.symsize():
+        if is_sym(dim):
             raise NotImplementedError("No support dynamic: reduce_scatter_tensor_uneven")
     send_counts, send_displacements, recv_count = dtype_promote(send_counts,
                                                                 send_displacements, recv_count,
@@ -97,7 +97,6 @@ def npu_reduce_scatter_tensor_uneven_patch_dist(
         send_counts.append(split_size * input_row_size)
         if i > 0:
             send_displacements.append(send_displacements[i - 1] + send_counts[i - 1])
-    npu_output_tensor = torch.ops.npu_define.reduce_scatter_tensor_uneven(input_tensor, send_counts,
-                                                                              send_displacements,
-                                                                              recv_count, op, tag, rank_list, group_size)
-    output_tensor.copy_(npu_output_tensor.reshape(output_tensor.size()))
+    npu_output = torch.ops.npu_define.reduce_scatter_tensor_uneven(input_tensor, send_counts, send_displacements,
+                                                                   recv_count, op, tag, rank_list, group_size)
+    output_tensor.copy_(npu_output.reshape(output_tensor.size()))
