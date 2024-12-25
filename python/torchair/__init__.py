@@ -45,3 +45,22 @@ def patch_for_hcom():
     torch.distributed.broadcast = npu_broadcast_patch_dist
     torch.distributed.all_to_all_single = npu_all_to_all_single_patch_dist
     torch.distributed.all_to_all = npu_all_to_all_patch_dist
+
+
+def npu_wait_tensor(in_place: torch.Tensor,
+                    dependency: torch.Tensor):
+    from torchair.ops._wait_tensor import _npu_wait_tensor
+    return _npu_wait_tensor(in_place, dependency)
+
+
+class NpuStreamSwitch:
+    def __init__(self, stream_tag: str):
+        self.stream_tag = stream_tag
+
+    def __enter__(self):
+        from torchair.ops._stream_in import _npu_stream_in
+        return _npu_stream_in(self.stream_tag)
+
+    def __exit__(self, *args):
+        from torchair.ops._stream_out import _npu_stream_out
+        return _npu_stream_out(self.stream_tag)
