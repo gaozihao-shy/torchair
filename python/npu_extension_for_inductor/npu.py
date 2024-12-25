@@ -585,14 +585,14 @@ class NPUScheduling(BaseScheduling):
         # axis map analysis
         while i < len(last_axis) and j < len(cur_axis):
             if len(last_accum_axis) > 1 and len(cur_accum_axis) > 1:
-                return None
+                assert(False)
             if last_accum_size == cur_accum_size:
                 if len(last_accum_axis) == 1:
                     axis_map[last_accum_axis[0]] = cur_accum_axis
                 elif len(cur_accum_axis) == 1:
                     axis_map[cur_accum_axis[0]] = last_accum_axis
                 else:
-                    return None
+                    assert(False)
                 i += 1
                 j += 1
                 if i < len(last_axis) and j < len(cur_axis):
