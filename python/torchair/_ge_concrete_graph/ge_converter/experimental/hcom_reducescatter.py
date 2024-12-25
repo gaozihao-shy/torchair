@@ -47,7 +47,7 @@ def convert_reduce_scatter_tensor_uneven(
         group_size: int,
         meta_outputs: Any = None,
 ):
-    for dim in self.symsize():
+    for dim in self.symsize:
         if is_sym(dim):
             raise NotImplementedError("No support dynamic: reduce_scatter_tensor_uneven")
     send_counts, send_displacements, recv_count = dtype_promote(send_counts,

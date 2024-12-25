@@ -150,7 +150,7 @@ def convert_allgather_in_tensor_uneven(
         group_size: int,
         meta_outputs: Any = None,
 ):
-    for dim in self.symsize():
+    for dim in self.symsize:
         if is_sym(dim):
             raise NotImplementedError("No support dynamic: allgather_in_tensor_uneven")
     send_count, recv_counts, recv_displacements = dtype_promote(send_count, recv_counts, recv_displacements,
