@@ -59,9 +59,11 @@ from transformers.utils import (
     replace_return_docstrings,
 )
 from transformers.utils.import_utils import is_torch_fx_available
-from .configuration_deepseek import DeepseekV3Config
 import torch.distributed as dist
 import numpy as np
+
+from .configuration_deepseek import DeepseekV3Config
+
 
 if is_flash_attn_2_available():
     from flash_attn import flash_attn_func, flash_attn_varlen_func
@@ -80,11 +82,6 @@ if is_torch_fx_available():
 logger = logging.get_logger(__name__)
 
 _CONFIG_FOR_DOC = "DeepseekV3Config"
-
-
-def _use_return_dict(self):
-    # return self.config.use_return_dict(self)
-    return False
 
 
 def _get_unpad_data(attention_mask):
@@ -160,7 +157,6 @@ class DeepseekV3RotaryEmbedding(nn.Module):
             device=self.inv_freq.device,
             dtype=torch.get_default_dtype(),
         )
-        # self.max_seq_len_cached = None
 
     def _set_cos_sin_cache(self, seq_len, device, dtype):
         self.max_seq_len_cached = seq_len
@@ -175,7 +171,7 @@ class DeepseekV3RotaryEmbedding(nn.Module):
         self.register_buffer("sin_cached", emb.sin().to(dtype), persistent=False)
 
     def __forward(self, x, kv_len=None, max_seq_len=None):
-        # x: [bs, num_attention_heads, seq_len, head_size]
+        # x shape is [bs, num_attention_heads, seq_len, head_size]
         if self.max_seq_len_cached is None or kv_len > self.max_seq_len_cached:
             self._set_cos_sin_cache(seq_len=kv_len, device=x.device, dtype=x.dtype)
 
@@ -201,8 +197,8 @@ class DeepseekV3RotaryEmbedding(nn.Module):
             cos = self.cos_cached[:seq_len].unsqueeze(0).unsqueeze(2).repeat(batch_size, 1, 1, 1)
             sin = self.sin_cached[:seq_len].unsqueeze(0).unsqueeze(2).repeat(batch_size, 1, 1, 1)
 
-        cos = cos[0,:,0,:]
-        sin = sin[0,:,0,:]
+        cos = cos[0, :, 0, :]
+        sin = sin[0, :, 0, :]
         return (
             cos.to(dtype=x.dtype),
             sin.to(dtype=x.dtype),
@@ -240,7 +236,10 @@ class DeepseekV3LinearScalingRotaryEmbedding(DeepseekV3RotaryEmbedding):
 
 # Copied from transformers.models.llama.modeling_llama.LlamaDynamicNTKScalingRotaryEmbedding with Llama->DeepseekV3
 class DeepseekV3DynamicNTKScalingRotaryEmbedding(DeepseekV3RotaryEmbedding):
-    """DeepseekV3RotaryEmbedding extended with Dynamic NTK scaling. Credits to the Reddit users /u/bloc97 and /u/emozilla"""
+    """
+    DeepseekV3RotaryEmbedding extended with Dynamic NTK scaling. 
+    Credits to the Reddit users /u/bloc97 and /u/emozilla
+    """
 
     def __init__(
         self,
@@ -484,10 +483,12 @@ class DeepseekV3MLPGMM(nn.Module):
 
         self.act_fn = ACT2FN[config.hidden_act]
 
-        self.group_w1_w3 = nn.Parameter(torch.ones(self.num_experts, self.intermediate_size_per_rank * 2, self.hidden_size),
-                                    requires_grad=False)
-        self.group_w2 = nn.Parameter(torch.ones(self.num_experts, self.hidden_size, self.intermediate_size_per_rank),
-                                    requires_grad=False)
+        self.group_w1_w3 = nn.Parameter(
+            torch.ones(self.num_experts, self.intermediate_size_per_rank * 2, self.hidden_size),
+            equires_grad=False)
+        self.group_w2 = nn.Parameter(
+            torch.ones(self.num_experts, self.hidden_size, self.intermediate_size_per_rank),
+            requires_grad=False)
 
     def forward(self, hidden_states, expert_tokens, seq_len=None):
         mm1_mm3 = gmm.npu_gmm(hidden_states, torch.transpose(self.group_w1_w3, 1, 2),
@@ -534,9 +535,6 @@ class MoEGate(nn.Module):
 
     def reset_parameters(self) -> None:
         pass
-        # import torch.nn.init as init
-
-        # init.kaiming_uniform_(self.weight, a=math.sqrt(5))
 
     def forward(self, hidden_states):
         bsz, seq_len, h = hidden_states.shape
@@ -564,8 +562,6 @@ class MoEGate(nn.Module):
             )[
                 1
             ]  # [n, top_k_group]
-            # group_mask = torch.zeros_like(group_scores)  # [n, n_group]
-            # group_mask.scatter_(1, group_idx, 1)  # [n, n_group]
             group_mask = one_hot(group_idx, self.n_group)  # [n, n_group]
             group_mask = torch.sum(group_mask, dim=1)  # [n, n_group]
             score_mask = (
@@ -791,7 +787,7 @@ class DeepseekV3MoE(nn.Module):
             self.row_idx_decode_len = self.batch_size_decode * self.top_k
             self.row_idx_decode = torch.arange(
                 0, self.row_idx_decode_len, 
-                dtype=torch.int32).view(self.top_k, -1).permute(1,0).int().contiguous().npu()
+                dtype=torch.int32).view(self.top_k, -1).permute(1, 0).int().contiguous().npu()
 
     def forward(self, hidden_states):
         identity = hidden_states
@@ -801,7 +797,7 @@ class DeepseekV3MoE(nn.Module):
             y = y + self.shared_experts(identity)
         return y
 
-    def __get_idx_info(self, selected_experts):
+    def get_idx_info(self, selected_experts):
         # input_shape: selected_experts --> [bs*seq, topk]
         selected_experts = selected_experts.view(-1)
         selected_experts_fp32 = selected_experts.to(torch.int32).to(torch.float) # [bs*seq*topk]
@@ -831,14 +827,15 @@ class DeepseekV3MoE(nn.Module):
         x = x.view(-1, x.shape[-1])
 
         topk_weight = topk_weight.to(x.dtype)
-        expert_tokens, sorted_indices, unsort_indices = self.__get_idx_info(topk_ids)
+        expert_tokens, sorted_indices, unsort_indices = self.get_idx_info(topk_ids)
 
         # get hid states
         hidden_states = x[:, None, ...].repeat((1, self.top_k, 1)).view((-1, x.shape[-1])) # [bs*seq*topk, hidden_size]
         hidden_states_sorted_by_experts = torch.index_select(hidden_states, 0, sorted_indices)
 
         # hidden_states_sorted_by_experts shape is [bs*seq*topk, hidden_size]
-        hidden_states_sorted_by_experts = self.experts(hidden_states_sorted_by_experts, expert_tokens, seq_len=orig_shape[1])
+        hidden_states_sorted_by_experts = self.experts(
+            hidden_states_sorted_by_experts, expert_tokens, seq_len=orig_shape[1])
 
         # hidden_states shape is [bs*seq*topk, hidden_size]
         hidden_states = torch.index_select(hidden_states_sorted_by_experts, 0, unsort_indices)
@@ -866,7 +863,7 @@ class DeepseekV3MoE(nn.Module):
             row_idx_prefill_len = self.batch_size_prefill * sequence_length * self.top_k
             row_idx_prefill = torch.arange(
                 0, row_idx_prefill_len, dtype=torch.int32,
-                device=topk_weight.device).view(self.top_k, -1).permute(1,0).int().contiguous()
+                device=topk_weight.device).view(self.top_k, -1).permute(1, 0).int().contiguous()
             row_idx = row_idx_prefill
 
         expanded_x, expanded_row_idx, expanded_expert_idx = torch_npu.npu_moe_init_routing(

@@ -18,11 +18,11 @@ import time
 import argparse
 import logging
 import copy
+from functools import wraps
 import numpy as np
 import torch
 import torch_npu
 
-from functools import wraps
 from engine.model_runner import ModelRunner
 from models.modeling_deepseek import DeepseekV3ForCausalLM
 
@@ -129,16 +129,15 @@ class DeepSeekRunner(ModelRunner):
         input_dict['input_lens'] = input_dict['input_lens'] + 1
 
         kv_len = torch.max(model_inputs.get("position_ids"), axis=1)[0] + 1
-        input_dict['kv_len'] = self.repeat_batch(kv_len, next_batch_dp)
+        input_dict['kv_len'] = ModelRunner.repeat_batch(kv_len, next_batch_dp)
 
         logits = outputs
         past_key_values = model_inputs.get("past_key_values")
         past_key_values_batch = ()
-        for i in range(len(past_key_values)):
-            past_key_values_layer_i = past_key_values[i]
+        for past_key_values_layer_i in past_key_values:
             cache_new_i = ()
             for cache_j in past_key_values_layer_i:
-                cache_j_new = self.repeat_batch(cache_j, next_batch_dp)
+                cache_j_new = ModelRunner.repeat_batch(cache_j, next_batch_dp)
                 cache_new_i += (cache_j_new, )
             past_key_values_batch += (cache_new_i, )
         input_dict["past_key_values"] = past_key_values_batch
@@ -151,66 +150,47 @@ class DeepSeekRunner(ModelRunner):
         share_mask_tril = share_mask_tril[None, None, ...]
 
         input_dict['attention_mask'] = attention_mask
-        input_dict['share_mask_tril'] = self.repeat_batch(share_mask_tril, self.batch_size)
+        input_dict['share_mask_tril'] = ModelRunner.repeat_batch(share_mask_tril, self.batch_size)
 
         next_tokens = torch.argmax(logits, dim=-1)[:, -1:]
-        input_dict['input_ids'] = self.repeat_batch(next_tokens, next_batch)
-        input_dict['generate_ids'] = self.repeat_batch(
+        input_dict['input_ids'] = ModelRunner.repeat_batch(next_tokens, next_batch)
+        input_dict['generate_ids'] = ModelRunner.repeat_batch(
                                             torch.cat([input_dict['generate_ids'], next_tokens], dim=-1),
                                             next_batch
                                         )
 
     @override
     def model_generate(self, prompts, warm_up=False, **kwargs):
-        assert self.input_max_len > 0
-        calling_func = {
-            "default": self.tokenizer,
-            "chat": self.tokenizer.apply_chat_template
-        }
+        calling_func = {"default": self.tokenizer, "chat": self.tokenizer.apply_chat_template}
         kwargs = {
-            "return_tensors": "pt",
-            "truncation": True,
-            "padding": "max_length",
-            "max_length": self.input_max_len
+            "return_tensors": "pt", "truncation": True, "padding": "max_length", "max_length": self.input_max_len
         }
         if self.tokenizer_mode == "chat":
-            chat_kwargs = {
-                "add_generation_prompt": True, "return_dict": True
-            }
+            chat_kwargs = {"add_generation_prompt": True, "return_dict": True}
             kwargs.update(chat_kwargs)
-
-        tokenizer = calling_func[self.tokenizer_mode]
+        tokenizer = calling_func.get(self.tokenizer_mode, self.tokenizer)
         inputs = tokenizer(prompts, **kwargs).to(self.device)
         if int(os.getenv("ENABLE_PROFILE", "0")):
             inputs.attention_mask = inputs.attention_mask * 0 + 1
 
         # get init input_dict
-        share_mask_tril = get_init_attn_mask(
-            self.max_position_embeddings, self.device, 
-            valid_len=self.input_max_len)
+        share_mask_tril = get_init_attn_mask(self.max_position_embeddings, self.device, valid_len=self.input_max_len)
         share_mask_tril = share_mask_tril[None, None, ...]
         
         input_lens = copy.deepcopy(inputs.input_ids.size()[1])
         logging.info("Prompt lens is : %d", input_lens)
         input_dict = {
-            "input_ids": inputs.input_ids,
-            "input_lens": input_lens,
-            "attention_mask": inputs.attention_mask,
-            "past_key_values": None,
+            "input_ids": inputs.input_ids, "generate_ids": inputs.input_ids,
+            "input_lens": input_lens, "kv_len": None,
+            "past_key_values": None, "attention_mask": inputs.attention_mask, "share_mask_tril": share_mask_tril,
             "is_prefill": True,
-            "kv_len": None,
-            "share_mask_tril": share_mask_tril,
-            "generate_ids": inputs.input_ids,
         }
 
-        prefill_time = 0
-        decode_time = 0
         generate_tokens = 0
         cnt = 0
         while True:
             jump_flag, profile_switch, profile_save_path = self._get_running_config(cnt, warm_up, generate_tokens)
-            if jump_flag:
-                break
+            if jump_flag: break
 
             model_inputs = self.model_input_prepare(input_dict)
             outputs = self.model_inference(model_inputs, warm_up=warm_up, profile_switch=profile_switch,

@@ -67,6 +67,7 @@ class ModelRunner:
         self.profiling_path = kwargs.get("profiling_path", "")
         self.enable_profile = False
         self.init_device()
+        self._experimental_config = None
 
     def init_device(self):
         logging.info("Set execution using npu index: %s, global: %s", self.local_rank, self.global_rank)
@@ -92,7 +93,7 @@ class ModelRunner:
 
     def init_model_from_config(self, model, config):
         assert config is not None
-        config_file = "*.json"
+        config_file = "config.json"
         model_config = config.from_pretrained(config_file, torch_dtype=self.dtype,
                                               max_position_embeddings=self.max_position_embeddings)
         self.model = model(model_config).to(self.dtype)
@@ -114,17 +115,17 @@ class ModelRunner:
     def cast_format(self):
         pass
 
-    def compile_model(self):
-        logging.info("The final model structure is: \n %s", self.model)
-        if self.execute_mode == "dynamo":
-            logging.info("Try to compile model")
-            self.graph_compile()
-
     def init_tokenizer(self):
         self.tokenizer = AutoTokenizer.from_pretrained(self.model_path, padding_side="right", truncation_side='right')
         if self.tokenizer.pad_token is None:
             self.tokenizer.pad_token = self.tokenizer.eos_token
             self.tokenizer.pad_token_id = self.tokenizer.eos_token_id
+
+    def compile_model(self):
+        logging.info("The final model structure is: \n %s", self.model)
+        if self.execute_mode == "dynamo":
+            logging.info("Try to compile model")
+            self.graph_compile()
 
     def graph_compile(self):
         import torchair as tng
@@ -140,44 +141,15 @@ class ModelRunner:
     def mark_inputs(self, model_inputs):
         if self.execute_mode == "dynamo":
             pass
-    
-    def model_input_prepare(self, input_dict):
-        return None
-    
-    def repeat_batch(self, tensor, N):
-        if N == 1:
-            return tensor
-        return tensor.repeat(N, *[1]*(tensor.dim() - 1))
-    
-    def model_output_process(self, model_inputs, outputs, input_dict):
-        pass
 
-    def _define_profiling(self, profile_switch=False, profile_save_path="prof"):
-        if profile_switch:
-            os.makedirs(profile_save_path, exist_ok=True)
-            experimental_config = torch_npu.profiler._ExperimentalConfig(
-                profiler_level=torch_npu.profiler.ProfilerLevel.Level1,
-                aic_metrics=torch_npu.profiler.AiCMetrics.PipeUtilization
-            )
-            profiler = torch_npu.profiler.profile(
-                activities=[torch_npu.profiler.ProfilerActivity.NPU,
-                            torch_npu.profiler.ProfilerActivity.CPU],
-                with_stack=False,
-                record_shapes=False,
-                profile_memory=False,
-                experimental_config=experimental_config,
-                schedule=torch_npu.profiler.schedule(wait=0, warmup=0, active=1, repeat=1, skip_first=0),
-                on_trace_ready=torch_npu.profiler.tensorboard_trace_handler(profile_save_path)
-            )
-        else:
-            profiler = InferenceContextManager()
-        return profiler
+    def model_input_prepare(self, input_dict):
+        pass
 
     def model_inference(self, model_inputs, warm_up=False, profile_switch=False, profile_save_path=""):
         torch.npu.synchronize()
         if warm_up:
             self.mark_inputs(model_inputs)
-        profiler = self._define_profiling(profile_switch, profile_save_path)
+        profiler = ModelRunner.define_profiling(profile_switch, profile_save_path)
         start_time = time.time()
         with profiler as prof:
             with torch.no_grad():
@@ -190,3 +162,35 @@ class ModelRunner:
     
     def model_generate(self, prompts, warm_up=False, **kwargs):
         pass
+    
+    @staticmethod
+    def repeat_batch(tensor, repeat_num):
+        if repeat_num == 1:
+            return tensor
+        return tensor.repeat(repeat_num, *[1] * (tensor.dim() - 1))
+    
+    def model_output_process(self, model_inputs, outputs, input_dict):
+        pass
+
+    @staticmethod
+    def define_profiling(profile_switch=False, profile_save_path="prof"):
+        if profile_switch:
+            os.makedirs(profile_save_path, exist_ok=True)
+            self._experimental_config = torch_npu.profiler._ExperimentalConfig(
+                profiler_level=torch_npu.profiler.ProfilerLevel.Level1,
+                aic_metrics=torch_npu.profiler.AiCMetrics.PipeUtilization
+            )
+            profiler = torch_npu.profiler.profile(
+                activities=[torch_npu.profiler.ProfilerActivity.NPU,
+                            torch_npu.profiler.ProfilerActivity.CPU],
+                with_stack=False,
+                record_shapes=False,
+                profile_memory=False,
+                experimental_config=self._experimental_config,
+                schedule=torch_npu.profiler.schedule(wait=0, warmup=0, active=1, repeat=1, skip_first=0),
+                on_trace_ready=torch_npu.profiler.tensorboard_trace_handler(profile_save_path)
+            )
+        else:
+            profiler = InferenceContextManager()
+        return profiler
+

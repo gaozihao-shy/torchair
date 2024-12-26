@@ -38,28 +38,28 @@ torch.npu.manual_seed_all(42)
 # basic token generater
 def generate_default_prompt():
     # prompts的size大小决定了模型执行时的batch size大小
-    _PROMPTS = [
+    preset_prompts = [
         "用一句话描述地球为什么是独一无二的。",
         "给出一段对话，使用合适的语气和回答方式继续对话。\n对话：\nA：你今天看起来很高兴，发生了什么好事？\nB：是的，我刚刚得到一份来自"
-        # "梅西银行的工作通知书。\nA：哇，恭喜你！你打算什么时候开始工作？\nB：下个月开始，所以我现在正为这份工作做准备。",
-        # "Let x = 1. What is x << 3 in Python 3? the answer is",
-        # "In Python 3, what is ['a', 'Chemistry', 0, 1][-3]?",
-        # "The study of older adults and aging is reffered to as",
-        # "Why is the sky blue?",
-        # "What's your name?",
-        # "Hello my name is",
+        "梅西银行的工作通知书。\nA：哇，恭喜你！你打算什么时候开始工作？\nB：下个月开始，所以我现在正为这份工作做准备。",
+        "Let x = 1. What is x << 3 in Python 3? the answer is",
+        "In Python 3, what is ['a', 'Chemistry', 0, 1][-3]?",
+        "The study of older adults and aging is reffered to as",
+        "Why is the sky blue?",
+        "What's your name?",
+        "Hello my name is",
     ]
-    return _PROMPTS
+    return preset_prompts[0:1]
 
 
 def generate_chat_prompt(bs):
-    _PROMPTS = [
+    preset_prompts = [
         {"role": "user", "content": "Write a piece of quicksort code in C++"},
     ]
-    _PROMPTS = [_PROMPTS] * (bs // len(_PROMPTS) + 1)
-    _PROMPTS = _PROMPTS[:bs]
+    preset_prompts = [preset_prompts] * (bs // len(preset_prompts) + 1)
+    preset_prompts = preset_prompts[:bs]
     logging.info(f"chat prompt batch size: {bs}")
-    return _PROMPTS
+    return preset_prompts
 
 
 def generate_prompt(bs, tokenizer_mode):
@@ -88,18 +88,18 @@ def parse_args():
 
 
 def run_deepseek(model_path, execute_mode, **kwargs):
-    _PROMPTS = generate_prompt(1, args.tokenizer_mode)
+    preset_prompts = generate_prompt(1, args.tokenizer_mode)
     model_runner = DeepSeekRunner(model_path, execute_mode, **kwargs)
     # 表示在图模式下开启算子二进制复用，提高图模式下编译阶段性能
     torch.npu.set_compile_mode(jit_compile=False)
     model_runner.init_model()
     # warmup
-    model_runner.model_generate(_PROMPTS, warm_up=True, **kwargs)
+    model_runner.model_generate(preset_prompts, warm_up=True, **kwargs)
     # generate perf data
-    model_runner.model_generate(_PROMPTS, **kwargs)
+    model_runner.model_generate(preset_prompts, **kwargs)
     if model_runner.profiling_path:
         model_runner.set_enable_profile(True)
-        model_runner.model_generate(_PROMPTS, **kwargs)
+        model_runner.model_generate(preset_prompts, **kwargs)
 
 
 if __name__ == "__main__":
