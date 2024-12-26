@@ -555,7 +555,7 @@ class MoEGate(nn.Module):
             assert not self.training
             scores_for_choice = scores.view(bsz * seq_len, -1) + self.e_score_correction_bias.unsqueeze(0)
             group_scores = (
-                scores_for_choice.view(bsz * seq_len, self.n_group, -1).topk(2, dim=-1)[0].sum(dim = -1)
+                scores_for_choice.view(bsz * seq_len, self.n_group, -1).topk(2, dim=-1)[0].sum(dim=-1)
             )  # [n, n_group]
             group_idx = torch.topk(
                 group_scores, k=self.topk_group, dim=-1, sorted=False
@@ -861,18 +861,17 @@ class DeepseekV3MoE(nn.Module):
             row_idx = self.row_idx_decode
         else:
             row_idx_prefill_len = self.batch_size_prefill * sequence_length * self.top_k
-            row_idx_prefill = torch.arange(
+            row_idx = torch.arange(
                 0, row_idx_prefill_len, dtype=torch.int32,
                 device=topk_weight.device).view(self.top_k, -1).permute(1, 0).int().contiguous()
-            row_idx = row_idx_prefill
 
+        active_num = batch_size * sequence_length
         expanded_x, expanded_row_idx, expanded_expert_idx = torch_npu.npu_moe_init_routing(
             hidden_states,
             row_idx=row_idx,
             expert_idx=expert_idx,
-            active_num=batch_size * sequence_length
+            active_num=active_num
         )
-
         expert_tokens = torch_npu.npu_moe_compute_expert_tokens(expanded_expert_idx, self.num_experts)
         expert_tokens = expert_tokens.to(torch.int64)
 
@@ -886,7 +885,6 @@ class DeepseekV3MoE(nn.Module):
             expanded_src_to_dst_row=expanded_row_idx,
             export_for_source_row=expert_idx
         )
-
         if self.world_size > 1:
             dist.all_reduce(hidden_states)
         hidden_states = hidden_states.view(batch_size, -1, self.hidden_dim)
