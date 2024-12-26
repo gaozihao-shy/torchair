@@ -614,6 +614,7 @@ class NPUScheduling(BaseScheduling):
                     return None
         return axis_map
 
+
     
     def codegen_nodes(self, nodes: List[BaseSchedulerNode]):
         """
