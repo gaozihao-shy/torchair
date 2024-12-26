@@ -7,7 +7,6 @@ import contextlib
 from typing import Iterable, Dict, List, Set
 
 from npu_extension_for_inductor.common.asc_graph import ASCGraph
-from npu_extension_for_inductor.common.symbols import AscSymbol, AscExpr
 from npu_extension_for_inductor.common.utils import StrRep
 from npu_extension_for_inductor.ir import _Op, _Tensor
 
