@@ -75,11 +75,7 @@ class DeepSeekRunner(ModelRunner):
             config = None
         else:
             self.use_pretrained_model = False
-            try:
-                from models.configuration_deepseek import DeepseekV3Config as config
-            except:
-                config = None
-                logging.info(f"using default DeepseekV3ForCausalLM: for model name is %s", self.model_name)
+            from models.configuration_deepseek import DeepseekV3Config as config
         super().init_model(DeepseekV3ForCausalLM, config)
     
     @override        
@@ -190,7 +186,8 @@ class DeepSeekRunner(ModelRunner):
         cnt = 0
         while True:
             jump_flag, profile_switch, profile_save_path = self._get_running_config(cnt, warm_up, generate_tokens)
-            if jump_flag: break
+            if jump_flag:
+                break
 
             model_inputs = self.model_input_prepare(input_dict)
             outputs = self.model_inference(model_inputs, warm_up=warm_up, profile_switch=profile_switch,

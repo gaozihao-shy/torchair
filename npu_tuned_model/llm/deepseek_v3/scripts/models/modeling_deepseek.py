@@ -555,7 +555,7 @@ class MoEGate(nn.Module):
             assert not self.training
             scores_for_choice = scores.view(bsz * seq_len, -1) + self.e_score_correction_bias.unsqueeze(0)
             group_scores = (
-                scores_for_choice.view(bsz * seq_len, self.n_group, -1).topk(2, dim=-1)[0].sum(dim = -1)
+                scores_for_choice.view(bsz * seq_len, self.n_group, -1).topk(2, dim=-1)[0].sum(dim=-1)
             )  # [n, n_group]
             group_idx = torch.topk(
                 group_scores, k=self.topk_group, dim=-1, sorted=False
@@ -861,18 +861,17 @@ class DeepseekV3MoE(nn.Module):
             row_idx = self.row_idx_decode
         else:
             row_idx_prefill_len = self.batch_size_prefill * sequence_length * self.top_k
-            row_idx_prefill = torch.arange(
+            row_idx = torch.arange(
                 0, row_idx_prefill_len, dtype=torch.int32,
                 device=topk_weight.device).view(self.top_k, -1).permute(1, 0).int().contiguous()
-            row_idx = row_idx_prefill
 
+        active_num = batch_size * sequence_length
         expanded_x, expanded_row_idx, expanded_expert_idx = torch_npu.npu_moe_init_routing(
             hidden_states,
             row_idx=row_idx,
             expert_idx=expert_idx,
-            active_num=batch_size*sequence_length
+            active_num=active_num
         )
-
         expert_tokens = torch_npu.npu_moe_compute_expert_tokens(expanded_expert_idx, self.num_experts)
         expert_tokens = expert_tokens.to(torch.int64)
 
@@ -886,7 +885,6 @@ class DeepseekV3MoE(nn.Module):
             expanded_src_to_dst_row=expanded_row_idx,
             export_for_source_row=expert_idx
         )
-
         if self.world_size > 1:
             dist.all_reduce(hidden_states)
         hidden_states = hidden_states.view(batch_size, -1, self.hidden_dim)
@@ -1036,14 +1034,14 @@ class DeepseekV3Attention(nn.Module):
             .contiguous()
         )
 
-    def _bmm(self, x, y):
+    def bmm_5d(self, x, y):
         b, s, n, _, d = x.shape
-        x = x.view(b*s, n, d).transpose(0,1) # n, bs, d
+        x = x.view(b * s, n, d).transpose(0, 1) # n, bs, d
         output = torch.matmul(x, y) # n, bs, rank
         output = output.transpose(1, 0).view(b, s, n, -1)
         return output
 
-    def __prepare_qkv(
+    def prepare_qkv(
         self,
         hidden_states: torch.Tensor,
         cos_sin: torch.Tensor = None,
@@ -1069,7 +1067,7 @@ class DeepseekV3Attention(nn.Module):
             q, [self.qk_nope_head_dim, self.qk_rope_head_dim], dim=-1
         )
         q_pe = q_pe.transpose(1, 2)
-        q_nope = self._bmm(
+        q_nope = self.bmm_5d(
             q_nope.view(bsz, q_len, self.num_heads_per_rank, 1, self.qk_nope_head_dim),
             self.kv_b_proj_w_k
         )
@@ -1100,7 +1098,7 @@ class DeepseekV3Attention(nn.Module):
         value_states = key_states
         return query_states, key_states, value_states, kv_seq_len
 
-    def __apply_attention_npu(
+    def apply_attention_npu(
         self,
         query_states, key_states, value_states, kv_seq_len,
         attention_mask: Optional[torch.Tensor] = None,
@@ -1129,7 +1127,7 @@ class DeepseekV3Attention(nn.Module):
 
         # kv rank opt
         attn_output = attn_output.transpose(1, 2).contiguous()
-        attn_output = self._bmm(
+        attn_output = self.bmm_5d(
             attn_output.unsqueeze(3),
             self.kv_b_proj_w_v
         ) # (bs, q_len, num_heads, kv_lora_rank)
@@ -1155,14 +1153,14 @@ class DeepseekV3Attention(nn.Module):
             warnings.warn(
                 "Passing `padding_mask` is deprecated and will be removed in v4.37. Please make sure use `attention_mask` instead.`"
             )
-        query_states, key_states, value_states, kv_seq_len = self.__prepare_qkv(
+        query_states, key_states, value_states, kv_seq_len = self.prepare_qkv(
             hidden_states=hidden_states, 
             cos_sin=cos_sin,
             kv_len=kv_len,
             position_ids=position_ids,
             past_key_value=past_key_value
         )
-        output = self.__apply_attention_npu(
+        output = self.apply_attention_npu(
             query_states=query_states, key_states=key_states, value_states=value_states,
             kv_seq_len=kv_seq_len,
             actual_seq_lengths_kv=actual_seq_lengths_kv,
@@ -1654,15 +1652,6 @@ class DeepseekV3PreTrainedModel(PreTrainedModel):
 
     def _init_weights(self, module):
         pass
-        # std = self.config.initializer_range
-        # if isinstance(module, nn.Linear):
-        #     module.weight.data.normal_(mean=0.0, std=std)
-        #     if module.bias is not None:
-        #         module.bias.data.zero_()
-        # elif isinstance(module, nn.Embedding):
-        #     module.weight.data.normal_(mean=0.0, std=std)
-        #     if module.padding_idx is not None:
-        #         module.weight.data[module.padding_idx].zero_()
 
 
 DeepseekV3_INPUTS_DOCSTRING = r"""
@@ -1978,24 +1967,6 @@ class DeepseekV3ForCausalLM(DeepseekV3PreTrainedModel):
         # Initialize weights and apply final processing
         self.post_init()
 
-    def get_input_embeddings(self):
-        return self.model.embed_tokens
-
-    def set_input_embeddings(self, value):
-        self.model.embed_tokens = value
-
-    def get_output_embeddings(self):
-        return self.lm_head
-
-    def set_output_embeddings(self, new_embeddings):
-        self.lm_head = new_embeddings
-
-    def set_decoder(self, decoder):
-        self.model = decoder
-
-    def get_decoder(self):
-        return self.model
-
     def __forward(
         self,
         input_ids: torch.LongTensor = None,
@@ -2084,8 +2055,88 @@ class DeepseekV3ForCausalLM(DeepseekV3PreTrainedModel):
             attentions=outputs.attentions,
         )
 
-    # @add_start_docstrings_to_model_forward(DeepseekV3_INPUTS_DOCSTRING)
-    # @replace_return_docstrings(output_type=CausalLMOutputWithPast, config_class=_CONFIG_FOR_DOC)
+    def __prepare_inputs_for_generation(
+        self,
+        input_ids,
+        past_key_values=None,
+        attention_mask=None,
+        inputs_embeds=None,
+        **kwargs,
+    ):
+        if past_key_values is not None:
+            if isinstance(past_key_values, Cache):
+                cache_length = past_key_values.get_seq_length()
+                past_length = past_key_values.seen_tokens
+                max_cache_length = past_key_values.get_max_length()
+            else:
+                cache_length = past_length = past_key_values[0][0].shape[2]
+                max_cache_length = None
+
+            # Keep only the unprocessed tokens:
+            # 1 - If the length of the attention_mask exceeds the length of input_ids, then we are in a setting where
+            # some of the inputs are exclusivelly passed as part of the cache (e.g. when passing input_embeds as
+            # input)
+            if (
+                attention_mask is not None
+                and attention_mask.shape[1] > input_ids.shape[1]
+            ):
+                input_ids = input_ids[:, -(attention_mask.shape[1] - past_length) :]
+            # 2 - If the past_length is smaller than input_ids', then input_ids holds all input tokens. We can discard
+            # input_ids based on the past_length.
+            elif past_length < input_ids.shape[1]:
+                input_ids = input_ids[:, past_length:]
+            # 3 - Otherwise (past_length >= input_ids.shape[1]), let's assume input_ids only has unprocessed tokens.
+
+            # If we are about to go beyond the maximum cache length, we need to crop the input attention mask.
+            if (
+                max_cache_length is not None
+                and attention_mask is not None
+                and cache_length + input_ids.shape[1] > max_cache_length
+            ):
+                attention_mask = attention_mask[:, -max_cache_length:]
+
+        position_ids = kwargs.get("position_ids", None)
+        if attention_mask is not None and position_ids is None:
+            # create position_ids on the fly for batch generation
+            position_ids = attention_mask.long().cumsum(-1) - 1
+            position_ids.masked_fill_(attention_mask == 0, 1)
+            if past_key_values:
+                position_ids = position_ids[:, -input_ids.shape[1] :]
+
+        # if `inputs_embeds` are passed, we only want to use them in the 1st generation step
+        if inputs_embeds is not None and past_key_values is None:
+            model_inputs = {"inputs_embeds": inputs_embeds}
+        else:
+            model_inputs = {"input_ids": input_ids}
+
+        model_inputs.update(
+            {
+                "position_ids": position_ids,
+                "past_key_values": past_key_values,
+                "use_cache": kwargs.get("use_cache"),
+                "attention_mask": attention_mask,
+            }
+        )
+        return model_inputs
+
+    def get_input_embeddings(self):
+        return self.model.embed_tokens
+
+    def set_input_embeddings(self, value):
+        self.model.embed_tokens = value
+
+    def get_output_embeddings(self):
+        return self.lm_head
+
+    def set_output_embeddings(self, new_embeddings):
+        self.lm_head = new_embeddings
+
+    def set_decoder(self, decoder):
+        self.model = decoder
+
+    def get_decoder(self):
+        return self.model
+
     def forward(
         self,
         input_ids: torch.LongTensor = None,
@@ -2198,70 +2249,6 @@ class DeepseekV3ForCausalLM(DeepseekV3PreTrainedModel):
                 "attention_mask": attention_mask,
                 "kv_len": kv_len,
                 "actual_seq_lengths_kv": actual_seq_lengths_kv
-            }
-        )
-        return model_inputs
-
-    def __prepare_inputs_for_generation(
-        self,
-        input_ids,
-        past_key_values=None,
-        attention_mask=None,
-        inputs_embeds=None,
-        **kwargs,
-    ):
-        if past_key_values is not None:
-            if isinstance(past_key_values, Cache):
-                cache_length = past_key_values.get_seq_length()
-                past_length = past_key_values.seen_tokens
-                max_cache_length = past_key_values.get_max_length()
-            else:
-                cache_length = past_length = past_key_values[0][0].shape[2]
-                max_cache_length = None
-
-            # Keep only the unprocessed tokens:
-            # 1 - If the length of the attention_mask exceeds the length of input_ids, then we are in a setting where
-            # some of the inputs are exclusivelly passed as part of the cache (e.g. when passing input_embeds as
-            # input)
-            if (
-                attention_mask is not None
-                and attention_mask.shape[1] > input_ids.shape[1]
-            ):
-                input_ids = input_ids[:, -(attention_mask.shape[1] - past_length) :]
-            # 2 - If the past_length is smaller than input_ids', then input_ids holds all input tokens. We can discard
-            # input_ids based on the past_length.
-            elif past_length < input_ids.shape[1]:
-                input_ids = input_ids[:, past_length:]
-            # 3 - Otherwise (past_length >= input_ids.shape[1]), let's assume input_ids only has unprocessed tokens.
-
-            # If we are about to go beyond the maximum cache length, we need to crop the input attention mask.
-            if (
-                max_cache_length is not None
-                and attention_mask is not None
-                and cache_length + input_ids.shape[1] > max_cache_length
-            ):
-                attention_mask = attention_mask[:, -max_cache_length:]
-
-        position_ids = kwargs.get("position_ids", None)
-        if attention_mask is not None and position_ids is None:
-            # create position_ids on the fly for batch generation
-            position_ids = attention_mask.long().cumsum(-1) - 1
-            position_ids.masked_fill_(attention_mask == 0, 1)
-            if past_key_values:
-                position_ids = position_ids[:, -input_ids.shape[1] :]
-
-        # if `inputs_embeds` are passed, we only want to use them in the 1st generation step
-        if inputs_embeds is not None and past_key_values is None:
-            model_inputs = {"inputs_embeds": inputs_embeds}
-        else:
-            model_inputs = {"input_ids": input_ids}
-
-        model_inputs.update(
-            {
-                "position_ids": position_ids,
-                "past_key_values": past_key_values,
-                "use_cache": kwargs.get("use_cache"),
-                "attention_mask": attention_mask,
             }
         )
         return model_inputs

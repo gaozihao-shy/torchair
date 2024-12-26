@@ -67,7 +67,34 @@ class ModelRunner:
         self.profiling_path = kwargs.get("profiling_path", "")
         self.enable_profile = False
         self.init_device()
-        self._experimental_config = None
+
+    @staticmethod
+    def repeat_batch(tensor, repeat_num):
+        if repeat_num == 1:
+            return tensor
+        return tensor.repeat(repeat_num, *[1] * (tensor.dim() - 1))
+
+    @staticmethod
+    def define_profiling(profile_switch=False, profile_save_path="prof"):
+        if profile_switch:
+            os.makedirs(profile_save_path, exist_ok=True)
+            experimental_config = torch_npu.profiler._ExperimentalConfig(
+                profiler_level=torch_npu.profiler.ProfilerLevel.Level1,
+                aic_metrics=torch_npu.profiler.AiCMetrics.PipeUtilization
+            )
+            profiler = torch_npu.profiler.profile(
+                activities=[torch_npu.profiler.ProfilerActivity.NPU,
+                            torch_npu.profiler.ProfilerActivity.CPU],
+                with_stack=False,
+                record_shapes=False,
+                profile_memory=False,
+                experimental_config=experimental_config,
+                schedule=torch_npu.profiler.schedule(wait=0, warmup=0, active=1, repeat=1, skip_first=0),
+                on_trace_ready=torch_npu.profiler.tensorboard_trace_handler(profile_save_path)
+            )
+        else:
+            profiler = InferenceContextManager()
+        return profiler
 
     def init_device(self):
         logging.info("Set execution using npu index: %s, global: %s", self.local_rank, self.global_rank)
@@ -163,34 +190,8 @@ class ModelRunner:
     def model_generate(self, prompts, warm_up=False, **kwargs):
         pass
     
-    @staticmethod
-    def repeat_batch(tensor, repeat_num):
-        if repeat_num == 1:
-            return tensor
-        return tensor.repeat(repeat_num, *[1] * (tensor.dim() - 1))
     
     def model_output_process(self, model_inputs, outputs, input_dict):
         pass
 
-    @staticmethod
-    def define_profiling(profile_switch=False, profile_save_path="prof"):
-        if profile_switch:
-            os.makedirs(profile_save_path, exist_ok=True)
-            self._experimental_config = torch_npu.profiler._ExperimentalConfig(
-                profiler_level=torch_npu.profiler.ProfilerLevel.Level1,
-                aic_metrics=torch_npu.profiler.AiCMetrics.PipeUtilization
-            )
-            profiler = torch_npu.profiler.profile(
-                activities=[torch_npu.profiler.ProfilerActivity.NPU,
-                            torch_npu.profiler.ProfilerActivity.CPU],
-                with_stack=False,
-                record_shapes=False,
-                profile_memory=False,
-                experimental_config=self._experimental_config,
-                schedule=torch_npu.profiler.schedule(wait=0, warmup=0, active=1, repeat=1, skip_first=0),
-                on_trace_ready=torch_npu.profiler.tensorboard_trace_handler(profile_save_path)
-            )
-        else:
-            profiler = InferenceContextManager()
-        return profiler
 
