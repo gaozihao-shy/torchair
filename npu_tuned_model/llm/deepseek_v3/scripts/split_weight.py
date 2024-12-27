@@ -155,6 +155,7 @@ def parse_args():
     parser = argparse.ArgumentParser(description="split weight parameters with tensor parallel")
     parser.add_argument('--model-path', type=str, help="Path of model weights")
     parser.add_argument('--output-path', type=str, help="The output directory where the results are saved")
+    parser.add_argument('--world-size', type=int, default=8, help="The split times of model weights")
     parser_args = parser.parse_args()
     return parser_args
 
@@ -172,9 +173,9 @@ def show_model_states(origin_model, model_name="src_model"):
 if __name__ == "__main__":
     args = parse_args()
     output_path = args.output_path
+    rank_size = args.world_size
     if not os.path.exists(output_path):
         os.makedirs(output_path)
-    rank_size = int(os.getenv("WORLD_SIZE", "1"))
     origin_model = AutoModelForCausalLM.from_pretrained(args.model_path,
                                                         trust_remote_code=True,
                                                         ignore_mismatched_sizes=True,

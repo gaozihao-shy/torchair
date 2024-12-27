@@ -77,7 +77,6 @@ def parse_args():
                         help="eager or dynamo")
     parser.add_argument('--tokenizer_mode', type=str, default="default", choices=["default", "chat"],
                         help="tokenizer_mode should be default or chat")
-    parser.add_argument('--profiling_path', type=str, help="Path of profiling, not set means no dump")
     parser.add_argument('--local_rank', type=int, default=0, help="local rank id for torch distributed launch")
     parser.add_argument('--input_max_len', type=int, default=1024, help="Max number of input")
     parser.add_argument('--max_new_tokens', type=int, default=32, help="Max number of new tokens")
@@ -97,9 +96,6 @@ def run_deepseek(model_path, execute_mode, **kwargs):
     model_runner.model_generate(preset_prompts, warm_up=True, **kwargs)
     # generate perf data
     model_runner.model_generate(preset_prompts, **kwargs)
-    if model_runner.profiling_path:
-        model_runner.set_enable_profile(True)
-        model_runner.model_generate(preset_prompts, **kwargs)
 
 
 if __name__ == "__main__":
@@ -115,7 +111,6 @@ if __name__ == "__main__":
     }
     run_config = {
         "tokenizer_mode": args.tokenizer_mode,
-        "profiling_path": args.profiling_path,
         "batch_size": args.batch_size,
         "model_name": args.model_name
     }

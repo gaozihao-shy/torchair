@@ -34,14 +34,6 @@ torch.manual_seed(42)
 torch.npu.manual_seed_all(42)
 
 
-class InferenceContextManager:
-    def __enter__(self):
-        return self
-
-    def __exit__(self, exc_type, exc_value, traceback):
-        pass
-
-
 class ModelRunner:
     def __init__(self, model_path, execute_mode, **kwargs):
         self.model_name = kwargs.get("model_name", "default_model_name")
@@ -64,8 +56,6 @@ class ModelRunner:
         self.use_pretrained_model = True
         self.execute_mode = execute_mode
         self.tokenizer_mode = kwargs.get("tokenizer_mode", "default")
-        self.profiling_path = kwargs.get("profiling_path", "")
-        self.enable_profile = False
         self.init_device()
 
     @staticmethod
@@ -73,28 +63,6 @@ class ModelRunner:
         if repeat_num == 1:
             return tensor
         return tensor.repeat(repeat_num, *[1] * (tensor.dim() - 1))
-
-    @staticmethod
-    def define_profiling(profile_switch=False, profile_save_path="prof"):
-        if profile_switch:
-            os.makedirs(profile_save_path, exist_ok=True)
-            experimental_config = torch_npu.profiler._ExperimentalConfig(
-                profiler_level=torch_npu.profiler.ProfilerLevel.Level1,
-                aic_metrics=torch_npu.profiler.AiCMetrics.PipeUtilization
-            )
-            profiler = torch_npu.profiler.profile(
-                activities=[torch_npu.profiler.ProfilerActivity.NPU,
-                            torch_npu.profiler.ProfilerActivity.CPU],
-                with_stack=False,
-                record_shapes=False,
-                profile_memory=False,
-                experimental_config=experimental_config,
-                schedule=torch_npu.profiler.schedule(wait=0, warmup=0, active=1, repeat=1, skip_first=0),
-                on_trace_ready=torch_npu.profiler.tensorboard_trace_handler(profile_save_path)
-            )
-        else:
-            profiler = InferenceContextManager()
-        return profiler
 
     def init_device(self):
         logging.info("Set execution using npu index: %s, global: %s", self.local_rank, self.global_rank)
@@ -172,16 +140,13 @@ class ModelRunner:
     def model_input_prepare(self, input_dict):
         pass
 
-    def model_inference(self, model_inputs, warm_up=False, profile_switch=False, profile_save_path=""):
+    def model_inference(self, model_inputs, warm_up=False):
         torch.npu.synchronize()
         if warm_up:
             self.mark_inputs(model_inputs)
-        profiler = ModelRunner.define_profiling(profile_switch, profile_save_path)
         start_time = time.time()
-        with profiler as prof:
-            with torch.no_grad():
-                logits = self.model(**model_inputs)
-
+        with torch.no_grad():
+            logits = self.model(**model_inputs)
         torch.npu.synchronize()
         end_time = time.time()
         logging.info(f"{self.model_name} inference time cost {(end_time - start_time)*1000:.2f} ms")
