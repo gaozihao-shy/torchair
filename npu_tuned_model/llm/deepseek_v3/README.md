@@ -20,7 +20,7 @@ pip3 install numpy==1.24.4
 
 相关介绍与安装步骤：[torch_npu](https://gitee.com/ascend/pytorch)
 
-其中，我们依赖torchair提供的NPU的图构造/图编译/图执行能力，其作为torch_npu的子模块进行呈现。相关介绍参考[torchair](https://gitee.com/ascend/torchair)
+其中，我们依赖torchair提供的NPU的图构造/图编译/图执行能力，其作为torch_npu的子模块进行呈现，安装torch_npu后即可使用torchair的相关能力。相关介绍参考[torchair](https://gitee.com/ascend/torchair)
 
 版本配套关系参考：[附录2：版本配套表](#5-附录2版本配套表)
 
