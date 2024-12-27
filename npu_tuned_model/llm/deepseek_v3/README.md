@@ -16,15 +16,19 @@ pip3 install transformers==4.40.0
 pip3 install numpy==1.24.4
 ```
 
-**依赖torch_npu提供的Pytorch插件，使昇腾NPU可以适配Pytorch框架**
+**安装torch_npu**
 
-相关介绍与安装步骤：[torch_npu](https://gitee.com/ascend/pytorch)
+相关介绍与安装步骤参考：[torch_npu](https://gitee.com/ascend/pytorch)
 
-其中，我们依赖torchair提供的NPU的图构造/图编译/图执行能力，其作为torch_npu的子模块进行呈现，安装torch_npu后即可使用torchair的相关能力。相关介绍参考[torchair](https://gitee.com/ascend/torchair)
+> torch_npu是支持PyTorch框架运行在昇腾NPU上的适配插件，提供AI模型执行在昇腾NPU上的基础能力。
+> 同时我们使用其torchair子模块提供的torch.compile后端，加速模型执行。相关介绍参考：[torchair](https://gitee.com/ascend/torchair)
+> 版本配套关系参考：[附录2：版本配套表](#5-附录2版本配套表)
 
-版本配套关系参考：[附录2：版本配套表](#5-附录2版本配套表)
+**安装MindSpeed**
 
-**依赖MindSpeed提供的GMM算子，安装[MindSpeed](https://gitee.com/ascend/MindSpeed)**
+相关介绍与安装步骤参考：[MindSpeed](https://gitee.com/ascend/MindSpeed)
+
+> MindSpeed 是针对华为昇腾设备的大模型加速库。我们主要使用其提供的GMM融合算子，加速DeepseekV3模型MOE专家计算部分的执行
 
 ```shell
 git clone https://gitee.com/ascend/MindSpeed.git
