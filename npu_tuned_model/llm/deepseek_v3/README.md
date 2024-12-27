@@ -28,12 +28,6 @@ pip3 install numpy==1.24.4
 
 ```shell
 git clone https://gitee.com/ascend/MindSpeed.git
-
-# 截止至2024/12/27，commitID: 3443a55932c4e3c2a672d40cb8e05d0831d0882d
-cd MindSpeed
-git reset --hard 3443a55932c4e3c2a672d40cb8e05d0831d0882d
-cd ..
-
 pip3 install -e MindSpeed
 ```
 
