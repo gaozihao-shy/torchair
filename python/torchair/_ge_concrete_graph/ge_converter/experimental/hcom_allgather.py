@@ -221,9 +221,8 @@ npu_define_lib.impl(op_allgather_in_tensor_uneven, allgather_in_tensor_uneven_me
 def npu_allgather_into_tensor_uneven_patch_dist(output_tensor, input_tensor, output_split_sizes=None, group=None,
                                                 async_op=False):
     if not torch.distributed._functional_collectives._are_we_tracing():
-        import torch_npu
-        torch_npu.distributed.all_gather_into_tensor_uneven(output_tensor, input_tensor, output_split_sizes,
-                                                            group, async_op)
+        from torchair import ALL_GATHER_INTO_TENSOR_UNEVEN
+        ALL_GATHER_INTO_TENSOR_UNEVEN(output_tensor, input_tensor, output_split_sizes, group, async_op)
     if async_op:
         raise AssertionError(f'When you enable torch.compile or use the cache_compile feature, '
                        f'use the patch_for_hcom interface to ensure that collective communication functions '

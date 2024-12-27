@@ -2,7 +2,6 @@ from typing import Any, List, Optional, Union
 
 import torch
 import torch.distributed.distributed_c10d as c10d
-from torch._decomp import register_decomposition
 
 from torchair._ge_concrete_graph import ge_apis as ge
 from torchair._ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter
@@ -68,9 +67,8 @@ def npu_reduce_scatter_tensor_uneven_patch_dist(
         async_op=False,
 ):
     if not torch.distributed._functional_collectives._are_we_tracing():
-        import torch_npu
-        torch_npu.distributed.reduce_scatter_tensor_uneven(output_tensor, input_tensor, input_split_sizes, op,
-                                                           group, async_op)
+        from torchair import REDUCE_SCATTER_TENSOR_UNEVEN
+        REDUCE_SCATTER_TENSOR_UNEVEN(output_tensor, input_tensor, input_split_sizes, op, group, async_op)
     if async_op:
         raise AssertionError(f'When you enable torch.compile or use the cache_compile feature, '
                        f'use the patch_for_hcom interface to ensure that collective communication functions '
