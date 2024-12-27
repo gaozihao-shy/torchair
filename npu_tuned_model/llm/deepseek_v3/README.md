@@ -9,11 +9,20 @@
 本sample的目录下提供了手动Tensor并行及DeepseekV3推理的执行样例参考
 
 ## 1.1. 环境准备
-**安装对应的transformers版本**
+**安装对应的transformers版本与numpy版本**
 
 ```shell
 pip3 install transformers==4.40.0
+pip3 install numpy==1.24.4
 ```
+
+**依赖torch_npu提供的Pytorch插件，使昇腾NPU可以适配Pytorch框架**
+
+相关介绍与安装步骤：[torch_npu](https://gitee.com/ascend/pytorch)
+
+其中，我们依赖torchair提供的NPU的图构造/图编译/图执行能力，其作为torch_npu的子模块进行呈现。相关介绍参考[torchair](https://gitee.com/ascend/torchair)
+
+版本配套关系参考：[附录2：版本配套表](#5-附录2版本配套表)
 
 **依赖MindSpeed提供的GMM算子，安装[MindSpeed](https://gitee.com/ascend/MindSpeed)**
 
@@ -63,7 +72,7 @@ bash scripts/infer.sh model_path_tp
 - 提供8卡推理
 - 默认输入padding到1024，最大输出token数为32，decode为单batch推理。
 - 默认使用`eager`单算子模式推理
-- 相关参数说明参考[附录](#4-附录环境变量说明)
+- 相关参数说明参考[附录1：环境变量说明](#4-附录1环境变量说明)
 
 ---
 
@@ -180,8 +189,7 @@ export HCCL_OP_EXPANSION_MODE=AIV
 ```
 ---
 
-# 4. 附录：环境变量说明
-
+# 4. 附录1：环境变量说明
 
 <table>
   <tr><th>类别归属</th><th>环境变量</th><th>说明</th></tr>
@@ -206,3 +214,13 @@ export HCCL_OP_EXPANSION_MODE=AIV
   <tr><td><code>HCCL_DETERMINISTIC</code></td><td>可设置该环境变量为true，用于使能多卡间的确定性计算。默认为false</td></tr>
   <tr><td><code>HCCL_OP_EXPANSION_MODE</code></td><td>利用Device的AI Vector Core计算单元来加速AllReduce。与确定性计算HCCL_DETERMINISTIC互斥</td></tr>
 </table>
+
+# 5. 附录2：版本配套表
+
+<a id="version_match"></a>
+| TorchAir版本 | PyTorch版本 | torch_npu版本 | CANN版本 | Python版本
+| ----------------- | ----------------- | ----------------- | ----------------- | ----------------- |
+| master（主线） | 2.1.0 | 在研版本 | 在研版本 | Python3.8.x<br/>Python3.9.x<br/>Python3.10.x | 
+| 6.0.rc3 | 2.1.0 | 6.0.rc3 | 8.0.rc3 | Python3.8.x<br/>Python3.9.x<br/>Python3.10.x | 
+| 6.0.rc2 | 2.1.0 | 6.0.rc2 | 8.0.rc2 | Python3.8.x<br/>Python3.9.x<br/>Python3.10.x | 
+| 6.0.rc1 | 2.1.0 | 6.0.rc1 | 8.0.rc1 | Python3.8.x<br/>Python3.9.x<br/>Python3.10.x | 
