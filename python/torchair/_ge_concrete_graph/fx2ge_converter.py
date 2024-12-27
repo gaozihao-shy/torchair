@@ -503,6 +503,7 @@ class GeConcreteGraph(ConcreteGraphBase):
         self._is_compiled = False
         self._all_sym_input_idx = {}
         self._all_meta_tensor_input = {}
+        self.stream_id = "0"
 
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
         if not self._is_compiled:
@@ -827,18 +828,28 @@ class GeConcreteGraph(ConcreteGraphBase):
             converter = _get_converter(target)
         if converter is None:
             raise RuntimeError(f"Unsupported torch op {target} by ge")
+        if str(target) in {'air.stream_in.default', 'air.stream_out.default'}:
+            self.stream_id = converter(*args, **kwargs)
+            return None
         if converter.require_meta:
             ge_outputs = converter(*args, **kwargs, meta_outputs=meta_outputs)
             if meta_outputs is not None and hasattr(self._converter_ctx, 'node') and self._converter_ctx.node:
                 fx_tensor_prefix = f'{self._converter_ctx.node.name}-{self._converter_ctx.node.target}.OUTPUT'
                 if isinstance(ge_outputs, ge.Tensor):
                     ge_outputs.desc.attr["_fx_tensor_name"].s = compat_as_bytes(f'{fx_tensor_prefix}.0')
+                    if self.stream_id != "0":
+                        ge_outputs.node.attr["_stream_label"].s =  compat_as_bytes(self.stream_id)
                 elif isinstance(ge_outputs, (list, tuple)) and all([isinstance(v, ge.Tensor) for v in ge_outputs]):
                     for i, ge_output in enumerate(ge_outputs):
                         ge_output.desc.attr["_fx_tensor_name"].s = compat_as_bytes(f'{fx_tensor_prefix}.{i}')
+                        if self.stream_id != "0":
+                            ge_output.node.attr["_stream_label"].s = compat_as_bytes(self.stream_id)
             return ge_outputs
         else:
-            return converter(*args, **kwargs)
+            ge_outputs = converter(*args, **kwargs)
+            if self.stream_id != "0":
+                ge_outputs.node.attr["_stream_label"].s =  compat_as_bytes(self.stream_id)
+            return ge_outputs
 
     def dump(self, path: str):
         dump_graph(path, self.graph)
