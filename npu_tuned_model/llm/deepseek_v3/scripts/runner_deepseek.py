@@ -166,8 +166,6 @@ class DeepSeekRunner(ModelRunner):
             kwargs.update(chat_kwargs)
         tokenizer = calling_func.get(self.tokenizer_mode, self.tokenizer)
         inputs = tokenizer(prompts, **kwargs).to(self.device)
-        if int(os.getenv("ENABLE_PROFILE", "0")):
-            inputs.attention_mask = inputs.attention_mask * 0 + 1
 
         # get init input_dict
         share_mask_tril = get_init_attn_mask(self.max_position_embeddings, self.device, valid_len=self.input_max_len)
@@ -185,13 +183,12 @@ class DeepSeekRunner(ModelRunner):
         generate_tokens = 0
         cnt = 0
         while True:
-            jump_flag, profile_switch, profile_save_path = self._get_running_config(cnt, warm_up, generate_tokens)
+            jump_flag = self.get_jump_flag(cnt, warm_up, generate_tokens)
             if jump_flag:
                 break
 
             model_inputs = self.model_input_prepare(input_dict)
-            outputs = self.model_inference(model_inputs, warm_up=warm_up, profile_switch=profile_switch,
-                                           profile_save_path=profile_save_path)
+            outputs = self.model_inference(model_inputs, warm_up=warm_up)
             self.model_output_process(model_inputs, outputs, input_dict)
             generate_tokens += 1
             cnt += 1
@@ -206,23 +203,12 @@ class DeepSeekRunner(ModelRunner):
             logging.info("Inference decode result: \n%s", res)
         return res
 
-    def set_enable_profile(self, flag):
-        self.enable_profile = flag
-        logging.info(">>> Runner set enable_profile as: %d", flag)
-
-    def _get_running_config(self, cnt, warm_up, generate_tokens):
+    def get_jump_flag(self, cnt, warm_up, generate_tokens):
         default_decode_dump = 2
         # warm up only perform for 5 times(decode)
         jump_flag_warm = warm_up and cnt >= default_decode_dump
         # do not generate after max_token
         jump_flag_oversize = generate_tokens >= self.max_new_tokens
         jump_flag = jump_flag_oversize or jump_flag_warm
+        return jump_flag
 
-        # profile settings
-        profile_switch = self.enable_profile and (cnt < default_decode_dump) and (not warm_up)
-
-        path_prefill = f"{self.profiling_path}/prefill"
-        path_decode = f"{self.profiling_path}/decode"
-        profile_save_path_dict = {0: path_prefill, 1: path_decode}
-        profile_save_path = profile_save_path_dict.get(cnt, path_decode)
-        return jump_flag, profile_switch, profile_save_path
