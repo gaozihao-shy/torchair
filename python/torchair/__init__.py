@@ -50,6 +50,8 @@ def register_fx_node_ge_converter(aten_op):
 
 
 def patch_for_hcom():
+    if torch.__version__ >= "2.3.1":
+        logger.warning(f'For versions 2.3.1 and above of PyTorch, there is no need to call patch_for_hcom anymore.')
     patch_for_deepspeed_allreduce()
     torch.distributed.all_reduce = npu_allreduce_patch_dist
     torch.distributed.all_gather = npu_all_gather_patch_dist
@@ -58,7 +60,7 @@ def patch_for_hcom():
     torch.distributed.all_to_all_single = npu_all_to_all_single_patch_dist
     torch.distributed.all_to_all = npu_all_to_all_patch_dist
     if 'torch_npu' not in sys.modules:
-        logger.info(f'The patch for torch_npu.distributed.xxx will only be enabled in a torch npu env.'
+        logger.warning(f'The patch for torch_npu.distributed.xxx will only be enabled in a torch npu env.'
                     'When there is no torch_npu in the env, skip patch for torch_npu.')
         return
     torch_npu.distributed.all_gather_into_tensor_uneven = npu_allgather_into_tensor_uneven_patch_dist
