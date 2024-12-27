@@ -13,5 +13,5 @@ do
     python3 infer.py \
             --model_name=${MODEL_NAME} --model_path=${MODEL_DIR} \
             --input_max_len=${INPUT_MAX_LEN} --max_new_tokens=${MAX_NEW_TOKENS} --batch_size=${BATCH_SIZE} \
-            --tokenizer_mode="default" --execute_mode=${EXE_MODE} &
+            --execute_mode=${EXE_MODE} &
 done
