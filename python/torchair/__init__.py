@@ -38,8 +38,8 @@ if not pkg_resources.parse_version(protobuf_version) >= pkg_resources.parse_vers
 # before patch, backup function call for torch_npu.distributed.xxx
 try:
     import torch_npu
-    ALL_GATHER_INTO_TENSOR_UNEVEN  = torch_npu.distributed.all_gather_into_tensor_uneven
-    REDUCE_SCATTER_TENSOR_UNEVEN  = torch_npu.distributed.reduce_scatter_tensor_uneven
+    ALL_GATHER_INTO_TENSOR_UNEVEN = torch_npu.distributed.all_gather_into_tensor_uneven
+    REDUCE_SCATTER_TENSOR_UNEVEN = torch_npu.distributed.reduce_scatter_tensor_uneven
 except ImportError:
     ALL_GATHER_INTO_TENSOR_UNEVEN = None
     REDUCE_SCATTER_TENSOR_UNEVEN = None
