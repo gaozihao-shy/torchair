@@ -12,10 +12,16 @@ class AscSymTest(unittest.TestCase):
 
         self.assertEqual(repr(AscExpr(s0*2)), "ascir.SizeExpr(2)*s0")
         self.assertEqual(repr(AscExpr(s0*s1)), "s0*s1")
-        self.assertEqual(repr(AscExpr(s0*s0*s1)), "s0*s0*s1")
-        self.assertEqual(repr(AscExpr(s0*s1*s0)), "s0*s0*s1")
-        self.assertEqual(repr(AscExpr(s0 ** 3)), "s0*s0*s0")
-        self.assertEqual(repr(AscExpr((s0*s1) ** 3)), "s0*s0*s0*s1*s1*s1")
+        self.assertEqual(repr(AscExpr(s0*s0*s1)), "s0**ascir.SizeExpr(2)*s1")
+        self.assertEqual(repr(AscExpr(s0*s1*s0)), "s0**ascir.SizeExpr(2)*s1")
+        self.assertEqual(repr(AscExpr(s0 ** 3)), "s0**ascir.SizeExpr(3)")
+        self.assertEqual(repr(AscExpr((s0*s1) ** 3)), "s0**ascir.SizeExpr(3)*s1**ascir.SizeExpr(3)")
+
+        # expand all pow to multiple
+        self.assertEqual(repr(AscExpr(s0*s0*s1).expand_pow()), "s0*s0*s1")
+        self.assertEqual(repr(AscExpr(s0*s1*s0).expand_pow()), "s0*s0*s1")
+        self.assertEqual(repr(AscExpr(s0 ** 3).expand_pow()), "s0*s0*s0")
+        self.assertEqual(repr(AscExpr((s0*s1) ** 3).expand_pow()), "s0*s0*s0*s1*s1*s1")
 
         self.assertEqual(repr(AscExpr(k1)), "ascir.SizeExpr(1)")
         self.assertEqual(repr(AscExpr(k1*s1)), "s1")

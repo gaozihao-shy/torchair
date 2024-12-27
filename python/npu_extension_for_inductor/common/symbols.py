@@ -7,21 +7,21 @@ from npu_extension_for_inductor.common.utils import StrRep
 from torch._inductor.virtualized import V
 
 
-def _pow_to_mul(expr):
-    def expand(node):
-        if node.is_Pow and node.exp.is_Integer and node.exp > 1:
-            return sympy.Symbol('*'.join([node.base.name] * node.exp))
-        return node
-
-    return expr.replace(lambda e: e.is_Pow, expand)
-
-
 class AscExpr:
     def __init__(self, expr: sympy.Expr):
         if not isinstance(expr, (sympy.Expr, sympy.Symbol)):
             expr = sympy.Symbol(str(expr))
-        self.asc_expr = _pow_to_mul(sympy.simplify(expr)).xreplace(
+        self.expr = sympy.simplify(expr)
+        self.asc_expr = self.expr.xreplace(
             {n: sympy.Symbol(f'ascir.SizeExpr({n})') for n in expr.atoms() if str(n).isdigit()})
+
+    def expand_pow(self):
+        def expand(node):
+            if node.is_Pow and node.exp.is_Integer and node.exp > 1:
+                return sympy.Symbol('*'.join([node.base.name] * node.exp))
+            return node
+
+        return AscExpr(self.expr.replace(lambda e: e.is_Pow, expand))
 
     def __str__(self):
         return str(self.asc_expr)
