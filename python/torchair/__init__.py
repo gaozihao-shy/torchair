@@ -59,9 +59,11 @@ def patch_for_hcom():
     torch.distributed.broadcast = npu_broadcast_patch_dist
     torch.distributed.all_to_all_single = npu_all_to_all_single_patch_dist
     torch.distributed.all_to_all = npu_all_to_all_patch_dist
-    if 'torch_npu' not in sys.modules:
-        logger.warning(f'The patch for torch_npu.distributed.xxx will only be enabled in a torch npu env.'
-                    'When there is no torch_npu in the env, skip patch for torch_npu.')
-        return
-    torch_npu.distributed.all_gather_into_tensor_uneven = npu_allgather_into_tensor_uneven_patch_dist
-    torch_npu.distributed.reduce_scatter_tensor_uneven = npu_reduce_scatter_tensor_uneven_patch_dist
+
+    if torch.__version__ < "2.3.1":
+        if 'torch_npu' not in sys.modules:
+            logger.warning(f'The patch for torch_npu.distributed.xxx will only be enabled in a torch npu env.'
+                        'When there is no torch_npu in the env, skip patch for torch_npu.')
+            return
+        torch_npu.distributed.all_gather_into_tensor_uneven = npu_allgather_into_tensor_uneven_patch_dist
+        torch_npu.distributed.reduce_scatter_tensor_uneven = npu_reduce_scatter_tensor_uneven_patch_dist

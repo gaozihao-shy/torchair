@@ -45,5 +45,9 @@ def adjust_traceable_collective_remaps():
                 all_gather_into_tensor_uneven: npu_allgather_into_tensor_uneven_patch_dist,
                 reduce_scatter_tensor_uneven: npu_reduce_scatter_tensor_uneven_patch_dist,
             })
+            setattr(torch.distributed._functional_collectives,
+                    'npu_allgather_into_tensor_uneven_patch_dist', npu_allgather_into_tensor_uneven_patch_dist)
+            setattr(torch.distributed._functional_collectives,
+                    'npu_reduce_scatter_tensor_uneven_patch_dist', npu_reduce_scatter_tensor_uneven_patch_dist)
         except ImportError:
             return
