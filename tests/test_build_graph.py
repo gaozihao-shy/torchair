@@ -605,14 +605,15 @@ class BuildGraphTest(unittest.TestCase):
 
     @test_with_env(NPU_INDUCTOR_FALLBACK_INT64="1")
     def test_fallback_output_int64_box(self):
-        @torch.compile
         def test_fallback(x: torch.Tensor, y: torch.Tensor, z: torch.Tensor):
             return torch.sum(x)
+
         with KernelCapture() as kernel_capture:
             x = torch.ones(2, 3, dtype=torch.int32)
             y = torch.ones(4, 2, dtype=torch.bool)
             z = torch.ones(4, 2, dtype=torch.int64)
-            test_fallback(x, y, z)
+            torch.compile(test_fallback)(x, y, z)
+
         self.assertEqual(len(kernel_capture.kernels), 0)
 
     @test_with_env(ASCIR_SUPPORT_CONCAT="1")
