@@ -12,7 +12,10 @@ class AscSymbol:
         if isinstance(sym, AscSymbol):
             sym = sym.sym
         if not isinstance(sym, (sympy.Symbol, sympy.Expr)):
-            sym = sympy.Symbol(f"ascir.SizeExpr({sym})") if str(sym).isdigit() else sympy.Symbol(str(sym))
+            try:
+                sym = sympy.Symbol(f"ascir.SizeExpr({int(str(sym))})")
+            except ValueError:
+                sym = sympy.Symbol(str(sym))
         else:
             sym = sympy.Symbol(f"ascir.SizeExpr({sym})") if str(sym).isdigit() else sym
         self.sym = sym
