@@ -36,9 +36,6 @@ def adjust_traceable_collective_remaps():
         setattr(torch.distributed._functional_collectives,
                 'all_gather_tensor_inplace_fixed', all_gather_tensor_inplace_fixed)
         try:
-
-            # need remove once not_none can support by graph mode or torch_npu remove not_none call
-            torch.compiler.disable(fn=torch.utils._typing_utils.not_none, recursive=True)
             from torch_npu.distributed import all_gather_into_tensor_uneven, reduce_scatter_tensor_uneven
             from torchair._ge_concrete_graph.ge_converter.experimental.hcom_allgather import (
                 npu_allgather_into_tensor_uneven_patch_dist)
