@@ -71,6 +71,7 @@ class AscSymbol:
             return obj.sym
         return sympy.Symbol(f"ascir.SizeExpr({obj})")
 
+
 class AscExpr:
     def __init__(self, expr: sympy.Expr):
         if not isinstance(expr, (sympy.Expr, sympy.Symbol)):
