@@ -8,12 +8,6 @@ from torch._inductor.virtualized import V
 
 
 class AscSymbol:
-    @staticmethod
-    def _as_symbol(obj):
-        if isinstance(obj, AscSymbol):
-            return obj.sym
-        return sympy.Symbol(f"ascir.SizeExpr({obj})")
-
     def __init__(self, sym):
         if isinstance(sym, AscSymbol):
             sym = sym.sym
@@ -71,6 +65,11 @@ class AscSymbol:
     def __repr__(self):
         return repr(self.sym)
 
+    @staticmethod
+    def _as_symbol(obj):
+        if isinstance(obj, AscSymbol):
+            return obj.sym
+        return sympy.Symbol(f"ascir.SizeExpr({obj})")
 
 class AscExpr:
     def __init__(self, expr: sympy.Expr):
@@ -84,6 +83,12 @@ class AscExpr:
         except NameError:
             self.asc_expr = AscSymbol(self.expr)
 
+    def __str__(self):
+        return str(self.asc_expr)
+
+    def __repr__(self):
+        return repr(self.asc_expr)
+
     def expand_pow(self):
         def expand(node):
             if node.is_Pow and node.exp.is_Integer and node.exp > 1:
@@ -91,12 +96,6 @@ class AscExpr:
             return node
 
         return AscExpr(self.expr.replace(lambda e: e.is_Pow, expand))
-
-    def __str__(self):
-        return str(self.asc_expr)
-
-    def __repr__(self):
-        return repr(self.asc_expr)
 
 
 class Loop:
