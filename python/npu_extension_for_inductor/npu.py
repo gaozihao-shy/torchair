@@ -172,6 +172,7 @@ class NPUKernel(Kernel):
         self._output_buffers: Set[str] = set()
         self._asc_buffer: Dict[str:ASCBuffer] = {}
         self._torch_arg_wrappers = dict()
+        self._axis_map = dict()
 
         for node in nodes:
             inner_user_num = sum([user.node in nodes for user in node.users])
@@ -207,6 +208,9 @@ class NPUKernel(Kernel):
             yield
         finally:
             self._current_loop = prior
+
+    def set_axis_map(self, axis_map):
+        self.graph.set_axis_map(axis_map)
 
     def get_asc_buffer(self, name):
         if name in self._asc_buffer:
@@ -528,9 +532,15 @@ class NPUScheduling(BaseScheduling):
         return is_user(node2, n1_concats[0]) if n1_concats else is_user(node1, n2_concats[0])
 
     def can_fuse_vertical(self, node1: BaseSchedulerNode, node2: BaseSchedulerNode):
+        if self.get_two_nodes_axis_map(node1.get_nodes()[0], node2.get_nodes()[0]) is None:
+            print("xxx cannot fuse by axis")
+            return False
         return self._fuse_judge.can_fuse_vertical(node1, node2) or self.can_fuse_npu(node1, node2)
 
     def can_fuse_horizontal(self, node1: BaseSchedulerNode, node2: BaseSchedulerNode):
+        if self.get_two_nodes_axis_map(node1.get_nodes()[0], node2.get_nodes()[0]) is None:
+            print("xxx cannot fuse by axis")
+            return False
         return self._fuse_judge.can_fuse_horizontal(node1, node2)
 
     def group_fn(self, sizes):
@@ -540,7 +550,71 @@ class NPUScheduling(BaseScheduling):
             self, template_node: SchedulerNode, epilogue_nodes: List[SchedulerNode]
     ):
         raise NotImplementedError()
+    
 
+    def get_two_nodes_axis_map(self, node1, node2):
+        body1 = getattr(node1, '_body')
+        var_ranges1 = body1.var_ranges
+
+        body2 = getattr(node2, '_body')
+        var_ranges2 = body2.var_ranges
+
+        axis_map = dict()
+        last_axis = []
+        last_axis_size = []
+        cur_axis = []
+        cur_axis_size = []
+
+        for axis, axis_size in dict(var_ranges1).items():
+            index = sympy.Symbol(f'{node1.node.name}_{axis}')
+            last_axis.append(index)
+            last_axis_size.append(axis_size)
+
+        for axis, axis_size in dict(var_ranges2).items():
+            index = sympy.Symbol(f'{node2.node.name}_{axis}')
+            cur_axis.append(index)
+            cur_axis_size.append(axis_size)
+
+        i = 0
+        j = 0
+        last_accum_size = last_axis_size[0]
+        cur_accum_size = cur_axis_size[0]
+        last_accum_axis = [last_axis[0]]
+        cur_accum_axis = [cur_axis[0]]
+
+        # axis map analysis
+        while i < len(last_axis) and j < len(cur_axis):
+            if len(last_accum_axis) > 1 and len(cur_accum_axis) > 1:
+                return None
+            if last_accum_size == cur_accum_size:
+                if len(last_accum_axis) == 1:
+                    axis_map[last_accum_axis[0]] = cur_accum_axis
+                elif len(cur_accum_axis) == 1:
+                    axis_map[cur_accum_axis[0]] = last_accum_axis
+                else:
+                    return None
+                i += 1
+                j += 1
+                if i < len(last_axis) and j < len(cur_axis):
+                    last_accum_size = last_axis_size[i]
+                    cur_accum_size = cur_axis_size[j]
+                    last_accum_axis = [last_axis[i]]
+                    cur_accum_axis = [cur_axis[j]]
+                elif cur_accum_size > last_accum_size and cur_accum_size % last_accum_size == 0:
+                    i += 1
+                    if i < len(last_axis):
+                        last_accum_axis.append(last_axis[i])
+                        last_accum_size *= last_axis_size[i]
+                elif last_accum_size > cur_accum_size and last_accum_size % cur_accum_size == 0:
+                    j += 1
+                    if j < len(cur_axis):
+                        cur_accum_axis.append(cur_axis[j])
+                        cur_accum_size *= cur_axis_size[j]
+                else:
+                    return None
+        return axis_map
+
+    
     def codegen_nodes(self, nodes: List[BaseSchedulerNode]):
         """
         Generate a kernel given a list of pre-fused nodes.
@@ -551,6 +625,22 @@ class NPUScheduling(BaseScheduling):
             wrapper.writeline(comment)
 
         kernel = NPUKernel(nodes, comments=comments)
+        
+        axis_map = dict()
+        for i in range(len(nodes) - 1):
+            for j in range(i+1, len(nodes)):
+                tmp_axis_map = self.get_two_nodes_axis_map(node[i], node[j])
+                if tmp_axis_map is None:
+                    assert(False)
+                for axis, map_axis_list in tmp_axis_map.items():
+                    updated_map_axis_list = []
+                    for map_axis in map_axis_list:
+                        if map_axis in tmp_axis_map:
+                            updated_map_axis_list.extend(tmp_axis_map[map_axis])
+                        else:
+                            updated_map_axis_list.append(map_axis)
+                    axis_map[axis] = updated_map_axis_list 
+
         for i, node in enumerate(nodes):
             logging.info(f"Codegen [{i+1}/{len(nodes)}] {node.debug_str()}")
 
@@ -559,6 +649,7 @@ class NPUScheduling(BaseScheduling):
             indexing_exprs = body.indexing_exprs
             axis_indexings = []
             node_axis = dict()
+
             for axis, axis_size in dict(var_ranges).items():
                 index = sympy.Symbol(f'{node.node.name}_{axis}') if len(nodes) > 1 else sympy.Symbol(axis.name)
                 axis_indexings.append([index])
@@ -575,6 +666,7 @@ class NPUScheduling(BaseScheduling):
             with kernel, kernel.set_current_node(node), kernel.set_current_loop(dense_loop):
                 node.run(*axis_indexings)
 
+        kernel.set_axis_map(axis_map)
         wrapper.header.splice("\n\n")
         wrapper.header.splice(kernel.codegen())
 
