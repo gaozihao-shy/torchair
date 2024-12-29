@@ -26,6 +26,7 @@ class ASCGraph:
         self.unsupported_ops: Set[str] = set()
         self.fallback_ops: Set[str] = set()
         self._current_loop: Optional[DenseLoop] = None
+        self._axis_map = None
 
     @property
     def unsupported_reason(self):
@@ -45,6 +46,9 @@ class ASCGraph:
 
     def set_current_loop(self, loop: DenseLoop):
         self._current_loop = loop
+
+    def set_axis_map(self, axis_map):
+        self._axis_map = axis_map
 
     def add_op(self, type: str, *, name=None, is_unsupported=False):
         if name is None:
@@ -122,4 +126,11 @@ class ASCGraph:
         # Ops codegen
         for i, op in enumerate(self.ops):
             graph.splice(op.codegen(var_name))
+        if len(self._axis_map) > 0:
+            graph.splice(f"""
+            {var_name}.set_axis_map([{str(self._axis_map)}])
+            """)
+
+
+
         return graph

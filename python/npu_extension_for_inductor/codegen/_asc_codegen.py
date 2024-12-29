@@ -124,6 +124,7 @@ def codegen_cpp_wrapper(graph: ASCGraph):
         }}
         uint32_t result = tiling_fn({', '.join(tiling_args + ["&tiling_data", "&workspace_size", "&block_dim"])});
         if (result != 0) {{
+            std:::cout << "tiling failed, result=" << result << std::endl;
             return -1;
         }}
         {buffer_assign}
