@@ -130,4 +130,5 @@ class ASCGraph:
             graph.splice(f"""
             {var_name}.set_axis_map([{str(self._axis_map)}])
             """)
+            
         return graph
