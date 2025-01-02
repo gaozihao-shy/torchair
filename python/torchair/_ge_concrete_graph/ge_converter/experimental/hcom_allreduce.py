@@ -5,7 +5,10 @@ from torch.library import Library
 from torchair.core.utils import logger
 
 
-npu_define_lib = Library("npu_define", "DEF")
+# avoid npu_define multiple times init
+npu_define_lib = None
+if npu_define_lib is None:
+    npu_define_lib = Library("npu_define", "DEF")
 
 
 def convert_reduce_op(op):
