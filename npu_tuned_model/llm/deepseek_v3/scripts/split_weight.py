@@ -86,19 +86,26 @@ def split_w_moe(block, dst_model, i, local_rank):
 
 
 def split_w_attn(block, dst_model, i, local_rank):
-    q_dim = dst_model.model.layers[0].self_attn.num_heads_per_rank * dst_model.model.layers[0].self_attn.q_head_dim
-    o_dim = dst_model.model.layers[0].self_attn.num_heads_per_rank * dst_model.model.layers[0].self_attn.v_head_dim
+    world_size = int(os.getenv("WORLD_SIZE", "1"))
+    attn_tp_size = int(os.getenv("ATTN_TP_SIZE", "0"))
+    if attn_tp_size == 0:
+        attn_tp_size = world_size
+    attn_rank = local_rank % attn_tp_size
+
+    num_heads_per_rank = dst_model.model.layers[0].self_attn.num_heads // attn_tp_size
+    q_dim = num_heads_per_rank * dst_model.model.layers[0].self_attn.q_head_dim
+    o_dim = num_heads_per_rank * dst_model.model.layers[0].self_attn.v_head_dim
 
     if dst_model.model.layers[i].self_attn.q_lora_rank is None:
         dst_model.model.layers[i].self_attn.q_proj.weight.data = \
-            block.self_attn.q_proj.weight.data[local_rank * q_dim: (local_rank + 1) * q_dim, :].contiguous()
+            block.self_attn.q_proj.weight.data[attn_rank * q_dim: (attn_rank + 1) * q_dim, :].contiguous()
     else:
         dst_model.model.layers[i].self_attn.q_a_proj.weight.data = \
             block.self_attn.q_a_proj.weight.data
         dst_model.model.layers[i].self_attn.q_a_layernorm.weight.data = \
             block.self_attn.q_a_layernorm.weight.data
         dst_model.model.layers[i].self_attn.q_b_proj.weight.data = \
-            block.self_attn.q_b_proj.weight.data[local_rank * q_dim: (local_rank + 1) * q_dim, :].contiguous()
+            block.self_attn.q_b_proj.weight.data[attn_rank * q_dim: (attn_rank + 1) * q_dim, :].contiguous()
 
     dst_model.model.layers[i].self_attn.kv_a_proj_with_mqa.weight.data = \
         block.self_attn.kv_a_proj_with_mqa.weight.data
@@ -106,7 +113,7 @@ def split_w_attn(block, dst_model, i, local_rank):
     dst_model.model.layers[i].self_attn.kv_a_layernorm.weight.data = \
         block.self_attn.kv_a_layernorm.weight.data
     dst_model.model.layers[i].self_attn.o_proj.weight.data = \
-        block.self_attn.o_proj.weight.data[:, local_rank * o_dim: (local_rank + 1) * o_dim].contiguous()
+        block.self_attn.o_proj.weight.data[:, attn_rank * o_dim: (attn_rank + 1) * o_dim].contiguous()
     dst_model.model.layers[i].input_layernorm.weight.data = \
         block.input_layernorm.weight.data
     dst_model.model.layers[i].post_attention_layernorm.weight.data = \
@@ -114,12 +121,18 @@ def split_w_attn(block, dst_model, i, local_rank):
 
 
 def kv_low_rank_split(block, dst_model, i, local_rank):
-    k_dim = dst_model.model.layers[0].self_attn.num_heads_per_rank * \
+    world_size = int(os.getenv("WORLD_SIZE", "1"))
+    attn_tp_size = int(os.getenv("ATTN_TP_SIZE", "0"))
+    if attn_tp_size == 0:
+        attn_tp_size = world_size
+    attn_rank = local_rank % attn_tp_size
+    num_heads_per_rank = dst_model.model.layers[0].self_attn.num_heads // attn_tp_size
+    
+    k_dim = num_heads_per_rank * \
                 (dst_model.model.layers[0].self_attn.qk_nope_head_dim + dst_model.model.layers[0].self_attn.v_head_dim)
     kv_b_proj_weight_data = \
-        block.self_attn.kv_b_proj.weight.data[local_rank * k_dim: (local_rank + 1) * k_dim, :].contiguous()
+        block.self_attn.kv_b_proj.weight.data[attn_rank * k_dim: (attn_rank + 1) * k_dim, :].contiguous()
     qk_nope_head_dim = dst_model.model.layers[i].self_attn.qk_nope_head_dim
-    num_heads_per_rank = dst_model.model.layers[i].self_attn.num_heads_per_rank
     kv_lora_rank = dst_model.model.layers[i].self_attn.kv_lora_rank
     v_head_dim = dst_model.model.layers[i].self_attn.v_head_dim
 

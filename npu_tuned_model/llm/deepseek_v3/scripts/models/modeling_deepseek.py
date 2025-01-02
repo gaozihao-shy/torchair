@@ -59,6 +59,7 @@ from transformers.utils import (
     replace_return_docstrings,
 )
 from transformers.utils.import_utils import is_torch_fx_available
+from torch.distributed.distributed_c10d import _world
 import torch.distributed as dist
 import numpy as np
 
@@ -463,8 +464,6 @@ class DeepseekV3MLP(nn.Module):
         gate_state, up_state = merged_x.chunk(2, dim=-1)
         intermediate_hidden_states = self.act_fn(gate_state) * up_state
         down_proj = self.down_proj(intermediate_hidden_states)
-        if self.world_size > 1:
-            dist.all_reduce(down_proj)
         return down_proj
 
 
@@ -846,8 +845,6 @@ class DeepseekV3MoE(nn.Module):
         # hidden_states shape is [bs*seq, hidden_size]
         hidden_states = torch.sum(hidden_states, dim=1)
 
-        if self.world_size > 1:
-            dist.all_reduce(hidden_states)
         hidden_states = hidden_states.view(*orig_shape)
         return hidden_states
 
@@ -885,8 +882,6 @@ class DeepseekV3MoE(nn.Module):
             expanded_src_to_dst_row=expanded_row_idx,
             export_for_source_row=expert_idx
         )
-        if self.world_size > 1:
-            dist.all_reduce(hidden_states)
         hidden_states = hidden_states.view(batch_size, -1, self.hidden_dim)
         return hidden_states
 
@@ -960,6 +955,8 @@ class DeepseekV3Attention(nn.Module):
     def __init__(self, config: DeepseekV3Config, layer_idx: Optional[int] = None):
         super().__init__()
         self.world_size = int(os.getenv("WORLD_SIZE", "1"))
+        self.enable_mix = int(os.getenv("ENABLE_MIX", "1")) and (self.world_size > 1)
+        self.attn_tp_size = int(os.getenv("ATTN_TP_SIZE", "1"))
         self.config = config
         self.layer_idx = layer_idx
         if layer_idx is None:
@@ -972,7 +969,8 @@ class DeepseekV3Attention(nn.Module):
         self.attention_dropout = config.attention_dropout
         self.hidden_size = config.hidden_size
         self.num_heads = config.num_attention_heads
-        self.num_heads_per_rank = self.num_heads // self.world_size
+        attn_tp_size = self.attn_tp_size if self.enable_mix else self.world_size
+        self.num_heads_per_rank = self.num_heads // attn_tp_size
         self.num_key_value_heads_per_rank = self.num_heads_per_rank
 
         self.max_position_embeddings = config.max_position_embeddings
@@ -1132,8 +1130,6 @@ class DeepseekV3Attention(nn.Module):
             self.kv_b_proj_w_v
         ) # (bs, q_len, num_heads, kv_lora_rank)
         attn_output = self.o_proj(attn_output.reshape(bsz, q_len, -1))
-        if self.world_size > 1:
-            dist.all_reduce(attn_output)
         return attn_output
 
     def forward(
@@ -1565,6 +1561,7 @@ ATTENTION_CLASSES = {
 class DeepseekV3DecoderLayer(nn.Module):
     def __init__(self, config: DeepseekV3Config, layer_idx: int):
         super().__init__()
+        self.world_size = int(os.getenv("WORLD_SIZE", "1"))
         self.hidden_size = config.hidden_size
 
         self.self_attn = ATTENTION_CLASSES[config._attn_implementation](
@@ -1587,7 +1584,48 @@ class DeepseekV3DecoderLayer(nn.Module):
             config.hidden_size, eps=config.rms_norm_eps
         )
 
-    def forward(
+        self.enable_mix = int(os.getenv("ENABLE_MIX", "1")) and (self.world_size > 1)
+        self.attn_tp_size = int(os.getenv("ATTN_TP_SIZE", "1"))
+        self.attn_dp_size = int(os.getenv("ATTN_DP_SIZE", "1"))
+        self.batch_size = int(os.getenv("BATCH_SIZE", "256"))
+        self.input_len = int(os.getenv("INPUT_MAX_LEN", "2048"))
+        self.rank_id = int(os.getenv("LOCAL_RANK", "0"))
+        self.tmp_version = int(os.getenv("TMP_VERSION", "1"))
+
+        if self.enable_mix:
+            self.hidden_states_rs_decode = torch.zeros(
+                [self.batch_size // self.attn_dp_size, self.hidden_size], dtype=config.torch_dtype, device="npu"
+            )
+            self.hidden_states_rs_prefill = torch.zeros(
+                [self.input_len, self.hidden_size], dtype=config.torch_dtype, device="npu"
+            )
+            for rank_id in range(self.attn_dp_size):
+                start_rank_id = rank_id*self.attn_tp_size
+                cur_group_list = [start_rank_id + i for i in range(self.attn_tp_size)]
+                cur_group = dist.new_group(cur_group_list)
+
+                init_rank_id = self.rank_id // self.attn_tp_size * self.attn_tp_size
+                if start_rank_id == init_rank_id:
+                    self.rs_group = cur_group
+                    self.group_list = cur_group_list
+
+            if self.tmp_version:
+                self.hidden_states_raw_decode = torch.zeros(
+                    [self.batch_size, self.hidden_size], dtype=config.torch_dtype, device="npu"
+                )
+                self.hidden_states_raw_prefill = torch.zeros(
+                    [self.input_len, self.hidden_size], dtype=config.torch_dtype, device="npu"
+                )
+            else:
+                raise ValueError("Current Version only Support TMP_VERSION==1")
+
+    def forward(self, *args, **kwargs):
+        if self.enable_mix:
+            return self.forward_mix(*args, **kwargs)
+        else:
+            return self.forward_tp(*args, **kwargs)
+
+    def forward_tp(
         self,
         hidden_states: torch.Tensor,
         kv_len: torch.IntTensor,
@@ -1611,11 +1649,100 @@ class DeepseekV3DecoderLayer(nn.Module):
             position_ids=position_ids,
             past_key_value=past_key_value,
         )
+        if self.world_size > 1:
+            dist.all_reduce(hidden_states)
 
         # Fully Connected
         hidden_states, residual = self.post_attention_layernorm(hidden_states, residual)
         hidden_states = self.mlp(hidden_states)
+        if self.world_size > 1:
+            dist.all_reduce(hidden_states)
 
+        outputs = (residual, hidden_states)
+        return outputs
+
+    def forward_mix(
+        self,
+        hidden_states: torch.Tensor,
+        kv_len: torch.IntTensor,
+        actual_seq_lengths_kv: list,
+        cos_sin: torch.Tensor,
+        past_residual: Optional[torch.Tensor] = None,
+        attention_mask: Optional[torch.Tensor] = None,
+        position_ids: Optional[torch.LongTensor] = None,
+        past_key_value: Optional[Tuple[torch.Tensor]] = None,
+        **kwargs,
+    ) -> Tuple[torch.FloatTensor]:
+        bsz, q_len, hidden_size = hidden_states.size()
+
+        # DP_pure input
+        hidden_states, residual = self.input_layernorm(hidden_states, past_residual)
+
+        # DP_pure to nDP for Attn
+        if self.enable_mix:
+            chunk_dim = 1 if q_len == 1 else 0
+            hidden_states = hidden_states.view(-1, hidden_size)
+            if q_len == 1:
+                dist.all_gather_into_tensor(self.hidden_states_rs_decode, hidden_states, group=self.rs_group)
+                hidden_states = self.hidden_states_rs_decode
+            else: # prefill only support 1DP_mTP
+                dist.all_gather_into_tensor(self.hidden_states_rs_prefill, hidden_states, group=_world.default_pg)
+                hidden_states = self.hidden_states_rs_prefill
+            hidden_states = hidden_states.unsqueeze(chunk_dim)
+
+        # Self Attention
+        hidden_states = self.self_attn(
+            hidden_states=hidden_states,
+            kv_len=kv_len,
+            actual_seq_lengths_kv=actual_seq_lengths_kv,
+            cos_sin=cos_sin,
+            attention_mask=attention_mask,
+            position_ids=position_ids,
+            past_key_value=past_key_value,
+        )
+
+        # nDPmTP to DP
+        if self.enable_mix:
+            hidden_states = hidden_states.view(-1, hidden_size)
+            if q_len == 1:
+                hidden_states = dist._functional_collectives.reduce_scatter_tensor(
+                    hidden_states, "sum", scatter_dim=0, group=self.rs_group
+                )
+            else:
+                dist.all_reduce(hidden_states, group=self.rs_group)
+                bs_step = self.input_len // self.world_size
+                hidden_states = hidden_states[bs_step * self.rank_id : bs_step * (self.rank_id + 1), :]
+            hidden_states = hidden_states.unsqueeze(chunk_dim)
+        elif self.world_size > 1:
+            dist.all_reduce(hidden_states)
+
+        # Fully Connected
+        hidden_states, residual = self.post_attention_layernorm(hidden_states, residual)
+
+        # gather DP into raw tensor
+        if self.enable_mix and self.tmp_version:
+            hidden_states = hidden_states.view(-1, hidden_size)
+            if q_len == 1:
+                dist.all_gather_into_tensor(self.hidden_states_raw_decode, hidden_states, group=_world.default_pg)
+                hidden_states = self.hidden_states_raw_decode
+            else:
+                dist.all_gather_into_tensor(self.hidden_states_raw_prefill, hidden_states, group=_world.default_pg)
+                hidden_states = self.hidden_states_raw_prefill
+            hidden_states = hidden_states.unsqueeze(chunk_dim)
+
+        hidden_states = self.mlp(hidden_states)
+        if self.world_size > 1:
+            dist.all_reduce(hidden_states)
+
+        # raw tensor to DP
+        if self.enable_mix and self.tmp_version:
+            if q_len == 1:
+                bs_step = self.batch_size // self.world_size
+                hidden_states = hidden_states[bs_step * self.rank_id : bs_step * (self.rank_id + 1), :, :]
+            else:
+                bs_step = self.input_len // self.world_size
+                hidden_states = hidden_states[:, bs_step * self.rank_id : bs_step * (self.rank_id + 1), :]
+            
         outputs = (residual, hidden_states)
         return outputs
 
@@ -1761,6 +1888,19 @@ class DeepseekV3Model(DeepseekV3PreTrainedModel):
         # Initialize weights and apply final processing
         self.post_init()
         _init_rope(self)
+
+        self.enable_mix = int(os.getenv("ENABLE_MIX", "1")) and (self.world_size > 1)
+        self.batch_size = int(os.getenv("BATCH_SIZE", "256"))
+        self.input_len = int(os.getenv("INPUT_MAX_LEN", "2048"))
+        self.hidden_size = config.hidden_size
+        if self.enable_mix:
+            self.all_gather_decode = torch.zeros(
+                [self.batch_size, self.hidden_size], dtype=config.torch_dtype, device="npu"
+            )
+            self.all_gather_prefill = torch.zeros(
+                [self.input_len, self.hidden_size], dtype=config.torch_dtype, device="npu"
+            )
+
 
     def get_input_embeddings(self):
         return self.embed_tokens
@@ -1927,7 +2067,16 @@ class DeepseekV3Model(DeepseekV3PreTrainedModel):
             mask = (new_input_ids >= 0) & (new_input_ids < self.vocab_size_per_rank) # (bs, qlen)
             new_input_ids_per_rank = new_input_ids * mask
             inputs_embeds = self.embed_tokens(new_input_ids_per_rank) * mask.unsqueeze(-1)
-            dist.all_reduce(inputs_embeds)
+
+            if self.enable_mix:
+                chunk_dim = 1 if seq_length == 1 else 0
+                inputs_embeds = inputs_embeds.view(batch_size * seq_length, -1)
+                inputs_embeds = dist._functional_collectives.reduce_scatter_tensor(
+                    inputs_embeds, "sum", scatter_dim=0, group=_world.default_pg
+                )
+                inputs_embeds = inputs_embeds.unsqueeze(chunk_dim)
+            else:
+                dist.all_reduce(inputs_embeds)
         else:
             inputs_embeds = self.embed_tokens(input_ids)
         hidden_states = inputs_embeds
@@ -1948,6 +2097,16 @@ class DeepseekV3Model(DeepseekV3PreTrainedModel):
             )
 
         hidden_states, _ = self.norm(hidden_states, residual)
+        if self.enable_mix:
+            chunk_dim = 1 if seq_length == 1 else 0
+            hidden_states = hidden_states.view(-1, self.hidden_size)
+            if seq_length == 1:
+                dist.all_gather_into_tensor(self.all_gather_decode, hidden_states, group=_world.default_pg)
+                hidden_states = self.all_gather_decode
+            else: # prefill only support 1DP_mTP
+                dist.all_gather_into_tensor(self.all_gather_prefill, hidden_states, group=_world.default_pg)
+                hidden_states = self.all_gather_prefill
+            hidden_states = hidden_states.unsqueeze(chunk_dim)
 
         return hidden_states
 
@@ -2232,9 +2391,13 @@ class DeepseekV3ForCausalLM(DeepseekV3PreTrainedModel):
             sliding_window = min(self.config.max_position_embeddings, kwargs.get("input_lens"))
             input_mask = share_mask_tril
 
+        if seq_len == 1:
+            batch_size_attn = input_mask.shape[0]
+        else:
+            batch_size_attn = batch_size
         attention_mask = _prepare_4d_causal_attention_mask(
             input_mask,
-            (batch_size, seq_len),
+            (batch_size_attn, seq_len),
             input_ids.float(),
             past_key_values_length,
             sliding_window

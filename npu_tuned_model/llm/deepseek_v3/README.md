@@ -54,10 +54,13 @@ export WORLD_SIZE=8 # 多卡推理时使用的卡数，默认为8
 - 已提供权重切分脚本`scripts/split_weight.py`
 - `model_path_origin`为原始完整权重路径
 - `model_path_tp`为切分与调整后的权重路径
-- `world_size`为切分权重的份数，即多卡推理时使用的卡数。默认为8，即默认执行8卡切分与调整
+- 需要配置的环境变量如下：
+- `WORLD_SIZE`为切分权重的份数，即多卡推理时使用的卡数。默认为8，即默认执行8卡切分与调整
+- `ATTN_TP_SIZE`attn层默认的切分份数。默认为8
 
 ```shell
-python3 scripts/split_weight.py --model-path model_path_origin --output-path model_path_tp --world-size world_size
+cd scripts
+bash split_weight.sh model_path_origin model_path_tp
 ```
 
 ## 1.3. DeepseekV3多卡推理
@@ -87,6 +90,7 @@ bash infer.sh model_path_tp
     - `modeling_deepseek.py`：DeepseekV3模型脚本
   - `runner_deepseek.py`：基于通用模型执行引擎进行继承，适配当前模型所需各项内容
   - `split_weight.py`：权重切分工具
+  - `split_weight.sh`：：权重切分工具启动脚本
   - `infer.py`：DeepSeekV3模型推理执行脚本
   - `infer.sh`：DeepSeekV3模型推理启动脚本
 

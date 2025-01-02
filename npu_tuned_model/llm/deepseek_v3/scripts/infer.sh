@@ -9,6 +9,13 @@ export EXE_MODE="eager"
 export MASTER_ADDR="127.0.0.1"
 export MASTER_PORT=6038
 
+# mix_setting
+export ENABLE_MIX=1
+export ATTN_TP_SIZE=4
+export ATTN_DP_SIZE=2
+export TMP_VERSION=1
+export BATCH_SIZE=72 # BATCH_SIZE在混合并行模式时，需要为world_size的倍数
+
 for((i=0; i<${WORLD_SIZE}; i++))
 do
     export LOCAL_RANK=$i

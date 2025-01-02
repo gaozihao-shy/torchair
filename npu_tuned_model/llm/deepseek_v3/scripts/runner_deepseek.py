@@ -146,7 +146,7 @@ class DeepSeekRunner(ModelRunner):
         share_mask_tril = share_mask_tril[None, None, ...]
 
         input_dict['attention_mask'] = attention_mask
-        input_dict['share_mask_tril'] = ModelRunner.repeat_batch(share_mask_tril, self.batch_size)
+        input_dict['share_mask_tril'] = ModelRunner.repeat_batch(share_mask_tril, self.batch_size // self.attn_dp_size)
 
         next_tokens = torch.argmax(logits, dim=-1)[:, -1:]
         input_dict['input_ids'] = ModelRunner.repeat_batch(next_tokens, next_batch)
