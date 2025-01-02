@@ -407,9 +407,30 @@ void ContextDeleter(void *data) {
   auto ctx = (Context*)data;
   delete ctx;
 }
+
+Status IsReuseInputAddrsConstruct(gert::Tensor &ge_tensor, gert::TensorAddress backup_addr, at::Tensor &tensor,
+                                  const std::vector<at::Tensor> &inputs) {
+  for (const auto &at_input : inputs) {
+    if (backup_addr == at_input.data_ptr()) {
+      TNG_ASSERT(
+          ge_tensor.GetShapeSize() == at_input.numel(),
+          "Graph output reuse input addrs must have same numel, but graph output numel is %d, input numel is %d.",
+          ge_tensor.GetShapeSize(), at_input.numel());
+      c10::ScalarType tensor_dtype = c10::ScalarType::Float;
+      TNG_RETURN_IF_ERROR(GeDtypeToAtDtype(ge_tensor.GetDataType(), tensor_dtype));
+      TNG_ASSERT(
+          tensor_dtype == at_input.dtype(),
+          "Graph output reuse input addrs must have same dtype, but graph output dtype is %s, input dtype is %s.",
+          at::toString(tensor_dtype), at::toString(at_input.dtype()));
+      tensor = at_input;
+      return Status::Success();
+    }
+  }
+  return Status::Error("");
+}
 }  // namespace
 
-Status GeTensorToAtTensor(ge::Tensor &ge_tensor, at::Tensor &tensor) {
+Status GeTensorToAtTensor(ge::Tensor &ge_tensor, at::Tensor &tensor, const std::vector<at::Tensor> &inputs) {
   c10::ScalarType tensor_dtype = c10::ScalarType::Float;
   TNG_RETURN_IF_ERROR(GeDtypeToAtDtype(ge_tensor.GetDataType(), tensor_dtype));
   c10::DeviceType device_type = c10::DeviceType::CPU;
@@ -447,7 +468,7 @@ Status GeTensorToAtTensor(ge::Tensor &ge_tensor, at::Tensor &tensor) {
   return Status::Success();
 }
 
-Status GeTensorToAtTensor(gert::Tensor &ge_tensor, at::Tensor &tensor) {
+Status GeTensorToAtTensor(gert::Tensor &ge_tensor, at::Tensor &tensor, const std::vector<at::Tensor> &inputs) {
   c10::ScalarType tensor_dtype = c10::ScalarType::Float;
   TNG_RETURN_IF_ERROR(GeDtypeToAtDtype(ge_tensor.GetDataType(), tensor_dtype));
   c10::DeviceType device_type = c10::DeviceType::CPU;
@@ -463,6 +484,7 @@ Status GeTensorToAtTensor(gert::Tensor &ge_tensor, at::Tensor &tensor) {
   size_t tensor_nbytes = at::detail::computeStorageNbytesContiguous(dims, tensor.dtype().itemsize());
 
   gert::TensorAddrManager block_manager = nullptr;
+  gert::TensorAddress backup_addr = ge_tensor.GetAddr();
   gert::TensorAddress addr_block = ge_tensor.MutableTensorData().Release(block_manager);
   
   at::DataPtr c10_data_ptr;
@@ -473,6 +495,10 @@ Status GeTensorToAtTensor(gert::Tensor &ge_tensor, at::Tensor &tensor) {
     Context *ctx = new Context(block_manager, addr_block);
     c10_data_ptr = at::DataPtr(addr, ctx, &ContextDeleter, tensor.device());
   } else {
+    if (IsReuseInputAddrsConstruct(ge_tensor, backup_addr, tensor, inputs).IsSuccess()) {
+      // 复用输入地址构造tensor
+      return Status::Success();
+    }
     TNG_ASSERT(device_type != c10::DeviceType::PrivateUse1, "device ge tensor block manager is null.");
     c10_data_ptr = c10::GetAllocator(device_type)->allocate(tensor_nbytes);
     memcpy(c10_data_ptr.get(), addr_block, tensor_nbytes);

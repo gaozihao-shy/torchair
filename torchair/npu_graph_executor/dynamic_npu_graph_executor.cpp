@@ -30,7 +30,8 @@ inline Status ResetTensorDataPtr(ge::Tensor &ge_tensor) {
 template <typename T>
 Status RefreshAtTensorFromGeTensor(std::vector<T> &outputs_holder,
                                    const std::vector<c10::optional<at::Tensor>> &assigned_outputs,
-                                   std::vector<at::Tensor> &outputs) {
+                                   std::vector<at::Tensor> &outputs,
+                                   const std::vector<at::Tensor> &inputs = {}) {
   RECORD_FUNCTION("RefreshAtTensorFromGeTensor", {});
   outputs.resize(outputs_holder.size());
   for (size_t i = 0U; i < outputs_holder.size(); ++i) {
@@ -39,7 +40,7 @@ Status RefreshAtTensorFromGeTensor(std::vector<T> &outputs_holder,
       TNG_LOG(DEBUG) << "Refresh assigned torch output " << i << " " << DebugString(outputs[i])
                      << " from ge output " << DebugString(outputs_holder[i]);
     } else {
-      TNG_RETURN_IF_ERROR(GeTensorToAtTensor(outputs_holder[i], outputs[i]));
+      TNG_RETURN_IF_ERROR(GeTensorToAtTensor(outputs_holder[i], outputs[i], inputs));
       TNG_LOG(DEBUG) << "Refresh unfed torch output " << i << " " << DebugString(outputs[i])
                      << " from ge output " << DebugString(outputs_holder[i]);
     }
@@ -210,7 +211,7 @@ Status DynamicNpuGraphExecutor::Run(const std::vector<at::Tensor> &torch_inputs,
     TNG_RETURN_IF_ERROR(
         Session::GetInstance().FastExecuteGraph(graph_data_->id, gert_inputs_holder_, gert_outputs_holder_, stream));
 
-    TNG_RETURN_IF_ERROR(RefreshAtTensorFromGeTensor(gert_outputs_holder_, assigned_outputs, outputs));
+    TNG_RETURN_IF_ERROR(RefreshAtTensorFromGeTensor(gert_outputs_holder_, assigned_outputs, outputs, torch_inputs));
   } else {
     TNG_RETURN_IF_ERROR(AssembleInputs(torch_inputs, inputs_holder_, stream));
 
