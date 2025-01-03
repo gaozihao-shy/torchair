@@ -478,7 +478,14 @@ class DeepseekV3MLPGMM(nn.Module):
         self.intermediate_size = (
             config.intermediate_size if intermediate_size is None else intermediate_size
         )
-        self.intermediate_size_per_rank = self.intermediate_size // self.world_size
+        
+        self.enable_ep = int(os.getenv("ENABLE_EP", "0"))
+        self.ep_size = int(os.getenv("EP_SIZE", "1"))
+        if self.enable_ep:
+            self.intermediate_size_per_rank = self.intermediate_size
+            self.num_experts = self.num_experts // self.ep_size
+        else:
+            self.intermediate_size_per_rank = self.intermediate_size // self.world_size
 
         self.act_fn = ACT2FN[config.hidden_act]
 
@@ -1623,13 +1630,14 @@ class DeepseekV3DecoderLayer(nn.Module):
 
         self.enable_mix = int(os.getenv("ENABLE_MIX", "1")) and (self.world_size > 1)
         self.attn_tp_size = int(os.getenv("ATTN_TP_SIZE", "1"))
-        self.attn_dp_size = int(os.getenv("ATTN_DP_SIZE", "1"))
+        self.attn_dp_size = self.world_size // self.attn_tp_size
         self.batch_size = int(os.getenv("BATCH_SIZE", "256"))
         self.input_len = int(os.getenv("INPUT_MAX_LEN", "2048"))
         self.rank_id = int(os.getenv("LOCAL_RANK", "0"))
         self.tmp_version = int(os.getenv("TMP_VERSION", "1"))
+        is_split_weight = int(os.getenv("IS_SPLIT_WEIGHT", "0"))
 
-        if self.enable_mix:
+        if self.enable_mix and not is_split_weight:
             self.hidden_states_rs_decode = torch.zeros(
                 [self.batch_size // self.attn_dp_size, self.hidden_size], dtype=config.torch_dtype, device="npu"
             )
@@ -1930,7 +1938,8 @@ class DeepseekV3Model(DeepseekV3PreTrainedModel):
         self.batch_size = int(os.getenv("BATCH_SIZE", "256"))
         self.input_len = int(os.getenv("INPUT_MAX_LEN", "2048"))
         self.hidden_size = config.hidden_size
-        if self.enable_mix:
+        is_split_weight = int(os.getenv("IS_SPLIT_WEIGHT", "0"))
+        if self.enable_mix and not is_split_weight:
             self.all_gather_decode = torch.zeros(
                 [self.batch_size, self.hidden_size], dtype=config.torch_dtype, device="npu"
             )

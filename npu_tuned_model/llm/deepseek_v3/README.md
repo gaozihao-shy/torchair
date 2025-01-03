@@ -57,6 +57,7 @@ export WORLD_SIZE=8 # 多卡推理时使用的卡数，默认为8
 - 需要配置的环境变量如下：
 - `WORLD_SIZE`为切分权重的份数，即多卡推理时使用的卡数。默认为8，即默认执行8卡切分与调整
 - `ATTN_TP_SIZE`attn层默认的切分份数。默认为8
+- `IS_SPLIT_WEIGHT`当切分权重时，需要配置为1；执行模型时，配置为0或不配置。
 
 ```shell
 cd scripts
@@ -205,13 +206,20 @@ export HCCL_OP_EXPANSION_MODE=AIV
   <tr><td><code>MASTER_ADDR</code></td><td>HCCL通信域中master主机IP</td></tr>
   <tr><td><code>MASTER_PORT</code></td><td>HCCL通信域中master主机的通信端口</td></tr>
 
-  <tr><td rowspan="7">模型基础配置项</td></tr>
+  <tr><td rowspan="8">模型基础配置项</td></tr>
   <tr><td><code>MODEL_NAME</code></td><td>模型名</td></tr>
   <tr><td><code>MODEL_DIR</code></td><td>权重路径，必须配置到模型权重所在文件夹</td></tr>
   <tr><td><code>INPUT_MAX_LEN</code></td><td>本sample默认将输入padding到固定长度进行执行</td></tr>
   <tr><td><code>MAX_NEW_TOKENS</code></td><td>用于配置最多decode生成字符个数</td></tr>
   <tr><td><code>BATCH_SIZE</code></td><td>默认执行prefill-1batch, decode-nBatch模式。可通过设置该环境变量，使能decode多batch推理，默认为1</td></tr>
   <tr><td><code>TOKENIZER_MODE</code></td><td>可使用不同的tokenizer，用于生成不同的prompt进行推理。支持default与chat两种，默认为default</td></tr>
+  <tr><td><code>IS_SPLIT_WEIGHT</code></td><td>当切分权重时，需要配置为1；执行模型时，配置为0或不配置。</td></tr>
+
+  <tr><td rowspan="5">并行策略配置项</td></tr>
+  <tr><td><code>ENABLE_MIX</code></td><td>用于区分图模式与单算子模式。eager表示单算子模式，dynamo表示图模式。默认为单算子模式</td></tr>
+  <tr><td><code>ATTD_TP_SIZE</code></td><td>用于区分图模式与单算子模式。eager表示单算子模式，dynamo表示图模式。默认为单算子模式</td></tr>
+  <tr><td><code>ENABLE_EP</code></td><td>用于区分图模式与单算子模式。eager表示单算子模式，dynamo表示图模式。默认为单算子模式</td></tr>
+  <tr><td><code>EP_SIZE</code></td><td>用于区分图模式与单算子模式。eager表示单算子模式，dynamo表示图模式。默认为单算子模式</td></tr>
 
   <tr><td rowspan="2">执行模式配置</td></tr>
   <tr><td><code>EXE_MODE</code></td><td>用于区分图模式与单算子模式。eager表示单算子模式，dynamo表示图模式。默认为单算子模式</td></tr>
