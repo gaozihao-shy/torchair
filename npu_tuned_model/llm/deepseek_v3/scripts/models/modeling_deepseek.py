@@ -861,6 +861,7 @@ class DeepseekV3MoE(nn.Module):
             return self.moe_infer_normal(x, topk_ids, topk_weight)
 
     def moe_infer_mix(self, x, topk_ids, topk_weight):
+        # moe dispatch
         orig_shape = x.shape
         x = x.view(-1, x.shape[-1])
         seq_len = orig_shape[1]
@@ -898,9 +899,11 @@ class DeepseekV3MoE(nn.Module):
         hidden_states_sorted_by_experts = gathered_tokens[gathered_idxs]
         expert_tokens = torch.cumsum(tokens_per_expert_post_gather.to(torch.int64), dim=0)
 
+        # local_expert cal
         hidden_states_sorted_by_experts = self.experts(
             hidden_states_sorted_by_experts, expert_tokens, seq_len=seq_len)
 
+        # moe combine
         outs = hidden_states_sorted_by_experts
         new_x = torch.empty_like(outs)
         new_x[gathered_idxs] = outs
@@ -1707,7 +1710,6 @@ class DeepseekV3DecoderLayer(nn.Module):
         self.batch_size = int(os.getenv("BATCH_SIZE", "256"))
         self.input_len = int(os.getenv("INPUT_MAX_LEN", "2048"))
         self.rank_id = int(os.getenv("LOCAL_RANK", "0"))
-        self.tmp_version = int(os.getenv("TMP_VERSION", "1"))
         is_split_weight = int(os.getenv("IS_SPLIT_WEIGHT", "0"))
 
         if not is_split_weight:
@@ -1726,16 +1728,6 @@ class DeepseekV3DecoderLayer(nn.Module):
                 if start_rank_id == init_rank_id:
                     self.rs_group = cur_group
                     self.group_list = cur_group_list
-
-            if self.tmp_version:
-                self.hidden_states_raw_decode = torch.zeros(
-                    [self.batch_size, self.hidden_size], dtype=self.config.torch_dtype, device="npu"
-                )
-                self.hidden_states_raw_prefill = torch.zeros(
-                    [self.input_len, self.hidden_size], dtype=self.config.torch_dtype, device="npu"
-                )
-            else:
-                raise ValueError("Current Version only Support TMP_VERSION==1")
 
     def forward(self, *args, **kwargs):
         if self.enable_mix:
@@ -1797,16 +1789,15 @@ class DeepseekV3DecoderLayer(nn.Module):
         hidden_states, residual = self.input_layernorm(hidden_states, past_residual)
 
         # DP_pure to nDP for Attn
-        if self.enable_mix:
-            chunk_dim = 1 if q_len == 1 else 0
-            hidden_states = hidden_states.view(-1, hidden_size)
-            if q_len == 1:
-                dist.all_gather_into_tensor(self.hidden_states_rs_decode, hidden_states, group=self.rs_group)
-                hidden_states = self.hidden_states_rs_decode
-            else: # prefill only support 1DP_mTP
-                dist.all_gather_into_tensor(self.hidden_states_rs_prefill, hidden_states, group=_world.default_pg)
-                hidden_states = self.hidden_states_rs_prefill
-            hidden_states = hidden_states.unsqueeze(chunk_dim)
+        chunk_dim = 1 if q_len == 1 else 0
+        hidden_states = hidden_states.view(-1, hidden_size)
+        if q_len == 1:
+            dist.all_gather_into_tensor(self.hidden_states_rs_decode, hidden_states, group=self.rs_group)
+            hidden_states = self.hidden_states_rs_decode
+        else: # prefill only support 1DP_mTP
+            dist.all_gather_into_tensor(self.hidden_states_rs_prefill, hidden_states, group=_world.default_pg)
+            hidden_states = self.hidden_states_rs_prefill
+        hidden_states = hidden_states.unsqueeze(chunk_dim)
 
         # Self Attention
         hidden_states = self.self_attn(
@@ -1820,26 +1811,21 @@ class DeepseekV3DecoderLayer(nn.Module):
         )
 
         # nDPmTP to DP
-        if self.enable_mix:
-            hidden_states = hidden_states.view(-1, hidden_size)
-            if q_len == 1:
-                hidden_states = dist._functional_collectives.reduce_scatter_tensor(
-                    hidden_states, "sum", scatter_dim=0, group=self.rs_group
-                )
-            else:
-                dist.all_reduce(hidden_states, group=self.rs_group)
-                bs_step = self.input_len // self.world_size
-                hidden_states = hidden_states[bs_step * self.rank_id : bs_step * (self.rank_id + 1), :]
-            hidden_states = hidden_states.unsqueeze(chunk_dim)
-        elif self.world_size > 1:
-            dist.all_reduce(hidden_states)
+        hidden_states = hidden_states.view(-1, hidden_size)
+        if q_len == 1:
+            hidden_states = dist._functional_collectives.reduce_scatter_tensor(
+                hidden_states, "sum", scatter_dim=0, group=self.rs_group
+            )
+        else:
+            dist.all_reduce(hidden_states, group=self.rs_group)
+            bs_step = self.input_len // self.world_size
+            hidden_states = hidden_states[bs_step * self.rank_id : bs_step * (self.rank_id + 1), :]
+        hidden_states = hidden_states.unsqueeze(chunk_dim)
 
         # Fully Connected
         hidden_states, residual = self.post_attention_layernorm(hidden_states, residual)
 
         hidden_states = self.mlp(hidden_states)
-        if not self.enable_mix and self.world_size > 1:
-            dist.all_reduce(hidden_states)
 
         outputs = (residual, hidden_states)
         return outputs
