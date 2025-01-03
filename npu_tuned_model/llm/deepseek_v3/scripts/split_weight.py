@@ -48,6 +48,43 @@ def split_w_dense(block, dst_model, i, local_rank):
         block.mlp.down_proj.weight.data[:, local_rank * ffn_dim: (local_rank + 1) * ffn_dim].contiguous()
 
 
+def split_w_moe_ep(block, dst_model, i, local_rank, ep_size):
+    shared_up_weight_list = []
+    ffn_dim = dst_model.model.layers[i].mlp.shared_experts.intermediate_size_per_rank
+    gate_weight = \
+        block.mlp.shared_experts.gate_proj.weight[local_rank * ffn_dim: (local_rank + 1) * ffn_dim, :].contiguous()
+    up_weight = \
+        block.mlp.shared_experts.up_proj.weight[local_rank * ffn_dim: (local_rank + 1) * ffn_dim, :].contiguous()
+    shared_up_weight_list.append(_to_parameter(torch.cat([gate_weight, up_weight], axis=0)))
+    if len(shared_up_weight_list) == 1:
+        dst_model.model.layers[i].mlp.shared_experts.merge_up_gate_proj.weight = shared_up_weight_list[0]
+    else:
+        dst_model.model.layers[i].mlp.shared_experts.merge_up_gate_proj.weight = \
+            _to_parameter(torch.cat(shared_up_weight_list, axis=0))
+    dst_model.model.layers[i].mlp.shared_experts.down_proj.weight.data = \
+        block.mlp.shared_experts.down_proj.weight.data[:, local_rank * ffn_dim: (local_rank + 1) * ffn_dim].contiguous()
+    dst_model.model.layers[i].mlp.gate.weight.data = block.mlp.gate.weight.data
+    if dst_model.model.layers[i].mlp.gate.topk_method == "noaux_tc":
+        dst_model.model.layers[i].mlp.gate.e_score_correction_bias.data = block.mlp.gate.e_score_correction_bias.data
+
+    expert_num = block.mlp.config.n_routed_experts
+    gate_proj_list, down_proj_list, up_proj_list = [], [], []
+    expert_num_per_rank = expert_num // ep_size
+    j = local_rank * expert_num_per_rank
+    while j < (local_rank + 1) * expert_num_per_rank:
+        gate_proj_list.append(block.mlp.experts[j].gate_proj.weight.data)
+        up_proj_list.append(block.mlp.experts[j].up_proj.weight.data)
+        down_proj_list.append(block.mlp.experts[j].down_proj.weight.data)
+        j += 1
+
+    ffn_dim = dst_model.model.layers[i].mlp.experts.intermediate_size_per_rank
+    dst_model.model.layers[i].mlp.experts.group_w2.data = \
+        torch.cat(down_proj_list, dim=0).view(expert_num_per_rank, -1, ffn_dim).contiguous()
+    group_gate_proj = torch.cat(gate_proj_list, dim=0).view(expert_num_per_rank, ffn_dim, -1).contiguous()
+    group_up_proj = torch.cat(up_proj_list, dim=0).view(expert_num_per_rank, ffn_dim, -1).contiguous()
+    dst_model.model.layers[i].mlp.experts.group_w1_w3.data = torch.cat([group_gate_proj, group_up_proj], dim=1)
+
+
 def split_w_moe(block, dst_model, i, local_rank):
     shared_up_weight_list = []
     ffn_dim = dst_model.model.layers[i].mlp.shared_experts.intermediate_size_per_rank
@@ -148,7 +185,7 @@ def kv_low_rank_split(block, dst_model, i, local_rank):
         kv_b_proj_w_v.view(num_heads_per_rank, v_head_dim, kv_lora_rank).transpose(1, 2).contiguous()
 
 
-def split_w(src_model, dst_model, world_size, local_rank):
+def split_w(src_model, dst_model, world_size, local_rank, ep_size=1):
     vocab_size = src_model.model.vocab_size // world_size
 
     dst_model.lm_head.weight.data = \
@@ -165,7 +202,10 @@ def split_w(src_model, dst_model, world_size, local_rank):
 
         # moe experts weights
         if i >= dst_model.config.first_k_dense_replace and i % dst_model.config.moe_layer_freq == 0:
-            split_w_moe(block, dst_model, i, local_rank)
+            if ep_size > 1:
+                split_w_moe_ep(block, dst_model, i, local_rank, ep_size)
+            else:
+                split_w_moe(block, dst_model, i, local_rank)
         else:
             split_w_dense(block, dst_model, i, local_rank)
 
@@ -183,6 +223,7 @@ def parse_args():
     parser.add_argument('--model-path', type=str, help="Path of model weights")
     parser.add_argument('--output-path', type=str, help="The output directory where the results are saved")
     parser.add_argument('--world-size', type=int, default=8, help="The split times of model weights")
+    parser.add_argument('--ep-size', type=int, default=1, help="The ep strategy of route experts")
     parser_args = parser.parse_args()
     return parser_args
 
@@ -201,6 +242,7 @@ if __name__ == "__main__":
     args = parse_args()
     output_path = args.output_path
     rank_size = args.world_size
+    ep_size = args.ep_size
     if not os.path.exists(output_path):
         os.makedirs(output_path)
     origin_model = AutoModelForCausalLM.from_pretrained(args.model_path,
@@ -221,7 +263,7 @@ if __name__ == "__main__":
         config = origin_model.config
         part_model = DeepseekV3ForCausalLM(config)
 
-        split_w(origin_model, part_model, rank_size, rank_id)
+        split_w(origin_model, part_model, rank_size, rank_id, ep_size)
 
         show_model_states(part_model, "dst_model")
 
