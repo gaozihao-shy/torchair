@@ -1,8 +1,8 @@
 export WORLD_SIZE=8
 export MODEL_NAME="deepseek_v3"
 export MODEL_DIR=$1
-export INPUT_MAX_LEN=1024
-export MAX_NEW_TOKENS=32
+export INPUT_MAX_LEN=24
+export MAX_NEW_TOKENS=100
 export BATCH_SIZE=1
 export EXE_MODE="eager"
 

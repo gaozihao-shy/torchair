@@ -36,33 +36,45 @@ def split_w_dense_dp(block, dst_model, i, locak_rank):
 def split_w_dense(block, dst_model, i, local_rank):
     up_weight_list = []
     ffn_dim = dst_model.model.layers[i].mlp.intermediate_size_per_rank
-    gate_weight = block.mlp.gate_proj.weight[local_rank * ffn_dim: (local_rank + 1) * ffn_dim, :].contiguous()
-    up_weight = block.mlp.up_proj.weight[local_rank * ffn_dim: (local_rank + 1) * ffn_dim, :].contiguous()
+    if dst_model.model.layers[i].enable_mix:
+        gate_weight = block.mlp.gate_proj.weight.data
+        up_weight = block.mlp.up_proj.weight.data
+        dst_model.model.layers[i].mlp.down_proj.weight.data = block.mlp.down_proj.weight.data
+    else:
+        gate_weight = block.mlp.gate_proj.weight[local_rank * ffn_dim: (local_rank + 1) * ffn_dim, :].contiguous()
+        up_weight = block.mlp.up_proj.weight[local_rank * ffn_dim: (local_rank + 1) * ffn_dim, :].contiguous()
+        dst_model.model.layers[i].mlp.down_proj.weight.data = \
+            block.mlp.down_proj.weight.data[:, local_rank * ffn_dim: (local_rank + 1) * ffn_dim].contiguous()
     up_weight_list.append(_to_parameter(torch.cat([gate_weight, up_weight], axis=0)))
 
     if len(up_weight_list) == 1:
         dst_model.model.layers[i].mlp.merge_up_gate_proj.weight = up_weight_list[0]
     else:
         dst_model.model.layers[i].mlp.merge_up_gate_proj.weight = _to_parameter(torch.cat(up_weight_list, axis=0))
-    dst_model.model.layers[i].mlp.down_proj.weight.data = \
-        block.mlp.down_proj.weight.data[:, local_rank * ffn_dim: (local_rank + 1) * ffn_dim].contiguous()
 
 
 def split_w_moe_ep(block, dst_model, i, local_rank, ep_size):
     shared_up_weight_list = []
     ffn_dim = dst_model.model.layers[i].mlp.shared_experts.intermediate_size_per_rank
-    gate_weight = \
-        block.mlp.shared_experts.gate_proj.weight[local_rank * ffn_dim: (local_rank + 1) * ffn_dim, :].contiguous()
-    up_weight = \
-        block.mlp.shared_experts.up_proj.weight[local_rank * ffn_dim: (local_rank + 1) * ffn_dim, :].contiguous()
+    if dst_model.model.layers[i].enable_mix:
+        gate_weight = block.mlp.shared_experts.gate_proj.weight.data
+        up_weight = block.mlp.shared_experts.up_proj.weight.data
+        dst_model.model.layers[i].mlp.shared_experts.down_proj.weight.data = \
+            block.mlp.shared_experts.down_proj.weight.data
+    else:
+        gate_weight = \
+            block.mlp.shared_experts.gate_proj.weight[local_rank * ffn_dim: (local_rank + 1) * ffn_dim, :].contiguous()
+        up_weight = \
+            block.mlp.shared_experts.up_proj.weight[local_rank * ffn_dim: (local_rank + 1) * ffn_dim, :].contiguous()
+        dst_model.model.layers[i].mlp.shared_experts.down_proj.weight.data = \
+            block.mlp.shared_experts.down_proj.weight.data[:, local_rank * ffn_dim: (local_rank + 1) * ffn_dim].contiguous()
+
     shared_up_weight_list.append(_to_parameter(torch.cat([gate_weight, up_weight], axis=0)))
     if len(shared_up_weight_list) == 1:
         dst_model.model.layers[i].mlp.shared_experts.merge_up_gate_proj.weight = shared_up_weight_list[0]
     else:
         dst_model.model.layers[i].mlp.shared_experts.merge_up_gate_proj.weight = \
             _to_parameter(torch.cat(shared_up_weight_list, axis=0))
-    dst_model.model.layers[i].mlp.shared_experts.down_proj.weight.data = \
-        block.mlp.shared_experts.down_proj.weight.data[:, local_rank * ffn_dim: (local_rank + 1) * ffn_dim].contiguous()
     dst_model.model.layers[i].mlp.gate.weight.data = block.mlp.gate.weight.data
     if dst_model.model.layers[i].mlp.gate.topk_method == "noaux_tc":
         dst_model.model.layers[i].mlp.gate.e_score_correction_bias.data = block.mlp.gate.e_score_correction_bias.data

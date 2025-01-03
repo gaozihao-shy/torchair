@@ -448,13 +448,14 @@ class DeepseekV3MLP(nn.Module):
     def __init__(self, config, hidden_size=None, intermediate_size=None):
         super().__init__()
         self.world_size = int(os.getenv("WORLD_SIZE", "1"))
+        self.enable_mix = int(os.getenv("ENABLE_MIX", "1")) and (self.world_size > 1)  # use full weight
         self.config = config
         self.hidden_size = config.hidden_size if hidden_size is None else hidden_size
         self.intermediate_size = (
             config.intermediate_size if intermediate_size is None else intermediate_size
         )
 
-        self.intermediate_size_per_rank = self.intermediate_size // self.world_size
+        self.intermediate_size_per_rank = self.intermediate_size // (1 if self.enable_mix else self.world_size)
         self.merge_up_gate_proj = nn.Linear(self.hidden_size, self.intermediate_size_per_rank * 2, bias=False)
         self.down_proj = nn.Linear(self.intermediate_size_per_rank, self.hidden_size, bias=False)
         self.act_fn = ACT2FN[config.hidden_act]
@@ -784,6 +785,8 @@ class DeepseekV3MoE(nn.Module):
         # ep for moe
         self.enable_ep = int(os.getenv("ENABLE_EP", "0"))
         self.ep_size = int(os.getenv("EP_SIZE", "1"))
+        self.enable_mix = int(os.getenv("ENABLE_MIX", "1")) and (self.world_size > 1)
+
         if self.enable_ep:
             self.npu_routing_kernel = False
         self.experts_per_rank = config.n_routed_experts // self.ep_size
@@ -850,10 +853,76 @@ class DeepseekV3MoE(nn.Module):
 
     @torch.no_grad()
     def moe_infer(self, x, topk_ids, topk_weight):
-        if self.npu_routing_kernel:
+        if self.enable_mix:
+            return self.moe_infer_mix(x, topk_ids, topk_weight)
+        elif self.npu_routing_kernel:
             return self.moe_infer_fusion(x, topk_ids, topk_weight)
         else:
             return self.moe_infer_normal(x, topk_ids, topk_weight)
+
+    def moe_infer_mix(self, x, topk_ids, topk_weight):
+        orig_shape = x.shape
+        x = x.view(-1, x.shape[-1])
+        seq_len = orig_shape[1]
+        cnts = topk_ids.new_zeros((topk_ids.shape[0], self.num_experts))
+        cnts.scatter_(1, topk_ids, 1)
+        token_num_per_expert = cnts.sum(dim=0)  # (72,)
+        idxs = topk_ids.flatten().float().argsort()
+        assert self.top_k == topk_ids.shape[1]
+        sorted_tokens = x[idxs // self.top_k]
+        sorted_tokens_shape = sorted_tokens.shape
+
+        tokens_per_ep_rank = token_num_per_expert.view(self.ep_size, -1).sum(dim=1)
+        tokens_per_expert_group = token_num_per_expert.new_empty(token_num_per_expert.shape[0])  # (72,)
+
+        dist.all_to_all_single(tokens_per_expert_group, token_num_per_expert)
+
+        output_splits = (tokens_per_expert_group.view(self.ep_size, -1).sum(1).cpu().tolist())
+        gathered_tokens = sorted_tokens.new_empty(
+            tokens_per_expert_group.sum(dim=0).cpu().item(), sorted_tokens.shape[1]
+        )
+        input_split_sizes = tokens_per_ep_rank.cpu().tolist()  # (8,)
+        dist.all_to_all(
+            list(gathered_tokens.split(output_splits)),
+            list(sorted_tokens.split(input_split_sizes))
+        )
+        tokens_per_expert_post_gather = tokens_per_expert_group.view(
+            self.ep_size, self.experts_per_rank).sum(dim=0)
+
+        gathered_idxs = np.zeros((gathered_tokens.shape[0],), dtype=np.int32)
+        s = 0
+        for i, k in enumerate(tokens_per_expert_group.cpu().numpy()):
+            gathered_idxs[s: s + k] = i % self.experts_per_rank
+            s += k
+        gathered_idxs = gathered_idxs.argsort()
+        hidden_states_sorted_by_experts = gathered_tokens[gathered_idxs]
+        expert_tokens = torch.cumsum(tokens_per_expert_post_gather.to(torch.int64), dim=0)
+
+        hidden_states_sorted_by_experts = self.experts(
+            hidden_states_sorted_by_experts, expert_tokens, seq_len=seq_len)
+
+        outs = hidden_states_sorted_by_experts
+        new_x = torch.empty_like(outs)
+        new_x[gathered_idxs] = outs
+        gathered_tokens = new_x.new_empty(*sorted_tokens_shape)
+
+        dist.all_to_all(
+            list(gathered_tokens.split(input_split_sizes)),
+            list(new_x.split(output_splits))
+        )
+
+        outs = gathered_tokens
+        new_x = torch.zeros_like(gathered_tokens)
+        new_x[idxs] = outs
+        hidden_states = (
+            new_x.view(*topk_ids.shape, -1)
+            .type(topk_weight.dtype)
+            .mul_(topk_weight.unsqueeze(dim=-1))
+            .sum(dim=1)
+            .type(new_x.dtype)
+        )
+        hidden_states = hidden_states.view(*orig_shape)
+        return hidden_states
 
     def moe_infer_normal(self, x, topk_ids, topk_weight):
         orig_shape = x.shape
@@ -1768,30 +1837,10 @@ class DeepseekV3DecoderLayer(nn.Module):
         # Fully Connected
         hidden_states, residual = self.post_attention_layernorm(hidden_states, residual)
 
-        # gather DP into raw tensor
-        if self.enable_mix and self.tmp_version:
-            hidden_states = hidden_states.view(-1, hidden_size)
-            if q_len == 1:
-                dist.all_gather_into_tensor(self.hidden_states_raw_decode, hidden_states, group=_world.default_pg)
-                hidden_states = self.hidden_states_raw_decode
-            else:
-                dist.all_gather_into_tensor(self.hidden_states_raw_prefill, hidden_states, group=_world.default_pg)
-                hidden_states = self.hidden_states_raw_prefill
-            hidden_states = hidden_states.unsqueeze(chunk_dim)
-
         hidden_states = self.mlp(hidden_states)
-        if self.world_size > 1:
+        if not self.enable_mix and self.world_size > 1:
             dist.all_reduce(hidden_states)
 
-        # raw tensor to DP
-        if self.enable_mix and self.tmp_version:
-            if q_len == 1:
-                bs_step = self.batch_size // self.world_size
-                hidden_states = hidden_states[bs_step * self.rank_id : bs_step * (self.rank_id + 1), :, :]
-            else:
-                bs_step = self.input_len // self.world_size
-                hidden_states = hidden_states[:, bs_step * self.rank_id : bs_step * (self.rank_id + 1), :]
-            
         outputs = (residual, hidden_states)
         return outputs
 

@@ -75,7 +75,7 @@ def parse_args():
     parser.add_argument('--model_name', type=str, help="Model name")
     parser.add_argument('--execute_mode', type=str, default="eager", choices=["dynamo", "eager"],
                         help="eager or dynamo")
-    parser.add_argument('--tokenizer_mode', type=str, default="default", choices=["default", "chat"],
+    parser.add_argument('--tokenizer_mode', type=str, default="chat", choices=["default", "chat"],
                         help="tokenizer_mode should be default or chat")
     parser.add_argument('--local_rank', type=int, default=0, help="Local rank id for torch distributed launch")
     parser.add_argument('--input_max_len', type=int, default=1024, help="Max number of input")
