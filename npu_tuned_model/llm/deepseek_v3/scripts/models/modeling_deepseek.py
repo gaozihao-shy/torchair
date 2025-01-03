@@ -1605,6 +1605,7 @@ ATTENTION_CLASSES = {
 class DeepseekV3DecoderLayer(nn.Module):
     def __init__(self, config: DeepseekV3Config, layer_idx: int):
         super().__init__()
+        self.config = config
         self.world_size = int(os.getenv("WORLD_SIZE", "1"))
         self.hidden_size = config.hidden_size
 
@@ -1627,8 +1628,11 @@ class DeepseekV3DecoderLayer(nn.Module):
         self.post_attention_layernorm = DeepseekV3RMSNorm(
             config.hidden_size, eps=config.rms_norm_eps
         )
-
         self.enable_mix = int(os.getenv("ENABLE_MIX", "1")) and (self.world_size > 1)
+        if self.enable_mix:
+            self.init_for_mix()
+
+    def init_for_mix(self):
         self.attn_tp_size = int(os.getenv("ATTN_TP_SIZE", "1"))
         self.attn_dp_size = self.world_size // self.attn_tp_size
         self.batch_size = int(os.getenv("BATCH_SIZE", "256"))
@@ -1637,12 +1641,12 @@ class DeepseekV3DecoderLayer(nn.Module):
         self.tmp_version = int(os.getenv("TMP_VERSION", "1"))
         is_split_weight = int(os.getenv("IS_SPLIT_WEIGHT", "0"))
 
-        if self.enable_mix and not is_split_weight:
+        if not is_split_weight:
             self.hidden_states_rs_decode = torch.zeros(
-                [self.batch_size // self.attn_dp_size, self.hidden_size], dtype=config.torch_dtype, device="npu"
+                [self.batch_size // self.attn_dp_size, self.hidden_size], dtype=self.config.torch_dtype, device="npu"
             )
             self.hidden_states_rs_prefill = torch.zeros(
-                [self.input_len, self.hidden_size], dtype=config.torch_dtype, device="npu"
+                [self.input_len, self.hidden_size], dtype=self.config.torch_dtype, device="npu"
             )
             for rank_id in range(self.attn_dp_size):
                 start_rank_id = rank_id * self.attn_tp_size
@@ -1656,10 +1660,10 @@ class DeepseekV3DecoderLayer(nn.Module):
 
             if self.tmp_version:
                 self.hidden_states_raw_decode = torch.zeros(
-                    [self.batch_size, self.hidden_size], dtype=config.torch_dtype, device="npu"
+                    [self.batch_size, self.hidden_size], dtype=self.config.torch_dtype, device="npu"
                 )
                 self.hidden_states_raw_prefill = torch.zeros(
-                    [self.input_len, self.hidden_size], dtype=config.torch_dtype, device="npu"
+                    [self.input_len, self.hidden_size], dtype=self.config.torch_dtype, device="npu"
                 )
             else:
                 raise ValueError("Current Version only Support TMP_VERSION==1")
