@@ -8,4 +8,5 @@ world_size=${WORLD_SIZE}
 python3 scripts/split_weight.py \
     --model-path ${model_path_origin} \
     --output-path ${model_path_tp} \
-    --world-size ${world_size}
+    --world-size ${world_size} \
+    --ep-size ${world_size}

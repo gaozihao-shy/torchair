@@ -14,7 +14,11 @@ export ENABLE_MIX=1
 export ATTN_TP_SIZE=4
 export ATTN_DP_SIZE=2
 export TMP_VERSION=1
-export BATCH_SIZE=72 # BATCH_SIZE在混合并行模式时，需要为world_size的倍数
+export BATCH_SIZE=256 # BATCH_SIZE在混合并行模式时，需要为world_size的倍数
+
+# ep_setting
+export ENABLE_EP=1
+export EP_SIZE=${WORLD_SIZE}
 
 for((i=0; i<${WORLD_SIZE}; i++))
 do
