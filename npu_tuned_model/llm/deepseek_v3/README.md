@@ -22,7 +22,7 @@ pip3 install numpy==1.24.4
 
 > torch_npu是支持PyTorch框架运行在昇腾NPU上的适配插件，提供AI模型执行在昇腾NPU上的基础能力。
 > 同时我们使用其torchair子模块提供的torch.compile后端，加速模型执行。相关介绍参考：[torchair](https://gitee.com/ascend/torchair)
-> 版本配套关系参考：[附录2：版本配套表](#5-附录2版本配套表)
+> 版本配套关系参考：[附录2：版本配套表](#6-附录2版本配套表)
 
 **安装MindSpeed**
 
@@ -76,7 +76,7 @@ bash infer.sh model_path_tp
 - 提供8卡推理
 - 默认输入padding到1024，最大输出token数为32，decode为单batch推理。
 - 默认使用`eager`单算子模式推理
-- 相关参数说明参考[附录1：环境变量说明](#4-附录1环境变量说明)
+- 相关参数说明参考[附录1：环境变量说明](#5-附录1环境变量说明)
 
 ---
 
@@ -194,7 +194,44 @@ export HCCL_OP_EXPANSION_MODE=AIV
 ```
 ---
 
-# 4. 附录1：环境变量说明
+# 4. 整体流程与切分策略描述
+
+DeepseekV3网络流程中整体涉及前后处理、循环结构中的Attn层与MoE层结构。我们在整体过程中，针对原始数据流、TP并行数据流以及Mix混合并行数据流场景进行了分析与适配。其中涉及：
+- 关键名词释义：
+  - TP（tensor并行）/ EP（专家并行）/ DP（数据并行）
+- 流程示意图释义：
+  - 白色框（中间tensor）/蓝色框（计算模块）/红色框（通信算子）/箭头（数据流转）
+  - embed_tokens（输入编码模块）/ llm_heads（输出编码模块）
+  - Attention与MoE（主要的网络结构，Attn层与MoE层）/ shareMLP（共享专家层）
+
+![DeepseekV3整体流程](dsV3_parallel.png)
+
+## 4.1. 原始流程
+
+DeepseekV3网络在计算节点上处理全量的`hidden_states`，不涉及切分与通信流程。
+
+## 4.2. TP并行
+
+TP并行，是在原始流程基础上，对网络中间过程中涉及的各个模块进行TP权重切分，同时将计算过后的数据进行`allReduce`通信整合。模块之间的数据传递，依旧以全量的`hidden_states`作为基准
+
+## 4.3. Mix混合并行
+
+Mix混合并行，是在TP并行流程的基础上，进一步进行切分与并行。同时，将MoE层调整为专家并行`EP`策略
+- 输入`embed_tokens`环节使用了TP切分，输出为TP后的tensor，通过`ReduceScatter`算子将TP-tensor转为DP-tensor。在网络隐藏层的输入与输出都按照DP-tensor。
+- 针对Attention层的切分策略按照DP/TP进行混合，实现上通过在Attention层前插入`allGather`，后续插入`ReduceScatter`算子来进行，保持Attention层整体输出为DP-tensor。
+  - 【注意1】示意图中描述为`nDPmTP`，其中`n`为DP份数，`m`为TP份数。
+    - 要求两者之积为整体卡数，即`n * m == world_size`。
+    - 当前可通过`ATTD_TP_SIZE`配置TP份数，DP份数通过自动计算获得。
+  - 【注意2】DP/TP混合策略主要在decode阶段使能，prefill阶段仅使能TP。
+    - 本sample考虑兼容性，提供了prefill阶段的DP/TP混合模式。
+- 针对MoE层，采用EP并行策略，前后通过`all2all`通信算子进行DP-EP转换。
+  - EP策略需要将整体权重进行重新切分
+- 针对共享专家层，延续DP并行，无需插入额外通信算子
+  - 需要在每张计算卡上同时部署共享专家权重，
+
+---
+
+# 5. 附录1：环境变量说明
 
 <table>
   <tr><th>类别归属</th><th>环境变量</th><th>说明</th></tr>
@@ -231,7 +268,7 @@ export HCCL_OP_EXPANSION_MODE=AIV
   <tr><td><code>HCCL_OP_EXPANSION_MODE</code></td><td>利用Device的AI Vector Core计算单元来加速AllReduce。与确定性计算HCCL_DETERMINISTIC互斥</td></tr>
 </table>
 
-# 5. 附录2：版本配套表
+# 6. 附录2：版本配套表
 
 <a id="version_match"></a>
 | TorchAir版本 | PyTorch版本 | torch_npu版本 | CANN版本 | Python版本
