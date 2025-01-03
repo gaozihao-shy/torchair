@@ -211,15 +211,17 @@ export HCCL_OP_EXPANSION_MODE=AIV
   <tr><td><code>MODEL_DIR</code></td><td>权重路径，必须配置到模型权重所在文件夹</td></tr>
   <tr><td><code>INPUT_MAX_LEN</code></td><td>本sample默认将输入padding到固定长度进行执行</td></tr>
   <tr><td><code>MAX_NEW_TOKENS</code></td><td>用于配置最多decode生成字符个数</td></tr>
-  <tr><td><code>BATCH_SIZE</code></td><td>默认执行prefill-1batch, decode-nBatch模式。可通过设置该环境变量，使能decode多batch推理，默认为1</td></tr>
+  <tr><td><code>BATCH_SIZE</code></td><td>默认执行prefill-1batch, decode-nBatch模式。可通过设置该环境变量，使能decode多batch推理，默认为1。<br>
+                                          【注意】当使能ENABLE_MIX进行混合并行时，要求BATCH_SIZE为WORLD_SIZE倍数</td></tr>
   <tr><td><code>TOKENIZER_MODE</code></td><td>可使用不同的tokenizer，用于生成不同的prompt进行推理。支持default与chat两种，默认为default</td></tr>
   <tr><td><code>IS_SPLIT_WEIGHT</code></td><td>当切分权重时，需要配置为1；执行模型时，配置为0或不配置。</td></tr>
 
   <tr><td rowspan="5">并行策略配置项</td></tr>
-  <tr><td><code>ENABLE_MIX</code></td><td>用于区分图模式与单算子模式。eager表示单算子模式，dynamo表示图模式。默认为单算子模式</td></tr>
-  <tr><td><code>ATTD_TP_SIZE</code></td><td>用于区分图模式与单算子模式。eager表示单算子模式，dynamo表示图模式。默认为单算子模式</td></tr>
-  <tr><td><code>ENABLE_EP</code></td><td>用于区分图模式与单算子模式。eager表示单算子模式，dynamo表示图模式。默认为单算子模式</td></tr>
-  <tr><td><code>EP_SIZE</code></td><td>用于区分图模式与单算子模式。eager表示单算子模式，dynamo表示图模式。默认为单算子模式</td></tr>
+  <tr><td><code>ENABLE_MIX</code></td><td>用于使能Attn层混合并行模式，在Attn通过使能DP-TP进行整体加速</td></tr>
+  <tr><td><code>ATTD_TP_SIZE</code></td><td>用于配置Attn层的TP切分份数<br>
+                                            【注意】TP份数要求必须是整体卡数的约数，即卡数是TP份数的整数倍数</td></tr>
+  <tr><td><code>ENABLE_EP</code></td><td>用于使能MoE层的EP切分，每张卡上放部分专家进行计算</td></tr>
+  <tr><td><code>EP_SIZE</code></td><td>EP卡数，当前仅支持为整体卡数</td></tr>
 
   <tr><td rowspan="2">执行模式配置</td></tr>
   <tr><td><code>EXE_MODE</code></td><td>用于区分图模式与单算子模式。eager表示单算子模式，dynamo表示图模式。默认为单算子模式</td></tr>

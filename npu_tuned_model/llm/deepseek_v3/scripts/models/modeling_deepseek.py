@@ -776,14 +776,16 @@ class DeepseekV3MoE(nn.Module):
         self.world_size = int(os.getenv("WORLD_SIZE", "1"))
         self.batch_size_decode = int(os.getenv("BATCH_SIZE", "1"))
         self.batch_size_prefill = 1
-        self.npu_routing_kernel = True
         self.num_experts_per_tok = config.num_experts_per_tok
         self.num_experts = config.n_routed_experts
         self.top_k = config.num_experts_per_tok
+        self.npu_routing_kernel = True
 
         # ep for moe
         self.enable_ep = int(os.getenv("ENABLE_EP", "0"))
         self.ep_size = int(os.getenv("EP_SIZE", "1"))
+        if self.enable_ep:
+            self.npu_routing_kernel = False
         self.experts_per_rank = config.n_routed_experts // self.ep_size
         self.ep_rank = 0
 
@@ -829,7 +831,7 @@ class DeepseekV3MoE(nn.Module):
         _, unsort_indices = torch.sort(sorted_indices_fp32, dim=-1)
         return expert_tokens, sorted_indices, unsort_indices, mask_local_experts
 
-    def update_ep_idx(self):
+    def update_ep_idx(self, selected_experts_fp32):
         if self.enable_ep:
             # get mask for experts in local rank
             mask_local_experts_down = selected_experts_fp32 >= self.rank_id * self.experts_per_rank
@@ -841,7 +843,7 @@ class DeepseekV3MoE(nn.Module):
                 (selected_experts_fp32 - self.rank_id * self.experts_per_rank) * mask_local_experts + \
                 self.experts_per_rank * (1.0 - mask_local_experts)
             num_classes = self.experts_per_rank + 1
-            return selected_experts_fp32, mask_local_experts
+            return selected_experts_fp32, mask_local_experts, num_classes
         else:
             num_classes = self.experts_per_rank
             return selected_experts_fp32, None, num_classes
@@ -858,8 +860,6 @@ class DeepseekV3MoE(nn.Module):
         x = x.view(-1, x.shape[-1])
 
         expert_tokens, sorted_indices, unsort_indices, mask_local_experts = self.get_idx_info(topk_ids)
-        if self.enable_ep:
-            topk_weight = topk_weight * mask_local_experts
         topk_weight = topk_weight.to(x.dtype)
 
         # get hid states
