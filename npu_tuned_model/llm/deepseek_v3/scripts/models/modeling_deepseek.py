@@ -1645,7 +1645,7 @@ class DeepseekV3DecoderLayer(nn.Module):
                 [self.input_len, self.hidden_size], dtype=config.torch_dtype, device="npu"
             )
             for rank_id in range(self.attn_dp_size):
-                start_rank_id = rank_id*self.attn_tp_size
+                start_rank_id = rank_id * self.attn_tp_size
                 cur_group_list = [start_rank_id + i for i in range(self.attn_tp_size)]
                 cur_group = dist.new_group(cur_group_list)
 
