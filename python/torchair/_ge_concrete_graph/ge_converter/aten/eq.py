@@ -21,7 +21,7 @@ from torchair._ge_concrete_graph import ge_apis as ge
 from torchair._ge_concrete_graph.fx2ge_converter import declare_supported, register_fx_node_ge_converter
 from torchair.ge._ge_graph import Tensor, TensorSpec
 from torchair._ge_concrete_graph.supported_declaration import _TypedTensor, F32, F16, F64, I32, I16, I64, I8, U8, BOOL, \
-    Support
+    Support, T
 from torchair._ge_concrete_graph.utils import dtype_promote
 
 
@@ -47,8 +47,12 @@ def conveter_aten_eq_Tensor(self: Tensor, other: Tensor, meta_outputs: TensorSpe
 
 @declare_supported(
     [
-        Support(F32(2, 2), 0),
-        Support(F32(2, 2), 1.0),
+        Support(T([0], dtype=torch.int16), -2.873923888223145e+37),
+        Support(T([0.], dtype=torch.bfloat16), 1),
+        Support(T([0.], dtype=torch.bfloat16), 0),
+        Support(T([0.], dtype=torch.float16), -1.0),
+        Support(T([0], dtype=torch.uint8), 1),
+        Support(T([0], dtype=torch.int8), -1.0),
     ]
 )
 @register_fx_node_ge_converter(torch.ops.aten.eq.Scalar)
