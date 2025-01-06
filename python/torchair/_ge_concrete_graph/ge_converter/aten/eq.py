@@ -25,6 +25,13 @@ from torchair._ge_concrete_graph.supported_declaration import _TypedTensor, F32,
 from torchair._ge_concrete_graph.utils import dtype_promote
 
 
+def get_eq_dtype(self, other):
+    if self is None or other is None:
+        return None
+    target_dtype = torch.result_type(self, other)
+    return target_dtype
+
+
 @declare_supported(
     [
         Support(F32(2, 2), F32(2, 2)),
@@ -49,7 +56,9 @@ def conveter_aten_eq_Scalar(
     self: Tensor, other: Union[Number, Tensor], meta_outputs: TensorSpec = None
 ):
     """NB: aten::eq.Scalar(Tensor self, Scalar other) -> Tensor"""
-    other = dtype_promote(other, target_dtype=self.dtype)
+    target_dtype = get_eq_dtype(self.meta, other.meta if isinstance(other, Tensor) else other)
+    if target_dtype:
+        self, other = dtype_promote(self, other, target_dtype=target_dtype)
     return ge.Equal(self, other)
 
 
