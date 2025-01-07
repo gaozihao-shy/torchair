@@ -47,9 +47,9 @@ Status AtTensorToGeTensor(const at::Tensor &tensor, ge::Tensor &ge_tensor);
 
 Status AtTensorToGeTensor(const at::Tensor &tensor, gert::Tensor &ge_tensor);
 
-Status GeTensorToAtTensor(ge::Tensor &ge_tensor, at::Tensor &tensor, const std::vector<at::Tensor> &inputs = {});
+Status GeTensorToAtTensor(ge::Tensor &ge_tensor, at::Tensor &tensor);
 
-Status GeTensorToAtTensor(gert::Tensor &ge_tensor, at::Tensor &tensor, const std::vector<at::Tensor> &inputs = {});
+Status GeTensorToAtTensor(gert::Tensor &ge_tensor, at::Tensor &tensor);
 
 Status AtDtypeToGeDtype(const c10::ScalarType &dtype, ge::DataType &ge_dtype);
 

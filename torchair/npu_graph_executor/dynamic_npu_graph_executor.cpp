@@ -27,11 +27,9 @@ inline Status ResetTensorDataPtr(ge::Tensor &ge_tensor) {
   return Status::Success();
 }
 
-template <typename T>
-Status RefreshAtTensorFromGeTensor(std::vector<T> &outputs_holder,
+Status RefreshAtTensorFromGeTensor(std::vector<ge::Tensor> &outputs_holder,
                                    const std::vector<c10::optional<at::Tensor>> &assigned_outputs,
-                                   std::vector<at::Tensor> &outputs,
-                                   const std::vector<at::Tensor> &inputs = {}) {
+                                   std::vector<at::Tensor> &outputs) {
   RECORD_FUNCTION("RefreshAtTensorFromGeTensor", {});
   outputs.resize(outputs_holder.size());
   for (size_t i = 0U; i < outputs_holder.size(); ++i) {
@@ -40,9 +38,58 @@ Status RefreshAtTensorFromGeTensor(std::vector<T> &outputs_holder,
       TNG_LOG(DEBUG) << "Refresh assigned torch output " << i << " " << DebugString(outputs[i])
                      << " from ge output " << DebugString(outputs_holder[i]);
     } else {
-      TNG_RETURN_IF_ERROR(GeTensorToAtTensor(outputs_holder[i], outputs[i], inputs));
+      TNG_RETURN_IF_ERROR(GeTensorToAtTensor(outputs_holder[i], outputs[i]));
       TNG_LOG(DEBUG) << "Refresh unfed torch output " << i << " " << DebugString(outputs[i])
                      << " from ge output " << DebugString(outputs_holder[i]);
+    }
+  }
+  return Status::Success();
+}
+
+Status RefreshAtTensorFromGeTensor(std::vector<gert::Tensor> &outputs_holder,
+                                   const std::vector<c10::optional<at::Tensor>> &assigned_outputs,
+                                   std::vector<at::Tensor> &outputs,
+                                   const std::vector<at::Tensor> &torch_inputs) {
+  RECORD_FUNCTION("RefreshAtTensorFromGeTensor", {});
+  outputs.resize(outputs_holder.size());
+
+  auto refreshUnfedOutput = [&](size_t i) -> Status {
+    for (size_t j = 0U; j < torch_inputs.size(); ++j) {
+      if (outputs_holder[i].GetAddr() != torch_inputs[j].data_ptr()) {
+        continue;
+      }
+
+      TNG_ASSERT(
+          outputs_holder[i].GetShapeSize() == torch_inputs[j].numel(),
+          "Graph output reuse input addrs must have same numel, but graph output %d numel is %d, input %d numel is %d.",
+          i, outputs_holder[i].GetShapeSize(), j, torch_inputs[j].numel());
+
+      c10::ScalarType tensor_dtype = c10::ScalarType::Float;
+      TNG_RETURN_IF_ERROR(GeDtypeToAtDtype(outputs_holder[i].GetDataType(), tensor_dtype));
+      TNG_ASSERT(
+          tensor_dtype == torch_inputs[j].dtype(),
+          "Graph output reuse input addrs must have same dtype, but graph output %d dtype is %s, input %d dtype is %s.",
+          i, at::toString(tensor_dtype), j, at::toString(torch_inputs[j].dtype()));
+
+      outputs[i] = torch_inputs[j];
+      TNG_LOG(DEBUG) << "Refresh unfed torch output " << DebugString(outputs[i])
+                     << " which reuse input addr " << static_cast<const void *>(outputs_holder[i].GetAddr());
+      return Status::Success();
+    }
+
+    TNG_RETURN_IF_ERROR(GeTensorToAtTensor(outputs_holder[i], outputs[i]));
+    TNG_LOG(DEBUG) << "Refresh unfed torch output " << i << " " << DebugString(outputs[i])
+                   << " from ge output " << DebugString(outputs_holder[i]);
+    return Status::Success();
+  };
+
+  for (size_t i = 0U; i < outputs_holder.size(); ++i) {
+    if (!assigned_outputs.empty() && assigned_outputs[i].has_value()) {
+      outputs[i] = assigned_outputs[i].value();
+      TNG_LOG(DEBUG) << "Refresh assigned torch output " << i << " " << DebugString(outputs[i])
+                     << " from ge output " << DebugString(outputs_holder[i]);
+    } else {
+      TNG_RETURN_IF_ERROR(refreshUnfedOutput(i));
     }
   }
   return Status::Success();
