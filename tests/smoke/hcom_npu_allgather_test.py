@@ -11,7 +11,8 @@ from torchair.configs.compiler_config import CompilerConfig
 
 config = CompilerConfig()
 npu_backend = torchair.get_npu_backend(compiler_config=config)
-torchair.patch_for_hcom()
+if torch.__version__ < '2.3.1':
+    torchair.patch_for_hcom()
 
 
 class allgather(torch.nn.Module):
@@ -370,12 +371,13 @@ def mp():
     # =================  case 2 allgather静态入图==================
     torch.multiprocessing.spawn(test_allgather_static, args=(world_size,), nprocs=world_size, join=True)
     print("==================case 2 pass =============================", flush=True)
-    # =================  case 3 allgather返回shape变化[2,2]返回[4,1]==================
-    torch.multiprocessing.spawn(test_allgather_reshape, args=(world_size,), nprocs=world_size, join=True)
-    print("==================case 3 pass =============================", flush=True)
-    # =================  case 4 allgather返回shape变化[2,2]返回[1,4]============
-    torch.multiprocessing.spawn(test_allgather_reshape_1_4, args=(world_size,), nprocs=world_size, join=True)
-    print("==================case 4 pass =============================", flush=True)
+    if torch.__version__ < '2.3.1':
+        # =================  case 3 allgather返回shape变化[2,2]返回[4,1]==================
+        torch.multiprocessing.spawn(test_allgather_reshape, args=(world_size,), nprocs=world_size, join=True)
+        print("==================case 3 pass =============================", flush=True)
+        # =================  case 4 allgather返回shape变化[2,2]返回[1,4]============
+        torch.multiprocessing.spawn(test_allgather_reshape_1_4, args=(world_size,), nprocs=world_size, join=True)
+        print("==================case 4 pass =============================", flush=True)
     # =================  case 5 allgather返回tensor集合每个tensor的size不一样，入参和返回的对应的tensor要size一致，否则不支持，cuda支持,目前单算子不支持======
     # torch.multiprocessing.spawn(test_allgather_different_size, args=(world_size,), nprocs=world_size, join=True)
     print("==================case 5 pass =============================", flush=True)
@@ -385,12 +387,15 @@ def mp():
     # =================  case 7 allgather_in_tensor静态入图==================
     torch.multiprocessing.spawn(test_allgather_in_tensor_static, args=(world_size,), nprocs=world_size, join=True)
     print("==================case 7 pass =============================", flush=True)
-    # =================  case 8 allgather_in_tensor入参[2,2]f返回shape变化[8,1]==================
-    torch.multiprocessing.spawn(test_allgather_in_tensor_reshape_8_1, args=(world_size,), nprocs=world_size, join=True)
-    print("==================case 8pass =============================", flush=True)
-    # =================  case 9 allgather_in_tensor入参[2,2],[4,1]返回[8,1]==================
-    torch.multiprocessing.spawn(test_allgather_in_tensor_no_same_size, args=(world_size,), nprocs=world_size, join=True)
-    print("==================case 9 pass =============================", flush=True)
+    if torch.__version__ < '2.3.1':
+        # =================  case 8 allgather_in_tensor入参[2,2]f返回shape变化[8,1]==================
+        torch.multiprocessing.spawn(test_allgather_in_tensor_reshape_8_1, args=(world_size,),
+                                    nprocs=world_size, join=True)
+        print("==================case 8pass =============================", flush=True)
+        # =================  case 9 allgather_in_tensor入参[2,2],[4,1]返回[8,1]==================
+        torch.multiprocessing.spawn(test_allgather_in_tensor_no_same_size, args=(world_size,),
+                                    nprocs=world_size, join=True)
+        print("==================case 9 pass =============================", flush=True)
     # =================  case 10 broadcast静态入图==================
     torch.multiprocessing.spawn(test_broadcast_static, args=(world_size,), nprocs=world_size, join=True)
     print("==================case 10 pass =============================", flush=True)

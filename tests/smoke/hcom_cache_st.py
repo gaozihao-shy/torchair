@@ -11,7 +11,8 @@ import torch_npu
 import torchair
 
 
-torchair.patch_for_hcom()
+if torch.__version__ < '2.3.1':
+    torchair.patch_for_hcom()
 
 
 class CacheHcomModel(torch.nn.Module):

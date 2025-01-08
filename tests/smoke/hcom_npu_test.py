@@ -13,8 +13,12 @@ from torchair.core.utils import logger
 from torchair.configs.compiler_config import CompilerConfig
 import torchair.inference
 
+config = CompilerConfig()
+npu_backend = torchair.get_npu_backend(compiler_config=config)
 
-torchair.patch_for_hcom()
+# 本文件用例在2.1以上版本时看护接入原生通信算子convert的实现，2.1版本则看护patch实现
+if torch.__version__ < '2.3.1':
+    torchair.patch_for_hcom()
 
 
 class All2allsinge(torch.nn.Module):
@@ -35,9 +39,6 @@ def test_alltoall_single_dynamic(rank, world_size):
     tensor_output_single = torch.empty([4], dtype=torch.int64).npu()
 
     model = All2allsinge().npu()
-    config = CompilerConfig()
-    
-    npu_backend = torchair.get_npu_backend(compiler_config=config)
     dist.all_to_all_single(tensor_output_single, tensor_input,
                            output_split_sizes=[1, 1, 1, 1], input_split_sizes=[1, 1, 1, 1])
     model = torch.compile(model, backend=npu_backend, dynamic=True, fullgraph=True)
@@ -86,10 +87,6 @@ def test_alltoall_single_dynamic_split_size(rank, world_size):
         output_split_sizes = [1, 2, 1, 1]
 
     model = AllToAllSingeSplitSize().npu()
-
-    config = CompilerConfig()
-    
-    npu_backend = torchair.get_npu_backend(compiler_config=config)
     output1_single = model(input1, output1_single, input_split_sizes, output_split_sizes)
     model = torch.compile(model, backend=npu_backend, dynamic=True, fullgraph=True)
     with torch.no_grad():
@@ -128,9 +125,6 @@ def test_alltoall_single_static_split_size(rank, world_size):
         output_split_sizes = [1, 2, 1, 1]
 
     model = AllToAllSingeSplitSize().npu()
-
-    config = CompilerConfig()
-    npu_backend = torchair.get_npu_backend(compiler_config=config)
     output1_single = model(input1, output1_single, input_split_sizes, output_split_sizes)
     model = torch.compile(model, backend=npu_backend, dynamic=False, fullgraph=True)
     with torch.no_grad():
@@ -148,10 +142,7 @@ def test_alltoall_single_static(rank, world_size):
     output1_single = torch.empty([4], dtype=torch.int64).npu()
 
     model = All2allsinge().npu()
-
-    config = CompilerConfig()
     output1_single = model(input1, output1_single)
-    npu_backend = torchair.get_npu_backend(compiler_config=config)
     model = torch.compile(model, backend=npu_backend, dynamic=False, fullgraph=True)
     with torch.no_grad():
         output1 = model(input1, output1)
@@ -177,10 +168,42 @@ def test_alltoall_single_nosplit(rank, world_size):
     output1_single = torch.empty([4], dtype=torch.int64).npu()
 
     model = AllToAllASingeNoSplit().npu()
-    config = CompilerConfig()
     output1_single = model(input1, output1_single)
-    npu_backend = torchair.get_npu_backend(compiler_config=config)
     model = torch.compile(model, backend=npu_backend, dynamic=True, fullgraph=True)
+    with torch.no_grad():
+        output1 = model(input1, output1)
+    assert output1.equal(output1_single)
+    dist.destroy_process_group()
+
+
+def test_alltoall_single_dims_dynamic(rank, world_size):
+    torch.npu.set_device(rank)
+    dist.init_process_group(backend='hccl', rank=rank, world_size=world_size)
+    input1 = torch.randn(768, 2048).npu()
+    input1 = input1.npu()
+    output1 = torch.randn(768, 2048).npu().npu()
+    output1_single = torch.randn(768, 2048).npu().npu()
+
+    model = AllToAllASingeNoSplit().npu()
+    output1_single = model(input1, output1_single)
+    model = torch.compile(model, backend=npu_backend, dynamic=True, fullgraph=True)
+    with torch.no_grad():
+        output1 = model(input1, output1)
+    assert output1.equal(output1_single)
+    dist.destroy_process_group()
+
+
+def test_alltoall_single_dims_static(rank, world_size):
+    torch.npu.set_device(rank)
+    dist.init_process_group(backend='hccl', rank=rank, world_size=world_size)
+    input1 = torch.randn(768, 2048).npu()
+    input1 = input1.npu()
+    output1 = torch.randn(768, 2048).npu().npu()
+    output1_single = torch.randn(768, 2048).npu().npu()
+
+    model = AllToAllASingeNoSplit().npu()
+    output1_single = model(input1, output1_single)
+    model = torch.compile(model, backend=npu_backend, dynamic=False, fullgraph=True)
     with torch.no_grad():
         output1 = model(input1, output1)
     assert output1.equal(output1_single)
@@ -196,9 +219,6 @@ def test_alltoall_single_nosplit_static(rank, world_size):
     output1_single = torch.empty([4], dtype=torch.int64).npu()
 
     model = AllToAllASingeNoSplit().npu()
-
-    config = CompilerConfig()
-    npu_backend = torchair.get_npu_backend(compiler_config=config)
     output1_single = model(input1, output1_single)
     model = torch.compile(model, backend=npu_backend, dynamic=False, fullgraph=True)
     with torch.no_grad():
@@ -222,15 +242,11 @@ def test_alltoall_single_nosplit_static_inoutput(rank, world_size):
     dist.init_process_group(backend='hccl', rank=rank, world_size=world_size)
     input1 = torch.arange(4) + rank * 4
     input1 = input1.npu()
-    print("input: ", input1)
     output1 = torch.empty([4], dtype=torch.int64).npu()
     output1_single = torch.empty([4], dtype=torch.int64).npu()
 
     model = AllToAllSingeNoSplitInputOutput().npu()
-
-    config = CompilerConfig()
     output1_single = model(input1, output1_single)
-    npu_backend = torchair.get_npu_backend(compiler_config=config)
     model = torch.compile(model, backend=npu_backend, dynamic=False, fullgraph=True)
     with torch.no_grad():
         output1 = model(input1, output1)
@@ -270,9 +286,7 @@ def test_alltoall(rank, world_size):
     output1_single = torch.empty([4], dtype=torch.int64).npu()
     output1_single = list(output1_single.chunk(4))
     model = AllToAll().npu()
-    config = CompilerConfig()
     output1_single = model(input1, output1_single)
-    npu_backend = torchair.get_npu_backend(compiler_config=config)
     model = torch.compile(model, backend=npu_backend, dynamic=True, fullgraph=True)
     with torch.no_grad():
         output1 = model(input1, output1)
@@ -293,10 +307,8 @@ def test_alltoall2(rank, world_size):
     output1_single = torch.empty([4], dtype=torch.int64).npu()
     output1_single = list(output1_single.chunk(4))
     model = AllToAll().npu()
-    config = CompilerConfig()
     
     output1_single = model(input1, output1_single)
-    npu_backend = torchair.get_npu_backend(compiler_config=config)
     model = torch.compile(model, backend=npu_backend, dynamic=False, fullgraph=True)
     with torch.no_grad():
         output1 = model(input1, output1)
@@ -328,9 +340,7 @@ def test_alltoall4(rank, world_size):
     output_list_single = [torch.empty(i + 1, 1).float().npu() for i in range(world_size)]
 
     model = AllToAll().npu()
-    config = CompilerConfig()
     output_list_single = model(input_list, output_list_single)
-    npu_backend = torchair.get_npu_backend(compiler_config=config)
     model = torch.compile(model, backend=npu_backend, dynamic=False, fullgraph=True)
     with torch.no_grad():
         output_list = model(input_list, output_list)
@@ -407,66 +417,215 @@ def test_patch_allreduce_async_op(rank, world_size):
     torch.distributed.destroy_process_group()
 
 
+class AllGather(torch.nn.Module):
+    def __init__(self):
+        super().__init__()
+
+    def forward(self, tensor_list, x):
+        torch.distributed.all_gather(tensor_list, x)
+        return tensor_list
+
+
+class AllGatherInTensor(torch.nn.Module):
+    def __init__(self):
+        super().__init__()
+
+    def forward(self, out_tensor, x):
+        torch.distributed.all_gather_into_tensor(out_tensor, x, dist.group.WORLD)
+        return out_tensor
+
+
+class AllGatherInTensorNoGroup(torch.nn.Module):
+    def __init__(self):
+        super().__init__()
+
+    def forward(self, out_tensor, x):
+        torch.distributed.all_gather_into_tensor(out_tensor, x)
+        return out_tensor
+
+
+class AllReduce(torch.nn.Module):
+    def __init__(self):
+        super().__init__()
+
+    def forward(self, x, y):
+        x = x + y
+        torch.distributed.all_reduce(x, op=torch.distributed.ReduceOp.SUM)
+        return x
+
+
+class ReduceScatterTensor(torch.nn.Module):
+    def __init__(self):
+        super().__init__()
+
+    def forward(self, out_tensor, input_tensor):
+        if torch.__version__ >= '2.3.1':
+            torch.distributed.reduce_scatter_tensor(out_tensor, input_tensor)
+        else:
+            # 2.1版本原生有bug, 且plugin修复成本过高，因此放弃修复，选择资料提示用户
+            torch.distributed.reduce_scatter_tensor(out_tensor, input_tensor, group=dist.group.WORLD)
+        return out_tensor
+
+
+def test_allreduce(rank, world_size):
+    torch.npu.set_device(rank)
+    torch.distributed.init_process_group("hccl", rank=rank, world_size=world_size)
+    x = torch.ones([2, 2], dtype=torch.int32).to("npu:" + str(rank))
+    y = torch.ones([2, 2], dtype=torch.int32).to("npu:" + str(rank))
+    model = torch.compile(AllReduce().to("npu:" + str(rank)), backend=npu_backend, dynamic=False)
+    out = torch.ones([2, 2], dtype=torch.int32).npu() * 2 * world_size
+    ret = model(x, y)
+    assert out.equal(ret)
+    torch.distributed.destroy_process_group()
+
+
+def test_allgather_dynamic(rank, world_size):
+    torch.npu.set_device("npu:" + str(rank))
+    dist.init_process_group("hccl", rank=rank, world_size=world_size)
+    x = torch.ones(2, 2, dtype=torch.int64).to("npu:" + str(rank)) + 1 + 2 * rank
+    tensor_list = [torch.zeros(2, 2, dtype=torch.int64).to("npu:" + str(rank)) for _ in range(2)]
+    mod = AllGather()
+    mod = mod.to("npu:" + str(rank))
+    ori_result = mod(tensor_list, x)
+    torch._dynamo.reset()
+    opt_mod = torch.compile(mod, dynamic=True, fullgraph=True, backend=npu_backend)
+    compile_result = opt_mod(tensor_list, x)
+    for i, t in enumerate(compile_result):
+        assert t.equal(ori_result[i])
+
+
+def test_allgather_static(rank, world_size):
+    torch.npu.set_device("npu:" + str(rank))
+    dist.init_process_group("hccl", rank=rank, world_size=world_size)
+    x = torch.ones(2, 2, dtype=torch.int64).to("npu:" + str(rank)) + 1 + 2 * rank
+    tensor_list = [torch.zeros(2, 2, dtype=torch.int64).to("npu:" + str(rank)) for _ in range(2)]
+    mod = AllGather()
+    mod = mod.to("npu:" + str(rank))
+    ori_result = mod(tensor_list, x)
+    torch._dynamo.reset()
+    opt_mod = torch.compile(mod, dynamic=False, fullgraph=True, backend=npu_backend)
+    compile_result = opt_mod(tensor_list, x)
+    for i, t in enumerate(compile_result):
+        assert t.equal(ori_result[i])
+
+
+def test_allgather_in_tensor_dynamic(rank, world_size):
+    torch.npu.set_device("npu:" + str(rank))
+    dist.init_process_group("hccl", rank=rank, world_size=world_size)
+    x = torch.ones(2, 2, dtype=torch.int64).to("npu:" + str(rank)) + 1 + 2 * rank
+    tensor_list = torch.zeros(4, 2, dtype=torch.int64).to("npu:" + str(rank))
+    mod = AllGatherInTensor()
+    mod = mod.to("npu:" + str(rank))
+    ori_result = mod(tensor_list, x)
+    torch._dynamo.reset()
+    opt_mod = torch.compile(mod, dynamic=True, fullgraph=True, backend=npu_backend)
+    compile_result = opt_mod(tensor_list, x)
+    assert ori_result.equal(compile_result)
+
+
+def test_allgather_in_tensor_static(rank, world_size):
+    torch.npu.set_device("npu:" + str(rank))
+    dist.init_process_group("hccl", rank=rank, world_size=world_size)
+    x = torch.ones(2, 2, dtype=torch.int64).to("npu:" + str(rank)) + 1 + 2 * rank
+    tensor_list = torch.zeros(4, 2, dtype=torch.int64).to("npu:" + str(rank))
+    mod = AllGatherInTensor()
+    mod = mod.to("npu:" + str(rank))
+    ori_result = mod(tensor_list, x)
+    torch._dynamo.reset()
+    opt_mod = torch.compile(mod, dynamic=False, fullgraph=True, backend=npu_backend)
+    compile_result = opt_mod(tensor_list, x)
+    assert ori_result.equal(compile_result)
+
+
+def test_reduce_scatter_tensor_static(rank, world_size):
+    torch.npu.set_device("npu:" + str(rank))
+    dist.init_process_group("hccl", rank=rank, world_size=world_size)
+    input_tensor = torch.arange(world_size * 2, dtype=torch.int64).to("npu:" + str(rank)) + 1 + 2 * rank
+    output_tensor = torch.zeros(2, dtype=torch.int64).to("npu:" + str(rank))
+    mod = ReduceScatterTensor()
+    mod = mod.to("npu:" + str(rank))
+    ori_result = mod(output_tensor, input_tensor)
+    torch._dynamo.reset()
+    opt_mod = torch.compile(mod, dynamic=False, fullgraph=True, backend=npu_backend)
+    compile_result = opt_mod(output_tensor, input_tensor)
+    assert ori_result.equal(compile_result)
+
+
+def test_allgather_in_tensor_no_group(rank, world_size):
+    torch.npu.set_device("npu:" + str(rank))
+    dist.init_process_group("hccl", rank=rank, world_size=world_size)
+    x = torch.ones(2, 2, dtype=torch.int64).to("npu:" + str(rank)) + 1 + 2 * rank
+    tensor_list = torch.zeros(4, 2, dtype=torch.int64).to("npu:" + str(rank))
+    mod = AllGatherInTensorNoGroup()
+    mod = mod.to("npu:" + str(rank))
+    ori_result = mod(tensor_list, x)
+    torch._dynamo.reset()
+    opt_mod = torch.compile(mod, dynamic=False, fullgraph=True, backend=npu_backend)
+    compile_result = opt_mod(tensor_list, x)
+    assert ori_result.equal(compile_result)
+
+
 def mp():
     world_size = 4
-    # =================  case 1 基本入图场景 动态图 + 单算子混跑 + split_sizes入参==================
     torch.multiprocessing.spawn(test_alltoall_single_dynamic, args=(world_size, ), nprocs=world_size, join=True)
-    print("==================case 1 pass =============================", flush=True)
-    # =================  case 2 基本入图场景 静态图 + 单算子混跑 + split_sizes入参==================
+    print("================== 基本入图场景 动态图 + 单算子混跑 + split_sizes入参 pass =============================", flush=True)
     torch.multiprocessing.spawn(test_alltoall_single_static, args=(world_size, ), nprocs=world_size, join=True)
-    print("==================case 2 pass =============================", flush=True)
-    # =================  case 3 基本入图场景 动态图 + 单算子混跑 + 无split_sizes入参==================
+    print("================== 基本入图场景 静态图 + 单算子混跑 + split_sizes入参 pass =============================", flush=True)
     torch.multiprocessing.spawn(test_alltoall_single_nosplit, args=(world_size, ), nprocs=world_size, join=True)
-    print("==================case 3 pass =============================", flush=True)
-    # =================  case 4 基本入图场景 静态图 + 单算子混跑 + 无split_sizes入参==================
+    print("================== 基本入图场景 动态图 + 单算子混跑 + 无split_sizes入参 =============================", flush=True)
     torch.multiprocessing.spawn(test_alltoall_single_nosplit_static, args=(world_size, ),
                                 nprocs=world_size, join=True)
-    print("==================case 4 pass =============================", flush=True)
-    # =================  case 5 基本入图场景 静态图 + 单算子混跑 + 无split_sizes入参，不直连输入输入输出============
+    print("================== 基本入图场景 静态图 + 单算子混跑 + 无split_sizes入参 pass ========================", flush=True)
     torch.multiprocessing.spawn(test_alltoall_single_nosplit_static_inoutput,
                                 args=(world_size, ), nprocs=world_size, join=True)
-    print("==================case 5 pass =============================", flush=True)
-    # =================  case 6 基本入图场景 静态图 + 单算子混跑 + 无split_sizes入参，不直连输入输入输出 export======
+    print("================== 基本入图场景 静态图 + 单算子混跑 + 无split_sizes入参, 不直连输入输入输出 pass ===========", flush=True)
     torch.multiprocessing.spawn(test_alltoall_single_export, args=(world_size, ), nprocs=world_size, join=True)
     check_export_file_and_clean_env()
-    print("==================case 6 pass =============================", flush=True)
-    # =================  case 7 动态图 + split_sizes入参不等分==================
+    print("================== 基本入图场景 静态图 + 单算子混跑 + 无split_sizes入参,不直连输入输入输出 export pass ======", flush=True)
     torch.multiprocessing.spawn(test_alltoall_single_dynamic_split_size, args=(world_size, ),
                                 nprocs=world_size, join=True)
-    print("==================case 7 pass =============================", flush=True)
-    # =================  case 8 静态图 + split_sizes入参不等分==================
+    print("================== 动态图 + split_sizes入参不等分 pass =============================", flush=True)
     torch.multiprocessing.spawn(test_alltoall_single_static_split_size, args=(world_size, ),
                                 nprocs=world_size, join=True)
-    print("==================case 8 pass =============================", flush=True)
-    # =================  case 9 动态图 + all2all基本用例==================
+    print("================== 静态图 + split_sizes入参不等分 pass =============================", flush=True)
+    # 当前cann+torchair不支持的多维输入
+    # torch.multiprocessing.spawn(test_alltoall_single_dims_dynamic, args=(world_size, ), nprocs=world_size, join=True)
+    # print("================== 动态图 + alltoall_single 多维输入 pass =============================", flush=True)
+    # torch.multiprocessing.spawn(test_alltoall_single_dims_static, args=(world_size, ), nprocs=world_size, join=True)
+    # print("================== 静态图 + alltoall_single 多维输入 pass =============================", flush=True)
     torch.multiprocessing.spawn(test_alltoall, args=(world_size, ), nprocs=world_size, join=True)
-    print("==================case 9 pass =============================", flush=True)
-    # =================  case 10 动态图 + all2all 单算子图混跑==================
+    print("================== 动态图 + all2all基本用例 pass =============================", flush=True)
     torch.multiprocessing.spawn(test_alltoall2, args=(world_size, ), nprocs=world_size, join=True)
-    print("==================case 10 pass =============================", flush=True)
-
-    # =================  case 11 动态图 + all2all tensor不等分==================
+    print("================== 动态图 + all2all 单算子图混跑 pass =============================", flush=True)
     torch.multiprocessing.spawn(test_alltoall4, args=(world_size, ), nprocs=world_size, join=True)
-    print("==================case 11 pass =============================", flush=True)
-
-    # =================  case 12 动态图 + all2all export==================
+    print("================== 动态图 + all2all tensor不等分 pass =============================", flush=True)
     torch.multiprocessing.spawn(test_alltoall3, args=(world_size, ), nprocs=world_size, join=True)
     check_export_file_and_clean_env()
-    print("==================case 12 pass =============================", flush=True)
-    print("==================all case all_to_all pass =================", flush=True)
-
-    # =================  case 13 creat cache + hcom ==================
+    print("================== 动态图 + all2all export pass =============================", flush=True)
+  
     torch.multiprocessing.spawn(test_cache_allreduce, args=(world_size, ), nprocs=world_size, join=True)
-    print("==================case 13 pass =============================", flush=True)
-    # =================  case 14 use cache + hcom ==================
+    print("================== creat cache + hcom pass =============================", flush=True)
     torch.multiprocessing.spawn(test_cache_allreduce, args=(world_size, ), nprocs=world_size, join=True)
-    print("==================case 14 pass =============================", flush=True)
+    print("================== use cache + hcom pass =============================", flush=True)
     check_cache_file_and_clean_env()
-
-    # =================  case 15 use patch eager aync_op = True ==================
     torch.multiprocessing.spawn(test_patch_allreduce_async_op, args=(world_size, ), nprocs=world_size, join=True)
-    print("==================case 15 pass =============================", flush=True)
+    print("================== use patch eager aync_op = True pass =============================", flush=True)
 
+    world_size = 2
+    torch.multiprocessing.spawn(test_allgather_dynamic, args=(world_size,), nprocs=world_size, join=True)
+    print("================== allgather动态入图 pass =============================", flush=True)
+    torch.multiprocessing.spawn(test_allgather_static, args=(world_size,), nprocs=world_size, join=True)
+    print("================== allgather静态入图 pass =============================", flush=True)
+    torch.multiprocessing.spawn(test_allgather_in_tensor_dynamic, args=(world_size,), nprocs=world_size, join=True)
+    print("================== allgather_in_tensor动态入图 pass =============================", flush=True)
+    torch.multiprocessing.spawn(test_allgather_in_tensor_static, args=(world_size,), nprocs=world_size, join=True)
+    print("================== allgather_in_tensor静态入图 pass =============================", flush=True)
+    torch.multiprocessing.spawn(test_allreduce, args=(world_size,), nprocs=world_size, join=True)
+    print("================== allreduce静态入图 pass =============================", flush=True)
+    torch.multiprocessing.spawn(test_reduce_scatter_tensor_static, args=(world_size,), nprocs=world_size, join=True)
+    print("================== reduce_scatter_tensor静态入图 pass =============================", flush=True)
+    torch.multiprocessing.spawn(test_allgather_in_tensor_no_group, args=(world_size,), nprocs=world_size, join=True)
+    print("================== 修复社区不能不带group入参入图的bug pass =============================", flush=True)
 
 if __name__ == '__main__':
     os.environ["MASTER_ADDR"] = "localhost"

@@ -466,4 +466,6 @@ def get_npu_default_decompositions():
         default_decompositions.append(torch.ops.npu_define.all_to_all)
     if "torchair._ge_concrete_graph.ge_converter.experimental.hcom_allgather" in sys.modules:
         default_decompositions.append(torch.ops.npu_define.allgather)
+    if torch.__version__ >= "2.3.1":
+        default_decompositions.append(torch.ops._c10d_functional.all_to_all_single)
     return get_decompositions(default_decompositions)
