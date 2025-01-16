@@ -36,7 +36,10 @@ from torchair._ge_concrete_graph.utils import dtype_promote
 @register_fx_node_ge_converter(torch.ops.aten.div.Tensor)
 def conveter_aten_div_Tensor(self: Tensor, other: Tensor, meta_outputs: TensorSpec = None):
     """NB: aten::div.Tensor(Tensor self, Tensor other) -> Tensor"""
-    self, other = dtype_promote(self, other, target_dtype=meta_outputs.dtype)
+    if meta_outputs.dtype in [DataType.DT_BF16, DataType.DT_FLOAT16]:
+        self, other = dtype_promote(self, other, target_dtype=meta_outputs.dtype)
+    else:
+        self, other = dtype_promote(self, other, target_dtype=DataType.DT_FLOAT)
     return ge.RealDiv(self, other)
 
 
@@ -52,7 +55,10 @@ def conveter_aten_div_Scalar(
         self: Tensor, other: Union[Number, Tensor], meta_outputs: TensorSpec = None
 ):
     """NB: aten::div.Scalar(Tensor self, Scalar other) -> Tensor"""
-    self, other = dtype_promote(self, other, target_dtype=meta_outputs.dtype)
+    if meta_outputs.dtype in [DataType.DT_BF16, DataType.DT_FLOAT16]:
+        self, other = dtype_promote(self, other, target_dtype=meta_outputs.dtype)
+    else:
+        self, other = dtype_promote(self, other, target_dtype=DataType.DT_FLOAT)
     return ge.RealDiv(self, other)
 
 
