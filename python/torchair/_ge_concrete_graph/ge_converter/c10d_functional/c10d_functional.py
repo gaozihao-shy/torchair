@@ -15,7 +15,6 @@ from typing import (
 )
 import torch
 import torch.distributed._functional_collectives
-from torch._decomp import register_decomposition
 from torchair._ge_concrete_graph import ge_apis as ge
 from torchair._ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter
 from torchair.ge._ge_graph import Tensor, TensorSpec, DataType
@@ -154,7 +153,6 @@ if torch.__version__ >= '2.3.1':
         hccl_group_name = get_group_name_and_record(tag, rank_list, len(rank_list))
         return ge.HcomBroadcast([input_tensor], root_rank=src, group=hccl_group_name, fusion=0)[0]
 
-    @register_decomposition(torch.ops._c10d_functional.all_to_all_single.default)
     def decomp_c10d_functional_all_to_all_single(
         input_tensor: Tensor,
         output_split_sizes: Optional[List[int]],

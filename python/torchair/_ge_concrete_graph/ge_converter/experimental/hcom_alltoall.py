@@ -177,47 +177,6 @@ def npu_all_to_all_single_patch_dist(
     output_tensor.copy_(npu_out)
 
 
-# 谨记 这个是非原地语义 output入参是为了表达 output tensor中的shape信息，不能使用其地址
-op_all_to_all = npu_define_lib.define(
-    "all_to_all(Tensor[] input, Tensor[] output, str tag, int[] ranks, int group_size) -> Tensor[]")
-
-
-def npu_all_to_all(
-        input_tensor_list: List[torch.Tensor],
-        output_tensor_list: List[torch.Tensor],
-        tag: str,
-        ranks: List[int],
-        group_size: int,
-):
-    pg = c10d._find_or_create_pg_by_ranks_and_tag(tag, ranks, group_size)
-
-    npu_output_tensor_list = []
-    for i, output_tensor in enumerate(output_tensor_list):
-        npu_output_tensor_list.append(torch.empty_like(output_tensor))
-
-    work = c10d.all_to_all(npu_output_tensor_list, input_tensor_list, group=pg, async_op=False)
-
-    return npu_output_tensor_list
-
-
-def npu_all_to_all_meta(
-        input_tensor_list: List[torch.Tensor],
-        output_tensor_list: List[torch.Tensor],
-        tag: str,
-        ranks: List[int],
-        group_size: int,
-):
-    npu_output_tensor_list = []
-    for i, output_tensor in enumerate(output_tensor_list):
-        npu_output_tensor_list.append(torch.empty_like(output_tensor))
-    return npu_output_tensor_list
-
-
-npu_define_lib.impl(op_all_to_all, npu_all_to_all, 'PrivateUse1')
-npu_define_lib.impl(op_all_to_all, npu_all_to_all_meta, 'Meta')
-
-
-@register_decomposition(torch.ops.npu_define.all_to_all)
 def all_to_all_decomposition(
     input_tensor_list: List[torch.Tensor],
     output_tensor_list: List[torch.Tensor],
@@ -279,7 +238,7 @@ def npu_all_to_all_patch_dist(
     c10d._check_tensor_list(input_tensor_list, "input_tensor_list")
     c10d._ensure_all_tensors_same_dtype(output_tensor_list, input_tensor_list)
 
-    npu_out_list = torch.ops.npu_define.all_to_all(input_tensor_list, output_tensor_list, tag, ranklist, len(ranklist))
+    npu_out_list = all_to_all_decomposition(input_tensor_list, output_tensor_list, tag, ranklist, len(ranklist))
     if len(npu_out_list) != len(output_tensor_list):
         raise AssertionError(f'The expect npu_out_list len {len(output_tensor_list)}, but got {len(npu_out_list)}.')
 

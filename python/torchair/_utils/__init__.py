@@ -460,12 +460,14 @@ def add_npu_patch(decompositions, compiler_config):
 
 
 def get_npu_default_decompositions():
-    default_decompositions = []
+    default_decompositions = {}
     if "torchair._ge_concrete_graph.ge_converter.experimental.hcom_alltoall" in sys.modules:
-        default_decompositions.append(torch.ops.npu_define.all_to_all_single)
-        default_decompositions.append(torch.ops.npu_define.all_to_all)
+        from torchair._ge_concrete_graph.ge_converter.experimental.hcom_alltoall import all_to_all_single_decomposition
+        default_decompositions.update({torch.ops.npu_define.all_to_all_single: all_to_all_single_decomposition})
     if "torchair._ge_concrete_graph.ge_converter.experimental.hcom_allgather" in sys.modules:
-        default_decompositions.append(torch.ops.npu_define.allgather)
+        from torchair._ge_concrete_graph.ge_converter.experimental.hcom_allgather import allgather_decomposition
+        default_decompositions.update({torch.ops.npu_define.allgather: allgather_decomposition})
     if torch.__version__ >= "2.3.1":
-        default_decompositions.append(torch.ops._c10d_functional.all_to_all_single)
-    return get_decompositions(default_decompositions)
+        from torchair._ge_concrete_graph.ge_converter.c10d_functional import decomp_c10d_functional_all_to_all_single
+        default_decompositions.update({torch.ops._c10d_functional.all_to_all_single: decomp_c10d_functional_all_to_all_single})
+    return default_decompositions
