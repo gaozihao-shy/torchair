@@ -1,4 +1,5 @@
 from typing import Any, Dict, Iterator, List, Optional, Tuple, Union, Callable
+import itertools
 import torch
 from torch._decomp import register_decomposition
 import torch.distributed.distributed_c10d as c10d
@@ -36,50 +37,14 @@ def all_to_all_single_decomposition(
             input_split_sizes.append(spilt_size)
             output_split_sizes.append(spilt_size)
 
-    send_counts = []
-    recv_counts = []
-    send_displacements = [0]
-    recv_displacements = [0]
     if len(input_split_sizes) != len(output_split_sizes):
         raise AssertionError
-    for i, split_size in enumerate(input_split_sizes):
-        send_counts.append(split_size)
-        if i > 0:
-            send_displacements.append(send_displacements[i - 1] + send_counts[i - 1])
-
-    for i, split_size in enumerate(output_split_sizes):
-        recv_counts.append(split_size)
-        if i > 0:
-            recv_displacements.append(recv_displacements[i - 1] + recv_counts[i - 1])
-
+    send_counts = input_split_sizes
+    recv_counts = output_split_sizes
+    send_displacements = list(itertools.accumulate([0] + send_counts[:-1]))
+    recv_displacements = list(itertools.accumulate([0] + recv_counts[:-1]))
     return torch.ops.npu_define.all_to_all_single_npu(input_tensor,
         send_counts, send_displacements, recv_counts, recv_displacements, tag, ranks, group_size)
-
-
-def npu_all_to_all_single(
-    input_tensor: torch.Tensor,
-    output_split_sizes: Optional[List[int]],
-    input_split_sizes: Optional[List[int]],
-    tag: str,
-    ranks: List[int],
-    group_size: int,
-):
-    pg = c10d._find_or_create_pg_by_ranks_and_tag(tag, ranks, group_size)
-
-    if output_split_sizes is not None:
-        if input_tensor.dim() == 0: 
-            raise AssertionError(input_tensor.dim())
-        out_size = list(input_tensor.size())
-        out_size[0] = sum(output_split_sizes)
-        out_tensor = input_tensor.new_empty(out_size)
-    else:
-        out_tensor = input_tensor.new_empty(input_tensor.size())
-
-    work = c10d.all_to_all_single(
-        out_tensor, input_tensor, output_split_sizes=output_split_sizes,
-        input_split_sizes=input_split_sizes, group=pg, async_op=False
-    )
-    return out_tensor
 
 
 def npu_all_to_all_single_meta(
@@ -99,11 +64,6 @@ def npu_all_to_all_single_meta(
         return input_tensor.new_empty(out_size)
 
 
-npu_define_lib.impl(op_all_to_all_single, npu_all_to_all_single, 'CPU')
-npu_define_lib.impl(op_all_to_all_single, npu_all_to_all_single, 'PrivateUse1')
-npu_define_lib.impl(op_all_to_all_single, npu_all_to_all_single_meta, 'Meta')
-
-
 def npu_all_to_all_single_npu_meta(
     input_tensor: Tensor,
     send_counts: List[int],
@@ -119,6 +79,7 @@ def npu_all_to_all_single_npu_meta(
     return input_tensor.new_empty(out_size)
 
 
+npu_define_lib.impl(op_all_to_all_single, npu_all_to_all_single_meta, 'Meta')
 npu_define_lib.impl(op_all_to_all_single_npu, npu_all_to_all_single_npu_meta, 'Meta')
 
 
@@ -184,33 +145,20 @@ def all_to_all_decomposition(
     ranks: List[int],
     group_size: int,
 ):
-    output_shape_size = []
-    send_counts = []
-    send_displacements = [0]
-    recv_counts = []
-    recv_displacements = [0]
-    for i, input_tensor in enumerate(input_tensor_list):
-        send_counts.append(input_tensor.numel())
-        if i > 0:
-            send_displacements.append(send_displacements[i - 1] + send_counts[i - 1])
+    send_counts = [tensor.numel() for tensor in input_tensor_list]
+    recv_counts = [tensor.numel() for tensor in output_tensor_list]
+    send_displacements = list(itertools.accumulate([0] + send_counts[:-1]))
+    recv_displacements = list(itertools.accumulate([0] + recv_counts[:-1]))
+    output_shape_size = [list(tensor.size()) for tensor in output_tensor_list]
 
-    for i, output_tensor in enumerate(output_tensor_list):
-        output_shape_size.append(list(output_tensor.size()))
-        recv_counts.append(output_tensor.numel())
-        if i > 0:
-            recv_displacements.append(recv_displacements[i - 1] + recv_counts[i - 1])
-
-    for i, input_tensor in enumerate(input_tensor_list):
-        input_tensor_list[i] = input_tensor.flatten()
+    input_tensor_list = [tensor.flatten() for tensor in input_tensor_list]
     input_tensor = torch.cat(input_tensor_list, dim=0)
 
     output_tensor = torch.ops.npu_define.all_to_all_single_npu(input_tensor,
         send_counts, send_displacements, recv_counts, recv_displacements, tag, ranks, group_size)
 
-    npu_output_tensor_list = list(torch.split(output_tensor, recv_counts, dim=0))
-
-    for i, output_tensor in enumerate(npu_output_tensor_list):
-        npu_output_tensor_list[i] = torch.reshape(output_tensor, output_shape_size[i])
+    npu_output_tensor_list = [torch.reshape(tensor, output_shape_size[i]) for i, tensor in enumerate(
+        torch.split(output_tensor, recv_counts, dim=0))]
     return npu_output_tensor_list
 
 
