@@ -11,17 +11,12 @@ from torchair._ge_concrete_graph.hcom_utils import get_group_name_and_record
 from .hcom_allreduce import npu_define_lib
 
 
-op_all_to_all_single = npu_define_lib.define(
-    "all_to_all_single(Tensor input, SymInt[]? output_split_sizes, \
-     SymInt[]? input_split_sizes, str tag, int[] ranks, int group_size) -> Tensor")
-
 op_all_to_all_single_npu = npu_define_lib.define(
     "all_to_all_single_npu(Tensor input, SymInt[] send_counts, SymInt[] send_displacements, \
      SymInt[] recv_counts, SymInt[] recv_displacements, str tag, int[] ranks, int group_size) -> Tensor")
 
 
-@register_decomposition(torch.ops.npu_define.all_to_all_single)
-def all_to_all_single_decomposition(
+def _all_to_all_single(
     input_tensor: torch.Tensor,
     output_split_sizes: Optional[List[int]],
     input_split_sizes: Optional[List[int]],
@@ -30,12 +25,8 @@ def all_to_all_single_decomposition(
     group_size: int,
 ):
     if input_split_sizes is None and output_split_sizes is None:
-        input_split_sizes = []
-        output_split_sizes = []
-        spilt_size = input_tensor.numel() // group_size
-        for i in range(group_size):
-            input_split_sizes.append(spilt_size)
-            output_split_sizes.append(spilt_size)
+        input_split_sizes = [input_tensor.numel() // group_size] * group_size
+        output_split_sizes = [input_tensor.numel() // group_size] * group_size
 
     if len(input_split_sizes) != len(output_split_sizes):
         raise AssertionError
@@ -45,23 +36,6 @@ def all_to_all_single_decomposition(
     recv_displacements = list(itertools.accumulate([0] + recv_counts[:-1]))
     return torch.ops.npu_define.all_to_all_single_npu(input_tensor,
         send_counts, send_displacements, recv_counts, recv_displacements, tag, ranks, group_size)
-
-
-def npu_all_to_all_single_meta(
-    input_tensor,
-    output_split_sizes,
-    input_split_sizes,
-    tag,
-    ranks,
-    group_size
-):
-    if output_split_sizes is None:
-        return input_tensor.new_empty(input_tensor.size())
-    else:
-        # TO DO check 非负,且不能影响符号化 2.3有接口，2.1暂未实现 后期对接官方算子 临时方案先不实现
-        out_size = list(input_tensor.size())
-        out_size[0] = sum(output_split_sizes)
-        return input_tensor.new_empty(out_size)
 
 
 def npu_all_to_all_single_npu_meta(
@@ -79,7 +53,6 @@ def npu_all_to_all_single_npu_meta(
     return input_tensor.new_empty(out_size)
 
 
-npu_define_lib.impl(op_all_to_all_single, npu_all_to_all_single_meta, 'Meta')
 npu_define_lib.impl(op_all_to_all_single_npu, npu_all_to_all_single_npu_meta, 'Meta')
 
 
@@ -114,10 +87,12 @@ def npu_all_to_all_single_patch_dist(
     async_op=False,
 ):
     if not torch.distributed._functional_collectives._are_we_tracing():
-        return torch.distributed.distributed_c10d.all_to_all_single(output_tensor, input_tensor,
+        return torch.distributed.distributed_c10d.all_to_all_single(output_tensor,
+                                                                    input_tensor,
                                                                     output_split_sizes,
                                                                     input_split_sizes,
-                                                                    group, async_op)
+                                                                    group,
+                                                                    async_op)
     if async_op:
         AssertionError(f'When you enable torch.compile or use the cache_compile feature, '
                        f'use the patch_for_hcom interface to ensure that collective communication functions '
@@ -133,8 +108,8 @@ def npu_all_to_all_single_patch_dist(
         group = c10d._world.default_pg
     ranklist = torch.distributed.get_process_group_ranks(group)
     tag = c10d._get_group_tag(group)
-    npu_out = torch.ops.npu_define.all_to_all_single(input_tensor, output_split_sizes, input_split_sizes,
-                                                     tag, ranklist, len(ranklist))
+    npu_out = _all_to_all_single(input_tensor, output_split_sizes, input_split_sizes,
+                                 tag, ranklist, len(ranklist))
     output_tensor.copy_(npu_out)
 
 

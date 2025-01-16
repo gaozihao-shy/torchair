@@ -23,7 +23,7 @@ from torchair._ge_concrete_graph.supported_declaration import _TypedTensor, F32,
 from torchair.core.utils import logger
 from torchair._ge_concrete_graph.utils import normalize_reduceop_type, dtype_promote
 from torchair._ge_concrete_graph.hcom_utils import get_group_name_and_record
-from torchair._ge_concrete_graph.ge_converter.experimental.hcom_alltoall import all_to_all_single_decomposition
+from torchair._ge_concrete_graph.ge_converter.experimental.hcom_alltoall import _all_to_all_single
 
 
 @register_fx_node_ge_converter(torch.ops.c10d_functional.all_reduce.default)
@@ -162,9 +162,9 @@ if torch.__version__ >= '2.3.1':
         group = torch.distributed.distributed_c10d._resolve_process_group(group_name)
         rank_list = torch.distributed.get_process_group_ranks(group)
         tag = torch.distributed.distributed_c10d._get_group_tag(group)
-        return all_to_all_single_decomposition(input_tensor,
-                                               output_split_sizes,
-                                               input_split_sizes,
-                                               tag,
-                                               rank_list,
-                                               len(rank_list))
+        return _all_to_all_single(input_tensor,
+                                  output_split_sizes,
+                                  input_split_sizes,
+                                  tag,
+                                  rank_list,
+                                  len(rank_list))
