@@ -109,6 +109,33 @@ class ReduceScatterTensor(torch.nn.Module):
         return out_tensor
 
 
+class AllGatherInTensorUneven(torch.nn.Module):
+    def __init__(self):
+        super().__init__()
+
+    def forward(self, out_tensor, x, output_split_sizes=None):
+        torch_npu.distributed.all_gather_into_tensor_uneven(out_tensor, x, output_split_sizes)
+        return out_tensor
+
+
+class ReduceScatterTensorUneven(torch.nn.Module):
+    def __init__(self):
+        super().__init__()
+
+    def forward(self, out_tensor, x, intput_split_sizes=None):
+        torch_npu.distributed.reduce_scatter_tensor_uneven(out_tensor, x, intput_split_sizes)
+        return out_tensor
+
+
+class Broadcast(torch.nn.Module):
+    def __init__(self):
+        super().__init__()
+
+    def forward(self, x, src):
+        dist.broadcast(x, src)
+        return x
+
+
 class HcomTest(unittest.TestCase):
     @classmethod
     def _common_dist_setup(cls, rank, world_size):
@@ -380,6 +407,163 @@ class HcomTest(unittest.TestCase):
         assert (ori_result.equal(compile_result))
         dist.destroy_process_group()
 
+    @classmethod
+    def _test_broadcast(cls, rank, world_size, init_pg, dynamic):
+        torch.npu.set_device(rank)
+        init_pg(rank, world_size)
+        if rank == 0:
+            x = torch.ones(2, 2, dtype=torch.int64).to("npu:" + str(rank)) + 1 + 2 * rank
+        else:
+            x = torch.ones(1, 4, dtype=torch.int64).to("npu:" + str(rank)) + 1 + 2 * rank
+        tensor_list = []
+        y = torch.zeros(2, 2, dtype=torch.int64).to("npu:" + str(rank))
+        y1 = torch.zeros(1, 4, dtype=torch.int64).to("npu:" + str(rank))
+        tensor_list.append(y)
+        tensor_list.append(y1)
+        mod = Broadcast()
+        model = mod.to("npu:" + str(rank))
+        ori_result_list = []
+        compile_result_list = []
+        for i, out_put in enumerate(tensor_list):
+            op_input_tensor = out_put
+            if i == rank:
+                op_input_tensor = x
+            ori_result = mod(op_input_tensor, i)
+            opt_mod = torch.compile(model, backend=npu_backend, dynamic=dynamic, fullgraph=True)
+            compile_result = opt_mod(op_input_tensor, i)
+            ori_result_list.append(ori_result)
+            compile_result_list.append(compile_result)
+        for j, t in enumerate(compile_result_list):
+            assert t.equal(ori_result_list[j])
+        dist.destroy_process_group()
+
+    @classmethod
+    def _test_allgather_in_tensor_uneven_same_size(cls, rank, world_size, init_pg, dynamic):
+        torch.npu.set_device(rank)
+        init_pg(rank, world_size)
+        x = torch.ones(2, 2, dtype=torch.int32).to("npu:" + str(rank)) + 1 + 2 * rank
+        tensor_list = torch.zeros(4, 2, dtype=torch.int32).to("npu:" + str(rank))
+        mod = AllGatherInTensorUneven()
+        mod = mod.to("npu:" + str(rank))
+        ori_result = mod(tensor_list, x)
+        opt_mod = torch.compile(mod, dynamic=dynamic, fullgraph=True, backend=npu_backend)
+        compile_result = opt_mod(tensor_list, x)
+        assert ori_result.equal(compile_result)
+        dist.destroy_process_group()
+
+    @classmethod
+    def _test_allgather_in_tensor_uneven_different_size(cls, rank, world_size, init_pg, dynamic):
+        torch.npu.set_device(rank)
+        init_pg(rank, world_size)
+        if rank == 0:
+            x = torch.ones(4, 2, dtype=torch.int32).to("npu:" + str(rank)) + 1 + 2 * rank
+        else:
+            x = torch.ones(1, 2, dtype=torch.int32).to("npu:" + str(rank)) + 1 + 2 * rank
+        tensor_list = torch.zeros(5, 2, dtype=torch.int32).to("npu:" + str(rank))
+        output_split_sizes = [4, 1]
+        mod = AllGatherInTensorUneven()
+        mod = mod.to("npu:" + str(rank))
+        ori_result = mod(tensor_list, x, output_split_sizes)
+        opt_mod = torch.compile(mod, dynamic=dynamic, fullgraph=True, backend=npu_backend)
+        compile_result = opt_mod(tensor_list, x, output_split_sizes)
+        assert ori_result.equal(compile_result)
+        dist.destroy_process_group()
+
+    @classmethod
+    def _test_reducescatter_tensor_uneven_same_size(cls, rank, world_size, init_pg, dynamic):
+        torch.npu.set_device(rank)
+        init_pg(rank, world_size)
+        tensor_in = torch.arange(world_size * 2, dtype=torch.int32).to("npu:" + str(rank))
+        tensor_in = torch.reshape(tensor_in, (world_size, 2))
+        tensor_out = torch.zeros(2, dtype=torch.int32).to("npu:" + str(rank))
+        mod = ReduceScatterTensorUneven()
+        mod = mod.to("npu:" + str(rank))
+        ori_result = mod(tensor_out, tensor_in)
+        opt_mod = torch.compile(mod, dynamic=dynamic, fullgraph=True, backend=npu_backend)
+        compile_result = opt_mod(tensor_out, tensor_in)
+        assert ori_result.equal(compile_result)
+        dist.destroy_process_group()
+
+    @classmethod
+    def _test_reducescatter_tensor_uneven_different_size(cls, rank, world_size, init_pg, dynamic):
+        torch.npu.set_device(rank)
+        init_pg(rank, world_size)
+        tensor_in = torch.arange(5 * 2, dtype=torch.int32).to("npu:" + str(rank))
+        tensor_in = torch.reshape(tensor_in, (5, 2))
+        input_split_sizes = [4, 1]
+        if rank == 0:
+            tensor_out = torch.zeros(4, 2, dtype=torch.int32).to("npu:" + str(rank))
+        else:
+            tensor_out = torch.zeros(1, 2, dtype=torch.int32).to("npu:" + str(rank))
+        mod = ReduceScatterTensorUneven()
+        mod = mod.to("npu:" + str(rank))
+        ori_result = mod(tensor_out, tensor_in, input_split_sizes)
+        opt_mod = torch.compile(mod, dynamic=dynamic, fullgraph=True, backend=npu_backend)
+        compile_result = opt_mod(tensor_out, tensor_in, input_split_sizes)
+        assert ori_result.equal(compile_result)
+        dist.destroy_process_group()
+
+    @classmethod
+    def _test_allgather_reshape(cls, rank, world_size, init_pg, dynamic):
+        torch.npu.set_device(rank)
+        init_pg(rank, world_size)
+        x = torch.ones(2, 2, dtype=torch.int64).to("npu:" + str(rank)) + 1 + 2 * rank
+        tensor_list = [torch.zeros(4, 1, dtype=torch.int64).to("npu:" + str(rank)) for _ in range(2)]
+        mod = AllGather()
+        mod = mod.to("npu:" + str(rank))
+        ori_result = mod(tensor_list, x)
+        opt_mod = torch.compile(mod, dynamic=dynamic, fullgraph=True, backend=npu_backend)
+        compile_result = opt_mod(tensor_list, x)
+        for i, t in enumerate(compile_result):
+            assert t.equal(ori_result[i])
+        dist.destroy_process_group()
+
+    @classmethod
+    def _test_allgather_reshape_1_4(cls, rank, world_size, init_pg, dynamic):
+        torch.npu.set_device(rank)
+        init_pg(rank, world_size)
+        x = torch.ones(2, 2, dtype=torch.int64).to("npu:" + str(rank)) + 1 + 2 * rank
+        tensor_list = [torch.zeros(1, 4, dtype=torch.int64).to("npu:" + str(rank)) for _ in range(2)]
+        mod = AllGather()
+        mod = mod.to("npu:" + str(rank))
+        ori_result = mod(tensor_list, x)
+        opt_mod = torch.compile(mod, dynamic=dynamic, fullgraph=True, backend=npu_backend)
+        compile_result = opt_mod(tensor_list, x)
+        for i, t in enumerate(compile_result):
+            assert t.equal(ori_result[i])
+        dist.destroy_process_group()
+
+    @classmethod
+    def _test_allgather_in_tensor_reshape_8_1(cls, rank, world_size, init_pg, dynamic):
+        torch.npu.set_device(rank)
+        init_pg(rank, world_size)
+        x = torch.ones(2, 2, dtype=torch.int64).to("npu:" + str(rank)) + 1 + 2 * rank
+        tensor_list = torch.zeros(8, 1, dtype=torch.int64).to("npu:" + str(rank))
+        mod = AllGatherInTensor()
+        mod = mod.to("npu:" + str(rank))
+        ori_result = mod(tensor_list, x)
+        opt_mod = torch.compile(mod, dynamic=dynamic, fullgraph=True, backend=npu_backend)
+        compile_result = opt_mod(tensor_list, x)
+        assert ori_result.equal(compile_result)
+        dist.destroy_process_group()
+
+    @classmethod
+    def _test_allgather_in_tensor_no_same_size(cls, rank, world_size, init_pg, dynamic):
+        torch.npu.set_device(rank)
+        init_pg(rank, world_size)
+        if rank == 0:
+            x = torch.ones(2, 2, dtype=torch.int64).to("npu:" + str(rank)) + 1 + 2 * rank
+        else:
+            x = torch.ones(1, 4, dtype=torch.int64).to("npu:" + str(rank)) + 1 + 2 * rank
+        tensor_list = torch.zeros(8, 1, dtype=torch.int64).to("npu:" + str(rank))
+        mod = AllGatherInTensor()
+        mod = mod.to("npu:" + str(rank))
+        ori_result = mod(tensor_list, x)
+        opt_mod = torch.compile(mod, dynamic=dynamic, fullgraph=True, backend=npu_backend)
+        compile_result = opt_mod(tensor_list, x)
+        assert ori_result.equal(compile_result)
+        dist.destroy_process_group()
+
     def _test_multiprocess(self, f, init_pg, world_size, dynamic):
         ctx = mp.get_context('spawn')
         ps = []
@@ -550,6 +734,66 @@ class HcomTest(unittest.TestCase):
         self._test_multiprocess(HcomTest._test_reduce_scatter_tensor,
                                 HcomTest._common_dist_setup, world_size, False)
 
+
+    def test_broadcast(self):
+        world_size = 2
+        self._test_multiprocess(HcomTest._test_broadcast,
+                                HcomTest._init_dist_hccl_with_patch, world_size, True)
+        self._test_multiprocess(HcomTest._test_broadcast,
+                                HcomTest._init_dist_hccl_with_patch, world_size, False)
+
+    @unittest.skipIf(torch.__version__ < '2.3.1', "patch needed for torch version < 2.3.1")
+    def test_broadcast_without_patch(self):
+        world_size = 2
+        self._test_multiprocess(HcomTest._test_broadcast,
+                                HcomTest._common_dist_setup, world_size, True)
+        self._test_multiprocess(HcomTest._test_broadcast,
+                                HcomTest._common_dist_setup, world_size, False)
+        
+    def test_uneven(self):
+        # 不支持动态
+        world_size = 2
+        self._test_multiprocess(HcomTest._test_allgather_in_tensor_uneven_same_size,
+                                HcomTest._init_dist_hccl_with_patch, world_size, False)
+        self._test_multiprocess(HcomTest._test_allgather_in_tensor_uneven_different_size,
+                                HcomTest._init_dist_hccl_with_patch, world_size, False)
+        self._test_multiprocess(HcomTest._test_reducescatter_tensor_uneven_same_size,
+                                HcomTest._init_dist_hccl_with_patch, world_size, False)
+        self._test_multiprocess(HcomTest._test_reducescatter_tensor_uneven_different_size,
+                                HcomTest._init_dist_hccl_with_patch, world_size, False)
+
+    @unittest.skipIf(torch.__version__ < '2.3.1', "patch needed for torch version < 2.3.1")
+    def test_uneven_without_patch(self):
+        # 不支持动态
+        world_size = 2
+        self._test_multiprocess(HcomTest._test_allgather_in_tensor_uneven_same_size,
+                                HcomTest._common_dist_setup, world_size, False)
+        self._test_multiprocess(HcomTest._test_allgather_in_tensor_uneven_different_size,
+                                HcomTest._common_dist_setup, world_size, False)
+        self._test_multiprocess(HcomTest._test_reducescatter_tensor_uneven_same_size,
+                                HcomTest._common_dist_setup, world_size, False)
+        self._test_multiprocess(HcomTest._test_reducescatter_tensor_uneven_different_size,
+                                HcomTest._common_dist_setup, world_size, False)
+        
+    def test_patch_support_allgather_uneven(self):
+        # 只支持打patch
+        world_size = 2
+        self._test_multiprocess(HcomTest._test_allgather_reshape,
+                                HcomTest._init_dist_hccl_with_patch, world_size, False)
+        self._test_multiprocess(HcomTest._test_allgather_reshape_1_4,
+                                HcomTest._init_dist_hccl_with_patch, world_size, False)
+        self._test_multiprocess(HcomTest._test_allgather_in_tensor_reshape_8_1,
+                                HcomTest._init_dist_hccl_with_patch, world_size, False)
+        self._test_multiprocess(HcomTest._test_allgather_in_tensor_no_same_size,
+                                HcomTest._init_dist_hccl_with_patch, world_size, False)
+        self._test_multiprocess(HcomTest._test_allgather_reshape,
+                                HcomTest._init_dist_hccl_with_patch, world_size, True)
+        self._test_multiprocess(HcomTest._test_allgather_reshape_1_4,
+                                HcomTest._init_dist_hccl_with_patch, world_size, True)
+        self._test_multiprocess(HcomTest._test_allgather_in_tensor_reshape_8_1,
+                                HcomTest._init_dist_hccl_with_patch, world_size, True)
+        self._test_multiprocess(HcomTest._test_allgather_in_tensor_no_same_size,
+                                HcomTest._init_dist_hccl_with_patch, world_size, True)
 
 if __name__ == '__main__':
     unittest.main()
