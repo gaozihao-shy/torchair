@@ -139,12 +139,12 @@ class HcomCacheTest(unittest.TestCase):
                                     HcomCacheTest._init_dist_hccl, world_size)
         HcomCacheTest.check_cache_file_and_clean_env()
 
-    @unittest.skipIf(torch.__version__ < '2.3.1', "skip for torch version < 2.3.1")
+    @unittest.skipIf(torch.__version__ < '2.3.1', "patch needed for torch version < 2.3.1")
     def test_cache_codegen_without_patch(self):
         ranks = [2]
         for world_size in ranks:
             self._test_multiprocess(HcomCacheTest._test_hccl_cache_not_create_pg,
-                                    HcomCacheTest._init_dist_hccl, world_size)
+                                    HcomCacheTest._init_dist_hccl_without_patch, world_size)
         HcomCacheTest.check_cache_file_and_clean_env()
         for world_size in ranks:
             self._test_multiprocess(HcomCacheTest._test_hccl_create_cache_get_hccl_comm_name,

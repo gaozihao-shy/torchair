@@ -357,41 +357,41 @@ def check_export_file_and_clean_env():
     shutil.rmtree("export_file")
 
 
-class CacheHcomModel(torch.nn.Module):
-    def __init__(self):
-        super().__init__()
-        self.cached_module = torchair.inference.cache_compile(self.prompt, dynamic=False)
+# class CacheHcomModel(torch.nn.Module):
+#     def __init__(self):
+#         super().__init__()
+#         self.cached_module = torchair.inference.cache_compile(self.prompt, dynamic=False)
 
-    def inner_forward(self, x, y):
-        ret = x + y
-        torch.distributed.all_reduce(ret)
-        return ret
+#     def inner_forward(self, x, y):
+#         ret = x + y
+#         torch.distributed.all_reduce(ret)
+#         return ret
 
-    def forward(self, x, y):
-        return self.cached_module(x, y)
+#     def forward(self, x, y):
+#         return self.cached_module(x, y)
 
-    def prompt(self, x, y):
-        return self.inner_forward(x, y)
-
-
-def test_cache_allreduce(rank, world_size):
-    torch.npu.set_device(rank)
-    dist.init_process_group(backend='hccl', rank=rank, world_size=world_size)
-    model = CacheHcomModel().npu()
-    x = torch.ones(2, 2).npu()
-    y = torch.ones(2, 2).npu()
-    out = torch.ones(2, 2).npu() * 2 * world_size
-    ret = model(x, y)
-    assert out.equal(ret)
-    dist.destroy_process_group()
-    return
+#     def prompt(self, x, y):
+#         return self.inner_forward(x, y)
 
 
-def check_cache_file_and_clean_env(path: str = ''):
-    if not path:
-        path = ".torchair_cache"
-    assert os.path.exists(path)
-    shutil.rmtree(path)
+# def test_cache_allreduce(rank, world_size):
+#     torch.npu.set_device(rank)
+#     dist.init_process_group(backend='hccl', rank=rank, world_size=world_size)
+#     model = CacheHcomModel().npu()
+#     x = torch.ones(2, 2).npu()
+#     y = torch.ones(2, 2).npu()
+#     out = torch.ones(2, 2).npu() * 2 * world_size
+#     ret = model(x, y)
+#     assert out.equal(ret)
+#     dist.destroy_process_group()
+#     return
+
+
+# def check_cache_file_and_clean_env(path: str = ''):
+#     if not path:
+#         path = ".torchair_cache"
+#     assert os.path.exists(path)
+#     shutil.rmtree(path)
 
 
 class AllReduceSingeGroup(torch.nn.Module):
