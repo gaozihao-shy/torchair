@@ -1,7 +1,5 @@
 from typing import Any, Dict, Iterator, List, Optional, Tuple, Union, Callable
-import itertools
 import torch
-from torch._decomp import register_decomposition
 import torch.distributed.distributed_c10d as c10d
 from torchair.ge._ge_graph import Tensor, DataType
 from torchair._ge_concrete_graph import ge_apis as ge
@@ -30,12 +28,10 @@ def _all_to_all_single(
 
     if len(input_split_sizes) != len(output_split_sizes):
         raise AssertionError
-    send_counts = input_split_sizes
-    recv_counts = output_split_sizes
-    send_displacements = list(itertools.accumulate([0] + send_counts[:-1]))
-    recv_displacements = list(itertools.accumulate([0] + recv_counts[:-1]))
+    send_displacements = [sum(input_split_sizes[:i]) for i in range(len(input_split_sizes))]
+    recv_displacements = [sum(output_split_sizes[:i]) for i in range(len(output_split_sizes))]
     return torch.ops.npu_define.all_to_all_single_npu(input_tensor,
-        send_counts, send_displacements, recv_counts, recv_displacements, tag, ranks, group_size)
+        input_split_sizes, send_displacements, output_split_sizes, recv_displacements, tag, ranks, group_size)
 
 
 def npu_all_to_all_single_npu_meta(
@@ -122,8 +118,8 @@ def all_to_all_decomposition(
 ):
     send_counts = [tensor.numel() for tensor in input_tensor_list]
     recv_counts = [tensor.numel() for tensor in output_tensor_list]
-    send_displacements = list(itertools.accumulate([0] + send_counts[:-1]))
-    recv_displacements = list(itertools.accumulate([0] + recv_counts[:-1]))
+    send_displacements = [sum(send_counts[:i]) for i in range(len(send_counts))]
+    recv_displacements = [sum(recv_counts[:i]) for i in range(len(recv_counts))]
     output_shape_size = [list(tensor.size()) for tensor in output_tensor_list]
 
     input_tensor_list = [tensor.flatten() for tensor in input_tensor_list]

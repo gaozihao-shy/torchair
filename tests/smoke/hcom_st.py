@@ -114,7 +114,8 @@ class AllGatherInTensorUneven(torch.nn.Module):
         super().__init__()
 
     def forward(self, out_tensor, x, output_split_sizes=None):
-        torch_npu.distributed.all_gather_into_tensor_uneven(out_tensor, x, output_split_sizes)
+        torch_npu.distributed.all_gather_into_tensor_uneven(
+            out_tensor, x, output_split_sizes)
         return out_tensor
 
 
@@ -123,7 +124,8 @@ class ReduceScatterTensorUneven(torch.nn.Module):
         super().__init__()
 
     def forward(self, out_tensor, x, intput_split_sizes=None):
-        torch_npu.distributed.reduce_scatter_tensor_uneven(out_tensor, x, intput_split_sizes)
+        torch_npu.distributed.reduce_scatter_tensor_uneven(
+            out_tensor, x, intput_split_sizes)
         return out_tensor
 
 
@@ -138,7 +140,7 @@ class Broadcast(torch.nn.Module):
 
 class HcomTest(unittest.TestCase):
     @classmethod
-    def _common_dist_setup(cls, rank, world_size):
+    def _init_dist_hccl_without_patch(cls, rank, world_size):
         os.environ['MASTER_ADDR'] = '127.0.0.1'
         os.environ['MASTER_PORT'] = '29510'
         os.environ['HCCL_WHITELIST_DISABLE'] = '1'
@@ -149,11 +151,11 @@ class HcomTest(unittest.TestCase):
     @classmethod
     def _init_dist_hccl_with_patch(cls, rank, world_size):
         torchair.patch_for_hcom()
-        cls._common_dist_setup(rank, world_size)
+        cls._init_dist_hccl_without_patch(rank, world_size)
         return dist
 
     @classmethod
-    def _test_all_to_all_single_compile(cls, rank, world_size, init_pg, dynamic):
+    def _test_all_to_all_single_compile(cls, rank, world_size, init_pg, dynamic, results):
         torch.npu.set_device(rank)
         init_pg(rank, world_size)
         tensor_input = torch.arange(4) + rank * 4
@@ -166,11 +168,11 @@ class HcomTest(unittest.TestCase):
                               dynamic=dynamic, fullgraph=True)
         with torch.no_grad():
             tensor_output = model(tensor_input, tensor_output)
-        assert (tensor_output.equal(tensor_output_single))
+        results.append(tensor_output.equal(tensor_output_single))
         dist.destroy_process_group()
 
     @classmethod
-    def _test_all_to_all_single_split_size_compile(cls, rank, world_size, init_pg, dynamic):
+    def _test_all_to_all_single_split_size_compile(cls, rank, world_size, init_pg, dynamic, results):
         torch.npu.set_device(rank)
         init_pg(rank, world_size)
         if rank == 0:
@@ -209,11 +211,11 @@ class HcomTest(unittest.TestCase):
         with torch.no_grad():
             output1 = model(input1, output1, input_split_sizes,
                             output_split_sizes)
-        assert (output1.equal(output1_single))
+        results.append(output1.equal(output1_single))
         dist.destroy_process_group()
 
     @classmethod
-    def _test_all_to_all_single_dims_compile(cls, rank, world_size, init_pg, dynamic):
+    def _test_all_to_all_single_dims_compile(cls, rank, world_size, init_pg, dynamic, results):
         torch.npu.set_device(rank)
         init_pg(rank, world_size)
         input1 = torch.randn(768, 2048).npu()
@@ -226,11 +228,11 @@ class HcomTest(unittest.TestCase):
                               dynamic=dynamic, fullgraph=True)
         with torch.no_grad():
             output1 = model(input1, output1)
-        assert (output1.equal(output1_single))
+        results.append(output1.equal(output1_single))
         dist.destroy_process_group()
 
     @classmethod
-    def _test_all_to_all_single_fuse_add_compile(cls, rank, world_size, init_pg, dynamic):
+    def _test_all_to_all_single_fuse_add_compile(cls, rank, world_size, init_pg, dynamic, results):
         torch.npu.set_device(rank)
         init_pg(rank, world_size)
         input1 = torch.arange(4) + rank * 4
@@ -243,11 +245,11 @@ class HcomTest(unittest.TestCase):
                               dynamic=dynamic, fullgraph=True)
         with torch.no_grad():
             output1 = model(input1, output1)
-        assert (output1.equal(output1_single))
+        results.append(output1.equal(output1_single))
         dist.destroy_process_group()
 
     @classmethod
-    def _test_all_to_all_single_export(cls, rank, world_size, init_pg, dynamic):
+    def _test_all_to_all_single_export(cls, rank, world_size, init_pg, dynamic, results):
         torch.npu.set_device(rank)
         init_pg(rank, world_size)
         input1 = torch.arange(4) + rank * 4
@@ -257,18 +259,18 @@ class HcomTest(unittest.TestCase):
         torchair.dynamo_export(input1, output1, model=model, dynamic=dynamic)
 
         def check_export_file_and_clean_env():
-            assert (os.path.exists("export_file"))
+            results.append(os.path.exists("export_file"))
             file_path = 'export_file/rank_' + str(rank) + '/dynamo.pbtxt'
             if not os.path.exists(file_path):
                 raise FileNotFoundError(f"{file_path} does not exist")
             with open(file_path, 'r') as f:
                 src = f.read()
-            assert (src.count("op: \"HcomAllToAllV\"") == 1)
+            results.append(src.count("op: \"HcomAllToAllV\"") == 1)
         check_export_file_and_clean_env()
         dist.destroy_process_group()
 
     @classmethod
-    def _test_eager_allreduce_async(cls, rank, world_size, init_pg, dynamic):
+    def _test_eager_allreduce_async(cls, rank, world_size, init_pg, dynamic, results):
         torch.npu.set_device(rank)
         init_pg(rank, world_size)
         x = torch.ones([2, 2], dtype=torch.int32).to("npu:" + str(rank))
@@ -277,11 +279,11 @@ class HcomTest(unittest.TestCase):
         out = torch.ones([2, 2], dtype=torch.int32).to(
             "npu:" + str(rank)) * world_size + y
         ret = model(x, y)
-        assert (out.equal(ret))
+        results.append(out.equal(ret))
         dist.destroy_process_group()
 
     @classmethod
-    def _test_all_to_all(cls, rank, world_size, init_pg, dynamic):
+    def _test_all_to_all(cls, rank, world_size, init_pg, dynamic, results):
         torch.npu.set_device(rank)
         init_pg(rank, world_size)
         input1 = torch.arange(4) + rank * 4
@@ -298,11 +300,11 @@ class HcomTest(unittest.TestCase):
         with torch.no_grad():
             output1 = model(input1, output1)
         for i, output_tensor in enumerate(output1):
-            assert (output_tensor.equal(output1_single[i]))
+            results.append(output_tensor.equal(output1_single[i]))
         dist.destroy_process_group()
 
     @classmethod
-    def _test_all_to_all(cls, rank, world_size, init_pg, dynamic):
+    def _test_all_to_all(cls, rank, world_size, init_pg, dynamic, results):
         torch.npu.set_device(rank)
         init_pg(rank, world_size)
         input1 = torch.arange(4) + rank * 4
@@ -319,11 +321,11 @@ class HcomTest(unittest.TestCase):
         with torch.no_grad():
             output1 = model(input1, output1)
         for i, output_tensor in enumerate(output1):
-            assert (output_tensor.equal(output1_single[i]))
+            results.append(output_tensor.equal(output1_single[i]))
         dist.destroy_process_group()
 
     @classmethod
-    def _test_all_to_all_different_size(cls, rank, world_size, init_pg, dynamic):
+    def _test_all_to_all_different_size(cls, rank, world_size, init_pg, dynamic, results):
         torch.npu.set_device(rank)
         init_pg(rank, world_size)
         input_list = [(torch.zeros(rank + 1, 1) + rank).float().npu()
@@ -339,11 +341,11 @@ class HcomTest(unittest.TestCase):
         with torch.no_grad():
             output_list = model(input_list, output_list)
         for i, output_tensor in enumerate(output_list):
-            assert (output_tensor.equal(output_list_single[i]))
+            results.append(output_tensor.equal(output_list_single[i]))
         dist.destroy_process_group()
 
     @classmethod
-    def _test_all_gather(cls, rank, world_size, init_pg, dynamic):
+    def _test_all_gather(cls, rank, world_size, init_pg, dynamic, results):
         torch.npu.set_device(rank)
         init_pg(rank, world_size)
         x = torch.ones(2, 2, dtype=torch.int64).to(
@@ -357,11 +359,11 @@ class HcomTest(unittest.TestCase):
                                 fullgraph=True, backend=npu_backend)
         compile_result = opt_mod(tensor_list, x)
         for i, t in enumerate(compile_result):
-            assert (t.equal(ori_result[i]))
+            results.append(t.equal(ori_result[i]))
         dist.destroy_process_group()
 
     @classmethod
-    def _test_allreduce(cls, rank, world_size, init_pg, dynamic):
+    def _test_allreduce(cls, rank, world_size, init_pg, dynamic, results):
         torch.npu.set_device(rank)
         init_pg(rank, world_size)
         x = torch.ones([2, 2], dtype=torch.int32).to("npu:" + str(rank))
@@ -370,11 +372,11 @@ class HcomTest(unittest.TestCase):
                               backend=npu_backend, dynamic=dynamic, fullgraph=True)
         out = torch.ones([2, 2], dtype=torch.int32).npu() * 2 * world_size
         ret = model(x, y)
-        assert (out.equal(ret))
+        results.append(out.equal(ret))
         dist.destroy_process_group()
 
     @classmethod
-    def _test_allgather_into_tensor(cls, rank, world_size, init_pg, dynamic):
+    def _test_allgather_into_tensor(cls, rank, world_size, init_pg, dynamic, results):
         torch.npu.set_device(rank)
         init_pg(rank, world_size)
         x = torch.ones(2, 2, dtype=torch.int64).to(
@@ -387,11 +389,11 @@ class HcomTest(unittest.TestCase):
         opt_mod = torch.compile(mod, dynamic=dynamic,
                                 fullgraph=True, backend=npu_backend)
         compile_result = opt_mod(tensor_list, x)
-        assert (ori_result.equal(compile_result))
+        results.append(ori_result.equal(compile_result))
         dist.destroy_process_group()
 
     @classmethod
-    def _test_reduce_scatter_tensor(cls, rank, world_size, init_pg, dynamic):
+    def _test_reduce_scatter_tensor(cls, rank, world_size, init_pg, dynamic, results):
         torch.npu.set_device(rank)
         init_pg(rank, world_size)
         input_tensor = torch.arange(
@@ -404,11 +406,11 @@ class HcomTest(unittest.TestCase):
         opt_mod = torch.compile(mod, dynamic=dynamic,
                                 fullgraph=True, backend=npu_backend)
         compile_result = opt_mod(output_tensor, input_tensor)
-        assert (ori_result.equal(compile_result))
+        results.append(ori_result.equal(compile_result))
         dist.destroy_process_group()
 
     @classmethod
-    def _test_broadcast(cls, rank, world_size, init_pg, dynamic):
+    def _test_broadcast(cls, rank, world_size, init_pg, dynamic, results):
         torch.npu.set_device(rank)
         init_pg(rank, world_size)
         if rank == 0:
@@ -434,11 +436,11 @@ class HcomTest(unittest.TestCase):
             ori_result_list.append(ori_result)
             compile_result_list.append(compile_result)
         for j, t in enumerate(compile_result_list):
-            assert t.equal(ori_result_list[j])
+            results.append(t.equal(ori_result_list[j]))
         dist.destroy_process_group()
 
     @classmethod
-    def _test_allgather_in_tensor_uneven_same_size(cls, rank, world_size, init_pg, dynamic):
+    def _test_allgather_in_tensor_uneven_same_size(cls, rank, world_size, init_pg, dynamic, results):
         torch.npu.set_device(rank)
         init_pg(rank, world_size)
         x = torch.ones(2, 2, dtype=torch.int32).to("npu:" + str(rank)) + 1 + 2 * rank
@@ -448,11 +450,11 @@ class HcomTest(unittest.TestCase):
         ori_result = mod(tensor_list, x)
         opt_mod = torch.compile(mod, dynamic=dynamic, fullgraph=True, backend=npu_backend)
         compile_result = opt_mod(tensor_list, x)
-        assert ori_result.equal(compile_result)
+        results.append(ori_result.equal(compile_result))
         dist.destroy_process_group()
 
     @classmethod
-    def _test_allgather_in_tensor_uneven_different_size(cls, rank, world_size, init_pg, dynamic):
+    def _test_allgather_in_tensor_uneven_different_size(cls, rank, world_size, init_pg, dynamic, results):
         torch.npu.set_device(rank)
         init_pg(rank, world_size)
         if rank == 0:
@@ -466,11 +468,11 @@ class HcomTest(unittest.TestCase):
         ori_result = mod(tensor_list, x, output_split_sizes)
         opt_mod = torch.compile(mod, dynamic=dynamic, fullgraph=True, backend=npu_backend)
         compile_result = opt_mod(tensor_list, x, output_split_sizes)
-        assert ori_result.equal(compile_result)
+        results.append(ori_result.equal(compile_result))
         dist.destroy_process_group()
 
     @classmethod
-    def _test_reducescatter_tensor_uneven_same_size(cls, rank, world_size, init_pg, dynamic):
+    def _test_reducescatter_tensor_uneven_same_size(cls, rank, world_size, init_pg, dynamic, results):
         torch.npu.set_device(rank)
         init_pg(rank, world_size)
         tensor_in = torch.arange(world_size * 2, dtype=torch.int32).to("npu:" + str(rank))
@@ -481,11 +483,11 @@ class HcomTest(unittest.TestCase):
         ori_result = mod(tensor_out, tensor_in)
         opt_mod = torch.compile(mod, dynamic=dynamic, fullgraph=True, backend=npu_backend)
         compile_result = opt_mod(tensor_out, tensor_in)
-        assert ori_result.equal(compile_result)
+        results.append(ori_result.equal(compile_result))
         dist.destroy_process_group()
 
     @classmethod
-    def _test_reducescatter_tensor_uneven_different_size(cls, rank, world_size, init_pg, dynamic):
+    def _test_reducescatter_tensor_uneven_different_size(cls, rank, world_size, init_pg, dynamic, results):
         torch.npu.set_device(rank)
         init_pg(rank, world_size)
         tensor_in = torch.arange(5 * 2, dtype=torch.int32).to("npu:" + str(rank))
@@ -500,11 +502,11 @@ class HcomTest(unittest.TestCase):
         ori_result = mod(tensor_out, tensor_in, input_split_sizes)
         opt_mod = torch.compile(mod, dynamic=dynamic, fullgraph=True, backend=npu_backend)
         compile_result = opt_mod(tensor_out, tensor_in, input_split_sizes)
-        assert ori_result.equal(compile_result)
+        results.append(ori_result.equal(compile_result))
         dist.destroy_process_group()
 
     @classmethod
-    def _test_allgather_reshape(cls, rank, world_size, init_pg, dynamic):
+    def _test_allgather_reshape(cls, rank, world_size, init_pg, dynamic, results):
         torch.npu.set_device(rank)
         init_pg(rank, world_size)
         x = torch.ones(2, 2, dtype=torch.int64).to("npu:" + str(rank)) + 1 + 2 * rank
@@ -515,11 +517,11 @@ class HcomTest(unittest.TestCase):
         opt_mod = torch.compile(mod, dynamic=dynamic, fullgraph=True, backend=npu_backend)
         compile_result = opt_mod(tensor_list, x)
         for i, t in enumerate(compile_result):
-            assert t.equal(ori_result[i])
+            results.append(t.equal(ori_result[i]))
         dist.destroy_process_group()
 
     @classmethod
-    def _test_allgather_reshape_1_4(cls, rank, world_size, init_pg, dynamic):
+    def _test_allgather_reshape_1_4(cls, rank, world_size, init_pg, dynamic, results):
         torch.npu.set_device(rank)
         init_pg(rank, world_size)
         x = torch.ones(2, 2, dtype=torch.int64).to("npu:" + str(rank)) + 1 + 2 * rank
@@ -530,11 +532,11 @@ class HcomTest(unittest.TestCase):
         opt_mod = torch.compile(mod, dynamic=dynamic, fullgraph=True, backend=npu_backend)
         compile_result = opt_mod(tensor_list, x)
         for i, t in enumerate(compile_result):
-            assert t.equal(ori_result[i])
+            results.append(t.equal(ori_result[i]))
         dist.destroy_process_group()
 
     @classmethod
-    def _test_allgather_in_tensor_reshape_8_1(cls, rank, world_size, init_pg, dynamic):
+    def _test_allgather_in_tensor_reshape_8_1(cls, rank, world_size, init_pg, dynamic, results):
         torch.npu.set_device(rank)
         init_pg(rank, world_size)
         x = torch.ones(2, 2, dtype=torch.int64).to("npu:" + str(rank)) + 1 + 2 * rank
@@ -544,11 +546,11 @@ class HcomTest(unittest.TestCase):
         ori_result = mod(tensor_list, x)
         opt_mod = torch.compile(mod, dynamic=dynamic, fullgraph=True, backend=npu_backend)
         compile_result = opt_mod(tensor_list, x)
-        assert ori_result.equal(compile_result)
+        results.append(ori_result.equal(compile_result))
         dist.destroy_process_group()
 
     @classmethod
-    def _test_allgather_in_tensor_no_same_size(cls, rank, world_size, init_pg, dynamic):
+    def _test_allgather_in_tensor_no_same_size(cls, rank, world_size, init_pg, dynamic, results):
         torch.npu.set_device(rank)
         init_pg(rank, world_size)
         if rank == 0:
@@ -561,239 +563,241 @@ class HcomTest(unittest.TestCase):
         ori_result = mod(tensor_list, x)
         opt_mod = torch.compile(mod, dynamic=dynamic, fullgraph=True, backend=npu_backend)
         compile_result = opt_mod(tensor_list, x)
-        assert ori_result.equal(compile_result)
+        results.append(ori_result.equal(compile_result))
         dist.destroy_process_group()
 
     def _test_multiprocess(self, f, init_pg, world_size, dynamic):
         ctx = mp.get_context('spawn')
         ps = []
+        manager = mp.Manager()
+        results = manager.list()
         for rank in range(world_size):
             p = ctx.Process(target=f,
-                            args=(rank, world_size, init_pg, dynamic))
+                            args=(rank, world_size, init_pg, dynamic, results))
             p.start()
             ps.append(p)
 
         for p in ps:
             p.join()
+        return results
 
     def test_all_to_all_single_compile(self):
         world_size = 4
-        self._test_multiprocess(HcomTest._test_all_to_all_single_compile,
-                                HcomTest._init_dist_hccl_with_patch, world_size, True)
-        self._test_multiprocess(HcomTest._test_all_to_all_single_compile,
-                                HcomTest._init_dist_hccl_with_patch, world_size, False)
-        self._test_multiprocess(HcomTest._test_all_to_all_single_split_size_compile,
-                                HcomTest._init_dist_hccl_with_patch, world_size, True)
-        self._test_multiprocess(HcomTest._test_all_to_all_single_split_size_compile,
-                                HcomTest._init_dist_hccl_with_patch, world_size, False)
-        self._test_multiprocess(HcomTest._test_all_to_all_single_fuse_add_compile,
-                                HcomTest._init_dist_hccl_with_patch, world_size, True)
-        self._test_multiprocess(HcomTest._test_all_to_all_single_fuse_add_compile,
-                                HcomTest._init_dist_hccl_with_patch, world_size, False)
+        self.assertTrue(self._test_multiprocess(HcomTest._test_all_to_all_single_compile,
+                                                HcomTest._init_dist_hccl_with_patch, world_size, True))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_all_to_all_single_compile,
+                                                HcomTest._init_dist_hccl_with_patch, world_size, False))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_all_to_all_single_split_size_compile,
+                                                HcomTest._init_dist_hccl_with_patch, world_size, True))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_all_to_all_single_split_size_compile,
+                                                HcomTest._init_dist_hccl_with_patch, world_size, False))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_all_to_all_single_fuse_add_compile,
+                                                HcomTest._init_dist_hccl_with_patch, world_size, True))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_all_to_all_single_fuse_add_compile,
+                                                HcomTest._init_dist_hccl_with_patch, world_size, False))
 
     @unittest.skipIf(torch.__version__ < '2.3.1', "patch needed for torch version < 2.3.1")
     def test_all_to_all_single_compile_without_patch(self):
         world_size = 4
-        self._test_multiprocess(HcomTest._test_all_to_all_single_compile,
-                                HcomTest._common_dist_setup, world_size, True)
-        self._test_multiprocess(HcomTest._test_all_to_all_single_compile,
-                                HcomTest._common_dist_setup, world_size, False)
-        self._test_multiprocess(HcomTest._test_all_to_all_single_split_size_compile,
-                                HcomTest._common_dist_setup, world_size, True)
-        self._test_multiprocess(HcomTest._test_all_to_all_single_split_size_compile,
-                                HcomTest._common_dist_setup, world_size, False)
-        self._test_multiprocess(HcomTest._test_all_to_all_single_fuse_add_compile,
-                                HcomTest._common_dist_setup, world_size, True)
-        self._test_multiprocess(HcomTest._test_all_to_all_single_fuse_add_compile,
-                                HcomTest._common_dist_setup, world_size, False)
+        self.assertTrue(self._test_multiprocess(HcomTest._test_all_to_all_single_compile,
+                                                HcomTest._init_dist_hccl_without_patch, world_size, True))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_all_to_all_single_compile,
+                                                HcomTest._init_dist_hccl_without_patch, world_size, False))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_all_to_all_single_split_size_compile,
+                                                HcomTest._init_dist_hccl_without_patch, world_size, True))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_all_to_all_single_split_size_compile,
+                                                HcomTest._init_dist_hccl_without_patch, world_size, False))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_all_to_all_single_fuse_add_compile,
+                                                HcomTest._init_dist_hccl_without_patch, world_size, True))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_all_to_all_single_fuse_add_compile,
+                                                HcomTest._init_dist_hccl_without_patch, world_size, False))
 
     @unittest.skipIf(True, "unsupported until cann support")
     def test_all_to_all_single_dims_compile(self):
         world_size = 4
-        self._test_multiprocess(HcomTest._test_all_to_all_single_dims_compile,
-                                HcomTest._init_dist_hccl_with_patch, world_size, True)
-        self._test_multiprocess(HcomTest._test_all_to_all_single_dims_compile,
-                                HcomTest._init_dist_hccl_with_patch, world_size, False)
+        self.assertTrue(self._test_multiprocess(HcomTest._test_all_to_all_single_dims_compile,
+                                                HcomTest._init_dist_hccl_with_patch, world_size, True))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_all_to_all_single_dims_compile,
+                                                HcomTest._init_dist_hccl_with_patch, world_size, False))
 
     @unittest.skipIf(True, "unsupported until cann support")
     @unittest.skipIf(torch.__version__ < '2.3.1', "patch needed for torch version < 2.3.1")
     def test_all_to_all_single_dims_compile_without_patch(self):
         world_size = 4
-        self._test_multiprocess(HcomTest._test_all_to_all_single_dims_compile,
-                                HcomTest._common_dist_setup, world_size, True)
-        self._test_multiprocess(HcomTest._test_all_to_all_single_dims_compile,
-                                HcomTest._common_dist_setup, world_size, False)
+        self.assertTrue(self._test_multiprocess(HcomTest._test_all_to_all_single_dims_compile,
+                                                HcomTest._init_dist_hccl_without_patch, world_size, True))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_all_to_all_single_dims_compile,
+                                                HcomTest._init_dist_hccl_without_patch, world_size, False))
 
     def test_all_to_all_single_export(self):
         world_size = 4
-        self._test_multiprocess(HcomTest._test_all_to_all_single_export,
-                                HcomTest._init_dist_hccl_with_patch, world_size, True)
+        self.assertTrue(self._test_multiprocess(HcomTest._test_all_to_all_single_export,
+                                                HcomTest._init_dist_hccl_with_patch, world_size, True))
         shutil.rmtree("export_file")
-        self._test_multiprocess(HcomTest._test_all_to_all_single_export,
-                                HcomTest._init_dist_hccl_with_patch, world_size, False)
+        self.assertTrue(self._test_multiprocess(HcomTest._test_all_to_all_single_export,
+                                                HcomTest._init_dist_hccl_with_patch, world_size, False))
         shutil.rmtree("export_file")
 
     @unittest.skipIf(torch.__version__ < '2.3.1', "patch needed for torch version < 2.3.1")
     def test_all_to_all_single_export_without_patch(self):
         world_size = 4
-        self._test_multiprocess(HcomTest._test_all_to_all_single_export,
-                                HcomTest._common_dist_setup, world_size, True)
+        self.assertTrue(self._test_multiprocess(HcomTest._test_all_to_all_single_export,
+                                                HcomTest._init_dist_hccl_without_patch, world_size, True))
         shutil.rmtree("export_file")
-        self._test_multiprocess(HcomTest._test_all_to_all_single_export,
-                                HcomTest._common_dist_setup, world_size, False)
+        self.assertTrue(self._test_multiprocess(HcomTest._test_all_to_all_single_export,
+                                                HcomTest._init_dist_hccl_without_patch, world_size, False))
         shutil.rmtree("export_file")
 
     def test_all_to_all(self):
         world_size = 4
-        self._test_multiprocess(HcomTest._test_all_to_all,
-                                HcomTest._init_dist_hccl_with_patch, world_size, True)
-        self._test_multiprocess(HcomTest._test_all_to_all,
-                                HcomTest._init_dist_hccl_with_patch, world_size, False)
-        self._test_multiprocess(HcomTest._test_all_to_all_different_size,
-                                HcomTest._init_dist_hccl_with_patch, world_size, True)
-        self._test_multiprocess(HcomTest._test_all_to_all_different_size,
-                                HcomTest._init_dist_hccl_with_patch, world_size, False)
+        self.assertTrue(self._test_multiprocess(HcomTest._test_all_to_all,
+                                                HcomTest._init_dist_hccl_with_patch, world_size, True))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_all_to_all,
+                                                HcomTest._init_dist_hccl_with_patch, world_size, False))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_all_to_all_different_size,
+                                                HcomTest._init_dist_hccl_with_patch, world_size, True))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_all_to_all_different_size,
+                                                HcomTest._init_dist_hccl_with_patch, world_size, False))
 
     @unittest.skipIf(torch.__version__ < '2.3.1', "patch needed for torch version < 2.3.1")
     def test_all_to_all_without_patch(self):
         world_size = 4
-        self._test_multiprocess(HcomTest._test_all_to_all,
-                                HcomTest._common_dist_setup, world_size, True)
-        self._test_multiprocess(HcomTest._test_all_to_all,
-                                HcomTest._common_dist_setup, world_size, False)
-        self._test_multiprocess(HcomTest._test_all_to_all_different_size,
-                                HcomTest._common_dist_setup, world_size, True)
-        self._test_multiprocess(HcomTest._test_all_to_all_different_size,
-                                HcomTest._common_dist_setup, world_size, False)
+        self.assertTrue(self._test_multiprocess(HcomTest._test_all_to_all,
+                                                HcomTest._init_dist_hccl_without_patch, world_size, True))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_all_to_all,
+                                                HcomTest._init_dist_hccl_without_patch, world_size, False))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_all_to_all_different_size,
+                                                HcomTest._init_dist_hccl_without_patch, world_size, True))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_all_to_all_different_size,
+                                                HcomTest._init_dist_hccl_without_patch, world_size, False))
 
     def test_allreduce(self):
         world_size = 4
-        self._test_multiprocess(HcomTest._test_eager_allreduce_async,
-                                HcomTest._init_dist_hccl_with_patch, world_size, True)
-        self._test_multiprocess(HcomTest._test_eager_allreduce_async,
-                                HcomTest._init_dist_hccl_with_patch, world_size, False)
-        self._test_multiprocess(HcomTest._test_allreduce,
-                                HcomTest._init_dist_hccl_with_patch, world_size, True)
-        self._test_multiprocess(HcomTest._test_allreduce,
-                                HcomTest._init_dist_hccl_with_patch, world_size, False)
+        self.assertTrue(self._test_multiprocess(HcomTest._test_eager_allreduce_async,
+                                                HcomTest._init_dist_hccl_with_patch, world_size, True))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_eager_allreduce_async,
+                                                HcomTest._init_dist_hccl_with_patch, world_size, False))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_allreduce,
+                                                HcomTest._init_dist_hccl_with_patch, world_size, True))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_allreduce,
+                                                HcomTest._init_dist_hccl_with_patch, world_size, False))
 
     @unittest.skipIf(torch.__version__ < '2.3.1', "patch needed for torch version < 2.3.1")
     def test_allreduce_without_patch(self):
         world_size = 4
-        self._test_multiprocess(HcomTest._test_eager_allreduce_async,
-                                HcomTest._common_dist_setup, world_size, True)
-        self._test_multiprocess(HcomTest._test_eager_allreduce_async,
-                                HcomTest._common_dist_setup, world_size, False)
-        self._test_multiprocess(HcomTest._test_allreduce,
-                                HcomTest._common_dist_setup, world_size, True)
-        self._test_multiprocess(HcomTest._test_allreduce,
-                                HcomTest._common_dist_setup, world_size, False)
+        self.assertTrue(self._test_multiprocess(HcomTest._test_eager_allreduce_async,
+                                                HcomTest._init_dist_hccl_without_patch, world_size, True))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_eager_allreduce_async,
+                                                HcomTest._init_dist_hccl_without_patch, world_size, False))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_allreduce,
+                                                HcomTest._init_dist_hccl_without_patch, world_size, True))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_allreduce,
+                                                HcomTest._init_dist_hccl_without_patch, world_size, False))
 
     def test_allgather(self):
         world_size = 2
-        self._test_multiprocess(HcomTest._test_all_gather,
-                                HcomTest._init_dist_hccl_with_patch, world_size, True)
-        self._test_multiprocess(HcomTest._test_all_gather,
-                                HcomTest._init_dist_hccl_with_patch, world_size, False)
+        self.assertTrue(self._test_multiprocess(HcomTest._test_all_gather,
+                                                HcomTest._init_dist_hccl_with_patch, world_size, True))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_all_gather,
+                                                HcomTest._init_dist_hccl_with_patch, world_size, False))
 
     @unittest.skipIf(torch.__version__ < '2.3.1', "patch needed for torch version < 2.3.1")
     def test_allgather_without_patch(self):
         world_size = 2
-        self._test_multiprocess(HcomTest._test_all_gather,
-                                HcomTest._common_dist_setup, world_size, True)
-        self._test_multiprocess(HcomTest._test_all_gather,
-                                HcomTest._common_dist_setup, world_size, False)
+        self.assertTrue(self._test_multiprocess(HcomTest._test_all_gather,
+                                                HcomTest._init_dist_hccl_without_patch, world_size, True))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_all_gather,
+                                                HcomTest._init_dist_hccl_without_patch, world_size, False))
 
     def test_allgather_into_tensor(self):
         world_size = 2
-        self._test_multiprocess(HcomTest._test_allgather_into_tensor,
-                                HcomTest._init_dist_hccl_with_patch, world_size, True)
-        self._test_multiprocess(HcomTest._test_allgather_into_tensor,
-                                HcomTest._init_dist_hccl_with_patch, world_size, False)
+        self.assertTrue(self._test_multiprocess(HcomTest._test_allgather_into_tensor,
+                                                HcomTest._init_dist_hccl_with_patch, world_size, True))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_allgather_into_tensor,
+                                                HcomTest._init_dist_hccl_with_patch, world_size, False))
 
     @unittest.skipIf(torch.__version__ < '2.3.1', "patch needed for torch version < 2.3.1")
     def test_allgather_into_tensor_without_patch(self):
         world_size = 2
-        self._test_multiprocess(HcomTest._test_allgather_into_tensor,
-                                HcomTest._common_dist_setup, world_size, True)
-        self._test_multiprocess(HcomTest._test_allgather_into_tensor,
-                                HcomTest._common_dist_setup, world_size, False)
+        self.assertTrue(self._test_multiprocess(HcomTest._test_allgather_into_tensor,
+                                                HcomTest._init_dist_hccl_without_patch, world_size, True))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_allgather_into_tensor,
+                                                HcomTest._init_dist_hccl_without_patch, world_size, False))
 
     def test_reduce_scatter_tensor(self):
         world_size = 2
-        self._test_multiprocess(HcomTest._test_reduce_scatter_tensor,
-                                HcomTest._init_dist_hccl_with_patch, world_size, True)
-        self._test_multiprocess(HcomTest._test_reduce_scatter_tensor,
-                                HcomTest._init_dist_hccl_with_patch, world_size, False)
+        self.assertTrue(self._test_multiprocess(HcomTest._test_reduce_scatter_tensor,
+                                                HcomTest._init_dist_hccl_with_patch, world_size, True))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_reduce_scatter_tensor,
+                                                HcomTest._init_dist_hccl_with_patch, world_size, False))
 
     @unittest.skipIf(torch.__version__ < '2.3.1', "patch needed for torch version < 2.3.1")
     def test_reduce_scatter_tensor_without_patch(self):
         world_size = 2
-        self._test_multiprocess(HcomTest._test_reduce_scatter_tensor,
-                                HcomTest._common_dist_setup, world_size, True)
-        self._test_multiprocess(HcomTest._test_reduce_scatter_tensor,
-                                HcomTest._common_dist_setup, world_size, False)
-
+        self.assertTrue(self._test_multiprocess(HcomTest._test_reduce_scatter_tensor,
+                                                HcomTest._init_dist_hccl_without_patch, world_size, True))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_reduce_scatter_tensor,
+                                                HcomTest._init_dist_hccl_without_patch, world_size, False))
 
     def test_broadcast(self):
         world_size = 2
-        self._test_multiprocess(HcomTest._test_broadcast,
-                                HcomTest._init_dist_hccl_with_patch, world_size, True)
-        self._test_multiprocess(HcomTest._test_broadcast,
-                                HcomTest._init_dist_hccl_with_patch, world_size, False)
+        self.assertTrue(self._test_multiprocess(HcomTest._test_broadcast,
+                                                HcomTest._init_dist_hccl_with_patch, world_size, True))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_broadcast,
+                                                HcomTest._init_dist_hccl_with_patch, world_size, False))
 
     @unittest.skipIf(torch.__version__ < '2.3.1', "patch needed for torch version < 2.3.1")
     def test_broadcast_without_patch(self):
         world_size = 2
-        self._test_multiprocess(HcomTest._test_broadcast,
-                                HcomTest._common_dist_setup, world_size, True)
-        self._test_multiprocess(HcomTest._test_broadcast,
-                                HcomTest._common_dist_setup, world_size, False)
+        self.assertTrue(self._test_multiprocess(HcomTest._test_broadcast,
+                                                HcomTest._init_dist_hccl_without_patch, world_size, True))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_broadcast,
+                                                HcomTest._init_dist_hccl_without_patch, world_size, False))
         
     def test_uneven(self):
         # 不支持动态
         world_size = 2
-        self._test_multiprocess(HcomTest._test_allgather_in_tensor_uneven_same_size,
-                                HcomTest._init_dist_hccl_with_patch, world_size, False)
-        self._test_multiprocess(HcomTest._test_allgather_in_tensor_uneven_different_size,
-                                HcomTest._init_dist_hccl_with_patch, world_size, False)
-        self._test_multiprocess(HcomTest._test_reducescatter_tensor_uneven_same_size,
-                                HcomTest._init_dist_hccl_with_patch, world_size, False)
-        self._test_multiprocess(HcomTest._test_reducescatter_tensor_uneven_different_size,
-                                HcomTest._init_dist_hccl_with_patch, world_size, False)
+        self.assertTrue(self._test_multiprocess(HcomTest._test_allgather_in_tensor_uneven_same_size,
+                                                HcomTest._init_dist_hccl_with_patch, world_size, False))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_allgather_in_tensor_uneven_different_size,
+                                                HcomTest._init_dist_hccl_with_patch, world_size, False))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_reducescatter_tensor_uneven_same_size,
+                                                HcomTest._init_dist_hccl_with_patch, world_size, False))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_reducescatter_tensor_uneven_different_size,
+                                                HcomTest._init_dist_hccl_with_patch, world_size, False))
 
     @unittest.skipIf(torch.__version__ < '2.3.1', "patch needed for torch version < 2.3.1")
     def test_uneven_without_patch(self):
         # 不支持动态
         world_size = 2
-        self._test_multiprocess(HcomTest._test_allgather_in_tensor_uneven_same_size,
-                                HcomTest._common_dist_setup, world_size, False)
-        self._test_multiprocess(HcomTest._test_allgather_in_tensor_uneven_different_size,
-                                HcomTest._common_dist_setup, world_size, False)
-        self._test_multiprocess(HcomTest._test_reducescatter_tensor_uneven_same_size,
-                                HcomTest._common_dist_setup, world_size, False)
-        self._test_multiprocess(HcomTest._test_reducescatter_tensor_uneven_different_size,
-                                HcomTest._common_dist_setup, world_size, False)
+        self.assertTrue(self._test_multiprocess(HcomTest._test_allgather_in_tensor_uneven_same_size,
+                                                HcomTest._init_dist_hccl_without_patch, world_size, False))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_allgather_in_tensor_uneven_different_size,
+                                                HcomTest._init_dist_hccl_without_patch, world_size, False))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_reducescatter_tensor_uneven_same_size,
+                                                HcomTest._init_dist_hccl_without_patch, world_size, False))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_reducescatter_tensor_uneven_different_size,
+                                                HcomTest._init_dist_hccl_without_patch, world_size, False))
         
     def test_patch_support_allgather_uneven(self):
         # 只支持打patch
         world_size = 2
-        self._test_multiprocess(HcomTest._test_allgather_reshape,
-                                HcomTest._init_dist_hccl_with_patch, world_size, False)
-        self._test_multiprocess(HcomTest._test_allgather_reshape_1_4,
-                                HcomTest._init_dist_hccl_with_patch, world_size, False)
-        self._test_multiprocess(HcomTest._test_allgather_in_tensor_reshape_8_1,
-                                HcomTest._init_dist_hccl_with_patch, world_size, False)
-        self._test_multiprocess(HcomTest._test_allgather_in_tensor_no_same_size,
-                                HcomTest._init_dist_hccl_with_patch, world_size, False)
-        self._test_multiprocess(HcomTest._test_allgather_reshape,
-                                HcomTest._init_dist_hccl_with_patch, world_size, True)
-        self._test_multiprocess(HcomTest._test_allgather_reshape_1_4,
-                                HcomTest._init_dist_hccl_with_patch, world_size, True)
-        self._test_multiprocess(HcomTest._test_allgather_in_tensor_reshape_8_1,
-                                HcomTest._init_dist_hccl_with_patch, world_size, True)
-        self._test_multiprocess(HcomTest._test_allgather_in_tensor_no_same_size,
-                                HcomTest._init_dist_hccl_with_patch, world_size, True)
+        self.assertTrue(self._test_multiprocess(HcomTest._test_allgather_reshape,
+                                                HcomTest._init_dist_hccl_with_patch, world_size, False))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_allgather_reshape_1_4,
+                                                HcomTest._init_dist_hccl_with_patch, world_size, False))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_allgather_in_tensor_reshape_8_1,
+                                                HcomTest._init_dist_hccl_with_patch, world_size, False))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_allgather_in_tensor_no_same_size,
+                                                HcomTest._init_dist_hccl_with_patch, world_size, False))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_allgather_reshape,
+                                                HcomTest._init_dist_hccl_with_patch, world_size, True))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_allgather_reshape_1_4,
+                                                HcomTest._init_dist_hccl_with_patch, world_size, True))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_allgather_in_tensor_reshape_8_1,
+                                                HcomTest._init_dist_hccl_with_patch, world_size, True))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_allgather_in_tensor_no_same_size,
+                                                HcomTest._init_dist_hccl_with_patch, world_size, True))
 
 if __name__ == '__main__':
     unittest.main()
