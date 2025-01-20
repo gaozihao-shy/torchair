@@ -5,6 +5,7 @@ import functools
 import threading
 import contextlib
 import inspect
+import os
 from enum import Enum
 from abc import abstractmethod
 import numpy as np
@@ -116,7 +117,10 @@ class DataType:
     DT_INT2 = 31            # int2 type
     DT_UINT2 = 32           # uint2 type
     DT_COMPLEX32 = 33       # complex64 type
-    DT_MAX = 34             # Mark the boundaries of data types
+    DT_HIFLOAT8 = 34        # hifloat8 type
+    DT_FLOAT8_E5M2 = 35     # float8_e5m2 type
+    DT_FLOAT8_E4M3FN = 36   # float8_e4m3fn type
+    DT_MAX = 37             # Mark the boundaries of data types
 
     __module__ = "torchair.ge"
 
@@ -176,8 +180,26 @@ def torch_type_to_ge_type(dtype, m=DataType):
         return m.DT_QINT32
     if dtype == torch.quint4x2:
         return m.DT_INT4
+    if dtype == torch.bits8 and is_bits8_represented_by_hif8():
+        return m.DT_HIFLOAT8
+    if dtype == torch.bits8 and not is_bits8_represented_by_hif8():
+        return m.DT_UNDEFINED
+    if dtype == torch.float8_e5m2:
+        return m.DT_FLOAT8_E5M2
+    if dtype == torch.float8_e4m3fn:
+        return m.DT_FLOAT8_E4M3FN
 
     raise RuntimeError(f"Unsupported torch type {dtype} by ge")
+
+
+def is_bits8_represented_by_hif8():
+    can_represent = False
+    try:
+        can_represent = (os.getenv("bits8", None) == 'hif8')
+    except Exception:
+        return False
+
+    return can_represent
 
 
 def ge_type_to_torch_type(dtype: DataType) -> torch.dtype:
@@ -215,6 +237,12 @@ def ge_type_to_torch_type(dtype: DataType) -> torch.dtype:
         return torch.quint8
     if dtype == DataType.DT_QINT32:
         return torch.qint32
+    if dtype == DataType.DT_HIFLOAT8:
+        return torch.bits8
+    if dtype == DataType.DT_FLOAT8_E5M2:
+        return torch.float8_e5m2
+    if dtype == DataType.DT_FLOAT8_E4M3FN:
+        return torch.float8_e4m3fn
 
     raise RuntimeError(f"Unsupported ge type {dtype} by torch")
 
@@ -296,6 +324,12 @@ def _ge_dtype_to_ge_proto_dtype(dtype: DataType) -> np.dtype:
         return ProtoDataType.DT_QUINT8
     if dtype == DataType.DT_QINT32:
         return ProtoDataType.DT_QINT32
+    if dtype == DataType.DT_HIFLOAT8:
+        return ProtoDataType.DT_HIFLOAT8
+    if dtype == DataType.DT_FLOAT8_E5M2:
+        return ProtoDataType.DT_FLOAT8_E5M2
+    if dtype == DataType.DT_FLOAT8_E4M3FN:
+        return ProtoDataType.DT_FLOAT8_E4M3FN
 
     raise ValueError(f"Unsupported ge dtype {dtype}")
 
@@ -335,6 +369,12 @@ def _ge_proto_dtype_to_ge_dtype(dtype: ProtoDataType):
         return DataType.DT_QUINT8
     if dtype == ProtoDataType.DT_QINT32:
         return DataType.DT_QINT32
+    if dtype == ProtoDataType.DT_HIFLOAT8:
+        return DataType.DT_HIFLOAT8
+    if dtype == ProtoDataType.DT_FLOAT8_E5M2:
+        return DataType.DT_FLOAT8_E5M2
+    if dtype == ProtoDataType.DT_FLOAT8_E4M3FN:
+        return DataType.DT_FLOAT8_E4M3FN
 
     raise ValueError(f"Unsupported ge proto dtype {dtype}")
 
@@ -360,6 +400,12 @@ def _ge_proto_dtype_str(dtype: ProtoDataType) -> str:
         return "DT_BOOL"
     if dtype == ProtoDataType.DT_BF16:
         return "DT_BF16"
+    if dtype == ProtoDataType.DT_HIFLOAT8:
+        return "DT_HIFLOAT8"
+    if dtype == ProtoDataType.DT_FLOAT8_E5M2:
+        return "DT_FLOAT8_E5M2"
+    if dtype == ProtoDataType.DT_FLOAT8_E4M3FN:
+        return "DT_FLOAT8_E4M3FN"
 
     return "Unknown"
 
