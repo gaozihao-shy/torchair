@@ -113,6 +113,66 @@ REG_OP(AllGatherMatmul)
     .OP_END_FACTORY_REG(AllGatherMatmul)
 
 /**
+* @brief Fusion op DequantRopeQuantKVCache.
+
+* @par Inputs:
+* thirteen inputs, including:
+* @li x: A Tensor with shape (B, S, H), H is (Nq+Nkv+Nkv)*D, format support ND.
+* The type support float16, bf16, float32.
+* @li cos: A Tensor with shape (B, S, 1, D). The type support float16, bf16, format support ND.
+* @li sin: A Tensor with shape (B, S, 1, D). The type support float16, bf16, format support ND.
+* @li k_cache: A Tensor with shape (B, S_C, Nkv, D). The type support int8, format support ND.
+* @li v_cache: A Tensor with shape (B, S_C, Nkv, D). The type support int8, format support ND.
+* @li indices: A Tensor with shape (B). The type support int32, format support ND.,
+* @li scale_k: A Tensor with shape (D). The type support float32, bf16, format support ND..
+* @li scale_v: A Tensor with shape (D). The type support float32, bf16, format support ND..
+* @li offset_k: A Tensor with shape (D). An optional input parameter. The type support int32, float32, bf16.
+* format support ND.
+* @li offset_v: A Tensor with shape (D). An optional input parameter. The type support int32, float32, bf16.
+* format support ND.
+* @li weight_scale: A Tensor. An optional input parameter. The type support float32, bf16.
+* @li activation_scale: A Tensor. An optional input parameter. The type support float32.
+* @li bias: A Tensor. An optional input parameter. The type support float32, bf16, float16, int32.
+
+* @par Attributes:
+* @li size_splits: A list of int. Specifies the size of spliting qkv.
+* @li quant_mode: A string. A optional attribute. Specifies the method of quant. Default: "static".
+* @li layout: A string. A optional attribute. Specifies the format of input. Default: "BSND".
+* @li kv_output: A bool. A optional attribute. Whether to output kv. Default: "false".
+
+* @par Outputs:
+* @li q: A Tensor with shape (B, S, Nq, D). The type support float16, bf16.
+* @li k: A Tensor with shape (B, S, Nkv, D). The type support float16, bf16.
+* @li v: A Tensor with shape (B, S, Nkv, D). The type support float16, bf16.
+* @li k_cache: A Tensor with shape (B, S_C, Nkv, D). The type support int8, format support ND.
+* @li v_cache: A Tensor with shape (B, S_C, Nkv, D). The type support int8, format support ND.
+*/
+REG_OP(DequantRopeQuantKVCache)
+    .INPUT(x, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT32}))
+    .INPUT(cos, TensorType({DT_FLOAT16, DT_BF16}))
+    .INPUT(sin, TensorType({DT_FLOAT16, DT_BF16}))
+    .INPUT(k_cache, TensorType({DT_INT8}))
+    .INPUT(v_cache, TensorType({DT_INT8}))
+    .INPUT(indices, TensorType({DT_INT32, DT_INT64}))
+    .INPUT(scale_k, TensorType({DT_FLOAT32, DT_BF16}))
+    .INPUT(scale_v, TensorType({DT_FLOAT32, DT_BF16}))
+    .OPTIONAL_INPUT(offset_k, TensorType({DT_INT32, DT_FLOAT32, DT_BF16}))
+    .OPTIONAL_INPUT(offset_v, TensorType({DT_INT32, DT_FLOAT32, DT_BF16}))
+    .OPTIONAL_INPUT(weight_scale, TensorType({DT_FLOAT32, DT_BF16}))
+    .OPTIONAL_INPUT(activation_scale, TensorType({DT_FLOAT32}))
+    .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT32,DT_BF16, DT_FLOAT16, DT_INT32}))
+    .OUTPUT(q, TensorType({DT_FLOAT16, DT_BF16}))
+    .OUTPUT(k, TensorType({DT_FLOAT16, DT_BF16}))
+    .OUTPUT(v, TensorType({DT_FLOAT16, DT_BF16}))
+    .OUTPUT(k_cache, TensorType({DT_INT8}))
+    .OUTPUT(v_cache, TensorType({DT_INT8}))
+    .REQUIRED_ATTR(size_splits, ListInt)
+    .ATTR(quant_mode, String, "static")
+    .ATTR(layout, String, "BSND")
+    .ATTR(kv_output, Bool, false)
+    .OP_END_FACTORY_REG(DequantRopeQuantKVCache)
+
+/**
 * @brief Function WeightQuantBatchMatmulV2. \n
 
 * @par Inputs:
