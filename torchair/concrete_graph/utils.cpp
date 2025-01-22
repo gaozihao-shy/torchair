@@ -246,6 +246,9 @@ Status AtDtypeToGeDtype(const c10::ScalarType &dtype, ge::DataType &ge_dtype) {
     ATEN2GE_MAP_TYPE(c10::ScalarType::ComplexHalf, ge::DataType::DT_COMPLEX32);
     ATEN2GE_MAP_TYPE(c10::ScalarType::ComplexFloat, ge::DataType::DT_COMPLEX64);
     ATEN2GE_MAP_TYPE(c10::ScalarType::ComplexDouble, ge::DataType::DT_COMPLEX128);
+    ATEN2GE_MAP_TYPE(c10::ScalarType::Float8_e5m2, ge::DataType::DT_FLOAT8_E5M2);
+    ATEN2GE_MAP_TYPE(c10::ScalarType::Float8_e4m3fn, ge::DataType::DT_FLOAT8_E4M3FN);
+    ATEN2GE_MAP_TYPE(c10::ScalarType::Bits8, ge::DataType::DT_UNDEFINED);
     default:
       return Status::Error("Unsupported torch type %d by ge", dtype);
   }
@@ -270,6 +273,9 @@ Status GeDtypeToAtDtype(const ge::DataType &ge_dtype, c10::ScalarType &dtype) {
     GE2ATEN_MAP_TYPE(ge::DataType::DT_COMPLEX32, c10::ScalarType::ComplexHalf);
     GE2ATEN_MAP_TYPE(ge::DataType::DT_COMPLEX64, c10::ScalarType::ComplexFloat);
     GE2ATEN_MAP_TYPE(ge::DataType::DT_COMPLEX128, c10::ScalarType::ComplexDouble);
+    GE2ATEN_MAP_TYPE(ge::DataType::DT_FLOAT8_E5M2, c10::ScalarType::Float8_e5m2);
+    GE2ATEN_MAP_TYPE(ge::DataType::DT_FLOAT8_E4M3FN, c10::ScalarType::Float8_e4m3fn);
+    GE2ATEN_MAP_TYPE(ge::DataType::DT_HIFLOAT8, c10::ScalarType::Bits8);
     default:
       return Status::Error("Unsupported ge type %d by torch", ge_dtype);
   }
@@ -346,9 +352,27 @@ Status AssembleDataAndShapeToGe(const at::Tensor &tensor, gert::Tensor &ge_tenso
   return Status::Success();
 }
 
+static bool bits8_eq_hif8 = []() {
+  const char *env_bits8 = std::getenv("bits8");
+  if (env_bits8 != nullptr && std::string(env_bits8) == "hif8") {
+    return true;
+  }
+  return false;
+};
+
+void ChangeBits8ToHif8BasedOnEnv(const c10::ScalarType &dtype, ge::DataType &ge_dtype) {
+  if (dtype != c10::ScalarType::Bits8) {
+    return;
+  }
+  if (bits8_eq_hif8) {
+    ge_dtype = ge::DataType::DT_HIFLOAT8;
+  }
+}
+
 Status AtTensorToGeTensor(const at::Tensor &tensor, ge::Tensor &ge_tensor) {
   ge::DataType ge_dtype = ge::DT_UNDEFINED;
   TNG_RETURN_IF_ERROR(AtDtypeToGeDtype(tensor.dtype().toScalarType(), ge_dtype));
+  ChangeBits8ToHif8BasedOnEnv(tensor.dtype().toScalarType(), ge_dtype);
   ge_tensor.SetDataType(ge_dtype);
   ge_tensor.SetFormat(ge::FORMAT_ND);
   ge_tensor.SetPlacement(tensor.device().is_privateuseone() ? ge::Placement::kPlacementDevice
@@ -361,6 +385,7 @@ Status AtTensorToGeTensor(const at::Tensor &tensor, ge::Tensor &ge_tensor) {
 Status AtTensorToGeTensor(const at::Tensor &tensor, gert::Tensor &ge_tensor) {
   ge::DataType ge_dtype = ge::DT_UNDEFINED;
   TNG_RETURN_IF_ERROR(AtDtypeToGeDtype(tensor.dtype().toScalarType(), ge_dtype));
+  ChangeBits8ToHif8BasedOnEnv(tensor.dtype().toScalarType(), ge_dtype);
   ge_tensor.SetDataType(ge_dtype);
   ge_tensor.SetOriginFormat(ge::FORMAT_ND);
   ge_tensor.SetStorageFormat(ge::FORMAT_ND);

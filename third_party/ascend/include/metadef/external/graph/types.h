@@ -78,6 +78,9 @@ enum DataType {
   DT_INT2 = 31,            // int2 type
   DT_UINT2 = 32,           // uint2 type
   DT_COMPLEX32 = 33,       // complex32 type
+  DT_HIFLOAT8 = 34,        // hifloat8 type
+  DT_FLOAT8_E5M2 = 35,     // float8_e5m2 type
+  DT_FLOAT8_E4M3FN = 36,   // float8_e4m3fn type
   DT_MAX                   // Mark the boundaries of data types
 };
 

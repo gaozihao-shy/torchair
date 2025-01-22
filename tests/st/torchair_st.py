@@ -1803,6 +1803,55 @@ class TorchairSt(unittest.TestCase):
             updates = torch.ones([1, 1, 1, 8], dtype=torch.int32).to(npu_device)
             z = executor.run([copy, indices, updates])
             self.assertTrue(z[0].data_ptr() == copy.data_ptr())
+            
+    def test_torch_fp8(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x, y, z):
+                x_e4m3fn = x.to(torch.float8_e4m3fn)
+                y_fp = y.to(torch.float)
+                y_e5m2_ = y_fp.to(torch.float8_e5m2)
+                z_fp = z.to(torch.float)
+                return x_e4m3fn, y_e5m2_, z_fp
+
+        model = Model()
+        model = torch.compile(model, backend=npu_backend, dynamic=True, fullgraph=True)
+        x = torch.randn([10, 2])
+        y = torch.randn([10, 2])
+        z = torch.randn([10, 2])
+        y_e5m2 = y.to(torch.float8_e5m2)
+        z_e4m3fn = z.to(torch.float8_e4m3fn)
+        res1, res2, res3 = model(x, y_e5m2, z_e4m3fn)
+        self.assertEqual(torch.float8_e4m3fn, res1.dtype)
+        self.assertEqual(torch.float8_e5m2, res2.dtype)
+        self.assertEqual(torch.float, res3.dtype)
+
+    def test_torch_hif8(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x, y):
+                x_hif8 = x.to(torch.bits8)
+                y_fp = y.to(torch.float)
+                return x_hif8, y_fp
+
+        os.environ['bits8'] = 'hif8'
+        model = Model()
+        model = torch.compile(model, backend=npu_backend, dynamic=True, fullgraph=True)
+        import _privateuse1_backend
+        npu_device = _privateuse1_backend.npu_device()
+        torch.utils.rename_privateuse1_backend("npu")
+
+        in_shape = [10, 2]
+        x_fp = torch.randn(in_shape, dtype=torch.float).to(npu_device)
+        y_fp = torch.randn(in_shape, dtype=torch.float).to(npu_device)
+        y_hif8 = y_fp.to(torch.bits8)
+        res1, res2 = model(x_fp, y_hif8)
+        self.assertEqual(torch.bits8, res1.dtype)
+        self.assertEqual(torch.float, res2.dtype)
 
 if __name__ == '__main__':
     unittest.main()
