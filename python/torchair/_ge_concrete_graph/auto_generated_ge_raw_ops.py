@@ -76415,6 +76415,101 @@ def AllGatherMatmul(x1: Tensor,
     return y, gather_out
 
 
+# This api is auto-generated from IR AllGatherQuantBatchMatMul
+@auto_convert_to_tensor([False, False, False, False, False, False], [False, False, False, True, True, True])
+def AllGatherQuantBatchMatMul(x1: Tensor,
+                              x2: Tensor,
+                              scale: Tensor,
+                              bias: Optional[Tensor],
+                              pertoken_scale: Optional[Tensor],
+                              compress_index: Optional[Tensor],
+                              *,
+                              dtype: int,
+                              group: str,
+                              rank_size: int,
+                              transpose_x2: bool = False,
+                              compress_info: List[int] = [],
+                              gather_axis: int = 0,
+                              comm_turn: int = 0,
+                              gather_out_flag: bool = False,
+                              dependencies=[],
+                              node_name=None):
+    """REG_OP(AllGatherQuantBatchMatMul)\n
+    .INPUT(x1, TensorType({DT_INT8}))\n
+    .INPUT(x2, TensorType({DT_INT8}))\n
+    .INPUT(scale, TensorType({DT_UINT64, DT_FLOAT, DT_INT64, DT_BF16}))\n
+    .OPTIONAL_INPUT(bias, TensorType({DT_INT32, DT_BF16}))\n
+    .OPTIONAL_INPUT(pertoken_scale, TensorType({DT_FLOAT}))\n
+    .OPTIONAL_INPUT(compress_index, TensorType({DT_INT8}))\n
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))\n
+    .OUTPUT(gather_x1, TensorType({DT_INT8}))\n
+    .OUTPUT(gather_pertoken_scale, TensorType({DT_FLOAT}))\n
+    .REQUIRED_ATTR(dtype, Int)\n
+    .REQUIRED_ATTR(group, String)\n
+    .REQUIRED_ATTR(rank_size, Int)\n
+    .ATTR(transpose_x2, Bool, false)\n
+    .ATTR(compress_info, ListInt, {})\n
+    .ATTR(gather_axis, Int, 0)\n
+    .ATTR(comm_turn, Int, 0)\n
+    .ATTR(gather_out_flag, Bool, false)\n
+    """
+
+    # process inputs
+    inputs = {
+        "x1": x1,
+        "x2": x2,
+        "scale": scale,
+        "bias": bias,
+        "pertoken_scale": pertoken_scale,
+        "compress_index": compress_index,
+    }
+
+    # process attrs
+    attrs = {
+        "dtype": attr.Int(dtype),
+        "group": attr.Str(group),
+        "rank_size": attr.Int(rank_size),
+        "transpose_x2": attr.Bool(transpose_x2),
+        "compress_info": attr.ListInt(compress_info),
+        "gather_axis": attr.Int(gather_axis),
+        "comm_turn": attr.Int(comm_turn),
+        "gather_out_flag": attr.Bool(gather_out_flag),
+    }
+
+    # process outputs
+    outputs = [
+    "y",
+    "gather_x1",
+    "gather_pertoken_scale",
+    ]
+
+    return ge_op(
+        op_type="AllGatherQuantBatchMatMul",
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
+        dependencies=dependencies,
+        ir=IrDef("AllGatherQuantBatchMatMul") \
+        .input("x1", "DT_INT8") \
+        .input("x2", "DT_INT8") \
+        .input("scale", "DT_UINT64, DT_FLOAT, DT_INT64, DT_BF16") \
+        .optional_input("bias", "DT_INT32, DT_BF16") \
+        .optional_input("pertoken_scale", "DT_FLOAT") \
+        .optional_input("compress_index", "DT_INT8") \
+        .required_attr("dtype", attr.Int) \
+        .required_attr("group", attr.Str) \
+        .required_attr("rank_size", attr.Int) \
+        .attr("transpose_x2", attr.Bool(False)) \
+        .attr("compress_info", attr.ListInt([])) \
+        .attr("gather_axis", attr.Int(0)) \
+        .attr("comm_turn", attr.Int(0)) \
+        .attr("gather_out_flag", attr.Bool(False)) \
+        .output("y", "DT_FLOAT16, DT_BF16, DT_INT8") \
+        .output("gather_x1", "DT_INT8") \
+        .output("gather_pertoken_scale", "DT_FLOAT")
+    )
+
+
 # This api is auto-generated from IR WeightQuantBatchMatmulV2
 @auto_convert_to_tensor([False, False, False, False, False, False, False],
                         [False, False, False, True, True, True, True])
