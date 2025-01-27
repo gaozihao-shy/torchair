@@ -65,10 +65,12 @@ class DeepSeekRunner(ModelRunner):
         self.no_ckpt = int(os.getenv("NO_CKPT", "0"))
         self.enable_mix = int(os.getenv("ENABLE_MIX", "0"))
         if self.enable_mix:
-            self.attn_dp_size = int(os.getenv("ATTN_DP_SIZE", "0"))
+            attn_tp_size = int(os.getenv("ATTN_TP_SIZE", "0"))
+            assert self.world_size % attn_tp_size == 0, f"总卡数 {self.world_size}, 需要是TP份数 {attn_tp_size} 的倍数"
+            self.attn_dp_size = self.world_size // attn_tp_size
         else:
             self.attn_dp_size = 1
-    
+
     def init_model(self):
         if not self.no_ckpt:
             self.use_pretrained_model = True
@@ -77,7 +79,7 @@ class DeepSeekRunner(ModelRunner):
             self.use_pretrained_model = False
             from models.configuration_deepseek import DeepseekV3Config as config
         super().init_model(DeepseekV3ForCausalLM, config)
-    
+
     @override        
     def mark_inputs(self, model_inputs):
         if self.execute_mode == "dynamo":
@@ -146,7 +148,7 @@ class DeepSeekRunner(ModelRunner):
         share_mask_tril = share_mask_tril[None, None, ...]
 
         input_dict['attention_mask'] = attention_mask
-        input_dict['share_mask_tril'] = ModelRunner.repeat_batch(share_mask_tril, self.batch_size)
+        input_dict['share_mask_tril'] = ModelRunner.repeat_batch(share_mask_tril, self.batch_size // self.attn_dp_size)
 
         next_tokens = torch.argmax(logits, dim=-1)[:, -1:]
         input_dict['input_ids'] = ModelRunner.repeat_batch(next_tokens, next_batch)

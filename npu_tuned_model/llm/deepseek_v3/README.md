@@ -22,7 +22,7 @@ pip3 install numpy==1.24.4
 
 > torch_npu是支持PyTorch框架运行在昇腾NPU上的适配插件，提供AI模型执行在昇腾NPU上的基础能力。
 > 同时我们使用其torchair子模块提供的torch.compile后端，加速模型执行。相关介绍参考：[torchair](https://gitee.com/ascend/torchair)
-> 版本配套关系参考：[附录2：版本配套表](#5-附录2版本配套表)
+> 版本配套关系参考：[附录2：版本配套表](#6-附录2版本配套表)
 
 **安装MindSpeed**
 
@@ -54,10 +54,14 @@ export WORLD_SIZE=8 # 多卡推理时使用的卡数，默认为8
 - 已提供权重切分脚本`scripts/split_weight.py`
 - `model_path_origin`为原始完整权重路径
 - `model_path_tp`为切分与调整后的权重路径
-- `world_size`为切分权重的份数，即多卡推理时使用的卡数。默认为8，即默认执行8卡切分与调整
+- 需要配置的环境变量如下：
+- `WORLD_SIZE`为切分权重的份数，即多卡推理时使用的卡数。默认为8，即默认执行8卡切分与调整
+- `ATTN_TP_SIZE`attn层默认的切分份数。默认为8
+- `IS_SPLIT_WEIGHT`当切分权重时，需要配置为1；执行模型时，配置为0或不配置。
 
 ```shell
-python3 scripts/split_weight.py --model-path model_path_origin --output-path model_path_tp --world-size world_size
+cd scripts
+bash split_weight.sh model_path_origin model_path_tp
 ```
 
 ## 1.3. DeepseekV3多卡推理
@@ -72,7 +76,7 @@ bash infer.sh model_path_tp
 - 提供8卡推理
 - 默认输入padding到1024，最大输出token数为32，decode为单batch推理。
 - 默认使用`eager`单算子模式推理
-- 相关参数说明参考[附录1：环境变量说明](#4-附录1环境变量说明)
+- 相关参数说明参考[附录1：环境变量说明](#5-附录1环境变量说明)
 
 ---
 
@@ -87,6 +91,7 @@ bash infer.sh model_path_tp
     - `modeling_deepseek.py`：DeepseekV3模型脚本
   - `runner_deepseek.py`：基于通用模型执行引擎进行继承，适配当前模型所需各项内容
   - `split_weight.py`：权重切分工具
+  - `split_weight.sh`：：权重切分工具启动脚本
   - `infer.py`：DeepSeekV3模型推理执行脚本
   - `infer.sh`：DeepSeekV3模型推理启动脚本
 
@@ -189,7 +194,44 @@ export HCCL_OP_EXPANSION_MODE=AIV
 ```
 ---
 
-# 4. 附录1：环境变量说明
+# 4. 整体流程与切分策略描述
+
+DeepseekV3网络流程中整体涉及前后处理、循环结构中的Attn层与MoE层结构。我们在整体过程中，针对原始数据流、TP并行数据流以及Mix混合并行数据流场景进行了分析与适配。其中涉及：
+- 关键名词释义：
+  - TP（tensor并行）/ EP（专家并行）/ DP（数据并行）
+- 流程示意图释义：
+  - 白色框（中间tensor）/蓝色框（计算模块）/红色框（通信算子）/箭头（数据流转）
+  - embed_tokens（输入编码模块）/ llm_heads（输出编码模块）
+  - Attention与MoE（主要的网络结构，Attn层与MoE层）/ shareMLP（共享专家层）
+
+![DeepseekV3整体流程](dsV3_parallel.png)
+
+## 4.1. 原始流程
+
+DeepseekV3网络在计算节点上处理全量的`hidden_states`，不涉及切分与通信流程。
+
+## 4.2. TP并行
+
+TP并行，是在原始流程基础上，对网络中间过程中涉及的各个模块进行TP权重切分，同时将计算过后的数据进行`allReduce`通信整合。模块之间的数据传递，依旧以全量的`hidden_states`作为基准
+
+## 4.3. Mix混合并行
+
+Mix混合并行，是在TP并行流程的基础上，进一步进行切分与并行。同时，将MoE层调整为专家并行`EP`策略
+- 输入`embed_tokens`环节使用了TP切分，输出为TP后的tensor，通过`ReduceScatter`算子将TP-tensor转为DP-tensor。在网络隐藏层的输入与输出都按照DP-tensor。
+- 针对Attention层的切分策略按照DP/TP进行混合，实现上通过在Attention层前插入`allGather`，后续插入`ReduceScatter`算子来进行，保持Attention层整体输出为DP-tensor。
+  - 【注意1】示意图中描述为`nDPmTP`，其中`n`为DP份数，`m`为TP份数。
+    - 要求两者之积为整体卡数，即`n * m == world_size`。
+    - 当前可通过`ATTD_TP_SIZE`配置TP份数，DP份数通过自动计算获得。
+  - 【注意2】DP/TP混合策略主要在decode阶段使能，prefill阶段仅使能TP。
+    - 本sample考虑兼容性，提供了prefill阶段的DP/TP混合模式。
+- 针对MoE层，采用EP并行策略，前后通过`all2all`通信算子进行DP-EP转换。
+  - EP策略需要将整体权重进行重新切分
+- 针对共享专家层，延续DP并行，无需插入额外通信算子
+  - 需要在每张计算卡上同时部署共享专家权重，
+
+---
+
+# 5. 附录1：环境变量说明
 
 <table>
   <tr><th>类别归属</th><th>环境变量</th><th>说明</th></tr>
@@ -201,13 +243,22 @@ export HCCL_OP_EXPANSION_MODE=AIV
   <tr><td><code>MASTER_ADDR</code></td><td>HCCL通信域中master主机IP</td></tr>
   <tr><td><code>MASTER_PORT</code></td><td>HCCL通信域中master主机的通信端口</td></tr>
 
-  <tr><td rowspan="7">模型基础配置项</td></tr>
+  <tr><td rowspan="8">模型基础配置项</td></tr>
   <tr><td><code>MODEL_NAME</code></td><td>模型名</td></tr>
   <tr><td><code>MODEL_DIR</code></td><td>权重路径，必须配置到模型权重所在文件夹</td></tr>
   <tr><td><code>INPUT_MAX_LEN</code></td><td>本sample默认将输入padding到固定长度进行执行</td></tr>
   <tr><td><code>MAX_NEW_TOKENS</code></td><td>用于配置最多decode生成字符个数</td></tr>
-  <tr><td><code>BATCH_SIZE</code></td><td>默认执行prefill-1batch, decode-nBatch模式。可通过设置该环境变量，使能decode多batch推理，默认为1</td></tr>
+  <tr><td><code>BATCH_SIZE</code></td><td>默认执行prefill-1batch, decode-nBatch模式。可通过设置该环境变量，使能decode多batch推理，默认为1。<br>
+                                          【注意】当使能ENABLE_MIX进行混合并行时，要求BATCH_SIZE为WORLD_SIZE倍数</td></tr>
   <tr><td><code>TOKENIZER_MODE</code></td><td>可使用不同的tokenizer，用于生成不同的prompt进行推理。支持default与chat两种，默认为default</td></tr>
+  <tr><td><code>IS_SPLIT_WEIGHT</code></td><td>当切分权重时，需要配置为1；执行模型时，配置为0或不配置。</td></tr>
+
+  <tr><td rowspan="5">并行策略配置项</td></tr>
+  <tr><td><code>ENABLE_MIX</code></td><td>用于使能Attn层混合并行模式，在Attn通过使能DP-TP进行整体加速</td></tr>
+  <tr><td><code>ATTD_TP_SIZE</code></td><td>用于配置Attn层的TP切分份数<br>
+                                            【注意】TP份数要求必须是整体卡数的约数，即卡数是TP份数的整数倍数</td></tr>
+  <tr><td><code>ENABLE_EP</code></td><td>用于使能MoE层的EP切分，每张卡上放部分专家进行计算</td></tr>
+  <tr><td><code>EP_SIZE</code></td><td>EP卡数，当前仅支持为整体卡数</td></tr>
 
   <tr><td rowspan="2">执行模式配置</td></tr>
   <tr><td><code>EXE_MODE</code></td><td>用于区分图模式与单算子模式。eager表示单算子模式，dynamo表示图模式。默认为单算子模式</td></tr>
@@ -217,7 +268,7 @@ export HCCL_OP_EXPANSION_MODE=AIV
   <tr><td><code>HCCL_OP_EXPANSION_MODE</code></td><td>利用Device的AI Vector Core计算单元来加速AllReduce。与确定性计算HCCL_DETERMINISTIC互斥</td></tr>
 </table>
 
-# 5. 附录2：版本配套表
+# 6. 附录2：版本配套表
 
 <a id="version_match"></a>
 | TorchAir版本 | PyTorch版本 | torch_npu版本 | CANN版本 | Python版本

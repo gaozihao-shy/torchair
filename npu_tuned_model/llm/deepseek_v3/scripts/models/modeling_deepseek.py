@@ -59,6 +59,7 @@ from transformers.utils import (
     replace_return_docstrings,
 )
 from transformers.utils.import_utils import is_torch_fx_available
+from torch.distributed.distributed_c10d import _world
 import torch.distributed as dist
 import numpy as np
 
@@ -180,14 +181,14 @@ class DeepseekV3RotaryEmbedding(nn.Module):
             self.sin_cached[:kv_len].to(dtype=x.dtype),
         )
 
-    def forward(self, x, kv_len, max_seq_len=None):
+    def forward(self, x, seq_len, kv_len, max_seq_len=None):
         # x shape is [bs, num_attention_heads, seq_len, head_size]
         if max_seq_len is None:
             self._set_cos_sin_cache(seq_len=kv_len, device=x.device, dtype=x.dtype)
         elif max_seq_len > self.max_seq_len_cached:
             self._set_cos_sin_cache(seq_len=max_seq_len, device=x.device, dtype=x.dtype)
         
-        batch_size, seq_len, _ = x.size()
+        batch_size, _, _ = x.size()
         if seq_len == 1:
             # BD -> BNSD
             cos = torch.index_select(self.cos_cached, dim=0, index=kv_len).unsqueeze(1).unsqueeze(1)
@@ -447,13 +448,14 @@ class DeepseekV3MLP(nn.Module):
     def __init__(self, config, hidden_size=None, intermediate_size=None):
         super().__init__()
         self.world_size = int(os.getenv("WORLD_SIZE", "1"))
+        self.enable_mix = int(os.getenv("ENABLE_MIX", "1")) and (self.world_size > 1)  # use full weight
         self.config = config
         self.hidden_size = config.hidden_size if hidden_size is None else hidden_size
         self.intermediate_size = (
             config.intermediate_size if intermediate_size is None else intermediate_size
         )
 
-        self.intermediate_size_per_rank = self.intermediate_size // self.world_size
+        self.intermediate_size_per_rank = self.intermediate_size // (1 if self.enable_mix else self.world_size)
         self.merge_up_gate_proj = nn.Linear(self.hidden_size, self.intermediate_size_per_rank * 2, bias=False)
         self.down_proj = nn.Linear(self.intermediate_size_per_rank, self.hidden_size, bias=False)
         self.act_fn = ACT2FN[config.hidden_act]
@@ -463,8 +465,6 @@ class DeepseekV3MLP(nn.Module):
         gate_state, up_state = merged_x.chunk(2, dim=-1)
         intermediate_hidden_states = self.act_fn(gate_state) * up_state
         down_proj = self.down_proj(intermediate_hidden_states)
-        if self.world_size > 1:
-            dist.all_reduce(down_proj)
         return down_proj
 
 
@@ -479,7 +479,14 @@ class DeepseekV3MLPGMM(nn.Module):
         self.intermediate_size = (
             config.intermediate_size if intermediate_size is None else intermediate_size
         )
-        self.intermediate_size_per_rank = self.intermediate_size // self.world_size
+        
+        self.enable_ep = int(os.getenv("ENABLE_EP", "0"))
+        self.ep_size = int(os.getenv("EP_SIZE", "1"))
+        if self.enable_ep:
+            self.intermediate_size_per_rank = self.intermediate_size
+            self.num_experts = self.num_experts // self.ep_size
+        else:
+            self.intermediate_size_per_rank = self.intermediate_size // self.world_size
 
         self.act_fn = ACT2FN[config.hidden_act]
 
@@ -766,17 +773,25 @@ class DeepseekV3MoE(nn.Module):
         super().__init__()
         self.config = config
         self.hidden_dim = config.hidden_size
+        self.rank_id = int(os.getenv("LOCAL_RANK", "0"))
         self.world_size = int(os.getenv("WORLD_SIZE", "1"))
         self.batch_size_decode = int(os.getenv("BATCH_SIZE", "1"))
         self.batch_size_prefill = 1
-        self.npu_routing_kernel = True
         self.num_experts_per_tok = config.num_experts_per_tok
         self.num_experts = config.n_routed_experts
         self.top_k = config.num_experts_per_tok
+        self.npu_routing_kernel = True
 
-        self.ep_size = 1
-        self.experts_per_rank = config.n_routed_experts
+        # ep for moe
+        self.enable_ep = int(os.getenv("ENABLE_EP", "0"))
+        self.ep_size = int(os.getenv("EP_SIZE", "1"))
+        self.enable_mix = int(os.getenv("ENABLE_MIX", "1")) and (self.world_size > 1)
+
+        if self.enable_ep:
+            self.npu_routing_kernel = False
+        self.experts_per_rank = config.n_routed_experts // self.ep_size
         self.ep_rank = 0
+
         self.experts = DeepseekV3MLPGMM(config, intermediate_size=config.moe_intermediate_size)
 
         self.gate = MoEGate(config)
@@ -802,32 +817,122 @@ class DeepseekV3MoE(nn.Module):
         selected_experts = selected_experts.view(-1)
         selected_experts_fp32 = selected_experts.to(torch.int32).to(torch.float) # [bs*seq*topk]
 
+        selected_experts_fp32, mask_local_experts, num_classes = self.update_ep_idx(selected_experts_fp32)
+
         # get expert_cumsum mask
         # expert_mask shape is [bs*seq*topk, expert_num]
-        expert_mask = one_hot(selected_experts_fp32, num_classes=self.experts_per_rank)
+        expert_mask = one_hot(selected_experts_fp32, num_classes=num_classes)
         # expert_tokens shape is [expert_num, ], represent token_num performed by expert_i
         expert_tokens = torch.sum(expert_mask, dim=0)
         expert_tokens = torch.cumsum(expert_tokens, dim=0).to(torch.int64)
+        if self.enable_ep:
+            expert_tokens = expert_tokens[:self.experts_per_rank]
 
         # get sorted / unsort indices
         _, sorted_indices = torch.sort(selected_experts_fp32, dim=-1)
         sorted_indices_fp32 = sorted_indices.to(torch.int32).to(torch.float)
         _, unsort_indices = torch.sort(sorted_indices_fp32, dim=-1)
-        return expert_tokens, sorted_indices, unsort_indices
+        return expert_tokens, sorted_indices, unsort_indices, mask_local_experts
+
+    def update_ep_idx(self, selected_experts_fp32):
+        if self.enable_ep:
+            # get mask for experts in local rank
+            mask_local_experts_down = selected_experts_fp32 >= self.rank_id * self.experts_per_rank
+            mask_local_experts_up = selected_experts_fp32 < (self.rank_id + 1) * self.experts_per_rank
+            mask_local_experts = mask_local_experts_down * 1.0 + mask_local_experts_up * 1.0 - 1.0
+
+            # update selected_experts_fp32 for local ep
+            selected_experts_fp32 = \
+                (selected_experts_fp32 - self.rank_id * self.experts_per_rank) * mask_local_experts + \
+                self.experts_per_rank * (1.0 - mask_local_experts)
+            num_classes = self.experts_per_rank + 1
+            return selected_experts_fp32, mask_local_experts, num_classes
+        else:
+            num_classes = self.experts_per_rank
+            return selected_experts_fp32, None, num_classes
 
     @torch.no_grad()
     def moe_infer(self, x, topk_ids, topk_weight):
-        if self.npu_routing_kernel:
+        if self.enable_mix:
+            return self.moe_infer_mix(x, topk_ids, topk_weight)
+        elif self.npu_routing_kernel:
             return self.moe_infer_fusion(x, topk_ids, topk_weight)
         else:
             return self.moe_infer_normal(x, topk_ids, topk_weight)
+
+    def moe_infer_mix(self, x, topk_ids, topk_weight):
+        # moe dispatch
+        orig_shape = x.shape
+        x = x.view(-1, x.shape[-1])
+        seq_len = orig_shape[1]
+        cnts = topk_ids.new_zeros((topk_ids.shape[0], self.num_experts))
+        cnts.scatter_(1, topk_ids, 1)
+        token_num_per_expert = cnts.sum(dim=0)  # (72,)
+        idxs = topk_ids.flatten().float().argsort()
+        assert self.top_k == topk_ids.shape[1]
+        sorted_tokens = x[idxs // self.top_k]
+        sorted_tokens_shape = sorted_tokens.shape
+
+        tokens_per_ep_rank = token_num_per_expert.view(self.ep_size, -1).sum(dim=1)
+        tokens_per_expert_group = token_num_per_expert.new_empty(token_num_per_expert.shape[0])  # (72,)
+
+        dist.all_to_all_single(tokens_per_expert_group, token_num_per_expert)
+
+        output_splits = (tokens_per_expert_group.view(self.ep_size, -1).sum(1).cpu().tolist())
+        gathered_tokens = sorted_tokens.new_empty(
+            tokens_per_expert_group.sum(dim=0).cpu().item(), sorted_tokens.shape[1]
+        )
+        input_split_sizes = tokens_per_ep_rank.cpu().tolist()  # (8,)
+        dist.all_to_all(
+            list(gathered_tokens.split(output_splits)),
+            list(sorted_tokens.split(input_split_sizes))
+        )
+        tokens_per_expert_post_gather = tokens_per_expert_group.view(
+            self.ep_size, self.experts_per_rank).sum(dim=0)
+
+        gathered_idxs = np.zeros((gathered_tokens.shape[0],), dtype=np.int32)
+        s = 0
+        for i, k in enumerate(tokens_per_expert_group.cpu().numpy()):
+            gathered_idxs[s: s + k] = i % self.experts_per_rank
+            s += k
+        gathered_idxs = gathered_idxs.argsort()
+        hidden_states_sorted_by_experts = gathered_tokens[gathered_idxs]
+        expert_tokens = torch.cumsum(tokens_per_expert_post_gather.to(torch.int64), dim=0)
+
+        # local_expert cal
+        hidden_states_sorted_by_experts = self.experts(
+            hidden_states_sorted_by_experts, expert_tokens, seq_len=seq_len)
+
+        # moe combine
+        outs = hidden_states_sorted_by_experts
+        new_x = torch.empty_like(outs)
+        new_x[gathered_idxs] = outs
+        gathered_tokens = new_x.new_empty(*sorted_tokens_shape)
+
+        dist.all_to_all(
+            list(gathered_tokens.split(input_split_sizes)),
+            list(new_x.split(output_splits))
+        )
+
+        outs = gathered_tokens
+        new_x = torch.zeros_like(gathered_tokens)
+        new_x[idxs] = outs
+        hidden_states = (
+            new_x.view(*topk_ids.shape, -1)
+            .type(topk_weight.dtype)
+            .mul_(topk_weight.unsqueeze(dim=-1))
+            .sum(dim=1)
+            .type(new_x.dtype)
+        )
+        hidden_states = hidden_states.view(*orig_shape)
+        return hidden_states
 
     def moe_infer_normal(self, x, topk_ids, topk_weight):
         orig_shape = x.shape
         x = x.view(-1, x.shape[-1])
 
+        expert_tokens, sorted_indices, unsort_indices, mask_local_experts = self.get_idx_info(topk_ids)
         topk_weight = topk_weight.to(x.dtype)
-        expert_tokens, sorted_indices, unsort_indices = self.get_idx_info(topk_ids)
 
         # get hid states
         hidden_states = x[:, None, ...].repeat((1, self.top_k, 1)).view((-1, x.shape[-1])) # [bs*seq*topk, hidden_size]
@@ -841,13 +946,21 @@ class DeepseekV3MoE(nn.Module):
         hidden_states = torch.index_select(hidden_states_sorted_by_experts, 0, unsort_indices)
         # hidden_states shape is [bs*seq, topk, hidden_size]
         hidden_states = hidden_states.view(-1, self.top_k, x.shape[-1])
-        # hidden_states shape is [bs*seq, topk, hidden_size]
-        hidden_states = hidden_states * topk_weight.unsqueeze(-1)
+
+        # ep extract nonNone value
+        if self.enable_ep:
+            hidden_states = torch.where(
+                mask_local_experts.view(*topk_weight.shape, 1) > 0,
+                hidden_states * topk_weight.unsqueeze(-1),
+                torch.zeros_like(hidden_states)
+            )
+        else: 
+            # hidden_states shape is [bs*seq, topk, hidden_size]
+            hidden_states = hidden_states * topk_weight.unsqueeze(-1)
+
         # hidden_states shape is [bs*seq, hidden_size]
         hidden_states = torch.sum(hidden_states, dim=1)
 
-        if self.world_size > 1:
-            dist.all_reduce(hidden_states)
         hidden_states = hidden_states.view(*orig_shape)
         return hidden_states
 
@@ -885,8 +998,6 @@ class DeepseekV3MoE(nn.Module):
             expanded_src_to_dst_row=expanded_row_idx,
             export_for_source_row=expert_idx
         )
-        if self.world_size > 1:
-            dist.all_reduce(hidden_states)
         hidden_states = hidden_states.view(batch_size, -1, self.hidden_dim)
         return hidden_states
 
@@ -960,6 +1071,8 @@ class DeepseekV3Attention(nn.Module):
     def __init__(self, config: DeepseekV3Config, layer_idx: Optional[int] = None):
         super().__init__()
         self.world_size = int(os.getenv("WORLD_SIZE", "1"))
+        self.enable_mix = int(os.getenv("ENABLE_MIX", "1")) and (self.world_size > 1)
+        self.attn_tp_size = int(os.getenv("ATTN_TP_SIZE", "1"))
         self.config = config
         self.layer_idx = layer_idx
         if layer_idx is None:
@@ -972,7 +1085,8 @@ class DeepseekV3Attention(nn.Module):
         self.attention_dropout = config.attention_dropout
         self.hidden_size = config.hidden_size
         self.num_heads = config.num_attention_heads
-        self.num_heads_per_rank = self.num_heads // self.world_size
+        attn_tp_size = self.attn_tp_size if self.enable_mix else self.world_size
+        self.num_heads_per_rank = self.num_heads // attn_tp_size
         self.num_key_value_heads_per_rank = self.num_heads_per_rank
 
         self.max_position_embeddings = config.max_position_embeddings
@@ -1132,8 +1246,6 @@ class DeepseekV3Attention(nn.Module):
             self.kv_b_proj_w_v
         ) # (bs, q_len, num_heads, kv_lora_rank)
         attn_output = self.o_proj(attn_output.reshape(bsz, q_len, -1))
-        if self.world_size > 1:
-            dist.all_reduce(attn_output)
         return attn_output
 
     def forward(
@@ -1565,6 +1677,8 @@ ATTENTION_CLASSES = {
 class DeepseekV3DecoderLayer(nn.Module):
     def __init__(self, config: DeepseekV3Config, layer_idx: int):
         super().__init__()
+        self.config = config
+        self.world_size = int(os.getenv("WORLD_SIZE", "1"))
         self.hidden_size = config.hidden_size
 
         self.self_attn = ATTENTION_CLASSES[config._attn_implementation](
@@ -1586,8 +1700,42 @@ class DeepseekV3DecoderLayer(nn.Module):
         self.post_attention_layernorm = DeepseekV3RMSNorm(
             config.hidden_size, eps=config.rms_norm_eps
         )
+        self.enable_mix = int(os.getenv("ENABLE_MIX", "1")) and (self.world_size > 1)
+        if self.enable_mix:
+            self.init_for_mix()
 
-    def forward(
+    def init_for_mix(self):
+        self.attn_tp_size = int(os.getenv("ATTN_TP_SIZE", "1"))
+        self.attn_dp_size = self.world_size // self.attn_tp_size
+        self.batch_size = int(os.getenv("BATCH_SIZE", "256"))
+        self.input_len = int(os.getenv("INPUT_MAX_LEN", "2048"))
+        self.rank_id = int(os.getenv("LOCAL_RANK", "0"))
+        is_split_weight = int(os.getenv("IS_SPLIT_WEIGHT", "0"))
+
+        if not is_split_weight:
+            self.hidden_states_rs_decode = torch.zeros(
+                [self.batch_size // self.attn_dp_size, self.hidden_size], dtype=self.config.torch_dtype, device="npu"
+            )
+            self.hidden_states_rs_prefill = torch.zeros(
+                [self.input_len, self.hidden_size], dtype=self.config.torch_dtype, device="npu"
+            )
+            for rank_id in range(self.attn_dp_size):
+                start_rank_id = rank_id * self.attn_tp_size
+                cur_group_list = [start_rank_id + i for i in range(self.attn_tp_size)]
+                cur_group = dist.new_group(cur_group_list)
+
+                init_rank_id = self.rank_id // self.attn_tp_size * self.attn_tp_size
+                if start_rank_id == init_rank_id:
+                    self.rs_group = cur_group
+                    self.group_list = cur_group_list
+
+    def forward(self, *args, **kwargs):
+        if self.enable_mix:
+            return self.forward_mix(*args, **kwargs)
+        else:
+            return self.forward_tp(*args, **kwargs)
+
+    def forward_tp(
         self,
         hidden_states: torch.Tensor,
         kv_len: torch.IntTensor,
@@ -1611,9 +1759,72 @@ class DeepseekV3DecoderLayer(nn.Module):
             position_ids=position_ids,
             past_key_value=past_key_value,
         )
+        if self.world_size > 1:
+            dist.all_reduce(hidden_states)
 
         # Fully Connected
         hidden_states, residual = self.post_attention_layernorm(hidden_states, residual)
+        hidden_states = self.mlp(hidden_states)
+        if self.world_size > 1:
+            dist.all_reduce(hidden_states)
+
+        outputs = (residual, hidden_states)
+        return outputs
+
+    def forward_mix(
+        self,
+        hidden_states: torch.Tensor,
+        kv_len: torch.IntTensor,
+        actual_seq_lengths_kv: list,
+        cos_sin: torch.Tensor,
+        past_residual: Optional[torch.Tensor] = None,
+        attention_mask: Optional[torch.Tensor] = None,
+        position_ids: Optional[torch.LongTensor] = None,
+        past_key_value: Optional[Tuple[torch.Tensor]] = None,
+        **kwargs,
+    ) -> Tuple[torch.FloatTensor]:
+        bsz, q_len, hidden_size = hidden_states.size()
+
+        # DP_pure input
+        hidden_states, residual = self.input_layernorm(hidden_states, past_residual)
+
+        # DP_pure to nDP for Attn
+        chunk_dim = 1 if q_len == 1 else 0
+        hidden_states = hidden_states.view(-1, hidden_size)
+        if q_len == 1:
+            dist.all_gather_into_tensor(self.hidden_states_rs_decode, hidden_states, group=self.rs_group)
+            hidden_states = self.hidden_states_rs_decode
+        else: # prefill only support 1DP_mTP
+            dist.all_gather_into_tensor(self.hidden_states_rs_prefill, hidden_states, group=_world.default_pg)
+            hidden_states = self.hidden_states_rs_prefill
+        hidden_states = hidden_states.unsqueeze(chunk_dim)
+
+        # Self Attention
+        hidden_states = self.self_attn(
+            hidden_states=hidden_states,
+            kv_len=kv_len,
+            actual_seq_lengths_kv=actual_seq_lengths_kv,
+            cos_sin=cos_sin,
+            attention_mask=attention_mask,
+            position_ids=position_ids,
+            past_key_value=past_key_value,
+        )
+
+        # nDPmTP to DP
+        hidden_states = hidden_states.view(-1, hidden_size)
+        if q_len == 1:
+            hidden_states = dist._functional_collectives.reduce_scatter_tensor(
+                hidden_states, "sum", scatter_dim=0, group=self.rs_group
+            )
+        else:
+            dist.all_reduce(hidden_states, group=self.rs_group)
+            bs_step = self.input_len // self.world_size
+            hidden_states = hidden_states[bs_step * self.rank_id : bs_step * (self.rank_id + 1), :]
+        hidden_states = hidden_states.unsqueeze(chunk_dim)
+
+        # Fully Connected
+        hidden_states, residual = self.post_attention_layernorm(hidden_states, residual)
+
         hidden_states = self.mlp(hidden_states)
 
         outputs = (residual, hidden_states)
@@ -1761,6 +1972,20 @@ class DeepseekV3Model(DeepseekV3PreTrainedModel):
         # Initialize weights and apply final processing
         self.post_init()
         _init_rope(self)
+
+        self.enable_mix = int(os.getenv("ENABLE_MIX", "1")) and (self.world_size > 1)
+        self.batch_size = int(os.getenv("BATCH_SIZE", "256"))
+        self.input_len = int(os.getenv("INPUT_MAX_LEN", "2048"))
+        self.hidden_size = config.hidden_size
+        is_split_weight = int(os.getenv("IS_SPLIT_WEIGHT", "0"))
+        if self.enable_mix and not is_split_weight:
+            self.all_gather_decode = torch.zeros(
+                [self.batch_size, self.hidden_size], dtype=config.torch_dtype, device="npu"
+            )
+            self.all_gather_prefill = torch.zeros(
+                [self.input_len, self.hidden_size], dtype=config.torch_dtype, device="npu"
+            )
+
 
     def get_input_embeddings(self):
         return self.embed_tokens
@@ -1927,12 +2152,21 @@ class DeepseekV3Model(DeepseekV3PreTrainedModel):
             mask = (new_input_ids >= 0) & (new_input_ids < self.vocab_size_per_rank) # (bs, qlen)
             new_input_ids_per_rank = new_input_ids * mask
             inputs_embeds = self.embed_tokens(new_input_ids_per_rank) * mask.unsqueeze(-1)
-            dist.all_reduce(inputs_embeds)
+
+            if self.enable_mix:
+                chunk_dim = 1 if seq_length == 1 else 0
+                inputs_embeds = inputs_embeds.view(batch_size * seq_length, -1)
+                inputs_embeds = dist._functional_collectives.reduce_scatter_tensor(
+                    inputs_embeds, "sum", scatter_dim=0, group=_world.default_pg
+                )
+                inputs_embeds = inputs_embeds.unsqueeze(chunk_dim)
+            else:
+                dist.all_reduce(inputs_embeds)
         else:
             inputs_embeds = self.embed_tokens(input_ids)
         hidden_states = inputs_embeds
 
-        cos_sin = self.rotary_emb(hidden_states, kv_len, self.config.max_position_embeddings)
+        cos_sin = self.rotary_emb(hidden_states, seq_length, kv_len, self.config.max_position_embeddings)
         residual = None
 
         for decoder_layer in self.layers:
@@ -1948,6 +2182,16 @@ class DeepseekV3Model(DeepseekV3PreTrainedModel):
             )
 
         hidden_states, _ = self.norm(hidden_states, residual)
+        if self.enable_mix:
+            chunk_dim = 1 if seq_length == 1 else 0
+            hidden_states = hidden_states.view(-1, self.hidden_size)
+            if seq_length == 1:
+                dist.all_gather_into_tensor(self.all_gather_decode, hidden_states, group=_world.default_pg)
+                hidden_states = self.all_gather_decode
+            else: # prefill only support 1DP_mTP
+                dist.all_gather_into_tensor(self.all_gather_prefill, hidden_states, group=_world.default_pg)
+                hidden_states = self.all_gather_prefill
+            hidden_states = hidden_states.unsqueeze(chunk_dim)
 
         return hidden_states
 
@@ -2232,9 +2476,13 @@ class DeepseekV3ForCausalLM(DeepseekV3PreTrainedModel):
             sliding_window = min(self.config.max_position_embeddings, kwargs.get("input_lens"))
             input_mask = share_mask_tril
 
+        if seq_len == 1:
+            batch_size_attn = input_mask.shape[0]
+        else:
+            batch_size_attn = batch_size
         attention_mask = _prepare_4d_causal_attention_mask(
             input_mask,
-            (batch_size, seq_len),
+            (batch_size_attn, seq_len),
             input_ids.float(),
             past_key_values_length,
             sliding_window
