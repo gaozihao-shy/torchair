@@ -77338,8 +77338,13 @@ def MoeGatingTopKSoftmax(x: Tensor,
     # return outputs
     return y, expert_idx, row_idx
 
+
 # This api is auto-generated from IR FusedInferAttentionScore
-@auto_convert_to_tensor([False, True, True, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False], [False, False, False, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True])
+@auto_convert_to_tensor(
+    [False, True, True, False, False, False, False, False, False, False, False, False, False, False, False, False, 
+     False, False, False, False, False, False, False, False, False, False],
+    [False, False, False, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, 
+     True, True, True, True, True, True, True, True])
 def FusedInferAttentionScore(query: Tensor, key: List[Tensor], value: List[Tensor], pse_shift: Optional[Tensor], atten_mask: Optional[Tensor], actual_seq_lengths: Optional[Tensor], actual_seq_lengths_kv: Optional[Tensor], dequant_scale1: Optional[Tensor], quant_scale1: Optional[Tensor], dequant_scale2: Optional[Tensor], quant_scale2: Optional[Tensor], quant_offset2: Optional[Tensor], antiquant_scale: Optional[Tensor], antiquant_offset: Optional[Tensor], block_table: Optional[Tensor], query_padding_size: Optional[Tensor], kv_padding_size: Optional[Tensor], key_antiquant_scale: Optional[Tensor], key_antiquant_offset: Optional[Tensor], value_antiquant_scale: Optional[Tensor], value_antiquant_offset: Optional[Tensor], key_shared_prefix: Optional[Tensor], value_shared_prefix: Optional[Tensor], actual_shared_prefix_len: Optional[Tensor], query_rope:Optional[Tensor], key_rope:Optional[Tensor], *, num_heads: int, scale: float=1.000000, pre_tokens: int=2147483647, next_tokens: int=2147483647, input_layout: str="BSH", num_key_value_heads: int=0, sparse_mode: int=0, inner_precise: int=0, block_size: int=0, antiquant_mode: int=0, softmax_lse_flag: bool=False, key_antiquant_mode: int=0, value_antiquant_mode: int=0, dependencies=[], node_name=None):
     """REG_OP(FusedInferAttentionScore)\n
 .INPUT(query, TensorType({DT_INT8, DT_FLOAT16, DT_BF16}))\n
