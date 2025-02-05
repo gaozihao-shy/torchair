@@ -3397,6 +3397,62 @@ REG_OP(GroupedMatmul)
     .ATTR(group_type, Int, -1)
     .OP_END_FACTORY_REG(GroupedMatmul)
 
+/**
+ * @brief The fusion operator of RMSNorm, RotaryPositionEmbedding and Update KVCache.
+ *
+ * @par Inputs:
+ * @li kv: A Tensor. The type support float16. Format: ND.
+ * @li gamma: A Tensor, used in RMS Norm. The type support float16. Format: ND.
+ * @li cos: A Tensor, from position embedding. The type support float16. Format: ND.
+ * @li sin: A Tensor, from position embedding. The type support float16. Format: ND.
+ * @li index: A Tensor. The type support int64. Format: ND.
+ * @li k_cache: A Tensor. The type support float16. Format: ND.
+ * @li v_cache: A Tensor. The type support float16. Format: ND.
+ *
+ * @par Outputs:
+ * @li k_cache: A Tensor. The type support float16. Format: ND.
+ * @li v_cache: A Tensor. The type support float16. Format: ND.
+ *
+ * @par Attributes:
+ * epsilon: A float32. The epsilon value for RMSNorm. Default: 1e-5.
+ *
+ * @par Restrictions:
+ * Warning: THIS FUNCTION IS EXPERIMENTAL. Please do not use.
+ */
+REG_OP(KvRmsNormRopeCache)
+    .INPUT(kv, TensorType({DT_FLOAT16}))
+    .INPUT(gamma, TensorType({DT_FLOAT16}))
+    .INPUT(cos, TensorType({DT_FLOAT16}))
+    .INPUT(sin, TensorType({DT_FLOAT16}))
+    .INPUT(index, TensorType({DT_INT64}))
+    .INPUT(k_cache, TensorType({DT_FLOAT16}))
+    .INPUT(v_cache, TensorType({DT_FLOAT16}))
+    .OUTPUT(k_cache, TensorType({DT_FLOAT16}))
+    .OUTPUT(v_cache, TensorType({DT_FLOAT16}))
+    .ATTR(epsilon, Float, 1e-5)
+    .OP_END_FACTORY_REG(KvRmsNormRopeCache)
+
+/**
+ * @brief The fusion operator of Single RotaryPositionEmbedding.
+ *
+ * @par Inputs:
+ * @li x: A Tensor. The type support float16. Format: ND.
+ * @li cos: A Tensor. The type support float16. Format: ND.
+ * @li sin: A Tensor. The type support float16. Format: ND.
+ *
+ * @par Outputs:
+ * y: A Tensor. The type support float16. Format: ND.
+ *
+ * @par Restrictions:
+ * Warning: THIS FUNCTION IS EXPERIMENTAL. Please do not use.
+ */
+
+ REG_OP(SingleRope)
+     .INPUT(x, TensorType({DT_FLOAT16}))
+     .INPUT(cos, TensorType({DT_FLOAT16}))
+     .INPUT(sin, TensorType({DT_FLOAT16}))
+     .OUTPUT(y, TensorType({DT_FLOAT16}))
+     .OP_END_FACTORY_REG(SingleRope)
 
 /**
 * @brief Function FusedInferAttentionScore.
