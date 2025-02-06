@@ -77722,6 +77722,122 @@ def Cmo(src: Tensor, *, max_size: int, type: int=6, offset: int=0, dependencies=
         .attr("offset", attr.Int(0))
     )
 
+# This api is auto-generated from IR KvRmsNormRopeCache
+@auto_convert_to_tensor([False, False, False, False, False, False, False], [False, False, False, False, False, False, False])
+def KvRmsNormRopeCache(kv: Tensor,
+                       gamma: Tensor,
+                       cos: Tensor,
+                       sin: Tensor,
+                       index: Tensor,
+                       k_cache: Tensor,
+                       v_cache: Tensor,
+                       *,
+                       epsilon: float=1e-5,
+                       dependencies=[],
+                       node_name=None):
+    """REG_OP(KvRmsNormRopeCache)\n
+    .INPUT(kv, TensorType({DT_FLOAT16}))\n
+    .OPTIONAL_INPUT(weight_scale, TensorType({DT_FLOAT}))\n
+    .OPTIONAL_INPUT(activation_scale, TensorType({DT_FLOAT}))\n
+    .OPTIONAL_INPUT(bias, TensorType({DT_BF16, DT_FLOAT16, DT_INT32, DT_FLOAT}))\n
+    .OPTIONAL_INPUT(quant_scale, TensorType({DT_FLOAT}))\n
+    .OPTIONAL_INPUT(quant_offset, TensorType({DT_FLOATT}))\n
+    OPTIONAL_INPUT(group_index, TensorType({DT_INT32}))\n
+    .OUTPUT(y, TensorType({DT_INT8}))\n
+    .OUTPUT(scale, TensorType({DT_FLOAT}))\n
+    .ATTR(activate_left, Bool, false)\n
+    .ATTR(quant_mode, std::string, "static")\n
+    """
+
+    op = get_default_ge_graph().op.add()
+    op.type = "KvRmsNormRopeCache"
+    op.name = next_unique_name(node_name, "KvRmsNormRopeCache")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    op.input.append(kv.tensor)
+    op.input_desc.add().CopyFrom(kv.desc)
+    op.input_desc[-1].name = "kv"
+
+    op.input.append(gamma.tensor)
+    op.input_desc.add().CopyFrom(gamma.desc)
+    op.input_desc[-1].name = "gamma"
+
+    op.input.append(cos.tensor)
+    op.input_desc.add().CopyFrom(cos.desc)
+    op.input_desc[-1].name = "cos"
+
+    op.input.append(sin.tensor)
+    op.input_desc.add().CopyFrom(sin.desc)
+    op.input_desc[-1].name = "sin"
+
+    op.input.append(index.tensor)
+    op.input_desc.add().CopyFrom(index.desc)
+    op.input_desc[-1].name = "index"
+
+    op.input.append(k_cache.tensor)
+    op.input_desc.add().CopyFrom(k_cache.desc)
+    op.input_desc[-1].name = "k_cache"
+
+    op.input.append(v_cache.tensor)
+    op.input_desc.add().CopyFrom(v_cache.desc)
+    op.input_desc[-1].name = "v_cache"
+
+    # process attrs
+    op.attr["epsilon"].f = epsilon
+
+    # process outputs
+    output_index = 0
+    op.output_desc.add().name = "k_cache"
+    k_cache = Tensor(op, output_index)
+    output_index += 1
+    op.output_desc.add().name = "v_cache"
+    v_cache = Tensor(op, output_index)
+    output_index += 1
+
+    return k_cache, v_cache
+
+# This api is auto-generated from IR SingleRope
+@auto_convert_to_tensor([False, False, False], [False, False, False])
+def SingleRope(x: Tensor, cos: Tensor, sin: Tensor, *, dependencies=[], node_name=None):
+    """REG_OP(SingleRope)\n
+    .INPUT(x, TensorType({DT_FLOAT16}))\n
+    .INPUT(cos, TensorType({DT_FLOAT16}))\n
+    .INPUT(sin, TensorType({DT_FLOAT16}))\n
+    .OUTPUT(y, TensorType({DT_FLOAT16}))\n
+    """
+
+    op = get_default_ge_graph().op.add()
+    op.type = "SingleRope"
+    op.name = next_unique_name(node_name, "SingleRope")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    op.input.append(x.tensor)
+    op.input_desc.add().CopyFrom(x.desc)
+    op.input_desc[-1].name = "x"
+
+    op.input.append(cos.tensor)
+    op.input_desc.add().CopyFrom(cos.desc)
+    op.input_desc[-1].name = "cos"
+
+    op.input.append(sin.tensor)
+    op.input_desc.add().CopyFrom(sin.desc)
+    op.input_desc[-1].name = "sin"
+
+    # process outputs
+    output_index = 0
+    op.output_desc.add().name = "y"
+    y = Tensor(op, output_index)
+    output_index += 1
+
+    return y
 
 # This api is auto-generated from IR SwiGlu
 @auto_convert_to_tensor([False], [False])

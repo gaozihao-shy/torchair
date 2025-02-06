@@ -7,6 +7,9 @@ m.define("npu_tome_merge(Tensor token_a, Tensor token_b, Tensor topk_indice, \
          Tensor arg_max, float top_rate) -> (Tensor, Tensor, Tensor)")
 m.define("npu_tome_unmerge(Tensor atten_out, Tensor ori_indice_a, Tensor ori_indice_b, \
          Tensor topk_indice, Tensor arg_max, float top_rate) -> Tensor")
+m.define("npu_kv_rmsnorm_rope_cache(Tensor kv, Tensor gamma, Tensor cos, Tensor sin, \
+          Tensor index, Tensor k_cache, Tensor v_cache, float epsilon=1e-5) -> (Tensor, Tensor)")
+m.define("npu_single_rope(Tensor x, Tensor cos, Tensor sin) -> Tensor")
 
 
 @impl(m, "npu_tome_merge", "PrivateUse1")
@@ -55,3 +58,36 @@ def npu_tome_unmerge_meta(atten_out, ori_indice_a, ori_indice_b, topk_indice, ar
     dim_list.append(ori_indice_a.size(1) + ori_indice_b.size(1))
     dim_list.append(atten_out.size(2))
     return atten_out.new_empty(tuple(dim_list))
+
+
+@impl(m, "npu_kv_rmsnorm_rope_cache", "PrivateUse1")
+def plug_npu_kv_rmsnorm_rope_cache(
+    kv: torch.Tensor,
+    gamma: torch.Tensor,
+    cos: torch.Tensor,
+    sin: torch.Tensor,
+    index: torch.Tensor,
+    k_cache: torch.Tensor,
+    v_cache: torch.Tensor,
+    epsilon: float
+):
+    return k_cache, v_cache
+
+
+@impl(m, "npu_kv_rmsnorm_rope_cache", "Meta")
+def npu_kv_rmsnorm_rope_cache_meta(kv, gamma, cos, sin, index, k_cache, v_cache, epsilon=1e-5):
+    return torch.empty_like(k_cache), torch.empty_like(v_cache)
+
+
+@impl(m, "npu_single_rope", "PrivateUse1")
+def plug_npu_single_rope(
+    x: torch.Tensor,
+    cos: torch.Tensor,
+    sin: torch.Tensor
+):
+    return x
+
+
+@impl(m, "npu_single_rope", "Meta")
+def npu_single_rope_meta(x, cos, sin):
+    return torch.empty_like(x)
