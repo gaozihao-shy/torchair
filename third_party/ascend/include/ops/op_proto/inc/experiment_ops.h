@@ -3360,6 +3360,21 @@ REG_OP(FFN)
     .OP_END_FACTORY_REG(FFN)
 
 
+REG_OP(DequantSwiGluQuant)
+    .INPUT(x, TensorType({DT_INT32, DT_BF16, DT_FLOAT16}))
+    .OPTIONAL_INPUT(weight_scale, TensorType({DT_FLOAT}))
+    .OPTIONAL_INPUT(activation_scale, TensorType({DT_FLOAT}))
+    .OPTIONAL_INPUT(bias, TensorType({DT_BF16, DT_FLOAT16, DT_INT32}))
+    .OPTIONAL_INPUT(quant_scale, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
+    .OPTIONAL_INPUT(quant_offset, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
+    .OUTPUT(y, TensorType({DT_INT8}))
+    .OUTPUT(scale, TensorType({DT_FLOAT}))
+    .ATTR(activate_left, Bool, false)
+    .ATTR(quant_mode, std::string, "static")
+    .OP_END_FACTORY_REG(DequantSwiGluQuant)
+}
+
+
 /**
 * @brief Function GroupedMatmul. \n
 * @par Inputs:
@@ -3397,6 +3412,19 @@ REG_OP(GroupedMatmul)
     .ATTR(group_type, Int, -1)
     .OP_END_FACTORY_REG(GroupedMatmul)
 
+
+REG_OP(DequantSwigluQuant)
+    .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))
+    .OPTIONAL_INPUT(weight_scale, TensorType({DT_FLOAT}))
+    .OPTIONAL_INPUT(activation_scale, TensorType({DT_FLOAT}))
+    .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT}))
+    .OPTIONAL_INPUT(quant_scale, TensorType({DT_FLOAT}))
+    .OPTIONAL_INPUT(quant_offset, TensorType({DT_FLOATT}))
+    .OUTPUT(y, TensorType({DT_INT8}))
+    .OUTPUT(scale, TensorType({DT_FLOAT}))
+    .ATTR(activate_left, Bool, false)
+    .ATTR(quant_mode, std::string, "static")
+    .OP_END_FACTORY_REG(DequantSwigluQuant)
 
 /**
 * @brief Function FusedInferAttentionScore.

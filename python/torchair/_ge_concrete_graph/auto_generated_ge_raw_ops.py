@@ -77793,3 +77793,88 @@ def SwiGluGrad(y_grad: Tensor, x: Tensor, *, dim: int=-1, dependencies=[], node_
 
     return y
 
+
+# This api is auto-generated from IR DequantSwigluQuant
+@auto_convert_to_tensor([False, False, False, False, False, False], [False, True, True, True, True, True])
+def DequantSwigluQuant(x: Tensor, weight_scale: Optional[Tensor], activation_scale: Optional[Tensor], bias: Optional[Tensor], quant_scale: Optional[Tensor], quant_offset: Optional[Tensor], *, activate_left: bool=False, quant_mode: str="static", dependencies=[], node_name=None):
+    """REG_OP(DequantSwigluQuant)\n
+    .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .OPTIONAL_INPUT(weight_scale, TensorType({DT_FLOAT}))\n
+    .OPTIONAL_INPUT(activation_scale, TensorType({DT_FLOAT}))\n
+    .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT}))\n
+    .OPTIONAL_INPUT(quant_scale, TensorType({DT_FLOAT}))\n
+    .OPTIONAL_INPUT(quant_offset, TensorType({DT_FLOATT}))\n
+    .OUTPUT(y, TensorType({DT_INT8}))\n
+    .OUTPUT(scale, TensorType({DT_FLOAT}))\n
+    .ATTR(activate_left, Bool, false)\n
+    .ATTR(quant_mode, std::string, "static")\n
+    """
+
+    op = get_default_ge_graph().op.add()
+    op.type = "DequantSwigluQuant"
+    op.name = next_unique_name(node_name, "DequantSwigluQuant")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    op.input.append(x.tensor)
+    op.input_desc.add().CopyFrom(x.desc)
+    op.input_desc[-1].name = "x"
+    if weight_scale is not None:
+        op.input.append(weight_scale.tensor)
+        op.input_desc.add().CopyFrom(weight_scale.desc)
+        op.input_desc[-1].name = "weight_scale"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "weight_scale"
+    if activation_scale is not None:
+        op.input.append(activation_scale.tensor)
+        op.input_desc.add().CopyFrom(activation_scale.desc)
+        op.input_desc[-1].name = "activation_scale"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "activation_scale"
+    if bias is not None:
+        op.input.append(bias.tensor)
+        op.input_desc.add().CopyFrom(bias.desc)
+        op.input_desc[-1].name = "bias"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "bias"
+    if quant_scale is not None:
+        op.input.append(quant_scale.tensor)
+        op.input_desc.add().CopyFrom(quant_scale.desc)
+        op.input_desc[-1].name = "quant_scale"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "quant_scale"
+    if quant_offset is not None:
+        op.input.append(quant_offset.tensor)
+        op.input_desc.add().CopyFrom(quant_offset.desc)
+        op.input_desc[-1].name = "quant_offset"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "quant_offset"
+
+    # process attrs
+    op.attr["activate_left"].b = activate_left
+    op.attr["quant_mode"].s = compat_as_bytes(quant_mode)
+
+    # process outputs
+    output_index = 0
+    op.output_desc.add().name = "y"
+    y = Tensor(op, output_index)
+    output_index += 1
+    op.output_desc.add().name = "scale"
+    scale = Tensor(op, output_index)
+    output_index += 1
+
+    return y, scale
+
