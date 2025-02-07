@@ -77353,8 +77353,12 @@ def FusedInferAttentionScore(query: Tensor, key: List[Tensor], value: List[Tenso
     kv_padding_size: Optional[Tensor], key_antiquant_scale: Optional[Tensor], key_antiquant_offset: Optional[Tensor], 
     value_antiquant_scale: Optional[Tensor], value_antiquant_offset: Optional[Tensor], 
     key_shared_prefix: Optional[Tensor], value_shared_prefix: Optional[Tensor], 
-    actual_shared_prefix_len: Optional[Tensor], query_rope:Optional[Tensor], key_rope:Optional[Tensor], *, num_heads: int, scale: float=1.000000, pre_tokens: int=2147483647, next_tokens: int=2147483647, input_layout: str="BSH", num_key_value_heads: int=0, sparse_mode: int=0, inner_precise: int=0, block_size: int=0, antiquant_mode: int=0, softmax_lse_flag: bool=False, key_antiquant_mode: int=0, value_antiquant_mode: int=0, dependencies=[], node_name=None):
-    """REG_OP(FusedInferAttentionScore)\n
+    actual_shared_prefix_len: Optional[Tensor], query_rope:Optional[Tensor], key_rope:Optional[Tensor], *, 
+    num_heads: int, scale: float=1.000000, pre_tokens: int=2147483647, next_tokens: int=2147483647, 
+    input_layout: str="BSH", num_key_value_heads: int=0, sparse_mode: int=0, inner_precise: int=0, 
+    block_size: int=0, antiquant_mode: int=0, softmax_lse_flag: bool=False, key_antiquant_mode: int=0, 
+    value_antiquant_mode: int=0, dependencies=[], node_name=None):
+"""REG_OP(FusedInferAttentionScore)\n
 .INPUT(query, TensorType({DT_INT8, DT_FLOAT16, DT_BF16}))\n
 .DYNAMIC_INPUT(key, TensorType({DT_INT8, DT_FLOAT16, DT_BF16}))\n
 .DYNAMIC_INPUT(value, TensorType({DT_INT8, DT_FLOAT16, DT_BF16}))\n
@@ -77397,7 +77401,6 @@ def FusedInferAttentionScore(query: Tensor, key: List[Tensor], value: List[Tenso
 .ATTR(key_antiquant_mode, Int, 0)\n
 .ATTR(value_antiquant_mode, Int, 0)\n
 """
-
     op = get_default_ge_graph().op.add()
     op.type = "FusedInferAttentionScore"
     op.name = next_unique_name(node_name, "FusedInferAttentionScore")
@@ -77622,7 +77625,6 @@ def FusedInferAttentionScore(query: Tensor, key: List[Tensor], value: List[Tenso
     softmax_lse = Tensor(op, output_index)
     output_index += 1
 
-    # return outputs
     return attention_out, softmax_lse
 
 
