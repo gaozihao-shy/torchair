@@ -77358,7 +77358,7 @@ def FusedInferAttentionScore(query: Tensor, key: List[Tensor], value: List[Tenso
     input_layout: str="BSH", num_key_value_heads: int=0, sparse_mode: int=0, inner_precise: int=0, 
     block_size: int=0, antiquant_mode: int=0, softmax_lse_flag: bool=False, key_antiquant_mode: int=0, 
     value_antiquant_mode: int=0, dependencies=[], node_name=None):
-"""REG_OP(FusedInferAttentionScore)\n
+    """REG_OP(FusedInferAttentionScore)\n
 .INPUT(query, TensorType({DT_INT8, DT_FLOAT16, DT_BF16}))\n
 .DYNAMIC_INPUT(key, TensorType({DT_INT8, DT_FLOAT16, DT_BF16}))\n
 .DYNAMIC_INPUT(value, TensorType({DT_INT8, DT_FLOAT16, DT_BF16}))\n
