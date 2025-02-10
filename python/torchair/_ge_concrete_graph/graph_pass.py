@@ -164,6 +164,12 @@ as shown in the above figure, to simplify the memory copy in the graph.
 
 
 def optimize_reference_op_redundant_copy(graph: GraphDef):
+    net_output: OpDef = None
+    for op in graph.op:
+        if op.type == "NetOutPut":
+            net_output = op
+            break
+    
     data_ops, tensormove_ops, assign_ops, ref_op_infos = _find_ref_ops_and_io_ops(graph)
     ref_data_idx = []
     for assign_tensor, assign_op in assign_ops.items():
@@ -190,7 +196,7 @@ def optimize_reference_op_redundant_copy(graph: GraphDef):
 
         ref_out_count, is_net_output = ref_op_infos[assign_op.input[1]].output_ref_count, \
             ref_op_infos[assign_op.input[1]].is_net_output
-        if is_net_output or ref_out_count == 1:
+        if is_net_output:
             logger.debug(f"Assign op: {assign_tensor} is used to copy {assign_op.input[1]} to {assign_op.input[0]}, "
                          f"update ref_op ref_input_{ref_idx} from {ref_op_input} to {tensormove_op.input[0]}.")
             logger.debug(f"Ref_op ref_output_{ref_idx} is a net_output, Assign op can not be removed, "
@@ -201,6 +207,8 @@ def optimize_reference_op_redundant_copy(graph: GraphDef):
             logger.debug(f"Assign op: {assign_tensor} is used to copy {assign_op.input[1]} to {assign_op.input[0]}, "
                          f"update ref_op ref_input_{ref_idx} from {ref_op_input} to {tensormove_op.input[0]}, "
                          f"and remove Assign op: {assign_tensor} and TensorMove op: {ref_op_input}.")
+            if ref_out_count == 1:
+                net_output.input.append(GeTensor(ref_op).controller)
             ref_op.input[ref_idx] = tensormove_op.input[0]
             graph.op.remove(assign_op)
             graph.op.remove(tensormove_op)
