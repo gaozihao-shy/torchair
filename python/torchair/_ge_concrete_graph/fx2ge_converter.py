@@ -1,4 +1,5 @@
 from collections import defaultdict
+from abc import ABC, abstractmethod
 from typing import Any, Dict, List, Tuple, Union, Callable, Optional
 from datetime import datetime
 import functools
@@ -443,19 +444,73 @@ def _get_executor_type():
     return ExecutorType.CPU
 
 
-class SymOutput:
+class FxOutput(ABC):
+    @abstractmethod
+    def compute_output(self, *args, ge_outputs: []):
+        pass
+
+    @abstractmethod
+    def codegen(self, output_name: str, fx_idx: int):
+        pass
+
+
+class OtherOutput(FxOutput):
+    def __init__(self, output):
+        self.output = output
+
+    def compute_output(self, *args, ge_outputs: []):
+        return self.output
+
+    def codegen(self, output_name: str, fx_idx: int):
+        return f'{output_name}[{fx_idx}] = {self.output}'
+
+
+class GeOutput(FxOutput):
+    def __init__(self, ge_idx):
+        self.ge_idx = ge_idx
+
+    def compute_output(self, *args, ge_outputs: []):
+        if not (self.ge_idx < len(ge_outputs)):
+            raise AssertionError(f"output index {self.ge_idx} out of range {len(ge_outputs)}")
+        return ge_outputs[self.ge_idx]
+
+    def codegen(self, output_name: str, fx_idx: int):
+        return f'{output_name}[{fx_idx}] = ge_outputs[{self.ge_idx}]'
+
+
+class EmptyOutput(FxOutput):
+    def __init__(self, meta_output, sym_value_mapping):
+        self.meta_output = meta_output
+        self.sym_value_mapping = sym_value_mapping
+
+    def compute_output(self, *args, ge_outputs: []):
+        value_of_sym = compute_value_of_sym(self.sym_value_mapping, *args)
+        output_shape = []
+        for s in generate_sym_exper(list(self.meta_output.size())):
+            output_shape.append(get_sym_int_value(s, value_of_sym))
+        return torch.empty(output_shape, dtype=self.meta_output.dtype, device=self.meta_output.device)
+
+    def codegen(self, output_name: str, fx_idx: int):
+        return (f'{output_name}[{fx_idx}] = torch.empty({list(self.meta_output.size())}, '
+                f'dtype={self.meta_output.dtype}, device=\'{self.meta_output.device.type}\')')
+
+
+class SymOutput(FxOutput):
     def __init__(self, meta_output, sym_value_mapping):
         self._sym_value_mapping = sym_value_mapping
         self._ori_meta_sym = meta_output
         # 获取sym对应的sympy属性,sym对象无法存入map,sym_value_mapping和符号都使用sympy对象
         self._fx_output_smy = generate_sym_exper(meta_output)
 
-    def compute_output(self, *args):
+    def compute_output(self, *args, ge_outputs: []):
         value_of_sym = compute_value_of_sym(self._sym_value_mapping, *args)
         return get_sym_int_value(self._fx_output_smy, value_of_sym)
 
+    def codegen(self, output_name: str, fx_idx: int):
+        return f'{output_name}[{fx_idx}] = {str(self._ori_meta_sym.node.expr)}'
 
-class ViewOfInput:
+
+class ViewOfInput(FxOutput):
     def __init__(self, index, meta_output, sym_value_mapping):
         self._fx_input_index = index
         self._sym_value_mapping = sym_value_mapping
@@ -466,14 +521,17 @@ class ViewOfInput:
         self._meta_output_stride = generate_sym_exper(list(meta_output.stride()))
         self._meta_output_offset = generate_sym_exper(meta_output.storage_offset())
 
-
-    def compute_output(self, *args):
+    def compute_output(self, *args, ge_outputs: []):
         real_input = args[self._fx_input_index]
         value_of_sym = compute_value_of_sym(self._sym_value_mapping, *args)
         output_shape, output_stride, output_offset \
             = self._compute_output_shape_stride_offset(value_of_sym)
         return torch.as_strided(real_input, output_shape, output_stride, output_offset)
 
+    def codegen(self, output_name: str, fx_idx: int):
+        return (f'{output_name}[{fx_idx}] = torch.as_strided('
+                f'arg{self._fx_input_index}_1, {self._ori_meta_shape}, '
+                f'{self._ori_meta_stride}, {self._ori_meta_offset})')
 
     def _compute_output_shape_stride_offset(self, value_of_sym):
         if value_of_sym is None or len(value_of_sym) == 0:
@@ -490,8 +548,7 @@ class ViewOfInput:
 class GeConcreteGraph(ConcreteGraphBase):
     def __init__(self, config: CompilerConfig, name=None):
         self._graph = GeGraph(name=name)
-        self._fx_outputs = []
-        self._fx_outputs_mapping = dict()
+        self._fx_outputs: List[FxOutput] = []
         self._outputs = []
         self._fx_input_names = []
         self._input_process = None
@@ -549,13 +606,7 @@ class GeConcreteGraph(ConcreteGraphBase):
 
         fx_outputs = [v for v in self._fx_outputs]
         for fx_idx, fx_output in enumerate(fx_outputs):
-            if isinstance(fx_output, ViewOfInput) or isinstance(fx_output, SymOutput):
-                fx_outputs[fx_idx] = fx_output.compute_output(*args)
-
-        for fx_idx, ge_idx in self._fx_outputs_mapping.items():
-            if not (ge_idx < len(ge_outputs)):
-                raise AssertionError(f"output index {ge_idx} out of range {len(ge_outputs)}")
-            fx_outputs[fx_idx] = ge_outputs[ge_idx]
+            fx_outputs[fx_idx] = fx_output.compute_output(*args, ge_outputs=ge_outputs)
 
         del ge_outputs
         return tuple(fx_outputs)
@@ -699,17 +750,8 @@ class GeConcreteGraph(ConcreteGraphBase):
                         kernel.writeline(f'arg{fx_index}_1.copy_(ge_inputs[{ge_index}])')
 
             kernel.writeline(f'fx_outputs = [None] * {len(self._fx_outputs)}')
-            for idx, out in enumerate(self._fx_outputs):
-                if isinstance(out, ViewOfInput):
-                    kernel.writeline(f'fx_outputs[{idx}] = torch.as_strided(arg{out._fx_input_index}_1, {out._ori_meta_shape}, {out._ori_meta_stride}, {out._ori_meta_offset})')
-                elif isinstance(out, SymOutput):
-                    kernel.writeline(f'fx_outputs[{idx}] = {str(out._ori_meta_sym.node.expr)}')
-                elif not isinstance(out, GeTensor):
-                    kernel.writeline(f'fx_outputs[{idx}] = {self._fx_outputs[idx]}')
-                else:
-                    if idx not in self._fx_outputs_mapping.keys():
-                        raise AssertionError
-                    kernel.writeline(f'fx_outputs[{idx}] = ge_outputs[{self._fx_outputs_mapping[idx]}]')
+            for fx_idx, out in enumerate(self._fx_outputs):
+                kernel.writeline(out.codegen('fx_outputs', fx_idx))
             kernel.writelines(['', 'del ge_outputs', 'return tuple(fx_outputs)'])
 
         code = IndentedBuffer()
@@ -767,34 +809,40 @@ class GeConcreteGraph(ConcreteGraphBase):
         if not (isinstance(args, (list, tuple)) and len(args) == 1):
             raise AssertionError
         args = args[0]
-        for arg in args:
+        for idx, arg in enumerate(args):
             arg = arg.npu if isinstance(arg, ValuePack) else arg
-            self._fx_outputs.append(arg)
             if not isinstance(arg, ge.Tensor):
+                self._fx_outputs.append(OtherOutput(arg))
                 continue
 
             if is_sym(arg.meta):
-                self._fx_outputs[-1] = SymOutput(arg.meta,
-                                                 get_used_sym_value_mapping(self._all_sym_input_idx, arg.meta))
+                self._fx_outputs.append(
+                    SymOutput(arg.meta, get_used_sym_value_mapping(self._all_sym_input_idx, arg.meta)))
                 continue
 
             is_view2output_flag = False
             for fx_input_idx, fx_input_meta in self._all_meta_tensor_input.items():
                 if torch._C._is_alias_of(fx_input_meta, arg.meta):
-                    self._fx_outputs[-1] = ViewOfInput(fx_input_idx, arg.meta,
-                                                       get_used_sym_value_mapping(self._all_sym_input_idx, arg.meta))
+                    self._fx_outputs.append(ViewOfInput(fx_input_idx, arg.meta,
+                                                        get_used_sym_value_mapping(self._all_sym_input_idx, arg.meta)))
                     is_view2output_flag = True
                     break
             if is_view2output_flag:
                 continue
 
+            if 0 in arg.meta.size():
+                self._fx_outputs.append(
+                    EmptyOutput(arg.meta, get_used_sym_value_mapping(self._all_sym_input_idx, arg.meta)))
+                continue
+
+            # ge output deduplicate
             output_index = len(self._outputs)
             for i, output in enumerate(self._outputs):
                 if output.tensor == arg.tensor:
                     output_index = i
                     break
-            self._fx_outputs_mapping[len(
-                self._fx_outputs) - 1] = output_index
+            self._fx_outputs.append(GeOutput(output_index))
+
             if output_index == len(self._outputs):
                 self._outputs.append(arg)
 
@@ -914,8 +962,9 @@ class GeConcreteGraph(ConcreteGraphBase):
             local_compile_options["ge.exec.outputReuseMemIndexes"] = ",".join(str(x) for x in output_reuse_indexes)
         local_compile_options["ge.deterministic"] = "1" if torch.are_deterministic_algorithms_enabled() else "0"
         local_compile_options["ge.exec.atomicCleanPolicy"] = "1"
-        local_compile_options.update(generate_dynamic_dims_option(self.graph.named_inputs_info,
-                                     self.config.inference_config.dynamic_gears_merge_policy.value))
+        local_compile_options.update(
+            generate_dynamic_dims_option(self.graph.named_inputs_info,
+                                         self.config.inference_config.dynamic_gears_merge_policy.value))
         optimize_frozen_flag_list = get_frozen_flag(self._input_info_list)
         if len(optimize_frozen_flag_list) != 0:
             local_compile_options["frozenInput"] = ",".join(str(x) for x in optimize_frozen_flag_list)
