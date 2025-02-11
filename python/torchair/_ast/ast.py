@@ -10,6 +10,7 @@ from typing import List, Tuple, Callable
 from typing import get_origin, get_args
 
 import torch
+import torch_npu
 from torchair._ge_concrete_graph.supported_declaration import F32, Support
 
 from .ast_op_support import declare_supported
