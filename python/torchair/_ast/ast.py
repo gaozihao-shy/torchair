@@ -26,7 +26,7 @@ class DataType:
     AST_FLOAT16 = "AST2_FP16"  # fp16 type
     AST_FLOAT32 = "AST2_FP32"  # float32 type
     AST_BFLOAT16 = "AST2_BF16"  # bf16 type
-    AST_INT64 = 9  # int64 type
+    AST_INT64 = "AST2_INT64"  # int64 type
     AST_INT32 = "AST2_INT32"  # int32 type
     AST_INT4 = "AST2_INT4"  # int4 type, 暂不支持
     AST_INT8 = "AST2_INT8"  # int8 type
