@@ -208,107 +208,107 @@ void Assign(CtxHandle ctx_handle, TensorHandle x, TensorHandle y) {
     ascend::AstAssign(*(ctx->Get(x)), *(ctx->Get(y)));
 }
 
-//TensorHandle Exp(CtxHandle ctx_handle, TensorHandle x) {
-//    auto ctx = Ctx(ctx_handle);
-//    return ctx->Add(std::make_shared<ascend::Tensor>(ascend::Exp(*(ctx->Get(x)))));
-//}
-//
-//TensorHandle RowMaxSingle(CtxHandle ctx_handle, TensorHandle x) {
-//    auto ctx = Ctx(ctx_handle);
-//    return ctx->Add(std::make_shared<ascend::Tensor>(ascend::RowMaxSingle(*(ctx->Get(x)))));
-//}
-//
-//TensorHandle RowSumSingle(CtxHandle ctx_handle, TensorHandle x) {
-//    auto ctx = Ctx(ctx_handle);
-//    return ctx->Add(std::make_shared<ascend::Tensor>(ascend::RowSumSingle(*(ctx->Get(x)))));
-//}
-//
-//TensorHandle AMatmulBt(CtxHandle ctx_handle, TensorHandle x, TensorHandle y) {
-//    auto ctx = Ctx(ctx_handle);
-//    return ctx->Add(std::make_shared<ascend::Tensor>(ascend::A_MUL_Bt_FA2(*(ctx->Get(x)), *(ctx->Get(y)))));
-//}
-//
-//TensorHandle AMatmulB(CtxHandle ctx_handle, TensorHandle x, TensorHandle y) {
-//    auto ctx = Ctx(ctx_handle);
-//    return ctx->Add(std::make_shared<ascend::Tensor>(ascend::A_MUL_B(*(ctx->Get(x)), *(ctx->Get(y)))));
-//}
-//
-//TensorHandle Cast(CtxHandle ctx_handle, TensorHandle x,  int64_t dType) {
-//    auto ctx = Ctx(ctx_handle);
-//    ascend::DataType astDtype = torchDtToAstDt.find(dType)->second;
-//    return ctx->Add(std::make_shared<ascend::Tensor>(ascend::Cast(*(ctx->Get(x)), astDtype)));
-//}
-//
-//TensorHandle Reciprocal(CtxHandle ctx_handle, TensorHandle x) {
-//    auto ctx = Ctx(ctx_handle);
-//    return ctx->Add(std::make_shared<ascend::Tensor>(ascend::Reciprocal(*(ctx->Get(x)))));
-//}
-//
-//TensorHandle VectorMax(CtxHandle ctx_handle, TensorHandle x, TensorHandle y) {
-//    auto ctx = Ctx(ctx_handle);
-//    return ctx->Add(std::make_shared<ascend::Tensor>(ascend::VectorMax(*(ctx->Get(x)), *(ctx->Get(y)))));
-//}
-//
-//TensorHandle Mul(CtxHandle ctx_handle, TensorHandle x, TensorHandle y) {
-//    auto ctx = Ctx(ctx_handle);
-//    return ctx->Add(std::make_shared<ascend::Tensor>(ascend::Mul(*(ctx->Get(x)), *(ctx->Get(y)))));
-//}
-//
-//TensorHandle ReduceMax(CtxHandle ctx_handle, TensorHandle x, int64_t* axes, int32_t axes_size) {
-//    std::vector<int> _axes;
-//    _axes.reserve(axes_size);
-//    for (int64_t i = 0; i < axes_size; ++i) {
-//        _axes.push_back(int(axes[i]));
-//    }
-//    auto ctx = Ctx(ctx_handle);
-//    return ctx->Add(std::make_shared<ascend::Tensor>(ascend::ReduceMax(*(ctx->Get(x)), _axes)));
-//}
-//
-//TensorHandle ReduceSum(CtxHandle ctx_handle, TensorHandle x, int64_t* axes, int32_t axes_size) {
-//    std::vector<int> _axes;
-//    _axes.reserve(axes_size);
-//    for (int64_t i = 0; i < axes_size; ++i) {
-//        _axes.push_back(int(axes[i]));
-//    }
-//    auto ctx = Ctx(ctx_handle);
-//    return ctx->Add(std::make_shared<ascend::Tensor>(ascend::ReduceSum(*(ctx->Get(x)), _axes)));
-//}
-//
-//TensorHandle ReduceMaxExpand(CtxHandle ctx_handle, TensorHandle x, int64_t* axes, int32_t axes_size) {
-//    std::vector<int> _axes;
-//    _axes.reserve(axes_size);
-//    for (int64_t i = 0; i < axes_size; ++i) {
-//        _axes.push_back(int(axes[i]));
-//    }
-//    auto ctx = Ctx(ctx_handle);
-//    return ctx->Add(std::make_shared<ascend::Tensor>(ascend::ascend::TensorReduceMaxExpand(*(ctx->Get(x)), _axes)));
-//}
-//
-//TensorHandle ReduceSumExpand(CtxHandle ctx_handle, TensorHandle x, int64_t* axes, int32_t axes_size) {
-//    std::vector<int> _axes;
-//    _axes.reserve(axes_size);
-//    for (int64_t i = 0; i < axes_size; ++i) {
-//        _axes.push_back(int(axes[i]));
-//    }
-//
-//    auto ctx = Ctx(ctx_handle);
-//    return ctx->Add(std::make_shared<ascend::Tensor>(ascend::ReduceSumExpand(*(ctx->Get(x)), _axes)));
-//}
-//
-//TensorHandle View(CtxHandle ctx_handle, TensorHandle x, int64_t* shape, int32_t shape_size, int64_t* offset, int32_t offset_size) {
-//    std::vector<int> _shape;
-//    _shape.reserve(shape_size);
-//    for (int64_t i = 0; i < shape_size; ++i) {
-//        _shape.push_back(int(shape[i]));
-//    }
-//    std::vector<int> _offset;
-//    _offset.reserve(offset_size);
-//    for (int64_t i = 0; i < offset_size; ++i) {
-//        _offset.push_back(int(offset[i]));
-//    }
-//    auto ctx = Ctx(ctx_handle);
-//    return ctx->Add(std::make_shared<ascend::Tensor>(ascend::View(*(ctx->Get(x)), _shape, _offset)));
-//}
+TensorHandle Exp(CtxHandle ctx_handle, TensorHandle x) {
+    auto ctx = Ctx(ctx_handle);
+    return ctx->Add(std::make_shared<ascend::Tensor>(ascend::Exp(*(ctx->Get(x)))));
+}
+
+TensorHandle RowMaxSingle(CtxHandle ctx_handle, TensorHandle x) {
+    auto ctx = Ctx(ctx_handle);
+    return ctx->Add(std::make_shared<ascend::Tensor>(ascend::RowMaxSingle(*(ctx->Get(x)))));
+}
+
+TensorHandle RowSumSingle(CtxHandle ctx_handle, TensorHandle x) {
+    auto ctx = Ctx(ctx_handle);
+    return ctx->Add(std::make_shared<ascend::Tensor>(ascend::RowSumSingle(*(ctx->Get(x)))));
+}
+
+TensorHandle AMatmulBt(CtxHandle ctx_handle, TensorHandle x, TensorHandle y) {
+    auto ctx = Ctx(ctx_handle);
+    return ctx->Add(std::make_shared<ascend::Tensor>(ascend::A_MUL_Bt_FA2(*(ctx->Get(x)), *(ctx->Get(y)))));
+}
+
+TensorHandle AMatmulB(CtxHandle ctx_handle, TensorHandle x, TensorHandle y) {
+    auto ctx = Ctx(ctx_handle);
+    return ctx->Add(std::make_shared<ascend::Tensor>(ascend::A_MUL_B(*(ctx->Get(x)), *(ctx->Get(y)))));
+}
+
+TensorHandle Cast(CtxHandle ctx_handle, TensorHandle x,  int64_t dType) {
+    auto ctx = Ctx(ctx_handle);
+    ascend::DataType astDtype = torchDtToAstDt.find(dType)->second;
+    return ctx->Add(std::make_shared<ascend::Tensor>(ascend::Cast(*(ctx->Get(x)), astDtype)));
+}
+
+TensorHandle Reciprocal(CtxHandle ctx_handle, TensorHandle x) {
+    auto ctx = Ctx(ctx_handle);
+    return ctx->Add(std::make_shared<ascend::Tensor>(ascend::Reciprocal(*(ctx->Get(x)))));
+}
+
+TensorHandle VectorMax(CtxHandle ctx_handle, TensorHandle x, TensorHandle y) {
+    auto ctx = Ctx(ctx_handle);
+    return ctx->Add(std::make_shared<ascend::Tensor>(ascend::VectorMax(*(ctx->Get(x)), *(ctx->Get(y)))));
+}
+
+TensorHandle Mul(CtxHandle ctx_handle, TensorHandle x, TensorHandle y) {
+    auto ctx = Ctx(ctx_handle);
+    return ctx->Add(std::make_shared<ascend::Tensor>(ascend::Mul(*(ctx->Get(x)), *(ctx->Get(y)))));
+}
+
+TensorHandle ReduceMax(CtxHandle ctx_handle, TensorHandle x, int64_t* axes, int32_t axes_size) {
+    std::vector<int> _axes;
+    _axes.reserve(axes_size);
+    for (int64_t i = 0; i < axes_size; ++i) {
+        _axes.push_back(int(axes[i]));
+    }
+    auto ctx = Ctx(ctx_handle);
+    return ctx->Add(std::make_shared<ascend::Tensor>(ascend::ReduceMax(*(ctx->Get(x)), _axes)));
+}
+
+TensorHandle ReduceSum(CtxHandle ctx_handle, TensorHandle x, int64_t* axes, int32_t axes_size) {
+    std::vector<int> _axes;
+    _axes.reserve(axes_size);
+    for (int64_t i = 0; i < axes_size; ++i) {
+        _axes.push_back(int(axes[i]));
+    }
+    auto ctx = Ctx(ctx_handle);
+    return ctx->Add(std::make_shared<ascend::Tensor>(ascend::ReduceSum(*(ctx->Get(x)), _axes)));
+}
+
+TensorHandle ReduceMaxExpand(CtxHandle ctx_handle, TensorHandle x, int64_t* axes, int32_t axes_size) {
+    std::vector<int> _axes;
+    _axes.reserve(axes_size);
+    for (int64_t i = 0; i < axes_size; ++i) {
+        _axes.push_back(int(axes[i]));
+    }
+    auto ctx = Ctx(ctx_handle);
+    return ctx->Add(std::make_shared<ascend::Tensor>(ascend::ascend::TensorReduceMaxExpand(*(ctx->Get(x)), _axes)));
+}
+
+TensorHandle ReduceSumExpand(CtxHandle ctx_handle, TensorHandle x, int64_t* axes, int32_t axes_size) {
+    std::vector<int> _axes;
+    _axes.reserve(axes_size);
+    for (int64_t i = 0; i < axes_size; ++i) {
+        _axes.push_back(int(axes[i]));
+    }
+
+    auto ctx = Ctx(ctx_handle);
+    return ctx->Add(std::make_shared<ascend::Tensor>(ascend::ReduceSumExpand(*(ctx->Get(x)), _axes)));
+}
+
+TensorHandle View(CtxHandle ctx_handle, TensorHandle x, int64_t* shape, int32_t shape_size, int64_t* offset, int32_t offset_size) {
+    std::vector<int> _shape;
+    _shape.reserve(shape_size);
+    for (int64_t i = 0; i < shape_size; ++i) {
+        _shape.push_back(int(shape[i]));
+    }
+    std::vector<int> _offset;
+    _offset.reserve(offset_size);
+    for (int64_t i = 0; i < offset_size; ++i) {
+        _offset.push_back(int(offset[i]));
+    }
+    auto ctx = Ctx(ctx_handle);
+    return ctx->Add(std::make_shared<ascend::Tensor>(ascend::View(*(ctx->Get(x)), _shape, _offset)));
+}
 
 void Init(CtxHandle ctx_handle) {
     std::cout << "Init start: " <<ctx_handle<<std::endl;
