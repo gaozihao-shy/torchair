@@ -6,11 +6,8 @@ from typing import Callable
 
 import torch
 import torch_npu
-# from torchair import CompilerConfig
 from torchair._ge_concrete_graph.supported_declaration import _TypedTensor
 
-# import torchair as tng
-# from torchair._ge_concrete_graph.fx2ge_converter import Converter
 from python.torchast.ast import jit
 from python.torchast.ast_op_support import _declare_supported_ops
 
@@ -99,11 +96,7 @@ def _test_op(ast_op, *, result_checker):
         reset_rng_state()
         try:
             backend_results = ast_func(*args, **kwargs)
-        except Exception as e:
-            backend_results = e
-
-        reset_rng_state()
-        try:
+            reset_rng_state()
             eager_results = eager_func(*args, **kwargs)
             if eager_results is None:
                 if 'torch_npu' in sys.modules:
@@ -114,6 +107,7 @@ def _test_op(ast_op, *, result_checker):
                     npu_args, npu_kwargs = _assemble_testcase_inputs(testcase)
                     eager_results = eager_func(*npu_args, **npu_kwargs)
         except Exception as e:
+            backend_results = e
             eager_results = e
 
         if result_checker is not None:
