@@ -4,14 +4,12 @@ import functools
 import inspect
 import logging
 import os
-import sys
 import threading
 from ctypes import cdll, c_int64, c_void_p, c_bool, c_char_p
 from typing import List, Tuple, Callable
 from typing import get_origin, get_args
 
 import torch
-import torch_npu
 from torchair._ge_concrete_graph.supported_declaration import F32, Support
 
 from .ast_op_support import declare_supported
@@ -293,7 +291,8 @@ class _Tensor:
             self._dtype, self._size = self.graph.get_tensor_dtype_and_dims(self)
         return self._size
 
-def load(argname:str, t: torch.Tensor):
+
+def load(argname: str, t: torch.Tensor):
     return create_tensor(t.dtype, t.dim(), list(t.size()), argname)
 
 
@@ -541,7 +540,8 @@ def jit(fn):
         bound_arguments = signature.bind(*args, **kwargs)
         bound_arguments.apply_defaults()
 
-        ast_args = [load(argname, arg) for argname, arg in bound_arguments.arguments.items() if isinstance(arg, torch.Tensor)]
+        ast_args = [load(argname, arg) for argname, arg in bound_arguments.arguments.items() if
+                    isinstance(arg, torch.Tensor)]
         _tile_graph.begin_function()
         fn(*ast_args, **kwargs)
         _tile_graph.end_function()
