@@ -140,7 +140,7 @@ std::string GetTensorDtype(CtxHandle ctx_handle, TensorHandle handle) {
         return "";
     }
     ascend::DataType data_type = (*tensor).GetDataType();
-    return std::string(ascend::DataType2String(data_type));
+    return ascend::DataType2String(data_type);
 }
 
 int64_t GetTensorDimNum(CtxHandle ctx_handle, TensorHandle handle) {
@@ -172,7 +172,8 @@ CtxHandle CreateContext() { return ContextManager::GetInstance().CreateContext()
 
 void DestroyContext(CtxHandle ctx_handle) { ContextManager::GetInstance().DestroyContext(ctx_handle); }
 
-TensorHandle CreateTensor(CtxHandle ctx, char* dtype, int64_t dim_num, const int64_t *dims) {
+TensorHandle CreateTensor(CtxHandle ctx_handle, char* name, char* dtype, int64_t dim_num, const int64_t *dims) {
+    auto ctx = Ctx(ctx_handle);
     if (dims == nullptr || dim_num < 0) {
         return kInvalidTensorHandle;
     }
@@ -181,14 +182,10 @@ TensorHandle CreateTensor(CtxHandle ctx, char* dtype, int64_t dim_num, const int
     for (int64_t i = 0; i < dim_num; ++i) {
         vec_dims.push_back(int32_t(dims[i]));
     }
-    std::string data_type = dtype;
+    std::string data_type(dtype);
+    std::string tensor_name(name);
     ascend::DataType astDtype = ascend::String2DataType(data_type);
-    return Ctx(ctx)->Add(std::make_shared<ascend::Tensor>(ascend::Tensor(astDtype, vec_dims)));
-}
-
-void Assign(CtxHandle ctx_handle, TensorHandle x, TensorHandle y) {
-    auto ctx = Ctx(ctx_handle);
-    ascend::AstAssign(*(ctx->Get(x)), *(ctx->Get(y)));
+    return ctx->Add(std::make_shared<ascend::Tensor>(ascend::Tensor(astDtype, vec_dims, tensor_name)));
 }
 
 TensorHandle Sub(CtxHandle ctx_handle, TensorHandle x, TensorHandle y) {
@@ -199,6 +196,11 @@ TensorHandle Sub(CtxHandle ctx_handle, TensorHandle x, TensorHandle y) {
 TensorHandle Div(CtxHandle ctx_handle, TensorHandle x, TensorHandle y) {
     auto ctx = Ctx(ctx_handle);
     return ctx->Add(std::make_shared<ascend::Tensor>(ascend::Div(*(ctx->Get(x)), *(ctx->Get(y)))));
+}
+
+void Assign(CtxHandle ctx_handle, TensorHandle x, TensorHandle y) {
+    auto ctx = Ctx(ctx_handle);
+    ascend::AstAssign(*(ctx->Get(x)), *(ctx->Get(y)));
 }
 
 TensorHandle Exp(CtxHandle ctx_handle, TensorHandle x) {
@@ -316,7 +318,7 @@ void Init(CtxHandle ctx_handle) {
 void BeginFunction(CtxHandle ctx_handle) {
     auto ctx = Ctx(ctx_handle);
     std::cout << "AstBeginFunction start: " <<ctx_handle<<std::endl;
-    std::string str = std::to_string(ctx_handle);
+    std::string str = "AST_FUNC_" + std::to_string(ctx_handle);
     ascend::AstBeginFunction(str, ctx->GetTensors());
 }
 
@@ -381,7 +383,7 @@ int64_t GetWorkspaceSize(CtxHandle ctx_handle) {
 void Run(CtxHandle ctx_handle, void* workspace, void* stream, void** args, int32_t args_size) {
     std::vector<void*> vec(args, args + args_size);
     std::cout << "[AST] stream: " << stream << std::endl;
-    for (auto arg : vec) {
+    for(auto  arg: vec) {
         std::cout << "[AST] arg: " << arg << std::endl;
     }
 
