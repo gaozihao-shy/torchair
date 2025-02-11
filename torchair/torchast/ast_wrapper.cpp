@@ -334,14 +334,14 @@ void AstSetCubeTileShapes(CtxHandle ctx_handle, int64_t* m, int64_t* k, int64_t*
         k_vec.push_back(int(k[i]));
         n_vec.push_back(int(n[i]));
     }
-    std::array<int, 2> m_shape_arr;
-    std::array<int, 2> k_shape_arr;
-    std::array<int, 2> n_shape_arr;
-    std::copy(m_vec.begin(), m_vec.end(), m_shape_arr.begin());
-    std::copy(k_vec.begin(), k_vec.end(), k_shape_arr.begin());
-    std::copy(n_vec.begin(), n_vec.end(), n_shape_arr.begin());
+    std::array<int, 2> matrix_m_shape_arr;
+    std::array<int, 2> matrix_k_shape_arr;
+    std::array<int, 2> matrix_n_shape_arr;
+    std::copy(m_vec.begin(), m_vec.end(), matrix_m_shape_arr.begin());
+    std::copy(k_vec.begin(), k_vec.end(), matrix_k_shape_arr.begin());
+    std::copy(n_vec.begin(), n_vec.end(), matrix_n_shape_arr.begin());
 
-    ascend::AstSetCubeTileShapes(m_shape_arr, k_shape_arr, n_shape_arr);
+    ascend::AstSetCubeTileShapes(matrix_m_shape_arr, matrix_k_shape_arr, matrix_n_shape_arr);
 }
 
 void AstSetVecTileShapes(CtxHandle ctx_handle, int64_t* shape, int32_t shape_size) {
@@ -378,7 +378,7 @@ int64_t GetWorkspaceSize(CtxHandle ctx_handle) {
 void Run(CtxHandle ctx_handle, void* workspace, void* stream, void** args, int32_t args_size) {
     std::vector<void*> vec(args, args + args_size);
     std::cout << "[AST] stream: " << stream << std::endl;
-    for(auto  arg: vec) {
+    for(auto arg: vec) {
         std::cout << "[AST] arg: " << arg << std::endl;
     }
 
