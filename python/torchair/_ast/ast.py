@@ -210,6 +210,8 @@ def _c_wraps(v, typ):
         return c_char_p(torch_type_to_ast_type(v))
     if typ is bool:
         return c_bool(v)
+    if typ is str:
+        return c_char_p(v.encode())
     raise ValueError(f"Unsupported type {typ} value {repr(v)} for c argument")
 
 
@@ -291,14 +293,13 @@ class _Tensor:
             self._dtype, self._size = self.graph.get_tensor_dtype_and_dims(self)
         return self._size
 
-
-def load(t: torch.Tensor):
-    return create_tensor(t.dtype, t.dim(), list(t.size()))
+def load(argname:str, t: torch.Tensor):
+    return create_tensor(t.dtype, t.dim(), list(t.size()), argname)
 
 
 @type_constriants
-def create_tensor(dtype: torch.dtype, dim_num: int, dims: List[int]):
-    return ast.create_tensor(dtype, dim_num, dims)
+def create_tensor(dtype: torch.dtype, dim_num: int, dims: List[int], tensor_name: str):
+    return ast.create_tensor(tensor_name, dtype, dim_num, dims)
 
 
 @type_constriants
@@ -456,12 +457,12 @@ def mul_s(x, y):
 
 @type_constriants
 def set_vec_tile_shapes(shape: List[int]):
-    return ast.set_vec_tile_shapes(shape)
+    return ast.ast_set_vec_tile_shapes(shape, len(shape))
 
 
 @type_constriants
 def set_cube_tile_shapes(x: List[int], y: List[int], z: List[int]):
-    return ast.set_cube_tile_shapes(x, y, z)
+    return ast.ast_set_cube_tile_shapes(x, y, z)
 
 
 @type_constriants
@@ -535,7 +536,12 @@ _initialize()
 def jit(fn):
     @functools.wraps(fn)
     def wrapper(*args, **kwargs):
-        ast_args = [load(arg) for arg in args if isinstance(arg, torch.Tensor)]
+        signature = inspect.signature(fn)
+        # 获取调用时的参数绑定
+        bound_arguments = signature.bind(*args, **kwargs)
+        bound_arguments.apply_defaults()
+
+        ast_args = [load(argname, arg) for argname, arg in bound_arguments.arguments.items() if isinstance(arg, torch.Tensor)]
         _tile_graph.begin_function()
         fn(*ast_args, **kwargs)
         _tile_graph.end_function()
