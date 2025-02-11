@@ -8,8 +8,8 @@ import torch
 import torch_npu
 from torchair._ge_concrete_graph.supported_declaration import _TypedTensor
 
-from python.torchast.ast import jit
-from python.torchast.ast_op_support import _declare_supported_ops
+from python.torchair._ast.ast import jit
+from python.torchair._ast.ast_op_support_declaration import _declare_supported_ops
 
 aten = torch.ops.aten
 
