@@ -6,7 +6,7 @@ import logging
 import os
 import sys
 import threading
-from ctypes import cdll, c_int64, c_void_p, c_bool, c_char_p
+from ctypes import cdll, c_int64, c_void_p, c_bool, c_wchar_p
 from typing import List, Tuple, Callable
 from typing import get_origin, get_args
 
@@ -217,7 +217,7 @@ def _c_wraps(v, typ):
     if typ is _Tensor:
         return v.handle
     if typ is torch.dtype:
-        return c_char_p(torch_type_to_ast_type(v))
+        return c_wchar_p(torch_type_to_ast_type(v))
     if typ is bool:
         return c_bool(v)
     raise ValueError(f"Unsupported type {typ} value {repr(v)} for c argument")
@@ -476,8 +476,8 @@ def set_cube_tile_shapes(x: List[int], y: List[int], z: List[int]):
 
 @type_constriants
 def apply_rotary_pos_emb(q, k, cos, sin, position_ids, qembed, kembed, unsqueeze_dim: int = 1,
-                         ro_pe_tile_shape_config: List[int] = None):
-    return ast.apply_rotary_pos_emb(q, k, cos, sin, position_ids, qembed, kembed, unsqueeze_dim, ro_pe_tile_shape_config)
+                         rope_tile_shape_config: List[int] = None):
+    return ast.apply_rotary_pos_emb(q, k, cos, sin, position_ids, qembed, kembed, unsqueeze_dim, rope_tile_shape_config)
 
 
 @type_constriants
@@ -516,7 +516,7 @@ def finalize():
 
 
 _tile_graph = None
-print("fujhqhgfijqhewfiuqheiufgd...")
+
 
 def _initialize():
     global _tile_graph
