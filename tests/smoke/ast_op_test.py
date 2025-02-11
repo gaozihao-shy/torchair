@@ -98,10 +98,7 @@ def _test_op(ast_op, *, result_checker):
             backend_results = ast_func(*args, **kwargs)
             reset_rng_state()
             eager_results = eager_func(*args, **kwargs)
-            if eager_results is None:
-                if 'torch_npu' in sys.modules:
-                    eager_results = e
-            else:
+            if eager_results is None and 'torch_npu' in sys.modules:
                 print(f"[WARNNING] Fallback to get npu eager result as cpu error {e}", flush=True)
                 with _npu_executor_as_default():
                     npu_args, npu_kwargs = _assemble_testcase_inputs(testcase)
