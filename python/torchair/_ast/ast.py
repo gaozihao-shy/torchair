@@ -95,7 +95,6 @@ class _ClibAst:
     @classmethod
     def emit(cls, op, *args):
         logger.info(f'emit op :{op}')
-        sys.stdout.flush()
         c_func = getattr(cls.c_lib, op, None)
         if c_func is None:
             raise AttributeError(f"C api {op} not found in libast")
@@ -113,7 +112,6 @@ class _VirtualAst:
             return ''.join([word.capitalize() for word in name.split('_')])
 
         logger.info(f'name: {name}, self.tile_graph.ctx:{self.tile_graph.ctx}')
-        sys.stdout.flush()
         setattr(self, name, lambda *args: self.tile_graph.call(snake_to_camel(name), *args))
         return getattr(self, name)
 
@@ -127,7 +125,6 @@ class _VirtualAst:
 
     def swap_tile_graph(self, tile_graph):
         logger.info(f'swap_tile_graph')
-        sys.stdout.flush()
         prior = self.tile_graph
         self.tile_graph = tile_graph
         return prior
@@ -143,7 +140,6 @@ class _TileGraph:
 
     def __enter__(self):
         logger.info("_TileGraph.__enter__")
-        sys.stdout.flush()
         self.prior = ast.swap_tile_graph(self)
         self.ctx = _ClibAst.create_context()
         init()
@@ -161,7 +157,6 @@ class _TileGraph:
         dtype = _ClibAst.emit('GetTensorDtype', self.ctx, tensor.handle)
         dim_num = _ClibAst.emit('GetTensorDimNum', self.ctx, tensor.handle)
         logger.info(f'tensor.handle: {tensor.handle}, dim_num: {dim_num}, dtype: {dtype}')
-        sys.stdout.flush()
         c_int64_array = _Array(c_int64)[dim_num]
         _ClibAst.emit('GetTensorDims', self.ctx, tensor.handle, dim_num, c_int64_array)
         return dtype, list(c_int64_array)
@@ -170,29 +165,24 @@ class _TileGraph:
         if self.ctx is None:
             raise RuntimeError("No tile graph in context")
         logger.info(f'_TileGraph.call.context:{self.ctx}')
-        sys.stdout.flush()
         return _Tensor(self, _ClibAst.emit(op, self.ctx, *c_args))
 
     def begin_function(self):
         logger.info(f'beginFunction run :{self.ctx}')
-        sys.stdout.flush()
         _ClibAst.emit("BeginFunction", self.ctx)
 
     def end_function(self):
         logger.info(f'endFunction run :{self.ctx}')
-        sys.stdout.flush()
         _ClibAst.emit("EndFunction", self.ctx)
 
     def run(self, *args):
         logger.info(f'start run :{self.ctx}')
-        sys.stdout.flush()
         if torch.npu.is_available():
             _ClibAst.emit("Compile", self.ctx)
             stream = torch.npu.current_stream().npu_stream
             # stream类型是PyLong，需要转c_void_ptr
             logger.info(
                 f'ast.py stream: {stream} stream_ptr: {id(stream)}, c_ptr: {ctypes.cast(id(stream), ctypes.c_void_p)}')
-            sys.stdout.flush()
             work_space_size = _ClibAst.emit("GetWorkspaceSize", self.ctx)
             workspace = torch.empty([work_space_size], dtype=torch.int8, device='npu')
 
@@ -522,17 +512,14 @@ def _initialize():
     global _tile_graph
     if _tile_graph is None:
         logger.info("Module is being initialized...")
-        sys.stdout.flush()
         # 初始化资源
         _tile_graph = _TileGraph()
         _tile_graph.__enter__()
         logger.info("Module initialized with _TileGraph...")
-        sys.stdout.flush()
 
 
 def _cleanup():
     logger.info("Module is being cleaned up...")
-    sys.stdout.flush()
     # 释放资源
     if _tile_graph is not None:
         _tile_graph.__exit__()
