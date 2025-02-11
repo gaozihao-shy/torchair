@@ -6,7 +6,7 @@ import logging
 import os
 import sys
 import threading
-from ctypes import cdll, c_int64, c_void_p, c_bool, c_wchar_p
+from ctypes import cdll, c_int64, c_void_p, c_bool, c_char_p
 from typing import List, Tuple, Callable
 from typing import get_origin, get_args
 
@@ -22,21 +22,21 @@ logger = logging.getLogger(__name__)
 
 
 class DataType:
-    AST_FLOAT8 = "AST2_FP8"  # fp8 type, 暂不支持
-    AST_FLOAT16 = "AST2_FP16"  # fp16 type
-    AST_FLOAT32 = "AST2_FP32"  # float32 type
-    AST_BFLOAT16 = "AST2_BF16"  # bf16 type
-    AST_INT64 = "AST2_INT64"  # int64 type
-    AST_INT32 = "AST2_INT32"  # int32 type
-    AST_INT4 = "AST2_INT4"  # int4 type, 暂不支持
-    AST_INT8 = "AST2_INT8"  # int8 type
-    AST_INT16 = "AST2_INT16"  # int16 type
-    AST_UINT16 = "AST2_UINT16"  # uint16 type
-    AST_UINT8 = "AST2_UINT4"  # uint8 type
-    AST_UINT32 = "AST2_UINT32"  # unsigned int32
-    AST_UINT64 = "AST2_UINT64"  # unsigned int64
-    AST_HF8 = "AST2_HF8"  # hf8, 暂不支持
-    AST_HF4 = "AST2_HF4"  # hf4, 暂不支持
+    AST_FLOAT8 = b"AST2_FP8"  # fp8 type, 暂不支持
+    AST_FLOAT16 = b"AST2_FP16"  # fp16 type
+    AST_FLOAT32 = b"AST2_FP32"  # float32 type
+    AST_BFLOAT16 = b"AST2_BF16"  # bf16 type
+    AST_INT64 = b"AST2_INT64"  # int64 type
+    AST_INT32 = b"AST2_INT32"  # int32 type
+    AST_INT4 = b"AST2_INT4"  # int4 type, 暂不支持
+    AST_INT8 = b"AST2_INT8"  # int8 type
+    AST_INT16 = b"AST2_INT16"  # int16 type
+    AST_UINT16 = b"AST2_UINT16"  # uint16 type
+    AST_UINT8 = b"AST2_UINT4"  # uint8 type
+    AST_UINT32 = b"AST2_UINT32"  # unsigned int32
+    AST_UINT64 = b"AST2_UINT64"  # unsigned int64
+    AST_HF8 = b"AST2_HF8"  # hf8, 暂不支持
+    AST_HF4 = b"AST2_HF4"  # hf4, 暂不支持
 
 
 def torch_type_to_ast_type(dtype, m=DataType):
@@ -69,15 +69,15 @@ def torch_type_to_ast_type(dtype, m=DataType):
 
 class _Array:
     def __init__(self, t):
-        print(f'_Array.__init__ with t: {t}')
+        logger.info(f'_Array.__init__ with t: {t}')
         self.t = t
 
     def __getitem__(self, size):
-        print(f'_Array.__getitem__ with size: {size}')
+        logger.info(f'_Array.__getitem__ with size: {size}')
         return (self.t * size)()
 
     def __call__(self, array):
-        print(f'_Array.__call__ with array: {array}')
+        logger.info(f'_Array.__call__ with array: {array}')
         return (self.t * len(array))(*array)
 
 
@@ -94,7 +94,7 @@ class _ClibAst:
 
     @classmethod
     def emit(cls, op, *args):
-        print(f'emit op :{op}')
+        logger.info(f'emit op :{op}')
         sys.stdout.flush()
         c_func = getattr(cls.c_lib, op, None)
         if c_func is None:
@@ -112,7 +112,7 @@ class _VirtualAst:
         def snake_to_camel(name):
             return ''.join([word.capitalize() for word in name.split('_')])
 
-        print(f'name: {name}, self.tile_graph.ctx:{self.tile_graph.ctx}')
+        logger.info(f'name: {name}, self.tile_graph.ctx:{self.tile_graph.ctx}')
         sys.stdout.flush()
         setattr(self, name, lambda *args: self.tile_graph.call(snake_to_camel(name), *args))
         return getattr(self, name)
@@ -126,7 +126,7 @@ class _VirtualAst:
         setattr(threadlocal, "ast_tile_graph", value)
 
     def swap_tile_graph(self, tile_graph):
-        print(f'swap_tile_graph')
+        logger.info(f'swap_tile_graph')
         sys.stdout.flush()
         prior = self.tile_graph
         self.tile_graph = tile_graph
@@ -142,7 +142,7 @@ class _TileGraph:
         self.ctx = None
 
     def __enter__(self):
-        print("_TileGraph.__enter__")
+        logger.info("_TileGraph.__enter__")
         sys.stdout.flush()
         self.prior = ast.swap_tile_graph(self)
         self.ctx = _ClibAst.create_context()
@@ -160,7 +160,7 @@ class _TileGraph:
             raise RuntimeError("No tile graph in context")
         dtype = _ClibAst.emit('GetTensorDtype', self.ctx, tensor.handle)
         dim_num = _ClibAst.emit('GetTensorDimNum', self.ctx, tensor.handle)
-        print(f'tensor.handle: {tensor.handle}, dim_num: {dim_num}, dtype: {dtype}')
+        logger.info(f'tensor.handle: {tensor.handle}, dim_num: {dim_num}, dtype: {dtype}')
         sys.stdout.flush()
         c_int64_array = _Array(c_int64)[dim_num]
         _ClibAst.emit('GetTensorDims', self.ctx, tensor.handle, dim_num, c_int64_array)
@@ -169,28 +169,28 @@ class _TileGraph:
     def call(self, op, *c_args):
         if self.ctx is None:
             raise RuntimeError("No tile graph in context")
-        print(f'_TileGraph.call.context:{self.ctx}')
+        logger.info(f'_TileGraph.call.context:{self.ctx}')
         sys.stdout.flush()
         return _Tensor(self, _ClibAst.emit(op, self.ctx, *c_args))
 
     def begin_function(self):
-        print(f'beginFunction run :{self.ctx}')
+        logger.info(f'beginFunction run :{self.ctx}')
         sys.stdout.flush()
         _ClibAst.emit("BeginFunction", self.ctx)
 
     def end_function(self):
-        print(f'endFunction run :{self.ctx}')
+        logger.info(f'endFunction run :{self.ctx}')
         sys.stdout.flush()
         _ClibAst.emit("EndFunction", self.ctx)
 
     def run(self, *args):
-        print(f'start run :{self.ctx}')
+        logger.info(f'start run :{self.ctx}')
         sys.stdout.flush()
         if torch.npu.is_available():
             _ClibAst.emit("Compile", self.ctx)
             stream = torch.npu.current_stream().npu_stream
             # stream类型是PyLong，需要转c_void_ptr
-            print(
+            logger.info(
                 f'ast.py stream: {stream} stream_ptr: {id(stream)}, c_ptr: {ctypes.cast(id(stream), ctypes.c_void_p)}')
             sys.stdout.flush()
             work_space_size = _ClibAst.emit("GetWorkspaceSize", self.ctx)
@@ -217,7 +217,7 @@ def _c_wraps(v, typ):
     if typ is _Tensor:
         return v.handle
     if typ is torch.dtype:
-        return c_wchar_p(torch_type_to_ast_type(v))
+        return c_char_p(torch_type_to_ast_type(v))
     if typ is bool:
         return c_bool(v)
     raise ValueError(f"Unsupported type {typ} value {repr(v)} for c argument")
@@ -521,17 +521,17 @@ _tile_graph = None
 def _initialize():
     global _tile_graph
     if _tile_graph is None:
-        print("Module is being initialized...")
+        logger.info("Module is being initialized...")
         sys.stdout.flush()
         # 初始化资源
         _tile_graph = _TileGraph()
         _tile_graph.__enter__()
-        print("Module initialized with _TileGraph...")
+        logger.info("Module initialized with _TileGraph...")
         sys.stdout.flush()
 
 
 def _cleanup():
-    print("Module is being cleaned up...")
+    logger.info("Module is being cleaned up...")
     sys.stdout.flush()
     # 释放资源
     if _tile_graph is not None:
