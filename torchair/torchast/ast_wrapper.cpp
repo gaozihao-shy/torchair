@@ -327,7 +327,7 @@ void EndFunction(CtxHandle ctx_handle) {
 
 void AstSetCubeTileShapes(CtxHandle ctx_handle, int64_t* m, int64_t* k, int64_t* n) {
     std::cout << "AstSetCubeTileShapes start: " <<ctx_handle<<std::endl;
-    int32_t shape_size = 2;
+    constexpr int32_t shape_size = 2;
     std::vector<int> m_vec;
     std::vector<int> k_vec;
     std::vector<int> n_vec;
