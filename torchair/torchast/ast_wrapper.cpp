@@ -135,34 +135,37 @@ namespace {
 
 extern "C" {
 std::string GetTensorDtype(CtxHandle ctx_handle, TensorHandle handle) {
-    auto ascend_tensor = Ctx(ctx_handle)->Get(handle);
-    if (ascend_tensor == nullptr) {
+    auto tensor = Ctx(ctx_handle)->Get(handle);
+    if (tensor == nullptr) {
         return "";
     }
-    return std::string(ascend::DataType2String(ascend_tensor->GetDataType()));
+    ascend::DataType data_type = (*tensor).GetDataType();
+    return std::string(ascend::DataType2String(data_type));
 }
 
 int64_t GetTensorDimNum(CtxHandle ctx_handle, TensorHandle handle) {
-    auto ascend_tensor = Ctx(ctx_handle)->Get(handle);
-    if (ascend_tensor == nullptr) {
+    auto tensor = Ctx(ctx_handle)->Get(handle);
+    if (tensor == nullptr) {
         std::cout << "GetTensorDimNum failed" << std::endl;
         return -1;
     }
-    return int64_t(ascend_tensor->GetShape().size());
+    std::vector<int> shape = (*tensor).GetShape();
+    return int64_t(shape.size());
 }
 
 int64_t GetTensorDims(CtxHandle ctx_handle, TensorHandle handle, int64_t dim_num, int64_t *dims) {
-    auto ascend_tensor = Ctx(ctx_handle)->Get(handle);
-    if (ascend_tensor == nullptr) {
+    auto tensor = Ctx(ctx_handle)->Get(handle);
+    if (tensor == nullptr) {
         return -1;
     }
-    if (dim_num < int64_t(ascend_tensor->GetShape().size()) || dims == nullptr) {
+    std::vector<int> shape = (*tensor).GetShape();
+    if (dim_num < int64_t(shape.size()) || dims == nullptr) {
         return -1;
     }
     for (int64_t i = 0; i < dim_num; ++i) {
-        dims[i] = ascend_tensor->GetShape()[i];
+        dims[i] = shape[i];
     }
-    return int64_t(ascend_tensor->GetShape().size());
+    return int64_t(shape.size());
 }
 
 CtxHandle CreateContext() { return ContextManager::GetInstance().CreateContext(); }
