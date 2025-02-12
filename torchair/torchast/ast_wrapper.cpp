@@ -310,8 +310,8 @@ TensorHandle View(CtxHandle ctx_handle, TensorHandle x, int64_t* shape, int32_t 
     return ctx->Add(std::make_shared<ascend::Tensor>(ascend::View(*(ctx->Get(x)), _shape, _offset)));
 }
 
-void Init(CtxHandle ctx_handle) {
-    std::cout << "Init start: " <<ctx_handle<<std::endl;
+void AstInit() {
+    std::cout << "Init start: " <<std::endl;
     ascend::AstInit();
 }
 
