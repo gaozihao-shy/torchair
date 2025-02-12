@@ -141,11 +141,11 @@ class _TileGraph:
         logger.info("_TileGraph.__enter__")
         self.prior = ast.swap_tile_graph(self)
         self.ctx = _ClibAst.create_context()
-        init()
+        # init()
         return self
 
     def __exit__(self, *args):
-        finalize()
+        # finalize()
         ast.swap_tile_graph(self.prior)
         _ClibAst.destroy_context(self.ctx)
         self.ctx = None
@@ -499,31 +499,33 @@ def ast_set_vec_tile_shapes(m: List[int], k: List[int], n: List[int]):
 
 
 def init():
-    return ast.init()
+    return _ClibAst.emit("AstInit")
 
 
 def finalize():
-    return ast.ast_finalize()
+    return _ClibAst.emit("AstFinalize")
 
 
-_tile_graph = None
+_init_flag = False
 
 
 def _initialize():
-    global _tile_graph
-    if _tile_graph is None:
+    global _init_flag
+    if _init_flag is False:
         logger.info("Module is being initialized...")
         # 初始化资源
-        _tile_graph = _TileGraph()
-        _tile_graph.__enter__()
+        init()
+        _init_flag = True
         logger.info("Module initialized with _TileGraph...")
 
 
 def _cleanup():
+    global _init_flag
     logger.info("Module is being cleaned up...")
     # 释放资源
-    if _tile_graph is not None:
-        _tile_graph.__exit__()
+    if _init_flag is True:
+        finalize()
+        _init_flag = False
 
 
 # 注册清理函数
@@ -536,17 +538,18 @@ _initialize()
 def jit(fn):
     @functools.wraps(fn)
     def wrapper(*args, **kwargs):
-        signature = inspect.signature(fn)
-        # 获取调用时的参数绑定
-        bound_arguments = signature.bind(*args, **kwargs)
-        bound_arguments.apply_defaults()
+        with _TileGraph() as graph:
+            signature = inspect.signature(fn)
+            # 获取调用时的参数绑定
+            bound_arguments = signature.bind(*args, **kwargs)
+            bound_arguments.apply_defaults()
 
-        ast_args = [load(argname, arg) for argname, arg in bound_arguments.arguments.items() if
-                    isinstance(arg, torch.Tensor)]
-        _tile_graph.begin_function()
-        fn(*ast_args, **kwargs)
-        _tile_graph.end_function()
-        _tile_graph.run(*args)
+            ast_args = [load(argname, arg) for argname, arg in bound_arguments.arguments.items() if
+                        isinstance(arg, torch.Tensor)]
+            graph.begin_function()
+            fn(*ast_args, **kwargs)
+            graph.end_function()
+            graph.run(*args)
 
     return wrapper
 
