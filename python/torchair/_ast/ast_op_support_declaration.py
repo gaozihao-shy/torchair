@@ -7,8 +7,7 @@ def declare_supported(aten_op, supported_cases):
     """
     adding test case to compare precision between aten op and ast op.
     :param aten_op: aten op name
-    :param supported_cases: List. first is the output, others are op input parameters. Note: only support one test case
-                            due to ast limitation¡¾ONLY one graph in a python thread¡¿.
+    :param supported_cases: List. first is the output, others are op input parameters. 
     :return:
     """
 

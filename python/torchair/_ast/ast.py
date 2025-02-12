@@ -11,9 +11,8 @@ from typing import get_origin, get_args
 
 import torch
 import torch_npu
+from torchair._ast.ast_op_support_declaration import declare_supported
 from torchair._ge_concrete_graph.supported_declaration import F32, Support
-
-from .ast_op_support import declare_supported
 
 threadlocal = threading.local()
 logging.basicConfig(level=logging.DEBUG, format='%(asctime)s - %(levelname)s - %(message)s')
@@ -81,7 +80,8 @@ class _Array:
 
 
 class _ClibAst:
-    c_lib = cdll.LoadLibrary(os.path.join(os.path.dirname(__file__), '../../lib/libast.so'))
+    # c_lib = cdll.LoadLibrary(os.path.join(os.path.dirname(__file__), '../../lib/libast.so'))
+    c_lib = cdll.LoadLibrary(os.path.join(os.path.dirname(__file__), '/home/w00445606/code/ast/lib/libast.so'))
 
     @classmethod
     def create_context(cls):
@@ -293,8 +293,8 @@ class _Tensor:
         return self._size
 
 
-def load(argname: str, t: torch.Tensor):
-    return create_tensor(t.dtype, t.dim(), list(t.size()), argname)
+def load(index: int, t: torch.Tensor):
+    return create_tensor(t.dtype, t.dim(), list(t.size()), f"tensor{index}")
 
 
 @type_constriants
@@ -338,7 +338,7 @@ def add(x, y):
 
 
 @declare_supported(torch.ops.aten.sub.Tensor, [
-    Support(F32(7, 2), F32(7, 2), F32(7, 2))
+    Support(F32(64, 64), F32(64, 64), F32(64, 64))
 ])
 @type_constriants
 def sub(x, y):
@@ -539,13 +539,7 @@ def jit(fn):
     @functools.wraps(fn)
     def wrapper(*args, **kwargs):
         with _TileGraph() as graph:
-            signature = inspect.signature(fn)
-            # 获取调用时的参数绑定
-            bound_arguments = signature.bind(*args, **kwargs)
-            bound_arguments.apply_defaults()
-
-            ast_args = [load(argname, arg) for argname, arg in bound_arguments.arguments.items() if
-                        isinstance(arg, torch.Tensor)]
+            ast_args = [load(i, arg) for i, arg in enumerate(args) if isinstance(arg, torch.Tensor)]
             graph.begin_function()
             fn(*ast_args, **kwargs)
             graph.end_function()
@@ -554,13 +548,15 @@ def jit(fn):
     return wrapper
 
 
-def _wrap_converter(func: Callable):
+def _wrap_func_with_output(func: Callable):
     """Wrap a load func after ast op, used in testcase"""
+    _default_vec_tile_shapes = [64, 64]
 
     @functools.wraps(func)
-    def wrapped_converter(first_arg, *args, **kwargs):
+    def wrap_func_with_output(first_arg, *args, **kwargs):
+        set_vec_tile_shapes(_default_vec_tile_shapes)
         _outputs = func(*args, **kwargs)
         store(first_arg, _outputs)
         return first_arg
 
-    return wrapped_converter
+    return wrap_func_with_output

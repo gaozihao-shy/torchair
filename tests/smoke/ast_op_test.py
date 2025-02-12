@@ -1,4 +1,4 @@
-# coding: utf-8
+# encoding=utf8
 import contextlib
 import functools
 import sys
@@ -6,10 +6,10 @@ from typing import Callable
 
 import torch
 import torch_npu
-from torchair._ge_concrete_graph.supported_declaration import _TypedTensor
+import torchair._ast.ast as ast
 
-from python.torchair._ast.ast import jit
-from python.torchair._ast.ast_op_support_declaration import _declare_supported_ops
+from torchair._ast.ast_op_support_declaration import _declare_supported_ops
+from torchair._ge_concrete_graph.supported_declaration import _TypedTensor
 
 aten = torch.ops.aten
 
@@ -77,30 +77,39 @@ def reset_rng_state():
     torch.npu.manual_seed(0)
 
 
-def _test_op(ast_op, *, result_checker):
-    if ast_op.supported_cases is None:
-        print(f"No supported_cases for {ast_op.aten_op}", flush=True)
+def _test_op(aten_op, ast_cases, *, result_checker):
+    ast_func, supported_cases = ast_cases
+    if supported_cases is None:
+        print(f"No supported_cases for {aten_op}", flush=True)
         return
 
-    eager_func = _eager_aten_call(ast_op)
-    # TODO： 获取astop的执行结果
-    ast_func = jit(eager_func)
+    eager_func = _eager_aten_call(aten_op)
 
-    print(f"Testing {ast_op} with {len(ast_op.supported_cases)} cases", flush=True)
-    for i, testcase in enumerate(ast_op.supported_cases):
-        case_name = f"{ast_op} testcase {i + 1}/{len(ast_op.supported_cases)} with inputs: {testcase}"
+    print(f"Testing {aten_op} with {len(supported_cases)} cases", flush=True)
+    for i, testcase in enumerate(supported_cases):
+        case_name = f"{aten_op} testcase {i + 1} / {len(supported_cases)} with inputs: {testcase}"
         print(f"[RUN] {case_name}", flush=True)
 
         args, kwargs = _assemble_testcase_inputs(testcase)
 
         reset_rng_state()
         try:
-            backend_results = ast_func(*args, **kwargs)
+            backend_results = None
+            eager_results = None
+            print("running jit result...")
+            wrap_func = ast.jit(ast._wrap_func_with_output(ast_func))
+            wrap_func(*args, **kwargs)
+            backend_results = args[0]
+
             reset_rng_state()
-            eager_results = eager_func(*args, **kwargs)
+
+            print("running eager result...")
+            eager_results = eager_func(*args[1:], **kwargs)
         except Exception as e:
-            backend_results = e
-            eager_results = e
+            if backend_results is None:
+                backend_results = e
+            if eager_results is None:
+                eager_results = e
 
         if result_checker is not None:
             result_checker(case_name, backend_results, eager_results)
@@ -128,7 +137,7 @@ def _test_ast_ops(aten_ops, *, result_checker):
     for aten_op in aten_ops:
         if aten_op not in supported_ops.keys():
             raise RuntimeError(f"Cannot find testcase for {aten_op}")
-        _test_op(supported_ops[aten_op], result_checker=result_checker)
+        _test_op(aten_op, supported_ops[aten_op], result_checker=result_checker)
 
 
 def check_tensor_same(a, b):
@@ -145,10 +154,11 @@ def check_tensor_same(a, b):
 
 
 def _check_result(ast_rets, eager_rets):
-    if isinstance(eager_rets, Exception):
-        raise eager_rets
     if isinstance(ast_rets, Exception):
         raise ast_rets
+    if isinstance(eager_rets, Exception):
+        raise eager_rets
+
     ast_rets = (ast_rets,) if isinstance(ast_rets, (torch.Tensor, int)) else ast_rets
     eager_rets = (eager_rets,) if isinstance(eager_rets, (torch.Tensor, int)) else eager_rets
     for c_ret, e_ret in zip(ast_rets, eager_rets):
