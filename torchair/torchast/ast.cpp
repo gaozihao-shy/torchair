@@ -239,16 +239,11 @@ int64_t GetWorkspaceSize(CtxHandle ctx_handle) {
     return workspaceSize;
 }
 
-void Run(CtxHandle ctx_handle, void* workspace, void* stream, void** args, int32_t args_size) {
-  std::vector<void*> vec(args, args + args_size);
-  std::cout << "[AST] stream: " << stream << std::endl;
-  for (auto arg : vec) {
-    std::cout << "[AST] arg: " << arg << std::endl;
-  }
-
+void Run(CtxHandle ctx_handle, void* workspace, void* stream, std::vector<void*> vec) {
   auto ctx = Ctx(ctx_handle);
   auto handle = ctx->getAstHandle();
   std::cout << "[AST] run handle: " << handle << std::endl;
+  std::cout << "[AST] stream: " << stream << std::endl;
   std::cout << "[AST] workspace: " << workspace << std::endl;
   std::cout << "[AST] astRun start: " << std::endl;
   ascend::AstRunAsync(handle, workspace, stream, vec);
