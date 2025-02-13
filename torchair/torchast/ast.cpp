@@ -161,13 +161,11 @@ TensorHandle CreateTensor(CtxHandle ctx, int64_t dtype, int64_t dim_num, const i
 
 TensorHandle Sub(CtxHandle ctx_handle, TensorHandle x, TensorHandle y) {
     auto ctx = Ctx(ctx_handle);
-//    ascend::Tensor temp = ascend::Sub(*(ctx->Get(x)), *(ctx->Get(y)));
     return ctx->Add(std::make_shared<ascend::Tensor>(ascend::Sub(*(ctx->Get(x)), *(ctx->Get(y)))));
 }
 
-void Init(CtxHandle ctx_handle) {
-    std::cout << "Init start: " <<ctx_handle<<std::endl;
-    ascend::AstInit();
+void Init(const std::string& SocVersion = "") {
+    ascend::AstInit(SocVersion);
 }
 
 void BeginFunction(CtxHandle ctx_handle) {
@@ -194,9 +192,9 @@ void AstSetCubeTileShapes(CtxHandle ctx_handle, int64_t* m, int64_t* k, int64_t*
         k_vec.push_back(int(k[i]));
         n_vec.push_back(int(n[i]));
     }
-    std::array<int, 2> m_arr;
-    std::array<int, 2> k_arr;
-    std::array<int, 2> n_arr;
+    std::array<int, shape_size> m_arr;
+    std::array<int, shape_size> k_arr;
+    std::array<int, shape_size> n_arr;
     std::copy(m_vec.begin(), m_vec.end(), m_arr.begin());
     std::copy(k_vec.begin(), k_vec.end(), k_arr.begin());
     std::copy(n_vec.begin(), n_vec.end(), n_arr.begin());
@@ -213,11 +211,6 @@ void AstSetVecTileShapes(CtxHandle ctx_handle, int64_t* shape, int32_t shape_siz
     }
     ascend::AstSetVecTileShapes(_shape);
 }
-
-//void SetOpArgs(CtxHandle ctx_handle){
-//    auto ctx = Ctx(ctx_handle);
-//    ascend::astSetOpArgs(ctx->GetTensors());
-//}
 
 void Compile(CtxHandle ctx_handle) {
     auto ctx = Ctx(ctx_handle);
@@ -240,7 +233,7 @@ int64_t GetWorkspaceSize(CtxHandle ctx_handle) {
     return workspaceSize;
 }
 
-void Run(CtxHandle ctx_handle, void* workspace, void* stream, vector<void*> vec) {
+void Run(CtxHandle ctx_handle, void* workspace, void* stream, std::vector<void*> vec) {
 //    std::vector<void*> vec(args, args + args_size);
     std::cout << "[AST] stream: " << stream << std::endl;
     for(auto  arg: vec){

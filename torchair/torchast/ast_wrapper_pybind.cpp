@@ -49,16 +49,19 @@ PYBIND11_MODULE(_torchast, m) {
   (void)m.def("GetTensorDims", &torchast::GetTensorDims);
 
   // ast_api
-  (void)m.def("Init", &torchast::Init);
+  (void)m.def("Init", &torchast::Init, py::arg("SocVersion") = "");
   (void)m.def("BeginFunction", &torchast::BeginFunction);
   (void)m.def("EndFunction", &torchast::EndFunction);
   (void)m.def("AstSetCubeTileShapes", &torchast::AstSetCubeTileShapes);
   (void)m.def("AstSetVecTileShapes", &torchast::AstSetVecTileShapes);
   (void)m.def("Compile", &torchast::Compile);
   (void)m.def("GetWorkspaceSize", &torchast::GetWorkspaceSize);
-//  (void)m.def("Run", &torchast::Run);
-  (void)m.def("Run", [](int64_t ctx_handle, void* workspace, void* stream, void** args, int32_t args_size) {
-    std::vector<void*> vec(args, args + args_size);
+  (void)m.def("Run", [](int64_t ctx_handle, void* workspace, void* stream, py::list args) {
+    std::vector<void*> vec;
+    for (auto arg : args) {
+      void* ptr = arg.cast<void*>();
+      vec.push_back(ptr);
+    }
     torchast::Run(ctx_handle, workspace, stream, vec);
   });
   (void)m.def("AstFinalize", &torchast::AstFinalize);

@@ -82,7 +82,7 @@ TensorHandle CreateTensor(CtxHandle ctx, int64_t dtype, int64_t dim_num, const i
 
 TensorHandle Sub(CtxHandle ctx_handle, TensorHandle x, TensorHandle y);
 
-void Init(CtxHandle ctx_handle);
+void Init(const std::string& SocVersion = "");
 
 void BeginFunction(CtxHandle ctx_handle);
 
@@ -92,13 +92,11 @@ void AstSetCubeTileShapes(CtxHandle ctx_handle, int64_t* m, int64_t* k, int64_t*
 
 void AstSetVecTileShapes(CtxHandle ctx_handle, int64_t* shape, int32_t shape_size);
 
-//void SetOpArgs(CtxHandle ctx_handle);
-
 void Compile(CtxHandle ctx_handle);
 
 int64_t GetWorkspaceSize(CtxHandle ctx_handle);
 
-void Run(CtxHandle ctx_handle, void* workspace, void* stream, vector<void*> vec);
+void Run(CtxHandle ctx_handle, void* workspace, void* stream, std::vector<void*> vec);
 
 void AstFinalize();
 }  // namespace torchast

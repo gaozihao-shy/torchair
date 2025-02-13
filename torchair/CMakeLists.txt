@@ -31,6 +31,6 @@ target_link_libraries(_torchair PRIVATE
         ascend_metadef_libs
         hccl_libs
         _torchast
-        ast_libs)
+        )
 
 add_subdirectory(npu_graph_executor)
