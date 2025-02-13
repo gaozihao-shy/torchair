@@ -50,7 +50,7 @@ void* Context::getAstHandle() {
 }
 
 void Context::setAstHandle(void* astHandle) {
-    std::cout<<"setAstHandle: "<<astHandle<<std::endl;
+    std::cout<<"setAstHandle: "<< astHandle <<std::endl;
     this->astHandle = astHandle;
 }
 
@@ -121,26 +121,28 @@ std::string GetTensorDtype(CtxHandle ctx_handle, TensorHandle handle) {
 }
 
 int64_t GetTensorDimNum(CtxHandle ctx_handle, TensorHandle handle) {
-    auto ascend_tensor = Ctx(ctx_handle)->Get(handle);
-    if (ascend_tensor == nullptr) {
-        std::cout << "GetTensorDimNum failed" << std::endl;
-        return -1;
-    }
-    return int64_t(ascend_tensor->GetShape().size());
+  auto tensor = Ctx(ctx_handle)->Get(handle);
+  if (tensor == nullptr) {
+    std::cout << "GetTensorDimNum failed" << std::endl;
+    return -1;
+  }
+  std::vector<int> shape = (*tensor).GetShape();
+  return int64_t(shape.size());
 }
 
 int64_t GetTensorDims(CtxHandle ctx_handle, TensorHandle handle, int64_t dim_num, int64_t *dims) {
-    auto ascend_tensor = Ctx(ctx_handle)->Get(handle);
-    if (ascend_tensor == nullptr) {
-        return -1;
-    }
-    if (dim_num < int64_t(ascend_tensor->GetShape().size()) || dims == nullptr) {
-        return -1;
-    }
-    for (int64_t i = 0; i < dim_num; ++i) {
-        dims[i] = ascend_tensor->GetShape()[i];
-    }
-    return int64_t(ascend_tensor->GetShape().size());
+  auto tensor = Ctx(ctx_handle)->Get(handle);
+  if (tensor == nullptr) {
+    return -1;
+  }
+  std::vector<int> shape = (*tensor).GetShape();
+  if (dim_num < int64_t(shape.size()) || dims == nullptr) {
+    return -1;
+  }
+  for (int64_t i = 0; i < dim_num; ++i) {
+    dims[i] = shape[i];
+  }
+  return int64_t(shape.size());
 }
 
 CtxHandle CreateContext() { return ContextManager::GetInstance().CreateContext(); }
@@ -173,19 +175,19 @@ void Init(const std::string& SocVersion) {
 }
 
 void BeginFunction(CtxHandle ctx_handle) {
-    auto ctx = Ctx(ctx_handle);
-    std::cout << "AstBeginFunction start: " <<ctx_handle<<std::endl;
-    std::string str = std::to_string(ctx_handle);
-    ascend::AstBeginFunction(str, ctx->GetTensors());
+  auto ctx = Ctx(ctx_handle);
+  std::cout << "AstBeginFunction start: " << ctx_handle <<std::endl;
+  std::string str = "AST_FUNC_" + std::to_string(ctx_handle);
+  ascend::AstBeginFunction(str, ctx->GetTensors());
 }
 
 void EndFunction(CtxHandle ctx_handle) {
-    std::cout << "AstEndFunction start: " <<ctx_handle<<std::endl;
+    std::cout << "AstEndFunction start: " << ctx_handle <<std::endl;
     ascend::AstEndFunction();
 }
 
 void AstSetCubeTileShapes(CtxHandle ctx_handle, int64_t* m, int64_t* k, int64_t* n) {
-  std::cout << "AstSetCubeTileShapes start: " <<ctx_handle<<std::endl;
+  std::cout << "AstSetCubeTileShapes start: " << ctx_handle <<std::endl;
   constexpr int32_t shape_size = 2;
   std::vector<int> m_vec;
   std::vector<int> k_vec;
@@ -207,7 +209,7 @@ void AstSetCubeTileShapes(CtxHandle ctx_handle, int64_t* m, int64_t* k, int64_t*
 }
 
 void AstSetVecTileShapes(CtxHandle ctx_handle, int64_t* shape, int32_t shape_size) {
-    std::cout << "AstSetVecTileShapes start: " <<ctx_handle<<std::endl;
+    std::cout << "AstSetVecTileShapes start: " << ctx_handle <<std::endl;
     std::vector<int> _shape;
     _shape.reserve(shape_size);
     for (int64_t i = 0; i < shape_size; ++i) {
@@ -218,7 +220,7 @@ void AstSetVecTileShapes(CtxHandle ctx_handle, int64_t* shape, int32_t shape_siz
 
 void Compile(CtxHandle ctx_handle) {
     auto ctx = Ctx(ctx_handle);
-    std::cout << "Compile start: " <<ctx_handle<<std::endl;
+    std::cout << "Compile start: " << ctx_handle <<std::endl;
     auto handle = ascend::AstCompile();
     ctx->setAstHandle(handle);
 }
@@ -237,19 +239,19 @@ int64_t GetWorkspaceSize(CtxHandle ctx_handle) {
     return workspaceSize;
 }
 
-void Run(CtxHandle ctx_handle, void* workspace, void* stream, std::vector<void*> vec) {
-//    std::vector<void*> vec(args, args + args_size);
-    std::cout << "[AST] stream: " << stream << std::endl;
-    for(auto  arg: vec){
-        std::cout << "[AST] arg: " << arg << std::endl;
-    }
+void Run(CtxHandle ctx_handle, void* workspace, void* stream, void** args, int32_t args_size) {
+  std::vector<void*> vec(args, args + args_size);
+  std::cout << "[AST] stream: " << stream << std::endl;
+  for (auto arg : vec) {
+    std::cout << "[AST] arg: " << arg << std::endl;
+  }
 
-    auto ctx = Ctx(ctx_handle);
-    auto handle = ctx->getAstHandle();
-    std::cout << "[AST] run handle: " << handle << std::endl;
-    std::cout << "[AST] workspace: " << workspace << std::endl;
-    std::cout << "[AST] astRunAsync start: " << std::endl;
-    ascend::AstRunAsync(handle, workspace, stream, vec);
+  auto ctx = Ctx(ctx_handle);
+  auto handle = ctx->getAstHandle();
+  std::cout << "[AST] run handle: " << handle << std::endl;
+  std::cout << "[AST] workspace: " << workspace << std::endl;
+  std::cout << "[AST] astRun start: " << std::endl;
+  ascend::AstRunAsync(handle, workspace, stream, vec);
 }
 
 void AstFinalize() {
