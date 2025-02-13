@@ -54,6 +54,7 @@ include(${CMAKE_CURRENT_LIST_DIR}/cmake/aoe/module.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/cmake/hccl/module.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/cmake/pytorch/module.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/cmake/torch_npu/module.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/cmake/ast/module.cmake)
 include_directories(${CMAKE_CURRENT_LIST_DIR}/third_party/secure_c/include)
 
 if(NOT EXISTS "${CMAKE_CURRENT_LIST_DIR}/third_party/secure_c/include")

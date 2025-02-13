@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.14)
 
 include_directories(${CMAKE_CURRENT_LIST_DIR}/include ${CMAKE_CURRENT_LIST_DIR}/)
 add_subdirectory(abi_compat_ge_apis)
+add_subdirectory(torchast)
 
 file(GLOB_RECURSE SOURCES
         ${CMAKE_CURRENT_LIST_DIR}/core/*.cpp
@@ -28,6 +29,8 @@ target_link_libraries(_torchair PRIVATE
         ge_libs
         acl_libs
         ascend_metadef_libs
-        hccl_libs)
+        hccl_libs
+        _torchast
+        ast_libs)
 
 add_subdirectory(npu_graph_executor)
