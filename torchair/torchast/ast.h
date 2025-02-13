@@ -68,7 +68,7 @@ namespace {
     std::shared_ptr<Context> Ctx(CtxHandle handle);
 } // namespace
 
-int64_t GetTensorDtype(CtxHandle ctx_handle, TensorHandle handle);
+std::string GetTensorDtype(CtxHandle ctx_handle, TensorHandle handle);
 
 int64_t GetTensorDimNum(CtxHandle ctx_handle, TensorHandle handle);
 
@@ -78,7 +78,7 @@ CtxHandle CreateContext();
 
 void DestroyContext(CtxHandle ctx_handle);
 
-TensorHandle CreateTensor(CtxHandle ctx, int64_t dtype, int64_t dim_num, const int64_t *dims);
+TensorHandle CreateTensor(CtxHandle ctx, char* name, char* dtype, int64_t dim_num, const int64_t *dims);
 
 TensorHandle Sub(CtxHandle ctx_handle, TensorHandle x, TensorHandle y);
 

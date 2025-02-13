@@ -111,12 +111,13 @@ namespace {
     }
 } // namespace
 
-int64_t GetTensorDtype(CtxHandle ctx_handle, TensorHandle handle) {
-    auto ascend_tensor = Ctx(ctx_handle)->Get(handle);
-    if (ascend_tensor == nullptr) {
-        return -1;
-    }
-    return int64_t(ascend_tensor->GetDataType());
+std::string GetTensorDtype(CtxHandle ctx_handle, TensorHandle handle) {
+  auto tensor = Ctx(ctx_handle)->Get(handle);
+  if (tensor == nullptr) {
+    return "";
+  }
+  ascend::DataType data_type = (*tensor).GetDataType();
+  return ascend::DataType2String(data_type);
 }
 
 int64_t GetTensorDimNum(CtxHandle ctx_handle, TensorHandle handle) {
@@ -146,17 +147,20 @@ CtxHandle CreateContext() { return ContextManager::GetInstance().CreateContext()
 
 void DestroyContext(CtxHandle ctx_handle) { ContextManager::GetInstance().DestroyContext(ctx_handle); }
 
-TensorHandle CreateTensor(CtxHandle ctx, int64_t dtype, int64_t dim_num, const int64_t *dims) {
-    if (dims == nullptr || dim_num < 0) {
-        return kInvalidTensorHandle;
-    }
-    std::vector<int32_t> vec_dims;
-    vec_dims.reserve(dim_num);
-    for (int64_t i = 0; i < dim_num; ++i) {
-        vec_dims.push_back(int32_t(dims[i]));
-    }
-    ascend::DataType astDtype = ascend::DataType(dtype);
-    return Ctx(ctx)->Add(std::make_shared<ascend::Tensor>(ascend::Tensor(astDtype, vec_dims)));
+TensorHandle CreateTensor(CtxHandle ctx_handle, char* name, char* dtype, int64_t dim_num, const int64_t *dims) {
+  auto ctx = Ctx(ctx_handle);
+  if (dims == nullptr || dim_num < 0) {
+    return kInvalidTensorHandle;
+  }
+  std::vector<int32_t> vec_dims;
+  vec_dims.reserve(dim_num);
+  for (int64_t i = 0; i < dim_num; ++i) {
+    vec_dims.push_back(int32_t(dims[i]));
+  }
+  std::string data_type(dtype);
+  std::string tensor_name(name);
+  ascend::DataType astDtype = ascend::String2DataType(data_type);
+  return ctx->Add(std::make_shared<ascend::Tensor>(ascend::Tensor(astDtype, vec_dims, tensor_name)));
 }
 
 TensorHandle Sub(CtxHandle ctx_handle, TensorHandle x, TensorHandle y) {
@@ -164,7 +168,7 @@ TensorHandle Sub(CtxHandle ctx_handle, TensorHandle x, TensorHandle y) {
     return ctx->Add(std::make_shared<ascend::Tensor>(ascend::Sub(*(ctx->Get(x)), *(ctx->Get(y)))));
 }
 
-void Init(const std::string& SocVersion = "") {
+void Init(const std::string& SocVersion) {
     ascend::AstInit(SocVersion);
 }
 
@@ -181,25 +185,25 @@ void EndFunction(CtxHandle ctx_handle) {
 }
 
 void AstSetCubeTileShapes(CtxHandle ctx_handle, int64_t* m, int64_t* k, int64_t* n) {
-    std::cout << "AstSetCubeTileShapes start: " <<ctx_handle<<std::endl;
-    int32_t shape_size = 2;
-    std::vector<int> m_vec;
-    std::vector<int> k_vec;
-    std::vector<int> n_vec;
-    m_vec.reserve(shape_size);
-    for (int64_t i = 0; i < shape_size; ++i) {
-        m_vec.push_back(int(m[i]));
-        k_vec.push_back(int(k[i]));
-        n_vec.push_back(int(n[i]));
-    }
-    std::array<int, shape_size> m_arr;
-    std::array<int, shape_size> k_arr;
-    std::array<int, shape_size> n_arr;
-    std::copy(m_vec.begin(), m_vec.end(), m_arr.begin());
-    std::copy(k_vec.begin(), k_vec.end(), k_arr.begin());
-    std::copy(n_vec.begin(), n_vec.end(), n_arr.begin());
+  std::cout << "AstSetCubeTileShapes start: " <<ctx_handle<<std::endl;
+  constexpr int32_t shape_size = 2;
+  std::vector<int> m_vec;
+  std::vector<int> k_vec;
+  std::vector<int> n_vec;
+  m_vec.reserve(shape_size);
+  for (int64_t i = 0; i < shape_size; ++i) {
+    m_vec.push_back(int(m[i]));
+    k_vec.push_back(int(k[i]));
+    n_vec.push_back(int(n[i]));
+  }
+  std::array<int, shape_size> matrix_m_shape_arr;
+  std::array<int, shape_size> matrix_k_shape_arr;
+  std::array<int, shape_size> matrix_n_shape_arr;
+  std::copy(m_vec.begin(), m_vec.end(), matrix_m_shape_arr.begin());
+  std::copy(k_vec.begin(), k_vec.end(), matrix_k_shape_arr.begin());
+  std::copy(n_vec.begin(), n_vec.end(), matrix_n_shape_arr.begin());
 
-    ascend::AstSetCubeTileShapes(m_arr, k_arr, n_arr);
+  ascend::AstSetCubeTileShapes(matrix_m_shape_arr, matrix_k_shape_arr, matrix_n_shape_arr);
 }
 
 void AstSetVecTileShapes(CtxHandle ctx_handle, int64_t* shape, int32_t shape_size) {
