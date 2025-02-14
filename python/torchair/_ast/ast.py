@@ -3,85 +3,23 @@ import ctypes
 import functools
 import inspect
 import logging
-import os
 import threading
-from ctypes import cdll, c_int64, c_void_p, c_bool, c_char_p
 from typing import List, Tuple, Callable
 from typing import get_origin, get_args
 
 import torch
-import torch_npu
 from torchair._ast.ast_op_support_declaration import declare_supported
+from torchair._ast.utils import torch_type_to_ast_type, ast_type_to_torch_type
 from torchair._ge_concrete_graph.supported_declaration import F32, Support
+
+from torchair.core import _torchast as c_lib
 
 threadlocal = threading.local()
 logging.basicConfig(level=logging.DEBUG, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
 
 
-class DataType:
-    AST_FLOAT8 = b"AST2_FP8"  # fp8 type, 暂不支持
-    AST_FLOAT16 = b"AST2_FP16"  # fp16 type
-    AST_FLOAT32 = b"AST2_FP32"  # float32 type
-    AST_BFLOAT16 = b"AST2_BF16"  # bf16 type
-    AST_INT64 = b"AST2_INT64"  # int64 type
-    AST_INT32 = b"AST2_INT32"  # int32 type
-    AST_INT4 = b"AST2_INT4"  # int4 type, 暂不支持
-    AST_INT8 = b"AST2_INT8"  # int8 type
-    AST_INT16 = b"AST2_INT16"  # int16 type
-    AST_UINT16 = b"AST2_UINT16"  # uint16 type
-    AST_UINT8 = b"AST2_UINT4"  # uint8 type
-    AST_UINT32 = b"AST2_UINT32"  # unsigned int32
-    AST_UINT64 = b"AST2_UINT64"  # unsigned int64
-    AST_HF8 = b"AST2_HF8"  # hf8, 暂不支持
-    AST_HF4 = b"AST2_HF4"  # hf4, 暂不支持
-
-
-def torch_type_to_ast_type(dtype, m=DataType):
-    if dtype is None:
-        return m.AST_FLOAT32
-    if dtype == torch.float32 or dtype == torch.float:
-        return m.AST_FLOAT32
-    if dtype == torch.float16:
-        return m.AST_FLOAT16
-    if torch.bfloat16:
-        return m.AST_BFLOAT16
-    if dtype == torch.int64:
-        return m.AST_INT64
-    if dtype == torch.int32 or dtype == torch.int:
-        return m.AST_INT32
-    if dtype == torch.int8:
-        return m.AST_INT8
-    if dtype == torch.int16:
-        return m.AST_INT16
-    if dtype == torch.uint8:
-        return m.AST_UINT8
-    if dtype == torch.uint16:
-        return m.AST_UINT16
-    if dtype == torch.uint32:
-        return m.AST_UINT32
-    if dtype == torch.uint64:
-        return m.AST_UINT64
-    raise RuntimeError(f"Unsupported torch type {dtype} by ast")
-
-
-class _Array:
-    def __init__(self, t):
-        logger.info(f'_Array.__init__ with t: {t}')
-        self.t = t
-
-    def __getitem__(self, size):
-        logger.info(f'_Array.__getitem__ with size: {size}')
-        return (self.t * size)()
-
-    def __call__(self, array):
-        logger.info(f'_Array.__call__ with array: {array}')
-        return (self.t * len(array))(*array)
-
-
 class _ClibAst:
-    # c_lib = cdll.LoadLibrary(os.path.join(os.path.dirname(__file__), '../../lib/libast.so'))
-    c_lib = cdll.LoadLibrary(os.path.join(os.path.dirname(__file__), '/home/w00445606/code/ast/lib/libast.so'))
 
     @classmethod
     def create_context(cls):
@@ -94,10 +32,9 @@ class _ClibAst:
     @classmethod
     def emit(cls, op, *args):
         logger.info(f'emit op :{op}')
-        c_func = getattr(cls.c_lib, op, None)
+        c_func = getattr(c_lib, op, None)
         if c_func is None:
             raise AttributeError(f"C api {op} not found in libast")
-
         return c_func(*args)
 
 
@@ -141,11 +78,9 @@ class _TileGraph:
         logger.info("_TileGraph.__enter__")
         self.prior = ast.swap_tile_graph(self)
         self.ctx = _ClibAst.create_context()
-        # init()
         return self
 
     def __exit__(self, *args):
-        # finalize()
         ast.swap_tile_graph(self.prior)
         _ClibAst.destroy_context(self.ctx)
         self.ctx = None
@@ -154,11 +89,8 @@ class _TileGraph:
         if self.ctx is None:
             raise RuntimeError("No tile graph in context")
         dtype = _ClibAst.emit('GetTensorDtype', self.ctx, tensor.handle)
-        dim_num = _ClibAst.emit('GetTensorDimNum', self.ctx, tensor.handle)
-        logger.info(f'tensor.handle: {tensor.handle}, dim_num: {dim_num}, dtype: {dtype}')
-        c_int64_array = _Array(c_int64)[dim_num]
-        _ClibAst.emit('GetTensorDims', self.ctx, tensor.handle, dim_num, c_int64_array)
-        return dtype, list(c_int64_array)
+        c_int64_array = _ClibAst.emit('GetTensorDims', self.ctx, tensor.handle)
+        return ast_type_to_torch_type(dtype), c_int64_array
 
     def call(self, op, *c_args):
         if self.ctx is None:
@@ -180,15 +112,11 @@ class _TileGraph:
             _ClibAst.emit("Compile", self.ctx)
             stream = torch.npu.current_stream().npu_stream
             # stream类型是PyLong，需要转c_void_ptr
-            logger.info(
-                f'ast.py stream: {stream} stream_ptr: {id(stream)}, c_ptr: {ctypes.cast(id(stream), ctypes.c_void_p)}')
+            logger.info(f'stream: {stream} stream_ptr: {id(stream)}, c_ptr: {ctypes.cast(id(stream), ctypes.c_void_p)}')
             work_space_size = _ClibAst.emit("GetWorkspaceSize", self.ctx)
             workspace = torch.empty([work_space_size], dtype=torch.int8, device='npu')
-
-            args = [ctypes.cast(arg.data_ptr(), ctypes.c_void_p) for arg in args]
-            args_array = _Array(c_void_p)(args)
-            _ClibAst.emit("Run", self.ctx, ctypes.cast(workspace.data_ptr(), ctypes.c_void_p),
-                          ctypes.cast(stream, ctypes.c_void_p), args_array, len(args_array))
+            args = [arg.data_ptr() for arg in args]
+            _ClibAst.emit("Run", self.ctx, workspace.data_ptr(), stream, args)
         else:
             raise RuntimeError("NPU is not available.")
 
@@ -199,18 +127,14 @@ class _NullTileGraph(_TileGraph):
 
 
 def _c_wraps(v, typ):
-    if typ in (List[int], Tuple[int]):
-        return _Array(c_int64)(v)
-    if typ is int:
-        return c_int64(v)
+    if typ in (List[int], int, str, bool):
+        return v
+    if typ is Tuple[int]:
+        return list(v)
     if typ is _Tensor:
         return v.handle
     if typ is torch.dtype:
-        return c_char_p(torch_type_to_ast_type(v))
-    if typ is bool:
-        return c_bool(v)
-    if typ is str:
-        return c_char_p(v.encode())
+        return torch_type_to_ast_type(v)
     raise ValueError(f"Unsupported type {typ} value {repr(v)} for c argument")
 
 
@@ -294,12 +218,12 @@ class _Tensor:
 
 
 def load(index: int, t: torch.Tensor):
-    return create_tensor(t.dtype, t.dim(), list(t.size()), f"tensor{index}")
+    return create_tensor(t.dtype, list(t.size()), f"tensor{index}")
 
 
 @type_constriants
-def create_tensor(dtype: torch.dtype, dim_num: int, dims: List[int], tensor_name: str):
-    return ast.create_tensor(tensor_name, dtype, dim_num, dims)
+def create_tensor(dtype: torch.dtype, dims: List[int], tensor_name: str):
+    return ast.create_tensor(tensor_name, dtype, dims)
 
 
 @type_constriants
@@ -338,7 +262,8 @@ def add(x, y):
 
 
 @declare_supported(torch.ops.aten.sub.Tensor, [
-    Support(F32(64, 64), F32(64, 64), F32(64, 64))
+    Support(F32(64, 64), F32(64, 64), F32(64, 64)),
+    # Support(F32(32, 32), F32(32, 32), F32(32, 32))
 ])
 @type_constriants
 def sub(x, y):
@@ -457,11 +382,13 @@ def mul_s(x, y):
 
 @type_constriants
 def set_vec_tile_shapes(shape: List[int]):
-    return ast.ast_set_vec_tile_shapes(shape, len(shape))
+    return ast.ast_set_vec_tile_shapes(shape)
 
 
 @type_constriants
 def set_cube_tile_shapes(x: List[int], y: List[int], z: List[int]):
+    if len(x) != 2 or len(y) != 2 or len(z) != 2:
+        raise RuntimeError("vec tile shape must be 2-dim!!!")
     return ast.ast_set_cube_tile_shapes(x, y, z)
 
 
@@ -491,15 +418,8 @@ def view(x, shape: List[int], offset: List[int]):
     return ast.view(x, shape, len(shape), offset, len(offset))
 
 
-@type_constriants
-def ast_set_vec_tile_shapes(m: List[int], k: List[int], n: List[int]):
-    if len(m) != 2 or len(k) != 2 or len(n) != 2:
-        raise RuntimeError("vec tile shape must be 2-dim!!!")
-    return ast.ast_set_vec_tile_shapes(m, k, n)
-
-
-def init():
-    return _ClibAst.emit("AstInit")
+def astInit(soc_veriosn=""):
+    return _ClibAst.emit("Init", soc_veriosn)
 
 
 def finalize():
@@ -514,7 +434,7 @@ def _initialize():
     if _init_flag is False:
         logger.info("Module is being initialized...")
         # 初始化资源
-        init()
+        astInit()
         _init_flag = True
         logger.info("Module initialized with _TileGraph...")
 
