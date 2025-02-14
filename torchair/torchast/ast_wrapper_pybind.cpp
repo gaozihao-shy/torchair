@@ -13,6 +13,8 @@
 #include "pybind11/stl.h"
 
 #include "ast.h"
+#include "op.h"
+#include "api.h"
 
 namespace py = pybind11;
 namespace torchast {
@@ -62,5 +64,6 @@ PYBIND11_MODULE(_torchast, m) {
 
   // ast_op
   (void)m.def("Sub", &torchast::Sub);
+//  (void)m.def("View", &torchast::View);
 };
 }  // namespace torchast
