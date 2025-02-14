@@ -72,13 +72,13 @@ std::string GetTensorDtype(CtxHandle ctx_handle, TensorHandle handle);
 
 int64_t GetTensorDimNum(CtxHandle ctx_handle, TensorHandle handle);
 
-int64_t GetTensorDims(CtxHandle ctx_handle, TensorHandle handle, int64_t dim_num, int64_t *dims);
+std::vector<int> GetTensorDims(CtxHandle ctx_handle, TensorHandle handle);
 
 CtxHandle CreateContext();
 
 void DestroyContext(CtxHandle ctx_handle);
 
-TensorHandle CreateTensor(CtxHandle ctx, char* name, char* dtype, int64_t dim_num, const int64_t *dims);
+TensorHandle CreateTensor(CtxHandle ctx, std::string name, std::string dtype, std::vector<int>& dims);
 
 TensorHandle Sub(CtxHandle ctx_handle, TensorHandle x, TensorHandle y);
 
@@ -90,13 +90,15 @@ void EndFunction(CtxHandle ctx_handle);
 
 void AstSetCubeTileShapes(CtxHandle ctx_handle, int64_t* m, int64_t* k, int64_t* n);
 
-void AstSetVecTileShapes(CtxHandle ctx_handle, int64_t* shape, int32_t shape_size);
+void AstSetVecTileShapes(CtxHandle ctx_handle, std::vector<int>& tileShape);
 
 void Compile(CtxHandle ctx_handle);
 
 int64_t GetWorkspaceSize(CtxHandle ctx_handle);
 
-void Run(CtxHandle ctx_handle, void* workspace, void* stream, std::vector<void*> vec);
+void Run(CtxHandle ctx_handle, uintptr_t workspace, uintptr_t stream, const std::vector<uintptr_t>& args);
+
+void Assign(CtxHandle ctx_handle, TensorHandle x, TensorHandle y);
 
 void AstFinalize();
 }  // namespace torchast
