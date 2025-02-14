@@ -114,8 +114,8 @@ void AstSetVecTileShapes(const std::vector<int>& tileShape);
 * 功能说明: Tensor 赋值操作 dst = src
 * 输入参数:
     src ： 源Tensor对象
-* 输出参数:
-    dst ： 目的Tensor对象
+* 输出参数: 
+     dst :  目的Tensor对象
 * 返 回 值: 无
 * 备 注:
   **********************************************************************************************************/
