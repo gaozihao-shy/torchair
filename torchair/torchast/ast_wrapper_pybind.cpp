@@ -56,14 +56,8 @@ PYBIND11_MODULE(_torchast, m) {
   (void)m.def("AstSetVecTileShapes", &torchast::AstSetVecTileShapes);
   (void)m.def("Compile", &torchast::Compile);
   (void)m.def("GetWorkspaceSize", &torchast::GetWorkspaceSize);
-  (void)m.def("Run", [](int64_t ctx_handle, void* workspace, void* stream, py::list args) {
-    std::vector<void*> vec;
-    for (auto arg : args) {
-      void* ptr = arg.cast<void*>();
-      vec.push_back(ptr);
-    }
-    torchast::Run(ctx_handle, workspace, stream, vec);
-  });
+  (void)m.def("Assign", &torchast::Assign);
+  (void)m.def("Run", &torchast::Run);
   (void)m.def("AstFinalize", &torchast::AstFinalize);
 
   // ast_op
