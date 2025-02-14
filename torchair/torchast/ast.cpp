@@ -133,7 +133,7 @@ int64_t GetTensorDimNum(CtxHandle ctx_handle, TensorHandle handle) {
 std::vector<int> GetTensorDims(CtxHandle ctx_handle, TensorHandle handle) {
   auto tensor = Ctx(ctx_handle)->Get(handle);
   if (tensor == nullptr) {
-    return -1;
+    return {};
   }
   return (*tensor).GetShape();
 }
