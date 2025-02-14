@@ -49,9 +49,9 @@ public:
 
     void SetRawDataPtr(uint8_t *data);
     uint8_t *getRawDataPtr() const;
-    DataType GetDataType();
-    std::vector<int> GetShape();
-
+    DataType GetDataType() const;
+    std::vector<int> GetShape() const;
+    
 private:
     Tensor &internalReduce(
         std::string operation, std::vector<Tensor>::const_iterator begin, std::vector<Tensor>::const_iterator end);
