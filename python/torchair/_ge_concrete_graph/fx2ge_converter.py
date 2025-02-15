@@ -10,6 +10,7 @@ import sys
 import os
 import warnings
 import sympy
+import time
 
 import torch
 from torch.fx.node import Argument, Target
@@ -512,7 +513,9 @@ class GeConcreteGraph(ConcreteGraphBase):
             _input_func_list = [info.func for info in self._input_info_list]
             self._input_process = self._gen_input_process(self._fx_input_names, self._all_sym_input_idx,
                                                           _input_func_list)
+        t_begin = time.time()
         inputs = self._input_process(*args)
+        t_input_process = time.time()
 
         self.update_graph_with_runtime(inputs, args)
 
@@ -529,7 +532,7 @@ class GeConcreteGraph(ConcreteGraphBase):
             self.auto_tune(inputs)
 
         self.compile()
-
+        t_compile = time.time()
         if len(self._graph_output_ref_input):
             assigned_outputs = [None] * len(self.graph.attr["_output_dtypes"].list.i)
             for output_index, input_index in self._graph_output_ref_input.items():
@@ -537,6 +540,11 @@ class GeConcreteGraph(ConcreteGraphBase):
             ge_outputs = self.graph.run(inputs, assigned_outputs)
         else:
             ge_outputs = self.graph.run(inputs)
+        t_run = time.time()
+        logger.warning(f"torchair run at {t_begin}, "
+                       f"process_input: {(t_input_process - t_begin) * 1000000}us, "
+                       f"compile: {(t_compile - t_input_process) * 1000000}us, "
+                       f"run: {(t_run - t_compile) * 1000000}us")
 
         if len(self._ref_data_idx) != 0:
             for ge_index, fx_index in self._cloned_ge_input_mapping.items():

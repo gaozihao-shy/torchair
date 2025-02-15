@@ -164,6 +164,10 @@ void TorchNpuGraphBase::AutoTune(py::object obj) {
 }
 
 py::object TorchNpuGraphBase::Run(py::object obj) {
+  std::chrono::time_point<std::chrono::high_resolution_clock> t_begin;
+  std::chrono::time_point<std::chrono::high_resolution_clock> t_param;
+  std::chrono::time_point<std::chrono::high_resolution_clock> t_run;
+  t_begin = std::chrono::high_resolution_clock::now();
   RECORD_FUNCTION("TorchNpuGraphBase::Run", {});
   PyObject *inputs = nullptr;
   PyObject *assigned_outputs = nullptr;
@@ -180,8 +184,16 @@ py::object TorchNpuGraphBase::Run(py::object obj) {
   TNG_RAISE_IF_ERROR(ParseListOptionalTensors(assigned_outputs, output_optional_tensors));
 
   const pybind11::gil_scoped_release release;
+
+  t_param = std::chrono::high_resolution_clock::now();
   std::vector<at::Tensor> outputs;
   TNG_RAISE_IF_ERROR(concrete_graph_->Run(input_tensors, output_optional_tensors, outputs, nullptr));
+  t_run = std::chrono::high_resolution_clock::now();
+
+  TNG_LOG(EVENT)
+      << "Graph run at " << std::chrono::duration_cast<std::chrono::microseconds>(t_begin.time_since_epoch()).count()
+      << ", handle param: " << std::chrono::duration_cast<std::chrono::microseconds>(t_param - t_begin).count()
+      << "us, run: " << std::chrono::duration_cast<std::chrono::microseconds>(t_run - t_param).count() << "us";
 
   const pybind11::gil_scoped_acquire acquire;
   return py::cast(outputs);

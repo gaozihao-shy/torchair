@@ -216,6 +216,12 @@ Status StaticNpuGraphExecutor::AllocAndSetFixedMemory(void *stream, std::shared_
 Status StaticNpuGraphExecutor::Run(const std::vector<at::Tensor> &torch_inputs,
                                    const std::vector<c10::optional<at::Tensor>> &torch_outputs,
                                    std::vector<at::Tensor> &outputs, void *stream) {
+  std::chrono::time_point<std::chrono::high_resolution_clock> t_begin;
+  std::chrono::time_point<std::chrono::high_resolution_clock> t_stream;
+  std::chrono::time_point<std::chrono::high_resolution_clock> t_input;
+  std::chrono::time_point<std::chrono::high_resolution_clock> t_output;
+  std::chrono::time_point<std::chrono::high_resolution_clock> t_run;
+  t_begin = std::chrono::high_resolution_clock::now();
   if (stream == nullptr) {
     TNG_RETURN_IF_ERROR(GetCurrentStream(&stream));
   }
@@ -228,11 +234,12 @@ Status StaticNpuGraphExecutor::Run(const std::vector<at::Tensor> &torch_inputs,
 
   static bool enable_load_execute_graph =
       Session::GetInstance().IsFastLoadGraphSupported() && Session::GetInstance().IsFastExecuteGraphSupported();
+  t_stream = std::chrono::high_resolution_clock::now();
   if (enable_load_execute_graph) {
     TNG_RETURN_IF_ERROR(AssembleInputs(torch_inputs, gert_inputs_holder_, stream));
-
+    t_input = std::chrono::high_resolution_clock::now();
     TNG_RETURN_IF_ERROR(AssembleOutputs(torch_outputs, outputs, gert_outputs_holder_));
-
+    t_output = std::chrono::high_resolution_clock::now();
     if (is_first_run_) {
       std::map<ge::AscendString, ge::AscendString> load_options;
       std::string frozen_option_value;
@@ -245,13 +252,23 @@ Status StaticNpuGraphExecutor::Run(const std::vector<at::Tensor> &torch_inputs,
 
     TNG_RETURN_IF_ERROR(
         Session::GetInstance().FastExecuteGraph(graph_data_->id, gert_inputs_holder_, gert_outputs_holder_, stream));
+    t_run = std::chrono::high_resolution_clock::now();
   } else {
     TNG_RETURN_IF_ERROR(AssembleInputs(torch_inputs, inputs_holder_, stream));
-
+    t_input = std::chrono::high_resolution_clock::now();
     TNG_RETURN_IF_ERROR(AssembleOutputs(torch_outputs, outputs, outputs_holder_));
-
+    t_output = std::chrono::high_resolution_clock::now();
     TNG_RETURN_IF_ERROR(Session::GetInstance().RunGraph(graph_data_->id, inputs_holder_, outputs_holder_, stream));
+    t_run = std::chrono::high_resolution_clock::now();
   }
+
+  TNG_LOG(EVENT)
+      << "Static executor call ge run graph at "
+      << std::chrono::duration_cast<std::chrono::microseconds>(t_output.time_since_epoch()).count()
+      << ", get stream: " << std::chrono::duration_cast<std::chrono::microseconds>(t_stream - t_begin).count()
+      << "us, handle input: " << std::chrono::duration_cast<std::chrono::microseconds>(t_input - t_stream).count()
+      << "us, handle output: " << std::chrono::duration_cast<std::chrono::microseconds>(t_output - t_input).count()
+      << "us, run: " << std::chrono::duration_cast<std::chrono::microseconds>(t_run - t_output).count() << "us";
 
   TNG_LOG(INFO) << "Static npu graph executor run run graph " << graph_data_->id << " on stream " << stream
                 << " successfully.";
