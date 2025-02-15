@@ -16,7 +16,7 @@
 namespace tng {
 
 template <typename T>
-Status StaticNpuGraphExecutor::AssembleInputs(const std::vector<at::Tensor> &inputs, std::vector<T> &input_holders,
+Status StaticNpuGraphExecutor::AssembleInputs(const std::vector<const at::Tensor*> &inputs, std::vector<T> &input_holders,
                                               void *stream) {
   RECORD_FUNCTION("AssembleInputs", std::vector<c10::IValue>({}));
   TNG_ASSERT(graph_data_->input_placements.size() == inputs.size());
@@ -28,31 +28,31 @@ Status StaticNpuGraphExecutor::AssembleInputs(const std::vector<at::Tensor> &inp
   }
   for (size_t i = 0U; i < inputs.size(); ++i) {
     if (!is_first_run && graph_data_->frozen_input_flag_list[i]) {
-      TNG_LOG(DEBUG) << "Assemble frozen input " << i << " " << DebugString(inputs[i])
+      TNG_LOG(DEBUG) << "Assemble frozen input " << i << " " << DebugString(*inputs[i])
                      << ", does not need to assemble if not in first run.";
       continue;
     }
     if (graph_data_->input_placements[i] == Placement::DEVICE) {
-      if (!inputs[i].device().is_privateuseone()) {
+      if (!(*inputs[i]).device().is_privateuseone()) {
         return Status::Error("Input %zu placement %s is incompatible with expected PrivateUse1.", i,
-                             DebugString(inputs[i].device()).c_str());
+                             DebugString((*inputs[i]).device()).c_str());
       }
       if (is_first_run) {
-        TNG_RETURN_IF_ERROR(AtTensorToGeTensor(inputs[i], input_holders[i]));
+        TNG_RETURN_IF_ERROR(AtTensorToGeTensor(*inputs[i], input_holders[i]));
       } else {
         // In static graph input shape remains unchanged, only data ptr need to be updated.
-        TNG_RETURN_IF_ERROR(AssembleDataToGe(inputs[i], input_holders[i]));
+        TNG_RETURN_IF_ERROR(AssembleDataToGe(*inputs[i], input_holders[i]));
       }
-      TNG_LOG(DEBUG) << "Assemble aten device input " << i << " " << DebugString(inputs[i]) << " to "
+      TNG_LOG(DEBUG) << "Assemble aten device input " << i << " " << DebugString(*inputs[i]) << " to "
                      << DebugString(input_holders[i]);
     } else if (graph_data_->input_placements[i] == Placement::HOST) {
-      if (!inputs[i].device().is_cpu()) {
+      if (!(*inputs[i]).device().is_cpu()) {
         return Status::Error("Input %zu placement %s is incompatible with expected CPU.", i,
-                             DebugString(inputs[i].device()).c_str());
+                             DebugString((*inputs[i]).device()).c_str());
       }
-      TNG_LOG(DEBUG) << "Host input " << i << " " << DebugString(inputs[i]) << " need copy to device";
-      TNG_RETURN_IF_ERROR(AssembleHostInputs(inputs[i], input_holders[i], host_input_holders_[i], stream, is_first_run));
-      TNG_LOG(DEBUG) << "Assemble aten host input " << i << " " << DebugString(inputs[i]) << " to "
+      TNG_LOG(DEBUG) << "Host input " << i << " " << DebugString(*inputs[i]) << " need copy to device";
+      TNG_RETURN_IF_ERROR(AssembleHostInputs(*inputs[i], input_holders[i], host_input_holders_[i], stream, is_first_run));
+      TNG_LOG(DEBUG) << "Assemble aten host input " << i << " " << DebugString(*inputs[i]) << " to "
                      << DebugString(input_holders[i]);
     } else {
       TNG_ASSERT(false, "Invalid Placement::UNKNOWN of input %zu.", i);
@@ -213,7 +213,7 @@ Status StaticNpuGraphExecutor::AllocAndSetFixedMemory(void *stream, std::shared_
   return Status::Success();
 }
 
-Status StaticNpuGraphExecutor::Run(const std::vector<at::Tensor> &torch_inputs,
+Status StaticNpuGraphExecutor::Run(const std::vector<const at::Tensor*> &torch_inputs,
                                    const std::vector<c10::optional<at::Tensor>> &torch_outputs,
                                    std::vector<at::Tensor> &outputs, void *stream) {
   std::chrono::time_point<std::chrono::high_resolution_clock> t_begin;
