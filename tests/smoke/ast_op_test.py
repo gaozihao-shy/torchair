@@ -6,9 +6,8 @@ from typing import Callable
 
 import torch
 import torch_npu
-import torchair._ast.ast as ast
-
 from torchair._ast.ast_op_support_declaration import _declare_supported_ops
+from torchair._ast.decorators import jit, _wrap_func_with_output
 from torchair._ge_concrete_graph.supported_declaration import _TypedTensor
 
 aten = torch.ops.aten
@@ -97,7 +96,7 @@ def _test_op(aten_op, ast_cases, *, result_checker):
             backend_results = None
             eager_results = None
             print("running jit result...")
-            wrap_func = ast.jit(ast._wrap_func_with_output(ast_func))
+            wrap_func = jit(_wrap_func_with_output(ast_func))
             wrap_func(*args, **kwargs)
             backend_results = args[0]
 

@@ -24,7 +24,8 @@ TensorHandle CreateTensor(CtxHandle ctx_handle, std::string name, std::string dt
 }
 
 void Init(const std::string& SocVersion) {
-    ascend::AstInit(SocVersion);
+  std::cout << "AstInit start: " << ctx_handle <<std::endl;
+  ascend::AstInit(SocVersion);
 }
 
 void BeginFunction(CtxHandle ctx_handle) {
@@ -35,8 +36,8 @@ void BeginFunction(CtxHandle ctx_handle) {
 }
 
 void EndFunction(CtxHandle ctx_handle) {
-    std::cout << "AstEndFunction start: " << ctx_handle <<std::endl;
-    ascend::AstEndFunction();
+  std::cout << "AstEndFunction start: " << ctx_handle <<std::endl;
+  ascend::AstEndFunction();
 }
 
 void AstSetCubeTileShapes(CtxHandle ctx_handle, std::vector<int>& m_vec, std::vector<int>& k_vec, std::vector<int>& n_vec) {
@@ -53,29 +54,29 @@ void AstSetCubeTileShapes(CtxHandle ctx_handle, std::vector<int>& m_vec, std::ve
 }
 
 void AstSetVecTileShapes(CtxHandle ctx_handle, std::vector<int>& tileShape) {
-    std::cout << "AstSetVecTileShapes start: " << ctx_handle <<std::endl;
-    ascend::AstSetVecTileShapes(tileShape);
+  std::cout << "AstSetVecTileShapes start: " << ctx_handle <<std::endl;
+  ascend::AstSetVecTileShapes(tileShape);
 }
 
 void Compile(CtxHandle ctx_handle) {
-    auto ctx = torchast::Ctx(ctx_handle);
-    std::cout << "Compile start: " << ctx_handle <<std::endl;
-    auto handle = ascend::AstCompile();
-    ctx->setAstHandle(handle);
+  auto ctx = torchast::Ctx(ctx_handle);
+  std::cout << "Compile start: " << ctx_handle <<std::endl;
+  auto handle = ascend::AstCompile();
+  ctx->setAstHandle(handle);
 }
 
 int64_t GetWorkspaceSize(CtxHandle ctx_handle) {
-    auto ctx = torchast::Ctx(ctx_handle);
-    auto handle = ctx->getAstHandle();
-    uint64_t workspaceSize = 0;
-    std::cout << "[AST] GetWorkspaceSize handle: " << handle << std::endl;
-    auto ret = ascend::AstGetWorkspaceSize(handle, &workspaceSize);
-    if (ret != 0) {
-        std::cout << "[AST] GetWorkspaceSize failed" << std::endl;
-        return -1;
-    }
-    std::cout << "[AST] GetWorkspaceSize: " << workspaceSize << " return: "<<ret<<std::endl;
-    return workspaceSize;
+  auto ctx = torchast::Ctx(ctx_handle);
+  auto handle = ctx->getAstHandle();
+  uint64_t workspaceSize = 0;
+  std::cout << "[AST] GetWorkspaceSize handle: " << handle << std::endl;
+  auto ret = ascend::AstGetWorkspaceSize(handle, &workspaceSize);
+  if (ret != 0) {
+      std::cout << "[AST] GetWorkspaceSize failed" << std::endl;
+      return -1;
+  }
+  std::cout << "[AST] GetWorkspaceSize: " << workspaceSize << " return: "<<ret<<std::endl;
+  return workspaceSize;
 }
 
 void Run(CtxHandle ctx_handle, uintptr_t workspace, uintptr_t stream, const std::vector<uintptr_t>& args) {
@@ -96,7 +97,7 @@ void Assign(CtxHandle ctx_handle, TensorHandle x, TensorHandle y) {
 }
 
 void AstFinalize() {
-    std::cout << "[AST] astFinalize start: " << std::endl;
-    ascend::AstFinalize();
+  std::cout << "[AST] astFinalize start: " << std::endl;
+  ascend::AstFinalize();
 }
 }  // namespace torchast
