@@ -3504,7 +3504,7 @@ REG_OP(MoeGatingTopK)
 
 * @par Inputs:
 * Seven inputs, including:
-* @li x: A Tensor. Type is:DT_INT32. Shape is (X..., H), Dim must > 2, and H must be even.
+* @li x: A Tensor. Type is:DT_INT32, DT_FLOAT16, DT_BF16. Shape is (X..., H), Dim must > 2, and H must be even.
 * @li weight_scale: A optional tensor. Type is:DT_FLOAT. Shape is (1..., H).
 * @li activation_scale: A optional tensor. Type is:DT_FLOAT. Shape is  (X..., 1).
 * @li bias: A optional tensor. Type is:DT_FLOAT. Shape is (X..., H).
@@ -3513,27 +3513,27 @@ REG_OP(MoeGatingTopK)
 * @li group_index: A optional tensor. Type is:DT_INT64, DT_INT32. Shape is (1,). mean group input. \n
 
 * @par Outputs:
-* @li y: A Tensor. Type is:DT_INT8.
+* @li y: A Tensor. Type is:DT_INT8, DT_FLOAT16, DT_BF16.
 * @li scale: A Tensor. Type is:DT_FLOAT.
 
 * @par Attributes:
 * @li activate_left: Type is: Bool.
 * The swi activate_left algorithm to use:
 *     'false'(activate right) or 'true'(activate left), defalut is 'false'(activate right).
-* @li quant_mode: Type is: String. The quant mode to use: 'static' or 'dynamic', defalut is 'static'.
+* @li quant_mode: Type is: String. The quant mode to use: 'static', 'dynamic' or 'none', defalut is 'static'.
 
 * @par Restrictions:
 * Warning: THIS FUNCTION IS EXPERIMENTAL. Please do not use.
 */
 REG_OP(DequantSwigluQuant)
-    .INPUT(x, TensorType({DT_INT32}))
+    .INPUT(x, TensorType({DT_INT32, DT_FLOAT16, DT_BF16}))
     .OPTIONAL_INPUT(weight_scale, TensorType({DT_FLOAT}))
     .OPTIONAL_INPUT(activation_scale, TensorType({DT_FLOAT}))
     .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT}))
     .OPTIONAL_INPUT(quant_scale, TensorType({DT_FLOAT}))
     .OPTIONAL_INPUT(quant_offset, TensorType({DT_FLOAT}))
     .OPTIONAL_INPUT(group_index, TensorType({DT_INT32, DT_INT64}))
-    .OUTPUT(y, TensorType({DT_INT8}))
+    .OUTPUT(y, TensorType({DT_INT8, DT_FLOAT16, DT_BF16}))
     .OUTPUT(scale, TensorType({DT_FLOAT}))
     .ATTR(activate_left, Bool, false)
     .ATTR(quant_mode, String, "static")

@@ -41,6 +41,8 @@ def conveter_npu_dequant_swiglu_quant_default(
     quant_mode_str = 'static'
     if quant_mode == 1:
         quant_mode_str = 'dynamic'
+    if quant_mode == 2:
+        quant_mode_str = 'none'
 
     return ge.DequantSwigluQuant(x, weight_scale, activation_scale, bias, quant_scale=quant_scale,
                                  quant_offset=quant_offset, group_index=group_index,
