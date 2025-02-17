@@ -57166,6 +57166,59 @@ def GroupQuant(x: Tensor,
     return y
 
 
+# This api is auto-generated from IR DynamicBlockQuant
+@auto_convert_to_tensor([False], [False])
+def DynamicBlockQuant(x: Tensor,
+                      *,
+                      min_scale: float = 0.0,
+                      round_mode: str = "rint",
+                      dst_dtype: int = 34,
+                      row_block_size: int = 1,
+                      col_block_size: int = 128,
+                      dependencies=[],
+                      node_name=None):
+    """REG_OP(DynamicBlockQuant)\n
+    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))\n
+    .INPUT(scale, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))\n
+    .INPUT(group_index,offset TensorType({DT_INT32, DT_INT64}))\n
+    .OPTIONAL_INPUT(offset, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))\n
+    .OUTPUT(y, TensorType({DT_INT8, DT_INT4}))\n
+    .ATTR(dst_type, Int, DT_INT8)\n
+    """
+
+    op = get_default_ge_graph().op.add()
+    op.type = "DynamicBlockQuant"
+    op.name = next_unique_name(node_name, "DynamicBlockQuant")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    op.input.append(x.tensor)
+    op.input_desc.add().CopyFrom(x.desc)
+    op.input_desc[-1].name = "x"
+
+    # process attrs
+    op.attr["min_scale"].f = min_scale
+    op.attr["round_mode"].s = compat_as_bytes(round_mode)
+    op.attr["dst_dtype"].i = dst_dtype
+    op.attr["row_block_size"].i = row_block_size
+    op.attr["col_block_size"].i = col_block_size
+
+    # process outputs
+    output_index = 0
+    op.output_desc.add().name = "y"
+    y = Tensor(op, output_index)
+    output_index += 1
+    op.output_desc.add().name = "scale"
+    scale = Tensor(op, output_index)
+    output_index += 1
+
+    # return outputs
+    return y, scale
+
+
 # This api is auto-generated from IR AscendDequant
 @auto_convert_to_tensor([False, False], [False, False])
 def AscendDequant(x: Tensor, deq_scale: Tensor, *, sqrt_mode: bool=False, relu_flag: bool=False, dtype: int=0, dependencies=[], node_name=None):
