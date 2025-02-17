@@ -39,18 +39,9 @@ void EndFunction(CtxHandle ctx_handle) {
     ascend::AstEndFunction();
 }
 
-void AstSetCubeTileShapes(CtxHandle ctx_handle, int64_t* m, int64_t* k, int64_t* n) {
+void AstSetCubeTileShapes(CtxHandle ctx_handle, std::vector<int>& m_vec, std::vector<int>& k_vec, std::vector<int>& n_vec) {
   std::cout << "AstSetCubeTileShapes start: " << ctx_handle <<std::endl;
   constexpr int32_t shape_size = 2;
-  std::vector<int> m_vec;
-  std::vector<int> k_vec;
-  std::vector<int> n_vec;
-  m_vec.reserve(shape_size);
-  for (int64_t i = 0; i < shape_size; ++i) {
-    m_vec.push_back(int(m[i]));
-    k_vec.push_back(int(k[i]));
-    n_vec.push_back(int(n[i]));
-  }
   std::array<int, shape_size> matrix_m_shape_arr;
   std::array<int, shape_size> matrix_k_shape_arr;
   std::array<int, shape_size> matrix_n_shape_arr;

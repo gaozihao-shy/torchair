@@ -25,7 +25,7 @@ void BeginFunction(CtxHandle ctx_handle);
 
 void EndFunction(CtxHandle ctx_handle);
 
-void AstSetCubeTileShapes(CtxHandle ctx_handle, int64_t* m, int64_t* k, int64_t* n);
+void AstSetCubeTileShapes(CtxHandle ctx_handle, std::vector<int>& m_vec, std::vector<int>& k_vec, std::vector<int>& n_vec);
 
 void AstSetVecTileShapes(CtxHandle ctx_handle, std::vector<int>& tileShape);
 

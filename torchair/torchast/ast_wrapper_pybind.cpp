@@ -63,7 +63,25 @@ PYBIND11_MODULE(_torchast, m) {
   (void)m.def("AstFinalize", &torchast::AstFinalize);
 
   // ast_op
+  py::class_<ascend::RoPETileShapeConfig>(m, "RoPETileShapeConfig")
+      .def(py::init<>())  // 默认构造函数
+      .def_readwrite("TwoDimsTileShape", &ascend::RoPETileShapeConfig::TwoDimsTileShape)
+      .def_readwrite("ThreeDimsTileShape", &ascend::RoPETileShapeConfig::ThreeDimsTileShape)
+      .def_readwrite("FourDimsTileShape", &ascend::RoPETileShapeConfig::FourDimsTileShape)
+      .def_readwrite("FiveDimsTileShape", &ascend::RoPETileShapeConfig::FiveDimsTileShape);
+
   (void)m.def("Sub", &torchast::Sub);
-//  (void)m.def("View", &torchast::View);
+  (void)m.def("Exp", &torchast::Exp);
+  (void)m.def("View", &torchast::View);
+  (void)m.def("AMatmulBt", &torchast::AMatmulBt);
+  (void)m.def("RowMaxSingle", &torchast::RowMaxSingle);
+  (void)m.def("Cast", &torchast::Cast);
+  (void)m.def("RowSumSingle", &torchast::RowSumSingle);
+  (void)m.def("AMatmulB", &torchast::AMatmulB);
+  (void)m.def("Reciprocal", &torchast::Reciprocal);
+  (void)m.def("Mul", &torchast::Mul);
+  (void)m.def("VectorMax", &torchast::VectorMax);
+  (void)m.def("Add", &torchast::Add);
+  (void)m.def("Assemble", &torchast::Assemble);
 };
 }  // namespace torchast

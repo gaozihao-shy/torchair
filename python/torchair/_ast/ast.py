@@ -127,15 +127,12 @@ class _NullTileGraph(_TileGraph):
 
 
 def _c_wraps(v, typ):
-    if typ in (List[int], int, str, bool):
-        return v
-    if typ is Tuple[int]:
-        return list(v)
     if typ is _Tensor:
         return v.handle
     if typ is torch.dtype:
         return torch_type_to_ast_type(v)
-    raise ValueError(f"Unsupported type {typ} value {repr(v)} for c argument")
+    return v
+    # raise ValueError(f"Unsupported type {typ} value {repr(v)} for c argument")
 
 
 def type_constriants(f=None, **specify):
@@ -233,7 +230,7 @@ def store(output, value) -> None:
 
 @type_constriants
 def broadcast(x, size: List[int]):
-    return ast.broadcast(x, size, len(size))
+    return ast.broadcast(x, size)
 
 
 @type_constriants
@@ -272,7 +269,7 @@ def sub(x, y):
 
 @type_constriants
 def expand(x, y: List[int]):
-    return ast.expand(x, y, len(y))
+    return ast.expand(x, y)
 
 
 @type_constriants
@@ -292,12 +289,12 @@ def mul(x, y):
 
 @type_constriants
 def reduce_max_expand(x, y: List[int]):
-    return ast.reduce_max_expand(x, y, len(y))
+    return ast.reduce_max_expand(x, y)
 
 
 @type_constriants
 def reduce_max(x, y: List[int]):
-    return ast.reduce_max(x, y, len(y))
+    return ast.reduce_max(x, y)
 
 
 @type_constriants
@@ -307,12 +304,12 @@ def matmul(x, y):
 
 @type_constriants
 def reduce_sum_expand(x, y: List[int]):
-    return ast.reduce_sum_expand(x, y, len(y))
+    return ast.reduce_sum_expand(x, y)
 
 
 @type_constriants
 def reduce_sum(x, y: List[int]):
-    return ast.reduce_sum(x, y, len(y))
+    return ast.reduce_sum(x, y)
 
 
 @type_constriants
@@ -415,7 +412,12 @@ def vector_max(x, y):
 
 @type_constriants
 def view(x, shape: List[int], offset: List[int]):
-    return ast.view(x, shape, len(shape), offset, len(offset))
+    return ast.view(x, shape, offset)
+
+
+@type_constriants
+def assemble(tensors: List[Tuple[int, List[int]]]):
+    return ast.assemble(tensors)
 
 
 def astInit(soc_veriosn=""):
