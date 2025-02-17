@@ -24,7 +24,7 @@ TensorHandle CreateTensor(CtxHandle ctx_handle, std::string name, std::string dt
 }
 
 void Init(const std::string& SocVersion) {
-  std::cout << "AstInit start: " << ctx_handle <<std::endl;
+  std::cout << "AstInit start: " << std::endl;
   ascend::AstInit(SocVersion);
 }
 
@@ -54,7 +54,7 @@ void AstSetCubeTileShapes(CtxHandle ctx_handle, std::vector<int>& m_vec, std::ve
 }
 
 void AstSetVecTileShapes(CtxHandle ctx_handle, std::vector<int>& tileShape) {
-  std::cout << "AstSetVecTileShapes start: " << ctx_handle <<std::endl;
+  std::cout << "AstSetVecTileShapes start: " << ctx_handle << std::endl;
   ascend::AstSetVecTileShapes(tileShape);
 }
 
