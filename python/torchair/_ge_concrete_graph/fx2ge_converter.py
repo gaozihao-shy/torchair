@@ -541,7 +541,7 @@ class GeConcreteGraph(ConcreteGraphBase):
         else:
             ge_outputs = self.graph.run(inputs)
         t_run = time.time()
-        logger.warning(f"torchair run at {t_begin}, "
+        logger.error(f"torchair run at {t_begin}, "
                        f"process_input: {(t_input_process - t_begin) * 1000000}us, "
                        f"compile: {(t_compile - t_input_process) * 1000000}us, "
                        f"run: {(t_run - t_compile) * 1000000}us")
