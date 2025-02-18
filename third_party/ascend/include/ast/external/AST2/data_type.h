@@ -5,41 +5,46 @@
 #include <cassert>
 
 namespace ascend {
+
 enum DataType {
-    AST2_INT4,
-    AST2_INT8,
-    AST2_INT16,
-    AST2_INT32,
-    AST2_INT64,
-    AST2_UINT8,
-    AST2_UINT16,
-    AST2_UINT32,
-    AST2_UINT64,
-    AST2_BOOL,
-    AST2_DOUBLE,
-    AST2_FP8,
-    AST2_FP16,
-    AST2_FP32,
-    AST2_BF16,
-    AST2_HF4,
-    AST2_HF8,
+    AST2_INT4 = 0,
+    AST2_INT8 = 1,
+    AST2_INT16 = 2,
+    AST2_INT32 = 3,
+    AST2_INT64 = 4,
+    AST2_FP8 = 5,
+    AST2_FP16 = 6,
+    AST2_FP32 = 7,
+    AST2_BF16 = 8,
+    AST2_HF4 = 9,
+    AST2_HF8 = 10,
+    AST2_UINT8 = 11,
+    AST2_UINT16 = 12,
+    AST2_UINT32 = 13,
+    AST2_UINT64 = 14,
+    AST2_BOOL = 15,
+    AST2_DOUBLE = 16,
     AST2_DT_BOTTOM
 };
 
-enum class NodeType { LOCAL, INCAST, OUTCAST };
+enum class NodeType {
+    LOCAL = 0,
+    INCAST = 1,
+    OUTCAST = 2,
+};
 
 enum MemoryType {
     MEM_UB = 0,
-    MEM_L1,
-    MEM_L0A,
-    MEM_L0B,
-    MEM_L0C,
-    MEM_L2,
-    MEM_L3,
-    MEM_DEVICE_DDR,
-    MEM_HOST1,
-    MEM_FAR1,
-    MEM_FAR2,
+    MEM_L1 = 1,
+    MEM_L0A = 2,
+    MEM_L0B = 3,
+    MEM_L0C = 4,
+    MEM_L2 = 5,
+    MEM_L3 = 6,
+    MEM_DEVICE_DDR = 7,
+    MEM_HOST1 = 8,
+    MEM_FAR1 = 9,
+    MEM_FAR2 = 10,
     MEM_UNKNOWN
 };
 
