@@ -1,9 +1,7 @@
 import functools
 import inspect
 import torch
-from typing import Callable, get_origin, get_args
-
-
+from typing import Callable, get_origin, get_args, List
 
 from torchair._ast.utils import torch_type_to_ast_type
 
@@ -12,6 +10,8 @@ def _c_wraps(v, typ):
     from torchair._ast.tensor import _Tensor
     if typ is _Tensor:
         return v.handle
+    if typ is List and all(isinstance(item, _Tensor) for item in v):
+        return [item.handle for item in v]
     if typ is torch.dtype:
         return torch_type_to_ast_type(v)
     return v
@@ -59,12 +59,23 @@ def type_constriants(f=None, **specify):
     return decorator
 
 def jit(fn):
+    from torchair._ast.core import _TileGraph
+    from torchair._ast.ops import load, load_list
+    def load_args(*args):
+        ast_arg_list = []
+        for i, arg in enumerate(args):
+            if isinstance(arg, torch.Tensor):
+                ast_arg_list.append(load(i, arg))
+            elif isinstance(arg, List) and all(isinstance(item, torch.Tensor) for item in arg):
+                ast_arg_list.append(load_list(i, arg))
+        return ast_arg_list
+
+
     @functools.wraps(fn)
     def wrapper(*args, **kwargs):
-        from torchair._ast.core import _TileGraph
-        from torchair._ast.ops import load
         with _TileGraph() as graph:
-            ast_args = [load(i, arg) for i, arg in enumerate(args) if isinstance(arg, torch.Tensor)]
+            # ast_args = [load(i, arg) for i, arg in enumerate(args) if isinstance(arg, torch.Tensor)]
+            ast_args = load_args(*args)
             graph.begin_function()
             fn(*ast_args, **kwargs)
             graph.end_function()

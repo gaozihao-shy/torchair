@@ -1,12 +1,17 @@
+from typing import List, Tuple
+
+import torch
+from torchair._ast.ast_op_support_declaration import declare_supported
 from torchair._ast.core import ast
 from torchair._ast.decorators import type_constriants
-from torchair._ast.ast_op_support_declaration import declare_supported
 from torchair._ge_concrete_graph.supported_declaration import F32, Support
-import torch
-from typing import List, Tuple
+
 
 def load(index: int, t: torch.Tensor):
     return create_tensor(t.dtype, list(t.size()), f"tensor{index}")
+
+def load_list(index: int, tensor_list: List[torch.Tensor]):
+    return [create_tensor(t.dtype, list(t.size()), f"tensor{index}_{j}") for j, t in enumerate(tensor_list)]
 
 
 @type_constriants
@@ -209,3 +214,8 @@ def view(x, shape: List[int], offset: List[int]):
 @type_constriants
 def assemble(tensors: List[Tuple[int, List[int]]]):
     return ast.assemble(tensors)
+
+
+@type_constriants
+def all_gather(tensor, group: str):
+    return ast.all_gather(tensor, group)

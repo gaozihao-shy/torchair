@@ -21,6 +21,7 @@ Tensor Reciprocal_new(const Tensor &operand);
 Tensor Duplicate_new(const Tensor &operand);
 Tensor Gather(const Tensor &params, const Tensor &indices, int axis);
 Tensor GatherElement(const Tensor &params, const Tensor &indices, int axis);
+Tensor ScatterElement(const Tensor &src, const Tensor &idx, const Element &scalar, int axis);
 Tensor IndexPut(const Tensor &src, std::vector<Tensor> indices, const Tensor &values);
 
 Tensor RowSumExpand(const Tensor &operand);
@@ -74,6 +75,11 @@ Tensor Pad(const Tensor &old, const std::vector<int> &shape);
 
 Tensor Assign(const Tensor &operand);
 Tensor Reshape(const Tensor &operand, const std::vector<int> &dstshape);
+
+// Begin: add for TOPK and ArgSort
+std::tuple<Tensor, Tensor> TopK(const Tensor &operand, const int& k, int axis);
+Tensor ArgSort(const Tensor &operand, int axis);
+// End  : add for TOPK and ArgSort
 
 Tensor Softmax_new(const Tensor &operand);
 Tensor RmsNorm_New(const Tensor &operand);
