@@ -102,6 +102,13 @@ class _TileGraph:
         _ClibAst.emit("EndFunction", self.ctx)
 
     def run(self, *args):
+        def flatten(lst):
+            for item in lst:
+                if isinstance(item, list):
+                    yield from flatten(item)
+                else:
+                    yield item
+
         logger.info(f'start run :{self.ctx}')
         if torch.npu.is_available():
             _ClibAst.emit("Compile", self.ctx)
@@ -110,6 +117,7 @@ class _TileGraph:
             logger.info(f'stream: {stream} stream_ptr: {id(stream)}, c_ptr: {ctypes.cast(id(stream), ctypes.c_void_p)}')
             work_space_size = _ClibAst.emit("GetWorkspaceSize", self.ctx)
             workspace = torch.empty([work_space_size], dtype=torch.int8, device='npu')
+            args = list(flatten(args))
             args = [arg.data_ptr() for arg in args]
             _ClibAst.emit("Run", self.ctx, workspace.data_ptr(), stream, args)
         else:
