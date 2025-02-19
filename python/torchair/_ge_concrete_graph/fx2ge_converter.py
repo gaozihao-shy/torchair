@@ -653,21 +653,24 @@ class GeConcreteGraph(ConcreteGraphBase):
             head.writelines(['', f'serialized_graph = {cache_graph.SerializeToString()}'])
         else:
             head.writelines(['', f'serialized_graph = {self.graph.SerializeToString()}'])
-        head.writelines(['', f'global_compile_options = {{}}'])
-        local_compile_options, global_compile_options = self._normalize_ge_option()
-        for k, v in global_compile_options.items():
-            head.writeline(f'global_compile_options["{k}"] = "{v}"')
-        head.writeline(f'local_compile_options = {{}}')
-        for k, v in local_compile_options.items():
-            head.writeline(f'local_compile_options["{k}"] = "{v}"')
-        for k, v in extend_config.items():
-            head.writeline(f'local_compile_options["{k}"] = "{v}"')
+
+        self.codegen_refresh_options(extend_config, head)
+
         head.writelines(['', 'initialize_graph_engine(global_compile_options)',
                          'ge_graph = GeGraph(serialized_model_def=serialized_graph)'])
         if need_rebuild_pg:
             create_pgname_code = codegen_refresh_cache_pgname(self.graph.used_process_group, extend_config)
             head.splice(create_pgname_code)
+
         kernel = IndentedBuffer()
+        kernel = self.codegen_build_kernel(kernel)
+
+        code = IndentedBuffer()
+        code.splice(head)
+        code.splice(kernel)
+        return code.getvalue()
+
+    def codegen_build_kernel(self, kernel):
         kernel.writelines(['', '_is_first_run = True', f'def kernel(*args):'])
         with kernel.indent():
             _input_func_list = [info.func for info in self._input_info_list]
@@ -696,26 +699,36 @@ class GeConcreteGraph(ConcreteGraphBase):
                     if ge_index in self._ref_data_idx:
                         kernel.writeline(f'arg{fx_index}_1.copy_(ge_inputs[{ge_index}])')
 
-            kernel.writeline(f'fx_outputs = [None] * {len(self._fx_outputs)}')
-            for idx, out in enumerate(self._fx_outputs):
-                if isinstance(out, ViewOfInput):
-                    kernel.writeline(
-                        f'fx_outputs[{idx}] = torch.as_strided(arg{out._fx_input_index}_1, {out._ori_meta_shape}, '
-                        f'{out._ori_meta_stride}, {out._ori_meta_offset})')
-                elif isinstance(out, SymOutput):
-                    kernel.writeline(f'fx_outputs[{idx}] = {str(out._ori_meta_sym.node.expr)}')
-                elif not isinstance(out, GeTensor):
-                    kernel.writeline(f'fx_outputs[{idx}] = {self._fx_outputs[idx]}')
-                else:
-                    if idx not in self._fx_outputs_mapping.keys():
-                        raise AssertionError
-                    kernel.writeline(f'fx_outputs[{idx}] = ge_outputs[{self._fx_outputs_mapping[idx]}]')
-            kernel.writelines(['', 'del ge_outputs', 'return tuple(fx_outputs)'])
+            self.codegen_refresh_output(kernel)
+        return kernel
 
-        code = IndentedBuffer()
-        code.splice(head)
-        code.splice(kernel)
-        return code.getvalue()
+    def codegen_refresh_options(self, extend_config, head):
+        head.writelines(['', f'global_compile_options = {{}}'])
+        local_compile_options, global_compile_options = self._normalize_ge_option()
+        for k, v in global_compile_options.items():
+            head.writeline(f'global_compile_options["{k}"] = "{v}"')
+        head.writeline(f'local_compile_options = {{}}')
+        for k, v in local_compile_options.items():
+            head.writeline(f'local_compile_options["{k}"] = "{v}"')
+        for k, v in extend_config.items():
+            head.writeline(f'local_compile_options["{k}"] = "{v}"')
+
+    def codegen_refresh_output(self, kernel):
+        kernel.writeline(f'fx_outputs = [None] * {len(self._fx_outputs)}')
+        for idx, out in enumerate(self._fx_outputs):
+            if isinstance(out, ViewOfInput):
+                kernel.writeline(
+                    f'fx_outputs[{idx}] = torch.as_strided(arg{out._fx_input_index}_1, {out._ori_meta_shape}, '
+                    f'{out._ori_meta_stride}, {out._ori_meta_offset})')
+            elif isinstance(out, SymOutput):
+                kernel.writeline(f'fx_outputs[{idx}] = {str(out._ori_meta_sym.node.expr)}')
+            elif not isinstance(out, GeTensor):
+                kernel.writeline(f'fx_outputs[{idx}] = {self._fx_outputs[idx]}')
+            else:
+                if idx not in self._fx_outputs_mapping.keys():
+                    raise AssertionError
+                kernel.writeline(f'fx_outputs[{idx}] = ge_outputs[{self._fx_outputs_mapping[idx]}]')
+        kernel.writelines(['', 'del ge_outputs', 'return tuple(fx_outputs)'])
 
     def context(self):
         return default_ge_graph(self.graph)
