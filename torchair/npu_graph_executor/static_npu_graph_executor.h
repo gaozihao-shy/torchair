@@ -29,6 +29,9 @@ class StaticNpuGraphExecutor : public Executor {
   Status AssembleOutputs(const std::vector<c10::optional<at::Tensor>> &assigned_outputs,
                          std::vector<at::Tensor> &outputs, std::vector<T> &output_holders);
 
+  template <typename T>
+  Status AssembleOutputs(const std::vector <c10::optional<at::Tensor>> &assigned_outputs,
+                         std::vector<ge::MemBlock *> &output_mem_blocks, std::vector <T> &output_holders, void *stream);
  protected:
   Status AllocAndSetConstMemory(void *stream);
 
@@ -54,6 +57,10 @@ class StaticNpuGraphExecutor : public Executor {
   std::vector<std::vector<int64_t>> output_shapes_;
   std::vector<at::TensorOptions> output_options_;
   std::vector<std::pair<at::Tensor, std::pair<size_t, size_t>>> host_input_holders_;
+
+  std::vector<c10::ScalarType> output_torch_dtype_;
+  std::vector<size_t> output_size_;
+  std::vector<std::vector<int64_t>> real_output_shape_;
 };
 }  // namespace tng
 
