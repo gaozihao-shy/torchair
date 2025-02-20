@@ -11,11 +11,34 @@ from torchair.ge._ge_graph import Tensor, DataType
 from .hcom_allreduce import npu_define_lib, convert_reduce_op
 
 op_reduce_scatter_tensor_uneven = npu_define_lib.define(
-    "reduce_scatter_tensor_uneven(Tensor input, SymInt[] send_counts, SymInt recv_count, \
+    "reduce_scatter_tensor_uneven(Tensor output, Tensor input, SymInt[] send_counts, SymInt recv_count, \
     str reduce_type, str tag, int[] rank_list, int group_size, SymInt[] send_displacements) -> Tensor")
 
 
+def string_to_reduce_op(op: str):
+    if isinstance(op, torch.distributed.ReduceOp.RedOpType):
+        return op
+    op_str = op.lower()
+    if op_str == "sum":
+        return torch.distributed.ReduceOp.SUM
+    elif op_str == "bor":
+        return torch.distributed.ReduceOp.BAND
+    elif op_str == "bxor":
+        return torch.distributed.ReduceOp.BXOR
+    elif op_str == "min":
+        return torch.distributed.ReduceOp.MIN
+    elif op_str == "avg":
+        return torch.distributed.ReduceOp.AVG
+    elif op_str == "product":
+        return torch.distributed.ReduceOp.PRODUCT
+    elif op_str == "max":
+        return torch.distributed.ReduceOp.MAX
+    else:
+        raise ValueError(f"Unsupported reduce op_str: {op}")
+
+
 def reduce_scatter_tensor_uneven_meta(
+        output: torch.Tensor,
         input: torch.Tensor,
         send_counts: List[int],
         recv_count: int,
@@ -25,16 +48,33 @@ def reduce_scatter_tensor_uneven_meta(
         group_size: int,
         send_displacements: List[int] = []
 ):
-    out_size = list(input.size())
-    out_size[0] = recv_count // input[0].numel()
-    return input.new_empty(out_size)
+    return torch.empty_like(output)
+
+
+def npu_reduce_scatter_tensor_uneven(
+        output: torch.Tensor,
+        input: torch.Tensor,
+        input_split_sizes: Optional[List[int]],
+        op: str,
+        tag: str,
+        ranks: List[int],
+        group_size: int,
+):
+    import torch_npu
+    op = string_to_reduce_op(op)
+    pg = c10d._find_or_create_pg_by_ranks_and_tag(tag, ranks, group_size)
+    torch_npu.distributed.reduce_scatter_tensor_uneven(output, input, input_split_sizes=input_split_sizes,
+                                                       op=op, group=pg, async_op=False)
+    return output
 
 
 npu_define_lib.impl(op_reduce_scatter_tensor_uneven, reduce_scatter_tensor_uneven_meta, 'Meta')
+npu_define_lib.impl(op_reduce_scatter_tensor_uneven, npu_reduce_scatter_tensor_uneven, 'PrivateUse1')
 
 
 @register_fx_node_ge_converter(torch.ops.npu_define.reduce_scatter_tensor_uneven.default)
 def convert_reduce_scatter_tensor_uneven(
+        output: Tensor,
         input: Tensor,
         send_counts: List[int],
         recv_count: int,
@@ -56,7 +96,7 @@ def convert_reduce_scatter_tensor_uneven(
 
 def npu_reduce_scatter_tensor_uneven_patch_dist(
         output,
-        input_tensor,
+        input,
         input_split_sizes=None,
         op=torch.distributed.ReduceOp.SUM,
         group=None,
@@ -66,7 +106,7 @@ def npu_reduce_scatter_tensor_uneven_patch_dist(
         from torchair import REDUCE_SCATTER_TENSOR_UNEVEN
         if REDUCE_SCATTER_TENSOR_UNEVEN is None:
             raise AttributeError(f'torch_npu.distributed has no attribute: reduce_scatter_tensor_uneven')
-        REDUCE_SCATTER_TENSOR_UNEVEN(output, input_tensor, input_split_sizes, op, group, async_op)
+        REDUCE_SCATTER_TENSOR_UNEVEN(output, input, input_split_sizes, op, group, async_op)
     if async_op:
         raise AssertionError(f'When you enable torch.compile or use the cache_compile feature, '
                              f'use the patch_for_hcom interface to ensure that collective communication functions '
@@ -82,11 +122,11 @@ def npu_reduce_scatter_tensor_uneven_patch_dist(
 
     # each rank get equal split from input tensor by dim 0
     if input_split_sizes is None:
-        input_split_sizes = [input_tensor.size(0) // group_size for _ in rank_list]
-    if sum(input_split_sizes) != input_tensor.size(0):
+        input_split_sizes = [input.size(0) // group_size for _ in rank_list]
+    if sum(input_split_sizes) != input.size(0):
         raise AssertionError(f'Split sizes sum does not match total dim 0 size')
 
-    npu_output = torch.ops.npu_define.reduce_scatter_tensor_uneven(input_tensor, send_counts=input_split_sizes,
+    npu_output = torch.ops.npu_define.reduce_scatter_tensor_uneven(output, input, send_counts=input_split_sizes,
                                                                    recv_count=output.size(0), reduce_type=reduce_type,
                                                                    tag=tag,
                                                                    rank_list=rank_list, group_size=group_size,
