@@ -15,7 +15,7 @@
 using TensorHandle = int64_t;
 using CtxHandle = int64_t;
 
-namespace torchast {
+namespace torchast_api {
 
 TensorHandle CreateTensor(CtxHandle ctx, std::string name, std::string dtype, std::vector<int>& dims);
 
@@ -38,5 +38,5 @@ void Run(CtxHandle ctx_handle, uintptr_t workspace, uintptr_t stream, const std:
 void Assign(CtxHandle ctx_handle, TensorHandle x, TensorHandle y);
 
 void AstFinalize();
-}  // namespace torchast
+}  // namespace torchast_api
 #endif //TORCH_AIR_TORCH_AST_API_H

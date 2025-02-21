@@ -25,7 +25,7 @@ class Context {
 
   virtual std::shared_ptr<ascend::Tensor> Get(TensorHandle handle);
 
-  virtual std::vector<ascend::Tensor> GetTensors();
+  virtual std::vector<ascend::Tensor> GetAstOpArgsTensors();
 
   virtual void *getAstHandle();
 

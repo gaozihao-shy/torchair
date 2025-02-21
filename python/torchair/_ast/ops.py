@@ -10,6 +10,7 @@ from torchair._ge_concrete_graph.supported_declaration import F32, Support
 def load(index: int, t: torch.Tensor):
     return create_tensor(t.dtype, list(t.size()), f"tensor{index}")
 
+
 def load_list(index: int, tensor_list: List[torch.Tensor]):
     return [create_tensor(t.dtype, list(t.size()), f"tensor{index}_{j}") for j, t in enumerate(tensor_list)]
 
@@ -35,13 +36,13 @@ def row_max_expand(x):
 
 
 @type_constriants
-def row_max_single(x):
-    return ast.row_max_single(x)
+def row_max_single(x, asix: int = -1):
+    return ast.row_max_single(x, asix)
 
 
 @type_constriants
-def row_sum_single(x):
-    return ast.row_sum_single(x)
+def row_sum_single(x, asix: int = -1):
+    return ast.row_sum_single(x, asix)
 
 
 @type_constriants
@@ -49,6 +50,9 @@ def row_sum_expand(x):
     return ast.row_sum_expand(x)
 
 
+@declare_supported(torch.ops.aten.add.Tensor, [
+    Support(F32(64, 64), F32(64, 64), F32(64, 64))
+])
 @type_constriants
 def add(x, y):
     return ast.add(x, y)
@@ -66,6 +70,11 @@ def sub(x, y):
 @type_constriants
 def expand(x, y: List[int]):
     return ast.expand(x, y)
+
+
+@type_constriants
+def expand(x, data_type: str, y: List[int]):
+    return ast.expand(x, data_type, y)
 
 
 @type_constriants
@@ -119,8 +128,8 @@ def a_matmul_b(x, y):
 
 
 @type_constriants
-def a_batch_mul_b(x, y, is_transpose=False):
-    return ast.a_matmul_b(x, y, is_transpose)
+def a_batch_mul_b(data_type: str, x, y, bmm_tile_shape_config: ast.BMMTileShapeConfig = None):
+    return ast.a_batch_mul_b(x, y, bmm_tile_shape_config)
 
 
 @type_constriants
@@ -149,8 +158,8 @@ def k_pe_rope(x, dim: List[int]):
 
 
 @type_constriants
-def concat(x, y, dim: int):
-    return ast.concat(x, y, dim)
+def concat(tensor_list: List[torch.Tensor], axis: int):
+    return ast.concat(tensor_list, axis)
 
 
 @type_constriants
@@ -187,7 +196,7 @@ def set_cube_tile_shapes(x: List[int], y: List[int], z: List[int]):
 
 @type_constriants
 def apply_rotary_pos_emb(q, k, cos, sin, position_ids, qembed, kembed, unsqueeze_dim: int = 1,
-                         rope_tile_shape_config: List[int] = None):
+                         rope_tile_shape_config: ast.RoPETileShapeConfig = None):
     return ast.apply_rotary_pos_emb(q, k, cos, sin, position_ids, qembed, kembed, unsqueeze_dim, rope_tile_shape_config)
 
 
@@ -217,5 +226,149 @@ def assemble(tensors: List[Tuple[int, List[int]]]):
 
 
 @type_constriants
+def floor(x, data_type: str):
+    return ast.floor(x, data_type)
+
+
+@type_constriants
+def round(x, data_type: str):
+    return ast.round(x, data_type)
+
+
+@type_constriants
+def sqrt(x):
+    return ast.sqrt(x)
+
+
+@type_constriants
+def logical_not(x):
+    return ast.logical_not(x)
+
+
+@type_constriants
+def duplicate(x):
+    return ast.duplicate(x)
+
+
+@type_constriants
+def gather(x, y, axis: int):
+    return ast.gather(x, y, axis)
+
+
+@type_constriants
+def gather_element(x, y, axis: int):
+    return ast.gather_element(x, y, axis)
+
+
+@type_constriants
+def index_put(src, indices: List[torch.Tensor], values):
+    return ast.index_put(src, indices, values)
+
+
+@type_constriants
+def compact(x):
+    return ast.compact(x)
+
+
+@type_constriants
+def tensor_index(params, indices):
+    return ast.tensor_index(params, indices)
+
+
+@type_constriants
+def scatter_update(dst, index, src, axis: int = -1):
+    return ast.scatter_update(dst, index, src, axis)
+
+
+@type_constriants
+def sin(operand):
+    return ast.sin(operand)
+
+
+@type_constriants
+def cos(operand):
+    return ast.cos(operand)
+
+
+@type_constriants
+def new_compact(operand):
+    return ast.new_compact(operand)
+
+
+@type_constriants
+def pad(old, shape: List[int]):
+    return ast.pad(old, shape)
+
+
+@type_constriants
+def reshape(operand, dst_shape: List[int]):
+    return ast.reshape(operand, dst_shape)
+
+
+@type_constriants
+def arg_sort(operand, axis: int):
+    return ast.sin(operand, axis)
+
+
+@type_constriants
+def softmax_new(operand):
+    return ast.sin(operand)
+
+
+@type_constriants
+def rms_norm_new(operand):
+    return ast.rms_norm_new(operand)
+
+
+@type_constriants
+def rotate_half(operand):
+    return ast.rotate_half(operand)
+
+
+@type_constriants
+def sigmoid(operand):
+    return ast.sigmoid(operand)
+
+
+@type_constriants
+def a_mul_b(datatype: str, operand1, operand2):
+    return ast.a_mul_b(datatype, operand1, operand2)
+
+
+@type_constriants
+def a_mul_bt(datatype: str, operand1, operand2):
+    return ast.a_mul_bt(datatype, operand1, operand2)
+
+
+@type_constriants
+def a_mul_bt_fa2(operand1, operand2):
+    return ast.a_mul_bt_fa2(operand1, operand2)
+
+
+@type_constriants
 def all_gather(tensor, group: str):
     return ast.all_gather(tensor, group)
+
+
+@type_constriants
+def reduce_scatter(input: List[torch.Tensor], group: str, op: str):
+    return ast.reduce_scatter(input, group, op)
+
+
+@type_constriants
+def all_reduce(input, group: str, op: str):
+    return ast.all_reduce(input, group, op)
+
+
+@type_constriants
+def all_to_all(input: List[torch.Tensor], group: str):
+    return ast.all_to_all(input, group)
+
+@type_constriants
+def send(input, group: str):
+    return ast.send(input, group)
+
+
+@type_constriants
+def recv(input, group: str):
+    return ast.recv(input, group)

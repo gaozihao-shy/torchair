@@ -9,12 +9,12 @@
 
 namespace py = pybind11;
 
-namespace torchast {
+namespace torchast_api {
 TensorHandle CreateTensor(CtxHandle ctx_handle, std::string name, std::string dtype, std::vector<int>& dims) {
   std::cout << "CreateTensor start: " << name << ", dtype: " << dtype << std::endl;
   auto ctx = torchast::Ctx(ctx_handle);
   if (dims.empty()) {
-    return kInvalidTensorHandle;
+    return -1;
   }
   for (auto dim : dims) {
     std::cout << "dim is: " << dim << std::endl;
@@ -32,7 +32,7 @@ void BeginFunction(CtxHandle ctx_handle) {
   auto ctx = torchast::Ctx(ctx_handle);
   std::cout << "AstBeginFunction start: " << ctx_handle <<std::endl;
   std::string str = "AST_FUNC_" + std::to_string(ctx_handle);
-  ascend::AstBeginFunction(str, ctx->GetTensors());
+  ascend::AstBeginFunction(str, ctx->GetAstOpArgsTensors());
 }
 
 void EndFunction(CtxHandle ctx_handle) {
@@ -100,4 +100,4 @@ void AstFinalize() {
   std::cout << "[AST] astFinalize start: " << std::endl;
   ascend::AstFinalize();
 }
-}  // namespace torchast
+}  // namespace torchast_api

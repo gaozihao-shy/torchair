@@ -36,7 +36,7 @@ std::shared_ptr<ascend::Tensor> Context::Get(TensorHandle handle) {
     return tensors[handle];
 }
 
-std::vector<ascend::Tensor> Context::GetTensors() {
+std::vector<ascend::Tensor> Context::GetAstOpArgsTensors() {
     std::vector<ascend::Tensor> tensor_vector;
     std::cout << "[AST] SETASTOPARGS, GetTensors, size: " << tensors.size() << std::endl;
     for (size_t i = 0; i < tensors.size(); ++i) {
