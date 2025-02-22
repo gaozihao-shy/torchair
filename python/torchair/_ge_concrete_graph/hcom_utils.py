@@ -100,24 +100,8 @@ def codegen_refresh_cache_pgname(used_process_group, extend_config=None):
                     [f'new_group_name = pg._get_backend(torch.device("npu")).get_hccl_comm_name(rank, init_comm=True)'])
             else:
                 code.writelines([f'new_group_name = group_name'])
-                code.writelines([f'if all_created_pg.get(group_name) is None:'])
-                with code.indent():
-                    code.splice(f'''
-                    new_group_name = pg._get_backend(torch.device("npu")).get_hccl_comm_name(rank, init_comm=False)
-                    if new_group_name == "":
-                        pg._get_backend(torch.device("npu"))._set_hccl_comm_name(group_name)
-                        new_group_name = pg._get_backend(torch.device("npu")).get_hccl_comm_name(rank, init_comm=True)
-                    elif new_group_name != group_name:
-                        pg_new = torch.distributed.new_group()
-                        pg_new._get_backend(torch.device("npu"))._set_hccl_comm_name(group_name)
-                        new_group_name = pg_new._get_backend(torch.device("npu")).get_hccl_comm_name(rank, init_comm=True)
-                    if new_group_name != group_name:
-                        raise AssertionError(f"During cache loading, "
-                                             f"it is not possible to create a PG with the same name in the ge cache. " 
-                                             f"This may be due to the low version of CANN you are using. " 
-                                             f"Please upgrade and try again.")
-                                            
-                    ''')
+                code.writelines(
+                    [f'new_group_name = pg._get_backend(torch.device("npu")).get_hccl_comm_name(rank, init_comm=True)'])
             code.writelines([f'cache_inited_group[encode_pg_tag_ranklist(tag, rank_list)] = new_group_name'])
         code.splice(f'''
         from torchair.ge.attr import Str
