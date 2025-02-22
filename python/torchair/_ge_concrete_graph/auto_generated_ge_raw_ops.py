@@ -42886,13 +42886,14 @@ def AddRmsNorm(x1: Tensor, x2: Tensor, gamma: Tensor, *, epsilon: float=0.000001
 # This api is auto-generated from IR ApplyRotaryPosEmb
 @auto_convert_to_tensor([False, False, False, False],
                         [False, False, False, False])
-def ApplyRotaryPosEmb(query: Tensor, key: Tensor, cos: Tensor, sin: Tensor, *, layout: int = 1, dependencies = [], node_name = None):
+def ApplyRotaryPosEmb(query: Tensor, key: Tensor, cos: Tensor, sin: Tensor, *, layout: int = 1, rotary_mode: str="half", dependencies = [], node_name = None):
     """REG_OP(ApplyRotaryPosEmb)\n
 .INPUT(query, TensorType({DT_FLOAT16, DT_BFLOAT16, DT_FLOAT}))\n
 .INPUT(key, TensorType({DT_FLOAT16, DT_BFLOAT16, DT_FLOAT}))\n
 .INPUT(cos, TensorType({DT_FLOAT16, DT_BFLOAT16, DT_FLOAT}))\n
 .INPUT(sin, TensorType({DT_FLOAT16, DT_BFLOAT16, DT_FLOAT}))\n
 .ATTR(layout, Int, 1)\n
+.ATTR(rotary_mode, String, "half")\n
 .OUTPUT(query, TensorType({DT_FLOAT16, DT_BFLOAT16, DT_FLOAT}))\n
 .OUTPUT(key, TensorType({DT_FLOAT16, DT_BFLOAT16, DT_FLOAT}))\n
 """
@@ -42921,6 +42922,7 @@ def ApplyRotaryPosEmb(query: Tensor, key: Tensor, cos: Tensor, sin: Tensor, *, l
 
     # process attrs
     op.attr["layout"].i = layout
+    op.attr["rotary_mode"].s = compat_as_bytes(rotary_mode)
 
     # process outputs
     output_index = 0
