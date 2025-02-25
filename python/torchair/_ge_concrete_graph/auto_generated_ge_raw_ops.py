@@ -78022,7 +78022,7 @@ def DequantSwigluQuant(x: Tensor,
 
 # This api is auto-generated from IR QuantBatchMatmulV4
 @auto_convert_to_tensor([False, False, False, False, False, False, False, False, False, False], [False, False, True, True, True, True, True, True, True, True])
-def QuantBatchMatmulV4(x1: Tensor, x2: Tensor, bias: Optional[Tensor], x1_scale: Optional[Tensor], x2_scale: Optional[Tensor], y_scale: Optional[Tensor], x1_offset: Optional[Tensor], x2_offset: Optional[Tensor], y_offset: Optional[Tensor], x2_table: Optional[Tensor], *, dtype: int, compute_type: int=-1, transpose_x1: bool=False, transpose_x2: bool=False, group_size: int=-1, dependencies=[], node_name=None):
+def QuantBatchMatmulV4(x1: Tensor, x2: Tensor, bias: Optional[Tensor], x1_scale: Optional[Tensor], x2_scale: Optional[Tensor], y_scale: Optional[Tensor], x1_offset: Optional[Tensor], x2_offset: Optional[Tensor], y_offset: Optional[Tensor], x2_table: Optional[Tensor], *, dtype: int, compute_type: int=-1, transpose_x1: bool=False, transpose_x2: bool=False, group_size: int=0, dependencies=[], node_name=None):
     """REG_OP(QuantBatchMatmulV4)\n
     .INPUT(x1, TensorType({DT_FLOAT8_E4M3FN}))\n
     .INPUT(x2, TensorType({DT_FLOAT4_E2M1}))\n
