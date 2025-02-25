@@ -973,8 +973,8 @@ class GeConcreteGraph(ConcreteGraphBase):
                 input_code.writeline(f'ge_inputs.insert({idx}, None)')
                 continue
             if isinstance(func, _SymPackInput):
-                for sym_idx in func.fx_input_idx_list:
-                    input_code.writeline(f'{all_input_names[sym_idx]}=args[{sym_idx}]')
+                # for sym_idx in func.fx_input_idx_list:
+                #     input_code.writeline(f'{all_input_names[sym_idx]}=args[{sym_idx}]')
                 input_code.writeline(f'ge_inputs.insert({idx}, {func.codegen(all_input_names)})')
                 continue
             input_code.writeline(f'ge_inputs[{idx}] = {func.codegen(all_input_names)}')
