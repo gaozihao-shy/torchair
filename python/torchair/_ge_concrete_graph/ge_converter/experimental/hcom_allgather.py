@@ -133,7 +133,7 @@ def convert_allgather_in_tensor_uneven(
                                                                 target_dtype=DataType.DT_INT64)
     group_name = get_group_name_and_record(tag, rank_list, group_size)
     return ge.HcomAllGatherV(input, send_count=send_count, recv_counts=recv_counts,
-                             recv_displs=recv_displacements, group=group_name)
+                             recv_displacements=recv_displacements, group=group_name)
 
 
 @register_decomposition(torch.ops.npu_define.allgather)
