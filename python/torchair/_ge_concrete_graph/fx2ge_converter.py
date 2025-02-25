@@ -563,12 +563,12 @@ class GeConcreteGraph(ConcreteGraphBase):
         from torchair._ge_concrete_graph.graph_pass import explict_order_for_side_effect_nodes
         from torchair._ge_concrete_graph.graph_pass import explict_order_for_cmo
         from torchair._ge_concrete_graph.utils import get_graph_input_placements
-        if self._config.experimental_config.frozen_parameter:
-            warnings.warn(f'When enable frozen_parameter, Parameters will be considered frozen.'
-                          'Please make sure that the Parameters data address remain the same '
-                          'throughout the program runtime.')
-            frozen_flag_list = get_frozen_flag(self.graph.named_inputs_info.values())
-            frozen_data_by_constplaceholder(self.graph, frozen_flag_list, self._all_meta_tensor_input)
+        # if self._config.experimental_config.frozen_parameter:
+        #     warnings.warn(f'When enable frozen_parameter, Parameters will be considered frozen.'
+        #                   'Please make sure that the Parameters data address remain the same '
+        #                   'throughout the program runtime.')
+        #     frozen_flag_list = get_frozen_flag(self.graph.named_inputs_info.values())
+        #     frozen_data_by_constplaceholder(self.graph, frozen_flag_list, self._all_meta_tensor_input)
 
         optimize_sym_pack(self.graph)
         record_pg_to_graph(self.graph)
@@ -916,7 +916,10 @@ class GeConcreteGraph(ConcreteGraphBase):
         local_compile_options["ge.exec.atomicCleanPolicy"] = "1"
         local_compile_options.update(generate_dynamic_dims_option(self.graph.named_inputs_info,
                                      self.config.inference_config.dynamic_gears_merge_policy.value))
-        optimize_frozen_flag_list = get_frozen_flag(self._input_info_list)
+        if self._config.experimental_config.frozen_parameter:
+            optimize_frozen_flag_list = get_frozen_flag(self._input_info_list)
+        else:
+            optimize_frozen_flag_list = [0] * len(self._input_info_list)
         if len(optimize_frozen_flag_list) != 0:
             local_compile_options["frozenInput"] = ",".join(str(x) for x in optimize_frozen_flag_list)
         logger.info("local compile options:")
