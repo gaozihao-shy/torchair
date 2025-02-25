@@ -89,7 +89,7 @@ def convert_reduce_scatter_tensor_uneven(
                                                                 send_displacements, recv_count,
                                                                 target_dtype=DataType.DT_INT64)
     group_name = get_group_name_and_record(tag, rank_list, group_size)
-    return ge.HcomReduceScatterV(input, send_counts=send_counts, send_displs=send_displacements,
+    return ge.HcomReduceScatterV(input, send_counts=send_counts, send_displacements=send_displacements,
                                  reduction=normalize_reduceop_type(reduce_type), recv_count=recv_count,
                                  group=group_name)
 
