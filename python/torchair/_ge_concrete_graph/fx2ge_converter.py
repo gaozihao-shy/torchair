@@ -27,7 +27,7 @@ from torchair._ge_concrete_graph.ge_ir_pb2 import GraphDef, TensorDescriptor, Te
 from torchair._ge_concrete_graph.ge_ir_pb2 import DataType as ProtoDataType
 from torchair.ge._ge_graph import Tensor as GeTensor
 from torchair.ge._ge_graph import _ValueInput, _TensorInput, _DiscontiguousTensorInput, _RngStatusInput, \
-    _ValueType, _GeInputInfo
+    _ValueType, _GeInputInfo, _SymPackInput
 from torchair.ge._ge_graph import torch_type_to_ge_type, torch_type_to_ge_proto_type, default_ge_graph, \
     GeGraph, attr_scope, compat_as_bytes, DataType, Format, TensorSpec, is_sym, sym_to_ge_dtype, assert_args_checkout
 from torchair._ge_concrete_graph.graph_pass import optimize_sym_pack, optimize_reference_op_redundant_copy, \
@@ -946,19 +946,52 @@ class GeConcreteGraph(ConcreteGraphBase):
                 continue
             input_code.writeline(f'ge_inputs[{idx}] = {func.codegen(all_input_names)}')
         return input_code.getvalue()
+    
+    @staticmethod
+    def _codegen_input_new(all_input_names, all_sym_input, input_func_list):
+        from torch._inductor.utils import IndentedBuffer
+        input_code = IndentedBuffer()
+        input_code.writeline('ge_inputs = list(args)')
+
+        func_idx = []
+        for idx, func in enumerate(input_func_list):
+            fx_input_idx = getattr(func, 'fx_input_idx', None)
+            if fx_input_idx is not None:
+                func_idx.append(fx_input_idx)
+        indices_to_remove = []
+        for i in range(len(all_input_names)):
+            if i not in func_idx:
+                indices_to_remove.append(i)
+        indices_to_remove.sort(reverse=True)
+        for idx, item in enumerate(indices_to_remove):
+            input_code.writeline(f'del ge_inputs[{item}]')
+        for idx, func in enumerate(input_func_list):
+            if isinstance(func, _TensorInput):
+                continue
+            if isinstance(func, _RngStatusInput):
+                logger.info(f"skip codegen for rng input for ge input_{idx}.")
+                input_code.writeline(f'ge_inputs.insert({idx}, None)')
+                continue
+            if isinstance(func, _SymPackInput):
+                for sym_idx in func.fx_input_idx_list:
+                    input_code.writeline(f'{all_input_names[sym_idx]}=args[{sym_idx}]')
+                input_code.writeline(f'ge_inputs.insert({idx}, {func.codegen(all_input_names)})')
+                continue
+            input_code.writeline(f'ge_inputs[{idx}] = {func.codegen(all_input_names)}')
+        return input_code.getvalue()
 
     @staticmethod
     def _gen_input_process(all_input_names, all_sym_input, input_func_list):
         from torch._inductor.utils import IndentedBuffer
         from types import ModuleType
         kernel = IndentedBuffer()
-        kernel.writelines(['import torch', f'def kernel(*args):'])
+        kernel.writelines(['import torch', 'import numpy', f'def kernel(*args):'])
         with kernel.indent():
-            ge_inputs = GeConcreteGraph._codegen_input(all_input_names, all_sym_input, input_func_list)
+            ge_inputs = GeConcreteGraph._codegen_input_new(all_input_names, all_sym_input, input_func_list)
             kernel.splice(ge_inputs)
             kernel.writeline('return ge_inputs')
 
-        logger.info(f"input process func is: \n{kernel.getvalue()}")
+        logger.error(f"input process func is: \n{kernel.getvalue()}")
         inputs_mod = ModuleType('inputs_mod')
         exec(compile(kernel.getvalue(), '<string>', 'exec'), inputs_mod.__dict__, inputs_mod.__dict__)
         normal_inputs_func = getattr(inputs_mod, 'kernel')
