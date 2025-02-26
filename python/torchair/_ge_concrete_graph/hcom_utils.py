@@ -60,13 +60,34 @@ def rename_cached_pgname(graph_proto, pg_name_to_tag_ranklist):
         op.attr["group"].s = compat_as_bytes(encode_pg_tag_ranklist(tag, rank_list))
 
 
-def codegen_refresh_cache_pgname(used_process_group):
+def codegen_refresh_cache_pgname(used_process_group, extend_config=None):
     from torch._inductor.utils import IndentedBuffer
     code = IndentedBuffer()
     code.writelines([f'def init_process_group(ge_graph):'])
     with code.indent():
         fun_encode_pg_tag_ranklist_source = inspect.getsource(encode_pg_tag_ranklist)
         code.writelines(fun_encode_pg_tag_ranklist_source.splitlines())
+        ge_cache_no_used = extend_config is None or extend_config.get("ge.graph_compiler_cache_dir") is None
+        if not ge_cache_no_used:
+            code.splice(f'''
+            all_created_pg = {{}}
+            rank = torch.distributed.get_rank()
+            for pg in torch.distributed.distributed_c10d._world.pg_map.keys():
+                if torch.distributed.distributed_c10d.get_backend(pg) != "hccl":
+                    continue
+                hcom_pg_name = pg._get_backend(torch.device("npu")).get_hccl_comm_name(rank, init_comm=False)
+                if hcom_pg_name != "":
+                    all_created_pg[hcom_pg_name] = hcom_pg_name
+            cached_process_group = {used_process_group}
+            for process_group in cached_process_group:
+                if all_created_pg.get(process_group) is None:
+                    raise AssertionError(f"During cache loading, ",
+                                     f"names of process groups cached did not match with group names created by ",
+                                     f"default (e.g. group_name_0). Possible reason for this situation is: version",
+                                     f"of compiled_module cached is higher than the version supported by current ",
+                                     f"torch_npu. Please check the verison of currently used torch_npu, or delete the ",
+                                     f"cache files of the cache_module and try again.")
+            ''')
 
         code.splice(f'''
         cache_inited_group = {{}}
