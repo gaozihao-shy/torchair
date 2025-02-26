@@ -76764,7 +76764,7 @@ def dequant_rope_quant_kvcache(x: Tensor,
 
 
 @auto_convert_to_tensor([False, False, False, False], [False, False, True, True])
-def DequantBias(x: Tensor,
+def dequant_bias(x: Tensor,
                 weight_scale: Tensor,
                 activate_scale: Optional[Tensor] = None,
                 bias: Optional[Tensor] = None,
