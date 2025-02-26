@@ -76765,13 +76765,13 @@ def dequant_rope_quant_kvcache(x: Tensor,
 
 @auto_convert_to_tensor([False, False, False, False], [False, False, True, True])
 def dequant_bias(x: Tensor,
-                weight_scale: Tensor,
-                activate_scale: Optional[Tensor] = None,
-                bias: Optional[Tensor] = None,
-                *,
-                output_dtype: int,
-                dependencies=[],
-                node_name=None):
+                 weight_scale: Tensor,
+                 activate_scale: Optional[Tensor] = None,
+                 bias: Optional[Tensor] = None,
+                 *,
+                 output_dtype: int,
+                 dependencies=[],
+                 node_name=None):
     """REG_OP(DequantBias)\n
 .INPUT(x, TensorType({DT_INT32}))\n
 .INPUT(weight_scale, TensorType({DT_FLOAT, DT_BF16}))\n
