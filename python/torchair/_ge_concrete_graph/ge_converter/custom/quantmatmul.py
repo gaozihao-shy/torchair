@@ -22,7 +22,6 @@ from torchair._ge_concrete_graph.supported_declaration import _TypedTensor, F32,
     Support
 from torchair.ge._ge_graph import DataType
 
-
 @declare_supported([
     Support(I8(8192, 320),
             I8(320, 2560),
@@ -62,6 +61,12 @@ def conveter_npu_npu_quant_matmul(
         dtype = DataType.DT_BF16
     elif output_dtype == torch.int32:
         dtype = DataType.DT_INT32
+    elif output_dtype == torch.float32:
+        dtype = DataType.DT_FLOAT
+    elif output_dtype == torch.float8_e4m3fn:
+        dtype = DataType.DT_FLOAT8_E4M3FN
+    elif output_dtype == torch.bits8:
+        dtype = DataType.DT_HIFLOAT8
     else:
         raise RuntimeError("Not supported output dtype is " + str(output_dtype))
 
@@ -86,12 +91,16 @@ def conveter_npu_npu_quant_matmul(
         if trans_x2:
             x2 = ge.Transpose(x2, perm)
 
-    return ge.QuantBatchMatmulV3(x1,
+    return ge.QuantBatchMatmulV4(x1,
                                  x2,
-                                 scale,
-                                 offset=offset,
                                  bias=bias,
-                                 pertoken_scale=pertoken_scale,
+                                 x1_scale=pertoken_scale,
+                                 x2_scale=scale,
+                                 y_scale=None,
+                                 x1_offset=None,
+                                 x2_offset=offset,
+                                 y_offset=None,
+                                 x2_table=None,
                                  dtype=dtype,
                                  transpose_x1=False,
                                  transpose_x2=False)
