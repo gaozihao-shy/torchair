@@ -76761,11 +76761,13 @@ def dequant_rope_quant_kvcache(x: Tensor,
     return q, k, v, k_cache, v_cache
 
 # This api is auto-generated from IR DequantBias
+
+
 @auto_convert_to_tensor([False, False, False, False], [False, False, True, True])
 def DequantBias(x: Tensor,
                 weight_scale: Tensor,
-                activate_scale: Optional[Tensor],
-                bias: Optional[Tensor],
+                activate_scale: Optional[Tensor] = None,
+                bias: Optional[Tensor] = None,
                 *,
                 output_dtype: int,
                 dependencies=[],
@@ -76821,7 +76823,6 @@ def DequantBias(x: Tensor,
     y = Tensor(op, output_index)
     output_index += 1
 
-    # return outputs
     return y
 
 # This api is auto-generated from IR Sxpy
