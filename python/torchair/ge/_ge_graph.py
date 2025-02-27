@@ -464,7 +464,7 @@ class _ValueInput(_FuncBase):
         return torch.tensor(args[self.fx_input_idx])
 
     def codegen(self, input_names):
-        return f"torch.tensor({input_names[self.fx_input_idx]})"
+        return f"torch.from_numpy(numpy.array([args[{self.fx_input_idx}]]))"
 
 
 class _TensorInput(_FuncBase):
@@ -476,7 +476,7 @@ class _TensorInput(_FuncBase):
         return args[self.fx_input_idx]
 
     def codegen(self, input_names):
-        return f"{input_names[self.fx_input_idx]}"
+        return f"args[{self.fx_input_idx}]"
 
 
 class _DiscontiguousTensorInput(_FuncBase):
@@ -488,7 +488,7 @@ class _DiscontiguousTensorInput(_FuncBase):
         return args[self.fx_input_idx].contiguous()
 
     def codegen(self, input_names):
-        return f"{input_names[self.fx_input_idx]}.contiguous()"
+        return f"args[{self.fx_input_idx}].contiguous()"
 
 
 class _RngStatusInput(_FuncBase):
@@ -513,10 +513,10 @@ class _SymPackInput(_FuncBase):
         return torch.tensor([args[idx] for idx in self.fx_input_idx_list])
 
     def codegen(self, input_names):
-        input_str = "torch.tensor(["
+        input_str = "torch.from_numpy(numpy.array(["
         for idx in self.fx_input_idx_list:
-            input_str += f"{input_names[idx]}, "
-        input_str += "])"
+            input_str += f"args[{idx}], "
+        input_str += "]))"
         return input_str
 
 
