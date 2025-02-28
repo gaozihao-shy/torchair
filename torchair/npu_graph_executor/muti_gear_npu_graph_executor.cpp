@@ -49,18 +49,18 @@ at::Tensor MakeAtTensor(const std::vector<int64_t> &dims, c10::ScalarType &torch
   return tensor;
 }
 
-Status ParseInputGears(const std::vector<at::Tensor> &inputs, std::vector<std::vector<int64_t>> &input_gears,
+Status ParseInputGears(const std::vector<const at::Tensor*> &inputs, std::vector<std::vector<int64_t>> &input_gears,
                        const std::vector<std::vector<int64_t>> &inputs_shape) {
   if (inputs_shape.empty()) {
-    for (const auto &input : inputs) {
-      input_gears.emplace_back(input.dim(), -1);
+    for (const auto input : inputs) {
+      input_gears.emplace_back((*input).dim(), -1);
     }
     TNG_LOG(DEBUG) << "Parse input_gears but inputs_shape is empty, so construct it as " << DebugString(input_gears);
     return Status::Success();
   }
   for (size_t i = 0U; i < inputs.size(); ++i) {
     if (inputs_shape[i].size() == 1 && inputs_shape[i][0] == UNKONWN_DIM_NUM) {
-      input_gears.emplace_back(inputs[i].dim(), -1);
+      input_gears.emplace_back((*inputs[i]).dim(), -1);
       continue;
     }
     std::vector<int64_t> gear_dims;
@@ -143,7 +143,7 @@ inline Status RefreshOutputShape(std::vector<std::vector<int64_t>> &real_output_
 }  // namespace
 
 template <typename T>
-Status MutiGearNpuGraphExecutor::AssembleInputs(const std::vector<at::Tensor> &inputs, std::vector<T> &input_holders,
+Status MutiGearNpuGraphExecutor::AssembleInputs(const std::vector<const at::Tensor*> &inputs, std::vector<T> &input_holders,
                                                 void *stream) {
   RECORD_FUNCTION("AssembleInputs", std::vector<c10::IValue>({}));
   TNG_ASSERT(graph_data_->input_placements.size() == inputs.size());
@@ -156,39 +156,39 @@ Status MutiGearNpuGraphExecutor::AssembleInputs(const std::vector<at::Tensor> &i
   }
   for (size_t i = 0U; i < inputs.size(); ++i) {
     if (!is_first_run && graph_data_->frozen_input_flag_list[i]) {
-      TNG_LOG(DEBUG) << "Assemble frozen input " << i << " " << DebugString(inputs[i])
+      TNG_LOG(DEBUG) << "Assemble frozen input " << i << " " << DebugString(*inputs[i])
                      << ", does not need to assemble if not in first run.";
       continue;
     }
     if (graph_data_->input_placements[i] == Placement::DEVICE) {
-      if (!inputs[i].device().is_privateuseone()) {
+      if (!(*inputs[i]).device().is_privateuseone()) {
         return Status::Error("Input %zu placement %s is incompatible with expected PrivateUse1.", i,
-                             DebugString(inputs[i].device()).c_str());
+                             DebugString((*inputs[i]).device()).c_str());
       }
       if (is_first_run) {
         if (!input_gears_[i].empty()) {
-          TNG_ASSERT(IsBaseFormat(ge::Format(at_npu::native::get_npu_format(inputs[i]))),
+          TNG_ASSERT(IsBaseFormat(ge::Format(at_npu::native::get_npu_format(*inputs[i]))),
                      "Gear input expect format is base format not private format, but got format is %s.",
-                     ge::GetFormatName(ge::Format(at_npu::native::get_npu_format(inputs[i]))));
+                     ge::GetFormatName(ge::Format(at_npu::native::get_npu_format(*inputs[i]))));
         }
-        TNG_RETURN_IF_ERROR(AtNpuTensorToGeTensor(inputs[i], input_holders[i]));
+        TNG_RETURN_IF_ERROR(AtNpuTensorToGeTensor(*inputs[i], input_holders[i]));
       } else {
         if (!input_gears_[i].empty()) {
-          TNG_RETURN_IF_ERROR(UpdateSpecificDims(input_holders[i], inputs[i], input_gears_[i]));
+          TNG_RETURN_IF_ERROR(UpdateSpecificDims(input_holders[i], *inputs[i], input_gears_[i]));
         }
-        TNG_RETURN_IF_ERROR(AssembleDataToGe(inputs[i], input_holders[i]));
+        TNG_RETURN_IF_ERROR(AssembleDataToGe(*inputs[i], input_holders[i]));
       }
-      TNG_LOG(DEBUG) << "Assemble aten device input " << i << " " << DebugString(inputs[i])
+      TNG_LOG(DEBUG) << "Assemble aten device input " << i << " " << DebugString(*inputs[i])
                      << " to " << DebugString(input_holders[i]);
     } else if (graph_data_->input_placements[i] == Placement::HOST) {
-      if (!inputs[i].device().is_cpu()) {
+      if (!(*inputs[i]).device().is_cpu()) {
         return Status::Error("Input %zu placement %s is incompatible with expected CPU.", i,
-                             DebugString(inputs[i].device()).c_str());
+                             DebugString((*inputs[i]).device()).c_str());
       }
       TNG_ASSERT(input_gears_[i].empty(), "CPU tensor unsupport set gears");
-      TNG_LOG(DEBUG) << "Host input " << i << " " << DebugString(inputs[i]) << " need copy to device";
-      TNG_RETURN_IF_ERROR(AssembleHostInputs(inputs[i], input_holders[i], host_input_holders_[i], stream, is_first_run));
-      TNG_LOG(DEBUG) << "Assemble aten host input " << i << " " << DebugString(inputs[i]) << " to "
+      TNG_LOG(DEBUG) << "Host input " << i << " " << DebugString(*inputs[i]) << " need copy to device";
+      TNG_RETURN_IF_ERROR(AssembleHostInputs(*inputs[i], input_holders[i], host_input_holders_[i], stream, is_first_run));
+      TNG_LOG(DEBUG) << "Assemble aten host input " << i << " " << DebugString(*inputs[i]) << " to "
                      << DebugString(input_holders[i]);
     } else {
       TNG_ASSERT(false, "Invalid Placement::UNKNOWN of input %zu.", i);
@@ -253,7 +253,7 @@ Status MutiGearNpuGraphExecutor::AssembleOutputs(const std::vector<c10::optional
   return Status::Success();
 }
 
-Status MutiGearNpuGraphExecutor::Run(const std::vector<at::Tensor> &torch_inputs,
+Status MutiGearNpuGraphExecutor::Run(const std::vector<const at::Tensor*> &torch_inputs,
                                      const std::vector<c10::optional<at::Tensor>> &torch_outputs,
                                      std::vector<at::Tensor> &outputs, void *stream) {
   std::vector<ge::MemBlock *> output_mem_blocks;

@@ -55,7 +55,7 @@ tng::Status ParseStream(PyObject *obj, void *&stream) {
   return tng::Status::Success();
 }
 
-tng::Status ParseListTensors(PyObject *obj, std::vector<at::Tensor> &tensors) {
+tng::Status ParseListTensors(PyObject *obj, std::vector<const at::Tensor*> &tensors) {
   auto tuple = six::isTuple(obj);
   if (!(tuple || PyList_Check(obj))) {
     return tng::Status::Error("not a list or tuple");
@@ -69,7 +69,7 @@ tng::Status ParseListTensors(PyObject *obj, std::vector<at::Tensor> &tensors) {
     if (!THPVariable_CheckExact(iobj)) {
       return tng::Status::Error("element %l is not a Tensor", idx);
     }
-    tensors.emplace_back(THPVariable_Unpack(iobj));
+    tensors.emplace_back(&(THPVariable_Unpack(iobj)));
   }
   return tng::Status::Success();
 }
@@ -155,7 +155,7 @@ void TorchNpuGraphBase::AutoTune(py::object obj) {
   void *stream = nullptr;
   TNG_RAISE_IF_ERROR(ParseStream(c10_stream, stream));
 
-  std::vector<at::Tensor> input_tensors;
+  std::vector<const at::Tensor*> input_tensors;
   TNG_RAISE_IF_ERROR(ParseListTensors(example_inputs, input_tensors));
 
   const pybind11::gil_scoped_release release;
@@ -164,6 +164,10 @@ void TorchNpuGraphBase::AutoTune(py::object obj) {
 }
 
 py::object TorchNpuGraphBase::Run(py::object obj) {
+  std::chrono::time_point<std::chrono::high_resolution_clock> t_begin;
+  std::chrono::time_point<std::chrono::high_resolution_clock> t_param;
+  std::chrono::time_point<std::chrono::high_resolution_clock> t_run;
+  t_begin = std::chrono::high_resolution_clock::now();
   RECORD_FUNCTION("TorchNpuGraphBase::Run", {});
   PyObject *inputs = nullptr;
   PyObject *assigned_outputs = nullptr;
@@ -174,14 +178,22 @@ py::object TorchNpuGraphBase::Run(py::object obj) {
       PyArg_ParseTuple(args, "OOO", &inputs, &assigned_outputs, &stream),
       "Parse arg with signature Run(TensorList inputs, c10::List<c10::optional<Tensor>> outputs, c10::Stream) failed");
 
-  std::vector<at::Tensor> input_tensors;
+  std::vector<const at::Tensor*> input_tensors;
   TNG_RAISE_IF_ERROR(ParseListTensors(inputs, input_tensors));
   std::vector<c10::optional<at::Tensor>> output_optional_tensors;
   TNG_RAISE_IF_ERROR(ParseListOptionalTensors(assigned_outputs, output_optional_tensors));
 
   const pybind11::gil_scoped_release release;
+
+  t_param = std::chrono::high_resolution_clock::now();
   std::vector<at::Tensor> outputs;
   TNG_RAISE_IF_ERROR(concrete_graph_->Run(input_tensors, output_optional_tensors, outputs, nullptr));
+  t_run = std::chrono::high_resolution_clock::now();
+
+  TNG_LOG(EVENT)
+      << "Graph run at " << std::chrono::duration_cast<std::chrono::microseconds>(t_begin.time_since_epoch()).count()
+      << ", handle param: " << std::chrono::duration_cast<std::chrono::microseconds>(t_param - t_begin).count()
+      << "us, run: " << std::chrono::duration_cast<std::chrono::microseconds>(t_run - t_param).count() << "us";
 
   const pybind11::gil_scoped_acquire acquire;
   return py::cast(outputs);
