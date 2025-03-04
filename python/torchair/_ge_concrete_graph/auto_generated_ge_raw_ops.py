@@ -15323,6 +15323,14 @@ def TransposeBatchMatMul(x1: Tensor, x2: Tensor, bias: Optional[Tensor], offset_
         op.input.append('')
         op.input_desc.add().CopyFrom(get_invalid_desc())
         op.input_desc[-1].name = "bias"
+    if scale is not None:
+        op.input.append(scale.tensor)
+        op.input_desc.add().CopyFrom(scale.desc)
+        op.input_desc[-1].name = "scale"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "bias"
     if offset_w is not None:
         op.input.append(offset_w.tensor)
         op.input_desc.add().CopyFrom(offset_w.desc)

@@ -25,8 +25,8 @@ from torchair._ge_concrete_graph.supported_declaration import _TypedTensor, F32,
 
 @declare_supported(
     [
-        Support(F16(32, 128), F16(128, 32)),
-        Support(F16(16, 128), F16(128, 32), scale=I64(32,)),
+        Support(F16(32, 32, 512), F16(32, 512, 128), None, None, None, perm_x1=[0,1], None, perm_y=[0,1]),
+        Support(F16(32, 32, 512), F16(32, 512, 128), None, None, scale=I8(1, 1, 4096), perm_x1=[0,1], None, perm_y=[0,1]),
     ]
 )
 
@@ -38,12 +38,15 @@ def conveter_npu_npu_transpose_batchmatmul(
     bias: Optional[Tensor] = None,
     offset_w: Optional[Tensor] = None,
     scale: Optional[Tensor] = None,
+    perm_x1: Optional[List[int]] = None, 
+    perm_x2: Optional[List[int]] = None, 
+    perm_y: Optional[List[int]] = None, 
+    offset_x: Optional[int] = 0,
     meta_outputs: TensorSpec = None,
 ):
-    """NB: npu::npu_trans_batchmatmul(Tensor input, Tensor weight, Tensor? bias=None, Tensor? scale=None) -> Tensor
+    """NB: npu::npu_trans_batchmatmul(Tensor input, Tensor weight, Tensor? bias=None, Tensor? offset_w=None, Tensor? scale=None,
+    int[]? perm_x1=None, int[]? perm_x2=None, int[]? perm_y=None, int offset_x=0) -> Tensor
     """
-    if scale is None:
-        if scale.dtype != DataType.DT_INT64:
-            raise RuntimeError("torch.ops.aten.npu_linear.default ge_converter is only support DT_INT64 dtype!")
 
-    return ge.TransposeBatchMatMul(input, weight, bias=bias, offset_w=offset_w, scale=scale, transpose_x1=False, transpose_x2=True)
+    return ge.TransposeBatchMatMul(input, weight, bias=bias, offset_w=offset_w, scale=scale, perm_x1=perm_x1, 
+        perm_x2=perm_x2, perm_y=perm_y, offset_x=offset_x)

@@ -455,7 +455,7 @@ REG_OP(BatchMatMulV2)
 * @li offset_w: A optional Tensor. Must be one of the following types:
 * int8, int4. Has format ND. \n
 * @li scale: A matrix Tensor, quantization parameter.
-             Must be one of the following types: uint64. The format
+             Must be one of the following types: uint64, int64. The format
              supports ND. The shape is 1D (t,), with t equal to b*n, where b, n is the same as that of x2.
 
 * @par Attributes:
@@ -476,7 +476,7 @@ REG_OP(TransposeBatchMatMul)
     .INPUT(x2, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT, DT_FLOAT16}))
     .OPTIONAL_INPUT(offset_w, TensorType({DT_INT8, DT_INT4}))
-    .OPTIONAL_INPUT(scale, TensorType({DT_INT64}))
+    .OPTIONAL_INPUT(scale, TensorType({DT_INT64, DT_UINT64}))
     .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16, DT_INT8}))
     .ATTR(perm_x1, ListInt, {})
     .ATTR(perm_x2, ListInt, {})
