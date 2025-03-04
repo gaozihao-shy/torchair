@@ -65,9 +65,9 @@ def conveter_npu_npu_quant_conv2d(
     if offset is not None:
         raise NotImplementedError("torch.ops.npu.npu_quant_conv2d.default ge converter \
                                   is not implement while offset is not None!")
-    if output_dtype != torch.float16:
+    if output_dtype != torch.float16 and output_dtype != torch.float32 and output_dtype != torch.bfloat16:
         raise NotImplementedError("torch.ops.npu.npu_quant_conv2d.default ge converter \
-                                  is not implement while dtype is not float16!")
+                                  is not implement while dtype is not float16 or bfloat16 or float32!")
     if stride is not None and isinstance(stride, Tensor):
         raise NotImplementedError("torch.ops.npu.npu_quant_conv2d.default ge converter \
                                   is not implement while stride is tensor!")
