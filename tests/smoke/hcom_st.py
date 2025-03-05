@@ -755,7 +755,6 @@ class HcomTest(unittest.TestCase):
                                                 HcomTest._init_dist_hccl_without_patch, world_size, False))
         
     def test_uneven(self):
-        # 不支持动态
         world_size = 2
         self.assertTrue(self._test_multiprocess(HcomTest._test_allgather_in_tensor_uneven_same_size,
                                                 HcomTest._init_dist_hccl_with_patch, world_size, False))
@@ -765,6 +764,14 @@ class HcomTest(unittest.TestCase):
                                                 HcomTest._init_dist_hccl_with_patch, world_size, False))
         self.assertTrue(self._test_multiprocess(HcomTest._test_reducescatter_tensor_uneven_different_size,
                                                 HcomTest._init_dist_hccl_with_patch, world_size, False))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_allgather_in_tensor_uneven_same_size,
+                                                HcomTest._init_dist_hccl_with_patch, world_size, True))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_allgather_in_tensor_uneven_different_size,
+                                                HcomTest._init_dist_hccl_with_patch, world_size, True))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_reducescatter_tensor_uneven_same_size,
+                                                HcomTest._init_dist_hccl_with_patch, world_size, True))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_reducescatter_tensor_uneven_different_size,
+                                                HcomTest._init_dist_hccl_with_patch, world_size, True))
 
     @unittest.skipIf(torch.__version__ < '2.3.1', "patch needed for torch version < 2.3.1")
     def test_uneven_without_patch(self):

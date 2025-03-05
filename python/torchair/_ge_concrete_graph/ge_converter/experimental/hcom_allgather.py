@@ -18,7 +18,7 @@ op_allgather_in_tensor = npu_define_lib.define(
     "allgather_in_tensor(Tensor out, Tensor input, str tag, int[] ranks, int group_size) -> Tensor")
 
 op_allgather_in_tensor_uneven = npu_define_lib.define(
-    "allgather_in_tensor_uneven(Tensor output, Tensor input, SymInt send_count, SymInt[] recv_counts, \
+    "allgather_in_tensor_uneven(Tensor input, SymInt send_count, SymInt[] recv_counts, \
     str tag, int[] rank_list, int group_size, SymInt[] recv_displacements=[]) -> Tensor")
 
 
@@ -119,7 +119,6 @@ def allgather_in_different_size(output_tensor_list, input_tensor, tag, ranks, gr
 
 @register_fx_node_ge_converter(torch.ops.npu_define.allgather_in_tensor_uneven.default)
 def convert_allgather_in_tensor_uneven(
-        output: Tensor,
         input: Tensor,
         send_count: int,
         recv_counts: List[int],
@@ -172,24 +171,7 @@ def npu_all_gather_patch_dist(output_tensor_list, tensor, group=None, async_op=F
         output_tensor_list[i].copy_(npu_out_list[i])
 
 
-def allgather_into_tensor_uneven(
-        output: torch.Tensor,
-        input: torch.Tensor,
-        send_count: int,
-        recv_counts: List[int],
-        tag: str,
-        rank_list: List,
-        group_size: int,
-        recv_displacements: List[int] = []
-):
-    import torch_npu
-    pg = c10d._find_or_create_pg_by_ranks_and_tag(tag, rank_list, group_size)
-    torch_npu.distributed.all_gather_into_tensor_uneven(output, input, recv_counts, group=pg, async_op=False)
-    return output
-
-
 def allgather_in_tensor_uneven_meta(
-        output: torch.Tensor,
         input: torch.Tensor,
         send_count: int,
         recv_counts: List[int],
@@ -198,11 +180,12 @@ def allgather_in_tensor_uneven_meta(
         group_size: int,
         recv_displacements: List[int] = []
 ):
-    return torch.empty_like(output)
+    out_size = list(input.size())
+    out_size[0] = sum(recv_counts)
+    return input.new_empty(out_size)
 
 
 npu_define_lib.impl(op_allgather_in_tensor_uneven, allgather_in_tensor_uneven_meta, 'Meta')
-npu_define_lib.impl(op_allgather_in_tensor_uneven, allgather_into_tensor_uneven, 'PrivateUse1')
 
 
 def npu_allgather_into_tensor_uneven_patch_dist(output, input, output_split_sizes=None, group=None,
@@ -226,8 +209,8 @@ def npu_allgather_into_tensor_uneven_patch_dist(output, input, output_split_size
         output_split_sizes = [output.size(0) // group_size for _ in rank_list]
     if sum(output_split_sizes) != output.size(0):
         raise AssertionError(f'Split sizes sum does not match total dim 0 size')
-    npu_output = torch.ops.npu_define.allgather_in_tensor_uneven(output, input, send_count=input.size(0),
-                                                                 recv_counts=output_split_sizes,
-                                                                 tag=tag, rank_list=rank_list, group_size=group_size,
+    npu_output = torch.ops.npu_define.allgather_in_tensor_uneven(input, send_count=input.size(0),
+                                                                 recv_counts=output_split_sizes, tag=tag,
+                                                                 rank_list=rank_list, group_size=group_size,
                                                                  recv_displacements=[])
     output.copy_(npu_output.reshape(output.size()))
