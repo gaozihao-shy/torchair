@@ -24,3 +24,17 @@ class NpuStreamSwitch:
     def __exit__(self, *args):
         from ._stream_out import _npu_stream_out
         return _npu_stream_out(self.stream_tag, self.stream_priority)
+
+
+class SuperKernelScope:
+    def __init__(self, scope: str, options: str = None):
+        self.scope = scope
+        self.options = options
+
+    def __enter__(self):
+        from ._kernel_scope_in import _npu_kernel_scope_in
+        return _npu_kernel_scope_in(self.scope, self.options)
+
+    def __exit__(self, *args):
+        from ._kernel_scope_out import _npu_kernel_scope_out
+        return _npu_kernel_scope_out(self.scope, self.options)

@@ -614,6 +614,8 @@ class GeGraph(object):
         self._dont_prune_me_ops = []
         self._stream_tag = None
         self._stream_priority = 0
+        self._scope = None
+        self._options = None
 
 
     def _python_code_init(self):
@@ -778,6 +780,16 @@ class GeGraph(object):
 
 
     @property
+    def scope(self):
+        return self._scope
+
+
+    @property
+    def options(self):
+        return self._options
+
+
+    @property
     def stream_priority(self):
         return self._stream_priority
 
@@ -792,6 +804,14 @@ class GeGraph(object):
 
     def set_stream_priority(self, stream_priority: int):
         self._stream_priority = stream_priority
+
+
+    def set_scope(self, scope: str):
+        self._scope = scope
+
+
+    def set_options(self, options: str):
+        self._options = options
 
 
 class _GeGraphStack(threading.local):
