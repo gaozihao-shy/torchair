@@ -72,8 +72,10 @@ def npu_moe_gating_top_k(x, k, *, bias=None, k_group=1, group_count=1, group_sel
 
 
 @impl(m, "npu_kv_rmsnorm_rope_cache", "Meta")
-def npu_kv_rmsnorm_rope_cache_meta(kv, gamma, cos, sin, index, k_cache, v_cache, epsilon=1e-5, cache_mode='Norm'):
-    return torch.empty_like(k_cache), torch.empty_like(v_cache)
+def npu_kv_rmsnorm_rope_cache_meta(kv, gamma, cos, sin, index, k_cache, ckv_cache, *, k_rope_scale=None,
+                                   c_kv_scale=None, k_rope_offset=None, c_kv_offset=None, epsilon=1e-5,
+                                   cache_mode='Norm', is_output_kv=False):
+    return torch.empty_like(k_cache), torch.empty_like(ckv_cache), torch.empty_like(k_cache), torch.empty_like(ckv_cache)
 
 
 @impl(m, "npu_interleave_rope", "Meta")
