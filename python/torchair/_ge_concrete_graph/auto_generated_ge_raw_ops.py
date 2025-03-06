@@ -15286,34 +15286,30 @@ def ScanSQCodes(ivf: Tensor, query: Tensor, bucket_list: Tensor, bucket_limits: 
 
 
 # This api is auto-generated from IR TransposeBatchMatMul
-@auto_convert_to_tensor([False, False, False, False,False], [False, False, True, True, True])
-def TransposeBatchMatMul(x1: Tensor, x2: Tensor, bias: Optional[Tensor], offset_w: Optional[Tensor], scale: Optional[Tensor], *, perm_x1: List[int]=[], perm_x2: List[int]=[], perm_y: List[int]=[], offset_x: int=0, dependencies=[], node_name=None):
+@auto_convert_to_tensor([False, False, False, False], [False, False, True, True])
+def TransposeBatchMatMul(x1: Tensor, x2: Tensor, bias: Optional[Tensor], scale: Optional[Tensor], *, perm_x1: List[int]=[], perm_x2: List[int]=[], perm_y: List[int]=[], dependencies=[], node_name=None):
     """REG_OP(TransposeBatchMatMul)\n
 .INPUT(x1, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_INT8, DT_INT4, DT_BF16}))\n
 .INPUT(x2, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_INT8, DT_INT4, DT_BF16}))\n
 .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16}))\n
-.OPTIONAL_INPUT(offset_w, TensorType({DT_INT8, DT_INT4}))\n
 .OPTIONAL_INPUT(scale, TensorType({DT_INT8, DT_INT4}))\n
 .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16}))\n
 .ATTR(perm_x1, ListInt, {})\n
 .ATTR(perm_x2, ListInt, {})\n
 .ATTR(perm_y, ListInt, {})\n
-.ATTR(offset_x, Int, 0)\n
 """
     # process inputs
     inputs = {
         "x1": x1,
         "x2": x2,
-        "bias" :bias,
-        "offset_w":offset_w
-        "scale":offset_w
+        "bias": bias,
+        "scale": scale,
     }
     # process outputs
     attrs = {
         "perm_x1": attr.ListInt(perm_x1),
         "perm_x2": attr.ListInt(perm_x2),
         "perm_y": attr.ListInt(perm_y),
-        "offset_x": attr.Int(offset_x),
     }
 
     # process outputs
@@ -15329,16 +15325,14 @@ def TransposeBatchMatMul(x1: Tensor, x2: Tensor, bias: Optional[Tensor], offset_
         outputs = outputs,
         dependencies = dependencies,
         ir=IrDef("TransposeBatchMatMul") \
-        .input("x1", "DT_FLOAT, DT_FLOAT16, DT_BF16") \
-        .input("x2", "DT_FLOAT, DT_FLOAT16, DT_BF16") \
+        .input("x1", "DT_FLOAT16, DT_BF16") \
+        .input("x2", "DT_FLOAT16, DT_BF16") \
         .optional_input("bias", "DT_FLOAT, DT_FLOAT16") \
-        .optional_input("offset_w", "DT_INT8, DT_INT4") \
         .optional_input("scale", "DT_INT64, DT_UINT64") \
         .attr("perm_x1", attr.ListInt([])) \
         .attr("perm_x2", attr.ListInt([])) \
         .attr("perm_y", attr.ListInt([])) \
-        .attr("offset_x", attr.Int(0)) \
-        .output("y","DT_FLOAT, DT_FLOAT16, DT_BF16, DT_INT8")
+        .output("y","DT_FLOAT16, DT_BF16, DT_INT8")
     )
 
 

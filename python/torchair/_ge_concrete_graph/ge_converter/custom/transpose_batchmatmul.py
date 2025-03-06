@@ -25,8 +25,8 @@ from torchair._ge_concrete_graph.supported_declaration import _TypedTensor, F32,
 
 @declare_supported(
     [
-        Support(F16(32, 32, 512), F16(32, 512, 128), None, None, perm_x1=[1,0,2], perm_x2=[0,1,2], perm_y=[1,0,2]),
-        Support(F16(32, 32, 512), F16(32, 512, 128), None, scale=I8(1, 1, 4096), perm_x1=[1,0,2], perm_x2=[0,1,2], perm_y=[1,0,2]),
+        Support(F16(32, 32, 512), F16(32, 512, 128), bias=None, scale=None, perm_x1=[1,0,2], perm_x2=[0,1,2], perm_y=[1,0,2]),
+        Support(F16(32, 32, 512), F16(32, 512, 128), bias=None, scale=I64(1, 1, 4096), perm_x1=[1,0,2], perm_x2=[0,1,2], perm_y=[1,0,2]),
     ]
 )
 
@@ -37,9 +37,9 @@ def conveter_npu_npu_transpose_batchmatmul(
     *,
     bias: Optional[Tensor] = None,
     scale: Optional[Tensor] = None,
-    perm_x1: List[int] = None, 
-    perm_x2: List[int] = None, 
-    perm_y: List[int] = None, 
+    perm_x1: List[int], 
+    perm_x2: List[int], 
+    perm_y: List[int], 
     meta_outputs: TensorSpec = None,
 ):
     """NB: npu::npu_transpose_batchmatmul(Tensor input, Tensor weight, Tensor? bias=None, Tensor? scale=None, int[] perm_x1=None, 
