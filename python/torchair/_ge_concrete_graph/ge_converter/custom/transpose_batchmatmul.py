@@ -37,9 +37,9 @@ def conveter_npu_npu_transpose_batchmatmul(
     *,
     bias: Optional[Tensor] = None,
     scale: Optional[Tensor] = None,
-    perm_x1: List[int], 
-    perm_x2: List[int], 
-    perm_y: List[int], 
+    perm_x1:  Optional[List[int]], 
+    perm_x2:  Optional[List[int]], 
+    perm_y:  Optional[List[int]], 
     meta_outputs: TensorSpec = None,
 ):
     """NB: npu::npu_transpose_batchmatmul(Tensor input, Tensor weight, Tensor? bias=None, Tensor? scale=None, int[] perm_x1=None, 
