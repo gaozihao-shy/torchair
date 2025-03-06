@@ -15289,14 +15289,14 @@ def ScanSQCodes(ivf: Tensor, query: Tensor, bucket_list: Tensor, bucket_limits: 
 @auto_convert_to_tensor([False, False, False, False], [False, False, True, True])
 def TransposeBatchMatMul(x1: Tensor, x2: Tensor, bias: Optional[Tensor], scale: Optional[Tensor], *, perm_x1: List[int]=[], perm_x2: List[int]=[], perm_y: List[int]=[], dependencies=[], node_name=None):
     """REG_OP(TransposeBatchMatMul)\n
-.INPUT(x1, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_INT8, DT_INT4, DT_BF16}))\n
-.INPUT(x2, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_INT8, DT_INT4, DT_BF16}))\n
-.OPTIONAL_INPUT(bias, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16}))\n
-.OPTIONAL_INPUT(scale, TensorType({DT_INT8, DT_INT4}))\n
-.OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16}))\n
-.ATTR(perm_x1, ListInt, {})\n
-.ATTR(perm_x2, ListInt, {})\n
-.ATTR(perm_y, ListInt, {})\n
+.INPUT(x1, TensorType({DT_FLOAT16, DT_BF16})) \n
+.INPUT(x2, TensorType({DT_FLOAT16, DT_BF16})) \n
+.OPTIONAL_INPUT(bias, TensorType({DT_FLOAT, DT_FLOAT16})) \n
+.OPTIONAL_INPUT(scale, TensorType({DT_INT64, DT_UINT64})) \n
+.OUTPUT(y, TensorType({DT_FLOAT16, DT_BF16, DT_INT8})) \n
+.ATTR(perm_x1, ListInt, {}) \n
+.ATTR(perm_x2, ListInt, {}) \n
+.ATTR(perm_y, ListInt, {}) \n
 """
     # process inputs
     inputs = {
