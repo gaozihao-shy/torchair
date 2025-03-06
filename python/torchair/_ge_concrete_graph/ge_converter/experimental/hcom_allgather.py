@@ -120,7 +120,7 @@ def allgather_in_different_size(output_tensor_list, input_tensor, tag, ranks, gr
 
 @register_fx_node_ge_converter(torch.ops.npu_define.allgather_in_tensor_uneven.default)
 def convert_allgather_in_tensor_uneven(
-        input: Tensor,
+        input_tensor: Tensor,
         send_count: int,
         recv_counts: List[int],
         tag: str,
@@ -132,7 +132,7 @@ def convert_allgather_in_tensor_uneven(
     send_count, recv_counts, recv_displacements = dtype_promote(send_count, recv_counts, recv_displacements,
                                                                 target_dtype=DataType.DT_INT64)
     group_name = get_group_name_and_record(tag, rank_list, group_size)
-    return ge.HcomAllGatherV(input, send_count=send_count, recv_counts=recv_counts,
+    return ge.HcomAllGatherV(input_tensor, send_count=send_count, recv_counts=recv_counts,
                              recv_displacements=recv_displacements, group=group_name)
 
 
