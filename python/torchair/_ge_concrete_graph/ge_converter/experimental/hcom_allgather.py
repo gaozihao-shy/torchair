@@ -19,8 +19,8 @@ op_allgather_in_tensor = npu_define_lib.define(
     "allgather_in_tensor(Tensor out, Tensor input, str tag, int[] ranks, int group_size) -> Tensor")
 
 op_allgather_in_tensor_uneven = npu_define_lib.define(
-    "allgather_in_tensor_uneven(Tensor input, SymInt send_count, SymInt[] recv_counts, \
-    str tag, int[] rank_list, int group_size, SymInt[] recv_displacements=[]) -> Tensor")
+    "allgather_in_tensor_uneven(Tensor input_tensor, SymInt send_count, SymInt[] recv_counts, \
+    str tag, int[] rank_list, int group_size, SymInt[] recv_displacements) -> Tensor")
 
 
 def allgather_in_tensor_meta(
@@ -126,7 +126,7 @@ def convert_allgather_in_tensor_uneven(
         tag: str,
         rank_list: List,
         group_size: int,
-        recv_displacements: Optional[List[int]] = [],
+        recv_displacements: List[int],
         meta_outputs: Any = None,
 ):
     send_count, recv_counts, recv_displacements = dtype_promote(send_count, recv_counts, recv_displacements,
@@ -173,29 +173,29 @@ def npu_all_gather_patch_dist(output_tensor_list, tensor, group=None, async_op=F
 
 
 def allgather_in_tensor_uneven_meta(
-        input: torch.Tensor,
+        input_tensor: torch.Tensor,
         send_count: int,
         recv_counts: List[int],
         tag: str,
         rank_list: List,
         group_size: int,
-        recv_displacements: List[int] = []
+        recv_displacements: List[int]
 ):
-    out_size = list(input.size())
+    out_size = list(input_tensor.size())
     out_size[0] = sum(recv_counts)
-    return input.new_empty(out_size)
+    return input_tensor.new_empty(out_size)
 
 
 npu_define_lib.impl(op_allgather_in_tensor_uneven, allgather_in_tensor_uneven_meta, 'Meta')
 
 
-def npu_allgather_into_tensor_uneven_patch_dist(output, input, output_split_sizes=None, group=None,
+def npu_allgather_into_tensor_uneven_patch_dist(output_tensor, input_tensor, output_split_sizes=None, group=None,
                                                 async_op=False):
     if not torch.distributed._functional_collectives._are_we_tracing():
         from torchair import ALL_GATHER_INTO_TENSOR_UNEVEN
         if ALL_GATHER_INTO_TENSOR_UNEVEN is None:
             raise AttributeError(f'torch_npu.distributed has no attribute: all_gather_into_tensor_uneven')
-        ALL_GATHER_INTO_TENSOR_UNEVEN(output, input, output_split_sizes, group, async_op)
+        ALL_GATHER_INTO_TENSOR_UNEVEN(output_tensor, input_tensor, output_split_sizes, group, async_op)
     if async_op:
         raise AssertionError(f'When you enable torch.compile or use the cache_compile feature, '
                              f'use the patch_for_hcom interface to ensure that collective communication functions '
@@ -207,11 +207,11 @@ def npu_allgather_into_tensor_uneven_patch_dist(output, input, output_split_size
     tag = c10d._get_group_tag(group)
     group_size = len(rank_list)
     if output_split_sizes is None:
-        output_split_sizes = [output.size(0) // group_size for _ in rank_list]
-    if sum(output_split_sizes) != output.size(0):
+        output_split_sizes = [output_tensor.size(0) // group_size for _ in rank_list]
+    if sum(output_split_sizes) != output_tensor.size(0):
         raise AssertionError(f'Split sizes sum does not match total dim 0 size')
-    npu_output = torch.ops.npu_define.allgather_in_tensor_uneven(input, send_count=input.size(0),
+    npu_output = torch.ops.npu_define.allgather_in_tensor_uneven(input_tensor, send_count=input_tensor.size(0),
                                                                  recv_counts=output_split_sizes, tag=tag,
                                                                  rank_list=rank_list, group_size=group_size,
                                                                  recv_displacements=[])
-    output.copy_(npu_output.reshape(output.size()))
+    output_tensor.copy_(npu_output.reshape(output_tensor.size()))
