@@ -15306,7 +15306,7 @@ def TransposeBatchMatMul(x1: Tensor, x2: Tensor, bias: Optional[Tensor], offset_
         "x2": x2,
         "bias" :bias,
         "offset_w":offset_w
-
+        "scale":offset_w
     }
     # process outputs
     attrs = {
