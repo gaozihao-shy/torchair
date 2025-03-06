@@ -469,10 +469,7 @@ REG_OP(BatchMatMulV2)
 * y: The result matrix Tensor. 3D. Must be one of the following
 * types: float16, int8, bf16. 3D. Has format ND. \n
 */
-* @par Outputs:
-* y: The result matrix Tensor. 3D. Must be one of the following
-* types: float32, float16, int32, bf16. 3D. Has format ND. \n
-*/
+
 REG_OP(TransposeBatchMatMul)
     .INPUT(x1, TensorType({DT_FLOAT16, DT_BF16}))
     .INPUT(x2, TensorType({DT_FLOAT16, DT_BF16}))
