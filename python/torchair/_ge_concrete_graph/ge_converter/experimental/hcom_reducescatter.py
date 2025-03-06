@@ -86,7 +86,8 @@ def npu_reduce_scatter_tensor_uneven_patch_dist(
         raise AssertionError(f'Split sizes sum does not match total dim 0 size')
 
     npu_output = torch.ops.npu_define.reduce_scatter_tensor_uneven(input_tensor, send_counts=input_split_sizes,
-                                                                   recv_count=output_tensor.size(0), reduce_type=reduce_type,
+                                                                   recv_count=output_tensor.size(0),
+                                                                   reduce_type=reduce_type,
                                                                    tag=tag,
                                                                    rank_list=rank_list, group_size=group_size,
                                                                    send_displacements=[])
