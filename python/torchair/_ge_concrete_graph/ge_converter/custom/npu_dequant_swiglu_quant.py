@@ -26,7 +26,7 @@ from torchair._ge_concrete_graph.supported_declaration import _TypedTensor, F32,
 from torchair._ge_concrete_graph.utils import dtype_promote
 
 
-@register_fx_node_ge_converter(torch.ops.npu_inference.npu_dequant_swiglu_quant.default)
+@register_fx_node_ge_converter(torch.ops.npu.npu_dequant_swiglu_quant.default)
 def conveter_npu_dequant_swiglu_quant_default(
         x: Tensor,
         weight_scale: Tensor = None,
