@@ -62,11 +62,11 @@ def conveter_npu_npu_quant_matmul(
         dtype = DataType.DT_BF16
     elif output_dtype == TORCH_DTYPE_MAP[torch.int32]:
         dtype = DataType.DT_INT32
-    elif output_dtype == torch.float32:
+    elif output_dtype == TORCH_DTYPE_MAP[torch.float32]:
         dtype = DataType.DT_FLOAT
-    elif output_dtype == torch.float8_e4m3fn:
+    elif output_dtype == TORCH_DTYPE_MAP[torch.float8_e4m3fn]:
         dtype = DataType.DT_FLOAT8_E4M3FN
-    elif output_dtype == torch.bits8:
+    elif output_dtype == TORCH_DTYPE_MAP[torch.bits8]:
         dtype = DataType.DT_HIFLOAT8
     else:
         raise RuntimeError("Not supported output dtype is " + str(output_dtype))
