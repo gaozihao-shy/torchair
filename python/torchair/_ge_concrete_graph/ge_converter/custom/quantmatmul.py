@@ -15,6 +15,7 @@ from typing import (
 )
 
 import torch
+from torch_npu.meta._meta_registrations import TORCH_DTYPE_MAP
 from torchair._ge_concrete_graph import ge_apis as ge
 from torchair._ge_concrete_graph.fx2ge_converter import declare_supported, register_fx_node_ge_converter
 from torchair.ge._ge_graph import Tensor, TensorSpec
@@ -53,13 +54,13 @@ def conveter_npu_npu_quant_matmul(
                                  ScalarType? output_dtype=None) -> Tensor
     """
     dtype = DataType.DT_INT8
-    if output_dtype is None or output_dtype == torch.int8:
+    if output_dtype is None or output_dtype == TORCH_DTYPE_MAP[torch.int8]:
         dtype = DataType.DT_INT8
-    elif output_dtype == torch.float16:
+    elif output_dtype == TORCH_DTYPE_MAP[torch.float16]:
         dtype = DataType.DT_FLOAT16
-    elif output_dtype == torch.bfloat16:
+    elif output_dtype == TORCH_DTYPE_MAP[torch.bfloat16]:
         dtype = DataType.DT_BF16
-    elif output_dtype == torch.int32:
+    elif output_dtype == TORCH_DTYPE_MAP[torch.int32]:
         dtype = DataType.DT_INT32
     elif output_dtype == torch.float32:
         dtype = DataType.DT_FLOAT
