@@ -443,6 +443,46 @@ REG_OP(BatchMatMulV2)
     .OP_END_FACTORY_REG(BatchMatMulV2)
 
 /**
+* @brief Multiplies matrix "a" by matrix "b", producing "a * b". \n
+* @par Inputs:
+* Four inputs, including:
+* @li x1: A matrix Tensor. Must be one of the following types: 
+* float16, bf16. 3D. Has format ND.
+* @li x2: A matrix Tensor. Must be one of the following types: 
+* float16, bf16. 3D. Has format ND.
+* @li bias: A optional Tensor. Must be one of the following types:
+* float32, float16, int32, bf16. 1D. Has format ND.
+* int8. Has format ND. \n
+* @li scale: A matrix Tensor, quantization parameter.
+             Must be one of the following types: uint64, int64. The format
+             supports ND. The shape is 1D (t,), with t equal to b*n, where b, n is the same as that of x2.
+
+* @par Attributes:
+* Three attributes, including:
+* @li perm_x1: A list int. "x1" is permuted to shape [B, M, K] before multiplication.
+* @li perm_x2: A list int. "x2" is permuted to shape [B, K, N] before multiplication.
+* @li perm_y: A list int. "y" is permuted after multiplication.
+* The negative offset added to the input "x1" for int8, int4 type. Ensure offset_x
+* within the effective range of input data type. Defaults to "0". \n
+
+* @par Outputs:
+* y: The result matrix Tensor. 3D. Must be one of the following
+* types: float16, int8, bf16. 3D. Has format ND. \n
+*/
+
+REG_OP(TransposeBatchMatMul)
+    .INPUT(x1, TensorType({DT_FLOAT16, DT_BF16}))
+    .INPUT(x2, TensorType({DT_FLOAT16, DT_BF16}))
+    .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT, DT_FLOAT16}))
+    .OPTIONAL_INPUT(scale, TensorType({DT_INT64, DT_UINT64}))
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))
+    .ATTR(perm_x1, ListInt, {})
+    .ATTR(perm_x2, ListInt, {})
+    .ATTR(perm_y, ListInt, {})
+    .OP_END_FACTORY_REG(TransposeBatchMatMul)
+
+
+/**
 * @brief Computes half the L2 norm of a tensor without the sqrt . \n
 
 * @par Inputs:
