@@ -78157,6 +78157,35 @@ def SwiGlu(x: Tensor, *, dim: int=-1, dependencies=[], node_name=None):
 
     return y
 
+# This api is auto-generated from IR DoubleCustom
+@auto_convert_to_tensor([False], [False])
+def DoubleCustom(x: Tensor, *, dependencies=[], node_name=None):
+    """REG_OP(DoubleCustom)\n
+    .INPUT(x, "T")\n
+    .OUTPUT(y, "T")\n
+    """
+
+    op = get_default_ge_graph().op.add()
+    op.type = "DoubleCustom"
+    op.name = next_unique_name(node_name, "DoubleCustom")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    op.input.append(x.tensor)
+    op.input_desc.add().CopyFrom(x.desc)
+    op.input_desc[-1].name = "x"
+
+    # process outputs
+    output_index = 0
+    op.output_desc.add().name = "y"
+    y = Tensor(op, output_index)
+    output_index += 1
+
+    return y
+
 # This api is auto-generated from IR SwiGluGrad
 @auto_convert_to_tensor([False, False], [False, False])
 def SwiGluGrad(y_grad: Tensor, x: Tensor, *, dim: int=-1, dependencies=[], node_name=None):
