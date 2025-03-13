@@ -215,7 +215,7 @@ def conveter_aten_convolution_default(
     if isinstance(output_padding, Tensor):
         raise NotImplementedError("torch.ops.aten.convolution.default ge converter is not implement "
                                   "when output_padding is tensor.")
-    if bias is not None:
+    if bias is not None and x.dtype != DataType.DT_HIFLOAT8:
         bias = dtype_promote(bias, target_dtype=meta_outputs.dtype)
     x, weight = dtype_promote(x, weight, target_dtype=meta_outputs.dtype)
     if len(padding) == 1:
