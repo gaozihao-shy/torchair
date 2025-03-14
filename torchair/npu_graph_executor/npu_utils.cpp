@@ -39,10 +39,7 @@ bool IsBaseFormat(const ge::Format &format) {
 }
 
 Status GetCurrentStream(void **stream) {
-  int device_index = -1;
-  auto ret = aclrtGetDevice(&device_index);
-  TNG_ASSERT(ret == ACL_ERROR_NONE, "ACL get device failed, return %d", ret);
-  *stream = c10_npu::getCurrentNPUStream(device_index).stream();
+  *stream = c10_npu::getCurrentNPUStream().stream();
   return Status::Success();
 }
 
@@ -170,7 +167,7 @@ Status AssembleDimsToShape(const at::IntArrayRef &origin_dims, const at::IntArra
 }
 
 Status AssembleFrozenOption(const std::vector <bool> &frozen_input_flag_list,
-                            const std::vector <at::Tensor> &torch_inputs,
+                            const std::vector <const at::Tensor*> &torch_inputs,
                             std::string &frozen_option_value) {
   if (frozen_input_flag_list.empty()) {
     return Status::Success();
@@ -178,15 +175,15 @@ Status AssembleFrozenOption(const std::vector <bool> &frozen_input_flag_list,
   TNG_ASSERT(frozen_input_flag_list.size() == torch_inputs.size());
   std::stringstream frozen_input_flag_list_stream;
   for (size_t i = 0U; i < frozen_input_flag_list.size(); i++) {
-    if (frozen_input_flag_list[i] && torch_inputs[i].device().is_privateuseone()) {
+    if (frozen_input_flag_list[i] && (*torch_inputs[i]).device().is_privateuseone()) {
       if (frozen_input_flag_list_stream.str() != "") {
         frozen_input_flag_list_stream << ";";
       }
-      const std::vector<int64_t> &storage_sizes = at_npu::native::get_npu_storage_sizes(torch_inputs[i]);
+      const std::vector<int64_t> &storage_sizes = at_npu::native::get_npu_storage_sizes(*torch_inputs[i]);
       const int64_t num = std::accumulate(storage_sizes.cbegin(), storage_sizes.cend(), 1LL,
                                           std::multiplies<int64_t>());
-      frozen_input_flag_list_stream << i << "," << reinterpret_cast<uintptr_t>(torch_inputs[i].data_ptr()) << ","
-                                    << static_cast<size_t>(num * torch_inputs[i].element_size());
+      frozen_input_flag_list_stream << i << "," << reinterpret_cast<uintptr_t>((*torch_inputs[i]).data_ptr()) << ","
+                                    << static_cast<size_t>(num * (*torch_inputs[i]).element_size());
     }
   }
   frozen_option_value = frozen_input_flag_list_stream.str();

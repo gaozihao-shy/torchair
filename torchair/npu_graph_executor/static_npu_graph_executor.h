@@ -13,7 +13,8 @@ class StaticNpuGraphExecutor : public Executor {
  public:
   explicit StaticNpuGraphExecutor(std::shared_ptr<tng::GraphData> graph_data) : graph_data_(std::move(graph_data)){};
 
-  Status Run(const std::vector<at::Tensor> &torch_inputs, const std::vector<c10::optional<at::Tensor>> &torch_outputs,
+  Status Run(const std::vector<const at::Tensor*> &torch_inputs,
+             const std::vector<c10::optional<at::Tensor>> &torch_outputs,
              std::vector<at::Tensor> &outputs, void *stream) override;
 
   ~StaticNpuGraphExecutor() override;
@@ -22,7 +23,7 @@ class StaticNpuGraphExecutor : public Executor {
   Status AllocAndSetFixedMemory(void *stream, std::shared_ptr<GraphData> &graph_data);
 
   template <typename T>
-  Status AssembleInputs(const std::vector<at::Tensor> &inputs, std::vector<T> &input_holders, void *stream);
+  Status AssembleInputs(const std::vector<const at::Tensor*> &inputs, std::vector<T> &input_holders, void *stream);
 
  protected:
   Status AllocAndSetConstMemory(void *stream);

@@ -164,13 +164,13 @@ Status NpuConcreteGraph::Compile() {
   return Status::Success();
 }
 
-Status NpuConcreteGraph::AutoTune(const std::vector<at::Tensor> &example_inputs, void *stream) {
+Status NpuConcreteGraph::AutoTune(const std::vector<const at::Tensor*> &example_inputs, void *stream) {
   TNG_LOG(INFO) << "Auto-tunning concrete graph " << graph_data_->id;
   std::vector<ge::Tensor> inputs;
   inputs.resize(example_inputs.size());
   for (size_t i = 0U; i < inputs.size(); ++i) {
-    TNG_RETURN_IF_ERROR(AtTensorToGeTensor(example_inputs[i], inputs[i]));
-    TNG_LOG(INFO) << "Assemble aten input " << i << " " << DebugString(example_inputs[i]) << " to "
+    TNG_RETURN_IF_ERROR(AtTensorToGeTensor(*example_inputs[i], inputs[i]));
+    TNG_LOG(INFO) << "Assemble aten input " << i << " " << DebugString(*example_inputs[i]) << " to "
                   << DebugString(inputs[i]);
   }
   TNG_RETURN_IF_ERROR(
@@ -178,7 +178,7 @@ Status NpuConcreteGraph::AutoTune(const std::vector<at::Tensor> &example_inputs,
   return Status::Success();
 }
 
-Status NpuConcreteGraph::Run(const std::vector<at::Tensor> &torch_inputs,
+Status NpuConcreteGraph::Run(const std::vector<const at::Tensor*> &torch_inputs,
                              const std::vector<c10::optional<at::Tensor>> &torch_outputs,
                              std::vector<at::Tensor> &outputs, void *stream) {
   TNG_LOG(INFO) << "Run concrete graph " << graph_data_->id << " with stream " << stream;
