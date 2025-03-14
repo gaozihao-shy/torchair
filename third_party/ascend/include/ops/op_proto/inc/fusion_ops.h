@@ -205,6 +205,20 @@ REG_OP(DequantBias)
     .OP_END_FACTORY_REG(DequantBias)
 
 /**
+* @brief DoubleCustom. \n
+
+* @par Inputs:
+* @li x: A tensor of type float32.
+
+* @par Outputs:
+* @li y: A tensor of type float32. \n
+*/
+REG_OP(DoubleCustom)
+    .INPUT(x, TensorType({DT_FLOAT32}))
+    .OUTPUT(y, TensorType({DT_FLOAT32}))
+    .OP_END_FACTORY_REG(DoubleCustom)
+
+/**
 * @brief Function WeightQuantBatchMatmulV2. \n
 
 * @par Inputs:
