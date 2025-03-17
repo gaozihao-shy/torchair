@@ -27,9 +27,15 @@ from torchair._ge_concrete_graph.utils import dtype_promote
 
 
 @declare_supported([
-    Support(F16(16, 32), I8(8, 64, 32), F32(8, 64), T(value=np.array([8,26,24,32,40,48,56,64]).astype(np.int64), dtype=torch.int64), bias=None, x_scale=None, x_offset=None, smooth_scale=None, quant_mode="pertoken"),
-    Support(F16(16, 32), I8(8, 64, 32), F32(8, 64), T(value=np.array([8,26,24,32,40,48,56,64]).astype(np.int64), dtype=torch.int64), bias=None, x_scale=F32(16), x_offset=None, smooth_scale=F16(32), quant_mode="pertoken"),
-    Support(F16(16, 32), I8(8, 64, 32), F32(8, 64), T(value=np.array([8,26,24,32,40,48,56,64]).astype(np.int64), dtype=torch.int64), bias=None, x_scale=F32(1), x_offset=None, smooth_scale=F16(32), quant_mode="pertensor"),
+    Support(F16(16, 32), I8(8, 64, 32), F32(8, 64), 
+            T(value=np.array([8, 26, 24, 32, 40, 48, 56, 64]).astype(np.int64), dtype=torch.int64), 
+            bias=None, x_scale=None, x_offset=None, smooth_scale=None, quant_mode="pertoken"),
+    Support(F16(16, 32), I8(8, 64, 32), F32(8, 64), 
+            T(value=np.array([8, 26, 24, 32, 40, 48, 56, 64]).astype(np.int64), dtype=torch.int64), 
+            bias=None, x_scale=F32(16), x_offset=None, smooth_scale=F16(32), quant_mode="pertoken"),
+    Support(F16(16, 32), I8(8, 64, 32), F32(8, 64), 
+            T(value=np.array([8, 26, 24, 32, 40, 48, 56, 64]).astype(np.int64), dtype=torch.int64), 
+            bias=None, x_scale=F32(1), x_offset=None, smooth_scale=F16(32), quant_mode="pertensor"),
 ])
 @register_fx_node_ge_converter(torch.ops.npu.npu_quant_grouped_matmul_dequant.default)
 def conveter_npu_quant_grouped_matmul_dequant_default(
@@ -45,8 +51,10 @@ def conveter_npu_quant_grouped_matmul_dequant_default(
     meta_outputs: TensorSpec = None
 ):
     """
-    NB: aten::npu_quant_grouped_matmul_dequant(Tensor x, Tensor quantized_weight, Tensor weight_scale, Tensor group_list, *,
-                                               Tensor? bias=None, Tensor? x_scale=None, Tensor? x_offset=None, Tensor? smooth_scale=None,
-                                               str? quant_mode='pertoken') -> Tensor
+    NB: aten::npu_quant_grouped_matmul_dequant(
+        Tensor x, Tensor quantized_weight, Tensor weight_scale, Tensor group_list, *,
+        Tensor? bias=None, Tensor? x_scale=None, Tensor? x_offset=None, Tensor? smooth_scale=None,
+        str? quant_mode='pertoken'
+    ) -> Tensor
     """
     return ge.QuantGroupedMatmulDequant(x, quantized_weight, weight_scale, group_list, bias=bias, x_scale=x_scale, x_offset=x_offset, smooth_scale=smooth_scale, x_quant_mode=quant_mode)

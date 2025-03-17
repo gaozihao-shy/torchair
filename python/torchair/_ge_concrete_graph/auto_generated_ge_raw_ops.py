@@ -77046,7 +77046,18 @@ def QuantMatmulDequant(x: Tensor, quantized_weight: Tensor, weight_scale: Tensor
 
 
 @auto_convert_to_tensor([False, False, False, False, False, False, False, False], [False, False, False, False, True, True, True, True])
-def QuantGroupedMatmulDequant(x: Tensor, quantized_weight: Tensor, weight_scale: Tensor, group_list: Tensor, bias: Optional[Tensor], x_scale: Optional[Tensor], x_offset: Optional[Tensor], smooth_scale: Optional[Tensor], *, x_quant_mode: str="pertoken", transpose_weight: bool=True, dependencies=[], node_name=None):
+def QuantGroupedMatmulDequant(x: Tensor,
+                              quantized_weight: Tensor,
+                              weight_scale: Tensor,
+                              group_list: Tensor,
+                              bias: Optional[Tensor],
+                              x_scale: Optional[Tensor],
+                              x_offset: Optional[Tensor],
+                              smooth_scale: Optional[Tensor], *,
+                              x_quant_mode: str="pertoken",
+                              transpose_weight: bool=True,
+                              dependencies=[],
+                              node_name=None):
     """REG_OP(QuantGroupedMatmulDequant)\n
 .INPUT(x, TensorType({DT_FLOAT16}))\n
 .INPUT(quantized_weight, TensorType({DT_INT8}))\n
@@ -77217,9 +77228,18 @@ def ConstPlaceHolder(*,
 
 # This api is auto-generated from IR QuantBatchMatmulV3
 @auto_convert_to_tensor([False, False, False, False, False, False], [False, False, False, True, True, True])
-def QuantBatchMatmulV3(x1: Tensor, x2: Tensor, scale: Tensor, offset: Optional[Tensor], bias: Optional[Tensor],
-                       pertoken_scale: Optional[Tensor], *, dtype: int, transpose_x1: bool = False, transpose_x2: bool = False,
-                       dependencies=[], node_name=None):
+def QuantBatchMatmulV3(x1: Tensor,
+                       x2: Tensor,
+                       scale: Tensor,
+                       offset: Optional[Tensor],
+                       bias: Optional[Tensor],
+                       pertoken_scale: Optional[Tensor],
+                       *,
+                       dtype: int,
+                       transpose_x1: bool = False,
+                       transpose_x2: bool = False,
+                       dependencies=[],
+                       node_name=None):
     """REG_OP(QuantBatchMatmulV3)\n
     .INPUT(x1, TensorType({DT_INT8, DT_INT4}))\n
     .INPUT(x2, TensorType({DT_INT8, DT_INT4}))\n
