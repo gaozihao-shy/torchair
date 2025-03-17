@@ -77124,7 +77124,7 @@ def QuantGroupedMatmulDequant(x: Tensor,
         .optional_input("smooth_scale", "DT_FLOAT16") \
         .attr("x_quant_mode", attr.Str("pertoken")) \
         .attr("transpose_weight", attr.Bool(True)) \
-        .output("y" , "DT_FLOAT16")
+        .output("y", "DT_FLOAT16")
     )
 
 # This api is auto-generated from IR Sxpy
