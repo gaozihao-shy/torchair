@@ -57,4 +57,8 @@ def conveter_npu_quant_grouped_matmul_dequant_default(
         str? quant_mode='pertoken'
     ) -> Tensor
     """
-    return ge.QuantGroupedMatmulDequant(x, quantized_weight, weight_scale, group_list, bias=bias, x_scale=x_scale, x_offset=x_offset, smooth_scale=smooth_scale, x_quant_mode=quant_mode)
+    return ge.QuantGroupedMatmulDequant(
+        x, quantized_weight, weight_scale, group_list,
+        bias=bias, x_scale=x_scale, x_offset=x_offset,
+        smooth_scale=smooth_scale, x_quant_mode=quant_mode
+    )
