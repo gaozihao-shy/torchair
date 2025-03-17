@@ -46,8 +46,12 @@ def conveter_npu_quant_matmul_dequant_default(
     meta_outputs: TensorSpec = None
 ):
     """
-    NB: aten::npu_quant_matmul_dequant(Tensor x, Tensor quantized_weight, Tensor weight_scale, *,
-                                       Tensor? bias=None, Tensor? x_scale=None, Tensor? x_offset=None, Tensor? smooth_scale=None, 
-                                       str? quant_mode='pertoken') -> Tensor
+    NB: aten::npu_quant_matmul_dequant(
+        Tensor x, Tensor quantized_weight, Tensor weight_scale, *,
+        Tensor? bias=None, Tensor? x_scale=None, Tensor? x_offset=None,
+        Tensor? smooth_scale=None,
+        str? quant_mode='pertoken') -> Tensor
     """
-    return ge.QuantMatmulDequant(x, quantized_weight, weight_scale, bias=bias, x_scale=x_scale, x_offset=x_offset, smooth_scale=smooth_scale, x_quant_mode=quant_mode)
+    return ge.QuantMatmulDequant(
+        x, quantized_weight, weight_scale,
+        bias=bias, x_scale=x_scale, x_offset=x_offset, smooth_scale=smooth_scale, x_quant_mode=quant_mode)

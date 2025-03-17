@@ -76995,10 +76995,10 @@ def QuantMatmulDequant(x: Tensor,
                        x_offset: Optional[Tensor] = None,
                        smooth_scale: Optional[Tensor] = None,
                        *,
-                       x_quant_mode: str="pertoken",
-                       transpose_weight: bool=True,
-                       dependencies=[],
-                       node_name=None):
+                       x_quant_mode: str = "pertoken",
+                       transpose_weight: bool = True,
+                       dependencies = [],
+                       node_name = None):
     """REG_OP(QuantMatmulDequant)\n
 .INPUT(x, TensorType({DT_FLOAT16}))\n
 .INPUT(quantized_weight, TensorType({DT_INT8}))\n
@@ -77050,7 +77050,7 @@ def QuantMatmulDequant(x: Tensor,
         .optional_input("smooth_scale", "DT_FLOAT16") \
         .attr("x_quant_mode", attr.Str("pertoken")) \
         .attr("transpose_weight", attr.Bool(True)) \
-        .output("y" , "DT_FLOAT16")
+        .output("y", "DT_FLOAT16")
     )
 
 # This api is auto-generated from IR QuantGroupedMatmulDequant
@@ -77064,12 +77064,12 @@ def QuantGroupedMatmulDequant(x: Tensor,
                               bias: Optional[Tensor] = None,
                               x_scale: Optional[Tensor] = None,
                               x_offset: Optional[Tensor] = None,
-                              smooth_scale: Optional[Tensor] =None,
+                              smooth_scale: Optional[Tensor] = None,
                               *,
-                              x_quant_mode: str="pertoken",
-                              transpose_weight: bool=True,
-                              dependencies=[],
-                              node_name=None):
+                              x_quant_mode: str = "pertoken",
+                              transpose_weight: bool = True,
+                              dependencies = [],
+                              node_name = None):
     """REG_OP(QuantGroupedMatmulDequant)\n
 .INPUT(x, TensorType({DT_FLOAT16}))\n
 .INPUT(quantized_weight, TensorType({DT_INT8}))\n
