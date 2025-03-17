@@ -76987,7 +76987,17 @@ def dequant_bias(x: Tensor,
 
 
 @auto_convert_to_tensor([False, False, False, False, False, False, False], [False, False, False, True, True, True, True])
-def QuantMatmulDequant(x: Tensor, quantized_weight: Tensor, weight_scale: Tensor, bias: Optional[Tensor], x_scale: Optional[Tensor], x_offset: Optional[Tensor], smooth_scale: Optional[Tensor], *, x_quant_mode: str="pertoken", transpose_weight: bool=True, dependencies=[], node_name=None):
+def QuantMatmulDequant(x: Tensor, 
+                       quantized_weight: Tensor, 
+                       weight_scale: Tensor, 
+                       bias: Optional[Tensor], 
+                       x_scale: Optional[Tensor], 
+                       x_offset: Optional[Tensor], smooth_scale: Optional[Tensor], 
+                       *, 
+                       x_quant_mode: str="pertoken", 
+                       transpose_weight: bool=True, 
+                       dependencies=[], 
+                       node_name=None):
     """REG_OP(QuantMatmulDequant)\n
 .INPUT(x, TensorType({DT_FLOAT16}))\n
 .INPUT(quantized_weight, TensorType({DT_INT8}))\n
