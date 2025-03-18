@@ -237,6 +237,27 @@ REG_OP(MatmulReduceScatter)
     .ATTR(comm_turn, Int, 0)
     .OP_END_FACTORY_REG(MatmulReduceScatter)
 
+REG_OP(MatmulReduceScatterV2)
+    .INPUT(x1, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2, DT_HIFLOAT8}))
+    .INPUT(x2, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2, DT_HIFLOAT8}))
+    .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
+    .OPTIONAL_INPUT(x1_scale, TensorType({DT_FLOAT}))
+    .OPTIONAL_INPUT(x2_scale, TensorType({DT_FLOAT}))
+    .OPTIONAL_INPUT(quant_scale, TensorType({DT_FLOAT}))
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
+    .OUTPUT(amax_out, TensorType({DT_FLOAT}))
+    .REQUIRED_ATTR(group, String)
+    .ATTR(reduce_op, String, "sum")
+    .ATTR(is_trans_a, Bool, false)
+    .ATTR(is_trans_b, Bool, false)
+    .ATTR(comm_turn, Int, 0)
+    .ATTR(rank_size, Int, 0)
+    .ATTR(block_size, Int, 0)
+    .ATTR(block_axis, Int, -1)
+    .ATTR(is_amax_out, Bool, false)
+    .ATTR(y_dtype, Int, 0)
+    .OP_END_FACTORY_REG(MatmulReduceScatterV2)
+
 /**
 * @brief Quant Batch Matmul Version 3 Calculation.
 
