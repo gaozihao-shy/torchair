@@ -23,7 +23,7 @@ class Executor {
  public:
   static Status Create(const std::shared_ptr<GraphData> &graph_data, std::unique_ptr<Executor> &executor);
   virtual ~Executor() = default;
-  virtual Status Run(const std::vector<at::Tensor> &torch_inputs,
+  virtual Status Run(const std::vector<const at::Tensor*> &torch_inputs,
                      const std::vector<c10::optional<at::Tensor>> &torch_outputs, std::vector<at::Tensor> &outputs,
                      void *stream) = 0;
 

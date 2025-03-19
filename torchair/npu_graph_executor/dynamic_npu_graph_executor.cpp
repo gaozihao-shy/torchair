@@ -50,7 +50,7 @@ Status RefreshAtTensorFromGeTensor(std::vector<T> &outputs_holder,
 }  // namespace
 
 template <typename T>
-Status DynamicNpuGraphExecutor::AssembleInputs(const std::vector<at::Tensor> &inputs, std::vector<T> &input_holders,
+Status DynamicNpuGraphExecutor::AssembleInputs(const std::vector<const at::Tensor*> &inputs, std::vector<T> &input_holders,
                                                void *stream) {
   RECORD_FUNCTION("AssembleInputs", {});
   TNG_ASSERT(graph_data_->input_placements.size() == inputs.size());
@@ -64,40 +64,40 @@ Status DynamicNpuGraphExecutor::AssembleInputs(const std::vector<at::Tensor> &in
 
   for (size_t i = 0U; i < inputs.size(); ++i) {
     if (!is_first_run && graph_data_->frozen_input_flag_list[i]) {
-      TNG_LOG(DEBUG) << "frozen input " << i << " " << DebugString(inputs[i])
+      TNG_LOG(DEBUG) << "frozen input " << i << " " << DebugString(*inputs[i])
                      << ", does not need to assemble if not in first run.";
       continue;
     }
     if (graph_data_->input_placements[i] == Placement::DEVICE) {
-      if (!inputs[i].device().is_privateuseone()) {
+      if (!(*inputs[i]).device().is_privateuseone()) {
         return Status::Error("Input %zu placement %s is incompatible with expected PrivateUse1.", i,
-                             DebugString(inputs[i].device()).c_str());
+                             DebugString((*inputs[i]).device()).c_str());
       }
 
       if (is_first_run) {
-        TNG_RETURN_IF_ERROR(AtNpuTensorToGeTensor(inputs[i], input_holders[i]));
+        TNG_RETURN_IF_ERROR(AtNpuTensorToGeTensor(*inputs[i], input_holders[i]));
       } else {
-        TNG_RETURN_IF_ERROR(AssembleDataAndStorageShapeToGe(inputs[i], input_holders[i]));
+        TNG_RETURN_IF_ERROR(AssembleDataAndStorageShapeToGe(*inputs[i], input_holders[i]));
       }
-      TNG_LOG(DEBUG) << "Assemble aten device input " << i << " " << DebugString(inputs[i]) << " to "
+      TNG_LOG(DEBUG) << "Assemble aten device input " << i << " " << DebugString(*inputs[i]) << " to "
                      << DebugString(input_holders[i]);
     } else if (graph_data_->input_placements[i] == Placement::HOST) {
-      if (!inputs[i].device().is_cpu()) {
+      if (!(*inputs[i]).device().is_cpu()) {
         return Status::Error("Input %zu placement %s is incompatible with expected CPU.", i,
-                             DebugString(inputs[i].device()).c_str());
+                             DebugString((*inputs[i]).device()).c_str());
       }
-      const at::Tensor *input = &inputs[i];
+      const at::Tensor *input = inputs[i];
       bool update_shape_flag = true;
-      if (inputs[i].sizes().size() > 1U) {  // GE只支持1维或者Scalar的Host输入
-        TNG_LOG(DEBUG) << "Host input " << i << " " << DebugString(inputs[i]) << " need copy to device";
+      if ((*inputs[i]).sizes().size() > 1U) {  // GE只支持1维或者Scalar的Host输入
+        TNG_LOG(DEBUG) << "Host input " << i << " " << DebugString(*inputs[i]) << " need copy to device";
         // if dynamo shape have change,need to update host_input_holders_
-        if (inputs[i].sizes() != host_input_holders_[i].sizes()) {
-          host_input_holders_[i] = at::empty(inputs[i].sizes(), inputs[i].options().device(at::kPrivateUse1));
+        if ((*inputs[i]).sizes() != host_input_holders_[i].sizes()) {
+          host_input_holders_[i] = at::empty((*inputs[i]).sizes(), (*inputs[i]).options().device(at::kPrivateUse1));
         } else {
           update_shape_flag = false;
         }
         size_t dst_size = static_cast<size_t>(host_input_holders_[i].numel() * host_input_holders_[i].element_size());
-        size_t src_size = static_cast<size_t>(inputs[i].numel() * inputs[i].element_size());
+        size_t src_size = static_cast<size_t>((*inputs[i]).numel() * (*inputs[i]).element_size());
         if (src_size > 0) {
           TNG_ASSERT(first_stream == stream,
                      "When the Tensor input is located on the host, the backend cannot support host input. "
@@ -109,7 +109,7 @@ Status DynamicNpuGraphExecutor::AssembleInputs(const std::vector<at::Tensor> &in
                      "during each execution.");
           auto stream_ret = aclrtSynchronizeStream(stream);
           TNG_ASSERT(stream_ret == ACL_ERROR_NONE, "ACL sync stream failed, return %d", stream_ret);
-          auto ret = aclrtMemcpy(host_input_holders_[i].data_ptr(), dst_size, inputs[i].data_ptr(), src_size,
+          auto ret = aclrtMemcpy(host_input_holders_[i].data_ptr(), dst_size, (*inputs[i]).data_ptr(), src_size,
                                  ACL_MEMCPY_HOST_TO_DEVICE);
           TNG_ASSERT(ret == ACL_ERROR_NONE, "ACL memory copy failed, return %d", ret);
         }
@@ -120,7 +120,7 @@ Status DynamicNpuGraphExecutor::AssembleInputs(const std::vector<at::Tensor> &in
       } else if (update_shape_flag) {
         TNG_RETURN_IF_ERROR(AssembleDataAndShapeToGe(*input, input_holders[i]));
       }
-      TNG_LOG(DEBUG) << "Assemble aten host input " << i << " " << DebugString(inputs[i]) << " to "
+      TNG_LOG(DEBUG) << "Assemble aten host input " << i << " " << DebugString(*inputs[i]) << " to "
                      << DebugString(input_holders[i]);
     } else {
       TNG_ASSERT(false, "Invalid Placement::UNKNOWN of input %zu.", i);
@@ -177,7 +177,7 @@ Status DynamicNpuGraphExecutor::AssembleOutputs(const std::vector<c10::optional<
   return Status::Success();
 }
 
-Status DynamicNpuGraphExecutor::Run(const std::vector<at::Tensor> &torch_inputs,
+Status DynamicNpuGraphExecutor::Run(const std::vector<const at::Tensor*> &torch_inputs,
                                     const std::vector<c10::optional<at::Tensor>> &assigned_outputs,
                                     std::vector<at::Tensor> &outputs, void *stream) {
   SetStageTime(ExecutorStage::kBegin);
@@ -216,11 +216,11 @@ Status DynamicNpuGraphExecutor::Run(const std::vector<at::Tensor> &torch_inputs,
     TNG_RETURN_IF_ERROR(RefreshAtTensorFromGeTensor(gert_outputs_holder_, assigned_outputs, outputs));
   } else {
     TNG_RETURN_IF_ERROR(AssembleInputs(torch_inputs, inputs_holder_, stream));
-
+    SetStageTime(ExecutorStage::kAssembleInputs);
     TNG_RETURN_IF_ERROR(AssembleOutputs(assigned_outputs, outputs_holder_));
-
+    SetStageTime(ExecutorStage::kAssembleOutputs);
     TNG_RETURN_IF_ERROR(Session::GetInstance().RunGraph(graph_data_->id, inputs_holder_, outputs_holder_, stream));
-
+    SetStageTime(ExecutorStage::kRunGraph);
     TNG_RETURN_IF_ERROR(RefreshAtTensorFromGeTensor(outputs_holder_, assigned_outputs, outputs));
   }
 
