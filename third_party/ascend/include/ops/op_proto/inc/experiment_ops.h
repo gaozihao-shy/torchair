@@ -1799,16 +1799,19 @@ REG_OP(MlaProlog)
     .INPUT(rope_sin, TensorType({DT_FLOAT16, DT_BF16}))
     .INPUT(rope_cos, TensorType({DT_FLOAT16, DT_BF16}))
     .INPUT(cache_index, TensorType({DT_INT64}))
-    .INPUT(kv_cache, TensorType({DT_FLOAT16, DT_BF16}))
-    .INPUT(kr_cache, TensorType({DT_FLOAT16, DT_BF16}))
-    .OPTIONAL_INPUT(dequant_scale_cq, TensorType({DT_INT64}))
-    .OPTIONAL_INPUT(dequant_scale_qc_qr, TensorType({DT_INT64}))
-    .OPTIONAL_INPUT(dequant_scale_ckv_kr, TensorType({DT_INT64}))
-    .OPTIONAL_INPUT(quant_scale_cq, TensorType({DT_FLOAT}))
-    .OUTPUT(query, TensorType({DT_FLOAT16, DT_BF16}))
-    .OUTPUT(query_rope, TensorType({DT_FLOAT16, DT_BF16}))
-    .OUTPUT(kv_cache, TensorType({DT_FLOAT16, DT_BF16}))
-    .OUTPUT(kr_cache, TensorType({DT_FLOAT16, DT_BF16}))
+    .INPUT(kv_cache, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))
+    .INPUT(kr_cache, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))
+    .OPTIONAL_INPUT(dequant_scale_x, TensorType({DT_FLOAT}))
+    .OPTIONAL_INPUT(dequant_scale_w_dq, TensorType({DT_FLOAT}))
+    .OPTIONAL_INPUT(dequant_scale_w_uq_qr, TensorType({DT_FLOAT}))
+    .OPTIONAL_INPUT(dequant_scale_w_dkv_kr, TensorType({DT_FLOAT}))
+    .OPTIONAL_INPUT(quant_scale_ckv, TensorType({DT_FLOAT}))
+    .OPTIONAL_INPUT(quant_scale_ckr, TensorType({DT_FLOAT}))
+    .OPTIONAL_INPUT(smooth_scales_cq, TensorType({DT_FLOAT}))
+    .OUTPUT(query, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))
+    .OUTPUT(query_rope, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))
+    .OUTPUT(kv_cache, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))
+    .OUTPUT(kr_cache, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))
     .ATTR(rmsnorm_epsilon_cq, Float, 1e-05)
     .ATTR(rmsnorm_epsilon_ckv, Float, 1e-05)
     .ATTR(cache_mode, String, "BNSD")
@@ -2184,6 +2187,74 @@ REG_OP(ForeachAddListInplace)
     .DYNAMIC_INPUT(x2, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32}))
     .INPUT(alpha, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32}))
     .OP_END_FACTORY_REG(ForeachAddListInplace)
+
+
+/**
+* @brief QuantMatmulDequant operator interface implementation.
+
+* @par Inputs
+* @li x: A Tensor. Support dtype: float16, dimension must be 2, support format: ND.
+* @li quantized_weight: A Tensor. Support dtype: int8, dimension must be 2, support format: ND,NZ.
+* @li weight_scale: A Tensor. Support dtype: float32, support format: ND.
+* @li bias: A optional Tensor. Support dtype: int32, support format: ND.
+* @li x_scale: A optional Tensor. Support dtype: float32, support format: ND.
+* @li x_offset: A optional Tensor. Support dtype: float32, support format: ND.
+* @li smooth_scale: A optional Tensor. Support dtype: float16, support format: ND.
+
+* @par Attributes
+* @li x_quant_mode: dtype: String.
+* @li transpose_weight: dtype: Bool.
+
+* @par Outputs
+* @li y: A Tensor. Support dtype: float16, support format: ND.
+*/
+REG_OP(QuantMatmulDequant)
+    .INPUT(x, TensorType({DT_FLOAT16}))
+    .INPUT(quantized_weight, TensorType({DT_INT8}))
+    .INPUT(weight_scale, TensorType({DT_FLOAT}))
+    .OPTIONAL_INPUT(bias, TensorType({DT_INT32}))
+    .OPTIONAL_INPUT(x_scale, TensorType({DT_FLOAT}))
+    .OPTIONAL_INPUT(x_offset, TensorType({DT_FLOAT}))
+    .OPTIONAL_INPUT(smooth_scale, TensorType({DT_FLOAT16}))
+    .OUTPUT(y, TensorType({DT_FLOAT16}))
+    .ATTR(x_quant_mode, String, "pertoken")
+    .ATTR(transpose_weight, Bool, true)
+    .OP_END_FACTORY_REG(QuantMatmulDequant)
+
+
+/**
+* @brief QuantGroupedMatmulDequant operator interface implementation.
+
+* @par Inputs
+* @li x: A Tensor. Support dtype: float16, dimension must be 2, support format: ND.
+* @li quantized_weight: A Tensor. Support dtype: int8, dimension must be 3, support format: ND,NZ.
+* @li weight_scale: A Tensor. Support dtype: float32, support format: ND.
+* @li group_list: A Tensor. Support dtype: int64, support format: ND.
+* @li bias: A optional Tensor. Support dtype: int32, support format: ND.
+* @li x_scale: A optional Tensor. Support dtype: float32, support format: ND.
+* @li x_offset: A optional Tensor. Support dtype: float32, support format: ND.
+* @li smooth_scale: A optional Tensor. Support dtype: float16, support format: ND.
+
+* @par Attributes
+* @li x_quant_mode: dtype: String.
+* @li transpose_weight: dtype: Bool.
+
+* @par Outputs
+* @li y: A Tensor. Support dtype: float16, support format: ND.
+*/
+REG_OP(QuantGroupedMatmulDequant)
+    .INPUT(x, TensorType({DT_FLOAT16}))
+    .INPUT(quantized_weight, TensorType({DT_INT8}))
+    .INPUT(weight_scale, TensorType({DT_FLOAT}))
+    .INPUT(group_list, TensorType({DT_INT64}))
+    .OPTIONAL_INPUT(bias, TensorType({DT_INT32}))
+    .OPTIONAL_INPUT(x_scale, TensorType({DT_FLOAT}))
+    .OPTIONAL_INPUT(x_offset, TensorType({DT_FLOAT}))
+    .OPTIONAL_INPUT(smooth_scale, TensorType({DT_FLOAT16}))
+    .OUTPUT(y, TensorType({DT_FLOAT16}))
+    .ATTR(x_quant_mode, String, "pertoken")
+    .ATTR(transpose_weight, Bool, true)
+    .OP_END_FACTORY_REG(QuantGroupedMatmulDequant)
 
 
 /**

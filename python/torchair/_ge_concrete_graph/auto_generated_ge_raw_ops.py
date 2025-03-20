@@ -15206,6 +15206,64 @@ def ApplyAdamW(var: Tensor, m: Tensor, v: Tensor, beta1_power: Tensor, beta2_pow
     return var, m, v
 
 
+@auto_convert_to_tensor([False, False, False, False, False], [False, False, False, False, True])
+def AddLora(y: Tensor, x: Tensor, weightB: Tensor, indices: Tensor, weightA: Optional[Tensor], *,
+            layer_idx: int=0, scale: float=0.001000, y_offset: int=0, y_slice_size: int=-1, dependencies=[], node_name=None):
+    """REG_OP(AddLora)\n
+    .INPUT(y, TensorType({DT_FLOAT16}))\n
+    .INPUT(x, TensorType({DT_FLOAT16}))\n
+    .INPUT(weightB, TensorType({DT_FLOAT16}))\n
+    .INPUT(indices, TensorType({DT_INT32}))\n
+    .OPTIONAL_INPUT(weightA, TensorType({DT_FLOAT16}))\n
+    .ATTR(layer_idx, Int, 0)\n
+    .ATTR(scale, Float, 1e-3)\n
+    .ATTR(y_offset, Int, 0)\n
+    .ATTR(y_slice_size, Int, -1)\n
+    .OUTPUT(y, TensorType({DT_FLOAT16}))\n
+    """
+
+    # process inputs
+    inputs = {
+        "y": y,
+        "x": x,
+        "weightB": weightB,
+        "indices": indices,
+        "weightA": weightA,
+    }
+
+    # process attrs
+    attrs = {
+        "layer_idx": attr.Int(layer_idx),
+        "scale": attr.Float(scale),
+        "y_offset": attr.Int(y_offset),
+        "y_slice_size": attr.Int(y_slice_size),
+    }
+
+    # process outputs
+    outputs = [
+    "y",
+    ]
+
+    return ge_op(
+        op_type="AddLora",
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
+        dependencies=dependencies,
+        ir=IrDef("AddLora") \
+        .input("y", "DT_FLOAT16") \
+        .input("x", "DT_FLOAT16") \
+        .input("weightB", "DT_FLOAT16") \
+        .input("indices", "DT_INT32") \
+        .optional_input("weightA", "DT_FLOAT16") \
+        .attr("layer_idx", attr.Int(0)) \
+        .attr("scale", attr.Float(0.001000)) \
+        .attr("y_offset", attr.Int(0)) \
+        .attr("y_slice_size", attr.Int(-1)) \
+        .output("y", "DT_FLOAT16")
+    )
+
+
 # This api is auto-generated from IR ScanSQCodes
 @auto_convert_to_tensor([False, False, False, False, False, False, False], [False, False, False, False, False, False, False], inputs_tensor_type=[TensorType.TT_UNKNOWN, TensorType.TT_UNKNOWN, TensorType.TT_INDEX_NUMBER, TensorType.TT_INDEX_NUMBER, TensorType.TT_INDEX_NUMBER, TensorType.TT_UNKNOWN, TensorType.TT_UNKNOWN])
 def ScanSQCodes(ivf: Tensor, query: Tensor, bucket_list: Tensor, bucket_limits: Tensor, bucket_offsets: Tensor, vmin: Tensor, vdiff: Tensor, *, total_limit: int, group_size: int=64, extreme_mode: int=0, dependencies=[], node_name=None):
@@ -18556,10 +18614,10 @@ def IncreFlashAttention(query: Tensor,
 
 
 # This api is auto-generated from IR MlaProlog
-@auto_convert_to_tensor(
-    [False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False], 
-    [False, False, False, False, False, False, False, False, False, False, False, False, True, True, True, True])
-def MlaProlog(token_x: Tensor, weight_dq: Tensor, weight_uq_qr: Tensor, weight_uk: Tensor, weight_dkv_kr: Tensor, rmsnorm_gamma_cq: Tensor, rmsnorm_gamma_ckv: Tensor, rope_sin: Tensor, rope_cos: Tensor, cache_index: Tensor, kv_cache: Tensor, kr_cache: Tensor, dequant_scale_cq: Optional[Tensor], dequant_scale_qc_qr: Optional[Tensor], dequant_scale_ckv_kr: Optional[Tensor], quant_scale_cq: Optional[Tensor], *, rmsnorm_epsilon_cq: float=0.000010, rmsnorm_epsilon_ckv: float=0.000010, cache_mode: str="BNSD", dependencies=[], node_name=None):
+@auto_convert_to_tensor([False, False, False, False, False, False, False, False, False, False,
+False, False, False, False, False, False, False, False, False], [False, False, False, False,
+False, False, False, False, False, False, False, False, True, True, True, True, True, True, True])
+def MlaProlog(token_x: Tensor, weight_dq: Tensor, weight_uq_qr: Tensor, weight_uk: Tensor, weight_dkv_kr: Tensor, rmsnorm_gamma_cq: Tensor, rmsnorm_gamma_ckv: Tensor, rope_sin: Tensor, rope_cos: Tensor, cache_index: Tensor, kv_cache: Tensor, kr_cache: Tensor, dequant_scale_x: Optional[Tensor], dequant_scale_w_dq: Optional[Tensor], dequant_scale_w_uq_qr: Optional[Tensor], dequant_scale_w_dkv_kr: Optional[Tensor], quant_scale_ckv: Optional[Tensor], quant_scale_ckr: Optional[Tensor], smooth_scales_cq: Optional[Tensor], *, rmsnorm_epsilon_cq: float=0.000010, rmsnorm_epsilon_ckv: float=0.000010, cache_mode: str="BNSD", dependencies=[], node_name=None):
     """REG_OP(MlaProlog)\n
 .INPUT(token_x, TensorType({DT_INT8, DT_BF16}))\n
 .INPUT(weight_dq, TensorType({DT_INT8, DT_BF16}))\n
@@ -18571,87 +18629,165 @@ def MlaProlog(token_x: Tensor, weight_dq: Tensor, weight_uq_qr: Tensor, weight_u
 .INPUT(rope_sin, TensorType({DT_FLOAT16, DT_BF16}))\n
 .INPUT(rope_cos, TensorType({DT_FLOAT16, DT_BF16}))\n
 .INPUT(cache_index, TensorType({DT_INT64}))\n
-.INPUT(kv_cache, TensorType({DT_FLOAT16, DT_BF16}))\n
-.INPUT(kr_cache, TensorType({DT_FLOAT16, DT_BF16}))\n
-.OPTIONAL_INPUT(dequant_scale_cq, TensorType({DT_INT64}))\n
-.OPTIONAL_INPUT(dequant_scale_qc_qr, TensorType({DT_INT64}))\n
-.OPTIONAL_INPUT(dequant_scale_ckv_kr, TensorType({DT_INT64}))\n
-.OPTIONAL_INPUT(quant_scale_cq, TensorType({DT_FLOAT}))\n
+.INPUT(kv_cache, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))\n
+.INPUT(kr_cache, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))\n
+.OPTIONAL_INPUT(dequant_scale_x, TensorType({DT_FLOAT}))\n
+.OPTIONAL_INPUT(dequant_scale_w_dq, TensorType({DT_FLOAT}))\n
+.OPTIONAL_INPUT(dequant_scale_w_uq_qr, TensorType({DT_FLOAT}))\n
+.OPTIONAL_INPUT(dequant_scale_w_dkv_kr, TensorType({DT_FLOAT}))\n
+.OPTIONAL_INPUT(quant_scale_ckv, TensorType({DT_FLOAT}))\n
+.OPTIONAL_INPUT(quant_scale_ckr, TensorType({DT_FLOAT}))\n
+.OPTIONAL_INPUT(smooth_scales_cq, TensorType({DT_FLOAT}))\n
+.OUTPUT(query, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))\n
+.OUTPUT(query_rope, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))\n
+.OUTPUT(kv_cache, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))\n
+.OUTPUT(kr_cache, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))\n
 .ATTR(rmsnorm_epsilon_cq, Float, 1e-05)\n
 .ATTR(rmsnorm_epsilon_ckv, Float, 1e-05)\n
 .ATTR(cache_mode, String, "BNSD")\n
-.OUTPUT(query, TensorType({DT_FLOAT16, DT_BF16}))\n
-.OUTPUT(query_rope, TensorType({DT_FLOAT16, DT_BF16}))\n
-.OUTPUT(kv_cache, TensorType({DT_FLOAT16, DT_BF16}))\n
-.OUTPUT(kr_cache, TensorType({DT_FLOAT16, DT_BF16}))\n
 """
 
+    op = get_default_ge_graph().op.add()
+    op.type = "MlaProlog"
+    op.name = next_unique_name(node_name, "MlaProlog")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
     # process inputs
-    inputs = {
-        "token_x": token_x,
-        "weight_dq": weight_dq,
-        "weight_uq_qr": weight_uq_qr,
-        "weight_uk": weight_uk,
-        "weight_dkv_kr": weight_dkv_kr,
-        "rmsnorm_gamma_cq": rmsnorm_gamma_cq,
-        "rmsnorm_gamma_ckv": rmsnorm_gamma_ckv,
-        "rope_sin": rope_sin,
-        "rope_cos": rope_cos,
-        "cache_index": cache_index,
-        "kv_cache": kv_cache,
-        "kr_cache": kr_cache,
-        "dequant_scale_cq": dequant_scale_cq,
-        "dequant_scale_qc_qr": dequant_scale_qc_qr,
-        "dequant_scale_ckv_kr": dequant_scale_ckv_kr,
-        "quant_scale_cq": quant_scale_cq,
-    }
+    op.input.append(token_x.tensor)
+    op.input_desc.add().CopyFrom(token_x.desc)
+    op.input_desc[-1].name = "token_x"
+
+    op.input.append(weight_dq.tensor)
+    op.input_desc.add().CopyFrom(weight_dq.desc)
+    op.input_desc[-1].name = "weight_dq"
+
+    op.input.append(weight_uq_qr.tensor)
+    op.input_desc.add().CopyFrom(weight_uq_qr.desc)
+    op.input_desc[-1].name = "weight_uq_qr"
+
+    op.input.append(weight_uk.tensor)
+    op.input_desc.add().CopyFrom(weight_uk.desc)
+    op.input_desc[-1].name = "weight_uk"
+
+    op.input.append(weight_dkv_kr.tensor)
+    op.input_desc.add().CopyFrom(weight_dkv_kr.desc)
+    op.input_desc[-1].name = "weight_dkv_kr"
+
+    op.input.append(rmsnorm_gamma_cq.tensor)
+    op.input_desc.add().CopyFrom(rmsnorm_gamma_cq.desc)
+    op.input_desc[-1].name = "rmsnorm_gamma_cq"
+
+    op.input.append(rmsnorm_gamma_ckv.tensor)
+    op.input_desc.add().CopyFrom(rmsnorm_gamma_ckv.desc)
+    op.input_desc[-1].name = "rmsnorm_gamma_ckv"
+
+    op.input.append(rope_sin.tensor)
+    op.input_desc.add().CopyFrom(rope_sin.desc)
+    op.input_desc[-1].name = "rope_sin"
+
+    op.input.append(rope_cos.tensor)
+    op.input_desc.add().CopyFrom(rope_cos.desc)
+    op.input_desc[-1].name = "rope_cos"
+
+    op.input.append(cache_index.tensor)
+    op.input_desc.add().CopyFrom(cache_index.desc)
+    op.input_desc[-1].name = "cache_index"
+
+    op.input.append(kv_cache.tensor)
+    op.input_desc.add().CopyFrom(kv_cache.desc)
+    op.input_desc[-1].name = "kv_cache"
+
+    op.input.append(kr_cache.tensor)
+    op.input_desc.add().CopyFrom(kr_cache.desc)
+    op.input_desc[-1].name = "kr_cache"
+
+    if dequant_scale_x is not None:
+        op.input.append(dequant_scale_x.tensor)
+        op.input_desc.add().CopyFrom(dequant_scale_x.desc)
+        op.input_desc[-1].name = "dequant_scale_x"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "dequant_scale_x"
+
+    if dequant_scale_w_dq is not None:
+        op.input.append(dequant_scale_w_dq.tensor)
+        op.input_desc.add().CopyFrom(dequant_scale_w_dq.desc)
+        op.input_desc[-1].name = "dequant_scale_w_dq"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "dequant_scale_w_dq"
+
+    if dequant_scale_w_uq_qr is not None:
+        op.input.append(dequant_scale_w_uq_qr.tensor)
+        op.input_desc.add().CopyFrom(dequant_scale_w_uq_qr.desc)
+        op.input_desc[-1].name = "dequant_scale_w_uq_qr"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "dequant_scale_w_uq_qr"
+
+    if dequant_scale_w_dkv_kr is not None:
+        op.input.append(dequant_scale_w_dkv_kr.tensor)
+        op.input_desc.add().CopyFrom(dequant_scale_w_dkv_kr.desc)
+        op.input_desc[-1].name = "dequant_scale_w_dkv_kr"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "dequant_scale_w_dkv_kr"
+
+    if quant_scale_ckv is not None:
+        op.input.append(quant_scale_ckv.tensor)
+        op.input_desc.add().CopyFrom(quant_scale_ckv.desc)
+        op.input_desc[-1].name = "quant_scale_ckv"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "quant_scale_ckv"
+
+    if quant_scale_ckr is not None:
+        op.input.append(quant_scale_ckr.tensor)
+        op.input_desc.add().CopyFrom(quant_scale_ckr.desc)
+        op.input_desc[-1].name = "quant_scale_ckr"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "quant_scale_ckr"
+
+    if smooth_scales_cq is not None:
+        op.input.append(smooth_scales_cq.tensor)
+        op.input_desc.add().CopyFrom(smooth_scales_cq.desc)
+        op.input_desc[-1].name = "smooth_scales_cq"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "smooth_scales_cq"
 
     # process attrs
-    attrs = {
-        "rmsnorm_epsilon_cq": attr.Float(rmsnorm_epsilon_cq),
-        "rmsnorm_epsilon_ckv": attr.Float(rmsnorm_epsilon_ckv),
-        "cache_mode": attr.Str(cache_mode),
-    }
+    op.attr["rmsnorm_epsilon_cq"].f = rmsnorm_epsilon_cq
+    op.attr["rmsnorm_epsilon_ckv"].f = rmsnorm_epsilon_ckv
+    op.attr["cache_mode"].s = compat_as_bytes(cache_mode)
 
     # process outputs
-    outputs = [
-    "query",
-    "query_rope",
-    "kv_cache",
-    "kr_cache",
-    ]
+    output_index = 0
+    op.output_desc.add().name = "query"
+    query = Tensor(op, output_index)
+    output_index += 1
+    op.output_desc.add().name = "query_rope"
+    query_rope = Tensor(op, output_index)
+    output_index += 1
+    op.output_desc.add().name = "kv_cache"
+    kv_cache = Tensor(op, output_index)
+    output_index += 1
+    op.output_desc.add().name = "kr_cache"
+    kr_cache = Tensor(op, output_index)
+    output_index += 1
 
-    return ge_op(
-        op_type="MlaProlog",
-        inputs=inputs,
-        attrs=attrs,
-        outputs=outputs,
-        dependencies=dependencies,
-        ir=IrDef("MlaProlog") \
-        .input("token_x", "DT_INT8, DT_BF16") \
-        .input("weight_dq", "DT_INT8, DT_BF16") \
-        .input("weight_uq_qr", "DT_INT8, DT_BF16") \
-        .input("weight_uk", "DT_FLOAT16, DT_BF16") \
-        .input("weight_dkv_kr", "DT_INT8, DT_BF16") \
-        .input("rmsnorm_gamma_cq", "DT_FLOAT16, DT_BF16") \
-        .input("rmsnorm_gamma_ckv", "DT_FLOAT16, DT_BF16") \
-        .input("rope_sin", "DT_FLOAT16, DT_BF16") \
-        .input("rope_cos", "DT_FLOAT16, DT_BF16") \
-        .input("cache_index", "DT_INT64") \
-        .input("kv_cache", "DT_FLOAT16, DT_BF16") \
-        .input("kr_cache", "DT_FLOAT16, DT_BF16") \
-        .optional_input("dequant_scale_cq", "DT_INT64") \
-        .optional_input("dequant_scale_qc_qr", "DT_INT64") \
-        .optional_input("dequant_scale_ckv_kr", "DT_INT64") \
-        .optional_input("quant_scale_cq", "DT_FLOAT") \
-        .attr("rmsnorm_epsilon_cq", attr.Float(0.000010)) \
-        .attr("rmsnorm_epsilon_ckv", attr.Float(0.000010)) \
-        .attr("cache_mode", attr.Str("BNSD")) \
-        .output("query" , "DT_FLOAT16, DT_BF16") \
-        .output("query_rope" , "DT_FLOAT16, DT_BF16") \
-        .output("kv_cache" , "DT_FLOAT16, DT_BF16") \
-        .output("kr_cache" , "DT_FLOAT16, DT_BF16")
-    )
+    return query, query_rope, kv_cache, kr_cache
 
 
 # This api is auto-generated from IR PromptFlashAttention
@@ -23392,14 +23528,15 @@ def HcomAllGather(x: Tensor, *, rank_size: int, group: str, fusion: int=0, fusio
 
 
 # This api is auto-generated from IR HcomAllGatherV
-@auto_convert_to_tensor([False, False, False, False], [False, False, False, False])
-def HcomAllGatherV(x: Tensor, send_count: Tensor, recv_counts: Tensor, recv_displs: Tensor, *, group: str, dependencies=[], node_name=None):
+@auto_convert_to_tensor([False, False, False, False], [False, False, False, True])
+def HcomAllGatherV(x: Tensor, send_count: Tensor, recv_counts: Tensor, recv_displacements: Optional[Tensor], *,
+                   group: str, dependencies=[], node_name=None):
     """REG_OP(HcomAllGatherV)\n
-    .INPUT(x, TensorType({DT_FLOAT, DT_INT32, DT_INT8, DT_INT16, DT_FLOAT16, DT_INT64}))\n
+    .INPUT(x, TensorType({DT_FLOAT, DT_INT32, DT_INT8, DT_INT16, DT_FLOAT16, DT_UINT8, DT_UINT16, DT_UINT32}))\n
     .INPUT(send_count, TensorType({DT_INT64}))\n
-    .OUTPUT(y, TensorType({DT_FLOAT, DT_INT32, DT_INT8, DT_INT16, DT_FLOAT16, DT_INT64}))\n
+    .OUTPUT(y, TensorType({DT_FLOAT, DT_INT32, DT_INT8, DT_INT16, DT_FLOAT16, DT_UINT8, DT_UINT16, DT_UINT32}))\n
     .INPUT(recv_counts, TensorType({DT_INT64}))\n
-    .INPUT(recv_displs, TensorType({DT_INT64}))\n
+    .OPTIONAL_INPUT(recv_displacements, TensorType({DT_INT64}))\n
     .REQUIRED_ATTR(group, String)\n
     """
 
@@ -23408,7 +23545,7 @@ def HcomAllGatherV(x: Tensor, send_count: Tensor, recv_counts: Tensor, recv_disp
         "x": x,
         "send_count": send_count,
         "recv_counts": recv_counts,
-        "recv_displs": recv_displs,
+        "recv_displacements": recv_displacements,
     }
 
     # process attrs
@@ -23418,7 +23555,7 @@ def HcomAllGatherV(x: Tensor, send_count: Tensor, recv_counts: Tensor, recv_disp
 
     # process outputs
     outputs = [
-    "y",
+        "y",
     ]
 
     return ge_op(
@@ -23428,12 +23565,12 @@ def HcomAllGatherV(x: Tensor, send_count: Tensor, recv_counts: Tensor, recv_disp
         outputs=outputs,
         dependencies=dependencies,
         ir=IrDef("HcomAllGatherV") \
-        .input("x", "DT_FLOAT, DT_INT32, DT_INT8, DT_INT16, DT_FLOAT16, DT_INT64") \
+        .input("x", "DT_FLOAT, DT_INT32, DT_INT8, DT_INT16, DT_FLOAT16, DT_UINT8, DT_UINT16, DT_UINT32") \
         .input("send_count", "DT_INT64") \
         .input("recv_counts", "DT_INT64") \
-        .input("recv_displs", "DT_INT64") \
+        .optional_input("recv_displacements", "DT_INT64") \
         .required_attr("group", attr.Str) \
-        .output("y", "DT_FLOAT, DT_INT32, DT_INT8, DT_INT16, DT_FLOAT16, DT_INT64")
+        .output("y", "DT_FLOAT, DT_INT32, DT_INT8, DT_INT16, DT_FLOAT16, DT_UINT8, DT_UINT16, DT_UINT32")
     )
 
 
@@ -23611,14 +23748,15 @@ def HcomReduceScatter(x: Tensor, *, reduction: str, group: str, rank_size: int, 
 
 
 # This api is auto-generated from IR HcomReduceScatterV
-@auto_convert_to_tensor([False, False, False, False], [False, False, False, False])
-def HcomReduceScatterV(x: Tensor, send_counts: Tensor, send_displs: Tensor, recv_count: Tensor, *, reduction: str, group: str, dependencies=[], node_name=None):
+@auto_convert_to_tensor([False, False, False, False], [False, False, False, True])
+def HcomReduceScatterV(x: Tensor, recv_count: Tensor, send_counts: Tensor, send_displacements: Optional[Tensor], *,
+                       reduction: str, group: str, dependencies=[], node_name=None):
     """REG_OP(HcomReduceScatterV)\n
-    .INPUT(x, TensorType({DT_FLOAT, DT_INT32, DT_INT8, DT_INT16, DT_FLOAT16, DT_INT64}))\n
-    .INPUT(send_counts, TensorType({DT_INT64}))\n
-    .INPUT(send_displs, TensorType({DT_INT64}))\n
-    .OUTPUT(y, TensorType({DT_FLOAT, DT_INT32, DT_INT8, DT_INT16, DT_FLOAT16, DT_INT64}))\n
+    .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_INT16, DT_INT8}))\n
     .INPUT(recv_count, TensorType({DT_INT64}))\n
+    .INPUT(send_counts, TensorType({DT_INT64}))\n
+    .OPTIONAL_INPUT(send_displacements, TensorType({DT_INT64}))\n
+    .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_INT16, DT_INT8}))\n
     .REQUIRED_ATTR(reduction, String)\n
     .REQUIRED_ATTR(group, String)\n
     """
@@ -23626,9 +23764,9 @@ def HcomReduceScatterV(x: Tensor, send_counts: Tensor, send_displs: Tensor, recv
     # process inputs
     inputs = {
         "x": x,
-        "send_counts": send_counts,
-        "send_displs": send_displs,
         "recv_count": recv_count,
+        "send_counts": send_counts,
+        "send_displacements": send_displacements,
     }
 
     # process attrs
@@ -23639,7 +23777,7 @@ def HcomReduceScatterV(x: Tensor, send_counts: Tensor, send_displs: Tensor, recv
 
     # process outputs
     outputs = [
-    "y",
+        "y",
     ]
 
     return ge_op(
@@ -23649,13 +23787,13 @@ def HcomReduceScatterV(x: Tensor, send_counts: Tensor, send_displs: Tensor, recv
         outputs=outputs,
         dependencies=dependencies,
         ir=IrDef("HcomReduceScatterV") \
-        .input("x", "DT_FLOAT, DT_INT32, DT_INT8, DT_INT16, DT_FLOAT16, DT_INT64") \
-        .input("send_counts", "DT_INT64") \
-        .input("send_displs", "DT_INT64") \
+        .input("x", "DT_FLOAT, DT_FLOAT16, DT_INT32, DT_INT16, DT_INT8") \
         .input("recv_count", "DT_INT64") \
+        .input("send_counts", "DT_INT64") \
+        .optional_input("send_displacements", "DT_INT64") \
         .required_attr("reduction", attr.Str) \
         .required_attr("group", attr.Str) \
-        .output("y", "DT_FLOAT, DT_INT32, DT_INT8, DT_INT16, DT_FLOAT16, DT_INT64")
+        .output("y", "DT_FLOAT, DT_FLOAT16, DT_INT32, DT_INT16, DT_INT8")
     )
 
 
@@ -76923,6 +77061,150 @@ def dequant_bias(x: Tensor,
 
     return y
 
+# This api is auto-generated from IR QuantMatmulDequant
+
+
+@auto_convert_to_tensor([False, False, False, False, False, False, False], [False, False, False, True, True, True, True])
+def QuantMatmulDequant(x: Tensor,
+                       quantized_weight: Tensor,
+                       weight_scale: Tensor,
+                       bias: Optional[Tensor] = None,
+                       x_scale: Optional[Tensor] = None,
+                       x_offset: Optional[Tensor] = None,
+                       smooth_scale: Optional[Tensor] = None,
+                       *,
+                       x_quant_mode: str = "pertoken",
+                       transpose_weight: bool = True,
+                       dependencies = [],
+                       node_name = None):
+    """REG_OP(QuantMatmulDequant)\n
+.INPUT(x, TensorType({DT_FLOAT16}))\n
+.INPUT(quantized_weight, TensorType({DT_INT8}))\n
+.INPUT(weight_scale, TensorType({DT_FLOAT}))\n
+.OPTIONAL_INPUT(bias, TensorType({DT_INT32}))\n
+.OPTIONAL_INPUT(x_scale, TensorType({DT_FLOAT}))\n
+.OPTIONAL_INPUT(x_offset, TensorType({DT_FLOAT}))\n
+.OPTIONAL_INPUT(smooth_scale, TensorType({DT_FLOAT16}))\n
+.OUTPUT(y, TensorType({DT_FLOAT16}))\n
+.ATTR(x_quant_mode, String, "pertoken")\n
+.ATTR(transpose_weight, Bool, true)\n
+"""
+
+    # process inputs
+    inputs = {
+        "x": x,
+        "quantized_weight": quantized_weight,
+        "weight_scale": weight_scale,
+        "bias": bias,
+        "x_scale": x_scale,
+        "x_offset": x_offset,
+        "smooth_scale": smooth_scale,
+    }
+
+    # process attrs
+    attrs = {
+        "x_quant_mode": attr.Str(x_quant_mode),
+        "transpose_weight": attr.Bool(transpose_weight),
+    }
+
+    # process outputs
+    outputs = [
+    "y",
+    ]
+
+    return ge_op(
+        op_type="QuantMatmulDequant",
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
+        dependencies=dependencies,
+        ir=IrDef("QuantMatmulDequant") \
+        .input("x", "DT_FLOAT16") \
+        .input("quantized_weight", "DT_INT8") \
+        .input("weight_scale", "DT_FLOAT") \
+        .optional_input("bias", "DT_INT32") \
+        .optional_input("x_scale", "DT_FLOAT") \
+        .optional_input("x_offset", "DT_FLOAT") \
+        .optional_input("smooth_scale", "DT_FLOAT16") \
+        .attr("x_quant_mode", attr.Str("pertoken")) \
+        .attr("transpose_weight", attr.Bool(True)) \
+        .output("y", "DT_FLOAT16")
+    )
+
+# This api is auto-generated from IR QuantGroupedMatmulDequant
+
+
+@auto_convert_to_tensor([False, False, False, False, False, False, False, False], [False, False, False, False, True, True, True, True])
+def QuantGroupedMatmulDequant(x: Tensor,
+                              quantized_weight: Tensor,
+                              weight_scale: Tensor,
+                              group_list: Tensor,
+                              bias: Optional[Tensor] = None,
+                              x_scale: Optional[Tensor] = None,
+                              x_offset: Optional[Tensor] = None,
+                              smooth_scale: Optional[Tensor] = None,
+                              *,
+                              x_quant_mode: str = "pertoken",
+                              transpose_weight: bool = True,
+                              dependencies = [],
+                              node_name = None):
+    """REG_OP(QuantGroupedMatmulDequant)\n
+.INPUT(x, TensorType({DT_FLOAT16}))\n
+.INPUT(quantized_weight, TensorType({DT_INT8}))\n
+.INPUT(weight_scale, TensorType({DT_FLOAT}))\n
+.INPUT(group_list, TensorType({DT_INT64}))\n
+.OPTIONAL_INPUT(bias, TensorType({DT_INT32}))\n
+.OPTIONAL_INPUT(x_scale, TensorType({DT_FLOAT}))\n
+.OPTIONAL_INPUT(x_offset, TensorType({DT_FLOAT}))\n
+.OPTIONAL_INPUT(smooth_scale, TensorType({DT_FLOAT16}))\n
+.OUTPUT(y, TensorType({DT_FLOAT16}))\n
+.ATTR(x_quant_mode, String, "pertoken")\n
+.ATTR(transpose_weight, Bool, true)\n
+"""
+
+    # process inputs
+    inputs = {
+        "x": x,
+        "quantized_weight": quantized_weight,
+        "weight_scale": weight_scale,
+        "group_list": group_list,
+        "bias": bias,
+        "x_scale": x_scale,
+        "x_offset": x_offset,
+        "smooth_scale": smooth_scale,
+    }
+
+    # process attrs
+    attrs = {
+        "x_quant_mode": attr.Str(x_quant_mode),
+        "transpose_weight": attr.Bool(transpose_weight),
+    }
+
+    # process outputs
+    outputs = [
+    "y",
+    ]
+
+    return ge_op(
+        op_type="QuantGroupedMatmulDequant",
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
+        dependencies=dependencies,
+        ir=IrDef("QuantGroupedMatmulDequant") \
+        .input("x", "DT_FLOAT16") \
+        .input("quantized_weight", "DT_INT8") \
+        .input("weight_scale", "DT_FLOAT") \
+        .input("group_list", "DT_INT64") \
+        .optional_input("bias", "DT_INT32") \
+        .optional_input("x_scale", "DT_FLOAT") \
+        .optional_input("x_offset", "DT_FLOAT") \
+        .optional_input("smooth_scale", "DT_FLOAT16") \
+        .attr("x_quant_mode", attr.Str("pertoken")) \
+        .attr("transpose_weight", attr.Bool(True)) \
+        .output("y", "DT_FLOAT16")
+    )
+
 # This api is auto-generated from IR Sxpy
 @auto_convert_to_tensor([False, False, False], [False, False, True])
 def Sxpy(x1: Tensor, 
@@ -77274,11 +77556,20 @@ def TransQuantParamV2(scale: Tensor, offset: Optional[Tensor], *, dependencies=[
 
 # This api is auto-generated from IR FlatQuant
 @auto_convert_to_tensor([False, False, False], [False, False, False])
-def FlatQuant(x: Tensor, kronecker_p1: Tensor, kronecker_p2: Tensor, *, dependencies=[], node_name=None):
+def FlatQuant(
+    x: Tensor, 
+    kronecker_p1: Tensor,
+    kronecker_p2: Tensor, *,
+    clip_ratio: float = 1.000000,
+    dst_dtype: int = 2,
+    dependencies=[],
+    node_name=None):
     """REG_OP(FlatQuant)\n
     .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))\n
     .INPUT(kronecker_p1, TensorType({DT_FLOAT16, DT_BF16}))\n
     .INPUT(kronecker_p2, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .ATTR(clip_ratio, Float, 1.000000)\n
+    .ATTR(dst_dtype, Int, 2)\n
     .OUTPUT(out, TensorType({DT_INT4}))\n
     .OUTPUT(quant_scale, TensorType({DT_FLOAT32}))\n
     """
@@ -77304,7 +77595,8 @@ def FlatQuant(x: Tensor, kronecker_p1: Tensor, kronecker_p2: Tensor, *, dependen
 
 
     # process attrs
-
+    op.attr["clip_ratio"].f = clip_ratio
+    op.attr["dst_dtype"].i = dst_dtype
     # process outputs
     output_index = 0
     op.output_desc.add().name = "out"
