@@ -154,16 +154,17 @@ class AclGraphInterpreter(Interpreter):
         meta_outs = super().run(*args, **kwargs)
 
         # do some optimization pass
-        optimized_graph_module = self.optimize_graph_module(self.module)
+        optimized_graph_module = self.optimize_graph_module(self.module, *args, **kwargs)
         self._graph._optimized_module = optimized_graph_module
 
         return self._graph
 
-    def optimize_graph_module(self, graph_module: torch.fx.GraphModule):
+    def optimize_graph_module(self, graph_module: torch.fx.GraphModule, *args, **kwargs):
         logger.debug('before graph optimization, graph is %s', graph_module.graph)
 
         # graph optimization passes here, e.g. IFA
-        optimized_graph_module = graph_module
+        from torchair._aclgraph.graph_pass import reinplace_pass
+        optimized_graph_module = reinplace_pass(graph_module, *args, **kwargs)
 
         logger.debug('after graph optimization, graph is %s', optimized_graph_module.graph)
         return optimized_graph_module
