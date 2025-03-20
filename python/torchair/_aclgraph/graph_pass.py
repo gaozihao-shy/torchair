@@ -5,7 +5,7 @@ from torch.fx.passes.reinplace import reinplace, _maybe_get_inplace_op
 
 def in_place_optimization_pass(gm: GraphModule) -> GraphModule:
     """
-    optimize£º
+    optimizeï¼š
     1. match pattern: out-place op + copy_ op
     2. replace to in-place op, removing unnessary copy
     """
@@ -27,7 +27,8 @@ def in_place_optimization_pass(gm: GraphModule) -> GraphModule:
                     and user_node.args[0] in node.args
             ):
                 nodes_to_replace.append((node, user_node))
-
+    if not nodes_to_replace:
+        return gm
     for src_node, copy_node in nodes_to_replace:
         inplace_op = _maybe_get_inplace_op(src_node.target)
         if inplace_op is None:
