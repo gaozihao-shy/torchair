@@ -30,11 +30,6 @@ class StaticNpuGraphExecutor : public Executor {
   Status AllocAndUpdateFeatureMemory(void *stream);
 
   template <typename T>
-  Status AssembleHostInputs(const at::Tensor &inputs, T &input_holders,
-                            std::pair<at::Tensor, std::pair<size_t, size_t>> &host_input_holder_,
-                            void *stream, bool is_first_run);
-
-  template <typename T>
   Status AssembleOutputs(const std::vector<c10::optional<at::Tensor>> &assigned_outputs,
                          std::vector<at::DataPtr> &data_ptrs, std::vector<T> &output_holders, void *stream);
 
@@ -51,7 +46,6 @@ class StaticNpuGraphExecutor : public Executor {
   void *first_stream{nullptr};
 
   std::vector<std::vector<int64_t>> output_shapes_;
-  std::vector<std::pair<at::Tensor, std::pair<size_t, size_t>>> host_input_holders_;
 
   std::vector<c10::ScalarType> output_torch_dtype_;
   std::vector<size_t> output_size_;

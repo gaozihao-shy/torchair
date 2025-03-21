@@ -6,6 +6,7 @@
 
 #include "logger.h"
 #include "tng_status.h"
+#include "graph_data.h"
 #include "torch/torch.h"
 
 namespace tng {
@@ -39,6 +40,16 @@ class Executor {
     if (time != 0) {
       stages[stage] = time;
     }
+  }
+
+  bool CheckPlacement(const Placement &placement, const at::Tensor &tensor) {
+    if (placement == Placement::DEVICE && !tensor.is_cpu()) {
+      return true;
+    }
+    if (placement == Placement::HOST && tensor.is_cpu()) {
+      return true;
+    }
+    return false;
   }
 
   std::string GenEventLog() {
