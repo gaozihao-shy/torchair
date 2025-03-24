@@ -190,6 +190,17 @@ Status NpuConcreteGraph::Run(const std::vector<at::Tensor> &torch_inputs,
   return Status::Success();
 }
 
+Status NpuConcreteGraph::IsFirstRun(bool *flag) {
+  TNG_ASSERT_NOTNULL(executor_, "Executor is not initialized.");
+  *flag = executor_->IsFirstRun();
+  return Status::Success();
+}
+
+Status NpuConcreteGraph::UpdateInputs(PyObject *obj) {
+  TNG_RETURN_IF_ERROR(executor_->UpdateInputs(obj));
+  return Status::Success();
+}
+
 Status NpuConcreteGraph::SetHintShape(const std::vector<std::vector<int64_t>> &inputs_shape,
                                       const std::vector<std::vector<int64_t>> &outputs_shape) {
   TNG_ASSERT(graph_data_, "After load graph, graph_data_ should not nullptr");

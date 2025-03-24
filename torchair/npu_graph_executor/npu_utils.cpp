@@ -39,10 +39,7 @@ bool IsBaseFormat(const ge::Format &format) {
 }
 
 Status GetCurrentStream(void **stream) {
-  int device_index = -1;
-  auto ret = aclrtGetDevice(&device_index);
-  TNG_ASSERT(ret == ACL_ERROR_NONE, "ACL get device failed, return %d", ret);
-  *stream = c10_npu::getCurrentNPUStream(device_index).stream();
+  *stream = c10_npu::getCurrentNPUStream().stream();
   return Status::Success();
 }
 

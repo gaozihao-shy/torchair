@@ -16,6 +16,12 @@ class StaticNpuGraphExecutor : public Executor {
   Status Run(const std::vector<at::Tensor> &torch_inputs, const std::vector<c10::optional<at::Tensor>> &torch_outputs,
              std::vector<at::Tensor> &outputs, void *stream) override;
 
+  bool IsFirstRun() override {
+    return is_first_run_;
+  }
+
+  Status UpdateInputs(PyObject *obj) override;
+
   ~StaticNpuGraphExecutor() override;
 
  private:
@@ -23,6 +29,9 @@ class StaticNpuGraphExecutor : public Executor {
 
   template <typename T>
   Status AssembleInputs(const std::vector<at::Tensor> &inputs, std::vector<T> &input_holders, void *stream);
+
+  template <typename T>
+  Status UpdateInputsInner(PyObject *obj, std::vector<T> &input_holders);
 
  protected:
   Status AllocAndSetConstMemory(void *stream);
@@ -42,7 +51,6 @@ class StaticNpuGraphExecutor : public Executor {
   ge::MemBlock *fixed_mem_addr_{nullptr};
   ge::MemBlock *feature_map_block_{nullptr};
   bool fm_refreshable_{false};
-  bool is_first_run_{true};
   void *first_stream{nullptr};
 
   std::vector<std::vector<int64_t>> output_shapes_;

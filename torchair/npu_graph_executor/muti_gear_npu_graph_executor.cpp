@@ -77,27 +77,18 @@ inline Status RefreshOutputShape(std::vector<std::vector<int64_t>> &real_output_
 
 template <typename T>
 Status MutiGearNpuGraphExecutor::AssembleHostInputs(
-    const at::Tensor &input, T &input_holder, std::pair<at::Tensor, std::pair<size_t, size_t>> &host_input_holder_,
-    void *stream, bool is_first_run) {
-  if (is_first_run) {
+    const at::Tensor &input, T &input_holder,
+    std::pair<at::Tensor, std::pair<size_t, size_t>> &host_input_holder_) {
+  if (is_first_run_) {
     auto host_input_holder = at::empty(input.sizes(), input.options().device(at::kPrivateUse1));
     size_t dst_size = static_cast<size_t>(host_input_holder.numel() * host_input_holder.element_size());
     size_t src_size = static_cast<size_t>(input.numel() * input.element_size());
     auto copy_size = std::make_pair(src_size, dst_size);
     host_input_holder_ = std::make_pair(host_input_holder, copy_size);
     TNG_RETURN_IF_ERROR(AtTensorToGeTensor(host_input_holder_.first, input_holder));
-    first_stream = stream;
   }
   if (host_input_holder_.second.first > 0) {
-    TNG_ASSERT(first_stream == stream,
-               "When the Tensor input is located on the host, the backend cannot support host input. "
-               "It is necessary to perform an H2D copy of the data before proceeding with asynchronous dispatch. "
-               "During the H2D copy of the input data, it is a synchronous copy without a stream, "
-               "while dispatching is an asynchronous operation with a stream. "
-               "To prevent the data copied to the device from being erroneously refreshed due to stream switching"
-               ", when there is host input, switching to different streams is not supported "
-               "during each execution.");
-    auto stream_ret = aclrtSynchronizeStream(stream);
+    auto stream_ret = aclrtSynchronizeStream(first_stream);
     TNG_ASSERT(stream_ret == ACL_ERROR_NONE, "ACL sync stream failed, return %d", stream_ret);
     auto ret = aclrtMemcpy(host_input_holder_.first.data_ptr(), host_input_holder_.second.second,
                            input.data_ptr(), host_input_holder_.second.first, ACL_MEMCPY_HOST_TO_DEVICE);
@@ -151,7 +142,7 @@ Status MutiGearNpuGraphExecutor::AssembleInputs(const std::vector<at::Tensor> &i
       }
       TNG_ASSERT(input_gears_[i].empty(), "CPU tensor unsupport set gears");
       TNG_LOG(DEBUG) << "Host input " << i << " " << DebugString(inputs[i]) << " need copy to device";
-      TNG_RETURN_IF_ERROR(AssembleHostInputs(inputs[i], input_holders[i], host_input_holders_[i], stream, is_first_run));
+      TNG_RETURN_IF_ERROR(AssembleHostInputs(inputs[i], input_holders[i], host_input_holders_[i]));
       TNG_LOG(DEBUG) << "Assemble aten host input " << i << " " << DebugString(inputs[i]) << " to "
                      << DebugString(input_holders[i]);
     } else {
@@ -174,6 +165,9 @@ Status MutiGearNpuGraphExecutor::Run(const std::vector<at::Tensor> &torch_inputs
   if (is_first_run_) {
     TNG_ASSERT_GE_OK(graph_data_->summary->GetFeatureMemoryBaseRefreshable(fm_refreshable_));
     TNG_RETURN_IF_ERROR(AllocAndSetConstMemory(stream));
+    first_stream = stream;
+  } else {
+    TNG_ASSERT(first_stream == stream, "Unsupport run graph with different stream.");
   }
   TNG_RETURN_IF_ERROR(AllocAndUpdateFeatureMemory(stream));
 

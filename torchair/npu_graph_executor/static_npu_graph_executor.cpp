@@ -3,6 +3,9 @@
 
 #include <ATen/record_function.h>
 
+#include <torch/csrc/autograd/python_variable.h>
+#include <torch/csrc/utils/six.h>
+#include <pybind11/pybind11.h>
 #include <utility>
 #include "AllocatorManager.h"
 #include "acl/acl_rt.h"
@@ -18,35 +21,63 @@ namespace tng {
 template <typename T>
 Status StaticNpuGraphExecutor::AssembleInputs(const std::vector<at::Tensor> &inputs, std::vector<T> &input_holders,
                                               void *stream) {
-  RECORD_FUNCTION("AssembleInputs", std::vector<c10::IValue>({}));
-  TNG_ASSERT(graph_data_->input_placements.size() == inputs.size());
-  if (is_first_run_) {
-    input_holders.resize(inputs.size());
-    TNG_ASSERT(graph_data_->frozen_input_flag_list.size() == inputs.size());
-
-    for (size_t i = 0U; i < inputs.size(); ++i) {
-      TNG_ASSERT(CheckPlacement(graph_data_->input_placements[i], inputs[i]),
-                 "Input %zu placement %s is incompatible with expected.", i,
-                 DebugString(inputs[i].device()).c_str());
-      TNG_RETURN_IF_ERROR(AtTensorToGeTensor(inputs[i], input_holders[i]));
-      TNG_LOG(DEBUG) << "First assemble aten input " << i << " " << DebugString(inputs[i]) << " to "
-                     << DebugString(input_holders[i]);
-    }
+  if (!is_first_run_) {
     return Status::Success();
   }
+  RECORD_FUNCTION("AssembleInputs", std::vector<c10::IValue>({}));
+  TNG_ASSERT(graph_data_->input_placements.size() == inputs.size());
+  input_holders.resize(inputs.size());
+  TNG_ASSERT(graph_data_->frozen_input_flag_list.size() == inputs.size());
 
   for (size_t i = 0U; i < inputs.size(); ++i) {
-    if (graph_data_->frozen_input_flag_list[i]) {
-      TNG_LOG(DEBUG) << "Assemble frozen input " << i << " " << DebugString(inputs[i])
-                     << ", does not need to assemble if not in first run.";
+    TNG_ASSERT(CheckPlacement(graph_data_->input_placements[i], inputs[i]),
+                "Input %zu placement %s is incompatible with expected.", i,
+                DebugString(inputs[i].device()).c_str());
+    TNG_RETURN_IF_ERROR(AtTensorToGeTensor(inputs[i], input_holders[i]));
+    TNG_LOG(DEBUG) << "First assemble aten input " << i << " " << DebugString(inputs[i]) << " to "
+                    << DebugString(input_holders[i]);
+  }
+  return Status::Success();
+}
+
+Status StaticNpuGraphExecutor::UpdateInputs(PyObject *obj) {
+  RECORD_FUNCTION("UpdateInputs", std::vector<c10::IValue>({}));
+  static bool enable_load_execute_graph =
+      Session::GetInstance().IsFastLoadGraphSupported() && Session::GetInstance().IsFastExecuteGraphSupported();
+  if (enable_load_execute_graph) {
+    return UpdateInputsInner(obj, gert_inputs_holder_);
+  } else {
+    return UpdateInputsInner(obj, inputs_holder_);
+  }
+}
+
+template <typename T>
+Status StaticNpuGraphExecutor::UpdateInputsInner(PyObject *obj, std::vector<T> &input_holders) {
+  auto tuple = six::isTuple(obj);
+  if (!(tuple || PyList_Check(obj))) {
+    return tng::Status::Error("not a list or tuple");
+  }
+  const auto size = tuple ? PyTuple_GET_SIZE(obj) : PyList_GET_SIZE(obj);
+  TNG_ASSERT(graph_data_->input_placements.size() == size);
+  for (long idx = 0; idx < size; ++idx) {
+    if (graph_data_->frozen_input_flag_list[idx]) {
+      TNG_LOG(DEBUG) << "Update frozen input " << idx << " does not need to assemble if not in first run.";
       continue;
     }
-    TNG_ASSERT(CheckPlacement(graph_data_->input_placements[i], inputs[i]),
-               "Input %zu placement %s is incompatible with expected.", i,
-               DebugString(inputs[i].device()).c_str());
-    TNG_RETURN_IF_ERROR(AssembleDataToGe(inputs[i], input_holders[i], false));
-    TNG_LOG(DEBUG) << "Assemble aten input " << i << " " << DebugString(inputs[i]) << " to "
-                   << DebugString(input_holders[i]);
+    PyObject *iobj = tuple ? PyTuple_GET_ITEM(obj, idx) : PyList_GET_ITEM(obj, idx);
+    if (iobj == Py_None) {
+      return tng::Status::Error("element %l is None", idx);
+    }
+    if (!THPVariable_CheckExact(iobj)) {
+      return tng::Status::Error("element %l is not a Tensor", idx);
+    }
+    const at::Tensor& input = THPVariable_Unpack(iobj);
+    TNG_ASSERT(CheckPlacement(graph_data_->input_placements[idx], input),
+               "Input %zu placement %s is incompatible with expected.", idx,
+               DebugString(input.device()).c_str());
+    TNG_RETURN_IF_ERROR(AssembleDataToGe(input, input_holders[idx], false));
+    TNG_LOG(DEBUG) << "Update aten input " << idx << " " << DebugString(input) << " to "
+                   << DebugString(input_holders[idx]);
   }
   return Status::Success();
 }
@@ -56,8 +87,7 @@ Status StaticNpuGraphExecutor::AssembleOutputs(const std::vector<c10::optional<a
                                                std::vector<at::DataPtr> &data_ptrs,
                                                std::vector<T> &output_holders, void *stream) {
   RECORD_FUNCTION("AssembleOutputs", std::vector<c10::IValue>({}));
-  bool is_first_run = output_holders.empty();
-  if (is_first_run) {
+  if (is_first_run_) {
     auto output_ge_dtypes = graph_data_->output_dtypes;
     std::vector<ge::Shape> output_ge_shapes;
     TNG_ASSERT_GE_OK(graph_data_->summary->GetOutputShapes(output_ge_shapes));
@@ -84,7 +114,7 @@ Status StaticNpuGraphExecutor::AssembleOutputs(const std::vector<c10::optional<a
   data_ptrs.resize(output_holders.size());
   for (size_t i = 0U; i < output_holders.size(); ++i) {
     if (!assigned_outputs.empty() && assigned_outputs[i].has_value()) {
-      if (is_first_run) {
+      if (is_first_run_) {
         TNG_RETURN_IF_ERROR(AtNpuTensorToGeTensor(assigned_outputs[i].value(), output_holders[i]));
       } else {
         TNG_RETURN_IF_ERROR(AssembleDataAndStorageShapeToGe(assigned_outputs[i].value(), output_holders[i]));

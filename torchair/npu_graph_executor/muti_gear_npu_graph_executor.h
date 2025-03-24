@@ -18,11 +18,14 @@ class MutiGearNpuGraphExecutor : public StaticNpuGraphExecutor {
   Status Run(const std::vector<at::Tensor> &torch_inputs, const std::vector<c10::optional<at::Tensor>> &torch_outputs,
              std::vector<at::Tensor> &outputs, void *stream) override;
 
+  bool IsFirstRun() override {
+    return false;
+  }
+
  private:
   template <typename T>
   Status AssembleHostInputs(const at::Tensor &inputs, T &input_holders,
-                            std::pair<at::Tensor, std::pair<size_t, size_t>> &host_input_holder_,
-                            void *stream, bool is_first_run);
+                            std::pair<at::Tensor, std::pair<size_t, size_t>> &host_input_holder_);
 
   template <typename T>
   Status AssembleInputs(const std::vector<at::Tensor> &inputs, std::vector<T> &input_holders, void *stream);
