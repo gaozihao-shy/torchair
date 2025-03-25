@@ -9,7 +9,8 @@ from torch._subclasses.fake_tensor import FakeTensor
 
 from torchair.core.utils import logger
 from torchair.ge._ge_graph import is_sym, Tensor, get_default_ge_graph
-from torchair._ge_concrete_graph.continguous import gen_contiguous_storagesize, gen_contiguous_stride, optimize_view
+from torchair._ge_concrete_graph.continguous import gen_contiguous_storagesize, gen_contiguous_stride, \
+    optimize_view, is_contiguous
 
 view_white_list = {'aten.permute.default': 0, 'aten.view.default': 0, 'aten.transpose.int': 0, 'aten.t.default': 0}
 
@@ -97,6 +98,10 @@ def is_view_case(target, args, meta_outputs):
             if not all([(not is_sym(meta_dim) or str(meta_dim) in fake.mapsym.keys()) \
                 for meta_dim in meta_outputs.size()]):
                 return False
+            if hasattr(args[0], "view_faketensor"):
+                view_size = getattr(args[0], "view_faketensor").meta.size()
+                view_stride = getattr(args[0], "view_faketensor").meta.stride()
+                return is_contiguous(view_stride, view_size)
         setattr(args[input_tensor_index], "view_faketensor", fake)
         return True
     else:
