@@ -336,7 +336,12 @@ def _update_internal_format_from_inputs(graph: GraphDef, runtime_inputs):
             raise RuntimeError(f"Unsupported input tensor with format {Format(npu_format).name}.")
 
         # attr "format_for_int" in proto::TensorDescriptor will be be deserialized as TensorDesc Format in ge.
-        input_index_mapping_graph_op[idx].output_desc[0].attr["format_for_int"].i = npu_format
+        input_index_mapping_graph_op[idx].input_desc[0].attr["storage_format"].i = npu_format
+        input_index_mapping_graph_op[idx].input_desc[0].attr["storage_shape"].list.val_type = 2
+        input_index_mapping_graph_op[idx].input_desc[0].attr["storage_shape"].list.i.extend([])
+        input_index_mapping_graph_op[idx].output_desc[0].attr["storage_format"].i = npu_format
+        input_index_mapping_graph_op[idx].output_desc[0].attr["storage_shape"].list.val_type = 2
+        input_index_mapping_graph_op[idx].output_desc[0].attr["storage_shape"].list.i.extend([])
         '''
            * **********************************************************************************
            *       ***********    ***********                  *************    *************
