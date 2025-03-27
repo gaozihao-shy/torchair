@@ -78317,7 +78317,7 @@ def MoeDistributeCombine(expand_x: Tensor, expert_ids: Tensor, expand_idx: Tenso
 
 # This api is auto-generated from IR MoeDistributeDispatch
 @auto_convert_to_tensor([False, False, False, False, False], [False, False, True, True, True])
-def MoeDistributeDispatch(x: Tensor, expert_ids: Tensor, scales: Optional[Tensor], x_active_mask: Optional[Tensor], expert_scales: Optional[Tensor], *, group_ep: str, ep_world_size: int, ep_rank_id: int, moe_expert_num: int, group_tp: str="", tp_world_size: int=0, tp_rank_id: int=0, expert_shard_type: int=0, shared_expert_num: int=1, shared_expert_rank_num: int=0, quant_mode: int=0, global_bs: int=0, dependencies=[], node_name=None):
+def MoeDistributeDispatch(x: Tensor, expert_ids: Tensor, scales: Optional[Tensor], x_active_mask: Optional[Tensor], expert_scales: Optional[Tensor], *, group_ep: str, ep_world_size: int, ep_rank_id: int, moe_expert_num: int, group_tp: str="", tp_world_size: int=0, tp_rank_id: int=0, expert_shard_type: int=0, shared_expert_num: int=1, shared_expert_rank_num: int=0, quant_mode: int=0, global_bs: int=0, expert_token_nums_type: int=1, dependencies=[], node_name=None):
     """REG_OP(MoeDistributeDispatch)\n
     .INPUT(x, TensorType({DT_BF16, DT_FLOAT16}))\n
     .INPUT(expert_ids, TensorType({DT_INT32}))\n
@@ -78343,6 +78343,7 @@ def MoeDistributeDispatch(x: Tensor, expert_ids: Tensor, scales: Optional[Tensor
     .ATTR(shared_expert_rank_num, Int, 0)\n
     .ATTR(quant_mode, Int, 0)\n
     .ATTR(global_bs, Int, 0)\n
+    .ATTR(expert_token_nums_type, Int, 1)\n
     """
 
     # process inputs
@@ -78368,6 +78369,7 @@ def MoeDistributeDispatch(x: Tensor, expert_ids: Tensor, scales: Optional[Tensor
         "shared_expert_rank_num": attr.Int(shared_expert_rank_num),
         "quant_mode": attr.Int(quant_mode),
         "global_bs": attr.Int(global_bs),
+        "expert_token_nums_type": attr.Int(expert_token_nums_type),
     }
 
     # process outputs
@@ -78405,6 +78407,7 @@ def MoeDistributeDispatch(x: Tensor, expert_ids: Tensor, scales: Optional[Tensor
         .attr("shared_expert_rank_num", attr.Int(0)) \
         .attr("quant_mode", attr.Int(0)) \
         .attr("global_bs", attr.Int(0)) \
+        .attr("expert_token_nums_type", attr.Int(1)) \
         .output("expand_x", "DT_BF16, DT_INT8, DT_FLOAT16") \
         .output("dynamic_scales", "DT_FLOAT") \
         .output("expand_idx", "DT_INT32") \
