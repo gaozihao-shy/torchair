@@ -76,6 +76,28 @@ inline Status RefreshOutputShape(std::vector<std::vector<int64_t>> &real_output_
 }  // namespace
 
 template <typename T>
+Status MutiGearNpuGraphExecutor::AssembleHostInputs(
+    const at::Tensor &input, T &input_holder,
+    std::pair<at::Tensor, std::pair<size_t, size_t>> &host_input_holder_) {
+  if (is_first_run_) {
+    auto host_input_holder = at::empty(input.sizes(), input.options().device(at::kPrivateUse1));
+    size_t dst_size = static_cast<size_t>(host_input_holder.numel() * host_input_holder.element_size());
+    size_t src_size = static_cast<size_t>(input.numel() * input.element_size());
+    auto copy_size = std::make_pair(src_size, dst_size);
+    host_input_holder_ = std::make_pair(host_input_holder, copy_size);
+    TNG_RETURN_IF_ERROR(AtTensorToGeTensor(host_input_holder_.first, input_holder));
+  }
+  if (host_input_holder_.second.first > 0) {
+    auto stream_ret = aclrtSynchronizeStream(first_stream);
+    TNG_ASSERT(stream_ret == ACL_ERROR_NONE, "ACL sync stream failed, return %d", stream_ret);
+    auto ret = aclrtMemcpy(host_input_holder_.first.data_ptr(), host_input_holder_.second.second,
+                           input.data_ptr(), host_input_holder_.second.first, ACL_MEMCPY_HOST_TO_DEVICE);
+    TNG_ASSERT(ret == ACL_ERROR_NONE, "ACL memory copy failed, return %d", ret);
+  }
+  return Status::Success();
+}
+
+template <typename T>
 Status MutiGearNpuGraphExecutor::AssembleInputs(const std::vector<at::Tensor> &inputs, std::vector<T> &input_holders,
                                                 void *stream) {
   RECORD_FUNCTION("AssembleInputs", std::vector<c10::IValue>({}));
@@ -120,7 +142,7 @@ Status MutiGearNpuGraphExecutor::AssembleInputs(const std::vector<at::Tensor> &i
       }
       TNG_ASSERT(input_gears_[i].empty(), "CPU tensor unsupport set gears");
       TNG_LOG(DEBUG) << "Host input " << i << " " << DebugString(inputs[i]) << " need copy to device";
-      TNG_RETURN_IF_ERROR(AssembleHostInputs(inputs[i], input_holders[i], host_input_holders_[i], stream, is_first_run));
+      TNG_RETURN_IF_ERROR(AssembleHostInputs(inputs[i], input_holders[i], host_input_holders_[i]));
       TNG_LOG(DEBUG) << "Assemble aten host input " << i << " " << DebugString(inputs[i]) << " to "
                      << DebugString(input_holders[i]);
     } else {
@@ -143,6 +165,9 @@ Status MutiGearNpuGraphExecutor::Run(const std::vector<at::Tensor> &torch_inputs
   if (is_first_run_) {
     TNG_ASSERT_GE_OK(graph_data_->summary->GetFeatureMemoryBaseRefreshable(fm_refreshable_));
     TNG_RETURN_IF_ERROR(AllocAndSetConstMemory(stream));
+    first_stream = stream;
+  } else {
+    TNG_ASSERT(first_stream == stream, "Unsupport run graph with different stream.");
   }
   TNG_RETURN_IF_ERROR(AllocAndUpdateFeatureMemory(stream));
 

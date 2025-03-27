@@ -6,6 +6,7 @@
 
 #include "logger.h"
 #include "tng_status.h"
+#include "graph_data.h"
 #include "torch/torch.h"
 
 namespace tng {
@@ -26,6 +27,10 @@ class Executor {
   virtual Status Run(const std::vector<at::Tensor> &torch_inputs,
                      const std::vector<c10::optional<at::Tensor>> &torch_outputs, std::vector<at::Tensor> &outputs,
                      void *stream) = 0;
+  virtual bool IsFirstRun() = 0;
+  virtual Status UpdateInputs(PyObject *obj) {
+    return Status::Success();
+  }
 
   using Creator = std::function<Status(const std::shared_ptr<GraphData> &, std::unique_ptr<Executor> &)>;
   static bool RegisterExecutorCreator(const Creator &creator, int32_t priority = 0);
@@ -33,12 +38,23 @@ class Executor {
  protected:
   Executor() = default;
   std::map<ExecutorStage, uint64_t> stages;
+  bool is_first_run_{true};
 
   void SetStageTime(ExecutorStage stage) {
     auto time = tng::GetTimestampForEventLog();
     if (time != 0) {
       stages[stage] = time;
     }
+  }
+
+  bool CheckPlacement(const Placement &placement, const at::Tensor &tensor) {
+    if (placement == Placement::DEVICE && !tensor.is_cpu()) {
+      return true;
+    }
+    if (placement == Placement::HOST && tensor.is_cpu()) {
+      return true;
+    }
+    return false;
   }
 
   std::string GenEventLog() {

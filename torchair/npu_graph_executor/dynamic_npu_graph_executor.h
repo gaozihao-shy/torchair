@@ -16,6 +16,10 @@ class DynamicNpuGraphExecutor : public Executor {
              const std::vector<c10::optional<at::Tensor>> &assigned_outputs, std::vector<at::Tensor> &outputs,
              void *stream) override;
 
+  bool IsFirstRun() override {
+    return false;
+  }
+
   ~DynamicNpuGraphExecutor() override;
 
  private:
@@ -34,7 +38,6 @@ class DynamicNpuGraphExecutor : public Executor {
   std::vector<gert::Tensor> gert_inputs_holder_;
   std::vector<gert::Tensor> gert_outputs_holder_;
   std::shared_ptr<GraphData> graph_data_;
-  bool is_first_run_{true};
   std::vector<at::Tensor> host_input_holders_;
   void *first_stream{nullptr};
 };

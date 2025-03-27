@@ -61,6 +61,7 @@ tng::Status ParseListTensors(PyObject *obj, std::vector<at::Tensor> &tensors) {
     return tng::Status::Error("not a list or tuple");
   }
   const auto size = tuple ? PyTuple_GET_SIZE(obj) : PyList_GET_SIZE(obj);
+  tensors.reserve(size);
   for (long idx = 0; idx < size; idx++) {
     PyObject *iobj = tuple ? PyTuple_GET_ITEM(obj, idx) : PyList_GET_ITEM(obj, idx);
     if (iobj == Py_None) {
@@ -176,7 +177,15 @@ py::object TorchNpuGraphBase::Run(py::object obj) {
       "Parse arg with signature Run(TensorList inputs, c10::List<c10::optional<Tensor>> outputs, c10::Stream) failed");
 
   std::vector<at::Tensor> input_tensors;
-  TNG_RAISE_IF_ERROR(ParseListTensors(inputs, input_tensors));
+  bool is_first_run;
+  TNG_RAISE_IF_ERROR(concrete_graph_->IsFirstRun(&is_first_run));
+  if (is_first_run) {
+    // Tensor construction is reduced to improve performance.
+    TNG_RAISE_IF_ERROR(ParseListTensors(inputs, input_tensors));
+  } else {
+    TNG_RAISE_IF_ERROR(concrete_graph_->UpdateInputs(inputs));
+  }
+
   std::vector<c10::optional<at::Tensor>> output_optional_tensors;
   TNG_RAISE_IF_ERROR(ParseListOptionalTensors(assigned_outputs, output_optional_tensors));
 

@@ -54,7 +54,12 @@ class CpuGraphExecutor : public Executor {
                     << DebugString(outputs[i]);
     }
     outputs_holder_.clear();
+    is_first_run_ = false;
     return Status::Success();
+  }
+
+  bool IsFirstRun() override {
+    return false;
   }
 
  private:
