@@ -104,7 +104,7 @@ class DeepseekV3Config(PretrainedConfig):
             The dropout ratio for the attention probabilities.
 
     ```python
-    >>> from transformers import DeepseekV3Model, DeepseekV3Config
+    >>> from transformers import DeepseekV3Model, DeepseekV3Config, Ascend310P
 
     >>> # Initializing a Deepseek-V3 style configuration
     >>> configuration = DeepseekV3Config()

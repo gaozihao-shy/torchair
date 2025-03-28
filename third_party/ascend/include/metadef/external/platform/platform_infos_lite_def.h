@@ -33,6 +33,7 @@ enum class SocVersion {
   /* claster ASCEND310P */
   ASCEND310P1 = 12,
   ASCEND310P3 = 13,
+  ASCEND310P2 = 123,
 
   /* Others */
   ASCEND310 = 14,
