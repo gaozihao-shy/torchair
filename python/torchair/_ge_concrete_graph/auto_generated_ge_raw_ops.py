@@ -78317,7 +78317,6 @@ def MoeDistributeCombine(expand_x: Tensor, expert_ids: Tensor, expand_idx: Tenso
         .output("x" , "DT_BF16, DT_FLOAT16")
     )
 
-
 # This api is auto-generated from IR MoeDistributeDispatch
 @auto_convert_to_tensor([False, False, False, False, False], [False, False, True, True, True])
 def MoeDistributeDispatch(x: Tensor, expert_ids: Tensor, scales: Optional[Tensor], x_active_mask: Optional[Tensor], expert_scales: Optional[Tensor], *, group_ep: str, ep_world_size: int, ep_rank_id: int, moe_expert_num: int, group_tp: str="", tp_world_size: int=0, tp_rank_id: int=0, expert_shard_type: int=0, shared_expert_num: int=1, shared_expert_rank_num: int=0, quant_mode: int=0, global_bs: int=0, dependencies=[], node_name=None):
@@ -78416,7 +78415,6 @@ def MoeDistributeDispatch(x: Tensor, expert_ids: Tensor, scales: Optional[Tensor
         .output("tp_recv_count", "DT_INT32") \
         .output("expand_scales", "DT_FLOAT")
     )
-
 
 # This api is auto-generated from IR Cmo
 @auto_convert_to_tensor([False], [False], inputs_tensor_type=[TensorType.TT_NUMBER])
