@@ -71,12 +71,21 @@ class _StrictModelUnpickler(pickle.Unpickler):
         return cls
 
 
+def _validate_owner(filepath: str) -> None:
+    # check file owner is current user whatever the file is a link or not
+    lst = os.lstat(filepath)
+    if lst.st_uid != os.getuid():
+        raise PermissionError("File must be owned by the current user")
+    st = os.stat(filepath)
+    if st.st_uid != os.getuid():
+        raise PermissionError("File must be owned by the current user")
+
+
 def _validate_permissions(filepath: str) -> None:
+    _validate_owner(filepath)
     st = os.stat(filepath)
     if (st.st_mode & 0o777) != 0o600:
         raise PermissionError("Permissions must be 0600")
-    if st.st_uid != os.getuid():
-        raise PermissionError("File must be owned by the current user")
 
 
 @contextmanager
@@ -555,6 +564,12 @@ def cache_compile(func, *, config: Optional[CompilerConfig] = None, dynamic: boo
     if ge_cache and config is not None and config.experimental_config.frozen_parameter:
         raise ValueError("ge_cache and experimental_config.frozen_parameter cannot be enabled at the same time. "
                          "Please disable one of them.")
+
+    if cache_dir is not None:
+        try:
+            _validate_owner(cache_dir)
+        except PermissionError as e:
+            raise ValueError(f"Cache dir {cache_dir} must be owned by the current user ") from e
 
     # Lazy trigger cache load and determine the cache directory by distributed global_rank
     return LazyCompiledModel(func, config=config, dynamic=dynamic, cache_dir=cache_dir, global_rank=global_rank,
