@@ -81,11 +81,11 @@ def _validate_owner(filepath: str) -> None:
         raise PermissionError("File must be owned by the current user")
 
 
-def _validate_permissions(filepath: str) -> None:
+def _validate_owner_and_permissions(filepath: str) -> None:
     _validate_owner(filepath)
     st = os.stat(filepath)
     if (st.st_mode & 0o777) != 0o600:
-        raise PermissionError("Permissions must be 0600")
+        raise PermissionError("Permissions must be 600")
 
 
 @contextmanager
@@ -174,7 +174,7 @@ class CompiledModel:
         if not os.path.exists(cache_bin):
             raise ValueError(f"Cache file {cache_bin} is not exists")
 
-        _validate_permissions(cache_bin)
+        _validate_owner_and_permissions(cache_bin)
 
         with open(cache_bin, "rb") as f, timer(f"load cache from {cache_bin}"):
             with file_lock(f, fcntl.LOCK_SH):
@@ -666,6 +666,6 @@ def readable_cache(cache_bin, print_output=True, file=None):
         raise ValueError(f"Output file {file} can not be a symlink")
 
     if os.path.exists(file):
-        _validate_permissions(file)
+        _validate_owner_and_permissions(file)
 
     return model.readable(print_output, file)
