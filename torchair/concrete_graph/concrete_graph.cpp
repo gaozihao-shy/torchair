@@ -197,4 +197,15 @@ Status NpuConcreteGraph::SetHintShape(const std::vector<std::vector<int64_t>> &i
   graph_data_->outputs_shape = outputs_shape;
   return Status::Success();
 }
+
+Status NpuConcreteGraph::IsFirstRun(bool *flag) {
+  TNG_ASSERT_NOTNULL(executor_, "Executor is not initialized.");
+  *flag = executor_->IsFirstRun();
+  return Status::Success();
+}
+
+Status NpuConcreteGraph::UpdateInputs(PyObject *obj) {
+  TNG_RETURN_IF_ERROR(executor_->UpdateInputs(obj));
+  return Status::Success();
+}
 }  // namespace tng

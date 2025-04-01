@@ -23,7 +23,11 @@ class MutiGearNpuGraphExecutor : public StaticNpuGraphExecutor {
   Status AssembleInputs(const std::vector<at::Tensor> &inputs, std::vector<T> &input_holders);
 
   template <typename T>
-  Status UpdateInputs(const std::vector<at::Tensor> &inputs, std::vector<T> &input_holders);
+  Status UpdateInputInner(const at::Tensor &input, std::vector<T> &input_holders, long i);
+
+  std::vector<bool> &GetFrozenInputFlagList() override {
+    return graph_data_->frozen_input_flag_list;
+  }
 
   std::vector<std::vector<int64_t>> input_gears_;
 };
