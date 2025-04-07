@@ -21,7 +21,7 @@ from torch._inductor.codegen.triton import TritonScheduling
 from torch._inductor.codegen.wrapper import WrapperCodeGen
 from torch._inductor.ir import LoopBody
 from torch._inductor.scheduler import BaseSchedulerNode, BaseScheduling, SchedulerNode, FusedSchedulerNode
-from torch._inductor.utils import sympy_symbol, get_kernel_metadata
+from torch._inductor.utils import get_kernel_metadata
 from torch._inductor.virtualized import V
 from torch._inductor.codegen.common import (
     IndentedBuffer,
@@ -164,6 +164,7 @@ class NPUKernel(Kernel):
         super().__init__()
         self._comments: List[str] = comments
         self._kernel = NPUKernel.next_kernel_name()
+        self.kernel_name = self._kernel
         self._kernel_def = IndentedBuffer()
         self.graph = ASCGraph(name=f"{self._kernel}Graph")
         self._indirect_to_scalar: Dict[str, _Scalar] = dict()
@@ -181,10 +182,6 @@ class NPUKernel(Kernel):
     @property
     def contiguous_loop(self):
         return self._current_loop
-
-    @property
-    def kernel_name(self):
-        return self._kernel
 
     @property
     def assert_function(self):
@@ -341,7 +338,7 @@ class NPUKernel(Kernel):
         return super().rename_indexing(index)
 
     def indirect_indexing(self, index_var, size, check=False) -> sympy.Symbol:
-        indirect_sym = sympy_symbol(f"npu_scalar{len(self._indirect_to_scalar)}")
+        indirect_sym = sympy.Symbol(f"npu_scalar{len(self._indirect_to_scalar)}")
         op_name, output_name = str(index_var).split('.')
         src = self.graph.get_op(op_name)
         assert src is not None
