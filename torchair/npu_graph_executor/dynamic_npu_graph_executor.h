@@ -28,8 +28,14 @@ class DynamicNpuGraphExecutor : public Executor {
   Status UpdateHostInput(const at::Tensor &input, T &input_holder,
                          at::Tensor &host_input_holder, bool update_shape_flag = false);
 
+  Status UpdateInput(const at::Tensor &input, long idx) override;
+  
   template <typename T>
-  Status UpdateInputs(const std::vector<at::Tensor> &inputs, std::vector<T> &input_holders);
+  Status UpdateInputInner(const at::Tensor &input, std::vector<T> &input_holders, long i);
+
+  std::vector<bool> &GetFrozenInputFlagList() override {
+    return graph_data_->frozen_input_flag_list;
+  }
 
   template <typename T>
   Status AssembleOutputs(const std::vector<c10::optional<at::Tensor>> &assigned_outputs,

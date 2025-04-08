@@ -26,6 +26,9 @@ class NpuConcreteGraph {
   Status Run(const std::vector<at::Tensor> &torch_inputs, const std::vector<c10::optional<at::Tensor>> &torch_outputs,
              std::vector<at::Tensor> &outputs, void *stream = nullptr);
 
+  Status IsFirstRun(bool *flag);
+  Status UpdateInputs(PyObject *obj);
+
   static Status ReleaseResource();
   static Status InitializeResource(const std::map<std::string, std::string> &options);
 

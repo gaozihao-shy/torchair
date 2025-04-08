@@ -1,6 +1,9 @@
 #include "executor.h"
 
 #include <utility>
+#include <torch/csrc/autograd/python_variable.h>
+#include <torch/csrc/utils/six.h>
+#include <pybind11/pybind11.h>
 #include "graph/tensor.h"
 #include "graph/types.h"
 #include "graph_data.h"
@@ -58,6 +61,23 @@ class CpuGraphExecutor : public Executor {
     return Status::Success();
   }
 
+  bool IsFirstRun() override {
+    // CpuGraphExecutor unsupport update input.
+    return false;
+  }
+
+  Status UpdateInputs(PyObject *obj) override {
+    return Status::Error("CpuGraphExecutor unsupport update inputs.");
+  }
+
+  std::vector<bool> &GetFrozenInputFlagList() override {
+    return graph_data_->frozen_input_flag_list;
+  }
+
+  Status UpdateInput(const at::Tensor &input, long idx) override {
+    return Status::Error("CpuGraphExecutor unsupport update input.");
+  }
+
  private:
   std::vector<ge::Tensor> inputs_holder_;
   std::vector<ge::Tensor> outputs_holder_;
@@ -87,5 +107,32 @@ bool Executor::RegisterExecutorCreator(const Executor::Creator &creator, int32_t
     return false;
   }
   return true;
+}
+
+Status Executor::UpdateInputs(PyObject *obj) {
+  RECORD_FUNCTION("AssembleInputs", std::vector<c10::IValue>({}));
+  auto tuple = six::isTuple(obj);
+  if (!(tuple || PyList_Check(obj))) {
+    return tng::Status::Error("not a list or tuple");
+  }
+  const auto frozen_input_flag_list = GetFrozenInputFlagList();
+  const auto size = tuple ? PyTuple_GET_SIZE(obj) : PyList_GET_SIZE(obj);
+  TNG_ASSERT(frozen_input_flag_list.size() == size);
+
+  for (long idx = 0; idx < size; idx++) {
+    if (frozen_input_flag_list[idx]) {
+      TNG_LOG(DEBUG) << "Frozen input " << idx << " skip update";
+      continue;
+    }
+    PyObject *iobj = tuple ? PyTuple_GET_ITEM(obj, idx) : PyList_GET_ITEM(obj, idx);
+    if (iobj == Py_None) {
+      return tng::Status::Error("Input element %l is None", idx);
+    }
+    if (!THPVariable_CheckExact(iobj)) {
+      return tng::Status::Error("Input element %l is not a Tensor", idx);
+    }
+    UpdateInput(THPVariable_Unpack(iobj), idx);
+  }
+  return tng::Status::Success();
 }
 }  // namespace tng

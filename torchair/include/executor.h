@@ -28,6 +28,12 @@ class Executor {
                      const std::vector<c10::optional<at::Tensor>> &torch_outputs, std::vector<at::Tensor> &outputs,
                      void *stream) = 0;
 
+  virtual bool IsFirstRun() {
+    return is_first_run_;
+  }
+
+  virtual Status UpdateInputs(PyObject *obj);
+
   using Creator = std::function<Status(const std::shared_ptr<GraphData> &, std::unique_ptr<Executor> &)>;
   static bool RegisterExecutorCreator(const Creator &creator, int32_t priority = 0);
 
@@ -57,6 +63,9 @@ class Executor {
     stages.clear();
     return oss.str();
   }
+
+  virtual std::vector<bool> &GetFrozenInputFlagList() = 0;
+  virtual Status UpdateInput(const at::Tensor &input, long idx) = 0;
 
   static bool CheckPlacement(const Placement &placement, const at::Tensor &tensor) {
     if (placement == Placement::DEVICE && !tensor.is_cpu()) {
