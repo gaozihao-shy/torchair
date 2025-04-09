@@ -77645,7 +77645,7 @@ def MoeComputeExpertTokens(sorted_experts: Tensor, *, num_experts: int=1, depend
 
 # This api is auto-generated from IR GroupedMatmul
 @auto_convert_to_tensor([True, True, True, True, True, True, True, False, False], [False, False, False, False, False, False, False, True, True])
-def _GroupedMatmul(x: List[Tensor], weight: List[Tensor], bias: List[Tensor], scale: List[Tensor], offset: List[Tensor], antiquant_scale: List[Tensor], antiquant_offset: List[Tensor], group_list: Optional[Tensor], per_token_scale: Optional[Tensor], *, size_of_y: int, split_item: int=0, dtype: int=0, transpose_weight: bool=False, transpose_x: bool=False, group_type: int=-1, group_list_type: int=0, act_type: int=0, dependencies=[], node_name=None):
+def _GroupedMatmul(x: List[Tensor], weight: List[Tensor], bias: List[Tensor], scale: List[Tensor], offset: List[Tensor], antiquant_scale: List[Tensor], antiquant_offset: List[Tensor], group_list: Optional[Tensor], per_token_scale: Optional[Tensor], *, size_of_y: int, split_item: int=0, dtype: int=0, transpose_weight: bool=False, transpose_x: bool=False, group_type: int=-1, group_list_type: int=0, act_type: int=0, tuning_config: List[int] = [0], dependencies=[], node_name=None):
     """REG_OP(GroupedMatmul)\n
 .DYNAMIC_INPUT(x, TensorType({DT_FLOAT16, DT_BF16, DT_INT8, DT_FLOAT}))\n
 .DYNAMIC_INPUT(weight, TensorType({DT_FLOAT16, DT_BF16, DT_INT8, DT_FLOAT, DT_INT4}))\n
@@ -77664,6 +77664,7 @@ def _GroupedMatmul(x: List[Tensor], weight: List[Tensor], bias: List[Tensor], sc
 .ATTR(group_type, Int, -1)\n
 .ATTR(group_list_type, Int, 0)\n
 .ATTR(act_type, Int, 0)\n
+.ATTR(tuning_config, ListInt, [0])\n
 """
     # process inputs
     inputs = {
@@ -77687,6 +77688,7 @@ def _GroupedMatmul(x: List[Tensor], weight: List[Tensor], bias: List[Tensor], sc
         "group_type": attr.Int(group_type),
         "group_list_type": attr.Int(group_list_type),
         "act_type": attr.Int(act_type),
+        "tuning_config": attr.ListInt(tuning_config),
     }
 
     # process outputs
@@ -77717,6 +77719,7 @@ def _GroupedMatmul(x: List[Tensor], weight: List[Tensor], bias: List[Tensor], sc
         .attr("group_type", attr.Int(-1)) \
         .attr("group_list_type", attr.Int(0)) \
         .attr("act_type", attr.Int(0)) \
+        .attr("tuning_config", attr.ListInt([0])) \
         .dynamic_output("y", "DT_FLOAT16, DT_BF16, DT_INT8, DT_FLOAT")
     )
 
