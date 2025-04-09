@@ -106,6 +106,8 @@ def _mapping_assign_op_to_graph_output(graph: GraphDef):
 
 
 _CONVERTERS = defaultdict(lambda: None)
+_LITE_CONVERTERS = defaultdict(lambda: None)
+_IS_ENABLE_LITE_EXPORT = False
 _DECLARED_SUPPORTED_CONVERTERS = defaultdict(lambda: None)
 _CHECKPOINT_MAP_FUNC = dict()
 _SUPPORT_FORMAT_SET = {
@@ -160,11 +162,19 @@ def get_checkpoint_func(op: OpOverload):
 
 
 def _get_converter(name: Callable):
-    if name not in _CONVERTERS:
-        from torchair._ge_concrete_graph.ge_converter import custom
-        if hasattr(name, "_ge_converter"):
-            return name._ge_converter
-    return _CONVERTERS[name]
+    def _get_converter_helper(converters_dict, converter_attr):
+        if name not in converters_dict:
+            from torchair._ge_concrete_graph.ge_converter import custom
+            if hasattr(name, converter_attr):
+                return getattr(name, converter_attr)
+        return converters_dict[name]
+
+    if _IS_ENABLE_LITE_EXPORT:
+        lite_converter = _get_converter_helper(_LITE_CONVERTERS, '_ge_converter_lite')
+        if lite_converter is not None:
+            return lite_converter
+
+    return _get_converter_helper(_CONVERTERS, '_ge_converter')
 
 
 def get_meta_outputs(meta_outputs):
@@ -252,6 +262,21 @@ class Converter:
         self._supported_cases = supported_cases
 
 
+class LiteConverter(Converter):
+    def __call__(self, converter) -> Any:
+        wrapped_converter = _wrap_converter(converter)
+        if 'meta_outputs' in inspect.signature(converter).parameters:
+            wrapped_converter.require_meta = True
+        else:
+            wrapped_converter.require_meta = False
+        try:
+            self._aten_op._ge_converter_lite = wrapped_converter
+        except Exception:
+            global _LITE_CONVERTERS
+            _LITE_CONVERTERS.update({self._aten_op: wrapped_converter})
+        return self
+
+
 def declare_supported(supported_cases: List[Support]):
     def add_testcase(converter):
         if not isinstance(converter, Converter):
@@ -275,6 +300,12 @@ def register_fx_node_ge_converter(aten_op):
     if aten_op is None:
         return empty_function
     return Converter(aten_op)
+
+
+def register_fx_node_ge_converter_lite(aten_op):
+    if aten_op is None:
+        return empty_function
+    return LiteConverter(aten_op)
 
 
 def _normalize_ge_graph(graph: GraphDef):
@@ -503,6 +534,8 @@ class GeConcreteGraph(ConcreteGraphBase):
         self._is_compiled = False
         self._all_sym_input_idx = {}
         self._all_meta_tensor_input = {}
+        global _IS_ENABLE_LITE_EXPORT
+        _IS_ENABLE_LITE_EXPORT = int(config.export.experimental.enable_lite_export.value)
 
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
         enable_event_log = logger.getEffectiveLevel() <= EVENT_LEVEL
@@ -836,7 +869,9 @@ class GeConcreteGraph(ConcreteGraphBase):
     def parse_node(self, target: 'Target', args: Tuple[Argument, ...], kwargs: Dict[str, Any], meta_outputs: Any):
         if str(target) in ['air.scope_enter.default', 'air.scope_exit.default']:
             return target(*args, **kwargs)
-        if hasattr(target, "_ge_converter"):
+        if _IS_ENABLE_LITE_EXPORT and hasattr(target, "_ge_converter_lite"):
+            converter = target._ge_converter_lite
+        elif hasattr(target, "_ge_converter"):
             converter = target._ge_converter
         else:
             converter = _get_converter(target)
