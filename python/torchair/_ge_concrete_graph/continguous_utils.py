@@ -49,7 +49,7 @@ def set_ge_outputs(ge_outputs, meta_outputs):
             raise AssertionError("meta_outputs must be a torch.SymInt or an integer.")
     else:
         if not isinstance(ge_outputs, (list, tuple)):
-            raise AssertionError
+            raise AssertionError("ge_outputs must be a list or a tuple.")
         if not isinstance(meta_outputs, (list, tuple)):
             raise AssertionError
         if len(ge_outputs) != len(meta_outputs):
