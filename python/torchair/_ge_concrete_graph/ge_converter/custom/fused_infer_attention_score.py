@@ -15,8 +15,10 @@ from typing import (
 )
 
 import torch
+import torch_npu
 from torch import Generator, contiguous_format, inf, strided, SymInt
 from torch.types import Device, Number, _bool, _complex, _device, _dtype, _float, _int, _layout, _qscheme, _size
+from torch_npu.npu.utils import get_cann_version, _is_gte_cann_version
 from torchair._ge_concrete_graph import ge_apis as ge
 from torchair._ge_concrete_graph.fx2ge_converter import declare_supported, register_fx_node_ge_converter
 from torchair.ge._ge_graph import Tensor, TensorSpec, DataType
@@ -67,6 +69,7 @@ def convert_npu_npu_fused_infer_attention_score(
     actual_shared_prefix_len: Optional[Union[List[int], Tensor]] = None,
     query_rope: Optional[Tensor] = None,
     key_rope: Optional[Tensor] = None,
+    key_rope_antiquant_scale: Optional[Tensor] = None,
     num_heads: int = 1,
     scale: float = 1.0,
     pre_tokens: int = 2147483647,
@@ -119,19 +122,38 @@ def convert_npu_npu_fused_infer_attention_score(
         actual_seq_lengths_kv = dtype_promote(actual_seq_lengths_kv, target_dtype=DataType.DT_INT64)
     if actual_shared_prefix_len is not None:
         actual_shared_prefix_len = dtype_promote(actual_shared_prefix_len, target_dtype=DataType.DT_INT64)
-
-    return ge.FusedInferAttentionScore(query, key_list, value_list, pse_shift=pse_shift, atten_mask=atten_mask,
-        actual_seq_lengths=actual_seq_lengths, actual_seq_lengths_kv=actual_seq_lengths_kv,
-        dequant_scale1=dequant_scale1, quant_scale1=quant_scale1, dequant_scale2=dequant_scale2,
-        quant_scale2=quant_scale2, quant_offset2=quant_offset2, antiquant_scale=antiquant_scale,
-        antiquant_offset=antiquant_offset, block_table=block_table, query_padding_size=query_padding_size,
-        kv_padding_size=kv_padding_size, key_antiquant_scale=key_antiquant_scale,
-        key_antiquant_offset=key_antiquant_offset, value_antiquant_scale=value_antiquant_scale,
-        value_antiquant_offset=value_antiquant_offset, key_shared_prefix=key_shared_prefix,
-        value_shared_prefix=value_shared_prefix, actual_shared_prefix_len=actual_shared_prefix_len,
-        query_rope=query_rope, key_rope=key_rope,
-        num_heads=num_heads, scale=scale,
-        pre_tokens=pre_tokens, next_tokens=next_tokens, input_layout=input_layout,
-        num_key_value_heads=num_key_value_heads, sparse_mode=sparse_mode, inner_precise=inner_precise,
-        block_size=block_size, antiquant_mode=antiquant_mode, softmax_lse_flag=softmax_lse_flag,
-        key_antiquant_mode=key_antiquant_mode, value_antiquant_mode=value_antiquant_mode)
+    is_v3_param = (query_rope is not None) or (key_rope is not None) or (key_rope_antiquant_scale is not None)
+    if not _is_gte_cann_version("8.1.RC1", module="CANN") and is_v3_param:
+        raise NotImplementedError(
+            "query_rope|key_rope|key_rope_antiquant_scale has value, CANN version should greater than 8.1.RC!")
+    if _is_gte_cann_version("8.1.RC1", module="CANN"):
+        return ge.FusedInferAttentionScore(query, key_list, value_list, pse_shift=pse_shift, atten_mask=atten_mask,
+            actual_seq_lengths=actual_seq_lengths, actual_seq_lengths_kv=actual_seq_lengths_kv,
+            dequant_scale1=dequant_scale1, quant_scale1=quant_scale1, dequant_scale2=dequant_scale2,
+            quant_scale2=quant_scale2, quant_offset2=quant_offset2, antiquant_scale=antiquant_scale,
+            antiquant_offset=antiquant_offset, block_table=block_table, query_padding_size=query_padding_size,
+            kv_padding_size=kv_padding_size, key_antiquant_scale=key_antiquant_scale,
+            key_antiquant_offset=key_antiquant_offset, value_antiquant_scale=value_antiquant_scale,
+            value_antiquant_offset=value_antiquant_offset, key_shared_prefix=key_shared_prefix,
+            value_shared_prefix=value_shared_prefix, actual_shared_prefix_len=actual_shared_prefix_len,
+            query_rope=query_rope, key_rope=key_rope, key_rope_antiquant_scale=key_rope_antiquant_scale,
+            num_heads=num_heads, scale=scale,
+            pre_tokens=pre_tokens, next_tokens=next_tokens, input_layout=input_layout,
+            num_key_value_heads=num_key_value_heads, sparse_mode=sparse_mode, inner_precise=inner_precise,
+            block_size=block_size, antiquant_mode=antiquant_mode, softmax_lse_flag=softmax_lse_flag,
+            key_antiquant_mode=key_antiquant_mode, value_antiquant_mode=value_antiquant_mode)
+    else:
+        return ge.FusedInferAttentionScore(query, key_list, value_list, pse_shift=pse_shift, atten_mask=atten_mask,
+            actual_seq_lengths=actual_seq_lengths, actual_seq_lengths_kv=actual_seq_lengths_kv,
+            dequant_scale1=dequant_scale1, quant_scale1=quant_scale1, dequant_scale2=dequant_scale2,
+            quant_scale2=quant_scale2, quant_offset2=quant_offset2, antiquant_scale=antiquant_scale,
+            antiquant_offset=antiquant_offset, block_table=block_table, query_padding_size=query_padding_size,
+            kv_padding_size=kv_padding_size, key_antiquant_scale=key_antiquant_scale,
+            key_antiquant_offset=key_antiquant_offset, value_antiquant_scale=value_antiquant_scale,
+            value_antiquant_offset=value_antiquant_offset, key_shared_prefix=key_shared_prefix,
+            value_shared_prefix=value_shared_prefix, actual_shared_prefix_len=actual_shared_prefix_len,
+            num_heads=num_heads, scale=scale,
+            pre_tokens=pre_tokens, next_tokens=next_tokens, input_layout=input_layout,
+            num_key_value_heads=num_key_value_heads, sparse_mode=sparse_mode, inner_precise=inner_precise,
+            block_size=block_size, antiquant_mode=antiquant_mode, softmax_lse_flag=softmax_lse_flag,
+            key_antiquant_mode=key_antiquant_mode, value_antiquant_mode=value_antiquant_mode)
