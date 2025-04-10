@@ -27,16 +27,24 @@ from torchair._ge_concrete_graph.utils import dtype_promote
 
 @register_fx_node_ge_converter(torch.ops.npu_inference.npu_kv_rmsnorm_rope_cache.default)
 def conveter_npu_kv_rmsnorm_rope_cache_default(
-    kv: torch.Tensor,
-    gamma: torch.Tensor,
-    cos: torch.Tensor,
-    sin: torch.Tensor,
-    index: torch.Tensor,
-    k_cache: torch.Tensor,
-    v_cache: torch.Tensor,
+    kv: Tensor,
+    gamma: Tensor,
+    cos: Tensor,
+    sin: Tensor,
+    index: Tensor,
+    k_cache: Tensor,
+    ckv_cache: Tensor,
+    *,
+    k_rope_scale: Optional[Tensor] = None,
+    c_kv_scale: Optional[Tensor] = None,
+    k_rope_offset: Optional[Tensor] = None,
+    c_kv_offset: Optional[Tensor] = None,
     epsilon: float = 1e-5,
     cache_mode: str = 'Norm',
+    is_output_kv: bool = False,
     meta_outputs: List[TensorSpec] = None
-
 ):
-    return ge.KvRmsNormRopeCache(kv, gamma, cos, sin, index, k_cache, v_cache, epsilon=epsilon, cache_mode=cache_mode)
+    return ge.KvRmsNormRopeCache(kv, gamma, cos, sin, index, k_cache, ckv_cache,
+                                 k_rope_scale=k_rope_scale, c_kv_scale=c_kv_scale,
+                                 k_rope_offset=k_rope_offset, c_kv_offset=c_kv_offset,
+                                 epsilon=epsilon, cache_mode=cache_mode, is_output_kv=is_output_kv)

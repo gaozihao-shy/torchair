@@ -32,4 +32,4 @@ def conveter_npu_interleave_rope_default(
     sin: torch.Tensor,
     meta_outputs: List[TensorSpec] = None
 ):
-    return ge.SingleRope(x, cos, sin)
+    return ge.InterleaveRope(x, cos, sin)
