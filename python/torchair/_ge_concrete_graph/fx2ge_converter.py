@@ -635,10 +635,12 @@ class GeConcreteGraph(ConcreteGraphBase):
         import torch
         import os
         import numpy
+        import time
         from torchair.core._backend import initialize_graph_engine
         from torchair.ge._ge_graph import GeGraph
         from torchair._ge_concrete_graph.fx2ge_converter import _update_constplaceholder_attr_from_inputs
         from torchair._ge_concrete_graph.fx2ge_converter import _update_internal_format_from_inputs
+        from torchair.core.utils import logger, EVENT_LEVEL
         ''')
         need_rebuild_pg = enable_cache and (len(self.graph.used_process_group) != 0)
         if need_rebuild_pg:
@@ -680,9 +682,12 @@ class GeConcreteGraph(ConcreteGraphBase):
         kernel = IndentedBuffer()
         kernel.writelines(['', '_is_first_run = True', f'def kernel(*args):'])
         with kernel.indent():
+            kernel.writeline(f'enable_event_log = logger.getEffectiveLevel() <= EVENT_LEVEL')
+            kernel.writeline(f't_begin = time.time() if enable_event_log else 0')
             _input_func_list = [info.func for info in self._input_info_list]
             input_code = self._codegen_input(self._fx_input_names, self._all_sym_input_idx, _input_func_list)
             kernel.splice(input_code)
+            kernel.writeline(f't_input_process = time.time() if enable_event_log else 0')
 
             # for info update in first run
             kernel.writelines(['', 'global _is_first_run', 'if _is_first_run:'])
@@ -692,7 +697,7 @@ class GeConcreteGraph(ConcreteGraphBase):
                                    '_update_internal_format_from_inputs(ge_graph, ge_inputs)',
                                    'ge_graph.load(local_compile_options, create_pg=False)',
                                    'ge_graph.compile()'])
-
+            kernel.writeline(f't_compile = time.time() if enable_event_log else 0')
             kernel.writeline('')
             if len(self._graph_output_ref_input):
                 kernel.writeline(f'assigned_outputs = [None] * {len(self.graph.attr["_output_dtypes"].list.i)}')
@@ -701,6 +706,12 @@ class GeConcreteGraph(ConcreteGraphBase):
                 kernel.writeline(f'ge_outputs = ge_graph.run(ge_inputs, assigned_outputs)')
             else:
                 kernel.writeline(f'ge_outputs = ge_graph.run(ge_inputs)')
+            kernel.writeline(f't_run = time.time() if enable_event_log else 0')
+            kernel.writeline(f'logger.event("torchair run at %s, process input: %sus, compile %sus, graph run: %sus",'
+                'int(t_begin * 1e6),'
+                'int((t_input_process - t_begin) * 1e6),'
+                'int((t_compile - t_input_process) * 1e6),'
+                'int((t_run - t_compile) * 1e6))')
             if len(self._ref_data_idx) != 0:
                 for ge_index, fx_index in self._cloned_ge_input_mapping.items():
                     if ge_index in self._ref_data_idx:
