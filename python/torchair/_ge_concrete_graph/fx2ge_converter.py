@@ -1,4 +1,5 @@
 from collections import defaultdict
+from enum import Enum
 from typing import Any, Dict, List, Tuple, Union, Callable, Optional
 from datetime import datetime
 import functools
@@ -222,10 +223,11 @@ class Converter:
     compile_backend = None
     result_checker = None
 
-    def __init__(self, aten_op) -> None:
+    def __init__(self, aten_op, priority) -> None:
         self._aten_op = aten_op
         self._signature = inspect.signature(aten_op)
         self._supported_cases = None
+        self._priority = priority
 
     def __call__(self, converter) -> Any:
         wrapped_converter = _wrap_converter(converter)
@@ -233,11 +235,29 @@ class Converter:
             wrapped_converter.require_meta = True
         else:
             wrapped_converter.require_meta = False
+
+        wrapped_converter._register_priority = self._priority
+
         try:
-            self._aten_op._ge_converter = wrapped_converter
+            if hasattr(self._aten_op, "_ge_converter"):
+                existing_converter = self._aten_op._ge_converter
+            else:
+                existing_converter = _get_converter(self._aten_op)
+                
+            if existing_converter is not None and hasattr(existing_converter, "_register_priority"):
+                if self._priority.value > existing_converter._register_priority.value:
+                    self._aten_op._ge_converter = wrapped_converter
+            else:
+                self._aten_op._ge_converter = wrapped_converter
         except Exception:
             global _CONVERTERS
-            _CONVERTERS.update({self._aten_op: wrapped_converter})
+            existing_converter = _CONVERTERS.get(self._aten_op)
+            if existing_converter is not None and hasattr(existing_converter, "_register_priority"):
+                if self._priority.value > existing_converter._register_priority.value:
+                    _CONVERTERS[self._aten_op] = wrapped_converter
+            else:
+                _CONVERTERS.update({self._aten_op: wrapped_converter})
+
         return self
 
     @property
@@ -271,10 +291,15 @@ def empty_function(*args, **kwargs):
     pass
 
 
-def register_fx_node_ge_converter(aten_op):
+class RegPriority(Enum):
+    NORMAL = 0
+    LITE = 1
+
+
+def register_fx_node_ge_converter(aten_op, priority: RegPriority = RegPriority.NORMAL):
     if aten_op is None:
         return empty_function
-    return Converter(aten_op)
+    return Converter(aten_op, priority)
 
 
 def _normalize_ge_graph(graph: GraphDef):
