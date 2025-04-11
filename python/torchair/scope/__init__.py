@@ -32,10 +32,3 @@ def super_kernel(scope: str, options: str = ''):
         ("_super_kernel_scope", scope),
         ("_super_kernel_options", options)
     ])
-
-
-def limit_core_num(op_aicore_num: int, op_vectorcore_num: int):
-    return _Scope([
-        ("_op_aicore_num", str(op_aicore_num)),
-        ("_op_vectorcore_num", str(op_vectorcore_num))
-    ])
