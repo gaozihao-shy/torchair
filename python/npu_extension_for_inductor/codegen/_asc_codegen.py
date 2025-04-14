@@ -59,7 +59,10 @@ def codegen_kernel_def(graph: ASCGraph, var_name=None) -> str:
 
     local_vars = dict()
     with load_autofuser(graph.name):
-        exec(compile(graph_py_code.getvalue(), '<string>', 'exec'), globals(), local_vars)
+        try:
+            exec(compile(graph_py_code.getvalue(), '<string>', 'exec'), globals(), local_vars)
+        except Exception as e:
+            raise RuntimeError(f"Failed to execute graph code: {graph_py_code.getvalue()}") from e
 
     artifacts = dict()
     artifacts['name'] = graph.name

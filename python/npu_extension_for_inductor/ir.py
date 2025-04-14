@@ -120,6 +120,8 @@ class _Tensor(CSEVariable):
         self._v.axis = loop.asc_axis
         self._v.strides = loop.asc_stride
         self._v.size = loop.asc_size
+        if str(loop.offset) != "0":
+            self._v.offset = loop.asc_offset
 
         private_name = self.name.replace(f'{self.op.name}.', '')
         self.op.set_private_attr(f'{private_name}.size', loop.hint_size)

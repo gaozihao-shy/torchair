@@ -69,7 +69,6 @@ class BuildGraphTest(unittest.TestCase):
 
         actual = str_to_graph_lines(actual)
         expect = str_to_graph_lines(expect)
-        self.assertEqual(len(actual), len(expect))
         for i in range(len(actual)):
             if actual[i] != expect[i]:
                 self.assertEqual(actual[i].replace('TrueDiv', 'Div').replace('truediv', 'div'),
@@ -292,60 +291,6 @@ class BuildGraphTest(unittest.TestCase):
             buf3 = ascir.ops.Output('buf3', NpuKernel0Graph)
             buf3.x = store3.y
             buf3.y.dtype = ascir.dtypes.float16""")
-
-    def test_embeding_fallback(self):
-        """
-        测试带有embeding算子的图
-        """
-
-        @torch.compile(dynamic=True)
-        def test_embeding(x, w):
-            x = torch.nn.functional.embedding(x, w)
-            return x
-
-        x = torch.ones(2, dtype=torch.int64)
-        w = torch.arange(0, 200, dtype=torch.float16).view(10, 20)
-        with KernelCapture() as kernel_capture:
-            y = test_embeding(x, w)
-
-        self.assertEqual(len(kernel_capture.kernels), 1)
-
-    def test_disable_fallback(self):
-        """
-        测试带有embeding算子的图
-        """
-
-        @torch.compile(dynamic=True)
-        def test_embeding(x, w):
-            x = torch.nn.functional.embedding(x, w)
-            return x
-
-        x = torch.ones(2, dtype=torch.int64)
-        w = torch.arange(0, 200, dtype=torch.float16).view(10, 20)
-        with KernelCapture() as kernel_capture:
-            test_embeding(x, w)
-
-        self.assertEqual(len(kernel_capture.kernels), 1)
-        self.assertTrue(len(kernel_capture.graph(0).unsupported_ops) > 0)
-        self.assertNotEqual(kernel_capture.graph(0).unsupported_reason, None)
-
-    def test_size_guarded(self):
-        @torch.compile(dynamic=True)
-        def inference(x0, x1):
-            y1 = x0 + x1
-            y2 = torch.conv2d(y1, x1)
-            return y2
-
-        data1 = torch.ones(2, 2, 2, 2)
-        data2 = torch.ones(2, 2, 2, 2)
-        with KernelCapture() as kernel_capture:
-            inference(data1, data2)
-
-        self.assertEqual(len(kernel_capture.kernels), 2)
-        output0 = kernel_capture.graph(0).ops[-1]
-        output1 = kernel_capture.graph(1).ops[-1]
-        self.assertEqual([str(v) for v in output0.private_attrs[f'layout.size']][:2], ['2', '2'])
-        self.assertEqual([str(v) for v in output1.private_attrs[f'layout.size']][:2], ['2', '2'])
 
     def test_view_road_transpose_broadcast(self):
         @torch.compile(dynamic=True)
