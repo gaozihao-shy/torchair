@@ -50,7 +50,7 @@ def conveter_npu_npu_grouped_matmul(
     group_type: Optional[int] = -1,
     group_list_type: Optional[int] = 0,
     act_type: Optional[int] = 0,
-    tuning_config: Optional[List[int]] = [0],
+    tuning_config: Optional[List[int]] = None,
     output_dtype: Optional[int] = None,
     meta_outputs: TensorSpec = None,
 ):
