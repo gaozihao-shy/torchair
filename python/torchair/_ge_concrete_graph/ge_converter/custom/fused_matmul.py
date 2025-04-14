@@ -33,7 +33,7 @@ def conveter_npu_npu_fused_matmul(
     enable_hf32: Optional[bool] = False,
     meta_outputs: TensorSpec = None,
 ):
-    """NB: npu::npu_matmul_elementwise(Tensor c_input, Tensor weight, Tensor? v_input=None, Tensor? bias=None, ) -> Tensor
+    """NB: npu::npu_fused_matmul(Tensor c_input, Tensor weight, *, Tensor? v_input=None, Tensor? bias=None, str op_type="", bool enable_hf32=False) -> Tensor
     """
 
-    return ge.TransposeBatchMatMul(input, weight, bias=bias, scale=scale, perm_x1=perm_x1, perm_x2=perm_x2, perm_y=perm_y)
+    return ge.FusedMatMul(c_input, weight, v_input=v_input, bias=bias, op_type=op_type, enable_hf32=enable_hf32)

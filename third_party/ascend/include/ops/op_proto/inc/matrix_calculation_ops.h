@@ -339,8 +339,8 @@ REG_OP(MatMulV2Compress)
 * [M, K] before multiplication.
 * @li transpose_x2: A bool. If True, changes the shape of "x2" from [N, K] to
 * [K, N] before multiplication.
-* @li enalbe_hf32: A bool. If True, enbale enable_hi_float_32_execution.
-                   If False, do not enbale enable_hi_float_32_execution. \n
+* @li enable_hf32: A bool. If True, enable enable_hi_float_32_execution.
+                   If False, do not enable enable_hi_float_32_execution. \n
 * @li op_type: A string. op type include "add","mul","gelu_erf","gelu_tanh","".
 * Default type of op_type is "".
 * @par Outputs:
@@ -349,16 +349,16 @@ REG_OP(MatMulV2Compress)
 
 */
 REG_OP(FusedMatMul)
-.INPUT(x1, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
-.INPUT(x2, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
-.OPTIONAL_INPUT(x3, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
-.OPTIONAL_INPUT(bias, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
-.OUTPUT(y, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
-.ATTR(op_type, String, "")
-.ATTR(transpose_x1, Bool, false)
-.ATTR(transpose_x2, Bool, false)
-.ATTR(enable_hf32, Bool, false)
-.OP_END_FACTORY_REG(FusedMatMul)
+    .INPUT(x1, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
+    .INPUT(x2, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
+    .OPTIONAL_INPUT(x3, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
+    .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
+    .ATTR(op_type, String, "")
+    .ATTR(transpose_x1, Bool, false)
+    .ATTR(transpose_x2, Bool, false)
+    .ATTR(enable_hf32, Bool, false)
+    .OP_END_FACTORY_REG(FusedMatMul)
 
 /**
 * @brief Performs Matrix-to-matrix Multiply,
