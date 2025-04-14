@@ -15704,6 +15704,59 @@ def YUVToRGB(x: Tensor, matrix: Optional[Tensor], *, matrix_type: int=0, rb_swap
     # return outputs
     return y
 
+# This api is auto - generated from IR FusedMatMul
+@auto_convert_to_tensor([False, False, False, False], [False, False, True, True])
+def FusedMatMul(x1: Tensor, x2 : Tensor, x3 : Optional[Tensor], bias : Optional[Tensor], *, op_type : str = "", transpose_x1 : bool = False, transpose_x2 : bool = False, enable_hf32 : bool = False, dependencies = [], node_name = None) :
+    """REG_OP(FusedMatMul)\n
+    .INPUT(x1, TensorType({ DT_FLOAT16, DT_BF16, DT_FLOAT }))\n
+    .INPUT(x2, TensorType({ DT_FLOAT16, DT_BF16, DT_FLOAT }))\n
+    .OPTIONAL_INPUT(x3, TensorType({ DT_FLOAT16, DT_BF16, DT_FLOAT }))\n
+    .OPTIONAL_INPUT(bias, TensorType({ DT_FLOAT16, DT_BF16, DT_FLOAT }))\n
+    .OUTPUT(y, TensorType({ DT_FLOAT16, DT_BF16, DT_FLOAT }))\n
+    .ATTR(op_type, String, "")\n
+    .ATTR(transpose_x1, Bool, false)\n
+    .ATTR(transpose_x2, Bool, false)\n
+    .ATTR(enable_hf32, Bool, false)\n
+    """
+
+    # process inputs
+    inputs = {
+        "x1": x1,
+        "x2" : x2,
+        "x3" : x3,
+        "bias" : bias,
+    }
+
+    # process attrs
+    attrs = {
+        "op_type": attr.Str(op_type),
+        "transpose_x1" : attr.Bool(transpose_x1),
+        "transpose_x2" : attr.Bool(transpose_x2),
+        "enable_hf32" : attr.Bool(enable_hf32),
+    }
+
+    # process outputs
+    outputs = [
+        "y",
+    ]
+
+    return ge_op(
+        op_type = "FusedMatMul",
+        inputs = inputs,
+        attrs = attrs,
+        outputs = outputs,
+        dependencies = dependencies,
+        ir = IrDef("FusedMatMul") \
+        .input("x1", "DT_FLOAT16, DT_BF16, DT_FLOAT") \
+        .input("x2", "DT_FLOAT16, DT_BF16, DT_FLOAT") \
+        .optional_input("x3", "DT_FLOAT16, DT_BF16, DT_FLOAT") \
+        .optional_input("bias", "DT_FLOAT16, DT_BF16, DT_FLOAT") \
+        .attr("op_type", attr.Str("")) \
+        .attr("transpose_x1", attr.Bool(False)) \
+        .attr("transpose_x2", attr.Bool(False)) \
+        .attr("enable_hf32", attr.Bool(False)) \
+        .output("y", "DT_FLOAT16, DT_BF16, DT_FLOAT") \
+    )
 
 # This api is auto-generated from IR DecodeJpegPre
 @auto_convert_to_tensor([False], [False])

@@ -320,6 +320,46 @@ REG_OP(MatMulV2Compress)
     .ATTR(alg, String, "weight_unzip")
     .OP_END_FACTORY_REG(MatMulV2Compress)
 
+
+/**
+* @brief Multiplies matrix "a" by matrix "b", producing "a * b".
+* @par Inputs:
+* Five inputs, including:
+* @li x1: A matrix Tensor. Must be one of the following types: float16,
+* bfloat16, float32.
+* @li x2: A matrix Tensor. Must be one of the following types: float16,
+* bfloat16, float32.
+* @li x3: An Optional Tensor. Must be one of the following types: float16,
+* bfloat16, float32.
+* @li bias: An optional Tensor. 1D. Must be one of the following types: float16,
+* bfloat16, float32.
+*
+* @par Attributes:
+* @li transpose_x1: A bool. If True, changes the shape of "x1" from [K, M] to
+* [M, K] before multiplication.
+* @li transpose_x2: A bool. If True, changes the shape of "x2" from [N, K] to
+* [K, N] before multiplication.
+* @li enalbe_hf32: A bool. If True, enbale enable_hi_float_32_execution.
+                   If False, do not enbale enable_hi_float_32_execution. \n
+* @li op_type: A string. op type include "add","mul","gelu_erf","gelu_tanh","".
+* Default type of op_type is "".
+* @par Outputs:
+* y: The result matrix Tensor.  Must be one of the following types: float16,
+* bfloat16, float32.
+
+*/
+REG_OP(FusedMatMul)
+.INPUT(x1, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
+.INPUT(x2, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
+.OPTIONAL_INPUT(x3, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
+.OPTIONAL_INPUT(bias, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
+.OUTPUT(y, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
+.ATTR(op_type, String, "")
+.ATTR(transpose_x1, Bool, false)
+.ATTR(transpose_x2, Bool, false)
+.ATTR(enable_hf32, Bool, false)
+.OP_END_FACTORY_REG(FusedMatMul)
+
 /**
 * @brief Performs Matrix-to-matrix Multiply,
 * producing y=alpha[0]*a*b+beta[0]*c. \n
@@ -1311,15 +1351,15 @@ REG_OP(Scatter)
 * Must be one of the following types: int32 or int64
 * @li updates: An ND Tensor .
 * Must be one of the following types: float16, float, bfloat16
-* @li quant_scales: An ND Tensor . 
+* @li quant_scales: An ND Tensor .
 * Must be one of the following types: float, bfloat16
-* @li quant_zero_points: An ND optional Tensor . 
+* @li quant_zero_points: An ND optional Tensor .
 * Must be one of the following types: int8, uint8, int32, bfloat16 \n
 
 * @par Attributes:
 * @li axis: An optional attribute. Defaults to 0.
 * @li reduction: An optional attribute. Defaults to string "none" and can be
-* "update". 
+* "update".
 * @li quant_axis: An optional attribute. Defaults to -1. \n
 
 * @par Outputs:
