@@ -50,15 +50,18 @@ def conveter_npu_npu_grouped_matmul(
     group_type: Optional[int] = -1,
     group_list_type: Optional[int] = 0,
     act_type: Optional[int] = 0,
-    tuning_config: Optional[List[int]] = [0],
+    tuning_config: Optional[List[int]] = None,
     output_dtype: Optional[int] = None,
     meta_outputs: TensorSpec = None,
 ):
     """NB: npu::npu_grouped_matmul(x, weight, *, bias=None, scale=None, offset=None, antiquant_scale=None, 
             antiquant_offset=None, per_token_scale=None, group_list=None,
             activation_input=None, activation_quant_offset=None, activation_quant_offset=None, 
-            split_item=0, group_type=-1, group_list_type=0, act_type=0, tuning_config=[0], output_dtype=None) -> Tensor[]
+            split_item=0, group_type=-1, group_list_type=0, act_type=0, tuning_config=[0], 
+            output_dtype=None) -> Tensor[]
     """
+    if tuning_config is None:
+        tuning_config = [0]
     x_dtype = x[0].dtype
 
     if x_dtype == DataType.DT_BF16:
