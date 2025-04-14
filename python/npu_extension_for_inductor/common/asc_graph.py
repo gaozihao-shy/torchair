@@ -53,7 +53,7 @@ class ASCGraph:
             self._op_count[name] += 1
             name = f"{name}{'' if num == 0 else num}"
         op = _Op(type, name)
-        op.attr.sched.exec_order = len(self.ops)
+        op.set_private_attr("order", len(self.ops))
         if not ASCGraph.is_memory_op(op):
             op.attr.sched.axis = self._current_loop.axis
         self.ops.append(op)

@@ -153,7 +153,7 @@ class _Op(_Track):
 
     @property
     def order(self):
-        return self.attrs[f'{self.name}.attr.sched.exec_order']
+        return self.get_private_attr('order')
 
     @property
     def supported(self):
