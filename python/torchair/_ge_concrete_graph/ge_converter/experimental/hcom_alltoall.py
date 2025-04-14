@@ -22,19 +22,17 @@ def _all_to_all_single(
     ranks: List[int],
     group_size: int,
 ):
+    out_size = list(input_tensor.size())
+    input_non_0_dim_size = (input_tensor.numel() // out_size[0])
     if input_split_sizes is None and output_split_sizes is None:
-        input_split_sizes = [input_tensor.numel() // group_size] * group_size
-        output_split_sizes = [input_tensor.numel() // group_size] * group_size
+        input_split_sizes = [input_tensor.numel() // input_non_0_dim_size // group_size] * group_size
+        output_split_sizes = [input_tensor.numel() // input_non_0_dim_size // group_size] * group_size
 
     if len(input_split_sizes) != len(output_split_sizes):
         raise AssertionError
 
-    out_size = list(input_tensor.size())
-    if len(out_size) != 1:
-        raise AssertionError(f"Expected the input tensor used in all_to_all_single to have a dimensionality of 1,"
-                             f"but got {len(out_size)}")
-    send_displacements = [sum(input_split_sizes[:i]) for i in range(len(input_split_sizes))]
-    recv_displacements = [sum(output_split_sizes[:i]) for i in range(len(output_split_sizes))]
+    send_displacements = [sum(input_split_sizes[:i]) * input_non_0_dim_size for i in range(len(input_split_sizes))]
+    recv_displacements = [sum(output_split_sizes[:i])  * input_non_0_dim_size for i in range(len(output_split_sizes))]
     return torch.ops.npu_define.all_to_all_single_npu(input_tensor,
         input_split_sizes, send_displacements, output_split_sizes, recv_displacements, tag, ranks, group_size)
 
@@ -76,6 +74,10 @@ def npu_all_to_all_single_npu_meta(
     group_size: int,
 ):
     out_size = list(input_tensor.size())
+    input_non_0_dim_size = (input_tensor.numel() // out_size[0])
+    if len(recv_counts) == 0:
+        recv_counts = [out_size[0] // group_size] * group_size
+
     out_size[0] = sum(recv_counts)
     return input_tensor.new_empty(out_size)
 
