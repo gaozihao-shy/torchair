@@ -118,8 +118,8 @@ class _Tensor(CSEVariable):
 
     def as_loop(self, loop: Loop):
         self._v.axis = loop.asc_axis
-        self._v.strides = loop.asc_stride
         self._v.size = loop.asc_size
+        self._v.strides = loop.asc_stride
         if str(loop.offset) != "0":
             self._v.offset = loop.asc_offset
 

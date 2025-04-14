@@ -12,12 +12,7 @@ class AscSymbol:
         if isinstance(sym, AscSymbol):
             sym = sym.sym
         if not isinstance(sym, (sympy.Symbol, sympy.Expr)):
-            try:
-                sym = sympy.Symbol(f"ascir.SizeExpr({int(str(sym))})")
-            except ValueError:
-                sym = sympy.Symbol(str(sym))
-        else:
-            sym = sympy.Symbol(f"ascir.SizeExpr({sym})") if str(sym).isdigit() else sym
+            sym = sympy.Symbol(str(sym))
         self.sym = sym
 
     def __mul__(self, other):
@@ -72,7 +67,7 @@ class AscSymbol:
     def _as_symbol(obj):
         if isinstance(obj, AscSymbol):
             return obj.sym
-        return sympy.Symbol(f"ascir.SizeExpr({obj})")
+        return sympy.Symbol(f"{obj}")
 
 
 class AscExpr:
