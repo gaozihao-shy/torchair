@@ -208,10 +208,10 @@ class ASCHintGraph:
         signature.append(f"int64_t *workspace_size")
         signature.append(f"int64_t *block_dim")
         debug_code = '\n'.join(
-            [f'std::cerr << "[STUB]{self.name}TilingFunc {v} = " << {v} << std::endl;' for v in self.graph.size_vars])
+            [f'std::cerr << "[STUB]AutofuseTiling for {self.name} {v} = " << {v} << std::endl;' for v in self.graph.size_vars])
         code = IndentedBuffer()
         code.splice(f"""
-        extern "C" int {self.name}TilingFunc({', '.join(signature)}) {{
+        extern "C" int AutofuseTiling({', '.join(signature)}) {{
             {debug_code}
             return 0;
         }}
@@ -226,10 +226,10 @@ class ASCHintGraph:
         signature.append(f"{self.name}TilingData *tiling_data")
         debug_names = buf_names + ['block_dim', 'stream']
         debug_code = '\n'.join(
-            [f'std::cerr << "[STUB]aclrtlaunch_{self.name} {v} = " << {v} << std::endl;' for v in debug_names])
+            [f'std::cerr << "[STUB]AutofuseLaunch for {self.name} {v} = " << {v} << std::endl;' for v in debug_names])
         code = IndentedBuffer()
         code.splice(f"""
-        extern "C" int aclrtlaunch_{camel_to_snake(self.name)}({', '.join(signature)}) {{
+        extern "C" int AutofuseLaunch({', '.join(signature)}) {{
             {debug_code}
             return 0;
         }}
@@ -321,7 +321,7 @@ class Autofuser:
         pass
 
     @staticmethod
-    def autofuse(graph):
+    def schedule(graph):
         return graph
 
     @staticmethod

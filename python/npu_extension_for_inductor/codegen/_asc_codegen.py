@@ -52,7 +52,7 @@ def codegen_kernel_def(graph: ASCGraph, var_name=None) -> str:
     graph_py_code.splice(graph.codegen())
     graph_py_code.splice(f'''
     fuser = Autofuser(AutofuserOptions())
-    fused_{graph.name} = fuser.autofuse({graph.name})
+    fused_{graph.name} = fuser.schedule({graph.name})
     op_proto, tiling_def, host_impl, device_impl = fuser.codegen({graph.name}, fused_{graph.name})
     ''')
     save_asserts(graph.name, graph_py_code.getvalue(), 'asc_graph_python.py')
@@ -114,8 +114,8 @@ def codegen_cpp_wrapper(graph: ASCGraph):
     wrapper.splice(f'''
     typedef uint32_t (*TilingFuncType)({', '.join(tiling_signature)});
     typedef int (*LaunchFuncType)({', '.join(launch_signature)});
-    static TilingFuncType tiling_fn = reinterpret_cast<TilingFuncType>(GetFunc("{graph.name}TilingFunc"));
-    static LaunchFuncType launch_fn = reinterpret_cast<LaunchFuncType>(GetFunc("aclrtlaunch_{camel_to_snake(graph.name)}"));
+    static TilingFuncType tiling_fn = reinterpret_cast<TilingFuncType>(GetFunc("AutofuseTiling"));
+    static LaunchFuncType launch_fn = reinterpret_cast<LaunchFuncType>(GetFunc("AutofuseLaunch"));
     extern "C" int wrapper({signature}) {{
         {tiling_dtype} tiling_data;
         int64_t workspace_size = 0;
