@@ -135,7 +135,7 @@ def concat(*x):
 
 def constant(value: str, dtype=None):
     graph = V.kernel.graph
-    op = graph.add_op("Constant")
+    op = graph.add_op("Scalar")
     op.value = value
     return op.y
 

@@ -231,7 +231,7 @@ def _left_align_str(s: str):
     return "\n".join(_left_align_lines(lines))
 
 
-def make_graph_dot(asc_graph: ASCGraph):
+def make_graph_dot(asc_graph: ASCGraph, with_priavte_attrs=False):
     try:
         import pydot
     except ImportError:
@@ -265,10 +265,11 @@ def make_graph_dot(asc_graph: ASCGraph):
                 if isinstance(value, (list, tuple)):
                     value = [StrRep(str(v)) for v in value]
                 label += f"|{attr}={str(value)}"
-        for attr, value in n.private_attrs.items():
-            if isinstance(value, (list, tuple)):
-                value = [StrRep(str(v)) for v in value]
-            label += f"|private.{attr}={str(value)}"
+        if with_priavte_attrs:
+            for attr, value in n.private_attrs.items():
+                if isinstance(value, (list, tuple)):
+                    value = [StrRep(str(v)) for v in value]
+                label += f"|private.{attr}={str(value)}"
         label += "}"
 
         if n.op_type in type_colors:

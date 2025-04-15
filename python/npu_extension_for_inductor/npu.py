@@ -583,7 +583,9 @@ class NPUScheduling(BaseScheduling):
                 score = len(input_transposed) + len(output_transposed)
                 logging.debug(f"Totally {score} transposed indexings under {vars}")
                 if min_score is None or score < min_score:
+                    min_score = score
                     min_transpose_order = vars
+            logging.debug(f"Finally transposed order is {min_transpose_order} with score {min_score}")
 
             var_to_asc_axis = {}
             axis_indexings = []
