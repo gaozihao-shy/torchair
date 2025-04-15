@@ -827,20 +827,12 @@ class HcomTest(unittest.TestCase):
         
     def test_allgather_in_tensor_check_shape(self):
         world_size = 2
-<<<<<<< HEAD
         results_dynamic_true = self._test_multiprocess(HcomTest._test_allgather_in_tensor_check_shape,
                                                        HcomTest._init_dist_hccl_with_patch, world_size, True)
         for result in results_dynamic_true:
             self.assertTrue(result)
         results_dynamic_false = self._test_multiprocess(HcomTest._test_allgather_in_tensor_check_shape,
                                                         HcomTest._init_dist_hccl_with_patch, world_size, False)
-=======
-        results_dynamic_true=self._test_multiprocess(HcomTest._test_allgather_in_tensor_check_shape,
-                                                     HcomTest._init_dist_hccl_with_patch, world_size, True)
-        for result in results_dynamic_true:
-            self.assertTrue(result)
-        results_dynamic_false=self._test_multiprocess(HcomTest._test_allgather_in_tensor_check_shape,
-                                                      HcomTest._init_dist_hccl_with_patch, world_size, False)
 >>>>>>> 280cc0dd ([fix]allgather_in_tensor算子在GE图模式中返回的shape与FX图不相同)
         for result in results_dynamic_false:
             self.assertTrue(result)
@@ -848,20 +840,12 @@ class HcomTest(unittest.TestCase):
     @unittest.skipIf(torch.__version__ < '2.3.1', "patch needed for torch version < 2.3.1")
     def test_allgather_in_tensor_check_shape_without_patch(self):
         world_size = 2
-<<<<<<< HEAD
         results_dynamic_true = self._test_multiprocess(HcomTest._test_allgather_in_tensor_check_shape,
                                                        HcomTest._init_dist_hccl_without_patch, world_size, True)
         for result in results_dynamic_true:
             self.assertTrue(result)
         results_dynamic_false = self._test_multiprocess(HcomTest._test_allgather_in_tensor_check_shape,
                                                         HcomTest._init_dist_hccl_without_patch, world_size, False)
-=======
-        results_dynamic_true=self._test_multiprocess(HcomTest._test_allgather_in_tensor_check_shape,
-                                                     HcomTest._init_dist_hccl_without_patch, world_size, True)
-        for result in results_dynamic_true:
-            self.assertTrue(result)
-        results_dynamic_false=self._test_multiprocess(HcomTest._test_allgather_in_tensor_check_shape,
-                                                      HcomTest._init_dist_hccl_without_patch, world_size, False)
 >>>>>>> 280cc0dd ([fix]allgather_in_tensor算子在GE图模式中返回的shape与FX图不相同)
         for result in results_dynamic_false:
             self.assertTrue(result)  
