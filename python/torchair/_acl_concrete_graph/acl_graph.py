@@ -37,7 +37,7 @@ _REPLACE_FUNC_MAP = {
         out_operator=torch.ops.npu.npu_fused_infer_attention_score.out,
         workspace_keys=["workspace"],
         output_keys=["attention_out", "softmax_lse"],
-        updated_param_keys=["actual_seq_lengths_kv"],
+        updated_param_keys=["actual_seq_lengths", "actual_seq_lengths_kv"],
     ),
 }
 
