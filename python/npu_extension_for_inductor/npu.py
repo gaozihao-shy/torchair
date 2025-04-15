@@ -550,17 +550,10 @@ class NPUScheduling(BaseScheduling):
         kernel = NPUKernel(nodes, comments=comments)
         for i, node in enumerate(nodes):
             logging.info(f"Codegen [{i+1}/{len(nodes)}] {node.debug_str()}")
-
-            body = getattr(node, '_body')
+            from torch._inductor.ir import LoopBody
+            body: LoopBody = getattr(node, '_body')
             var_ranges = body.var_ranges
             indexing_exprs = body.indexing_exprs
-            axis_indexings = []
-            node_axis = dict()
-            for axis, axis_size in dict(var_ranges).items():
-                index = sympy.Symbol(f'{node.node.name}_{axis}') if len(nodes) > 1 else sympy.Symbol(axis.name)
-                axis_indexings.append([index])
-                node_axis[index] = V.graph.sizevars.simplify(axis_size)
-                kernel.graph.axis(index.name, node_axis[index])
 
             for indexing_expr in itertools.chain(indexing_exprs, var_ranges.values()):
                 indexing_expr = V.graph.sizevars.simplify(indexing_expr)
@@ -568,7 +561,44 @@ class NPUScheduling(BaseScheduling):
                 for v in size_vars:
                     kernel.graph.size(v.name)
 
-            dense_loop = DenseLoop(axis=list(node_axis.keys()), size=list(node_axis.values()))
+
+            def _get_transposed_indexing_expr(buffer_2_index, vars):
+                transposed_index = []
+                for buffer, index in buffer_2_index.items():
+                    hints = V.graph.sizevars.stride_hints(index, vars)
+                    non_zero_hints = [hint for hint in hints if str(hint) != '0']
+                    if sorted(non_zero_hints, reverse=True) != non_zero_hints:
+                        transposed_index.append((buffer, index))
+                return transposed_index
+
+            min_score = None
+            min_transpose_order = None
+            for vars in itertools.permutations(var_ranges.keys()):
+                input_transposed = _get_transposed_indexing_expr(body.reads_name2expr, vars)
+                for buffer, index in input_transposed:
+                    logging.debug(f"Reading index {index} of {buffer} is transposed under {vars}")
+                output_transposed = _get_transposed_indexing_expr(body.writes_name2expr, vars)
+                for buffer, index in output_transposed:
+                    logging.debug(f"Writing index {index} of {buffer} is transposed under {vars}")
+                score = len(input_transposed) + len(output_transposed)
+                logging.debug(f"Totally {score} transposed indexings under {vars}")
+                if min_score is None or score < min_score:
+                    min_transpose_order = vars
+
+            var_to_asc_axis = {}
+            axis_indexings = []
+            for var in var_ranges.keys():
+                var_to_asc_axis[var] = sympy.Symbol(var.name)
+                axis_indexings.append([var_to_asc_axis[var]])
+
+            asc_axis = []
+            asc_axis_range = []
+            for var in min_transpose_order:
+                asc_axis.append(var_to_asc_axis[var])
+                asc_axis_range.append(V.graph.sizevars.simplify(var_ranges[var]))
+                kernel.graph.axis(asc_axis[-1].name, asc_axis_range[-1])
+
+            dense_loop = DenseLoop(axis=asc_axis, size=asc_axis_range)
             with kernel, kernel.set_current_node(node), kernel.set_current_loop(dense_loop):
                 node.run(*axis_indexings)
 
