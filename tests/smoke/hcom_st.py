@@ -828,11 +828,11 @@ class HcomTest(unittest.TestCase):
     def test_allgather_in_tensor_check_shape(self):
         world_size = 2
         results_dynamic_true=self._test_multiprocess(HcomTest._test_allgather_in_tensor_check_shape,
-                                                HcomTest._init_dist_hccl_with_patch, world_size, True)
+                                                     HcomTest._init_dist_hccl_with_patch, world_size, True)
         for result in results_dynamic_true:
             self.assertTrue(result)
         results_dynamic_false=self._test_multiprocess(HcomTest._test_allgather_in_tensor_check_shape,
-                                                HcomTest._init_dist_hccl_with_patch, world_size, False)
+                                                      HcomTest._init_dist_hccl_with_patch, world_size, False)
         for result in results_dynamic_false:
             self.assertTrue(result)
 
@@ -840,11 +840,11 @@ class HcomTest(unittest.TestCase):
     def test_allgather_in_tensor_check_shape_without_patch(self):
         world_size = 2
         results_dynamic_true=self._test_multiprocess(HcomTest._test_allgather_in_tensor_check_shape,
-                                                HcomTest._init_dist_hccl_without_patch, world_size, True)
+                                                     HcomTest._init_dist_hccl_without_patch, world_size, True)
         for result in results_dynamic_true:
             self.assertTrue(result)
         results_dynamic_false=self._test_multiprocess(HcomTest._test_allgather_in_tensor_check_shape,
-                                                HcomTest._init_dist_hccl_without_patch, world_size, False)
+                                                      HcomTest._init_dist_hccl_without_patch, world_size, False)
         for result in results_dynamic_false:
             self.assertTrue(result)  
 
