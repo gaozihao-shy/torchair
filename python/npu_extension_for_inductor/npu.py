@@ -607,8 +607,8 @@ class NPUScheduling(BaseScheduling):
 
         from torch._inductor import config
         if config.trace.enabled:
-            kernel.benchmark(V.debug.filename(f"{kernel.kernel_name}_benchmark.py"))
-            kernel.view_dot(nodes, V.debug.filename(f"{kernel.graph.name}.svg"))
+            kernel.benchmark(V.debug.filename(f"{kernel.graph.name}/benchmark.py"))
+            kernel.view_dot(nodes, V.debug.filename(f"{kernel.graph.name}/graph.svg"))
             kernel.record_summary(nodes, V.debug.filename(f"Model.csv"))
 
         _, call_args, _ = kernel.args.python_argdefs()
