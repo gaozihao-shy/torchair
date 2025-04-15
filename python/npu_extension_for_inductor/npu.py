@@ -300,12 +300,13 @@ class NPUKernel(Kernel):
                                     syms=[f"{str(k)}={str(v.cse)}(\\<{v.max_value})" for k, v in scalars.items()])
 
         data, loop = self._load_buffer(name, self._index_to_loop(index, sizes=sizes))
+        offset = loop.zero_offset_()
         road = self._get_view_road(loop, DenseLoop(axis=loop.axis, size=sizes))
         if len(road) == 0:
             logging.info(f"Road for {index} from {loop} to {self.contiguous_loop} is dense")
-            return ir.load(data, loop=loop)
+            return ir.load(data, offset=offset, loop=loop)
         loop = road[0].src
-        load = ir.load(data, loop=loop)
+        load = ir.load(data, offset=offset, loop=loop)
         logging.info(f"Road for index {index} from {loop} to {self.contiguous_loop}")
         for op in road:
             logging.info(f"  {op.kind} from {op.src} to {op.dst}")

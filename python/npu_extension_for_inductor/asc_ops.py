@@ -171,9 +171,11 @@ def workspace(*, name, src, dtype):
     return op.y
 
 
-def load(data):
+def load(data, *, offset):
     graph = V.kernel.graph
     op = graph.add_op("Load")
+    if offset is not None:
+        op.attr.ir_attr.offset = offset
     op.x = data
     return op.y
 

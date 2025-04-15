@@ -183,6 +183,11 @@ class Loop:
         self.stride[:dim] = [size * stride for stride in self.stride[:dim]]
         self.stride[dim] = functools.reduce(operator.mul, self.size[dim + 1:], sympy.S.One)
 
+    def zero_offset_(self):
+        offset = self.offset
+        self.offset = None
+        return offset
+
     def copy(self):
         return Loop(axis=self.axis.copy(), size=self.size.copy(), stride=self.stride.copy(), offset=self.offset)
 
