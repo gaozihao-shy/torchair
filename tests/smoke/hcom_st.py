@@ -578,8 +578,8 @@ class HcomTest(unittest.TestCase):
         mod = mod.to(device)
         opt_mod = torch.compile(mod, dynamic=dynamic, fullgraph=True, backend=npu_backend)
         compile_result = opt_mod(tensor_out, tensor_in)
-        given_shpae = (world_size, 1, 4)
-        results.append(given_shpae == compile_result.shape)
+        given_shape = (world_size, 1, 4)
+        results.append(given_shape == compile_result.shape)
         dist.destroy_process_group()  
 
     def _test_multiprocess(self, f, init_pg, world_size, dynamic):
