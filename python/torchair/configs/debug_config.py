@@ -36,6 +36,15 @@ class _Dump(_DebugBase):
     def __init__(self):
         self.type = OptionValue(None, ["txt", "pbtxt", "py"])
         super(_Dump, self).__init__()
+        self._fixed_attrs.append('path')
+
+    @property
+    def path(self):
+        return self._path.value
+
+    @path.setter
+    def path(self, value):
+        self._path.value = value
 
 
 class _DataDump(_DebugBase):
