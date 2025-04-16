@@ -79012,6 +79012,48 @@ def InterleaveRope(x: Tensor, cos: Tensor, sin: Tensor, *, dependencies=[], node
 
     return y
 
+@auto_convert_to_tensor([False, False, False], [False, False, False])
+def GetSlots(seq_len: Tensor, kv_cache_len: Tensor, block_table: Tensor, *, page_size: int = 128,
+                   token_num: int = 1, dependencies=[], node_name=None):
+    """REG_OP(GetSlots)\n
+    .INPUT(seqLen, TensorType({DT_INT32}))\n
+    .INPUT(kvCacheLen, TensorType({DT_INT32}))\n
+    .INPUT(blockTable, TensorType({DT_INT32}))\n
+    .OUTPUT(y, TensorType({DT_INT32}))\n
+    """
+
+    op = get_default_ge_graph().op.add()
+    op.type = "GetSlots"
+    op.name = next_unique_name(node_name, "GetSlots")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    op.input.append(seq_len.tensor)
+    op.input_desc.add().CopyFrom(seq_len.desc)
+    op.input_desc[-1].name = "seq_len"
+
+    op.input.append(kv_cache_len.tensor)
+    op.input_desc.add().CopyFrom(kv_cache_len.desc)
+    op.input_desc[-1].name = "kc_cache_len"
+
+    op.input.append(block_table.tensor)
+    op.input_desc.add().CopyFrom(block_table.desc)
+    op.input_desc[-1].name = "block_table"
+
+    # process attrs
+    op.attr["page_size"].i = page_size
+    op.attr["token_num"].i = token_num
+
+    # process outputs
+    output_index = 0
+    op.output_desc.add().name = "y"
+    y = Tensor(op, output_index)
+    output_index += 1
+
+    return y
 
 @auto_convert_to_tensor([False, False, False, False, False, False, False], [False, True, True, True, True, True, True])
 def DequantSwigluQuant(x: Tensor,
