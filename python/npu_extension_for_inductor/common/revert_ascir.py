@@ -161,6 +161,20 @@ class AscOps:
         self.graph.inputs.clear()
 
     def __getattr__(self, item):
+        if item == "AscGraph":
+            def subgraph(name, graph: ASCGraph):
+                class _TrackedSubgraph:
+                    def __init__(self, op: _Track):
+                        self.track = op
+                        self.y = [getattr(op, f'y{i}') for i in range(100)]
+                    def __getattr__(self, item):
+                        if item == "y":
+                            return self.y
+                        if item == "x":
+                            return self.track.x
+                        raise AttributeError(f"Unknown attribute {item}")
+                return _TrackedSubgraph(self.graph.add_op(item, name=name))
+            return subgraph
         return lambda name, graph: self.graph.add_op(item, name=name)
 
 
@@ -303,6 +317,7 @@ class RevertAscir(_Track):
         self.__dict__['dtypes'] = AscDtypes()
         self.__dict__['SizeExpr'] = lambda digit: sympy.Symbol(str(digit))
         self.__dict__['HintGraph'] = self.hint_graph
+        self.__dict__['FusedGraph'] = self.hint_graph
 
     def hint_graph(self, name):
         graph = ASCGraph()

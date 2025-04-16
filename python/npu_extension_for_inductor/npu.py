@@ -7,7 +7,7 @@ import os
 from typing import List, Iterable, Dict, Union, Set
 from unittest.mock import patch
 
-from npu_extension_for_inductor.common.asc_graph import ASCGraph
+from npu_extension_for_inductor.common.asc_graph import ASCGraph, FusedASCGraph
 from npu_extension_for_inductor.common.symbols import Axis
 from npu_extension_for_inductor.common.debug import _left_align_lines, OP_SUMMARY
 from npu_extension_for_inductor.common.utils import camel_to_snake
@@ -105,7 +105,8 @@ class NPUOverrides(OpOverrides):
 
 
 class ASCBuffer:
-    def __init__(self, layout):
+    def __init__(self, name, layout):
+        self.name = name
         self.dtype = layout.dtype
         self.size = [V.graph.sizevars.simplify(s) for s in layout.size]
         self.stride = [V.graph.sizevars.simplify(s) for s in layout.stride]
@@ -116,8 +117,6 @@ class ASCBuffer:
         self._hint_stride = [Loop.get_hint(s) for s in self.stride]
         self._hint_offset = Loop.get_hint(self.offset)
 
-        self.src = None
-
     @property
     def asc_size(self):
         return [AscExpr(s) for s in self.size]
@@ -127,18 +126,16 @@ class ASCBuffer:
         return TypeUtils.torch_to_asc(self.dtype)
 
     def bind(self, src):
-        self.src = src
-        self.src.op.set_private_attr(f'layout.device', self.device)
-        self.src.op.set_private_attr(f'layout.dtype', self.dtype)
-        self.src.op.set_private_attr(f'layout.size', self.size)
-        self.src.op.set_private_attr(f'layout.stride', self.stride)
-        self.src.op.set_private_attr(f'layout.offset', self.offset)
+        src.op.set_private_attr(f'layout.device', self.device)
+        src.op.set_private_attr(f'layout.dtype', self.dtype)
+        src.op.set_private_attr(f'layout.size', self.size)
+        src.op.set_private_attr(f'layout.stride', self.stride)
+        src.op.set_private_attr(f'layout.offset', self.offset)
 
-        self.src.op.set_private_attr(f'layout.hint.size', self._hint_size)
-        self.src.op.set_private_attr(f'layout.hint.stride', self._hint_stride)
-        self.src.op.set_private_attr(f'layout.hint.offset', self._hint_offset)
-
-        return self.src
+        src.op.set_private_attr(f'layout.hint.size', self._hint_size)
+        src.op.set_private_attr(f'layout.hint.stride', self._hint_stride)
+        src.op.set_private_attr(f'layout.hint.offset', self._hint_offset)
+        return src
 
 
 @dataclasses.dataclass
@@ -166,18 +163,19 @@ class NPUKernel(Kernel):
         self._kernel = NPUKernel.next_kernel_name()
         self.kernel_name = self._kernel
         self._kernel_def = IndentedBuffer()
-        self.graph = ASCGraph(name=f"{self._kernel}Graph")
+        self._subgraphs: List[ASCGraph] = []
         self._indirect_to_scalar: Dict[str, _Scalar] = dict()
         self._current_loop = None
         self._current_input_index = 0
-        self._output_buffers: Set[str] = set()
         self._asc_buffer: Dict[str:ASCBuffer] = {}
         self._torch_arg_wrappers = dict()
+        self._outputs = set([node.node.name for node in nodes if sum(
+            [user.node in nodes for user in node.users]) != len(node.users)])
 
-        for node in nodes:
-            inner_user_num = sum([user.node in nodes for user in node.users])
-            if inner_user_num != len(node.users):
-                self._output_buffers.add(node.node.name)
+    @property
+    def graph(self):
+        assert len(self._subgraphs) > 0, "Graph is not initialized"
+        return self._subgraphs[-1]
 
     @property
     def contiguous_loop(self):
@@ -189,15 +187,20 @@ class NPUKernel(Kernel):
 
     @classmethod
     def next_kernel_name(cls):
-        name = f"NpuKernel{cls._index}"
+        name = f"fused_asc_{cls._index}"
         cls._index += 1
         return name
 
     @contextlib.contextmanager
-    def set_current_loop(self, loop: DenseLoop):
-        assert isinstance(loop, DenseLoop)
+    def new_subgraph(self, free_symbols: Set[str], asc_axis: List[sympy.Symbol], asc_axis_range: List[sympy.Expr]):
+        loop = DenseLoop(axis=asc_axis, size=asc_axis_range)
+        self._subgraphs.append(ASCGraph(name=f"{V.kernel.current_node.node.name}_asc"))
         self._current_input_index = 0
         self.graph.set_current_loop(loop)
+        for axis, axis_range in zip(asc_axis, asc_axis_range):
+            self.graph.axis(axis.name, axis_range)
+        for s in free_symbols:
+            self.graph.size(s)
         prior = self._current_loop
         self._current_loop = loop
         try:
@@ -215,10 +218,15 @@ class NPUKernel(Kernel):
             for v in size_vars:
                 self.graph.size(v.name)
 
-        self._asc_buffer[name] = ASCBuffer(buf.layout)
+        self._asc_buffer[name] = ASCBuffer(name, buf.layout)
         return self._asc_buffer[name]
 
     def codegen(self):
+        fused_graph = FusedASCGraph(subgraphs=self._subgraphs, outputs=self._outputs, name=self._kernel)
+        for read in fused_graph.inputs:
+            self.args.input(read)
+        for write in fused_graph.outputs:
+            self.args.output(write)
         code = IndentedBuffer()
         args, _, _ = self.args.python_argdefs()
         if os.getenv("ASCIR_FORCE_CONTIGUOUS", None) != '1':
@@ -236,7 +244,7 @@ class NPUKernel(Kernel):
         kernel_var_name = f"{self._kernel}_compiled"
 
         from npu_extension_for_inductor import codegen as npu_codegen
-        self._kernel_def.splice(npu_codegen.codegen_kernel_def(self.graph, kernel_var_name))
+        self._kernel_def.splice(npu_codegen.codegen_kernel_def(fused_graph, kernel_var_name))
         self._kernel_def.writelines(self._comments)
         self._kernel_def.writeline(f"def {self._kernel}({signature_args}):")
         with self._kernel_def.indent():
@@ -351,53 +359,24 @@ class NPUKernel(Kernel):
 
     def _load_indirect_buffer(self, name):
         buf: ASCBuffer = self.get_asc_buffer(name)
-        if buf.src:
-            return buf.src
-
-        if os.getenv("ASCIR_FORCE_CONTIGUOUS", None) != '1':
-            self.graph.input(name, self.args.input(name))
-            return buf.bind(ir.data(name=name, dtype=buf.asc_dtype))
-
         exist_tensor = self.graph.get_tensor(name)
         if exist_tensor is not None:
             return exist_tensor
-        else:
-            self.graph.input(name, self.args.input(name))
-            return ir.data(name=name, dtype=buf.asc_dtype)
+        self.graph.input(name)
+        return buf.bind(ir.data(name=name, dtype=buf.asc_dtype))
 
     def _load_buffer(self, name, loop: Loop):
         buf: ASCBuffer = self.get_asc_buffer(name)
-        if buf.src:
-            return buf.src, loop
-
-        if os.getenv("ASCIR_FORCE_CONTIGUOUS", None) != '1':
-            self.graph.input(name, self.args.input(name))
-            return buf.bind(ir.data(name=name, dtype=buf.asc_dtype)), loop
-
-        kernel_arg = f"{name}_{loop.encode()}"
-        exist_tensor = self.graph.get_tensor(kernel_arg)
+        exist_tensor = self.graph.get_tensor(name)
         if exist_tensor is not None:
-            return exist_tensor, loop.copy().contiguous_(zero_offset=True)
-
-        # kernel arg: input of kernel call
-        # wrapper arg: input of cpp wrapper call
-        # torch arg: input of python kernel call
-        # torch arg alias with wrapper arg by name
-        # wrapper arg alias cwrapper arg by sorted name order
-        # cwrapper arg alias kernel arg by name
-        data = ir.data(name=kernel_arg, dtype=buf.asc_dtype)
-        torch_arg = self.args.input(name)
-        wrapper_arg = f"{kernel_arg}_contiguous"
-        self._torch_arg_wrappers[wrapper_arg] = loop.codegen_contiguous(torch_arg)
-        self.graph.input(kernel_arg, wrapper_arg)
-        return data, loop.copy().contiguous_(zero_offset=True)
+            return exist_tensor, loop
+        self.graph.input(name)
+        return buf.bind(ir.data(name=name, dtype=buf.asc_dtype)), loop
 
     def _store_buffer(self, name, src):
         buf: ASCBuffer = self.get_asc_buffer(name)
-        if name in self._output_buffers:
-            self.graph.output(name, self.args.output(name))
-            return buf.bind(ir.output(name=name, src=src, dtype=buf.asc_dtype))
-        return buf.bind(ir.workspace(name=name, src=src, dtype=buf.asc_dtype))
+        self.graph.output(name)
+        return buf.bind(ir.output(name=name, src=src, dtype=buf.asc_dtype))
 
     def _get_reduce_dims_and_loop(self, index: sympy.Expr):
         loop = self._index_to_loop(index)
@@ -556,12 +535,12 @@ class NPUScheduling(BaseScheduling):
             var_ranges = body.var_ranges
             indexing_exprs = body.indexing_exprs
 
+            free_symbols = set()
             for indexing_expr in itertools.chain(indexing_exprs, var_ranges.values()):
                 indexing_expr = V.graph.sizevars.simplify(indexing_expr)
                 size_vars = [s for s in indexing_expr.free_symbols if s.name.startswith('s')]
                 for v in size_vars:
-                    kernel.graph.size(v.name)
-
+                    free_symbols.add(v.name)
 
             def _get_transposed_indexing_expr(buffer_2_index, vars):
                 transposed_index = []
@@ -599,11 +578,10 @@ class NPUScheduling(BaseScheduling):
             for var in min_transpose_order:
                 asc_axis.append(var_to_asc_axis[var])
                 asc_axis_range.append(V.graph.sizevars.simplify(var_ranges[var]))
-                kernel.graph.axis(asc_axis[-1].name, asc_axis_range[-1])
 
-            dense_loop = DenseLoop(axis=asc_axis, size=asc_axis_range)
-            with kernel, kernel.set_current_node(node), kernel.set_current_loop(dense_loop):
+            with kernel, kernel.set_current_node(node), kernel.new_subgraph(sorted(free_symbols), asc_axis, asc_axis_range):
                 node.run(*axis_indexings)
+                logging.info(f"{kernel.graph.name} reads {kernel.graph.inputs} and writes {kernel.graph.outputs}")
 
         wrapper.header.splice("\n\n")
         wrapper.header.splice(kernel.codegen())
@@ -619,7 +597,7 @@ class NPUScheduling(BaseScheduling):
         # Manual combine size vars with tensor sizes
         workspace_var_name = f"{camel_to_snake(kernel.kernel_name)}_workspace"
         # Todo: symbolic workspace size
-        device = f'{call_args[0]}.device' if len(call_args) else 'npu'
+        device = f'{call_args[0]}.device' if len(call_args) else "'npu'"
         wrapper.writeline("# Todo: symbolic workspace size")
         wrapper.writeline(f"{workspace_var_name} = torch.empty(1024 * 1024 * 1024 // 4, device={device})")
         used_sizes = list(sorted(kernel.graph.size_vars))

@@ -2,10 +2,11 @@ import os
 import sys
 import itertools
 from types import ModuleType
+from typing import Union
 
 import torch
 from torch._inductor.codegen.common import IndentedBuffer
-from npu_extension_for_inductor.common.asc_graph import ASCGraph
+from npu_extension_for_inductor.common.asc_graph import ASCGraph, FusedASCGraph
 from npu_extension_for_inductor.common.debug import save_asserts
 from npu_extension_for_inductor.common.utils import camel_to_snake
 from npu_extension_for_inductor.common.utils import load_autofuser
@@ -41,7 +42,7 @@ class SymArg(KernelArg):
         super().__init__(name, "int64_t")
 
 
-def codegen_kernel_def(graph: ASCGraph, var_name=None) -> str:
+def codegen_kernel_def(graph: Union[ASCGraph, FusedASCGraph], var_name=None) -> str:
     var_name = var_name or graph.name
     kernel_def = IndentedBuffer()
     graph_fn = graph.name

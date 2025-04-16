@@ -1,6 +1,7 @@
 from collections import defaultdict
 from typing import Dict, List, Set, Any, Optional
 
+import logging
 import sympy
 import torch
 from npu_extension_for_inductor.common.symbols import Loop, AscExpr, DenseLoop
@@ -17,10 +18,10 @@ class ASCGraph:
         self._op_count: Dict[str:int] = defaultdict(lambda: 0)
         self.size_vars = set()
         self.axis_vars = dict()
-        self.inputs = []
-        self.inputs_outer = []
-        self.outputs = []
-        self.outputs_outer = []
+        self.inputs: List[str] = []
+        self.inputs_outer: List[str] = []
+        self.outputs: List[str] = []
+        self.outputs_outer: List[str] = []
         self.ops: List[_Op] = []
         self.op_cache: Dict[str, Any] = dict()
         self.unsupported_ops: Set[str] = set()
@@ -123,3 +124,55 @@ class ASCGraph:
         for i, op in enumerate(self.ops):
             graph.splice(op.codegen(var_name))
         return graph
+
+
+class FusedASCGraph:
+    def __init__(self, *, subgraphs: List[ASCGraph], outputs: List[str], name=None):
+        super().__init__()
+        self.name = name or f"Fused_{'_'.join([g.name for g in subgraphs])}"
+        self._subgraphs: List[ASCGraph] = subgraphs
+        buffer_writes = sum([g.outputs for g in subgraphs], [])
+        buffer_reads = sum([g.inputs for g in subgraphs], [])
+        self.inputs: List[str] = list(set(buffer_reads) - set(buffer_writes))
+        self.inputs_outer: List[str] = self.inputs
+        self.outputs: List[str] = list(outputs)
+        self.outputs_outer: List[str] = self.outputs
+        self.size_vars = sorted(set(sum([list(g.size_vars) for g in subgraphs], [])))
+
+    def codegen(self, var_name=None) -> IndentedBuffer:
+        var_name = var_name or self.name
+        fused_graph = IndentedBuffer()
+
+        for graph in self._subgraphs:
+            fused_graph.writeline(f"# {'-' * 50}")
+            graph_def = graph.codegen(f'{graph.name}_hint')
+            fused_graph.splice(graph_def)
+
+        fused_graph.writeline(f"{self.name} = ascir.FusedGraph('{self.name}')")
+
+        buffer_definitions: Dict[str, List[tuple[ASCGraph, int]]] = {}
+        for graph in self._subgraphs:
+            fused_graph.writeline(f"{graph.name} = ascir.ops.AscGraph('{graph.name}', {graph.name}_hint)")
+            for i, buffer in enumerate(graph.inputs):
+                buffer_definitions.setdefault(buffer, [])
+            for i, buffer in enumerate(graph.outputs):
+                buffer_definitions.setdefault(buffer, [])
+                buffer_definitions[buffer].append((graph, i))
+
+        for buffer, definitions in buffer_definitions.items():
+            if len(definitions) > 1:
+                fused_graph.writeline(f"{buffer} = [{', '.join([f'{d[0].name}.y[{d[1]}]' for d in definitions])}]")
+            elif len(definitions) == 1:
+                fused_graph.writeline(f"{buffer} = {', '.join([f'{d[0].name}.y[{d[1]}]' for d in definitions])}")
+            else:
+                fused_graph.writeline(f"{buffer} = ascir.ops.Data('{buffer}', {self.name})")
+
+        for graph in self._subgraphs:
+            fused_graph.writeline(f"{graph.name}.x = [{', '.join(graph.inputs)}]")
+
+        for buffer in self.outputs:
+            output_name = f'{buffer}_output'
+            fused_graph.writeline(f"{output_name} = ascir.ops.Output('{buffer}', {self.name})")
+            fused_graph.writeline(f"{output_name}.x = {buffer}")
+
+        return fused_graph
