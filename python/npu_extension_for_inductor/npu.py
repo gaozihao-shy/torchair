@@ -178,6 +178,11 @@ class NPUKernel(Kernel):
         return self._subgraphs[-1]
 
     @property
+    def fused_graph(self):
+        assert len(self._subgraphs) > 0, "Graph is not initialized"
+        return FusedASCGraph(subgraphs=self._subgraphs, outputs=self._outputs, name=self._kernel)
+
+    @property
     def contiguous_loop(self):
         return self._current_loop
 
@@ -222,7 +227,7 @@ class NPUKernel(Kernel):
         return self._asc_buffer[name]
 
     def codegen(self):
-        fused_graph = FusedASCGraph(subgraphs=self._subgraphs, outputs=self._outputs, name=self._kernel)
+        fused_graph = self.fused_graph
         for read in fused_graph.inputs:
             self.args.input(read)
         for write in fused_graph.outputs:
@@ -262,7 +267,7 @@ class NPUKernel(Kernel):
     def view_dot(self, nodes, svg_path=None):
         try:
             import pydot
-            dot_graph = self.graph.as_dot()
+            dot_graph = self.fused_graph.as_dot()
             labels = [_node_label(node) + ['-' * 20] for node in nodes]
             lines = list(itertools.chain(*labels))
             lines = _left_align_lines(lines)
@@ -588,8 +593,8 @@ class NPUScheduling(BaseScheduling):
 
         from torch._inductor import config
         if config.trace.enabled:
-            kernel.benchmark(V.debug.filename(f"{kernel.graph.name}/benchmark.py"))
-            kernel.view_dot(nodes, V.debug.filename(f"{kernel.graph.name}/graph.svg"))
+            kernel.benchmark(V.debug.filename(f"{kernel.kernel_name}/benchmark.py"))
+            kernel.view_dot(nodes, V.debug.filename(f"{kernel.kernel_name}/graph.svg"))
             kernel.record_summary(nodes, V.debug.filename(f"Model.csv"))
 
         _, call_args, _ = kernel.args.python_argdefs()

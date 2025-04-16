@@ -120,7 +120,7 @@ class _Tensor(CSEVariable):
         self._v.axis = loop.asc_axis
         self._v.size = loop.asc_size
         self._v.strides = loop.asc_stride
-        if str(loop.offset) != "0":
+        if loop.offset is not None and str(loop.offset) != "0":
             self._v.offset = loop.asc_offset
 
         private_name = self.name.replace(f'{self.op.name}.', '')
@@ -172,7 +172,7 @@ class _Op(_Track):
     def codegen(self, graph):
         from torch._inductor.utils import IndentedBuffer
         buffer = IndentedBuffer()
-        buffer.writeline(f"{self.name} = ascir.ops.{self._op}('{self.name}', {graph})")
+        buffer.writeline(f"{self.name} = ascir.ops.{self._op}('{graph}/{self.name}', {graph})")
         for k, v in self.attrs.items():
             buffer.writeline(f"{k} = {repr(v)}")
         return buffer.getvalue()

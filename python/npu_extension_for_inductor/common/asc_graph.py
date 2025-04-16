@@ -101,10 +101,6 @@ class ASCGraph:
     def axis(self, name, range_expr):
         self.axis_vars[StrRep(name)] = range_expr
 
-    def view_dot(self):
-        from npu_extension_for_inductor.common.debug import draw_asc_graph_dot
-        draw_asc_graph_dot(self, f"./{self.name}.svg")
-
     def as_dot(self):
         from npu_extension_for_inductor.common.debug import make_graph_dot
         return make_graph_dot(self)
@@ -139,15 +135,20 @@ class FusedASCGraph:
         self.outputs_outer: List[str] = self.outputs
         self.size_vars = sorted(set(sum([list(g.size_vars) for g in subgraphs], [])))
 
+    def as_dot(self):
+        from npu_extension_for_inductor.common.debug import make_fused_graph_dot
+        return make_fused_graph_dot(self)
+
     def codegen(self, var_name=None) -> IndentedBuffer:
         var_name = var_name or self.name
         fused_graph = IndentedBuffer()
 
         for graph in self._subgraphs:
-            fused_graph.writeline(f"# {'-' * 50}")
+            fused_graph.writeline(f"# {'-' * 20 + graph.name + '-' * 20}")
             graph_def = graph.codegen(f'{graph.name}_hint')
             fused_graph.splice(graph_def)
 
+        fused_graph.writeline(f"# {'-' * 20 + self.name + '-' * 20}")
         fused_graph.writeline(f"{self.name} = ascir.FusedGraph('{self.name}')")
 
         buffer_definitions: Dict[str, List[tuple[ASCGraph, int]]] = {}
