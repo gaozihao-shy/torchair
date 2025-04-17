@@ -301,10 +301,10 @@ class NPUKernel(Kernel):
         fused_graph.outputs_outer = [self.args.output(write) for write in fused_graph.outputs]
         # 这里的args，对应python kernel的入参，而第二个返回，是在output code call函数中，调用python kernel时传入的参数
         fused_graph.args, _, _ = self.args.python_argdefs()
-        symbols = [str(v) for v in fused_graph.size_vars]
+        used_symbols = [str(v) for v in fused_graph.size_vars]
 
-        signature = ', '.join(fused_graph.args + ['workspace'] + symbols)
-        call_args = ', '.join(fused_graph.args + ['workspace'] + [f"{v}={v}" for v in symbols])
+        signature = ', '.join(fused_graph.args + ['workspace'] + used_symbols)
+        call_args = ', '.join(fused_graph.args + ['workspace'] + [f"{v}={v}" for v in used_symbols])
 
         self._kernel_def.clear()
         kernel_var_name = f"{self._kernel}_compiled"

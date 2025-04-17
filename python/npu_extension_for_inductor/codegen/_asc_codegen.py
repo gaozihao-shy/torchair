@@ -43,7 +43,6 @@ class SymArg(KernelArg):
 
 
 def codegen_kernel_def(graph: FusedASCGraph, var_name=None) -> str:
-    assert isinstance(graph, FusedASCGraph), type(graph)
     var_name = var_name or graph.name
     kernel_def = IndentedBuffer()
     graph_fn = graph.name
@@ -85,7 +84,6 @@ def codegen_kernel_def(graph: FusedASCGraph, var_name=None) -> str:
 
 
 def codegen_cpp_wrapper(graph: FusedASCGraph):
-    assert isinstance(graph, FusedASCGraph), type(graph)
     wrapper = IndentedBuffer()
     inputs = [TensorArg(v) for v in graph.inputs]
     outputs = [TensorArg(v) for v in graph.outputs]
@@ -98,7 +96,6 @@ def codegen_cpp_wrapper(graph: FusedASCGraph):
     signature = ', '.join([v.signature for v in all_args])
     buffer_assign = ''
     for in_name, out_name in zip(graph.inputs + graph.outputs, graph.inputs_outer + graph.outputs_outer):
-        assert out_name in graph.args, f"{out_name} not in args {graph.args}"
         buffer_assign += f'\n    auto *{in_name} = {out_name};'
         buffer_assign += f'\n    DLOG() << "{in_name}: " << {in_name} << std::endl;'
 
