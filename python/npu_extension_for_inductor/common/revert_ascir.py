@@ -162,7 +162,7 @@ class AscOps:
 
     def __getattr__(self, item):
         if item == "AscGraph":
-            def subgraph(name, graph: ASCGraph):
+            def subgraph(name, graph: ASCGraph, fused_graph):
                 class _TrackedSubgraph:
                     def __init__(self, op: _Track):
                         self.track = op

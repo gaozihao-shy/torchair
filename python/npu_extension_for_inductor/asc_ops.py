@@ -148,16 +148,18 @@ def reduction(x, *, reduce_type):
     return op.y
 
 
-def data(*, name, dtype):
+def data(*, name, dtype, index):
     graph = V.kernel.graph
     op = graph.add_op("Data", name=name)
+    op.attr.ir_attr.index = index
     op.y.dtype = dtype
     return op.y
 
 
-def output(*, name, src, dtype):
+def output(*, name, src, dtype, index):
     graph = V.kernel.graph
     op = graph.add_op("Output", name=name)
+    op.attr.ir_attr.index = index
     op.x = src
     op.y.dtype = dtype
     return op.y

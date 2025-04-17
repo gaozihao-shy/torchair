@@ -367,21 +367,18 @@ class NPUKernel(Kernel):
         exist_tensor = self.graph.get_tensor(name)
         if exist_tensor is not None:
             return exist_tensor
-        self.graph.input(name)
-        return buf.bind(ir.data(name=name, dtype=buf.asc_dtype))
+        return buf.bind(self.graph.input(name, buf.asc_dtype))
 
     def _load_buffer(self, name, loop: Loop):
         buf: ASCBuffer = self.get_asc_buffer(name)
         exist_tensor = self.graph.get_tensor(name)
         if exist_tensor is not None:
             return exist_tensor, loop
-        self.graph.input(name)
-        return buf.bind(ir.data(name=name, dtype=buf.asc_dtype)), loop
+        return buf.bind(self.graph.input(name, buf.asc_dtype)), loop
 
     def _store_buffer(self, name, src):
         buf: ASCBuffer = self.get_asc_buffer(name)
-        self.graph.output(name)
-        return buf.bind(ir.output(name=name, src=src, dtype=buf.asc_dtype))
+        return buf.bind(self.graph.output(name, buf.asc_dtype, src=src))
 
     def _get_reduce_dims_and_loop(self, index: sympy.Expr):
         loop = self._index_to_loop(index)
