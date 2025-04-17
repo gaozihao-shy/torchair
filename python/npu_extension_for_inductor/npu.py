@@ -462,6 +462,34 @@ def _node_label(node: SchedulerNode):
     return lines
 
 
+def _get_transposed_indexing_expr(buffer_2_index, vars):
+    transposed_index = []
+    for buffer, index in buffer_2_index.items():
+        hints = V.graph.sizevars.stride_hints(index, vars)
+        non_zero_hints = [hint for hint in hints if str(hint) != '0']
+        if sorted(non_zero_hints, reverse=True) != non_zero_hints:
+            transposed_index.append((buffer, index))
+    return transposed_index
+
+
+def _minimal_transpose_order(body: LoopBody):
+    min_score = None
+    min_transpose_order = None
+    for vars in itertools.permutations(body.var_ranges.keys()):
+        input_transposed = _get_transposed_indexing_expr(body.reads_name2expr, vars)
+        for buffer, index in input_transposed:
+            logging.debug(f"Reading index {index} of {buffer} is transposed under {vars}")
+        output_transposed = _get_transposed_indexing_expr(body.writes_name2expr, vars)
+        for buffer, index in output_transposed:
+            logging.debug(f"Writing index {index} of {buffer} is transposed under {vars}")
+        score = len(input_transposed) + len(output_transposed)
+        logging.debug(f"Totally {score} transposed indexings under {vars}")
+        if min_score is None or score < min_score:
+            min_score = score
+            min_transpose_order = vars
+    logging.debug(f"Finally transposed order is {min_transpose_order} with score {min_score}")
+    return min_transpose_order
+
 class NPUScheduling(BaseScheduling):
     def __init__(self, scheduler):
         super().__init__()
@@ -526,7 +554,6 @@ class NPUScheduling(BaseScheduling):
         with kernel:
             for i, node in enumerate(nodes):
                 logging.info(f"Codegen [{i+1}/{len(nodes)}] {node.debug_str()}")
-                from torch._inductor.ir import LoopBody
                 body: LoopBody = getattr(node, '_body')
                 var_ranges = body.var_ranges
                 indexing_exprs = body.indexing_exprs
@@ -538,31 +565,6 @@ class NPUScheduling(BaseScheduling):
                     for v in size_vars:
                         free_symbols.add(v.name)
 
-                def _get_transposed_indexing_expr(buffer_2_index, vars):
-                    transposed_index = []
-                    for buffer, index in buffer_2_index.items():
-                        hints = V.graph.sizevars.stride_hints(index, vars)
-                        non_zero_hints = [hint for hint in hints if str(hint) != '0']
-                        if sorted(non_zero_hints, reverse=True) != non_zero_hints:
-                            transposed_index.append((buffer, index))
-                    return transposed_index
-
-                min_score = None
-                min_transpose_order = None
-                for vars in itertools.permutations(var_ranges.keys()):
-                    input_transposed = _get_transposed_indexing_expr(body.reads_name2expr, vars)
-                    for buffer, index in input_transposed:
-                        logging.debug(f"Reading index {index} of {buffer} is transposed under {vars}")
-                    output_transposed = _get_transposed_indexing_expr(body.writes_name2expr, vars)
-                    for buffer, index in output_transposed:
-                        logging.debug(f"Writing index {index} of {buffer} is transposed under {vars}")
-                    score = len(input_transposed) + len(output_transposed)
-                    logging.debug(f"Totally {score} transposed indexings under {vars}")
-                    if min_score is None or score < min_score:
-                        min_score = score
-                        min_transpose_order = vars
-                logging.debug(f"Finally transposed order is {min_transpose_order} with score {min_score}")
-
                 var_to_asc_axis = {}
                 axis_indexings = []
                 for var in var_ranges.keys():
@@ -571,7 +573,7 @@ class NPUScheduling(BaseScheduling):
 
                 asc_axis = []
                 asc_axis_range = []
-                for var in min_transpose_order:
+                for var in _minimal_transpose_order(body):
                     asc_axis.append(var_to_asc_axis[var])
                     asc_axis_range.append(V.graph.sizevars.simplify(var_ranges[var]))
 

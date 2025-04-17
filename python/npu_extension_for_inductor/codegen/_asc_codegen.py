@@ -63,7 +63,7 @@ def codegen_kernel_def(graph: Union[ASCGraph, FusedASCGraph], var_name=None) -> 
         try:
             exec(compile(graph_py_code.getvalue(), '<string>', 'exec'), globals(), local_vars)
         except Exception as e:
-            raise RuntimeError(f"Failed to execute graph code:{graph_py_code.getvalue()} {e}")
+            raise RuntimeError(f"Failed to execute graph code:{graph_py_code.getvalue()} {e}") from e
 
     artifacts = dict()
     artifacts['name'] = graph.name

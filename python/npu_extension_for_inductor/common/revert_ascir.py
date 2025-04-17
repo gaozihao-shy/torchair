@@ -167,6 +167,7 @@ class AscOps:
                     def __init__(self, op: _Track):
                         self.track = op
                         self.y = [getattr(op, f'y{i}') for i in range(100)]
+
                     def __getattr__(self, item):
                         if item == "y":
                             return self.y
@@ -222,7 +223,7 @@ class ASCHintGraph:
         signature.append(f"int64_t *workspace_size")
         signature.append(f"int64_t *block_dim")
         debug_code = '\n'.join(
-            [f'std::cerr << "[STUB]AutofuseTiling for {self.name} {v} = " << {v} << std::endl;' for v in self.graph.size_vars])
+            [f'std::cerr << "[STUB]Tiling for {self.name} {v} = " << {v} << std::endl;' for v in self.graph.size_vars])
         code = IndentedBuffer()
         code.splice(f"""
         extern "C" int AutofuseTiling({', '.join(signature)}) {{
@@ -240,7 +241,7 @@ class ASCHintGraph:
         signature.append(f"{self.name}TilingData *tiling_data")
         debug_names = buf_names + ['block_dim', 'stream']
         debug_code = '\n'.join(
-            [f'std::cerr << "[STUB]AutofuseLaunch for {self.name} {v} = " << {v} << std::endl;' for v in debug_names])
+            [f'std::cerr << "[STUB]Launch for {self.name} {v} = " << {v} << std::endl;' for v in debug_names])
         code = IndentedBuffer()
         code.splice(f"""
         extern "C" int AutofuseLaunch({', '.join(signature)}) {{

@@ -85,7 +85,6 @@ class BuildGraphTest(unittest.TestCase):
             test_softmax(x)
 
         self.assertEqual(len(kernel_capture.kernels), 1)
-        print(kernel_capture.graph_str(0, "fused_graph"), flush=True)
         self.assert_graph_equal(kernel_capture.graph_str(0, "fused_graph"),
                                 f"""# --------------------buf0_asc--------------------
 buf0_asc_hint = ascir.HintGraph('buf0_asc_hint')

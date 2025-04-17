@@ -138,6 +138,10 @@ class FusedASCGraph:
         self.outputs_outer: List[str] = self.outputs
         self.size_vars = sorted(set(sum([list(g.size_vars) for g in subgraphs], [])))
 
+    @property
+    def subgraphs(self):
+        return self._subgraphs
+
     def as_dot(self):
         from npu_extension_for_inductor.common.debug import make_fused_graph_dot
         return make_fused_graph_dot(self)

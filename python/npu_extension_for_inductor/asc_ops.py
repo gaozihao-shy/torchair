@@ -173,12 +173,12 @@ def workspace(*, name, src, dtype):
     return op.y
 
 
-def load(data, *, offset):
+def load(buffer, *, offset):
     graph = V.kernel.graph
     op = graph.add_op("Load")
     if offset is not None:
         op.attr.ir_attr.offset = offset
-    op.x = data
+    op.x = buffer
     return op.y
 
 
