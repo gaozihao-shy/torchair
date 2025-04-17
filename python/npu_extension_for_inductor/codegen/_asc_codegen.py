@@ -53,8 +53,8 @@ def codegen_kernel_def(graph: Union[ASCGraph, FusedASCGraph], var_name=None) -> 
     graph_py_code.splice(graph.codegen())
     graph_py_code.splice(f'''
     fuser = Autofuser(AutofuserOptions())
-    fused_{graph.name} = fuser.schedule({graph.name})
-    op_proto, tiling_def, host_impl, device_impl = fuser.codegen({graph.name}, fused_{graph.name})
+    scheduled_{graph.name} = fuser.schedule({graph.name})
+    op_proto, tiling_def, host_impl, device_impl = fuser.codegen({graph.name}, scheduled_{graph.name})
     ''')
     save_asserts(graph.name, graph_py_code.getvalue(), 'asc_graph_python.py')
 
