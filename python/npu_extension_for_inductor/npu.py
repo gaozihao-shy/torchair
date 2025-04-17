@@ -328,8 +328,9 @@ class NPUKernel(Kernel):
         return code.getvalue()
 
     def record_summary(self, nodes, model_path=None):
-        labels = [_node_label(node) for node in nodes]
-        OP_SUMMARY.add_graph_summary(self.graph, loop='\n'.join(itertools.chain(*labels)), model_path=model_path)
+        for i, graph in enumerate(self._subgraphs):
+            loop_body = _node_label(nodes[i]) if i < len(nodes) else ""
+            OP_SUMMARY.add_graph_summary(graph, loop=loop_body, model_path=model_path)
 
     def view_dot(self, nodes, svg_path=None):
         try:
@@ -608,7 +609,7 @@ class NPUScheduling(BaseScheduling):
         if config.trace.enabled:
             kernel.benchmark(V.debug.filename(f"{kernel.kernel_name}/benchmark.py"))
             kernel.view_dot(nodes, V.debug.filename(f"{kernel.kernel_name}/graph.svg"))
-            kernel.record_summary(nodes, V.debug.filename(f"Model.csv"))
+            kernel.record_summary(nodes, V.debug.filename(f"{kernel.kernel_name}/fuse_summary.csv"))
 
         _, call_args, _ = kernel.args.python_argdefs()
 
