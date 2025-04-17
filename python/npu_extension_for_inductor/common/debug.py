@@ -243,7 +243,6 @@ def make_graph_dot(asc_graph: ASCGraph, *, parent=None, with_priavte_attrs=False
             "shape": "record",
             "fillcolor": "#CAFFE3",
             "style": '"filled,rounded"',
-            "fontcolor": "#000000",
         }
 
         label = "{"
@@ -275,11 +274,11 @@ def make_graph_dot(asc_graph: ASCGraph, *, parent=None, with_priavte_attrs=False
         for name, src in inputs:
             if isinstance(src, str):
                 graph.add_edge(pydot.Edge(f'{asc_graph.name}/{src}',
-                                          f'{asc_graph.name}/{n.name}', label=f'{asc_graph.name}/{name}'))
-            else:
-                for i, s in enumerate(src):
-                    graph.add_edge(pydot.Edge(f'{asc_graph.name}/{s}', f'{asc_graph.name}/{n.name}',
-                                              label=f'{asc_graph.name}/{name}[{i}]'))
+                               f'{asc_graph.name}/{n.name}', label=f'{asc_graph.name}/{name}'))
+                continue
+            for i, s in enumerate(src):
+                graph.add_edge(pydot.Edge(f'{asc_graph.name}/{s}', f'{asc_graph.name}/{n.name}',
+                                          label=f'{asc_graph.name}/{name}[{i}]'))
         cluster.add_node(dot_node)
     return graph
 
@@ -296,7 +295,7 @@ def make_fused_graph_dot(fused_graph: FusedASCGraph, *, with_priavte_attrs=False
     for i, read in enumerate(fused_graph.inputs):
         label = f"{{name={read}|index={i}}}"
         input_cluster.add_node(pydot.Node(read, label=label, shape="record", fillcolor="AliceBlue",
-                                          style='"filled,rounded"', fontcolor="#000000"))
+                                          style='"filled,rounded"'))
         buffer_writers[read] = [read]
 
     for asc_graph in fused_graph.subgraphs:
@@ -313,7 +312,7 @@ def make_fused_graph_dot(fused_graph: FusedASCGraph, *, with_priavte_attrs=False
     for i, output in enumerate(fused_graph.outputs):
         label = f"{{name={output}|index={i}}}"
         output_cluster.add_node(pydot.Node(output, label=label, shape="record", fillcolor="AliceBlue",
-                                           style='"filled,rounded"', fontcolor="#000000"))
+                                           style='"filled,rounded"'))
         for writer in buffer_writers.get(output, []):
             graph.add_edge(pydot.Edge(writer, output))
 

@@ -157,7 +157,7 @@ class NPUKernel(Kernel):
     overrides = NPUOverrides
     _index = 0
 
-    def __init__(self, nodes, *, comments=None):
+    def __init__(self, nodes: List[BaseSchedulerNode], *, comments=None):
         super().__init__()
         self._comments: List[str] = comments
         self._kernel = NPUKernel.next_kernel_name()
@@ -169,8 +169,11 @@ class NPUKernel(Kernel):
         self._current_input_index = 0
         self._asc_buffer: Dict[str:ASCBuffer] = {}
         self._torch_arg_wrappers = dict()
-        self._outputs = set([node.node.name for node in nodes if sum(
-            [user.node in nodes for user in node.users]) != len(node.users)])
+        self._outputs = set()
+        for node in nodes:
+            user_nodes = set(user.node for user in node.users)
+            if not user_nodes.issubset(nodes):
+                self._outputs.add(node.node.name)
 
     @property
     def graph(self):
@@ -277,7 +280,7 @@ class NPUKernel(Kernel):
             svg_path = svg_path if svg_path else f"./{self.graph.name}.svg"
             dot_graph.write_svg(svg_path)
         except ImportError:
-            logging.info(f"Unable to save dot for kernel {self.kernel_name} as pydot not installed")
+            logging.info("Unable to save dot for kernel %s as pydot not installed", self.kernel_name)
 
     def benchmark(self, file_path=None):
         file_path = file_path if file_path else f"./{self._kernel}_benchmark.py"
@@ -316,13 +319,13 @@ class NPUKernel(Kernel):
         offset = loop.zero_offset_()
         road = self._get_view_road(loop, DenseLoop(axis=loop.axis, size=sizes))
         if len(road) == 0:
-            logging.info(f"Road for {index} from {loop} to {self.contiguous_loop} is dense")
+            logging.info("Road for %s from %s to %s is dense", index, loop, self.contiguous_loop)
             return ir.load(data, offset=offset, loop=loop)
         loop = road[0].src
         load = ir.load(data, offset=offset, loop=loop)
-        logging.info(f"Road for index {index} from {loop} to {self.contiguous_loop}")
+        logging.info("Road for %s from %s to %s", index, loop, self.contiguous_loop)
         for op in road:
-            logging.info(f"  {op.kind} from {op.src} to {op.dst}")
+            logging.info("  %s from %s to %s", op.kind, op.src, op.dst)
             load = getattr(ir, op.kind)(load, loop=op.dst)
         return load
 
@@ -462,33 +465,15 @@ def _node_label(node: SchedulerNode):
     return lines
 
 
-def _get_transposed_indexing_expr(buffer_2_index, vars):
+def _get_transposed_indexing(load_index, axis_vars):
     transposed_index = []
-    for buffer, index in buffer_2_index.items():
-        hints = V.graph.sizevars.stride_hints(index, vars)
+    for buffer, index in load_index.items():
+        hints = V.graph.sizevars.stride_hints(index, axis_vars)
         non_zero_hints = [hint for hint in hints if str(hint) != '0']
         if sorted(non_zero_hints, reverse=True) != non_zero_hints:
             transposed_index.append((buffer, index))
     return transposed_index
 
-
-def _minimal_transpose_order(body: LoopBody):
-    min_score = None
-    min_transpose_order = None
-    for vars in itertools.permutations(body.var_ranges.keys()):
-        input_transposed = _get_transposed_indexing_expr(body.reads_name2expr, vars)
-        for buffer, index in input_transposed:
-            logging.debug(f"Reading index {index} of {buffer} is transposed under {vars}")
-        output_transposed = _get_transposed_indexing_expr(body.writes_name2expr, vars)
-        for buffer, index in output_transposed:
-            logging.debug(f"Writing index {index} of {buffer} is transposed under {vars}")
-        score = len(input_transposed) + len(output_transposed)
-        logging.debug(f"Totally {score} transposed indexings under {vars}")
-        if min_score is None or score < min_score:
-            min_score = score
-            min_transpose_order = vars
-    logging.debug(f"Finally transposed order is {min_transpose_order} with score {min_score}")
-    return min_transpose_order
 
 class NPUScheduling(BaseScheduling):
     def __init__(self, scheduler):
@@ -541,6 +526,39 @@ class NPUScheduling(BaseScheduling):
     ):
         raise NotImplementedError()
 
+    @staticmethod
+    def _get_free_symbols(node: BaseSchedulerNode):
+        body: LoopBody = getattr(node, '_body')
+        free_symbols = set()
+        for indexing_expr in itertools.chain(body.indexing_exprs, body.var_ranges.values()):
+            indexing_expr = V.graph.sizevars.simplify(indexing_expr)
+            size_vars = [s for s in indexing_expr.free_symbols if s.name.startswith('s')]
+            for v in size_vars:
+                free_symbols.add(v.name)
+        return sorted(free_symbols)
+
+    @staticmethod
+    def _get_minimal_transpose_order(node: BaseSchedulerNode):
+        body: LoopBody = getattr(node, '_body')
+        min_score = None
+        min_transpose_order = None
+        for axis_vars in itertools.permutations(body.var_ranges.keys()):
+            input_transposed = _get_transposed_indexing(body.reads_name2expr, axis_vars)
+            for buffer, index in input_transposed:
+                logging.debug("Reading index %s of %s is transposed under %s", index, buffer, axis_vars)
+            output_transposed = _get_transposed_indexing(body.writes_name2expr, axis_vars)
+            for buffer, index in output_transposed:
+                logging.debug("Writing index %s of %s is transposed under %s", index, buffer, axis_vars)
+            score = len(input_transposed) + len(output_transposed)
+            logging.debug("Totally %s transposed indexings under %s", score, axis_vars)
+            if min_score is None or score < min_score:
+                min_score = score
+                min_transpose_order = axis_vars
+            if min_score == 0:
+                break
+        logging.debug("Finally transposed order is %s with score %s", min_transpose_order, min_score)
+        return min_transpose_order
+
     def codegen_nodes(self, nodes: List[BaseSchedulerNode]):
         """
         Generate a kernel given a list of pre-fused nodes.
@@ -553,29 +571,22 @@ class NPUScheduling(BaseScheduling):
         kernel = NPUKernel(nodes, comments=comments)
         with kernel:
             for i, node in enumerate(nodes):
-                logging.info(f"Codegen [{i+1}/{len(nodes)}] {node.debug_str()}")
+                logging.info("Codegen [%s] %s", f"{i+1}/{len(nodes)}", node.debug_str())
                 body: LoopBody = getattr(node, '_body')
-                var_ranges = body.var_ranges
-                indexing_exprs = body.indexing_exprs
 
-                free_symbols = set()
-                for indexing_expr in itertools.chain(indexing_exprs, var_ranges.values()):
-                    indexing_expr = V.graph.sizevars.simplify(indexing_expr)
-                    size_vars = [s for s in indexing_expr.free_symbols if s.name.startswith('s')]
-                    for v in size_vars:
-                        free_symbols.add(v.name)
+                free_symbols = self._get_free_symbols(node)
 
                 var_to_asc_axis = {}
                 axis_indexings = []
-                for var in var_ranges.keys():
+                for var in body.var_ranges.keys():
                     var_to_asc_axis[var] = sympy.Symbol(var.name)
                     axis_indexings.append([var_to_asc_axis[var]])
 
                 asc_axis = []
                 asc_axis_range = []
-                for var in _minimal_transpose_order(body):
+                for var in self._get_minimal_transpose_order(node):
                     asc_axis.append(var_to_asc_axis[var])
-                    asc_axis_range.append(V.graph.sizevars.simplify(var_ranges[var]))
+                    asc_axis_range.append(V.graph.sizevars.simplify(body.var_ranges[var]))
 
                 with kernel.set_current_node(node), kernel.new_subgraph(sorted(free_symbols), asc_axis, asc_axis_range):
                     node.run(*axis_indexings)

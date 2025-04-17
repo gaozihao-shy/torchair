@@ -192,7 +192,7 @@ class Loop:
 
     def zero_offset_(self):
         offset = self.offset
-        self.offset = None
+        self.offset = sympy.S.Zero
         return offset
 
     def copy(self):
