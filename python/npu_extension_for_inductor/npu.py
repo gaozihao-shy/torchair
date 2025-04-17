@@ -438,18 +438,11 @@ class NPUKernel(Kernel):
                 order[i], order[j] = order[j], order[i]
 
         road_dst = road[0].src if road else dst
-        if src_loop == road_dst:
-            return road
-
-        road_src = src_loop.copy()
-        for i, (src_size, dst_size) in enumerate(zip(road_src.size, road_dst.size)):
-            if str(src_size) == '1' and str(src_size) != str(dst_size):
-                road_src.broadcast_(i, dst_size)
-
-        if road_src == road_dst:
-            road.insert(0, MoveOp(kind="broadcast", src=src_loop, dst=road_dst))
-        else:
-            road.insert(0, MoveOp(kind="reinterpret_view", src=src_loop, dst=road_dst))
+        broadcast_dims = [i for i, (src_size, dst_size) in enumerate(zip(src_loop.size, road_dst.size))
+                          if str(src_size) == '1' and str(src_size) != str(dst_size)]
+        for dim in broadcast_dims:
+            road_dst = road[0].src if road else dst
+            road.insert(0, MoveOp(kind="broadcast", src=road_dst.copy().debroadcast_(dim), dst=road_dst))
 
         return road
 
@@ -533,60 +526,64 @@ class NPUScheduling(BaseScheduling):
             wrapper.writeline(comment)
 
         kernel = NPUKernel(nodes, comments=comments)
-        for i, node in enumerate(nodes):
-            logging.info(f"Codegen [{i+1}/{len(nodes)}] {node.debug_str()}")
-            from torch._inductor.ir import LoopBody
-            body: LoopBody = getattr(node, '_body')
-            var_ranges = body.var_ranges
-            indexing_exprs = body.indexing_exprs
+        with kernel:
+            for i, node in enumerate(nodes):
+                logging.info(f"Codegen [{i+1}/{len(nodes)}] {node.debug_str()}")
+                from torch._inductor.ir import LoopBody
+                body: LoopBody = getattr(node, '_body')
+                var_ranges = body.var_ranges
+                indexing_exprs = body.indexing_exprs
 
-            free_symbols = set()
-            for indexing_expr in itertools.chain(indexing_exprs, var_ranges.values()):
-                indexing_expr = V.graph.sizevars.simplify(indexing_expr)
-                size_vars = [s for s in indexing_expr.free_symbols if s.name.startswith('s')]
-                for v in size_vars:
-                    free_symbols.add(v.name)
+                free_symbols = set()
+                for indexing_expr in itertools.chain(indexing_exprs, var_ranges.values()):
+                    indexing_expr = V.graph.sizevars.simplify(indexing_expr)
+                    size_vars = [s for s in indexing_expr.free_symbols if s.name.startswith('s')]
+                    for v in size_vars:
+                        free_symbols.add(v.name)
 
-            def _get_transposed_indexing_expr(buffer_2_index, vars):
-                transposed_index = []
-                for buffer, index in buffer_2_index.items():
-                    hints = V.graph.sizevars.stride_hints(index, vars)
-                    non_zero_hints = [hint for hint in hints if str(hint) != '0']
-                    if sorted(non_zero_hints, reverse=True) != non_zero_hints:
-                        transposed_index.append((buffer, index))
-                return transposed_index
+                def _get_transposed_indexing_expr(buffer_2_index, vars):
+                    transposed_index = []
+                    for buffer, index in buffer_2_index.items():
+                        hints = V.graph.sizevars.stride_hints(index, vars)
+                        non_zero_hints = [hint for hint in hints if str(hint) != '0']
+                        if sorted(non_zero_hints, reverse=True) != non_zero_hints:
+                            transposed_index.append((buffer, index))
+                    return transposed_index
 
-            min_score = None
-            min_transpose_order = None
-            for vars in itertools.permutations(var_ranges.keys()):
-                input_transposed = _get_transposed_indexing_expr(body.reads_name2expr, vars)
-                for buffer, index in input_transposed:
-                    logging.debug(f"Reading index {index} of {buffer} is transposed under {vars}")
-                output_transposed = _get_transposed_indexing_expr(body.writes_name2expr, vars)
-                for buffer, index in output_transposed:
-                    logging.debug(f"Writing index {index} of {buffer} is transposed under {vars}")
-                score = len(input_transposed) + len(output_transposed)
-                logging.debug(f"Totally {score} transposed indexings under {vars}")
-                if min_score is None or score < min_score:
-                    min_score = score
-                    min_transpose_order = vars
-            logging.debug(f"Finally transposed order is {min_transpose_order} with score {min_score}")
+                min_score = None
+                min_transpose_order = None
+                for vars in itertools.permutations(var_ranges.keys()):
+                    input_transposed = _get_transposed_indexing_expr(body.reads_name2expr, vars)
+                    for buffer, index in input_transposed:
+                        logging.debug(f"Reading index {index} of {buffer} is transposed under {vars}")
+                    output_transposed = _get_transposed_indexing_expr(body.writes_name2expr, vars)
+                    for buffer, index in output_transposed:
+                        logging.debug(f"Writing index {index} of {buffer} is transposed under {vars}")
+                    score = len(input_transposed) + len(output_transposed)
+                    logging.debug(f"Totally {score} transposed indexings under {vars}")
+                    if min_score is None or score < min_score:
+                        min_score = score
+                        min_transpose_order = vars
+                logging.debug(f"Finally transposed order is {min_transpose_order} with score {min_score}")
 
-            var_to_asc_axis = {}
-            axis_indexings = []
-            for var in var_ranges.keys():
-                var_to_asc_axis[var] = sympy.Symbol(var.name)
-                axis_indexings.append([var_to_asc_axis[var]])
+                var_to_asc_axis = {}
+                axis_indexings = []
+                for var in var_ranges.keys():
+                    var_to_asc_axis[var] = sympy.Symbol(var.name)
+                    axis_indexings.append([var_to_asc_axis[var]])
 
-            asc_axis = []
-            asc_axis_range = []
-            for var in min_transpose_order:
-                asc_axis.append(var_to_asc_axis[var])
-                asc_axis_range.append(V.graph.sizevars.simplify(var_ranges[var]))
+                asc_axis = []
+                asc_axis_range = []
+                for var in min_transpose_order:
+                    asc_axis.append(var_to_asc_axis[var])
+                    asc_axis_range.append(V.graph.sizevars.simplify(var_ranges[var]))
 
-            with kernel, kernel.set_current_node(node), kernel.new_subgraph(sorted(free_symbols), asc_axis, asc_axis_range):
-                node.run(*axis_indexings)
-                logging.info(f"{kernel.graph.name} reads {kernel.graph.inputs} and writes {kernel.graph.outputs}")
+                with kernel.set_current_node(node), kernel.new_subgraph(sorted(free_symbols), asc_axis, asc_axis_range):
+                    node.run(*axis_indexings)
+                    logging.info(f"{kernel.graph.name} reads {kernel.graph.inputs} and writes {kernel.graph.outputs}")
+
+        V.graph.removed_buffers |= kernel.removed_buffers
+        V.graph.inplaced_to_remove |= kernel.inplaced_to_remove
 
         wrapper.header.splice("\n\n")
         wrapper.header.splice(kernel.codegen())

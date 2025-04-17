@@ -183,6 +183,13 @@ class Loop:
         self.stride[:dim] = [size * stride for stride in self.stride[:dim]]
         self.stride[dim] = functools.reduce(operator.mul, self.size[dim + 1:], sympy.S.One)
 
+    def debroadcast_(self, dim):
+        size = self.size[dim]
+        self.size[dim] = sympy.S.One
+        self.stride[:dim] = [stride // size for stride in self.stride[:dim]]
+        self.stride[dim] = sympy.S.Zero
+        return self
+
     def zero_offset_(self):
         offset = self.offset
         self.offset = None
