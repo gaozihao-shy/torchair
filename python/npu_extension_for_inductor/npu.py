@@ -580,7 +580,8 @@ class NPUScheduling(BaseScheduling):
                     logging.info(f"{kernel.graph.name} reads {kernel.graph.inputs} and writes {kernel.graph.outputs}")
 
         V.graph.removed_buffers |= kernel.removed_buffers
-        V.graph.inplaced_to_remove |= kernel.inplaced_to_remove
+        if hasattr(kernel, 'inplaced_to_remove') and hasattr(V.graph, 'inplaced_to_remove'):
+            V.graph.inplaced_to_remove |= kernel.inplaced_to_remove
 
         wrapper.header.splice("\n\n")
         wrapper.header.splice(kernel.codegen())
