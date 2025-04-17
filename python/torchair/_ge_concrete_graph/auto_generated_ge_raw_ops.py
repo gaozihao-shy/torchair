@@ -18617,7 +18617,7 @@ def IncreFlashAttention(query: Tensor,
 @auto_convert_to_tensor([False, False, False, False, False, False, False, False, False, False,
 False, False, False, False, False, False, False, False, False], [False, False, False, False,
 False, False, False, False, False, False, False, False, True, True, True, True, True, True, True])
-def MlaProlog(token_x: Tensor, weight_dq: Tensor, weight_uq_qr: Tensor, weight_uk: Tensor, weight_dkv_kr: Tensor, rmsnorm_gamma_cq: Tensor, rmsnorm_gamma_ckv: Tensor, rope_sin: Tensor, rope_cos: Tensor, cache_index: Tensor, kv_cache: Tensor, kr_cache: Tensor, dequant_scale_x: Optional[Tensor], dequant_scale_w_dq: Optional[Tensor], dequant_scale_w_uq_qr: Optional[Tensor], dequant_scale_w_dkv_kr: Optional[Tensor], quant_scale_ckv: Optional[Tensor], quant_scale_ckr: Optional[Tensor], smooth_scales_cq: Optional[Tensor], *, rmsnorm_epsilon_cq: float=0.000010, rmsnorm_epsilon_ckv: float=0.000010, cache_mode: str="BNSD", dependencies=[], node_name=None):
+def MlaProlog(token_x: Tensor, weight_dq: Tensor, weight_uq_qr: Tensor, weight_uk: Tensor, weight_dkv_kr: Tensor, rmsnorm_gamma_cq: Tensor, rmsnorm_gamma_ckv: Tensor, rope_sin: Tensor, rope_cos: Tensor, cache_index: Tensor, kv_cache: Tensor, kr_cache: Tensor, dequant_scale_x: Optional[Tensor], dequant_scale_w_dq: Optional[Tensor], dequant_scale_w_uq_qr: Optional[Tensor], dequant_scale_w_dkv_kr: Optional[Tensor], quant_scale_ckv: Optional[Tensor], quant_scale_ckr: Optional[Tensor], smooth_scales_cq: Optional[Tensor], *, rmsnorm_epsilon_cq: float=0.000010, rmsnorm_epsilon_ckv: float=0.000010, cache_mode: str="PA_BSND", dependencies=[], node_name=None):
     """REG_OP(MlaProlog)\n
 .INPUT(token_x, TensorType({DT_INT8, DT_BF16}))\n
 .INPUT(weight_dq, TensorType({DT_INT8, DT_BF16}))\n
@@ -18644,7 +18644,7 @@ def MlaProlog(token_x: Tensor, weight_dq: Tensor, weight_uq_qr: Tensor, weight_u
 .OUTPUT(kr_cache, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))\n
 .ATTR(rmsnorm_epsilon_cq, Float, 1e-05)\n
 .ATTR(rmsnorm_epsilon_ckv, Float, 1e-05)\n
-.ATTR(cache_mode, String, "BNSD")\n
+.ATTR(cache_mode, String, "PA_BSND")\n
 """
 
     op = get_default_ge_graph().op.add()
@@ -23532,46 +23532,52 @@ def HcomAllGather(x: Tensor, *, rank_size: int, group: str, fusion: int=0, fusio
 def HcomAllGatherV(x: Tensor, send_count: Tensor, recv_counts: Tensor, recv_displacements: Optional[Tensor], *,
                    group: str, dependencies=[], node_name=None):
     """REG_OP(HcomAllGatherV)\n
-    .INPUT(x, TensorType({DT_FLOAT, DT_INT32, DT_INT8, DT_INT16, DT_FLOAT16, DT_UINT8, DT_UINT16, DT_UINT32}))\n
+    .INPUT(x, TensorType({DT_FLOAT, DT_INT32, DT_INT8, DT_INT16, DT_FLOAT16, DT_BFLOAT16, DT_INT64, DT_UINT64, DT_UINT8, DT_UINT16, DT_UINT32, DT_FLOAT64}))\n
     .INPUT(send_count, TensorType({DT_INT64}))\n
-    .OUTPUT(y, TensorType({DT_FLOAT, DT_INT32, DT_INT8, DT_INT16, DT_FLOAT16, DT_UINT8, DT_UINT16, DT_UINT32}))\n
+    .OUTPUT(y, TensorType({DT_FLOAT, DT_INT32, DT_INT8, DT_INT16, DT_FLOAT16, DT_BFLOAT16, DT_INT64, DT_UINT64, DT_UINT8, DT_UINT16, DT_UINT32, DT_FLOAT64}))\n
     .INPUT(recv_counts, TensorType({DT_INT64}))\n
     .OPTIONAL_INPUT(recv_displacements, TensorType({DT_INT64}))\n
     .REQUIRED_ATTR(group, String)\n
     """
 
+    op = get_default_ge_graph().op.add()
+    op.type = "HcomAllGatherV"
+    op.name = next_unique_name(node_name, "HcomAllGatherV")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
     # process inputs
-    inputs = {
-        "x": x,
-        "send_count": send_count,
-        "recv_counts": recv_counts,
-        "recv_displacements": recv_displacements,
-    }
+    op.input.append(x.tensor)
+    op.input_desc.add().CopyFrom(x.desc)
+    op.input_desc[-1].name = "x"
+    op.input.append(send_count.tensor)
+    op.input_desc.add().CopyFrom(send_count.desc)
+    op.input_desc[-1].name = "send_count"
+    op.input.append(recv_counts.tensor)
+    op.input_desc.add().CopyFrom(recv_counts.desc)
+    op.input_desc[-1].name = "recv_counts"
+    if recv_displacements is not None:
+        op.input.append(recv_displacements.tensor)
+        op.input_desc.add().CopyFrom(recv_displacements.desc)
+        op.input_desc[-1].name = "recv_displacements"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "recv_displacements"
 
     # process attrs
-    attrs = {
-        "group": attr.Str(group),
-    }
+    op.attr["group"].s = compat_as_bytes(group)
 
     # process outputs
-    outputs = [
-        "y",
-    ]
+    output_index = 0
+    op.output_desc.add().name = "y"
+    y = Tensor(op, output_index)
+    output_index += 1
 
-    return ge_op(
-        op_type="HcomAllGatherV",
-        inputs=inputs,
-        attrs=attrs,
-        outputs=outputs,
-        dependencies=dependencies,
-        ir=IrDef("HcomAllGatherV") \
-        .input("x", "DT_FLOAT, DT_INT32, DT_INT8, DT_INT16, DT_FLOAT16, DT_UINT8, DT_UINT16, DT_UINT32") \
-        .input("send_count", "DT_INT64") \
-        .input("recv_counts", "DT_INT64") \
-        .optional_input("recv_displacements", "DT_INT64") \
-        .required_attr("group", attr.Str) \
-        .output("y", "DT_FLOAT, DT_INT32, DT_INT8, DT_INT16, DT_FLOAT16, DT_UINT8, DT_UINT16, DT_UINT32")
-    )
+    # return outputs
+    return y
 
 
 # This api is auto-generated from IR HcomAllReduce
@@ -77665,60 +77671,90 @@ def _GroupedMatmul(x: List[Tensor], weight: List[Tensor], bias: List[Tensor], sc
 .ATTR(group_list_type, Int, 0)\n
 .ATTR(act_type, Int, 0)\n
 """
+    op = get_default_ge_graph().op.add()
+    op.type = "GroupedMatmul"
+    op.name = next_unique_name(node_name, "GroupedMatmul")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
     # process inputs
-    inputs = {
-        "x": x,
-        "weight": weight,
-        "bias": bias,
-        "scale": scale,
-        "offset": offset,
-        "antiquant_scale": antiquant_scale,
-        "antiquant_offset": antiquant_offset,
-        "group_list": group_list,
-        "per_token_scale": per_token_scale,
-    }
+    if not isinstance(x, (tuple, list)):
+        raise AssertionError
+    for i, v in enumerate(x):
+        op.input.append(v.tensor)
+        op.input_desc.add().CopyFrom(v.desc)
+        op.input_desc[-1].name = "x" + str(i)
+    if not isinstance(weight, (tuple, list)):
+        raise AssertionError
+    for i, v in enumerate(weight):
+        op.input.append(v.tensor)
+        op.input_desc.add().CopyFrom(v.desc)
+        op.input_desc[-1].name = "weight" + str(i)
+    if not isinstance(bias, (tuple, list)):
+        raise AssertionError
+    for i, v in enumerate(bias):
+        op.input.append(v.tensor)
+        op.input_desc.add().CopyFrom(v.desc)
+        op.input_desc[-1].name = "bias" + str(i)
+    if not isinstance(scale, (tuple, list)):
+        raise AssertionError
+    for i, v in enumerate(scale):
+        op.input.append(v.tensor)
+        op.input_desc.add().CopyFrom(v.desc)
+        op.input_desc[-1].name = "scale" + str(i)
+    if not isinstance(offset, (tuple, list)):
+        raise AssertionError
+    for i, v in enumerate(offset):
+        op.input.append(v.tensor)
+        op.input_desc.add().CopyFrom(v.desc)
+        op.input_desc[-1].name = "offset" + str(i)
+    if not isinstance(antiquant_scale, (tuple, list)):
+        raise AssertionError
+    for i, v in enumerate(antiquant_scale):
+        op.input.append(v.tensor)
+        op.input_desc.add().CopyFrom(v.desc)
+        op.input_desc[-1].name = "antiquant_scale" + str(i)
+    if not isinstance(antiquant_offset, (tuple, list)):
+        raise AssertionError
+    for i, v in enumerate(antiquant_offset):
+        op.input.append(v.tensor)
+        op.input_desc.add().CopyFrom(v.desc)
+        op.input_desc[-1].name = "antiquant_offset" + str(i)
+    if group_list is not None:
+        op.input.append(group_list.tensor)
+        op.input_desc.add().CopyFrom(group_list.desc)
+        op.input_desc[-1].name = "group_list"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "group_list"
+    if per_token_scale is not None:
+        op.input.append(per_token_scale.tensor)
+        op.input_desc.add().CopyFrom(per_token_scale.desc)
+        op.input_desc[-1].name = "per_token_scale"
+    else:
+        pass
 
     # process attrs
-    attrs = {
-        "split_item": attr.Int(split_item),
-        "dtype": attr.Int(dtype),
-        "transpose_weight": attr.Bool(transpose_weight),
-        "transpose_x": attr.Bool(transpose_x),
-        "group_type": attr.Int(group_type),
-        "group_list_type": attr.Int(group_list_type),
-        "act_type": attr.Int(act_type),
-    }
+    op.attr["split_item"].i = split_item
+    op.attr["dtype"].i = dtype
+    op.attr["transpose_weight"].b = transpose_weight
+    op.attr["transpose_x"].b = transpose_x
+    op.attr["group_type"].i = group_type
+    op.attr["group_list_type"].i = group_list_type
+    op.attr["act_type"].i = act_type
 
     # process outputs
-    outputs = [
-    ("y", size_of_y)
-    ]
+    output_index = 0
+    y = []
+    for i in range(output_index, output_index + size_of_y):
+        op.output_desc.add().name = "y" + str(i - output_index)
+        y.append(Tensor(op, i))
+    output_index += size_of_y
 
-    return ge_op(
-        op_type="GroupedMatmul",
-        inputs=inputs,
-        attrs=attrs,
-        outputs=outputs,
-        dependencies=dependencies,
-        ir=IrDef("GroupedMatmul") \
-        .dynamic_input("x", "DT_FLOAT16, DT_BF16, DT_INT8, DT_FLOAT") \
-        .dynamic_input("weight", "DT_FLOAT16, DT_BF16, DT_INT8, DT_FLOAT, DT_INT4") \
-        .dynamic_input("bias", "DT_FLOAT16, DT_FLOAT, DT_INT32") \
-        .dynamic_input("scale", "DT_UINT64, DT_BF16, DT_FLOAT32") \
-        .dynamic_input("offset", "DT_FLOAT32") \
-        .dynamic_input("antiquant_scale", "DT_FLOAT16, DT_BF16") \
-        .dynamic_input("antiquant_offset", "DT_FLOAT16, DT_BF16") \
-        .optional_input("group_list", "DT_INT64") \
-        .optional_input("per_token_scale", "DT_FLOAT") \
-        .attr("split_item", attr.Int(0)) \
-        .attr("dtype", attr.Int(0)) \
-        .attr("transpose_weight", attr.Bool(False)) \
-        .attr("transpose_x", attr.Bool(False)) \
-        .attr("group_type", attr.Int(-1)) \
-        .attr("group_list_type", attr.Int(0)) \
-        .attr("act_type", attr.Int(0)) \
-        .dynamic_output("y", "DT_FLOAT16, DT_BF16, DT_INT8, DT_FLOAT")
-    )
+    return y
 
 
 # This api is auto-generated from IR GroupedMatmulFinalizeRouting
@@ -77741,7 +77777,7 @@ def GroupedMatmulFinalizeRouting(x: Tensor, w: Tensor, scale: Optional[Tensor], 
     .OPTIONAL_INPUT(group_list, TensorType({DT_INT64}))\n
     .OPTIONAL_INPUT(shared_input, TensorType({DT_BF16}))\n
     .OPTIONAL_INPUT(logit, TensorType({DT_FLOAT}))\n
-    .OPTIONAL_INPUT(row_index, TensorType({DT_INT64}))\n
+    .OPTIONAL_INPUT(row_index, TensorType({DT_INT64, DT_INT32}))\n
     .OUTPUT(y, TensorType({DT_FLOAT}))\n
     .ATTR(dtype, Int, 0)\n
     .ATTR(shared_input_weight, Float, 1.0)\n
@@ -77797,7 +77833,7 @@ def GroupedMatmulFinalizeRouting(x: Tensor, w: Tensor, scale: Optional[Tensor], 
         .optional_input("group_list", "DT_INT64") \
         .optional_input("shared_input", "DT_BF16") \
         .optional_input("logit", "DT_FLOAT") \
-        .optional_input("row_index", "DT_INT64") \
+        .optional_input("row_index", "DT_INT64, DT_INT32") \
         .attr("dtype", attr.Int(0)) \
         .attr("shared_input_weight", attr.Float(1.0)) \
         .attr("shared_input_offset", attr.Int(0)) \
@@ -78028,9 +78064,9 @@ def MoeGatingTopKSoftmax(x: Tensor,
 # This api is auto-generated from IR FusedInferAttentionScore
 @auto_convert_to_tensor(
     [False, True, True, False, False, False, False, False, False, False, False, False, False, False, False, False, 
-     False, False, False, False, False, False, False, False, False, False],
+     False, False, False, False, False, False, False, False, False, False, False],
     [False, False, False, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, 
-     True, True, True, True, True, True, True, True])
+     True, True, True, True, True, True, True, True, True])
 def FusedInferAttentionScore(query: Tensor, key: List[Tensor], value: List[Tensor], pse_shift: Optional[Tensor], 
     atten_mask: Optional[Tensor], actual_seq_lengths: Optional[Tensor], actual_seq_lengths_kv: Optional[Tensor], 
     dequant_scale1: Optional[Tensor], quant_scale1: Optional[Tensor], dequant_scale2: Optional[Tensor], 
@@ -78039,7 +78075,8 @@ def FusedInferAttentionScore(query: Tensor, key: List[Tensor], value: List[Tenso
     kv_padding_size: Optional[Tensor], key_antiquant_scale: Optional[Tensor], key_antiquant_offset: Optional[Tensor], 
     value_antiquant_scale: Optional[Tensor], value_antiquant_offset: Optional[Tensor], 
     key_shared_prefix: Optional[Tensor], value_shared_prefix: Optional[Tensor], 
-    actual_shared_prefix_len: Optional[Tensor], query_rope: Optional[Tensor], key_rope: Optional[Tensor], *, 
+    actual_shared_prefix_len: Optional[Tensor], query_rope: Optional[Tensor], key_rope: Optional[Tensor], 
+    key_rope_antiquant_scale: Optional[Tensor], *, 
     num_heads: int, scale: float=1.000000, pre_tokens: int=2147483647, next_tokens: int=2147483647, 
     input_layout: str="BSH", num_key_value_heads: int=0, sparse_mode: int=0, inner_precise: int=0, 
     block_size: int=0, antiquant_mode: int=0, softmax_lse_flag: bool=False, key_antiquant_mode: int=0, 
@@ -78071,6 +78108,7 @@ def FusedInferAttentionScore(query: Tensor, key: List[Tensor], value: List[Tenso
 .OPTIONAL_INPUT(actual_shared_prefix_len, TensorType({DT_INT64}))\n
 .OPTIONAL_INPUT(query_rope, TensorType({DT_INT8, DT_FLOAT16, DT_BF16}))\n
 .OPTIONAL_INPUT(key_rope, TensorType({DT_INT8, DT_FLOAT16, DT_BF16}))\n
+.OPTIONAL_INPUT(key_rope_antiquant_scale, TensorType({DT_INT8, DT_FLOAT16, DT_BF16}))\n
 .OUTPUT(attention_out, TensorType({DT_FLOAT16, DT_FLOAT32, DT_INT8, DT_BF16}))\n
 .OUTPUT(softmax_lse, TensorType({DT_FLOAT16, DT_FLOAT32, DT_BF16}))\n
 .REQUIRED_ATTR(num_heads, Int)\n
@@ -78287,6 +78325,10 @@ def FusedInferAttentionScore(query: Tensor, key: List[Tensor], value: List[Tenso
         op.input.append(key_rope.tensor)
         op.input_desc.add().CopyFrom(key_rope.desc)
         op.input_desc[-1].name = "key_rope"
+    if key_rope_antiquant_scale is not None:
+        op.input.append(key_rope_antiquant_scale.tensor)
+        op.input_desc.add().CopyFrom(key_rope_antiquant_scale.desc)
+        op.input_desc[-1].name = "key_rope_antiquant_scale"
     # process attrs
     op.attr["num_heads"].i = num_heads
     op.attr["scale"].f = scale
