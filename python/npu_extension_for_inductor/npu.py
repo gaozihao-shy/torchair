@@ -169,11 +169,45 @@ class NPUKernel(Kernel):
         self._current_input_index = 0
         self._asc_buffer: Dict[str:ASCBuffer] = {}
         self._torch_arg_wrappers = dict()
+        self._nodes = nodes
         self._outputs = set()
         for node in nodes:
             user_nodes = set(user.node for user in node.users)
             if not user_nodes.issubset(nodes):
                 self._outputs.add(node.node.name)
+
+    @staticmethod
+    def _get_free_symbols(node: BaseSchedulerNode):
+        body: LoopBody = getattr(node, '_body')
+        free_symbols = set()
+        for indexing_expr in itertools.chain(body.indexing_exprs, body.var_ranges.values()):
+            indexing_expr = V.graph.sizevars.simplify(indexing_expr)
+            size_vars = [s for s in indexing_expr.free_symbols if s.name.startswith('s')]
+            for v in size_vars:
+                free_symbols.add(v.name)
+        return sorted(free_symbols)
+
+    @staticmethod
+    def _get_minimal_transpose_order(node: BaseSchedulerNode):
+        body: LoopBody = getattr(node, '_body')
+        min_score = None
+        min_transpose_order = None
+        for axis_vars in itertools.permutations(body.var_ranges.keys()):
+            input_transposed = _get_transposed_indexing(body.reads_name2expr, axis_vars)
+            for buffer, index in input_transposed:
+                logging.debug("Reading index %s of %s is transposed under %s", index, buffer, axis_vars)
+            output_transposed = _get_transposed_indexing(body.writes_name2expr, axis_vars)
+            for buffer, index in output_transposed:
+                logging.debug("Writing index %s of %s is transposed under %s", index, buffer, axis_vars)
+            score = len(input_transposed) + len(output_transposed)
+            logging.debug("Totally %s transposed indexings under %s", score, axis_vars)
+            if min_score is None or score < min_score:
+                min_score = score
+                min_transpose_order = axis_vars
+            if min_score == 0:
+                break
+        logging.debug("Finally transposed order is %s with score %s", min_transpose_order, min_score)
+        return min_transpose_order
 
     @property
     def graph(self):
@@ -215,6 +249,36 @@ class NPUKernel(Kernel):
             yield
         finally:
             self._current_loop = prior
+
+    def tracing_asc(self):
+        with self:
+            for i, node in enumerate(self._nodes):
+                logging.info("Codegen [%s] %s", f"{i+1}/{len(self._nodes)}", node.debug_str())
+                body: LoopBody = getattr(node, '_body')
+
+                free_symbols = self._get_free_symbols(node)
+
+                var_to_asc_axis = {}
+                axis_indexings = []
+                for var in body.var_ranges.keys():
+                    var_to_asc_axis[var] = sympy.Symbol(var.name)
+                    axis_indexings.append([var_to_asc_axis[var]])
+
+                asc_axis = []
+                asc_axis_range = []
+                for var in self._get_minimal_transpose_order(node):
+                    asc_axis.append(var_to_asc_axis[var])
+                    asc_axis_range.append(V.graph.sizevars.simplify(body.var_ranges[var]))
+
+                with self.set_current_node(node), self.new_subgraph(sorted(free_symbols), asc_axis, asc_axis_range):
+                    node.run(*axis_indexings)
+                    logging.info(f"{self.graph.name} reads {self.graph.inputs} and writes {self.graph.outputs}")
+
+        V.graph.removed_buffers |= self.removed_buffers
+        if hasattr(self, 'inplaced_to_remove') and hasattr(V.graph, 'inplaced_to_remove'):
+            V.graph.inplaced_to_remove |= self.inplaced_to_remove
+
+        return self
 
     def get_asc_buffer(self, name):
         if name in self._asc_buffer:
@@ -526,39 +590,6 @@ class NPUScheduling(BaseScheduling):
     ):
         raise NotImplementedError()
 
-    @staticmethod
-    def _get_free_symbols(node: BaseSchedulerNode):
-        body: LoopBody = getattr(node, '_body')
-        free_symbols = set()
-        for indexing_expr in itertools.chain(body.indexing_exprs, body.var_ranges.values()):
-            indexing_expr = V.graph.sizevars.simplify(indexing_expr)
-            size_vars = [s for s in indexing_expr.free_symbols if s.name.startswith('s')]
-            for v in size_vars:
-                free_symbols.add(v.name)
-        return sorted(free_symbols)
-
-    @staticmethod
-    def _get_minimal_transpose_order(node: BaseSchedulerNode):
-        body: LoopBody = getattr(node, '_body')
-        min_score = None
-        min_transpose_order = None
-        for axis_vars in itertools.permutations(body.var_ranges.keys()):
-            input_transposed = _get_transposed_indexing(body.reads_name2expr, axis_vars)
-            for buffer, index in input_transposed:
-                logging.debug("Reading index %s of %s is transposed under %s", index, buffer, axis_vars)
-            output_transposed = _get_transposed_indexing(body.writes_name2expr, axis_vars)
-            for buffer, index in output_transposed:
-                logging.debug("Writing index %s of %s is transposed under %s", index, buffer, axis_vars)
-            score = len(input_transposed) + len(output_transposed)
-            logging.debug("Totally %s transposed indexings under %s", score, axis_vars)
-            if min_score is None or score < min_score:
-                min_score = score
-                min_transpose_order = axis_vars
-            if min_score == 0:
-                break
-        logging.debug("Finally transposed order is %s with score %s", min_transpose_order, min_score)
-        return min_transpose_order
-
     def codegen_nodes(self, nodes: List[BaseSchedulerNode]):
         """
         Generate a kernel given a list of pre-fused nodes.
@@ -568,33 +599,7 @@ class NPUScheduling(BaseScheduling):
         for comment in comments:
             wrapper.writeline(comment)
 
-        kernel = NPUKernel(nodes, comments=comments)
-        with kernel:
-            for i, node in enumerate(nodes):
-                logging.info("Codegen [%s] %s", f"{i+1}/{len(nodes)}", node.debug_str())
-                body: LoopBody = getattr(node, '_body')
-
-                free_symbols = self._get_free_symbols(node)
-
-                var_to_asc_axis = {}
-                axis_indexings = []
-                for var in body.var_ranges.keys():
-                    var_to_asc_axis[var] = sympy.Symbol(var.name)
-                    axis_indexings.append([var_to_asc_axis[var]])
-
-                asc_axis = []
-                asc_axis_range = []
-                for var in self._get_minimal_transpose_order(node):
-                    asc_axis.append(var_to_asc_axis[var])
-                    asc_axis_range.append(V.graph.sizevars.simplify(body.var_ranges[var]))
-
-                with kernel.set_current_node(node), kernel.new_subgraph(sorted(free_symbols), asc_axis, asc_axis_range):
-                    node.run(*axis_indexings)
-                    logging.info(f"{kernel.graph.name} reads {kernel.graph.inputs} and writes {kernel.graph.outputs}")
-
-        V.graph.removed_buffers |= kernel.removed_buffers
-        if hasattr(kernel, 'inplaced_to_remove') and hasattr(V.graph, 'inplaced_to_remove'):
-            V.graph.inplaced_to_remove |= kernel.inplaced_to_remove
+        kernel = NPUKernel(nodes, comments=comments).tracing_asc()
 
         wrapper.header.splice("\n\n")
         wrapper.header.splice(kernel.codegen())

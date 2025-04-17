@@ -261,11 +261,13 @@ def make_graph_dot(asc_graph: ASCGraph, *, parent=None, with_priavte_attrs=False
                 if isinstance(value, (list, tuple)):
                     value = [StrRep(str(v)) for v in value]
                 label += f"|{attr}={str(value)}"
-        if with_priavte_attrs:
-            for attr, value in n.private_attrs.items():
-                if isinstance(value, (list, tuple)):
-                    value = [StrRep(str(v)) for v in value]
-                label += f"|private.{attr}={str(value)}"
+
+        for attr, value in n.private_attrs.items():
+            if not with_priavte_attrs:
+                continue
+            if isinstance(value, (list, tuple)):
+                value = [StrRep(str(v)) for v in value]
+            label += f"|private.{attr}={str(value)}"
         label += "}"
 
         if n.op_type in type_colors:
