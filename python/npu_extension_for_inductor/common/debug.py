@@ -226,9 +226,10 @@ def _left_align_lines(lines: List[str]):
     return lines
 
 
-def _left_align_str(s: str):
-    lines = s.split("\n")
-    return "\n".join(_left_align_lines(lines))
+def _value_str(value):
+    if isinstance(value, (list, tuple)):
+        value = [StrRep(str(v)) for v in value]
+    return str(value)
 
 
 def make_graph_dot(asc_graph: ASCGraph, *, parent=None, with_priavte_attrs=False):
@@ -258,16 +259,12 @@ def make_graph_dot(asc_graph: ASCGraph, *, parent=None, with_priavte_attrs=False
             else:
                 attr = attr.replace(f"{n.name}.attr.", '')
                 attr = attr.replace(f"{n.name}.", '')
-                if isinstance(value, (list, tuple)):
-                    value = [StrRep(str(v)) for v in value]
-                label += f"|{attr}={str(value)}"
+                label += f"|{attr}={_value_str(value)}"
 
         for attr, value in n.private_attrs.items():
             if not with_priavte_attrs:
                 continue
-            if isinstance(value, (list, tuple)):
-                value = [StrRep(str(v)) for v in value]
-            label += f"|private.{attr}={str(value)}"
+            label += f"|private.{attr}={_value_str(value)}"
         label += "}"
 
         if n.op_type in type_colors:

@@ -176,6 +176,24 @@ class NPUKernel(Kernel):
             if not user_nodes.issubset(nodes):
                 self._outputs.add(node.node.name)
 
+    @property
+    def graph(self):
+        assert len(self._subgraphs) > 0, "Graph is not initialized"
+        return self._subgraphs[-1]
+
+    @property
+    def fused_graph(self):
+        assert len(self._subgraphs) > 0, "Graph is not initialized"
+        return FusedASCGraph(subgraphs=self._subgraphs, outputs=self._outputs, name=self._kernel)
+
+    @property
+    def contiguous_loop(self):
+        return self._current_loop
+
+    @property
+    def assert_function(self):
+        return "ascir.Assert"
+
     @staticmethod
     def _get_free_symbols(node: BaseSchedulerNode):
         body: LoopBody = getattr(node, '_body')
@@ -208,24 +226,6 @@ class NPUKernel(Kernel):
                 break
         logging.debug("Finally transposed order is %s with score %s", min_transpose_order, min_score)
         return min_transpose_order
-
-    @property
-    def graph(self):
-        assert len(self._subgraphs) > 0, "Graph is not initialized"
-        return self._subgraphs[-1]
-
-    @property
-    def fused_graph(self):
-        assert len(self._subgraphs) > 0, "Graph is not initialized"
-        return FusedASCGraph(subgraphs=self._subgraphs, outputs=self._outputs, name=self._kernel)
-
-    @property
-    def contiguous_loop(self):
-        return self._current_loop
-
-    @property
-    def assert_function(self):
-        return "ascir.Assert"
 
     @classmethod
     def next_kernel_name(cls):
