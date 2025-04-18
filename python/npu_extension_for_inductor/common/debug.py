@@ -251,6 +251,8 @@ def make_graph_dot(asc_graph: ASCGraph, *, parent=None, with_priavte_attrs=False
         inputs = []
         if not n.supported:
             style["fillcolor"] = "#FF0000"
+        elif n.get_private_attr("compute_type") == 'reduce':
+            style["fillcolor"] = "#FFE3CA"
         for attr, value in n.attrs.items():
             if isinstance(value, _Tensor):
                 inputs.append((attr, value.op.name))
