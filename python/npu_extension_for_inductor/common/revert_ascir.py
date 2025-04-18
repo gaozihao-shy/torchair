@@ -1,6 +1,6 @@
-import logging
 import subprocess
 import tempfile
+import logging
 from typing import List
 import torch
 import sympy
@@ -109,7 +109,8 @@ class HintGraph:
         self.symbols.add(name)
         return sympy.Symbol(name)
 
-    def create_axis(self, name, _):
+    @staticmethod
+    def create_axis(name, _):
         return sympy.Symbol(name)
 
     def data(self, name, _):
@@ -169,7 +170,8 @@ class AscCompilerStub:
     def __init__(self):
         pass
 
-    def jit_compile(self, tiling_def, host_tiling, op_kernel, args: List[str]):
+    @staticmethod
+    def jit_compile(tiling_def, host_tiling, op_kernel, args: List[str]):
         output_file = './kernel.so'
         for arg in args:
             if arg.startswith('--output_file='):
