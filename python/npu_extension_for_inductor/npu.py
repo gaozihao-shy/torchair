@@ -247,6 +247,9 @@ class NPUKernel(Kernel):
 
     @contextlib.contextmanager
     def new_subgraph(self, free_symbols: Set[str], asc_axis: List[sympy.Symbol], asc_axis_range: List[sympy.Expr]):
+        if not asc_axis:
+            asc_axis = [sympy.Symbol("z0")]
+            asc_axis_range = [1]
         loop = DenseLoop(axis=asc_axis, size=asc_axis_range)
         self._subgraphs.append(ASCGraph(name=f"{V.kernel.current_node.node.name}_asc"))
         self._current_input_index = 0
