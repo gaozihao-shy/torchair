@@ -105,25 +105,12 @@ def build_ascend_lib(jit_command):
 
 
 @never_change_dir
-def _build_cpp(source_code: str, *, output_file):
-    import torch_npu
-    ascend_dir = os.path.dirname(os.getenv("ASCEND_OPP_PATH", "/usr/local/Ascend/latest/opp"))
-    torch_dir = os.path.dirname(torch.__file__)
-    torch_npu_dir = os.path.dirname(torch_npu.__file__)
-
-    ascend_include_dir = os.path.join(ascend_dir, "include")
-    torch_include_dir = os.path.join(torch_dir, "include")
-    torch_npu_include_dir = os.path.join(torch_npu_dir, "include")
-
-    extra_flags = [f"-I{v}" for v in [ascend_include_dir, torch_include_dir, torch_npu_include_dir]]
-    extra_flags.extend([f"-L{ascend_dir}/lib64", f"-lascendcl", f"-lnnopbase"])
-    extra_flags.extend([f"-L{torch_npu_dir}/lib", f"-ltorch_npu"])
-
+def _build_cpp(source_code: str, *, compile_flags, output_file):
     with tempfile.NamedTemporaryFile(suffix='.cpp', mode='w+', delete=True) as temp_file:
         temp_file.write(source_code)
         temp_file.flush()
         args = ["g++", "-shared", "-std=c++17", "-fPIC", "-Wall", "-O2", "-o", output_file,
-                temp_file.name] + extra_flags
+                temp_file.name] + compile_flags
         print(' '.join(args), flush=True)
         subprocess.run(args, check=True)
 
@@ -221,10 +208,37 @@ def compile_ascendc(artifacts: Dict):
     cpp_source = codegen_cpp_source(kernel_spec, lib_kernel)
     save_asserts(kernel_spec.name, cpp_source, 'inductor_wrapper.cpp')
 
-    if is_kernel_need_stub(kernel_spec.name):
-        return DummyNpuInductorKernel(kernel_spec.name)
+    class NpuContext:
+        def __init__(self):
+            self.compile_flags = []
+            self.tmp_resource = None
 
-    build_wrapper = functools.partial(_build_cpp, output_file=lib_wrapper)
-    cache_command(os.path.join(lib_dir, 'inductor_wrapper.cpp'), cpp_source, build_wrapper, lib_wrapper)
+        def __enter__(self):
+            if os.getenv("ASCIR_NOT_READY", None) != "1":
+                import torch_npu
+                torch_npu_dir = os.path.dirname(torch_npu.__file__)
+                ascend_dir = os.path.dirname(os.getenv("ASCEND_OPP_PATH", "/usr/local/Ascend/latest/opp"))
+                torch_dir = os.path.dirname(torch.__file__)
+                self.compile_flags = [f"-I{v}/include" for v in [ascend_dir, torch_dir, torch_npu_dir]]
+                self.compile_flags.extend([f"-L{ascend_dir}/lib64", f"-lascendcl", f"-lnnopbase"])
+                self.compile_flags.extend([f"-L{torch_npu_dir}/lib", f"-ltorch_npu"])
+            else:
+                self.tmp_resource = tempfile.TemporaryDirectory()
+                self.compile_flags = [f"-I{self.tmp_resource.name}/include"]
+                stub_header = os.path.join(self.tmp_resource.name, "include/torch_npu/csrc/core/npu/NPUStream.h")
+                os.makedirs(os.path.dirname(stub_header))
+                with open(stub_header, 'w') as f:
+                    f.write("namespace c10_npu {struct getCurrentNPUStream{void *stream(){ return (void*)0x123;}};}")
+            return self
+
+        def __exit__(self, exc_type, exc_val, exc_tb):
+            if self.tmp_resource:
+                self.tmp_resource.cleanup()
+
+    with NpuContext() as ctx:
+        compile_comments = '\n'.join([f'// {v}' for v in ctx.compile_flags]) + '\n'
+        build_wrapper = functools.partial(_build_cpp, compile_flags=ctx.compile_flags, output_file=lib_wrapper)
+        cache_command(os.path.join(lib_dir, 'inductor_wrapper.cpp'),
+                      compile_comments + cpp_source, build_wrapper, lib_wrapper)
 
     return NpuInductorKernel(lib_wrapper, name=kernel_spec.name)
