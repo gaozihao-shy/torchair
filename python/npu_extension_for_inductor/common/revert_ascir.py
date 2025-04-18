@@ -1,3 +1,6 @@
+import subprocess
+import tempfile
+from typing import List
 import torch
 import sympy
 from npu_extension_for_inductor.common.asc_graph import ASCGraph
@@ -54,6 +57,8 @@ class HintGraph:
     def tiling_def(self):
         code = IndentedBuffer()
         code.splice(f"""
+        #include <cstdint>
+        #include <iostream>
         struct TilingData {{}};
         """)
         return code.getvalue()
@@ -161,4 +166,16 @@ class AutofuseStub:
 
 class AscCompilerStub:
     def __init__(self):
-        self.jit_compile = lambda *args, **kwargs: None
+        pass
+
+    def jit_compile(self, _, tiling_def, host, device, args: List[str]):
+        output_file = './kernel.so'
+        for arg in args:
+            if arg.startswith('--output_file='):
+                output_file = arg.split('=')[1]
+        with tempfile.NamedTemporaryFile(suffix='.cpp', mode='w+', delete=True) as temp_file:
+            temp_file.write('\n'.join([tiling_def, host, device]))
+            temp_file.flush()
+            args = ["g++", "-shared", "-std=c++17", "-fPIC", "-Wall", "-O2", "-o", output_file, temp_file.name]
+            print(' '.join(args), flush=True)
+            subprocess.run(args, check=True)
