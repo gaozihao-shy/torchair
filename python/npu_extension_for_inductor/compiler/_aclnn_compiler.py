@@ -32,6 +32,7 @@ def codegen_cpp_source(kernel_spec: FusedKernelSpec, kernel_path: str):
     #include <dlfcn.h>
     #include <cstdint>
     #include "torch_npu/csrc/core/npu/NPUStream.h"
+    #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
     ''')
 
     wrapper.splice(kernel_spec.tiling_def)
@@ -73,6 +74,12 @@ def codegen_cpp_source(kernel_spec: FusedKernelSpec, kernel_path: str):
     }
     inline void *GetStream(void *stream) {
         return (stream == nullptr) ? c10_npu::getCurrentNPUStream().stream() : stream;
+    }
+    inline void *MallocWorkspace(int64_t size, void *stream) {
+        return c10_npu::NPUCachingAllocator::raw_alloc_with_stream(size_t(size), stream);
+    }
+    inline void FreeWorkspace(void *ptr) {
+        c10_npu::NPUCachingAllocator::raw_delete(ptr);
     }
     } // namespace
     """)
@@ -217,12 +224,23 @@ def compile_ascendc(artifacts: Dict):
                 self.compile_flags.extend([f"-L{ascend_dir}/lib64", f"-lascendcl", f"-lnnopbase"])
                 self.compile_flags.extend([f"-L{torch_npu_dir}/lib", f"-ltorch_npu"])
             else:
+                from pathlib import Path
                 self.tmp_resource = tempfile.TemporaryDirectory()
                 self.compile_flags = [f"-I{self.tmp_resource.name}/include"]
-                stub_header = os.path.join(self.tmp_resource.name, "include/torch_npu/csrc/core/npu/NPUStream.h")
-                os.makedirs(os.path.dirname(stub_header))
-                with open(stub_header, 'w') as f:
-                    f.write("namespace c10_npu {struct getCurrentNPUStream{void *stream(){ return (void*)0x123;}};}")
+                stub_header_dir = os.path.join(self.tmp_resource.name, "include/torch_npu/csrc/core/npu")
+                os.makedirs(stub_header_dir)
+                Path(os.path.join(stub_header_dir, "NPUCachingAllocator.h")).touch()
+                with open(os.path.join(stub_header_dir, "NPUStream.h"), 'w') as f:
+                    f.write('''
+                        namespace c10_npu {
+                            struct getCurrentNPUStream{
+                                void *stream(){ return (void*)0x123; }
+                            };
+                            namespace NPUCachingAllocator {
+                                void *raw_alloc_with_stream(size_t size, void *stream) { return (void*)0x456; }
+                                void raw_delete(void *ptr) { return; }
+                            }
+                        }''')
             return self
 
         def __exit__(self, exc_type, exc_val, exc_tb):
