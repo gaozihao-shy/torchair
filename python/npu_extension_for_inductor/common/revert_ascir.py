@@ -1,3 +1,4 @@
+import logging
 import subprocess
 import tempfile
 from typing import List
@@ -33,7 +34,7 @@ class AscOps:
         self.graph: HintGraph = HintGraph('')
 
     def __getattr__(self, item):
-        if item == "AscGraph":
+        if item == "AscBackend":
             return self.graph.subgraph
         if item == "Data":
             return self.graph.data
@@ -168,14 +169,14 @@ class AscCompilerStub:
     def __init__(self):
         pass
 
-    def jit_compile(self, _, tiling_def, host, device, args: List[str]):
+    def jit_compile(self, tiling_def, host_tiling, op_kernel, args: List[str]):
         output_file = './kernel.so'
         for arg in args:
             if arg.startswith('--output_file='):
                 output_file = arg.split('=')[1]
         with tempfile.NamedTemporaryFile(suffix='.cpp', mode='w+', delete=True) as temp_file:
-            temp_file.write('\n'.join([tiling_def, host, device]))
+            temp_file.write('\n'.join([tiling_def, host_tiling, op_kernel]))
             temp_file.flush()
             args = ["g++", "-shared", "-std=c++17", "-fPIC", "-Wall", "-O2", "-o", output_file, temp_file.name]
-            print(' '.join(args), flush=True)
+            logging.debug(' '.join(args))
             subprocess.run(args, check=True)

@@ -1,6 +1,7 @@
 import contextlib
 import functools
 import hashlib
+import logging
 import os
 import re
 import tempfile
@@ -39,7 +40,7 @@ def codegen_cpp_source(kernel_spec: FusedKernelSpec, kernel_path: str):
     wrapper.splice("""
     const static bool debug = std::getenv("TORCH_COMPILE_DEBUG") != nullptr;
     #undef DLOG
-    #define DLOG() if (debug) std::cerr
+    #define DLOG() if (debug) std::cerr << "[WRAPPER] "
     static void *handle = nullptr;
     static bool initialized = false;
     namespace {
@@ -111,7 +112,7 @@ def _build_cpp(source_code: str, *, compile_flags, output_file):
         temp_file.flush()
         args = ["g++", "-shared", "-std=c++17", "-fPIC", "-Wall", "-O2", "-o", output_file,
                 temp_file.name] + compile_flags
-        print(' '.join(args), flush=True)
+        logging.debug(' '.join(args))
         subprocess.run(args, check=True)
 
 
@@ -123,24 +124,14 @@ class NpuInductorKernel:
         self.kernel = cdll.LoadLibrary(wrapper_lib_path).wrapper
 
     def __call__(self, *args: torch.Tensor, **sym_vals):
+        if logging.getLogger().isEnabledFor(logging.DEBUG):
+            log_str = f"{self.name}({','.join([self.arg_str(arg) for arg in args])}, sym_vals={sym_vals})"
+            logging.debug("%s", log_str)
+
         result = self.kernel(*[c_void_p(t.data_ptr()) for t in args], *[c_int64(s) for s in sym_vals.values()],
                              self.default_stream)
         if result != 0:
             raise RuntimeError(f"NPU kernel {self.name} execution failed({result})")
-
-
-class DummyNpuInductorKernel:
-    def __init__(self, name):
-        self.name = f"ACLNN_{name}"
-        from npu_extension_for_inductor.common.debug import OP_SUMMARY
-        self.graph_summary = OP_SUMMARY.get_graph_summary(name)
-        from torch._inductor import config
-
-    def __call__(self, *args: torch.Tensor, **sym_vals):
-        sym_vals = list(sym_vals.values())
-        if self.graph_summary:
-            self.graph_summary.record_call_args(*args, sym_vals=sym_vals)
-        print(f"{self.name}({','.join([self.arg_str(arg) for arg in args])}, sym_vals={sym_vals})")
 
     @staticmethod
     def arg_str(arg):
@@ -160,7 +151,7 @@ def setup_asc_jit_command(spec, **kwargs):
     py_code.splice(f"host_impl = '''{spec.host_impl}'''")
     py_code.splice(f"device_impl = '''{spec.device_impl}'''")
     py_code.writeline(
-        f"jit_compile('{spec.name}', tiling_def, host_impl, device_impl, {command_args})")
+        f"jit_compile(tiling_def, host_impl, device_impl, {command_args})")
     return py_code.getvalue()
 
 
@@ -186,20 +177,23 @@ def compile_ascendc(artifacts: Dict):
     lib_wrapper = os.path.join(lib_dir, f"wrapper.so")
     lib_kernel = os.path.join(lib_dir, f"kernel.so")
 
-    jit_command = setup_asc_jit_command(kernel_spec, output_file=lib_kernel)
+    jit_command = setup_asc_jit_command(kernel_spec, output_file=lib_kernel, graph_name=kernel_spec.name)
     save_asserts(kernel_spec.name, jit_command, 'asc_kernel.py')
 
     def cache_command(cache_file, content, func, target):
         if not os.path.exists(cache_file) or not os.path.exists(target):
             save_manual_asserts(cache_file, content)
+            logging.info("Compiling %s", target)
             func(content)
             return
         if is_file_content_equal(cache_file, content):
+            logging.info("Cache file %s is up to date, skip recompiling %s", cache_file, target)
             return
         if os.getenv("NPU_INDUCTOR_UNSAFE_CACHE", None) == "1":
-            print(f"[WARNING] Cache changed but skip recompiling {target} as NPU_INDUCTOR_UNSAFE_CACHE=1")
+            logging.warning("Cache changed but skip recompiling %s as NPU_INDUCTOR_UNSAFE_CACHE=1", target)
             return
         save_manual_asserts(cache_file, content)
+        logging.info("Compiling %s", target)
         func(content)
 
     with load_compiler(kernel_spec.name):
