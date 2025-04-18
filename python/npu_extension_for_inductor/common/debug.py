@@ -33,9 +33,7 @@ class _OpVisitor:
 
     @property
     def compute_type(self):
-        if f'{self.op.name}.attr.hint.compute_type' not in self.op.attrs:
-            return None
-        return self.op.attrs[f'{self.op.name}.attr.hint.compute_type']
+        return self.op.get_private_attr("compute_type")
 
 
 class _GraphVisitor:
