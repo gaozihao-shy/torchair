@@ -236,7 +236,8 @@ def compile_ascendc(artifacts: Dict):
                 self.tmp_resource.cleanup()
 
     with NpuContext() as ctx:
-        compile_comments = '\n'.join([f'// {v}' for v in ctx.compile_flags]) + '\n'
+        compile_comments = ' '.join(["// ", "g++", "-shared", "-std=c++17", "-fPIC", "-Wall",
+                                     "-O2", "-o", lib_wrapper, f"{{this_file}}"] + ctx.compile_flags + ['\n'])
         build_wrapper = functools.partial(_build_cpp, compile_flags=ctx.compile_flags, output_file=lib_wrapper)
         cache_command(os.path.join(lib_dir, 'inductor_wrapper.cpp'),
                       compile_comments + cpp_source, build_wrapper, lib_wrapper)
