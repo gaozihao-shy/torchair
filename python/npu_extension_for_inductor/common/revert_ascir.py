@@ -71,16 +71,16 @@ class HintGraph:
         signature.append(f"TilingData *tiling_data")
         signature.append(f"int64_t *workspace_size")
         signature.append(f"int64_t *block_dim")
-        debug_code = '\n'.join(
+        debug_code = '\n    '.join(
             [f'std::cerr << "[STUB]Tiling for {self.name} {v} = " << {v} << std::endl;' for v in used_symbols])
         code = IndentedBuffer()
         code.splice(f"""
-        extern "C" int64_t AutofuseTiling({', '.join(signature)}) {{
-            *block_dim = 24;
-            *workspace_size = 1024 * 1024;
-            {debug_code}
-            return 0;
-        }}
+extern "C" int64_t AutofuseTiling({', '.join(signature)}) {{
+    *block_dim = 24;
+    *workspace_size = 1024 * 1024;
+    {debug_code}
+    return 0;
+}}
         """)
         return code.getvalue()
 
@@ -91,14 +91,14 @@ class HintGraph:
         signature.extend([f"void *{v}" for v in buf_names])
         signature.append(f"TilingData *tiling_data")
         debug_names = buf_names + ['block_dim', 'stream']
-        debug_code = '\n'.join(
+        debug_code = '\n    '.join(
             [f'std::cerr << "[STUB]Launch for {self.name} {v} = " << {v} << std::endl;' for v in debug_names])
         code = IndentedBuffer()
         code.splice(f"""
-        extern "C" int64_t AutofuseLaunch({', '.join(signature)}) {{
-            {debug_code}
-            return 0;
-        }}
+extern "C" int64_t AutofuseLaunch({', '.join(signature)}) {{
+    {debug_code}
+    return 0;
+}}
         """)
         return code.getvalue()
 
