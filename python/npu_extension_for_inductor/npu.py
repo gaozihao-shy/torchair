@@ -215,9 +215,9 @@ class NPUKernel(Kernel):
         return sorted(free_symbols)
 
     @staticmethod
-    def _get_symbols_hints(symbols: List[sympy.Symbol]):
+    def _get_symbols_hints(syms: List[sympy.Symbol]):
         symbol_to_hint = {}
-        for sym in symbols:
+        for sym in syms:
             try:
                 symbol_to_hint[sym.name] = V.graph.sizevars.size_hint(sym)
             except:
