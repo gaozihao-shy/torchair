@@ -218,10 +218,9 @@ class NPUKernel(Kernel):
     def _get_symbols_hints(syms: List[sympy.Symbol]):
         symbol_to_hint = {}
         for sym in syms:
-            try:
-                symbol_to_hint[sym.name] = V.graph.sizevars.size_hint(sym)
-            except:
-                pass
+            symbol_to_hint[sym.name] = V.graph.sizevars.size_hint(sym, fallback=-1)
+            if symbol_to_hint[sym.name] == -1:
+                logging.warning("Symbol %s has no hint", sym.name)
         return symbol_to_hint
 
     @staticmethod
@@ -275,7 +274,7 @@ class NPUKernel(Kernel):
     def tracing_asc(self):
         with self:
             for i, node in enumerate(self._nodes):
-                logging.info("Codegen [%s] %s", f"{i+1}/{len(self._nodes)}", node.debug_str())
+                logging.debug("Codegen [%s] %s", f"{i+1}/{len(self._nodes)}", node.debug_str())
                 body: LoopBody = getattr(node, '_body')
 
                 free_symbols = self._get_ordered_symbol_names(node)
@@ -356,7 +355,7 @@ class NPUKernel(Kernel):
             svg_path = svg_path if svg_path else f"./{self.kernel_name}.svg"
             dot_graph.write_svg(svg_path)
         except ImportError:
-            logging.info("Unable to save dot for kernel %s as pydot not installed", self.kernel_name)
+            logging.warning("Unable to save dot for kernel %s as pydot not installed", self.kernel_name)
 
     def benchmark(self, nodes, file_path=None):
         file_path = file_path if file_path else f"./{self._kernel}_benchmark.py"
@@ -416,7 +415,7 @@ class NPUKernel(Kernel):
         offset = loop.zero_offset_()
         road = self._get_view_road(loop, DenseLoop(axis=loop.axis, size=sizes))
         if len(road) == 0:
-            logging.info("Road for %s from %s to %s is dense", index, loop, self.contiguous_loop)
+            logging.debug("Road for %s from %s to %s is dense", index, loop, self.contiguous_loop)
             return ir.load(data, offset=offset, loop=loop)
         loop = road[0].src
         load = ir.load(data, offset=offset, loop=loop)
