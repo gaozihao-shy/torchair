@@ -248,13 +248,50 @@ class InductorNpuBackendTest(unittest.TestCase):
         z = test_transpose(x1, x2, y)
         self.check_precision(z, x1.t() + x2.t() + y)
 
-    def test_softmax(self):
+    def test_softmax0(self):
         @torch.compile(dynamic=True)
         def test_softmax(x):
             x = torch.softmax(x, dim=3)
             return x
 
-        x = self.ones(1, 96, 2048, 128, dtype=torch.float16)
+        dtype = torch.float16 if not do_stub_test else torch.float32  # Use float32 for CPU testing
+        x = self.ones(32, 96, 64, 128, dtype=dtype)
+        y = test_softmax(x)
+
+        self.check_precision(y, torch.softmax(x, dim=0))
+
+    def test_softmax1(self):
+        @torch.compile(dynamic=True)
+        def test_softmax(x):
+            x = torch.softmax(x, dim=3)
+            return x
+
+        dtype = torch.float16 if not do_stub_test else torch.float32  # Use float32 for CPU testing
+        x = self.ones(32, 96, 64, 128, dtype=dtype)
+        y = test_softmax(x)
+
+        self.check_precision(y, torch.softmax(x, dim=1))
+
+    def test_softmax2(self):
+        @torch.compile(dynamic=True)
+        def test_softmax(x):
+            x = torch.softmax(x, dim=3)
+            return x
+
+        dtype = torch.float16 if not do_stub_test else torch.float32  # Use float32 for CPU testing
+        x = self.ones(32, 96, 64, 128, dtype=dtype)
+        y = test_softmax(x)
+
+        self.check_precision(y, torch.softmax(x, dim=2))
+
+    def test_softmax3(self):
+        @torch.compile(dynamic=True)
+        def test_softmax(x):
+            x = torch.softmax(x, dim=3)
+            return x
+
+        dtype = torch.float16 if not do_stub_test else torch.float32  # Use float32 for CPU testing
+        x = self.ones(32, 96, 64, 128, dtype=dtype)
         y = test_softmax(x)
 
         self.check_precision(y, torch.softmax(x, dim=3))
