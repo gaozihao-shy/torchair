@@ -357,19 +357,35 @@ class NPUKernel(Kernel):
         except ImportError:
             logging.info("Unable to save dot for kernel %s as pydot not installed", self.kernel_name)
 
-    def benchmark(self, file_path=None):
+    def benchmark(self, nodes, file_path=None):
         file_path = file_path if file_path else f"./{self._kernel}_benchmark.py"
         if not self._kernel_def.getvalue():
             self.codegen()
+        all_sym_to_hint = self._get_free_symbols_and_hint(nodes)
+        used_sym = self.fused_graph.size_vars
+        used_sym_to_hint = {k: all_sym_to_hint[k] for k in used_sym}
+        _, used_buffers, _ = self.args.python_argdefs()
         with open(file_path, "w") as f:
             becnhmark_code = IndentedBuffer()
+            becnhmark_code.writeline(f"import torch")
+            becnhmark_code.writeline(f"import torch_npu")
             becnhmark_code.writeline("from npu_extension_for_inductor import compiler as npu_compiler")
             becnhmark_code.splice(self._kernel_def)
             becnhmark_code.writelines(["\n"] * 2)
             becnhmark_code.writeline("if __name__ == '__main__':")
             with becnhmark_code.indent():
-                becnhmark_code.writeline(f"# Add your test code here")
-                becnhmark_code.writeline(f"pass")
+                becnhmark_code.writeline(f"from torch._dynamo.testing import rand_strided")
+                for k, v in used_sym_to_hint.items():
+                    becnhmark_code.writeline(f"{k} = {v}")
+                for buffer in used_buffers:
+                    layout = V.graph.get_buffer(buffer).layout
+                    becnhmark_code.writeline(
+                        f"{buffer} = rand_strided({tuple(layout.size)}, {tuple(layout.stride)}, "
+                        f"device='{layout.device}', dtype={layout.dtype})")
+                call_args = used_buffers + [f"{k}={k}" for k in used_sym_to_hint.keys()]
+                becnhmark_code.writeline(f"torch.npu.synchronize()")
+                becnhmark_code.writeline(f"{self.kernel_name}({', '.join(call_args)})")
+                becnhmark_code.writeline(f"torch.npu.synchronize()")
             f.write(becnhmark_code.getvalue())
 
     def load(self, name: str, index: sympy.Expr):
@@ -615,12 +631,6 @@ class NPUScheduling(BaseScheduling):
         wrapper.header.splice("\n\n")
         wrapper.header.splice(kernel.codegen())
 
-        from torch._inductor import config
-        if config.trace.enabled:
-            kernel.benchmark(V.debug.filename(f"{kernel.kernel_name}/benchmark.py"))
-            kernel.view_dot(nodes, V.debug.filename(f"{kernel.kernel_name}/graph.svg"))
-            kernel.record_summary(nodes, V.debug.filename(f"{kernel.kernel_name}/fuse_summary.csv"))
-
         _, call_args, _ = kernel.args.python_argdefs()
 
         used_sizes = list(kernel.fused_graph.size_vars)
@@ -631,6 +641,12 @@ class NPUScheduling(BaseScheduling):
             wrapper.writeline(f"print('Start synchronize kernel {kernel.kernel_name}', flush=True)")
             wrapper.writeline(f"torch.npu.synchronize()")
             wrapper.writeline(f"print('Finish synchronize kernel {kernel.kernel_name}', flush=True)")
+
+        from torch._inductor import config
+        if config.trace.enabled:
+            kernel.benchmark(nodes, V.debug.filename(f"{kernel.kernel_name}/benchmark.py"))
+            kernel.view_dot(nodes, V.debug.filename(f"{kernel.kernel_name}/graph.svg"))
+            kernel.record_summary(nodes, V.debug.filename(f"{kernel.kernel_name}/fuse_summary.csv"))
 
     def codegen_sync(self):
         raise NotImplementedError()
