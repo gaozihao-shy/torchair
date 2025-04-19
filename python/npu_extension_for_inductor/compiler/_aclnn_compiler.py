@@ -4,6 +4,7 @@ import hashlib
 import logging
 import os
 import re
+import sys
 import tempfile
 from ctypes import cdll, c_size_t, c_int64, c_void_p
 import subprocess
@@ -182,7 +183,7 @@ class NpuContext:
         self.tmp_resource = None
 
     def __enter__(self):
-        if os.getenv("ASCIR_NOT_READY", None) != "1":
+        if os.getenv("ASCIR_NOT_READY", None) != "1" or 'torch_npu' in sys.modules:
             import torch_npu
             torch_npu_dir = os.path.dirname(torch_npu.__file__)
             ascend_dir = os.path.dirname(os.getenv("ASCEND_OPP_PATH", "/usr/local/Ascend/latest/opp"))
