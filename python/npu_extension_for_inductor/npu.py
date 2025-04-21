@@ -243,7 +243,7 @@ class NPUKernel(Kernel):
 
     @classmethod
     def next_kernel_name(cls, nodes: List[BaseSchedulerNode]):
-        name = f"asc_auto{get_fused_kernel_name(nodes, 'torch')}_{cls._index}"
+        name = f"asc_auto{get_fused_kernel_name(nodes, 'original_aten')}_{cls._index}"
         cls._index += 1
         return name
 
