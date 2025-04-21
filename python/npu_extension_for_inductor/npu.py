@@ -291,7 +291,8 @@ class NPUKernel(Kernel):
                     node.run(*axis_indexings)
                     logging.info(f"{self.graph.name} reads {self.graph.inputs} and writes {self.graph.outputs}")
 
-        V.graph.removed_buffers |= self.removed_buffers
+        if hasattr(self, 'removed_buffers') and hasattr(V.graph, 'removed_buffers'):
+            V.graph.removed_buffers |= self.removed_buffers
         if hasattr(self, 'inplaced_to_remove') and hasattr(V.graph, 'inplaced_to_remove'):
             V.graph.inplaced_to_remove |= self.inplaced_to_remove
 
