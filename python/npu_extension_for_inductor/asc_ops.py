@@ -136,7 +136,9 @@ def concat(*x):
 def constant(value: str, dtype=None):
     graph = V.kernel.graph
     op = graph.add_op("Scalar")
-    op.value = value
+    op.attr.ir_attr.value = value
+    if dtype is not None:
+        op.y.dtype = dtype
     return op.y
 
 
