@@ -77520,44 +77520,42 @@ def TomeUnmerge(atten_out: Tensor,
 
 # This api is auto-generated from IR TransQuantParamV2
 @auto_convert_to_tensor([False, False], [False, True])
-def TransQuantParamV2(scale: Tensor, offset: Optional[Tensor], *, dependencies=[], node_name=None):
+def TransQuantParamV2(scale: Tensor, offset: Optional[Tensor], *, round_mode: int = 0, dependencies=[], node_name=None):
     """REG_OP(TransQuantParamV2)\n
-    .INPUT(scale, TensorType({DT_UINT64, DT_FLOAT}))\n
+    .INPUT(scale, TensorType({DT_FLOAT}))\n
     .OPTIONAL_INPUT(offset, TensorType({DT_FLOAT}))\n
     .OUTPUT(y, TensorType({DT_INT64}))\n
+    .ATTR(round_mode, Int, 0)\n
     """
-  
-    op = get_default_ge_graph().op.add()
-    op.type = "TransQuantParamV2"
-    op.name = next_unique_name(node_name, "TransQuantParamV2")
 
-    # process dependices
-    for dependency in dependencies:
-        op.input.append(dependency.controller)
-  
     # process inputs
-    op.input.append(scale.tensor)
-    op.input_desc.add().CopyFrom(scale.desc)
-    op.input_desc[-1].name = "scale"
-    if offset is not None:
-        op.input.append(offset.tensor)
-        op.input_desc.add().CopyFrom(offset.desc)
-        op.input_desc[-1].name = "offset"
-    else:
-        op.input.append('')
-        op.input_desc.add().CopyFrom(get_invalid_desc())
-        op.input_desc[-1].name = "offset"
+    inputs = {
+        "scale": scale,
+        "offset": offset,
+    }
 
     # process attrs
+    attrs = {
+        "round_mode": attr.Int(round_mode),
+    }
 
     # process outputs
-    output_index = 0
-    op.output_desc.add().name = "y"
-    y = Tensor(op, output_index)
-    output_index += 1
+    outputs = {
+        "y",
+    }
 
-    # return outputs
-    return y
+    return ge_op(
+        op_type="TransQuantParamV2",
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
+        dependencies=dependencies,
+        ir=IrDef("TransQuantParamV2") \
+        .input("scale", "DT_FLOAT") \
+        .optional_input("offset", "DT_FLOAT") \
+        .attr("round_mode", attr.Int(0)) \
+        .output("y", "DT_INT64")
+    )
 
 
 # This api is auto-generated from IR FlatQuant
@@ -77567,7 +77565,6 @@ def FlatQuant(
     kronecker_p1: Tensor,
     kronecker_p2: Tensor, *,
     clip_ratio: float = 1.000000,
-    dst_dtype: int = 2,
     dependencies=[],
     node_name=None):
     """REG_OP(FlatQuant)\n
@@ -77575,7 +77572,6 @@ def FlatQuant(
     .INPUT(kronecker_p1, TensorType({DT_FLOAT16, DT_BF16}))\n
     .INPUT(kronecker_p2, TensorType({DT_FLOAT16, DT_BF16}))\n
     .ATTR(clip_ratio, Float, 1.000000)\n
-    .ATTR(dst_dtype, Int, 2)\n
     .OUTPUT(out, TensorType({DT_INT4}))\n
     .OUTPUT(quant_scale, TensorType({DT_FLOAT32}))\n
     """
@@ -77602,7 +77598,6 @@ def FlatQuant(
 
     # process attrs
     op.attr["clip_ratio"].f = clip_ratio
-    op.attr["dst_dtype"].i = dst_dtype
     # process outputs
     output_index = 0
     op.output_desc.add().name = "out"
@@ -77735,8 +77730,21 @@ def _GroupedMatmul(x: List[Tensor], weight: List[Tensor], bias: List[Tensor], sc
         op.input_desc.add().CopyFrom(per_token_scale.desc)
         op.input_desc[-1].name = "per_token_scale"
     else:
-        pass
-
+        from torchair._ge_concrete_graph.utils import get_cann_opp_version
+        pts_version_list = ["7.2", "7.3"]
+        opp_ver = get_cann_opp_version()
+        need_pts = True
+        for ver in pts_version_list:
+            if opp_ver.startswith(ver):
+                need_pts = False
+                break
+        if need_pts:
+            op.input.append('')
+            op.input_desc.add().CopyFrom(get_invalid_desc())
+            op.input_desc[-1].name = "per_token_scale"
+        else:
+            pass
+    
     # process attrs
     op.attr["split_item"].i = split_item
     op.attr["dtype"].i = dtype
