@@ -833,6 +833,7 @@ class HcomTest(unittest.TestCase):
             self.assertTrue(result)
         results_dynamic_false = self._test_multiprocess(HcomTest._test_allgather_in_tensor_check_shape,
                                                         HcomTest._init_dist_hccl_with_patch, world_size, False)
+>>>>>>> 280cc0dd ([fix]allgather_in_tensor算子在GE图模式中返回的shape与FX图不相同)
         for result in results_dynamic_false:
             self.assertTrue(result)
 
@@ -845,6 +846,7 @@ class HcomTest(unittest.TestCase):
             self.assertTrue(result)
         results_dynamic_false = self._test_multiprocess(HcomTest._test_allgather_in_tensor_check_shape,
                                                         HcomTest._init_dist_hccl_without_patch, world_size, False)
+>>>>>>> 280cc0dd ([fix]allgather_in_tensor算子在GE图模式中返回的shape与FX图不相同)
         for result in results_dynamic_false:
             self.assertTrue(result)  
 
