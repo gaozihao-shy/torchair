@@ -612,7 +612,7 @@ class GeGraph(object):
         self._named_inputs_info = {}
         self._used_process_group = {}
         self._dont_prune_me_ops = []
-
+        self._outputs = []
 
     def _python_code_init(self):
         python_code = ''
@@ -771,6 +771,14 @@ class GeGraph(object):
 
     def dont_prune_me(self, op):
         self._dont_prune_me_ops.append(op)
+
+    @property
+    def outputs(self):
+        return self._outputs
+       
+    @outputs.setter
+    def outputs(self, v):
+        self._outputs = v        
 
 
 class _GeGraphStack(threading.local):
