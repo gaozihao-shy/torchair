@@ -850,7 +850,7 @@ class GeConcreteGraph(ConcreteGraphBase):
         else:
             converter = _get_converter(target)
         if converter is None:
-            raise RuntimeError(f"Unsupported torch op {target} by ge")
+            raise RuntimeError(f"Ascend op converter is not implemented of: {target}")
         if converter.require_meta:
             ge_outputs = converter(*args, **kwargs, meta_outputs=meta_outputs)
             if meta_outputs is not None and hasattr(self._converter_ctx, 'node') and self._converter_ctx.node:
