@@ -968,6 +968,38 @@ class GeConcreteGraph(ConcreteGraphBase):
             logger.info(f"  {k}: {v}")
 
         return local_compile_options, global_compile_options
+    
+    @staticmethod
+    def _codegen_del_inputs(input_code, input_func_list, all_input_names):
+        func_idx = []
+        for _, func in enumerate(input_func_list):
+            fx_input_idx = getattr(func, 'fx_input_idx', None)
+            if fx_input_idx is not None:
+                func_idx.append(fx_input_idx)
+        indices_to_remove = []
+        for i in range(len(all_input_names)):
+            if i not in func_idx:
+                indices_to_remove.append(i)
+
+        if not indices_to_remove:
+            return
+        
+        indices_to_remove.sort(reverse=True)
+        groups = []
+        group = [indices_to_remove[0]]
+        for item in indices_to_remove[1:]:
+            if item == group[-1] - 1:
+                group.append(item)
+            else:
+                groups.append(group)
+                group = [item]
+        groups.append(group)
+
+        for item in groups:
+            if len(item) == 1:
+                input_code.writeline(f'del ge_inputs[{item[0]}]')
+            else:
+                input_code.writeline(f'del ge_inputs[{item[-1]}:{item[0] + 1}]')
 
     @staticmethod
     def _codegen_input(all_input_names, all_sym_input, input_func_list):
@@ -987,18 +1019,8 @@ class GeConcreteGraph(ConcreteGraphBase):
                 input_code.writeline(f'{str(name)} = {all_input_names[idx]}')
 
         input_code.writeline('ge_inputs = list(args)')
-        func_idx = []
-        for _, func in enumerate(input_func_list):
-            fx_input_idx = getattr(func, 'fx_input_idx', None)
-            if fx_input_idx is not None:
-                func_idx.append(fx_input_idx)
-        indices_to_remove = []
-        for i in range(len(all_input_names)):
-            if i not in func_idx:
-                indices_to_remove.append(i)
-        indices_to_remove.sort(reverse=True)
-        for _, item in enumerate(indices_to_remove):
-            input_code.writeline(f'del ge_inputs[{item}]')
+        GeConcreteGraph._codegen_del_inputs(input_code, input_func_list, all_input_names)
+
         for idx, func in enumerate(input_func_list):
             if isinstance(func, _TensorInput):
                 continue
