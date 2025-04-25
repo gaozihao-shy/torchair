@@ -374,7 +374,7 @@ class NPUKernel(Kernel):
                     becnhmark_code.writeline(
                         f"{buffer} = rand_strided({tuple(layout.size)}, {tuple(layout.stride)}, "
                         f"device='{layout.device}', dtype={layout.dtype})")
-                call_args = used_buffers + [f"{k}={k}" for k in self.fused_graph.size_vars]
+                call_args = used_buffers + [str(v) for v in self.fused_graph.size_vars]
                 becnhmark_code.writeline(f"torch.npu.synchronize()")
                 becnhmark_code.writeline(f"{self.kernel_name}({', '.join(call_args)})")
                 becnhmark_code.writeline(f"torch.npu.synchronize()")

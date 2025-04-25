@@ -42,11 +42,14 @@ class _AscendcFeature(Future):
 def async_compile(executor: Optional[AsyncCompile], artifacts: Dict[str, str]):
     from torch._inductor import config
     launcher = _get_wrapper_lib(artifacts)
+    from torch._inductor.virtualized import V
+    asserts_base = V.debug.filename('') if hasattr(V.debug, 'filename') else None
     if config.compile_threads > 1 and executor is not None:
         logging.info("Async compile for %s", launcher)
-        future = executor.process_pool().submit(_aclnn_compiler.compile_ascendc, artifacts, os.path.dirname(launcher))
+        future = executor.process_pool().submit(_aclnn_compiler.compile_ascendc,
+                                                artifacts, os.path.dirname(launcher), asserts_base)
         return _AscendcFeature(future, launcher)
     else:
         logging.info("Sync compile for %s", launcher)
-        _aclnn_compiler.compile_ascendc(artifacts, os.path.dirname(launcher))
+        _aclnn_compiler.compile_ascendc(artifacts, os.path.dirname(launcher), asserts_base)
         return _NpuInductorKernel(launcher)

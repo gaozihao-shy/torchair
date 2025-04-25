@@ -188,7 +188,7 @@ class NpuContext:
             self.tmp_resource.cleanup()
 
 
-def compile_ascendc(artifacts: Dict, lib_dir: str):
+def compile_ascendc(artifacts: Dict, lib_dir: str, asserts_base: str = None):
     kernel_spec = FusedKernelSpec(**artifacts)
     os.makedirs(lib_dir, exist_ok=True)
 
@@ -196,7 +196,7 @@ def compile_ascendc(artifacts: Dict, lib_dir: str):
     lib_kernel = os.path.join(lib_dir, f"kernel.so")
 
     jit_command = setup_asc_jit_command(kernel_spec, output_file=lib_kernel, graph_name=kernel_spec.name)
-    save_asserts(kernel_spec.name, jit_command, 'asc_kernel.py')
+    save_asserts(kernel_spec.name, jit_command, 'asc_kernel.py', asserts_base)
 
     def cache_command(cache_file, content, func, target):
         if not os.path.exists(cache_file) or not os.path.exists(target):
@@ -216,6 +216,6 @@ def compile_ascendc(artifacts: Dict, lib_dir: str):
         compile_comments = ' '.join(["//", "g++", "-shared", "-std=c++17", "-fPIC", "-Wall",
                                      "-O2", "-o", lib_wrapper, f"{{this_file}}"] + ctx.compile_flags + ['\n'])
         cpp_source = compile_comments + codegen_cpp_source(kernel_spec, lib_kernel)
-        save_asserts(kernel_spec.name, cpp_source, 'inductor_wrapper.cpp')
+        save_asserts(kernel_spec.name, cpp_source, 'inductor_wrapper.cpp', asserts_base)
         build_wrapper = functools.partial(_build_cpp, compile_flags=ctx.compile_flags, output_file=lib_wrapper)
         cache_command(os.path.join(lib_dir, 'inductor_wrapper.cpp'), cpp_source, build_wrapper, lib_wrapper)

@@ -330,17 +330,16 @@ def make_fused_graph_dot(fused_graph: FusedASCGraph, *, with_priavte_attrs=False
     return graph
 
 
-def save_asserts(name, context, fn):
-    from torch._inductor import config
-    if not config.trace.enabled:
-        return
+def save_asserts(name, context, fn, asserts_base=None):
+    if asserts_base is None:
+        from torch._inductor.virtualized import V
+        if not hasattr(V.debug, 'filename'):
+            return
+        asserts_dir = V.debug.filename(name)
+    else:
+        asserts_dir = os.path.join(asserts_base, name)
 
-    from torch._inductor.virtualized import V
-    if not hasattr(V.debug, 'filename'):
-        return
-    asserts_dir = V.debug.filename(name)
     os.makedirs(asserts_dir, exist_ok=True)
-
     fd = os.open(os.path.join(asserts_dir, fn), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
     with os.fdopen(fd, 'w+') as f:
         f.write(context)
