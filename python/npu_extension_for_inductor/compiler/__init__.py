@@ -41,9 +41,9 @@ class _AscendcFeature(Future):
 
 def async_compile(executor: Optional[AsyncCompile], artifacts: Dict[str, str]):
     from torch._inductor import config
+    from npu_extension_for_inductor.common.debug import _get_asserts_base
     launcher = _get_wrapper_lib(artifacts)
-    from torch._inductor.virtualized import V
-    asserts_base = V.debug.filename('') if hasattr(V.debug, 'filename') else None
+    asserts_base = _get_asserts_base()
     if config.compile_threads > 1 and executor is not None:
         logging.info("Async compile for %s", launcher)
         future = executor.process_pool().submit(_aclnn_compiler.compile_ascendc,
