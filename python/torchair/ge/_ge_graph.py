@@ -575,8 +575,8 @@ class _GraphRngState:
         offset = Tensor(self._unpack_offset, self._consumed)
         self._consumed += 1
 
-        self._offsets.node.input_desc[0].shape.dim[0] = self._consumed
-        self._offsets.node.output_desc[0].shape.dim[0] = self._consumed
+        self._offsets.node.input_desc[0].attr["origin_shape"].list.i[0] = self._consumed
+        self._offsets.node.output_desc[0].attr["origin_shape"].list.i[0] = self._consumed
 
         self._unpack_offset.attr["num"].i = self._consumed
         self._offset_lists.append(self._offset_count)
@@ -1284,19 +1284,22 @@ def Data(*, index: int, dtype: int, shape: List[int] = None, format: str = "ND",
     op.name = next_unique_name(node_name, "Data")
     op.attr["index"].i = index
 
-    desc = op.output_desc.add()
-    desc.name = "y"
-    desc.dtype = _ge_dtype_to_ge_proto_dtype(dtype)
-    desc.layout = format
+    output_desc = op.output_desc.add()
+    output_desc.name = "y"
+    output_desc.dtype = _ge_dtype_to_ge_proto_dtype(dtype)
+    output_desc.layout = format
     if placement not in ["NPU", "CPU"]:
         raise AssertionError(f"placement should be NPU or CPU, but got {placement}")
-    desc.device_type = placement
+    output_desc.device_type = placement
     if shape is not None:
-        desc.shape.dim.extend(shape)
+        output_desc.shape.dim.extend([])
+        output_desc.attr["origin_shape"].list.val_type = 2
+        output_desc.attr["origin_shape"].list.i.extend(shape)
+        output_desc.attr["origin_shape_initialized"].b = True
     else:
-        desc.shape.dim.extend([-2])
+        output_desc.shape.dim.extend([-2])
 
-    op.input_desc.add().CopyFrom(desc)
+    op.input_desc.add().CopyFrom(output_desc)
     op.input_desc[-1].name = "x"
 
     get_default_ge_graph().record_input(index, op)

@@ -145,7 +145,7 @@ class GraphSpecManager {
       TensorDesc desc;
       if (type == "Data" || type == "RefData") {
         node.GetOutputDesc(0, desc);
-        const auto &dims = desc.GetShape().GetDims();
+        const auto &dims = desc.GetOriginShape().GetDims();
         for (const auto i : dims) {
           if (i < 0) {
             spec.is_static_ = false;
