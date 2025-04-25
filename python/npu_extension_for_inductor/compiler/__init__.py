@@ -1,6 +1,7 @@
 import os
 import hashlib
 import torch
+import logging
 from typing import Dict, Callable, Optional
 from ctypes import cdll, c_size_t, c_int64, c_void_p
 from concurrent.futures import Future
@@ -40,9 +41,12 @@ class _AscendcFeature(Future):
 
 def async_compile(executor: Optional[AsyncCompile], artifacts: Dict[str, str]):
     from torch._inductor import config
+    launcher = _get_wrapper_lib(artifacts)
     if config.compile_threads > 1 and executor is not None:
-        future = executor.process_pool().submit(_aclnn_compiler.compile_ascendc, artifacts)
-        return _AscendcFeature(future, _get_wrapper_lib(artifacts))
+        logging.info("Async compile for %s", launcher)
+        future = executor.process_pool().submit(_aclnn_compiler.compile_ascendc, artifacts, os.path.dirname(launcher))
+        return _AscendcFeature(future, launcher)
     else:
-        _aclnn_compiler.compile_ascendc(artifacts)
-        return _NpuInductorKernel(_get_wrapper_lib(artifacts))
+        logging.info("Sync compile for %s", launcher)
+        _aclnn_compiler.compile_ascendc(artifacts, os.path.dirname(launcher))
+        return _NpuInductorKernel(launcher)
