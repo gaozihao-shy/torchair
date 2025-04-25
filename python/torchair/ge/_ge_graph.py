@@ -944,7 +944,8 @@ class Tensor(TensorBase):
                 f"{type(meta_output)}({meta_output})")
         else:
             if not is_sym(meta_output):
-                raise AssertionError("meta_output must be one of following instances:[torch.SymInt, torch.SymFloat, torch.SymBool]")
+                raise AssertionError("meta_output must be one of following instances:"
+                "[torch.SymInt, torch.SymFloat, torch.SymBool]")
             self.set_torch_dtype(sym_to_torch_dtype(meta_output))
             self._symsize = []
             self._desc.attr['_meta'].s = compat_as_bytes(
