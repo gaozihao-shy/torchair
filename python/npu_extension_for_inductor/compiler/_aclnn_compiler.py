@@ -6,7 +6,6 @@ import os
 import re
 import sys
 import tempfile
-from ctypes import cdll, c_size_t, c_int64, c_void_p
 import subprocess
 from typing import Dict
 from dataclasses import dataclass
@@ -24,10 +23,6 @@ class FusedKernelSpec:
     host_impl: str
     device_impl: str
     cpp_wrapper: str
-
-    def hash_md5(self):
-        hash_str = f"{self.tiling_def}{self.host_impl}{self.device_impl}{self.cpp_wrapper}"
-        return hashlib.md5(hash_str.encode()).hexdigest()
 
 
 def codegen_cpp_source(kernel_spec: FusedKernelSpec, kernel_path: str):
@@ -128,33 +123,6 @@ def _build_cpp(source_code: str, *, compile_flags, output_file):
         subprocess.run(args, check=True)
 
 
-class NpuInductorKernel:
-    default_stream = c_void_p(0)
-
-    def __init__(self, wrapper_lib_path, *, name):
-        self.name = name
-        self.kernel = cdll.LoadLibrary(wrapper_lib_path).wrapper
-
-    def __call__(self, *args: torch.Tensor, **sym_vals):
-        if logging.getLogger().isEnabledFor(logging.DEBUG):
-            log_str = f"{self.name}({','.join([self.arg_str(arg) for arg in args])}, sym_vals={sym_vals})"
-            logging.debug("%s", log_str)
-
-        result = self.kernel(*[c_void_p(t.data_ptr()) for t in args], *[c_int64(s) for s in sym_vals.values()],
-                             self.default_stream)
-        if result != 0:
-            raise RuntimeError(f"NPU kernel {self.name} execution failed({result})")
-
-    @staticmethod
-    def arg_str(arg):
-        if isinstance(arg, torch.Tensor):
-            size = tuple(arg.size())
-            stride = tuple(arg.stride())
-            offset = arg.storage_offset()
-            return f"{str(arg.dtype).split('.')[-1]}({size}, {stride}, {offset})"
-        return str(arg)
-
-
 def setup_asc_jit_command(spec, **kwargs):
     command_args = [f'--{k}={v}' for k, v in kwargs.items()]
     py_code = IndentedBuffer()
@@ -220,9 +188,8 @@ class NpuContext:
             self.tmp_resource.cleanup()
 
 
-def compile_ascendc(artifacts: Dict):
+def compile_ascendc(artifacts: Dict, lib_dir: str):
     kernel_spec = FusedKernelSpec(**artifacts)
-    lib_dir = os.path.join(os.getcwd(), ".npu_kernels", kernel_spec.name, kernel_spec.hash_md5())
     os.makedirs(lib_dir, exist_ok=True)
 
     lib_wrapper = os.path.join(lib_dir, f"wrapper.so")
@@ -252,5 +219,3 @@ def compile_ascendc(artifacts: Dict):
         save_asserts(kernel_spec.name, cpp_source, 'inductor_wrapper.cpp')
         build_wrapper = functools.partial(_build_cpp, compile_flags=ctx.compile_flags, output_file=lib_wrapper)
         cache_command(os.path.join(lib_dir, 'inductor_wrapper.cpp'), cpp_source, build_wrapper, lib_wrapper)
-
-    return NpuInductorKernel(lib_wrapper, name=kernel_spec.name)
