@@ -31,6 +31,7 @@ def _get_wrapper_lib(artifacts: Dict) -> str:
 
 class _AscendcFeature(Future):
     def __init__(self, future: Future, launcher: str):
+        super().__init__()
         self.future = future
         self.launcher = launcher
 
