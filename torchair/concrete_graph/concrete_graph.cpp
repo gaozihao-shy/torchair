@@ -89,26 +89,27 @@ tng::ExecutorType ParseExecutorType(int64_t executor_type) {
 }
 
 tng::Status CheckNetOutputShape(const std::vector<std::vector<int64_t>> &output_shapes, std::vector<ge::Shape> &output_ge_shapes) {
-  if (output_ge_shapes.size() == 0) {
+  if (output_shapes.empty() || output_ge_shapes.empty()) {
+    TNG_LOG(WARNING) << "fx output_shapes or ge output_shapes is empty, can not check output shape";
     return tng::Status::Success();
   }
   if (output_shapes.size() != output_ge_shapes.size()) {
     TNG_LOG(ERROR) << "The number of Ascend net output: ["<< output_ge_shapes.size() <<"] is not equal to FX net outputs: ["<< output_shapes.size() <<"]";
-    return tng::Status::Error("The number of Ascend net output: [%s] is not equal to FX net outputs: [%s]", output_ge_shapes.size(), output_shapes.size());
+    return tng::Status::Error("The number of Ascend net output: [%d] is not equal to FX net outputs: [%d]", output_ge_shapes.size(), output_shapes.size());
   }
-  for (int i=0; i<output_shapes.size(); ++i) {
+  for (int i=0; i<static_cast<int>(output_shapes.size()); ++i) {
     std::vector<int64_t> out_dim = output_shapes[i];
     std::vector<int64_t> out_ge_dim = output_ge_shapes[i].GetDims();
     if (out_dim.size() != out_ge_dim.size()) {
       TNG_LOG(ERROR) << "The dim size of Ascend net output: ["<< out_ge_dim <<"] is not equal to FX net output: ["<< out_dim <<"]";
-      return tng::Status::Error("The dim size of Ascend net output: [%s] is not equal to FX net output: [%s]", out_ge_dim.size(), out_dim.size());
+      return tng::Status::Error("The dim size of Ascend net output: [%d] is not equal to FX net output: [%d]", out_ge_dim.size(), out_dim.size());
     }
 
-    for (int j=0; j<out_dim.size(); ++j) {
+    for (int j=0; j<static_cast<int>(out_dim.size()); ++j) {
       if (out_dim[j] > 0 && out_ge_dim[j] > 0) {
         if (out_dim[j] != out_ge_dim[j]) {
           TNG_LOG(ERROR) << "The dim of Ascend net output: ["<< out_ge_dim <<"] is not equal to FX net output: ["<< out_dim <<"]";
-          return tng::Status::Error("The dim of Ascend net output: [%s] is not equal to FX net output: [%s]", out_ge_dim[j], out_dim[j]);
+          return tng::Status::Error("The dim of Ascend net output: [%d] is not equal to FX net output: [%d]", out_ge_dim[j], out_dim[j]);
         }
       }
     }

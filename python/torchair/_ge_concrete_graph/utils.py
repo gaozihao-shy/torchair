@@ -358,8 +358,12 @@ def _get_input_shape(graph):
 
 def _get_output_shapes(graph):
     output_shapes = []
-    for output_tensor in graph.outputs:
-        output_shapes.append(output_tensor.symsize)
+    outputs_iter = iter(graph.outputs)             
+    for output_tensor in graph.assigned_outputs:
+        if output_tensor is None:
+            output_shapes.append(next(outputs_iter).symsize)
+        else:    
+            output_shapes.append(list(output_tensor.shape))    
 
     return output_shapes
 
