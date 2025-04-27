@@ -123,9 +123,13 @@ def _build_cpp(source_code: str, *, compile_flags, output_file):
         subprocess.run(args, check=True)
 
 
-def setup_asc_jit_command(spec, **kwargs):
+def setup_asc_jit_command(npu_ctx: 'NpuContext', spec, **kwargs):
     command_args = [f'--{k}={v}' for k, v in kwargs.items()]
     py_code = IndentedBuffer()
+    if not npu_ctx.is_stub:
+        py_code.splice(f"import torch")
+        py_code.splice(f"import torch_npu")
+        py_code.splice(f"torch.npu.init()")
     py_code.splice(f"from compile_adapter import jit_compile")
     py_code.splice(f"tiling_def = '''{spec.tiling_def}'''")
     py_code.splice(f"host_impl = '''{spec.host_impl}'''")
@@ -151,6 +155,7 @@ def save_manual_asserts(fn, content):
 
 class NpuContext:
     def __init__(self):
+        self.is_stub = False
         self.compile_flags = []
         self.tmp_resource = None
 
@@ -164,6 +169,7 @@ class NpuContext:
             self.compile_flags.extend([f"-L{ascend_dir}/lib64", f"-lascendcl", f"-lnnopbase"])
             self.compile_flags.extend([f"-L{torch_npu_dir}/lib", f"-ltorch_npu"])
         else:
+            self.is_stub = True
             from pathlib import Path
             self.tmp_resource = tempfile.TemporaryDirectory()
             self.compile_flags = [f"-I{self.tmp_resource.name}/include"]
@@ -195,9 +201,6 @@ def compile_ascendc(artifacts: Dict, lib_dir: str, asserts_base: str = None):
     lib_wrapper = os.path.join(lib_dir, f"wrapper.so")
     lib_kernel = os.path.join(lib_dir, f"kernel.so")
 
-    jit_command = setup_asc_jit_command(kernel_spec, output_file=lib_kernel, graph_name=kernel_spec.name)
-    save_asserts(kernel_spec.name, jit_command, 'asc_kernel.py', asserts_base)
-
     def cache_command(cache_file, content, func, target):
         if not os.path.exists(cache_file) or not os.path.exists(target):
             save_manual_asserts(cache_file, content)
@@ -209,10 +212,12 @@ def compile_ascendc(artifacts: Dict, lib_dir: str, asserts_base: str = None):
         else:
             logging.warning("Cache file %s for %s has been manual changed!", cache_file, target)
 
-    with load_compiler(kernel_spec.name):
-        cache_command(os.path.join(lib_dir, 'asc_kernel.py'), jit_command, build_ascend_lib, lib_kernel)
-
     with NpuContext() as ctx:
+        jit_command = setup_asc_jit_command(ctx, kernel_spec, output_file=lib_kernel, graph_name=kernel_spec.name)
+        save_asserts(kernel_spec.name, jit_command, 'asc_kernel.py', asserts_base)
+        with load_compiler(kernel_spec.name):
+            cache_command(os.path.join(lib_dir, 'asc_kernel.py'), jit_command, build_ascend_lib, lib_kernel)
+
         compile_comments = ' '.join(["//", "g++", "-shared", "-std=c++17", "-fPIC", "-Wall",
                                      "-O2", "-o", lib_wrapper, f"{{this_file}}"] + ctx.compile_flags + ['\n'])
         cpp_source = compile_comments + codegen_cpp_source(kernel_spec, lib_kernel)
