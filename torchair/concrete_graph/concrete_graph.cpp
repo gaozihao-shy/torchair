@@ -106,7 +106,7 @@ tng::Status CheckNetOutputShape(const std::vector<std::vector<int64_t>> &output_
     }
 
     for (size_t j = 0; j < out_dim.size(); ++j) {
-      if (out_dim[j] <= 0 && out_ge_dim[j] <= 0) {
+      if (out_dim[j] <= 0 || out_ge_dim[j] <= 0) {
         TNG_LOG(WARNING) << "The dim of output_shapes contains negative numbers, can not check shape";
         return tng::Status::Success();
       }
@@ -193,7 +193,7 @@ Status NpuConcreteGraph::Compile() {
     // Check the shape of Ascend net output is same as FX net output
     if (graph_data_->summary->IsStatic()) {
       std::vector<ge::Shape> output_ge_shapes;
-      graph_data_->summary->GetOutputShapes(output_ge_shapes);
+      TNG_ASSERT_GE_OK(graph_data_->summary->GetOutputShapes(output_ge_shapes));
       TNG_RETURN_IF_ERROR(CheckNetOutputShape(graph_data_->outputs_shape, output_ge_shapes));
     }
   }

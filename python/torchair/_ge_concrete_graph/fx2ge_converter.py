@@ -537,7 +537,7 @@ class GeConcreteGraph(ConcreteGraphBase):
             local_compile_options, global_compile_options = self._normalize_ge_option()
             initialize_graph_engine(global_compile_options)
             # 将映射后的FX网络输出传入到graph中,后续传给c++侧,在图编译完成后检查GE输出的shape是否与FX推导的shape一致
-            self.graph.outputs = self._outputs
+            self.graph.fx_outputs = self._outputs
             self.graph.assigned_outputs = assigned_outputs
             self.graph.load(local_compile_options)
 

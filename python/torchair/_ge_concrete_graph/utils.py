@@ -359,10 +359,10 @@ def _get_input_shape(graph):
 
 def _get_output_shapes(graph):
     output_shapes = []
-    outputs_iter = iter(graph.outputs)             
+    fx_outputs_iter = iter(graph.fx_outputs)             
     for output_tensor in graph.assigned_outputs:
         if output_tensor is None:
-            output_shapes.append(next(outputs_iter).symsize)
+            output_shapes.append(next(fx_outputs_iter).symsize)
         else:    
             output_shapes.append(list(output_tensor.shape))    
 
