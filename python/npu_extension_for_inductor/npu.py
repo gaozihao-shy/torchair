@@ -527,6 +527,9 @@ class NPUKernel(Kernel):
             road_dst = road[0].src if road else dst
             road.insert(0, MoveOp(kind="broadcast", src=road_dst.copy().debroadcast_(dim), dst=road_dst))
 
+        if len(road) > 0:
+            road[0].src = src_loop.copy()
+
         return road
 
 
