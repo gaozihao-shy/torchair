@@ -176,6 +176,10 @@ def torch_type_to_ge_type(dtype, m=DataType):
         return m.DT_QINT32
     if dtype == torch.quint4x2:
         return m.DT_INT4
+    if dtype == torch.float8_e5m2:
+        return m.DT_FLOAT8_E5M2
+    if dtype == torch.float8_e4m3fn:
+        return m.DT_FLOAT8_E4M3FN
 
     raise RuntimeError(f"Unsupported torch type {dtype} by ge")
 
@@ -442,6 +446,23 @@ def list_to_torch_dtype(input_list):
 
 def torch_type_to_ge_proto_type(dtype):
     return torch_type_to_ge_type(dtype, ProtoDataType)
+
+
+def int_type_to_ge_proto_type(int_dtype):
+    return int_type_to_ge_type(int_dtype, ProtoDataType)
+
+
+def int_type_to_ge_type(int_dtype, m=DataType):
+    if int_dtype < 256:
+        torch_type_to_ge_type(int_dtype, m)
+    if int_dtype == 290:
+        return m.DT_HIFLOAT8
+    if int_dtype == 291:
+        return m.DT_FLOAT8_E5M2
+    if int_dtype == 292:
+        return m.DT_FLOAT8_E4M3FN
+
+    raise RuntimeError(f"Unsupported torch npu type {int_dtype} by ge")
 
 
 class _FuncBase:
@@ -925,14 +946,17 @@ class Tensor(TensorBase):
     def symsize(self):
         return self._symsize
 
-    def set_torch_dtype(self, dtype):
+    def set_torch_dtype(self, dtype, ge_outputs=None):
         self._torch_dtype = dtype
+        if ge_outputs is not None and ge_outputs.desc.dtype == ProtoDataType.DT_HIFLOAT8:
+            self._ge_dtype = _ge_proto_dtype_to_ge_dtype(ge_outputs.desc.dtype)
+            return
         self._ge_dtype = torch_type_to_ge_type(dtype)
         self._desc.dtype = torch_type_to_ge_proto_type(dtype)
 
-    def set_meta(self, meta_output):
+    def set_meta(self, meta_output, ge_outputs=None):
         self._meta = meta_output
-        if isinstance(meta_output, torch.Tensor):
+        if isinstance(meta_output, torch.Tensor, ge_outputs):
             self.set_torch_dtype(meta_output.dtype)
             self._symsize = list(meta_output.size())
             self._desc.attr['_meta'].s = compat_as_bytes(

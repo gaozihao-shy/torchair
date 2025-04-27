@@ -9,7 +9,7 @@ from torchair._ge_concrete_graph.fx2ge_converter import declare_supported, regis
 from torchair.ge._ge_graph import Tensor, TensorSpec
 from torchair._ge_concrete_graph.supported_declaration import _TypedTensor, F32, F16, F64, I32, I16, I64, I8, U8, BOOL, \
     Support
-from torchair.ge._ge_graph import DataType
+from torchair.ge._ge_graph import DataType, int_type_to_ge_type, int_type_to_ge_proto_type
 
 
 @declare_supported([
@@ -33,7 +33,9 @@ def conveter_npu_npu_quant_matmul(
     offset: Optional[Tensor] = None,
     pertoken_scale: Optional[Tensor] = None,
     bias: Optional[Tensor] = None,
-    output_dtype: torch.dtype = None,
+    output_dtype: int = None,
+    x1_dtype: int = None,
+    x2_dtype: int = None,
     transpose_x1: bool = False,
     transpose_x2: bool = False,
     meta_outputs: TensorSpec = None
@@ -42,17 +44,9 @@ def conveter_npu_npu_quant_matmul(
                                  Tensor? pertoken_scale=None, Tensor? bias=None,
                                  ScalarType? output_dtype=None) -> Tensor
     """
-    dtype = DataType.DT_INT8
-    if output_dtype is None or output_dtype == torch.int8:
-        dtype = DataType.DT_INT8
-    elif output_dtype == torch.float16:
-        dtype = DataType.DT_FLOAT16
-    elif output_dtype == torch.bfloat16:
-        dtype = DataType.DT_BF16
-    elif output_dtype == torch.int32:
-        dtype = DataType.DT_INT32
-    else:
-        raise RuntimeError("Not supported output dtype is " + str(output_dtype))
+    if output_dtype is None:
+        output_dtype = torch.int8
+    dtype = int_type_to_ge_type(output_dtype)
 
     if x1.dtype == DataType.DT_INT32 and x2.dtype == DataType.DT_INT32:
         perm = [1, 0]
@@ -74,8 +68,9 @@ def conveter_npu_npu_quant_matmul(
         x2 = ge.Reshape(x2, shape_x2)
         if trans_x2:
             x2 = ge.Transpose(x2, perm)
-
-    return ge.QuantBatchMatmulV3(x1,
+    x1.desc.dtype = int_type_to_ge_proto_type(x1_dtype)
+    x2.desc.dtype = int_type_to_ge_proto_type(x1_dtype)
+    out = ge.QuantBatchMatmulV3(x1,
                                  x2,
                                  scale,
                                  offset=offset,
@@ -84,3 +79,5 @@ def conveter_npu_npu_quant_matmul(
                                  dtype=dtype,
                                  transpose_x1=False,
                                  transpose_x2=False)
+    out.desc.dtype = int_type_to_ge_proto_type(output_dtype)
+    return out
