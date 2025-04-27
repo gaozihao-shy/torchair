@@ -1,10 +1,10 @@
 import os
 import hashlib
-import torch
 import logging
 from typing import Dict, Callable, Optional
 from ctypes import cdll, c_size_t, c_int64, c_void_p
 from concurrent.futures import Future
+import torch
 from torch._inductor.codecache import AsyncCompile
 from . import _aclnn_compiler
 
