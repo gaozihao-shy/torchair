@@ -769,10 +769,7 @@ class GeGraph(object):
     @property
     def named_inputs_info(self):
         return self._named_inputs_info
-
-    def dont_prune_me(self, op):
-        self._dont_prune_me_ops.append(op)
-
+    
     @property
     def outputs(self):
         return self._outputs
@@ -787,7 +784,10 @@ class GeGraph(object):
    
     @assigned_outputs.setter
     def assigned_outputs(self, v):
-        self._assigned_outputs = v           
+        self._assigned_outputs = v      
+
+    def dont_prune_me(self, op):
+        self._dont_prune_me_ops.append(op)       
 
 
 class _GeGraphStack(threading.local):

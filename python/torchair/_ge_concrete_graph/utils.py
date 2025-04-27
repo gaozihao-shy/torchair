@@ -356,6 +356,7 @@ def _get_input_shape(graph):
         inputs_shape[k] = v
     return inputs_shape
 
+
 def _get_output_shapes(graph):
     output_shapes = []
     outputs_iter = iter(graph.outputs)             
@@ -366,6 +367,7 @@ def _get_output_shapes(graph):
             output_shapes.append(list(output_tensor.shape))    
 
     return output_shapes
+
 
 def _display_ge_type(ge_dtype: DataType):
     ge_datatype = {

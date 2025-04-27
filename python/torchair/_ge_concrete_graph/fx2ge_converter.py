@@ -546,7 +546,7 @@ class GeConcreteGraph(ConcreteGraphBase):
 
         self.compile()
         t_compile = time.time() if enable_event_log else 0
-        if len(assigned_outputs):
+        if assigned_outputs:
             ge_outputs = self.graph.run(inputs, assigned_outputs)
         else:
             ge_outputs = self.graph.run(inputs)

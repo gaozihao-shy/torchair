@@ -97,7 +97,7 @@ tng::Status CheckNetOutputShape(const std::vector<std::vector<int64_t>> &output_
     TNG_LOG(ERROR) << "The number of Ascend net output: ["<< output_ge_shapes.size() <<"] is not equal to FX net outputs: ["<< output_shapes.size() <<"]";
     return tng::Status::Error("The number of Ascend net output: [%d] is not equal to FX net outputs: [%d]", output_ge_shapes.size(), output_shapes.size());
   }
-  for (int i=0; i<static_cast<int>(output_shapes.size()); ++i) {
+  for (size_t i = 0u; i < output_shapes.size(); ++i) {
     std::vector<int64_t> out_dim = output_shapes[i];
     std::vector<int64_t> out_ge_dim = output_ge_shapes[i].GetDims();
     if (out_dim.size() != out_ge_dim.size()) {
@@ -105,12 +105,14 @@ tng::Status CheckNetOutputShape(const std::vector<std::vector<int64_t>> &output_
       return tng::Status::Error("The dim size of Ascend net output: [%d] is not equal to FX net output: [%d]", out_ge_dim.size(), out_dim.size());
     }
 
-    for (int j=0; j<static_cast<int>(out_dim.size()); ++j) {
-      if (out_dim[j] > 0 && out_ge_dim[j] > 0) {
-        if (out_dim[j] != out_ge_dim[j]) {
-          TNG_LOG(ERROR) << "The dim of Ascend net output: ["<< out_ge_dim <<"] is not equal to FX net output: ["<< out_dim <<"]";
-          return tng::Status::Error("The dim of Ascend net output: [%d] is not equal to FX net output: [%d]", out_ge_dim[j], out_dim[j]);
-        }
+    for (size_t j = 0; j < out_dim.size(); ++j) {
+      if (out_dim[j] <= 0 && out_ge_dim[j] <= 0) {
+        TNG_LOG(WARNING) << "The dim of output_shapes contains negative numbers, can not check shape";
+        return tng::Status::Success();
+      }
+      if (out_dim[j] != out_ge_dim[j]) {
+        TNG_LOG(ERROR) << "The dim of Ascend net output: ["<< out_ge_dim <<"] is not equal to FX net output: ["<< out_dim <<"]";
+        return tng::Status::Error("The dim of Ascend net output: [%d] is not equal to FX net output: [%d]", out_ge_dim[j], out_dim[j]);
       }
     }
   }
