@@ -775,7 +775,7 @@ class GeGraph(object):
         return self._fx_outputs
        
     @fx_outputs.setter
-    def outputs(self, v):
+    def fx_outputs(self, v):
         self._fx_outputs = v    
 
     @property
