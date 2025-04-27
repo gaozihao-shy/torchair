@@ -787,7 +787,7 @@ class GeGraph(object):
         self._assigned_outputs = v      
 
     def dont_prune_me(self, op):
-        self._dont_prune_me_ops.append(op)       
+        self._dont_prune_me_ops.append(op)
 
 
 class _GeGraphStack(threading.local):

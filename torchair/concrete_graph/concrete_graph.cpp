@@ -194,9 +194,7 @@ Status NpuConcreteGraph::Compile() {
     if (graph_data_->summary->IsStatic()) {
       std::vector<ge::Shape> output_ge_shapes;
       graph_data_->summary->GetOutputShapes(output_ge_shapes);
-      if (output_ge_shapes.size() > 0) {
-        TNG_RETURN_IF_ERROR(CheckNetOutputShape(graph_data_->outputs_shape, output_ge_shapes));
-      }
+      TNG_RETURN_IF_ERROR(CheckNetOutputShape(graph_data_->outputs_shape, output_ge_shapes));
     }
   }
 
