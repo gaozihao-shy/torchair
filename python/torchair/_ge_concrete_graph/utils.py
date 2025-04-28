@@ -359,14 +359,14 @@ def _get_input_shape(graph):
 
 def _get_output_shapes(graph):
     output_shapes = []
-    fx_outputs_iter = iter(graph.fx_outputs)             
-    for output_tensor in graph.assigned_outputs:
-        if output_tensor is None:
-            output_shapes.append(next(fx_outputs_iter).symsize)
-        else:    
-            output_shapes.append(list(output_tensor.shape))    
-
-    return output_shapes
+    if graph.assigned_outputs:
+        fx_outputs_iter = iter(graph.fx_outputs)
+        for output_tensor in graph.assigned_outputs:
+            output_shapes.append(next(fx_outputs_iter).symsize if output_tensor is None
+                                 else list(output_tensor.shape))
+    else:
+        for output_tensor in graph.fx_outputs:
+            output_shapes.append(output_tensor.symsize)
 
 
 def _display_ge_type(ge_dtype: DataType):
