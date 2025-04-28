@@ -527,9 +527,18 @@ class GeConcreteGraph(ConcreteGraphBase):
             self.export(inputs)
             raise ExportSuccess("export graph over")
 
+        assigned_outputs = []
+        if len(self._graph_output_ref_input):
+            assigned_outputs = [None] * len(self.graph.attr["_output_dtypes"].list.i)
+            for output_index, input_index in self._graph_output_ref_input.items():
+                assigned_outputs[output_index] = inputs[input_index]
+
         if not self._is_compiled:
             local_compile_options, global_compile_options = self._normalize_ge_option()
             initialize_graph_engine(global_compile_options)
+            # 将映射后的FX网络输出传入到graph中,后续传给c++侧,在图编译完成后检查GE输出的shape是否与FX推导的shape一致
+            self.graph.fx_outputs = self._outputs
+            self.graph.assigned_outputs = assigned_outputs
             self.graph.load(local_compile_options)
 
         if self.should_auto_tune:
@@ -537,10 +546,7 @@ class GeConcreteGraph(ConcreteGraphBase):
 
         self.compile()
         t_compile = time.time() if enable_event_log else 0
-        if len(self._graph_output_ref_input):
-            assigned_outputs = [None] * len(self.graph.attr["_output_dtypes"].list.i)
-            for output_index, input_index in self._graph_output_ref_input.items():
-                assigned_outputs[output_index] = inputs[input_index]
+        if assigned_outputs:
             ge_outputs = self.graph.run(inputs, assigned_outputs)
         else:
             ge_outputs = self.graph.run(inputs)

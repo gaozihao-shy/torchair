@@ -612,7 +612,8 @@ class GeGraph(object):
         self._named_inputs_info = {}
         self._used_process_group = {}
         self._dont_prune_me_ops = []
-
+        self._fx_outputs = []
+        self._assigned_outputs = []
 
     def _python_code_init(self):
         python_code = ''
@@ -768,6 +769,22 @@ class GeGraph(object):
     @property
     def named_inputs_info(self):
         return self._named_inputs_info
+    
+    @property
+    def fx_outputs(self):
+        return self._fx_outputs
+       
+    @fx_outputs.setter
+    def fx_outputs(self, v):
+        self._fx_outputs = v    
+
+    @property
+    def assigned_outputs(self):
+        return self._assigned_outputs
+   
+    @assigned_outputs.setter
+    def assigned_outputs(self, v):
+        self._assigned_outputs = v      
 
     def dont_prune_me(self, op):
         self._dont_prune_me_ops.append(op)
