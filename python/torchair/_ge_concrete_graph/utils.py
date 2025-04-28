@@ -368,6 +368,8 @@ def _get_output_shapes(graph):
         for output_tensor in graph.fx_outputs:
             output_shapes.append(output_tensor.symsize)
 
+    return output_shapes
+
 
 def _display_ge_type(ge_dtype: DataType):
     ge_datatype = {
