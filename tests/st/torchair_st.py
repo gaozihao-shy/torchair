@@ -1817,5 +1817,82 @@ class TorchairSt(unittest.TestCase):
                 'is not equal to FX net output: [3]' in context2.exception)        
 
 
+    def test_fx_and_ge_shape_not_same_with_assigned(self):
+        initialize_graph_engine()
+        from torchair.core import _npu_graph_executor
+        import _privateuse1_backend
+        npu_device = _privateuse1_backend.npu_device()
+        torch.utils.rename_privateuse1_backend("npu")
+
+        with GeGraph() as graph:
+            x = ge.Data(index=0, shape=[2, 2], dtype=DataType.DT_INT32, placement='NPU')
+            y = ge.Data(index=1, shape=[2, 2], dtype=DataType.DT_INT32, placement='NPU')
+            z = ge.Add(x, y)
+            output = ge.NetOutput([z])
+            set_graph_output_dtypes(graph, [DataType.DT_INT32])
+
+            fx_tensor = torch.ones((1, 2), dtype=torch.int32)
+            graph.assigned_outputs = [fx_tensor]
+
+            executor = TorchNpuGraph()
+            executor.load(graph)
+            with self.assertRaises(RuntimeError) as context:
+                executor.compile()
+                self.assertTrue('The dim of Ascend net output: [2] '
+                'is not equal to FX net output: [1]' in context.exception)
+
+            fx_tensor_2 = torch.ones((1, 2, 3), dtype=torch.int32)
+            graph.assigned_outputs = [fx_tensor_2]
+            executor_2 = TorchNpuGraph()
+            executor_2.load(graph)
+            with self.assertRaises(RuntimeError) as context2:
+                executor_2.compile()
+                self.assertTrue('The dim size of Ascend net output: [2] '
+                'is not equal to FX net output: [3]' in context2.exception)
+
+
+    def test_fx_and_ge_shape_not_same(self):
+        initialize_graph_engine()
+        from torchair.core import _npu_graph_executor
+        import _privateuse1_backend
+        npu_device = _privateuse1_backend.npu_device()
+        torch.utils.rename_privateuse1_backend("npu")
+        from torchair.ge._ge_graph import Tensor
+        from torchair._ge_concrete_graph.ge_ir_pb2 import OpDef, TensorDescriptor
+
+        with GeGraph() as graph:
+            x = ge.Data(index=0, shape=[2, 2], dtype=DataType.DT_INT32, placement='NPU')
+            y = ge.Data(index=1, shape=[2, 2], dtype=DataType.DT_INT32, placement='NPU')
+            z = ge.Add(x, y)
+            output = ge.NetOutput([z])
+            set_graph_output_dtypes(graph, [DataType.DT_INT32])
+
+            node = OpDef()
+            node.name = "node1"
+            node.output_desc.append(TensorDescriptor())
+            tensor = Tensor(node)
+            tensor._symsize = [1, 2]
+            graph.fx_outputs = [tensor]
+
+            executor = TorchNpuGraph()
+            executor.load(graph)
+            with self.assertRaises(RuntimeError) as context:
+                executor.compile()
+                self.assertTrue('The dim of Ascend net output: [2] '
+                'is not equal to FX net output: [1]' in context.exception)
+
+            node.name = "node2"
+            node.output_desc.append(TensorDescriptor())
+            tensor_2 = Tensor(node)
+            tensor_2._symsize = [1, 2, 3]
+            graph.fx_outputs = [tensor_2]
+            executor_2 = TorchNpuGraph()
+            executor_2.load(graph)
+            with self.assertRaises(RuntimeError) as context2:
+                executor_2.compile()
+                self.assertTrue('The dim size of Ascend net output: [2] '
+                'is not equal to FX net output: [3]' in context2.exception)
+
+                
 if __name__ == '__main__':
     unittest.main()
