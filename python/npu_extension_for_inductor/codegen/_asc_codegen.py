@@ -192,21 +192,19 @@ extern "C" int wrapper({signature}) {{
         return -1;
     }}
 
-    if (pgo_search_fn == nullptr) {{
-        if (pgo_search_fn == nullptr) DLOG() << "{graph.name} pgo search func not found" << std::endl;
-        return -1;
-    }}
-    if (run_count == 0) {{
-        result = pgo_search_fn((char*)config_file, {', '.join(tiling_args + ["&tiling_data", "&workspace_size", "&block_dim"])});
+    if (pgo_search_fn != nullptr) {{
+        if (run_count == 0) {{
+            result = pgo_search_fn((char*)config_file, {', '.join(tiling_args + ["&tiling_data", "&workspace_size", "&block_dim"])});
+            if (result != 0) {{
+                return -1;
+            }}
+            run_count++;
+        }}
+
+        result = PgoAutofuseTiling(&tiling_data, &workspace_size, &block_dim);
         if (result != 0) {{
             return -1;
         }}
-        run_count++;
-    }}
-
-    result = PgoAutofuseTiling(&tiling_data, &workspace_size, &block_dim);
-    if (result != 0) {{
-        return -1;
     }}
 
     void *current_stream = GetStream(stream);
