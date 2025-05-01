@@ -37,7 +37,7 @@ def codegen_cpp_source(kernel_spec: FusedKernelSpec, kernel_path: str):
     ''')
 
     wrapper.splice(kernel_spec.tiling_def)
-    lib_dir = os.path.join(os.getcwd(), ".npu_kernels", name, hashlib.md5(hash_str.encode()).hexdigest())
+    lib_dir = os.path.join(os.getcwd(), ".npu_kernels", kernel_spec.name, hashlib.md5(hash_str.encode()).hexdigest())
     config_file = os.path.join(lib_dir, f"config.txt")
     search_file = os.path.join(lib_dir, f"search.txt")
     wrapper.writeline(f'const char *config_file = "{config_file}";')
