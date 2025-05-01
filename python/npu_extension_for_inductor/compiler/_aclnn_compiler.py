@@ -34,6 +34,7 @@ def codegen_cpp_source(kernel_spec: FusedKernelSpec, kernel_path: str, lib_dir: 
     #include "torch_npu/csrc/core/npu/NPUStream.h"
     #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
     #include <fstream>
+    #include <sstream>
     ''')
 
     wrapper.splice(kernel_spec.tiling_def)
