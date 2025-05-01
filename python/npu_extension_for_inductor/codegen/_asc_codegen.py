@@ -172,7 +172,7 @@ int64_t PgoAutofuseTiling({tiling_dtype}* tiling, int64_t* workspace_size, int64
     }} else {{
         *tiling = best_tiling;
     }}
-    *block_dim = tiling->get_block_dim();
+    *block_dim = tiling->block_dim;
     *workspace_size = 32 * 1024;
   return 0;
 }}
