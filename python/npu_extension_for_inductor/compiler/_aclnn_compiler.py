@@ -25,7 +25,7 @@ class FusedKernelSpec:
     cpp_wrapper: str
 
 
-def codegen_cpp_source(kernel_spec: FusedKernelSpec, kernel_path: str):
+def codegen_cpp_source(kernel_spec: FusedKernelSpec, kernel_path: str, lib_dir: str):
     wrapper = IndentedBuffer()
     wrapper.splice('''
     #include <iostream>
@@ -37,7 +37,6 @@ def codegen_cpp_source(kernel_spec: FusedKernelSpec, kernel_path: str):
     ''')
 
     wrapper.splice(kernel_spec.tiling_def)
-    lib_dir = os.path.join(os.getcwd(), ".npu_kernels", kernel_spec.name, hashlib.md5(hash_str.encode()).hexdigest())
     config_file = os.path.join(lib_dir, f"config.txt")
     search_file = os.path.join(lib_dir, f"search.txt")
     wrapper.writeline(f'const char *config_file = "{config_file}";')
@@ -225,7 +224,7 @@ def compile_ascendc(artifacts: Dict, lib_dir: str, asserts_base: str = None):
 
         compile_comments = ' '.join(["//", "g++", "-shared", "-std=c++17", "-fPIC", "-Wall",
                                      "-O2", "-o", lib_wrapper, f"{{this_file}}"] + ctx.compile_flags + ['\n'])
-        cpp_source = compile_comments + codegen_cpp_source(kernel_spec, lib_kernel)
+        cpp_source = compile_comments + codegen_cpp_source(kernel_spec, lib_kernel, lib_dir)
         save_asserts(kernel_spec.name, cpp_source, 'inductor_wrapper.cpp', asserts_base)
         build_wrapper = functools.partial(_build_cpp, compile_flags=ctx.compile_flags, output_file=lib_wrapper)
         cache_command(os.path.join(lib_dir, 'inductor_wrapper.cpp'), cpp_source, build_wrapper, lib_wrapper)
