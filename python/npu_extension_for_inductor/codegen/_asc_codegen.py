@@ -126,6 +126,7 @@ extern "C" int wrapper({signature}) {{
         if (launch_fn == nullptr) std::cerr << "{graph.name} kernel launch func not found" << std::endl;
         return -1;
     }}
+    
     int64_t result = tiling_fn({', '.join(tiling_args + ["&tiling_data", "&workspace_size", "&block_dim"])});
     if (result != 0) {{
         return -1;
