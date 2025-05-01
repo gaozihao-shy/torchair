@@ -114,13 +114,74 @@ def codegen_cpp_wrapper(graph: FusedASCGraph):
     wrapper.splice(f'''
 typedef int64_t (*TilingFuncType)({', '.join(tiling_signature)});
 typedef int64_t (*LaunchFuncType)({', '.join(launch_signature)});
+typedef int64_t (*PgoTilingSearchType)(const char* search_file, {', '.join(tiling_signature)});
 static TilingFuncType tiling_fn = reinterpret_cast<TilingFuncType>(GetFunc("AutofuseTiling"));
 static LaunchFuncType launch_fn = reinterpret_cast<LaunchFuncType>(GetFunc("AutofuseLaunch"));
+static PgoTilingSearchType pgo_search_fn = reinterpret_cast<PgoTilingSearchType>(GetFunc("PgoTilingSearch"));
+
+int64_t PgoAutofuseTiling({tiling_dtype}* tiling, int64_t* workspace_size, int64_t *block_dim)
+{{
+    DLOG() << "[Start to use tiling result]: " << config_file << std::endl;
+    static int best_config = 0;
+    static AutofuseTilingData best_tiling;
+    if (best_config == 0) {{
+        std::ifstream inFile(config_file);
+        if (!inFile.is_open()) {{
+            DLOG() << "{graph.name} PgoAutofuseTiling " << config_file << " failed to open or not existedt"  << std::endl;
+            return -1;
+        }}
+
+        std::string line;
+        DLOG() << "{graph.name} 文件内容如下：" << std::endl;
+        // 第一行
+        std::getline(inFile, line);
+        std::istringstream iss0(line);
+        int flag = -1;
+        iss0 >> flag;
+        best_config = flag;
+        DLOG() << "best_config:" << flag << std::endl;
+
+        // 第二行
+        std::getline(inFile, line);
+        std::istringstream iss1(line);
+        std::string byte_size, value;
+        char* ptr = (char*)tiling;
+        // int offset = 0;
+        while (std::getline(iss1, byte_size, ' ') && std::getline(iss1, value, ';')) {{
+            DLOG() << byte_size << ": " << value << std::endl;
+            int size = std::stoi(byte_size);
+            uint64_t number = std::stoull(value);
+            if (size == 4) {{
+                (*(int*)ptr) = (int)number;
+            }} else if (size == 8) {{
+                (*(uint64_t*)ptr) = number;
+            }} else if (size == 2) {{
+                (*(short*)ptr) = (short)number;
+            }} else if (size == 1) {{
+                (*(char*)ptr) = (char)number;
+            }}
+            ptr += size;
+            DLOG() << size << ":----- " << number << std::endl;
+        }}
+
+        inFile.close();
+
+        if (best_config == 1) {{
+            best_tiling = *tiling;
+        }}
+    }} else {{
+        *tiling = best_tiling;
+    }}
+    *block_dim = tiling->get_block_dim();
+    *workspace_size = 32 * 1024;
+  return 0;
+}}
 
 extern "C" int wrapper({signature}) {{
     {tiling_dtype} tiling_data;
     int64_t workspace_size = 0;
     int64_t block_dim = 0;
+    static int run_count = 0;
     if (tiling_fn == nullptr || launch_fn == nullptr) {{
         if (tiling_fn == nullptr) std::cerr << "{graph.name} kernel tiling func not found" << std::endl;
         if (launch_fn == nullptr) std::cerr << "{graph.name} kernel launch func not found" << std::endl;
@@ -129,6 +190,21 @@ extern "C" int wrapper({signature}) {{
     int64_t result = tiling_fn({', '.join(tiling_args + ["&tiling_data", "&workspace_size", "&block_dim"])});
     if (result != 0) {{
         return -1;
+    }}
+
+    if (pgo_search_fn != nullptr) {{
+        if (run_count == 0) {{
+            result = pgo_search_fn((char*)config_file, {', '.join(tiling_args + ["&tiling_data", "&workspace_size", "&block_dim"])});
+            if (result != 0) {{
+                return -1;
+            }}
+            run_count++;
+        }}
+
+        result = PgoAutofuseTiling(&tiling_data, &workspace_size, &block_dim);
+        if (result != 0) {{
+            return -1;
+        }}
     }}
 
     void *current_stream = GetStream(stream);
