@@ -119,7 +119,7 @@ static TilingFuncType tiling_fn = reinterpret_cast<TilingFuncType>(GetFunc("Auto
 static LaunchFuncType launch_fn = reinterpret_cast<LaunchFuncType>(GetFunc("AutofuseLaunch"));
 static PgoTilingSearchType pgo_search_fn = reinterpret_cast<PgoTilingSearchType>(GetFunc("PgoTilingSearch"));
 
-int64_t PgoAutofuseTiling({tiling_dtype}* tiling, int64_t* workspace_size, int64_t *block_dim)
+int64_t PgoAutofuseTiling(const char *config_file, {tiling_dtype}* tiling, int64_t* workspace_size, int64_t *block_dim)
 {{
     DLOG() << "[Start to use tiling result]: " << config_file << std::endl;
     static int best_config = 0;
@@ -161,7 +161,7 @@ int64_t PgoAutofuseTiling({tiling_dtype}* tiling, int64_t* workspace_size, int64
                 (*(char*)ptr) = (char)number;
             }}
             ptr += size;
-            DLOG() << size << ":----- " << number << std::endl;
+            // DLOG() << size << ":----- " << number << std::endl;
         }}
 
         inFile.close();
@@ -187,23 +187,21 @@ extern "C" int wrapper({signature}) {{
         if (launch_fn == nullptr) std::cerr << "{graph.name} kernel launch func not found" << std::endl;
         return -1;
     }}
-    int64_t result = tiling_fn({', '.join(tiling_args + ["&tiling_data", "&workspace_size", "&block_dim"])});
+    int64_t result = PgoAutofuseTiling(config_file, &tiling_data, &workspace_size, &block_dim);
     if (result != 0) {{
-        return -1;
+        result = tiling_fn({', '.join(tiling_args + ["&tiling_data", "&workspace_size", "&block_dim"])});
+        if (result != 0) {{
+            return -1;
+        }}
     }}
 
-    if (pgo_search_fn != nullptr) {{
+    if (run_flag == 1 && pgo_search_fn != nullptr) {{
         if (run_count == 0) {{
-            result = pgo_search_fn((char*)config_file, {', '.join(tiling_args + ["&tiling_data", "&workspace_size", "&block_dim"])});
+            result = pgo_search_fn(search_file, {', '.join(tiling_args + ["&tiling_data", "&workspace_size", "&block_dim"])});
             if (result != 0) {{
                 return -1;
             }}
             run_count++;
-        }}
-
-        result = PgoAutofuseTiling(&tiling_data, &workspace_size, &block_dim);
-        if (result != 0) {{
-            return -1;
         }}
     }}
 
