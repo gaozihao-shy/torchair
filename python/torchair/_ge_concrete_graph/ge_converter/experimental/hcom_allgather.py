@@ -229,7 +229,8 @@ def npu_allgather_into_tensor_uneven_patch_dist(output_tensor, input_tensor, out
         from torchair import ALL_GATHER_INTO_TENSOR_UNEVEN
         if ALL_GATHER_INTO_TENSOR_UNEVEN is None:
             raise AttributeError(f'torch_npu.distributed has no attribute: all_gather_into_tensor_uneven')
-        return ALL_GATHER_INTO_TENSOR_UNEVEN(output_tensor, input_tensor, output_split_sizes, group, async_op)
+        ALL_GATHER_INTO_TENSOR_UNEVEN(output_tensor, input_tensor, output_split_sizes, group, async_op)
+        return
     if async_op:
         raise AssertionError(f'When you enable torch.compile or use the cache_compile feature, '
                              f'use the patch_for_hcom interface to ensure that collective communication functions '
