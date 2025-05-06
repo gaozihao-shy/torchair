@@ -79181,8 +79181,8 @@ def MoeReRouting(tokens: Tensor,
 
 @auto_convert_to_tensor([False, False, False], [False, False, False])
 def AttentionWorkerCombine(
-                # schedule_context: Tensor,
-                token_data: Tensor,
+                schedule_context: Tensor,
+                # token_data: Tensor,
                 expert_scales: Tensor,
                 layer_id: Tensor,
                 *,
@@ -79209,19 +79209,19 @@ def AttentionWorkerCombine(
         op.input.append(dependency.controller)
 
     # process inputs
-    # op.input.append(schedule_context.tensor)
-    # op.input_desc.add().CopyFrom(schedule_context.desc)
-    # op.input_desc[-1].name = "schedule_context"
-    op.input.append(token_data.tensor)
-    op.input_desc.add().CopyFrom(token_data.desc)
-    op.input_desc[-1].name = "token_data"
+    op.input.append(schedule_context.tensor)
+    op.input_desc.add().CopyFrom(schedule_context.desc)
+    op.input_desc[-1].name = "schedule_context"
+    # op.input.append(token_data.tensor)
+    # op.input_desc.add().CopyFrom(token_data.desc)
+    # op.input_desc[-1].name = "token_data"
     op.input.append(expert_scales.tensor)
     op.input_desc.add().CopyFrom(expert_scales.desc)
     op.input_desc[-1].name = "expert_scales"
     op.input.append(layer_id.tensor)
     op.input_desc.add().CopyFrom(layer_id.desc)
     op.input_desc[-1].name = "layer_id"
-    
+
     # process attrs
     op.attr["hidden_size"].i = hidden_size
     op.attr["token_dtype"].i = token_dtype
