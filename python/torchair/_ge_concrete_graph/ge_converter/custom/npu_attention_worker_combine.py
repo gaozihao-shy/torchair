@@ -28,12 +28,11 @@ from torchair._ge_concrete_graph.utils import dtype_promote
 
 @register_fx_node_ge_converter(torch.ops.npu.npu_attention_worker_combine.default)
 def conveter_npu_attention_worker_combine_default(
-        # schedule_context: Tensor,
-        token_data: Tensor,
+        schedule_context: Tensor,
         expert_scales: Tensor,
         layer_id: Tensor,
         hidden_size: int,
         token_dtype: int,
         meta_outputs: List[TensorSpec] = None):
-    return ge.AttentionWorkerCombine(token_data, expert_scales, layer_id,
+    return ge.AttentionWorkerCombine(schedule_context, expert_scales, layer_id,
                 hidden_size=hidden_size, token_dtype=token_dtype)
