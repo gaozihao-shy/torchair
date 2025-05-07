@@ -73,6 +73,13 @@ def sqrt(x):
     return op.y
 
 
+def log(x):
+    graph = V.kernel.graph
+    op = graph.add_op("Ln")
+    op.x = x
+    return op.y
+
+
 def rsqrt(x):
     graph = V.kernel.graph
     op = graph.add_op("Rsqrt")
