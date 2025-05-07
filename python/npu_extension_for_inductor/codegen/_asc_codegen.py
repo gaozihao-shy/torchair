@@ -79,7 +79,7 @@ def codegen_kernel_def(graph: FusedASCGraph, var_name=None) -> str:
     for k, v in artifacts.items():
         kernel_def.splice(f"{graph_fn}_artifacts['{k}'] = '''{v}'''")
     kernel_def.writeline(
-        f"{var_name} = async_compile_ascendc(globals().get('async_compile', None), {graph_fn}_artifacts)")
+        f"{var_name} = async_compile_ascendc(globals().get('async_compile', None), {graph_fn}_artifacts, run_flag)")
 
     return kernel_def.getvalue()
 
@@ -92,7 +92,7 @@ def codegen_cpp_wrapper(graph: FusedASCGraph):
     stream = StreamArg("stream")
     tiling_dtype = f"AutofuseTilingData"
 
-    all_args = [TensorArg(v) for v in graph.args] + symbols + [stream]
+    all_args = [TensorArg(v) for v in graph.args] + symbols + [stream] + [SymArg("run_flag")]
     signature = ', '.join([v.signature for v in all_args])
     buffer_assign = ''
     for in_name, out_name in zip(graph.inputs + graph.outputs, graph.inputs_outer + graph.outputs_outer):
@@ -114,21 +114,95 @@ def codegen_cpp_wrapper(graph: FusedASCGraph):
     wrapper.splice(f'''
 typedef int64_t (*TilingFuncType)({', '.join(tiling_signature)});
 typedef int64_t (*LaunchFuncType)({', '.join(launch_signature)});
+typedef int64_t (*PgoTilingSearchType)(const char* search_file, {', '.join(tiling_signature)});
 static TilingFuncType tiling_fn = reinterpret_cast<TilingFuncType>(GetFunc("AutofuseTiling"));
 static LaunchFuncType launch_fn = reinterpret_cast<LaunchFuncType>(GetFunc("AutofuseLaunch"));
+static PgoTilingSearchType pgo_search_fn = reinterpret_cast<PgoTilingSearchType>(GetFunc("PgoTilingSearch"));
+
+int64_t PgoAutofuseTiling(const char *config_file, {tiling_dtype}* tiling, int64_t* workspace_size, int64_t *block_dim)
+{{
+    DLOG() << "[Start to use tiling result]: " << config_file << std::endl;
+    static int best_config = 0;
+    static AutofuseTilingData best_tiling;
+    if (best_config == 0) {{
+        std::ifstream inFile(config_file);
+        if (!inFile.is_open()) {{
+            DLOG() << "{graph.name} PgoAutofuseTiling " << config_file << " failed to open or not existedt"  << std::endl;
+            return -1;
+        }}
+
+        std::string line;
+        DLOG() << "{graph.name} 文件内容如下：" << std::endl;
+        // 第一行
+        std::getline(inFile, line);
+        std::istringstream iss0(line);
+        int flag = -1;
+        iss0 >> flag;
+        best_config = flag;
+        DLOG() << "best_config:" << flag << std::endl;
+
+        // 第二行
+        std::getline(inFile, line);
+        std::istringstream iss1(line);
+        std::string byte_size, value;
+        char* ptr = (char*)tiling;
+        // int offset = 0;
+        while (std::getline(iss1, byte_size, ' ') && std::getline(iss1, value, ';')) {{
+            DLOG() << byte_size << ": " << value << std::endl;
+            int size = std::stoi(byte_size);
+            uint64_t number = std::stoull(value);
+            if (size == 4) {{
+                (*(int*)ptr) = (int)number;
+            }} else if (size == 8) {{
+                (*(uint64_t*)ptr) = number;
+            }} else if (size == 2) {{
+                (*(short*)ptr) = (short)number;
+            }} else if (size == 1) {{
+                (*(char*)ptr) = (char)number;
+            }}
+            ptr += size;
+            // DLOG() << size << ":----- " << number << std::endl;
+        }}
+
+        inFile.close();
+
+        if (best_config == 1) {{
+            best_tiling = *tiling;
+        }}
+    }} else {{
+        *tiling = best_tiling;
+    }}
+    *block_dim = tiling->block_dim;
+    *workspace_size = 32 * 1024;
+  return 0;
+}}
 
 extern "C" int wrapper({signature}) {{
     {tiling_dtype} tiling_data;
     int64_t workspace_size = 0;
     int64_t block_dim = 0;
+    static int run_count = 0;
     if (tiling_fn == nullptr || launch_fn == nullptr) {{
         if (tiling_fn == nullptr) std::cerr << "{graph.name} kernel tiling func not found" << std::endl;
         if (launch_fn == nullptr) std::cerr << "{graph.name} kernel launch func not found" << std::endl;
         return -1;
     }}
-    int64_t result = tiling_fn({', '.join(tiling_args + ["&tiling_data", "&workspace_size", "&block_dim"])});
+    int64_t result = PgoAutofuseTiling(config_file, &tiling_data, &workspace_size, &block_dim);
     if (result != 0) {{
-        return -1;
+        result = tiling_fn({', '.join(tiling_args + ["&tiling_data", "&workspace_size", "&block_dim"])});
+        if (result != 0) {{
+            return -1;
+        }}
+    }}
+
+    if (run_flag == 1 && pgo_search_fn != nullptr) {{
+        if (run_count == 0) {{
+            result = pgo_search_fn(search_file, {', '.join(tiling_args + ["&tiling_data", "&workspace_size", "&block_dim"])});
+            if (result != 0) {{
+                return -1;
+            }}
+            run_count++;
+        }}
     }}
 
     void *current_stream = GetStream(stream);
@@ -139,6 +213,7 @@ extern "C" int wrapper({signature}) {{
     DLOG() << "block_dim: " << block_dim << std::endl;
     DLOG() << "stream: " << current_stream << std::endl;
     DLOG() << "workspace_size: " << workspace_size << std::endl;
+    DLOG() << "run_flag: " << run_flag << std::endl;
 
     void *workspace = nullptr;
     workspace_size = workspace_size < 0 ? 0 : workspace_size;
