@@ -226,7 +226,7 @@ class NPUKernel(Kernel):
         for axis_vars in itertools.permutations(body.var_ranges.keys()):
             input_transposed = _get_transposed_indexing(body.reads_name2expr, axis_vars)
             for buffer, index, score in input_transposed:
-                logging.debug("Reading index %s of %s is transposed under %s", index, buffer, axis_vars)
+                logging.debug("Reading index %s of %s is transposed score %s under %s", index, buffer, score, axis_vars)
             output_transposed = _get_transposed_indexing(body.writes_name2expr, axis_vars)
             for buffer, index, _ in output_transposed:
                 logging.debug("Writing index %s of %s is transposed under %s", index, buffer, axis_vars)
