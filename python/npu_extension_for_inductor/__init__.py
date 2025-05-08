@@ -8,16 +8,12 @@ from torch._inductor.lowering import lowerings
 from torch._inductor.lowering import fallback_handler
 from torch._inductor.codegen.common import register_backend_for_device
 from torch._inductor.scheduler import Scheduler
-from torch._inductor import config
 from torch._ops import OpOverload, OpOverloadPacket
 from npu_extension_for_inductor.npu import NPUScheduling, NpuWrapperCodeGen
 
 register_backend_for_device("npu", NPUScheduling, NpuWrapperCodeGen)
 if os.getenv("ASCIR_NOT_READY", None) == "1":
     register_backend_for_device("cpu", NPUScheduling, NpuWrapperCodeGen)
-
-# disable some config options for better performance
-config.unroll_reductions_threshold = 1
 
 
 class LowerSummary:

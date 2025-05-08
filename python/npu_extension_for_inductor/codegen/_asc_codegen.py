@@ -129,11 +129,13 @@ extern "C" int wrapper({signature}) {{
     }}
     int64_t result = tiling_fn({', '.join(tiling_args + ["&tiling_data", "&workspace_size", "&block_dim", "nullptr"])});
     if (result != 0) {{
+        std::cerr << "{graph.name} kernel tiling failed" << std::endl;
         return -1;
     }}
 
     void *current_stream = GetStream(stream);
     if (current_stream == nullptr) {{
+        std::cerr << "{graph.name} kernel get stream failed" << std::endl;
         return -1;
     }}
 
@@ -145,6 +147,7 @@ extern "C" int wrapper({signature}) {{
     if (workspace_size > 0) {{
         workspace = MallocWorkspace(workspace_size, current_stream);
         if (workspace == nullptr) {{
+            std::cerr << "{graph.name} kernel malloc workspace failed" << std::endl;
             return -1;
         }}
     }}
@@ -157,6 +160,7 @@ extern "C" int wrapper({signature}) {{
         FreeWorkspace(workspace);
     }}
     if (result != 0) {{
+        std::cerr << "{graph.name} kernel launch failed" << std::endl;
         return -1;
     }}
     return 0;
