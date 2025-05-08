@@ -79,7 +79,7 @@ def codegen_kernel_def(graph: FusedASCGraph, var_name=None) -> str:
     for k, v in artifacts.items():
         kernel_def.splice(f"{graph_fn}_artifacts['{k}'] = '''{v}'''")
     kernel_def.writeline(
-        f"{var_name} = async_compile_ascendc(globals().get('async_compile', None), {graph_fn}_artifacts)")
+        f"{var_name} = async_compile_ascendc(globals().get('async_compile', None), {graph_fn}_artifacts, run_flag)")
 
     return kernel_def.getvalue()
 
@@ -92,7 +92,7 @@ def codegen_cpp_wrapper(graph: FusedASCGraph):
     stream = StreamArg("stream")
     tiling_dtype = f"AutofuseTilingData"
 
-    all_args = [TensorArg(v) for v in graph.args] + symbols + [stream]
+    all_args = [TensorArg(v) for v in graph.args] + symbols + [stream] + [SymArg("run_flag")]
     signature = ', '.join([v.signature for v in all_args])
     buffer_assign = ''
     for in_name, out_name in zip(graph.inputs + graph.outputs, graph.inputs_outer + graph.outputs_outer):
@@ -142,6 +142,7 @@ extern "C" int wrapper({signature}) {{
     DLOG() << "block_dim: " << block_dim << std::endl;
     DLOG() << "stream: " << current_stream << std::endl;
     DLOG() << "workspace_size: " << workspace_size << std::endl;
+    DLOG() << "run_flag: " << run_flag << std::endl;
 
     void *workspace = nullptr;
     if (workspace_size > 0) {{

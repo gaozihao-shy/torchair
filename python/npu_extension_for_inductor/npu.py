@@ -361,6 +361,7 @@ class NPUKernel(Kernel):
             becnhmark_code.writeline(f"import torch_npu")
             becnhmark_code.writeline(
                 "from npu_extension_for_inductor.compiler import async_compile as async_compile_ascendc")
+            becnhmark_code.splice("run_flag = 1")
             becnhmark_code.splice(self._kernel_def)
             becnhmark_code.writelines(["\n"] * 2)
             becnhmark_code.writeline("if __name__ == '__main__':")
@@ -625,6 +626,7 @@ class NPUScheduling(BaseScheduling):
         kernel = NPUKernel(nodes, comments=comments).tracing_asc()
 
         wrapper.header.splice("\n\n")
+        wrapper.header.splice("run_flag = 0")
         wrapper.header.splice(kernel.codegen())
 
         _, call_args, _ = kernel.args.python_argdefs()
