@@ -20,9 +20,9 @@ class _NpuInductorKernel:
     def __call__(self, *args):
         if self.debug:
             logging.info("Start sync previous kernel for %s", self.name)
-            self._sync()
+            self.sync()
             logging.info("Succeed sync previous kernel for %s", self.name)
-            logging.info("Start launch kernel %s with args %s", self.name, self._args_str(args))
+            logging.info("Start launch kernel %s with args %s", self.name, self.args_str(args))
 
         result = self.kernel(*[c_void_p(t.data_ptr()) if isinstance(t, torch.Tensor) else c_int64(t) for t in args],
                              self.default_stream)
@@ -31,23 +31,24 @@ class _NpuInductorKernel:
 
         if self.debug:
             logging.info("Start sync kernel %s", self.name)
-            self._sync()
+            self.sync()
             logging.info("Succeed sync kernel %s", self.name)
 
     @staticmethod
-    def _args_str(args):
+    def args_str(args):
         def _tensor_str(t):
             if isinstance(t, torch.Tensor):
                 return (f'Tensor(dtype={t.dtype}, '
                         f'shape={tuple(t.size())}, '
                         f'stride={t.stride()}, '
                         f'offset={t.storage_offset()}, '
-                        f'data={hex(t.data_ptr())})')
+                        f'data={hex(t.data_ptr())}, '
+                        f'device={t.device})')
             return str(t)
         return ', '.join([_tensor_str(arg) for arg in args])
 
     @staticmethod
-    def _sync():
+    def sync():
         if os.getenv("ASCIR_NOT_READY", None) != '1':
             torch.npu.synchronize()
 
