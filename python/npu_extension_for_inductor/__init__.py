@@ -12,7 +12,7 @@ from torch._ops import OpOverload, OpOverloadPacket
 from npu_extension_for_inductor.npu import NPUScheduling, NpuWrapperCodeGen
 
 register_backend_for_device("npu", NPUScheduling, NpuWrapperCodeGen)
-if os.getenv("ASCIR_NOT_READY", None) == "1":
+if os.getenv("ASCIR_NOT_READY", None) == "1" or os.getenv("ASCIR_NOT_READY", None) == "2":
     register_backend_for_device("cpu", NPUScheduling, NpuWrapperCodeGen)
 
 

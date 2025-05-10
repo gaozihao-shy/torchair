@@ -165,7 +165,8 @@ class NpuContext:
         self.tmp_resource = None
 
     def __enter__(self):
-        if os.getenv("ASCIR_NOT_READY", None) != "1" or 'torch_npu' in sys.modules:
+        if (os.getenv("ASCIR_NOT_READY", None) != "1" or 'torch_npu' in sys.modules) \
+            and os.getenv("ASCIR_NOT_READY", None) != "2":
             import torch_npu
             self.device = torch.npu.current_device()
             torch_npu_dir = os.path.dirname(torch_npu.__file__)

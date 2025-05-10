@@ -358,7 +358,8 @@ class NPUKernel(Kernel):
         with open(file_path, "w") as f:
             becnhmark_code = IndentedBuffer()
             becnhmark_code.writeline(f"import torch")
-            becnhmark_code.writeline(f"import torch_npu")
+            if os.getenv("ASCIR_NOT_READY", None) != "2":
+                becnhmark_code.writeline(f"import torch_npu")
             becnhmark_code.writeline(
                 "from npu_extension_for_inductor.compiler import async_compile as async_compile_ascendc")
             becnhmark_code.splice("run_flag = 1")
@@ -376,9 +377,11 @@ class NPUKernel(Kernel):
                         f"{buffer} = rand_strided({tuple(layout.size)}, {tuple(layout.stride)}, "
                         f"device='{layout.device}', dtype={layout.dtype})")
                 call_args = used_buffers + [str(v) for v in self.fused_graph.size_vars]
-                becnhmark_code.writeline(f"torch.npu.synchronize()")
+                if os.getenv("ASCIR_NOT_READY", None) != "2":
+                    becnhmark_code.writeline(f"torch.npu.synchronize()")
                 becnhmark_code.writeline(f"{self.kernel_name}({', '.join(call_args)})")
-                becnhmark_code.writeline(f"torch.npu.synchronize()")
+                if os.getenv("ASCIR_NOT_READY", None) != "2":
+                    becnhmark_code.writeline(f"torch.npu.synchronize()")
             f.write(becnhmark_code.getvalue())
 
     def load(self, name: str, index: sympy.Expr):
