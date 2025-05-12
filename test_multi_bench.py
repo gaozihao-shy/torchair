@@ -47,8 +47,7 @@ def main():
 
             op_dir = sub_dirs[0]
 
-            # benchmark_path = op_dir / "benchmark.py"
-            benchmark_path = op_dir / "test_multi_path.py"
+            benchmark_path = op_dir / "benchmark.py"
             if benchmark_path.exists():
                 executor.submit(execute_benchmark, benchmark_path)
             else:
