@@ -511,7 +511,7 @@ def write_to_outpot(perf_dict, config_file):
                                     continue
                     write_to_outpot(case_by_perf_dict, config_file)
 
-                    正常运行
+                    # 正常运行
                     with torch_npu.profiler.profile(
                             activities=[
                                 torch_npu.profiler.ProfilerActivity.CPU,
