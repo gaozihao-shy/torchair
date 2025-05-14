@@ -320,44 +320,41 @@ REG_OP(MatMulV2Compress)
     .ATTR(alg, String, "weight_unzip")
     .OP_END_FACTORY_REG(MatMulV2Compress)
 
-
 /**
 * @brief Multiplies matrix "a" by matrix "b", producing "a * b".
 * @par Inputs:
-* Five inputs, including:
-* @li x1: A matrix Tensor. Must be one of the following types: float16,
-* bfloat16, float32.
-* @li x2: A matrix Tensor. Must be one of the following types: float16,
-* bfloat16, float32.
-* @li x3: An Optional Tensor. Must be one of the following types: float16,
-* bfloat16, float32.
-* @li bias: An optional Tensor. 1D. Must be one of the following types: float16,
-* bfloat16, float32.
+* Four inputs, including:
+* @li x1: A matrix tensor. Must be one of the following types: float16,
+* bfloat16. The type of float32 is not supported right now.
+* @li x2: A matrix tensor. Must be one of the following types: float16,
+* bfloat16. The type of float32 is not supported right now.
+* @li bias: An optional tensor. 1D. Must be one of the following types: float32,
+* bfloat16, float16.
+* @li x3: An Optional tensor. Must be one of the following types: float32,
+* bfloat16, float16. The type of float32 is not supported right now.
 *
 * @par Attributes:
-* @li transpose_x1: A bool. If True, changes the shape of "x1" from [K, M] to
-* [M, K] before multiplication.
+* @li transpose_x1: A bool. If True, changes the shape of "x1" from [M, K] to
+* [K, M] before multiplication.
 * @li transpose_x2: A bool. If True, changes the shape of "x2" from [N, K] to
 * [K, N] before multiplication.
-* @li enable_hf32: A bool. If True, enable enable_hi_float_32_execution.
-                   If False, do not enable enable_hi_float_32_execution. \n
-* @li op_type: A string. op type include "add","mul","gelu_erf","gelu_tanh","".
-* Default type of op_type is "".
+* @li enable_hf32: A bool. This input is not support right now.
+* @li fused_op_type: A string. The fused_op_type include "add","mul","gelu_erf","gelu_tanh".
+* Default type is defined as "".
 * @par Outputs:
-* y: The result matrix Tensor.  Must be one of the following types: float16,
-* bfloat16, float32.
-
+* y: The result matrix tensor. Must be one of the following types: float16,
+* bfloat16. The type of float32 is not supported right now.
 */
 REG_OP(FusedMatMul)
-    .INPUT(x1, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
-    .INPUT(x2, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
-    .OPTIONAL_INPUT(x3, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
-    .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
-    .OUTPUT(y, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
-    .ATTR(op_type, String, "")
+    .INPUT(x1, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .INPUT(x2, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .OPTIONAL_INPUT(x3, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .ATTR(transpose_x1, Bool, false)
     .ATTR(transpose_x2, Bool, false)
     .ATTR(enable_hf32, Bool, false)
+    .ATTR(fused_op_type, String, "")
     .OP_END_FACTORY_REG(FusedMatMul)
 
 /**

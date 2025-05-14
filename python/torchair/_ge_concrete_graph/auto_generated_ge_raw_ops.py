@@ -15706,33 +15706,33 @@ def YUVToRGB(x: Tensor, matrix: Optional[Tensor], *, matrix_type: int=0, rb_swap
 
 # This api is auto - generated from IR FusedMatMul
 @auto_convert_to_tensor([False, False, False, False], [False, False, True, True])
-def FusedMatMul(x1: Tensor, x2 : Tensor, x3 : Optional[Tensor], bias : Optional[Tensor], *, op_type : str = "", transpose_x1 : bool = False, transpose_x2 : bool = False, enable_hf32 : bool = False, dependencies = [], node_name = None) :
+def FusedMatMul(x1: Tensor, x2 : Tensor, bias : Optional[Tensor], x3 : Optional[Tensor], *, transpose_x1 : bool = False, transpose_x2 : bool = False, enable_hf32 : bool = False, fused_op_type : str = "", dependencies = [], node_name = None) :
     """REG_OP(FusedMatMul)\n
-    .INPUT(x1, TensorType({ DT_FLOAT16, DT_BF16, DT_FLOAT }))\n
-    .INPUT(x2, TensorType({ DT_FLOAT16, DT_BF16, DT_FLOAT }))\n
-    .OPTIONAL_INPUT(x3, TensorType({ DT_FLOAT16, DT_BF16, DT_FLOAT }))\n
-    .OPTIONAL_INPUT(bias, TensorType({ DT_FLOAT16, DT_BF16, DT_FLOAT }))\n
-    .OUTPUT(y, TensorType({ DT_FLOAT16, DT_BF16, DT_FLOAT }))\n
-    .ATTR(op_type, String, "")\n
+    .INPUT(x1, TensorType({ DT_FLOAT, DT_FLOAT16, DT_BF16 }))\n
+    .INPUT(x2, TensorType({ DT_FLOAT, DT_FLOAT16, DT_BF16 }))\n
+    .OPTIONAL_INPUT(bias, TensorType({ DT_FLOAT, DT_FLOAT16, DT_BF16 }))\n
+    .OPTIONAL_INPUT(x3, TensorType({ DT_FLOAT, DT_FLOAT16, DT_BF16 }))\n
+    .OUTPUT(y, TensorType({ DT_FLOAT, DT_FLOAT16, DT_BF16 }))\n
     .ATTR(transpose_x1, Bool, false)\n
     .ATTR(transpose_x2, Bool, false)\n
     .ATTR(enable_hf32, Bool, false)\n
+    .ATTR(fused_op_type, String, "")\n
     """
 
     # process inputs
     inputs = {
         "x1": x1,
         "x2" : x2,
-        "x3" : x3,
         "bias" : bias,
+        "x3" : x3,
     }
 
     # process attrs
     attrs = {
-        "op_type": attr.Str(op_type),
         "transpose_x1" : attr.Bool(transpose_x1),
         "transpose_x2" : attr.Bool(transpose_x2),
         "enable_hf32" : attr.Bool(enable_hf32),
+        "fused_op_type": attr.Str(fused_op_type),
     }
 
     # process outputs
@@ -15747,15 +15747,15 @@ def FusedMatMul(x1: Tensor, x2 : Tensor, x3 : Optional[Tensor], bias : Optional[
         outputs = outputs,
         dependencies = dependencies,
         ir = IrDef("FusedMatMul") \
-        .input("x1", "DT_FLOAT16, DT_BF16, DT_FLOAT") \
-        .input("x2", "DT_FLOAT16, DT_BF16, DT_FLOAT") \
-        .optional_input("x3", "DT_FLOAT16, DT_BF16, DT_FLOAT") \
-        .optional_input("bias", "DT_FLOAT16, DT_BF16, DT_FLOAT") \
-        .attr("op_type", attr.Str("")) \
+        .input("x1", "DT_FLOAT, DT_FLOAT16, DT_BF16") \
+        .input("x2", "DT_FLOAT, DT_FLOAT16, DT_BF16") \
+        .optional_input("bias", "DT_FLOAT, DT_FLOAT16, DT_BF16") \
+        .optional_input("x3", "DT_FLOAT, DT_FLOAT16, DT_BF16") \
         .attr("transpose_x1", attr.Bool(False)) \
         .attr("transpose_x2", attr.Bool(False)) \
         .attr("enable_hf32", attr.Bool(False)) \
-        .output("y", "DT_FLOAT16, DT_BF16, DT_FLOAT") \
+        .attr("fused_op_type", attr.Str("")) \
+        .output("y", "DT_FLOAT, DT_FLOAT16, DT_BF16") \
     )
 
 # This api is auto-generated from IR DecodeJpegPre
