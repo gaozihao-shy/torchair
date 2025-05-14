@@ -1781,5 +1781,44 @@ class TorchairSt(unittest.TestCase):
         test_files = glob.glob(os.path.join(path, f"*.{test_type}"))
         self.assertGreater(len(test_files), 0, f"no .{test_type} files found in {path}")
 
+
+    def test_process_contiguous(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, tensor_list):
+                for tensor in tensor_list[1:]:
+                    tensor_list[0].add_(tensor)
+                return tensor_list[0]
+
+        config = CompilerConfig()
+        npu_backend = torchair.get_npu_backend(compiler_config=config)
+        model = Model()
+        model = torch.compile(model, backend=npu_backend)
+
+        input_tensors = []
+        for _ in range(1000):
+            base_tensor = torch.randn(6, 4, dtype=torch.float16).npu()
+            non_contiguous_tensor = base_tensor[::2]
+            input_tensors.append(non_contiguous_tensor)
+
+        def forward_out_of_place(tensor_list):
+            total = torch.zeros_like(tensor_list[0])
+            for tensor in tensor_list:
+                total = total + tensor  # 非原地运算，每次生成新的tensor
+            return total
+
+        tensor_list_reference = [t.clone() for t in input_tensors]
+        ref_result = forward_out_of_place(tensor_list_reference)
+
+        tensor_list_inplace = [t.clone() for t in input_tensors]
+        inplace_result = model(tensor_list_inplace)
+
+        for _ in range(10):
+            result = model(input_tensors)
+        self.assertTrue(torch.allclose(ref_result, inplace_result, rtol=1e-3, atol=1e-5))
+
+
 if __name__ == '__main__':
     unittest.main()
