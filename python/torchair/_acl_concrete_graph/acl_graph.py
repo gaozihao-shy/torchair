@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from typing import List, Optional, Callable, Any, Dict, Tuple, Union
 
 from torchair.core.utils import logger
-
+from torchair.scope._scope_attr import guard_with_user_stream_scope
 
 @dataclass
 class StaticWorkspaceReplaceFunc:
@@ -208,6 +208,7 @@ class UpdatedNodeCaptureInterp(fx.Interpreter):
         # updated param gen func from rulers
         return gen_input_update_func(ops_update_rulers)
 
+    @guard_with_user_stream_scope
     def run_node(self, node):
         logger.debug("Try to capture node names[%s] type[%s] args[%s] kwargs[%s] in graph[%s] .",
                      node.name, node.target, node.args, node.kwargs, id(self._graph_module))
@@ -366,7 +367,7 @@ def replace_dynamic_workspace_ops(graph_module: fx.GraphModule):
 
     for node in erase_nodes:
         graph_module.graph.erase_node(node)
-    graph_module.recompile()
+    graph_module.graph.lint()
     logger.debug("End to replace dynamic workspace ops in graph[%s].", id(graph_module))
 
 

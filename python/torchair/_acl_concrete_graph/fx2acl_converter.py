@@ -145,20 +145,22 @@ class AclConcreteGraph(ConcreteGraphBase):
 
     def optimize_graph_without_runtime(self, *sample_args):
         logger.debug('before graph optimization, graph is %s', self.fx_graph.graph)
-
+        from torchair._acl_concrete_graph.graph_pass import apply_multi_stream_coordination
+        multi_stream_within_graph = apply_multi_stream_coordination(self.fx_graph)
         # graph optimization passes here
         # Note: this pass need sample args to run in FakeTensor mode, any pass modifies ops without meta registration
         # should run after it.
-        if not self.config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass:
+        if not multi_stream_within_graph and not self.config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass:
             logger.debug("Start to process reinplace inplaceable ops fx pass for graph: %s", id(self.fx_graph))
             from torchair._acl_concrete_graph.graph_pass import _reinplace_inplaceable_ops_pass
             _reinplace_inplaceable_ops_pass(self.fx_graph, *sample_args)
 
         from torchair._acl_concrete_graph.acl_graph import replace_dynamic_workspace_ops, _find_mutated_user_inputs
         replace_dynamic_workspace_ops(self.fx_graph)
+        logger.debug('after replace_dynamic_workspace_ops optimization, graph is %s', self.fx_graph.graph)
 
         # Note: this will modify mutated input ops in fx graph, should be executed LAST.
-        if not self.config.debug.aclgraph.disable_reinplace_input_mutated_ops_pass:
+        if not multi_stream_within_graph and not self.config.debug.aclgraph.disable_reinplace_input_mutated_ops_pass:
             logger.debug("Start to process reinplace input mutated ops fx pass for graph: %s", id(self.fx_graph))
             from torchair._acl_concrete_graph.graph_pass import _reinplace_input_mutated_ops
             _reinplace_input_mutated_ops(self.fx_graph)
@@ -166,7 +168,6 @@ class AclConcreteGraph(ConcreteGraphBase):
         # find mutated inputs after graph optimization passes
         self._mutated_user_inputs = _find_mutated_user_inputs(self.fx_graph)
         logger.debug('find mutated user inputs: %s', self._mutated_user_inputs)
-        logger.debug('after graph optimization, graph is %s', self.fx_graph.graph)
 
         if self.config.debug.graph_dump.enabled:
             self.dump(self.config.debug.graph_dump.full_path(f"dynamo_optimized_{self._graph_name}"))

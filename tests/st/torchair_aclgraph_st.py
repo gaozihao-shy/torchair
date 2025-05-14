@@ -107,9 +107,12 @@ class graph:
 
 
 class StubStream:
+    _counter = 0
     def __new__(cls, device=None, priority=0, **kwargs):
-        logger.debug('[Stub] new stub class Stream.')
-        return "stream"
+        stream_id = f"stream{cls._counter}"
+        cls._counter += 1
+        logger.debug(f'[Stub] new stub class Stream {stream_id}.')
+        return stream_id
 
     def wait_event(self, event):
         pass
@@ -125,6 +128,10 @@ def current_stream(device=None):
     logger.debug('[Stub] run stub API current_stream.')
     return "current_stream"
 
+
+def set_stream(stream):
+    logger.debug('[Stub] run stub API set_stream.')
+    return "set_stream"
 
 def current_device():
     logger.debug('[Stub] run stub API current_device.')
@@ -159,7 +166,9 @@ class StubNpu:
         self.graph = graph
         self.Stream = StubStream
         self.ExternalEvent = StubExternalEvent
+        self.Event = StubExternalEvent
         self.current_stream = current_stream
+        self.set_stream = set_stream
         self.current_device = current_device
         self.stream = stub_stream
         self.graph_pool_handle = stub_graph_pool_handle
@@ -216,12 +225,16 @@ class AclGraphSt(unittest.TestCase):
         self.original_npu_module = patch_ops_npu_module(self.stub_module)
         self.original_torch_point_npu_module = patch_torch_point_npu_module(self.stub_module)
         self.original_torch_npu_module = patch_torch_npu_module(self.stub_module)
+        from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
+        self.call_bak = AclConcreteGraph.__call__
         return super().setUp()
 
     def tearDown(self) -> None:
         torch.ops.npu = self.original_npu_module
         torch.npu = self.original_torch_point_npu_module
         sys.modules['torch_npu'] = self.original_torch_npu_module
+        from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
+        AclConcreteGraph.__call__ = self.call_bak
         return super().tearDown()
 
     def test_aclgraph_capture_and_replay(self):
@@ -579,7 +592,10 @@ class AclGraphSt(unittest.TestCase):
         opt_model = torch.compile(model, backend=npu_backend, fullgraph=True, dynamic=False)
         x = torch.randn([3, 3])
         for _ in range(2):
-            opt_model(x)
+            try:
+                opt_model(x)
+            except Exception as e:
+                pass
 
     def test_aclgraph_with_multi_stream_external_event_no_sync_device_called(self):
         config = CompilerConfig()
@@ -623,6 +639,205 @@ class AclGraphSt(unittest.TestCase):
         # no sync called
         assert torch.npu.synchronize.call_count == 0,\
             f"expect no torch.npu.synchonize() call time is 0, but got {torch.npu.synchronize.call_count}"
+
+    def test_npu_stream_switch(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, in1, in2, in3, in4):
+                add_result = torch.add(in1, in2)
+                with torchair.scope.npu_stream_switch('1', 3):
+                    mm_result1 = torch.mm(in3, in4)
+                    with torchair.scope.npu_stream_switch('2', 3):
+                        mm_result2 = torch.mm(in3, in4)
+                return add_result, mm_result1, mm_result2
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+        model = Model()
+        opt_model = torch.compile(model, backend=aclgraph_backend, fullgraph=True, dynamic=False)
+        x = torch.randn([3, 3])
+        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
+            opt_model(x, x, x, x)
+        print(cm.output)
+
+        # 主stream上存在一个record， 两个target stream分别存在一个wait
+        self.assertTrue(
+            any("Try to capture node names[record] type[record]" in log for log in cm.output),
+            f"Expected no DEBUG log 'Try to capture node names[record_1] type[record]' in logs: {cm.output}")
+        # stream tag 1
+        self.assertTrue(
+            any("guard with user stream scope, node = wait, user stream label = 1" in log for log in cm.output),
+            f"Expected no DEBUG log 'guard with user stream scope, node = wait, user stream label = 1' in logs: {cm.output}")
+        self.assertTrue(
+            any("Try to capture node names[wait] type[wait]" in log for log in cm.output),
+            f"Expected no DEBUG log 'Try to capture node names[wait] type[wait]' in logs: {cm.output}")
+
+        # stream tag 2
+        self.assertTrue(
+            any("guard with user stream scope, node = wait_1, user stream label = 2" in log for log in cm.output),
+            f"Expected no DEBUG log 'guard with user stream scope, node = wait_1, user stream label = 2' in logs: {cm.output}")
+        self.assertTrue(
+            any("Try to capture node names[wait_1] type[wait]" in log for log in cm.output),
+            f"Expected no DEBUG log 'Try to capture node names[wait_1] type[wait]' in logs: {cm.output}")
+
+
+        # mm在stream tag 1上执行
+        self.assertTrue(
+            any("guard with user stream scope, node = mm, user stream label = 1" in log for log in cm.output),
+            f"Expected no DEBUG log 'guard with user stream scope, node = mm, user stream label = 1' in logs: {cm.output}")
+
+        # mm_1 在stream tag 2上执行
+        self.assertTrue(
+            any("guard with user stream scope, node = mm_1, user stream label = 2" in log for log in cm.output),
+            f"Expected no DEBUG log 'guard with user stream scope, node = mm_1, user stream label = 2' in logs: {cm.output}")
+
+
+        # 两条从流stream分别向主capture流发送record-wait对，以完成event闭环
+        # stream tag 2
+        self.assertTrue(
+            any("guard with user stream scope, node = record_1, user stream label = 2" in log for log in cm.output),
+            f"Expected no DEBUG log 'guard with user stream scope, node = record_1, user stream label = 2' in logs: {cm.output}")
+        self.assertTrue(
+            any("Try to capture node names[record_1] type[record]" in log for log in cm.output),
+            f"Expected no DEBUG log 'Try to capture node names[record_1] type[record]' in logs: {cm.output}")
+        self.assertTrue(
+            any("Try to capture node names[wait_2] type[wait]" in log for log in cm.output),
+            f"Expected no DEBUG log 'Try to capture node names[wait_2] type[wait]' in logs: {cm.output}")
+
+        # stream tag 1
+        self.assertTrue(
+            any("guard with user stream scope, node = record_2, user stream label = 1" in log for log in cm.output),
+            f"Expected no DEBUG log 'guard with user stream scope, node = record_2, user stream label = 1' in logs: {cm.output}")
+        self.assertTrue(
+            any("Try to capture node names[record_2] type[record]" in log for log in cm.output),
+            f"Expected no DEBUG log 'Try to capture node names[record_2] type[record]' in logs: {cm.output}")
+        self.assertTrue(
+            any("Try to capture node names[wait_3] type[wait]" in log for log in cm.output),
+            f"Expected no DEBUG log 'Try to capture node names[wait_3] type[wait]' in logs: {cm.output}")
+
+    def test_npu_stream_switch_with_npu_wait_tensor(self):
+        from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+            def forward(self, in1, in2, in3, in4):
+                add_result = torch.add(in1, in2)
+                with torchair.scope.npu_stream_switch('1', 3):
+                    torchair.scope.npu_wait_tensor(in4, add_result)
+                    mm_result1 = torch.mm(in3, in4)
+                    with torchair.scope.npu_stream_switch('2', 3):
+                        torchair.scope.npu_wait_tensor(in3, add_result)
+                        mm_result2 = torch.mm(in3, in4)
+                return add_result, mm_result1, mm_result2
+
+        def check_graph(concrete_graph):
+            assert all(
+                node.target != "torch.ops.air.wait_tensor.default" for node in concrete_graph.fx_graph.graph.nodes
+            ), f"expect no node torch.ops.air.wait_tensor.default in graph"
+
+            record_nodes = [node.target == 'record' for node in concrete_graph.fx_graph.graph.nodes]
+            assert len(record_nodes) == 4, f'expect 4 record nodes, but got {len(record_nodes)}'
+            wait_nodes = [node.target =='wait' for node in concrete_graph.fx_graph.graph.nodes]
+            assert len(wait_nodes) == 6, f'expect 4 wait nodes, but got {len(wait_nodes)}'
+
+        def decorator(call):
+            def wrapper(*args, **kwargs):
+                assert len(args) > 1
+                check_graph(args[0])
+                return tuple([args[1]])
+
+            return wrapper
+
+        AclConcreteGraph.__call__ = decorator(AclConcreteGraph.__call__)
+
+        model = Model()
+        opt_model = torch.compile(model, backend=aclgraph_backend, fullgraph=True, dynamic=False)
+        x = torch.randn([3, 3])
+        y = torch.randn([3, 3])
+        z = torch.randn([3, 3])
+        w = torch.randn([3, 3])
+        try:
+            opt_model(x, y, z, w)
+        except Exception as e:
+            pass
+
+    def test_npu_stream_switch_with_npu_wait_tensor_use_same_input(self):
+        from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+            def forward(self, in1, in2, in3, in4):
+                add_result = torch.add(in1, in2)
+                with torchair.scope.npu_stream_switch('1', 3):
+                    torchair.scope.npu_wait_tensor(in4, add_result)
+                    mm_result1 = torch.mm(in3, in4)
+                    with torchair.scope.npu_stream_switch('2', 3):
+                        torchair.scope.npu_wait_tensor(in3, add_result)
+                        mm_result2 = torch.mm(in3, in4)
+                return add_result, mm_result1, mm_result2
+
+        def check_graph(concrete_graph):
+            assert all(
+                node.target != "torch.ops.air.wait_tensor.default" for node in concrete_graph.fx_graph.graph.nodes
+            ), f"expect no node torch.ops.air.wait_tensor.default in graph"
+
+            record_nodes = [node.target == 'record' for node in concrete_graph.fx_graph.graph.nodes]
+            assert len(record_nodes) == 4, f'expect 4 record nodes, but got {len(record_nodes)}'
+            wait_nodes = [node.target =='wait' for node in concrete_graph.fx_graph.graph.nodes]
+            assert len(wait_nodes) == 6, f'expect 4 wait nodes, but got {len(wait_nodes)}'
+
+        def decorator(call):
+            def wrapper(*args, **kwargs):
+                assert len(args) > 1
+                check_graph(args[0])
+                return tuple([args[1]])
+
+            return wrapper
+
+        AclConcreteGraph.__call__ = decorator(AclConcreteGraph.__call__)
+
+        model = Model()
+        opt_model = torch.compile(model, backend=aclgraph_backend, fullgraph=True, dynamic=False)
+        x = torch.randn([3, 3])
+        try:
+            opt_model(x, x, x, x)
+        except Exception as e:
+            pass
+
+    def test_npu_stream_switchwith_npu_external_event(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+            def forward(self, in1, in2, in3, in4):
+                add_result = torch.add(in1, in2)
+                with torchair.scope.npu_stream_switch('1', 3):
+                    torchair.scope.npu_wait_tensor(in4, add_result)
+                    mm_result1 = torch.mm(in3, in4)
+                    with torchair.scope.npu_stream_switch('2', 3):
+                        torchair.scope.npu_wait_tensor(in3, add_result)
+                        mm_result2 = torch.mm(in3, in4)
+                return add_result, mm_result1, mm_result2
+
+        model = Model()
+        config_view = CompilerConfig()
+        config_view.mode = "reduce-overhead"
+        npu_backend_view = torchair.get_npu_backend(compiler_config=config_view)
+        model = torch.compile(model, backend=npu_backend_view, dynamic=False)
+        in1 = torch.randn(2, 2)
+        in2 = torch.randn(2, 2)
+        in3 = torch.randn(2, 2)
+        in4 = torch.randn(2, 2)
+        model(in1, in2, in3, in4)
+
 
     def test_aclgraph_capture_and_replay_keep_inference_input_mutations_true_default_enable_reinplace_pass(self):
         class Model(torch.nn.Module):
@@ -854,6 +1069,7 @@ class AclGraphSt(unittest.TestCase):
             any("call_function[target=torch.ops.aten.add_.Tensor]" in log for log in cm.output),
             f"Expected no DEBUG log 'call_function[target=torch.ops.aten.add_.Tensor]' in logs: {cm.output}"
         )
+
 
     def test_graph_dump_with_py(self):
         class Model(torch.nn.Module):

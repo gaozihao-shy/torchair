@@ -1,7 +1,10 @@
 from collections import defaultdict
-from typing import Any, Optional
+from typing import Any, Optional, List
+from dataclasses import dataclass
+import threading
 
 import torch
+from torch import fx
 from torch.fx import GraphModule
 from torch.fx.experimental.symbolic_shapes import GuardOnDataDependentSymNode
 from torch.fx.passes.reinplace import reinplace, _maybe_get_inplace_op, _is_view_op
@@ -230,3 +233,170 @@ def _reinplace_input_mutated_ops(gm: GraphModule):
     _mutated_input_reinplace(gm)
     logger.debug("End to process reinplace input mutated ops fx pass for graph: %s", id(gm))
     return gm
+
+
+@dataclass
+class WaitTensorInfo:
+    ori_self_node: fx.Node
+    dependency_node: fx.Node
+    wait_tensor_as_input_node: List[fx.Node]
+
+_GLOBAL_TAG_TO_EVENT = {}
+_GLOBAL_LOCK = threading.Lock()
+def _get_or_create_event_by_name(name: str):
+    global _GLOBAL_TAG_TO_EVENT
+    with _GLOBAL_LOCK:
+        if name not in _GLOBAL_TAG_TO_EVENT:
+            new_event = torch.npu.Event()
+            _GLOBAL_TAG_TO_EVENT[name] = new_event
+            logger.debug(f"Create new event {_GLOBAL_TAG_TO_EVENT[name]} with key {name}.")
+            return True, new_event
+        logger.debug(f"Get event {_GLOBAL_TAG_TO_EVENT[name]} for with key {name}.")
+        return False, _GLOBAL_TAG_TO_EVENT[name]
+
+
+def _get_wait_tensor_info(graph_module: fx.GraphModule):
+    wait_tensor_info = {}
+    for node in graph_module.graph.nodes:
+        if str(node.target) != "air.wait_tensor.default":
+            continue
+        if len(node.all_input_nodes) != 2:
+            raise RuntimeError(f"torch.ops.air.wait_tensor.default require input length is 2, "
+                               f"but got {len(node.all_input_nodes())}")
+        ori_self_node = node.all_input_nodes[0]
+        dependency_node = node.all_input_nodes[1]
+        wait_tensor_as_input_node = []
+        for n in graph_module.graph.nodes:
+            if node in n.all_input_nodes:
+                wait_tensor_as_input_node.append(n)
+
+        wait_tensor_info[node] = WaitTensorInfo(ori_self_node=ori_self_node,
+                                                dependency_node=dependency_node,
+                                                wait_tensor_as_input_node=wait_tensor_as_input_node)
+
+        logger.debug(f"Get wait tensor info, wait_tensor_node: {node.name}, ori_self_node: {ori_self_node.name}, dependency_node: {dependency_node.name},"
+                     f"wait_tensor_as_input_node: {wait_tensor_info}.")
+    return wait_tensor_info
+
+
+def _replace_wait_tensor_with_event(graph_module: fx.GraphModule, wait_tensor_info: dict):
+    for node, info in reversed(wait_tensor_info.items()):
+        # get or create event
+        is_created, event = _get_or_create_event_by_name(info.dependency_node.name)
+        if is_created:
+            # dependency node is not in _GLOBAL_TAG_TO_EVENT, so need to record event
+            with graph_module.graph.inserting_after(info.dependency_node): # insert record node after dependency node
+                record_node = graph_module.graph.call_method("record", args=(event,))
+
+        for wait_tensor_as_input_node in info.wait_tensor_as_input_node:
+            # wait tensor will delete in graph, so exclude event.wait before wait_tensor
+            if str(wait_tensor_as_input_node.target) != "air.wait_tensor.default":
+                with graph_module.graph.inserting_before(wait_tensor_as_input_node): # insert wait node before node which use wait_tensor as input
+                    wait_node = graph_module.graph.call_method("wait", args=(event,))
+
+        # erase wait_tensor node
+        node.replace_all_uses_with(info.ori_self_node)
+        graph_module.graph.erase_node(node)
+        logger.debug(f"Replace wait tensor node: {node.name} in graph[%s].")
+
+    return graph_module.graph.lint()
+
+
+def _is_event_wait(node: torch.fx.Node) -> bool:
+    return node.op == "call_method" and node.target == "wait"
+
+def _nodes_are_duplicate_wait(node1: torch.fx.Node, node2: torch.fx.Node) -> bool:
+    return (
+            _is_event_wait(node1) and
+            _is_event_wait(node2) and
+            node1.args == node2.args and
+            node1.kwargs == node2.kwargs
+    )
+
+
+def _remove_duplicate_event_waits(graph_module: torch.fx.GraphModule) -> None:
+    """Dedicated to deleting consecutive duplicate event wait nodes."""
+    graph = graph_module.graph
+
+    current_node = next((n for n in graph.nodes if n.op != "root"), None)
+    while current_node:
+        next_node = current_node.next
+        if not next_node or next_node.op == "root":
+            break
+
+        if _nodes_are_duplicate_wait(current_node, next_node):
+            next_node.replace_all_uses_with(current_node)
+            graph.erase_node(next_node)
+        else:
+            current_node = next_node
+
+def _apply_wait_tensor_replace(graph_module: fx.GraphModule):
+    wait_tensor_info = _get_wait_tensor_info(graph_module)
+    _replace_wait_tensor_with_event(graph_module, wait_tensor_info)
+    _remove_duplicate_event_waits(graph_module)
+    logger.debug("End to replace wait tensor with event in graph[%s].", id(graph_module))
+    return len(wait_tensor_info) > 0
+
+
+def _get_graph_endpoints(graph: torch.fx.Graph):
+    """获取FX图的入口和输出节点"""
+    # 将节点转换为列表方便索引操作
+    nodes = list(graph.nodes)
+
+    # 首节点是第一个节点
+    entry_node = nodes[0]
+
+    # 尾节点是最后一个output节点
+    exit_node = nodes[-1]
+    assert exit_node.op == "output", "Graph must have output node as last node"
+
+    return entry_node, exit_node
+
+# to keep capture multi stream in acl graph, insert event while stream switch
+def _apply_stream_event_closure(graph_module: fx.GraphModule):
+    scope_enter_nodes = []
+    scope_exit_nodes = []
+    for node in graph_module.graph.nodes:
+        if str(node.target) == "air.scope_enter.default":
+            scope_enter_nodes.append(node)
+        elif str(node.target) == "air.scope_exit.default":
+            scope_exit_nodes.append(node)
+    if len(scope_enter_nodes) != len(scope_exit_nodes):
+        raise RuntimeError(f"scope_enter node num is not equal to scope_exit node num, "
+                           f"scope_enter node num: {len(scope_enter_nodes)}, scope_exit node num: {len(scope_exit_nodes)}")
+    if len(scope_enter_nodes) == 0:
+        logger.debug("No scope_enter node found in graph[%s], no need to insert event.", id(graph_module))
+        return False
+
+    # insert event record before graph input, inset event wait after scope_enter node
+    first_node = next(iter(graph_module.graph.nodes))
+    _, enter_event = _get_or_create_event_by_name(first_node.name)
+    with graph_module.graph.inserting_before(first_node):
+        graph_module.graph.call_method("record", args=(enter_event,))
+    for node in scope_enter_nodes:
+        with graph_module.graph.inserting_after(node):
+            graph_module.graph.call_method("wait", args=(enter_event,))
+
+    output_node = list(graph_module.graph.nodes)[-1]
+    if output_node is None or output_node.op != "output":
+        raise RuntimeError(f"Graph must have output node as last node, but got {output_node}")
+    for node in scope_exit_nodes:
+        # insert event record after scope_exit node, insert event wait before graph output
+        _, exit_event = _get_or_create_event_by_name(node.name)
+        with graph_module.graph.inserting_before(node):
+            graph_module.graph.call_method("record", args=(exit_event,))
+        with graph_module.graph.inserting_before(output_node):
+            graph_module.graph.call_method("wait", args=(exit_event,))
+
+    graph_module.graph.lint()
+    logger.debug("End to insert event in graph[%s].", id(graph_module))
+    return len(scope_enter_nodes) > 0
+
+
+def apply_multi_stream_coordination(graph_module: fx.GraphModule):
+    has_wait_tensor = _apply_wait_tensor_replace(graph_module)
+    logger.debug('after _apply_wait_tensor_replace optimization, graph is %s', graph_module.graph)
+
+    has_stream_scope = _apply_stream_event_closure(graph_module)
+    logger.debug('after _apply_stream_event_closure optimization, graph is %s', graph_module.graph)
+    return has_wait_tensor or has_stream_scope

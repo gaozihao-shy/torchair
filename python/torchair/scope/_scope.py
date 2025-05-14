@@ -52,6 +52,5 @@ def kernel_impl():
 torch.library.impl(lib, "scope_exit", "CPU")(kernel_impl)
 torch.library.impl(lib, "scope_exit", "PrivateUse1")(kernel_impl)
 
-
 def _npu_scope_exit():
     return torch.ops.air.scope_exit()
