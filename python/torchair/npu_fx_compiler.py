@@ -301,6 +301,7 @@ class _NpuFxCompiler:
         return code
 
     def _get_compiled_gm(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor]):
+        from torchair._ge_concrete_graph.ge_converter import onetoone
         if int(self.config.export.experimental.enable_lite_export.value):
             from torchair._ge_concrete_graph.ge_converter import lite
 

@@ -54,6 +54,7 @@ include(${CMAKE_CURRENT_LIST_DIR}/cmake/aoe/module.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/cmake/hccl/module.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/cmake/pytorch/module.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/cmake/torch_npu/module.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/cmake/converter/module.cmake)
 include_directories(${CMAKE_CURRENT_LIST_DIR}/third_party/secure_c/include)
 
 if(NOT EXISTS "${CMAKE_CURRENT_LIST_DIR}/third_party/secure_c/include")
@@ -92,9 +93,11 @@ set(LIBRARY_OUTPUT_PATH ${CMAKE_BINARY_DIR}/stubs)
 
 add_subdirectory(torchair)
 
+add_dependencies(_torchair generate_ascendir_converter)
+
 add_custom_target(torchair ALL
         COMMAND cd ${CMAKE_BINARY_DIR}/dist/ && ${PYTHON_BIN_PATH} setup.py bdist_wheel
-        DEPENDS _torchair _npu_graph_executor copy_pyfiles
+        DEPENDS _torchair _npu_graph_executor copy_pyfiles generate_ascendir_converter
         VERBATIM)
 
 if (DEFINED TORCHAIR_INSTALL_DST)
