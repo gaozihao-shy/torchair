@@ -37,6 +37,10 @@ def codegen_cpp_source(kernel_spec: FusedKernelSpec, kernel_path: str):
 
     wrapper.splice(kernel_spec.tiling_def)
 
+    config_file = os.path.join(os.path.dirname(kernel_path), f"config.txt")
+    search_file = os.path.join(os.path.dirname(kernel_path), f"search.txt")
+    wrapper.writeline(f'const char *config_file = "{config_file}";')
+    wrapper.writeline(f'const char *search_file = "{search_file}";')
     wrapper.writeline(f'const char *kernel_file = "{kernel_path}";')
     wrapper.splice("""
     const static bool debug = std::getenv("TORCH_COMPILE_DEBUG") != nullptr;

@@ -80,6 +80,8 @@ def codegen_kernel_def(graph: FusedASCGraph, var_name=None) -> str:
         kernel_def.splice(f"{graph_fn}_artifacts['{k}'] = '''{v}'''")
     kernel_def.writeline(
         f"{var_name} = async_compile_ascendc(globals().get('async_compile', None), {graph_fn}_artifacts)")
+    kernel_def.writeline(
+        f"{var_name}_pgo = async_compile_pgo(globals().get('async_compile', None), {graph_fn}_artifacts)")
 
     return kernel_def.getvalue()
 
@@ -105,6 +107,7 @@ def codegen_cpp_wrapper(graph: FusedASCGraph):
     tiling_signature.append(f"uint32_t *workspace_size")
     tiling_signature.append(f"uint32_t *block_dim")
     tiling_signature.append(f"void *resource_limit")
+    pgo_tiling_signature = ["char* file"] + tiling_signature
 
     workspaces = [TensorArg("workspace")]
     launch_args = [v.name for v in itertools.chain(inputs, outputs, workspaces)]
@@ -115,19 +118,29 @@ def codegen_cpp_wrapper(graph: FusedASCGraph):
     wrapper.splice(f'''
 typedef int64_t (*TilingFuncType)({', '.join(tiling_signature)});
 typedef int64_t (*LaunchFuncType)({', '.join(launch_signature)});
+typedef int64_t (*PGOTilingFuncType)({', '.join(pgo_tiling_signature)});
 static TilingFuncType tiling_fn = reinterpret_cast<TilingFuncType>(GetFunc("AutofuseTiling"));
 static LaunchFuncType launch_fn = reinterpret_cast<LaunchFuncType>(GetFunc("AutofuseLaunch"));
+static PGOTilingFuncType pgo_tiling_fn = reinterpret_cast<PGOTilingFuncType>(GetFunc("PgoAutofuseTiling"));
+static PGOTilingFuncType pgo_search_fn = reinterpret_cast<PGOTilingFuncType>(GetFunc("PgoTilingSearch"));
+const static bool pgo_enable = std::getenv("EXPERIMENTAL_AUTOFUSE_PGO") != nullptr;
 
 extern "C" int wrapper({signature}) {{
     {tiling_dtype} tiling_data;
     uint32_t workspace_size = 0;
     uint32_t block_dim = 0;
-    if (tiling_fn == nullptr || launch_fn == nullptr) {{
+    int64_t result = 0;
+    if (tiling_fn == nullptr || launch_fn == nullptr || ((pgo_tiling_fn == nullptr) && pgo_enable)) {{
         if (tiling_fn == nullptr) std::cerr << "{graph.name} kernel tiling func not found" << std::endl;
         if (launch_fn == nullptr) std::cerr << "{graph.name} kernel launch func not found" << std::endl;
+        if (pgo_tiling_fn == nullptr) std::cerr << "{graph.name} kernel pgo tiling func not found" << std::endl;
         return -1;
     }}
-    int64_t result = tiling_fn({', '.join(tiling_args + ["&tiling_data", "&workspace_size", "&block_dim", "nullptr"])});
+    if (pgo_enable) {{
+        result = pgo_tiling_fn((char *)config_file, {', '.join(tiling_args + ["&tiling_data", "&workspace_size", "&block_dim", "nullptr"])});
+    }} else {{
+        result = tiling_fn({', '.join(tiling_args + ["&tiling_data", "&workspace_size", "&block_dim", "nullptr"])});
+    }}
     if (result != 0) {{
         std::cerr << "{graph.name} kernel tiling failed" << std::endl;
         return -1;
@@ -163,6 +176,23 @@ extern "C" int wrapper({signature}) {{
         std::cerr << "{graph.name} kernel launch failed" << std::endl;
         return -1;
     }}
+    return 0;
+}}
+
+extern "C" int wrapper_pgo({signature}) {{
+    {tiling_dtype} tiling_data;
+    uint32_t workspace_size = 0;
+    uint32_t block_dim = 0;
+    if (pgo_search_fn == nullptr) {{
+        std::cerr << "{graph.name} kernel pgo search tiling func not found" << std::endl;
+        return -1;
+    }}
+    int64_t result = pgo_search_fn((char *)search_file, {', '.join(tiling_args + ["&tiling_data", "&workspace_size", "&block_dim", "nullptr"])});
+    if (result != 0) {{
+        std::cerr << "{graph.name} kernel tiling failed" << std::endl;
+        return -1;
+    }}
+    DLOG() << "PGP block_dim: " << block_dim << std::endl;
     return 0;
 }}
     ''')

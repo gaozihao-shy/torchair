@@ -361,6 +361,8 @@ class NPUKernel(Kernel):
             becnhmark_code.writeline(f"import torch_npu")
             becnhmark_code.writeline(
                 "from npu_extension_for_inductor.compiler import async_compile as async_compile_ascendc")
+            becnhmark_code.writeline(
+                "from npu_extension_for_inductor.compiler import async_compile_pgo")
             becnhmark_code.splice(self._kernel_def)
             becnhmark_code.writelines(["\n"] * 2)
             becnhmark_code.writeline("if __name__ == '__main__':")
@@ -378,6 +380,7 @@ class NPUKernel(Kernel):
                 becnhmark_code.writeline(f"torch.npu.synchronize()")
                 becnhmark_code.writeline(f"{self.kernel_name}({', '.join(call_args)})")
                 becnhmark_code.writeline(f"torch.npu.synchronize()")
+                becnhmark_code.writeline(f"{self.kernel_name}_pgo({', '.join(call_args)})")
             f.write(becnhmark_code.getvalue())
 
     def load(self, name: str, index: sympy.Expr):
@@ -655,5 +658,6 @@ class NpuWrapperCodeGen(WrapperCodeGen):
         self.header.splice(
             f"""
                 from npu_extension_for_inductor.compiler import async_compile as async_compile_ascendc
+                from npu_extension_for_inductor.compiler import async_compile_pgo
             """
         )

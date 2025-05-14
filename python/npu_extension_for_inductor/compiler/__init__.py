@@ -59,6 +59,26 @@ class _NpuInductorKernel:
         return folders[-3] if len(folders) >= 3 else path
 
 
+class _NpuInductorPgoSearch:
+    default_stream = c_void_p(0)
+
+    def __init__(self, wrapper_lib_path):
+        self.name = self.get_kernel_name(wrapper_lib_path)
+        self.kernel = cdll.LoadLibrary(wrapper_lib_path).wrapper_pgo
+
+    def __call__(self, *args):
+        result = self.kernel(*[c_void_p(t.data_ptr()) if isinstance(t, torch.Tensor) else c_int64(t) for t in args],
+                             self.default_stream)
+        if result != 0:
+            raise RuntimeError(f"NPU PGO Search {self.name} execution failed({result})")
+
+    @staticmethod
+    def get_kernel_name(path):
+        normalized = os.path.normpath(path)
+        folders = normalized.split(os.sep)
+        return folders[-3] if len(folders) >= 3 else path
+
+
 def _get_wrapper_lib(artifacts: Dict) -> str:
     name = artifacts.get('name', 'default')
     hash_str = ''.join([v for k, v in artifacts.items() if k != 'name'])
@@ -77,6 +97,17 @@ class _AscendcFeature(Future):
         return _NpuInductorKernel(self.launcher)
 
 
+class _AscendcPGOFeature(Future):
+    def __init__(self, future: Future, launcher: str):
+        super().__init__()
+        self.future = future
+        self.launcher = launcher
+
+    def result(self, timeout=None):
+        self.future.result(timeout)
+        return _NpuInductorPgoSearch(self.launcher)
+
+
 def async_compile(executor: Optional[AsyncCompile], artifacts: Dict[str, str]):
     from torch._inductor import config
     from npu_extension_for_inductor.common.debug import _get_asserts_base
@@ -91,3 +122,19 @@ def async_compile(executor: Optional[AsyncCompile], artifacts: Dict[str, str]):
         logging.info("Sync compile for %s", launcher)
         _aclnn_compiler.compile_ascendc(artifacts, os.path.dirname(launcher), asserts_base)
         return _NpuInductorKernel(launcher)
+
+
+def async_compile_pgo(executor: Optional[AsyncCompile], artifacts: Dict[str, str]):
+    from torch._inductor import config
+    from npu_extension_for_inductor.common.debug import _get_asserts_base
+    launcher = _get_wrapper_lib(artifacts)
+    asserts_base = _get_asserts_base()
+    if config.compile_threads > 1 and executor is not None:
+        logging.info("PGO Async compile for %s", launcher)
+        future = executor.process_pool().submit(_aclnn_compiler.compile_ascendc,
+                                                artifacts, os.path.dirname(launcher), asserts_base)
+        return _AscendcPGOFeature(future, launcher)
+    else:
+        logging.info("PGO Sync compile for %s", launcher)
+        _aclnn_compiler.compile_ascendc(artifacts, os.path.dirname(launcher), asserts_base)
+        return _NpuInductorPgoSearch(launcher)
