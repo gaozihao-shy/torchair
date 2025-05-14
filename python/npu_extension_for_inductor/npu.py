@@ -366,6 +366,7 @@ class NPUKernel(Kernel):
             becnhmark_code.writeline(f"import torch_npu")
             becnhmark_code.writeline(
                 "from npu_extension_for_inductor.compiler import async_compile as async_compile_ascendc")
+            becnhmark_code.writeline("from torch_npu.profiler.profiler import analyse")
             becnhmark_code.splice(self._kernel_def)
                         becnhmark_code.splice('''
 case_by_perf_dict = dict()
@@ -374,8 +375,8 @@ loop_iters = 3
 warmup_iters = 0
 skip_iters = 0
 repeat_iters = 1
-chunk_size = 1000
-path_to_time_csv = ''
+chunk_size = 30
+path_to_time_csv = list()
 PROFILING_DIR_PREFIX = 'PROF'
 SUMMARY_FILE_PREFIX = 'op_summary'
 PROFILER_OUTPUT_DIR = 'mindstudio_profiler_output'
@@ -425,7 +426,10 @@ def read_time_csv(time_csv_path, time_column_name, case_idx, loop_iters):
             perf_list_by_case = []
             for row in chunk:
                 perf_list_by_case.append(float(row[time_column_name]))
-            case_by_perf_dict[case_list[case_idx + chunk_idx]] = sum(perf_list_by_case) / len(perf_list_by_case)
+            if case_list[case_idx + chunk_idx] not in case_by_perf_dict:
+                case_by_perf_dict[case_list[case_idx + chunk_idx]] = sum(perf_list_by_case) / len(perf_list_by_case)
+            else:
+                print("key exist!!!!!")
 
 def read_search_csv(search_file) -> list:
     case_list = []
@@ -465,7 +469,7 @@ def write_to_outpot(perf_dict, config_file):
                 call_args = used_buffers + [str(v) for v in self.fused_graph.size_vars]
                 becnhmark_code.splice(f'''
                     torch.npu.synchronize()
-                    {self.kernel_name}({', '.join(call_args)})  # 第一次调研触发TilingSearch 
+                    {self.kernel_name}_pgo({', '.join(call_args)})  # 第一次调研触发TilingSearch 
                     torch.npu.synchronize()
                     # 读取搜索空间
                     search_file, config_file = get_serach_and_config_file(asc_autofused_abs_exp_0_artifacts)
@@ -475,7 +479,7 @@ def write_to_outpot(perf_dict, config_file):
                     profiling_result = './prof_data'
                     experimental_config = torch_npu.profiler._ExperimentalConfig(
                         aic_metrics=torch_npu.profiler.AiCMetrics.AiCoreNone,
-                        profiler_level=torch_npu.profiler.ProfilerLevel.Level0,
+                        profiler_level=torch_npu.profiler.ProfilerLevel.Level1,
                         l2_cache=False, 
                         data_simplification=False
                     )
@@ -487,7 +491,7 @@ def write_to_outpot(perf_dict, config_file):
                                 torch_npu.profiler.ProfilerActivity.NPU
                                 ],
                             schedule=torch_npu.profiler.schedule(wait=0, warmup=warmup_iters, active=loop_iters * len(chunk), repeat=repeat_iters, skip_first=skip_iters),
-                            on_trace_ready=torch_npu.profiler.tensorboard_trace_handler(profiling_result),
+                            on_trace_ready=torch_npu.profiler.tensorboard_trace_handler(profiling_result, analyse_flag=False),
                             record_shapes=False,
                             profile_memory=False,
                             with_stack=False,
@@ -503,12 +507,19 @@ def write_to_outpot(perf_dict, config_file):
                                         asc_autofused_abs_exp_0(arg2_1, buf0, s0=s0, s1=s1)
                                         torch.npu.synchronize()
                                         prof.step()
-                                try:
-                                    path_to_time_csv = __get_path_to_time_csv(prof.prof_if.prof_path)
-                                    read_time_csv(path_to_time_csv, TIME_COL_NAME, chunk_Idx * len(chunk), loop_iters)
-                                except RuntimeError as e:
-                                    print(e)
-                                    continue
+                        path_to_time_csv.append([prof.prof_if.prof_path, chunk_Idx * chunk_size])
+                    
+                    analyse(profiler_path=profiling_result, max_process_number=-1) # 传非法值默认使用cpu核数的一半
+
+                    for prof_path, case_start_pos in path_to_time_csv:
+                        try:
+                            path_to_time_csv_data = __get_path_to_time_csv(prof_path)
+                            read_time_csv(path_to_time_csv_data, TIME_COL_NAME, case_start_pos, loop_iters)
+                        except FileNotFoundError as e:
+                            print(e)
+                            continue
+
+                    print("case_by_perf_dict: ", case_by_perf_dict)
                     write_to_outpot(case_by_perf_dict, config_file)
 
                     # 正常运行
@@ -519,11 +530,11 @@ def write_to_outpot(perf_dict, config_file):
                             ],
                             schedule=torch_npu.profiler.schedule(wait=0, warmup=0, active=1, repeat=1, skip_first=0),
                             on_trace_ready=torch_npu.profiler.tensorboard_trace_handler(profiling_result),
-                            record_shapes=True,
-                            profile_memory=True,
+                            record_shapes=False,
+                            profile_memory=False,
                             with_stack=False,
-                            with_flops=True,
-                            with_modules=True,
+                            with_flops=False,
+                            with_modules=False,
                             experimental_config=experimental_config) as prof:
                         for i in range(1):
                             torch.npu.synchronize()
