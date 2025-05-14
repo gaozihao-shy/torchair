@@ -135,13 +135,18 @@ class AclConcreteGraph(ConcreteGraphBase):
         logger.debug('before graph optimization, graph is %s', self.fx_graph.graph)
 
         # graph optimization passes here
-        from torchair._acl_concrete_graph.acl_graph import replace_dynamic_workspace_ops, _find_mutated_user_inputs
+
+        from torchair._acl_concrete_graph.acl_graph import (replace_dynamic_workspace_ops, _find_mutated_user_inputs,
+                                                            replace_wait_tensor_with_event)
         replace_dynamic_workspace_ops(self.fx_graph)
+        logger.debug('after replace_dynamic_workspace_ops optimization, graph is %s', self.fx_graph.graph)
 
         # find mutated inputs after graph optimization passes
         self._mutated_user_inputs = _find_mutated_user_inputs(self.fx_graph)
         logger.debug('find mutated user inputs: %s', self._mutated_user_inputs)
-        logger.debug('after graph optimization, graph is %s', self.fx_graph.graph)
+
+        replace_wait_tensor_with_event(self.fx_graph)
+        logger.debug('after replace_wait_tensor_with_event optimization, graph is %s', self.fx_graph.graph)
 
     def compile(self, *args: Any, **kwargs: Any):
         if self._captured:

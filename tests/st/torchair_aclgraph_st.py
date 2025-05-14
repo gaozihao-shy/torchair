@@ -117,6 +117,10 @@ def current_stream(device=None):
     return "current_stream"
 
 
+def set_stream(stream):
+    logger.debug('[Stub] run stub API set_stream.')
+    return "set_stream"
+
 def current_device():
     logger.debug('[Stub] run stub API current_device.')
     return "current_device"
@@ -150,7 +154,9 @@ class StubNpu:
         self.graph = graph
         self.Stream = StubStream
         self.ExternalEvent = StubExternalEvent
+        self.Event = StubExternalEvent
         self.current_stream = current_stream
+        self.set_current_stream = set_stream
         self.current_device = current_device
         self.stream = stub_stream
         self.graph_pool_handle = stub_graph_pool_handle
@@ -611,6 +617,81 @@ class AclGraphSt(unittest.TestCase):
         # no sync called
         assert torch.npu.synchronize.call_count == 0,\
             f"expect no torch.npu.synchonize() call time is 0, but got {torch.npu.synchronize.call_count}"
+
+    def test_npu_stream_switch(self):
+            class Model(torch.nn.Module):
+                def __init__(self):
+                    super().__init__()
+
+                def forward(self, in1, in2, in3, in4):
+                    add_result = torch.add(in1, in2)
+                    with torchair.scope.npu_stream_switch('1', 3):
+                        mm_result1 = torch.mm(in3, in4)
+                        with torchair.scope.npu_stream_switch('2', 3):
+                            mm_result2 = torch.mm(in3, in4)
+                    return add_result, mm_result1, mm_result2
+
+            config = CompilerConfig()
+            config.mode = "reduce-overhead"
+            aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+            model = Model()
+            opt_model = torch.compile(model, backend=aclgraph_backend, fullgraph=True, dynamic=False)
+            x = torch.randn([3, 3])
+            for _ in range(2):
+                opt_model(x, x, x, x)
+
+
+    def test_npu_stream_switch11(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, in1, in2, in3, in4):
+                add_result = torch.add(in1, in2)
+                with torchair.scope.npu_stream_switch('1', 3):
+                    torchair.scope.npu_wait_tensor(in4, add_result)
+                    mm_result1 = torch.mm(in3, in4)
+                    with torchair.scope.npu_stream_switch('2', 3):
+                        torchair.scope.npu_wait_tensor(in3, add_result)
+                        mm_result2 = torch.mm(in3, in4)
+                return add_result, mm_result1, mm_result2
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+        model = Model()
+        opt_model = torch.compile(model, backend=aclgraph_backend, fullgraph=True, dynamic=False)
+        x = torch.randn([3, 3])
+        for _ in range(2):
+            opt_model(x, x, x, x)
+
+
+    def test_npu_stream_switch111(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, in1, in2, in3, in4):
+                add_result = torch.add(in1, in2)
+                with torchair.scope.npu_stream_switch('1', 3):
+                    torchair.scope.npu_wait_tensor(in4, add_result)
+                    mm_result1 = torch.mm(in3, in4)
+                    with torchair.scope.npu_stream_switch('2', 3):
+                        torchair.scope.npu_wait_tensor(in3, add_result)
+                        mm_result2 = torch.mm(in3, in4)
+                return add_result, mm_result1, mm_result2
+
+        model = Model()
+        config_view = CompilerConfig()
+        config_view.mode = "reduce-overhead"
+        # config_view.debug.graph_dump.type = "pbtxt"
+        npu_backend_view = torchair.get_npu_backend(compiler_config=config_view)
+        model = torch.compile(model, backend=npu_backend_view, dynamic=False)
+        in1 = torch.randn(2, 2)
+        in2 = torch.randn(2, 2)
+        in3 = torch.randn(2, 2)
+        in4 = torch.randn(2, 2)
+        model(in1, in2, in3, in4)
 
 if __name__ == '__main__':
     unittest.main()

@@ -22,22 +22,22 @@ has_side_effect(torch.ops.air.external_event_record.default)
 has_side_effect(torch.ops.air.external_event_wait.default)
 has_side_effect(torch.ops.air.external_event_reset.default)
 
-_GLOBAL_TAG_TO_EVENT = {}
+_GLOBAL_TAG_TO_EXTERNAL_EVENT = {}
 _GLOBAL_LOCK = threading.Lock()
 
 
 def _npu_create_tagged_external_event(tag: str):
     with _GLOBAL_LOCK:
-        if tag in _GLOBAL_TAG_TO_EVENT.keys():
+        if tag in _GLOBAL_TAG_TO_EXTERNAL_EVENT.keys():
             raise ValueError(f"external event tag {tag} is already in use")
         external_event = torch.npu.ExternalEvent()
-        _GLOBAL_TAG_TO_EVENT[tag] = external_event
+        _GLOBAL_TAG_TO_EXTERNAL_EVENT[tag] = external_event
         logger.debug("create external event with tag = [%s] successfully", tag)
         return external_event
 
 
 def _get_tag_by_event(event: torch.npu.ExternalEvent) -> str:
-    for tag, external_event in _GLOBAL_TAG_TO_EVENT.items():
+    for tag, external_event in _GLOBAL_TAG_TO_EXTERNAL_EVENT.items():
         if external_event == event:
             return tag
     raise ValueError(f"external event {event} is not in use")
@@ -86,30 +86,30 @@ def reset_meta(tag: str):
 
 
 def record_impl(tag: str):
-    event = _GLOBAL_TAG_TO_EVENT.get(tag)
+    event = _GLOBAL_TAG_TO_EXTERNAL_EVENT.get(tag)
     if event is None:
         raise AssertionError(f"external event is None while tag is {tag}, "
                              f"external event record failed, please check the tag!")
     logger.debug("external event record with tag = [%s]", tag)
-    return event.record()
+    return event.record(torch.npu.current_stream())
 
 
 def wait_impl(tag: str):
-    event = _GLOBAL_TAG_TO_EVENT.get(tag)
+    event = _GLOBAL_TAG_TO_EXTERNAL_EVENT.get(tag)
     if event is None:
         raise AssertionError(f"external event is None while tag is {tag}, "
                              f"external event wait failed, please check the tag!")
     logger.debug("external event wait with tag = [%s]", tag)
-    return event.wait()
+    return event.wait(torch.npu.current_stream())
 
 
 def reset_impl(tag: str):
-    event = _GLOBAL_TAG_TO_EVENT.get(tag)
+    event = _GLOBAL_TAG_TO_EXTERNAL_EVENT.get(tag)
     if event is None:
         raise AssertionError(f"external event is None while tag is {tag}, "
                              f"external event reset failed, please check the tag!")
     logger.debug("external event reset with tag = [%s]", tag)
-    return event.reset()
+    return event.reset(torch.npu.current_stream())
 
 
 torch.library.impl(lib, "external_event_record", "CompositeExplicitAutograd")(record_impl)
