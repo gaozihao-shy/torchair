@@ -400,7 +400,7 @@ def chunked_iterable(iterable, size):
 
 def get_serach_and_config_file(artifacts: dict) -> str:
     lib_dir = encode_dir(artifacts)
-    return os.path.join(lib_dir, "search.txt"), os.path.join(lib_dir, "config.txt")
+    return os.path.join(lib_dir, "search.txt"), os.path.join(lib_dir, "config.txt"), os.path.join(lib_dir, "prof_result.txt")
 
 def __get_first_filename_with_prefix(dir_path: str, prefix: str) -> str:
     list_of_files = [filename for filename in os.listdir(dir_path) if filename.startswith(prefix)]
@@ -448,7 +448,9 @@ def set_config_csv(case_item, config_file):
     except FileNotFoundError:
         raise RuntimeError(f'"{config_file}" Not found')
 
-def write_to_outpot(perf_dict, config_file):
+def write_to_outpot(perf_dict, config_file, prof_result_file):
+    with open(prof_result_file, 'w') as f:
+        f.write(f'{perf_dict}')
     best_case = min(perf_dict, key=perf_dict.get)
     try:
         with open(config_file, "w") as file:
@@ -478,11 +480,10 @@ def write_to_outpot(perf_dict, config_file):
                     {self.kernel_name}_pgo({', '.join(call_args)})  # 第一次调研触发TilingSearch 
                     torch.npu.synchronize()
                     # 读取搜索空间
-                    search_file, config_file = get_serach_and_config_file(asc_autofused_abs_exp_0_artifacts)
+                    search_file, config_file, prof_result_file = get_serach_and_config_file({self.kernel_name}_artifacts)
                     case_list = read_search_csv(search_file)
 
-                    path_to_time_csv = ''
-                    profiling_result = './prof_data'
+                    profiling_result = './prof_data-pid' + str(os.getpid())
                     experimental_config = torch_npu.profiler._ExperimentalConfig(
                         aic_metrics=torch_npu.profiler.AiCMetrics.AiCoreNone,
                         profiler_level=torch_npu.profiler.ProfilerLevel.Level1,
@@ -510,7 +511,7 @@ def write_to_outpot(perf_dict, config_file):
                                     set_config_csv(case, config_file)
                                     for loop_iter in range(loop_iters):
                                         torch.npu.synchronize()
-                                        asc_autofused_abs_exp_0(arg2_1, buf0, s0=s0, s1=s1)
+                                        {self.kernel_name}({', '.join(call_args)})
                                         torch.npu.synchronize()
                                         prof.step()
                         path_to_time_csv.append([prof.prof_if.prof_path, chunk_Idx * chunk_size])
@@ -526,7 +527,7 @@ def write_to_outpot(perf_dict, config_file):
                             continue
 
                     print("case_by_perf_dict: ", case_by_perf_dict)
-                    write_to_outpot(case_by_perf_dict, config_file)
+                    write_to_outpot(case_by_perf_dict, config_file, prof_result_file)
 
                     # 正常运行
                     with torch_npu.profiler.profile(
@@ -544,7 +545,7 @@ def write_to_outpot(perf_dict, config_file):
                             experimental_config=experimental_config) as prof:
                         for i in range(1):
                             torch.npu.synchronize()
-                            asc_autofused_abs_exp_0(arg2_1, buf0, s0=s0, s1=s1)
+                            {self.kernel_name}({', '.join(call_args)})
                             torch.npu.synchronize()
                             prof.step()
                 ''')
