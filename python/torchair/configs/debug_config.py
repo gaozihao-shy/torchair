@@ -1,12 +1,14 @@
+__all__ = []
+
+from datetime import datetime, timezone
+import os
+import torch.distributed as dist
 from torchair.configs._option_base import OptionValue
 from torchair.configs._option_base import NpuBaseConfig
-from datetime import datetime
-
-__all__ = []
 
 
 def _timestamp():
-    return datetime.now().strftime("%Y%m%d%H%M%S%f")
+    return datetime.now(tz=timezone.utc).strftime("%Y%m%d%H%M%S%f")
 
 
 class _DebugBase(NpuBaseConfig):
@@ -24,17 +26,27 @@ class _DebugBase(NpuBaseConfig):
             return None
 
         path = "." if self._path.value is None else self._path.value
+        rank_id = dist.get_rank() if dist.is_initialized() else 0
 
         if with_timestap:
-            return f"{path}/{name}_{_timestamp()}.{self.type.value}"
+            return f"{path}/{name}_rank_{rank_id}_pid_{os.getpid()}_ts_{_timestamp()}.{self.type.value}"
         else:
-            return f"{path}/{name}.{self.type.value}"
+            return f"{path}/{name}_rank_{rank_id}_pid_{os.getpid()}.{self.type.value}"
 
 
 class _Dump(_DebugBase):
     def __init__(self):
         self.type = OptionValue(None, ["txt", "pbtxt", "py"])
         super(_Dump, self).__init__()
+        self._fixed_attrs.append('path')
+
+    @property
+    def path(self):
+        return self._path.value
+
+    @path.setter
+    def path(self, value):
+        self._path.value = os.path.realpath(value)
 
 
 class _DataDump(_DebugBase):
@@ -43,6 +55,15 @@ class _DataDump(_DebugBase):
         self.type = OptionValue(None, ["npy"])
         super(_DataDump, self).__init__()
         self._fixed_attrs.append("filter")
+        self._fixed_attrs.append('path')
+
+    @property
+    def path(self):
+        return self._path.value
+
+    @path.setter
+    def path(self, value):
+        self._path.value = os.path.realpath(value)
 
 
 class _FxSummary(_DebugBase):
