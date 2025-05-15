@@ -253,7 +253,7 @@ class NPUKernel(Kernel):
             asc_axis = [sympy.Symbol("z0")]
             asc_axis_range = [1]
         loop = DenseLoop(axis=asc_axis, size=asc_axis_range)
-        self._subgraphs.append(ASCGraph(name=f"{V.kernel.current_node.node.name}_asc"))
+        self._subgraphs.append(ASCGraph(name=f"asc_graph{len(self._subgraphs)}"))
         self._current_input_index = 0
         self.graph.set_current_loop(loop)
         for axis, axis_range in zip(asc_axis, asc_axis_range):
@@ -311,8 +311,22 @@ class NPUKernel(Kernel):
         # outer是python kernel层的入参名，而inputs/outputs，则是asc graph上的buffer名，也对应rt层kernel的args
         fused_graph.inputs_outer = [self.args.input(read) for read in fused_graph.inputs]
         fused_graph.outputs_outer = [self.args.output(write) for write in fused_graph.outputs]
-        # 这里的args，对应python kernel的入参，而第二个返回，是在output code call函数中，调用python kernel时传入的参数
+        # 这里的args，对应python kernel签名的入参名字，也是wrapper签名中的入参名字。
+        # 而第二个返回，是在output code call函数中，调用python kernel时传入的参数，也就是实际buffer的名字。
         fused_graph.args, _, _ = self.args.python_argdefs()
+
+        # 对FusedGraph中的所有buffer做匿名化处理，保证缓存命中率
+        anonymous_buffers = dict()
+        for i, read in enumerate(fused_graph.inputs):
+            anonymous_buffers[read] = f"input{i}"
+            fused_graph.inputs[i] = anonymous_buffers[read]
+        for i, write in enumerate(fused_graph.outputs):
+            anonymous_buffers[write] = f"output{i}"
+            fused_graph.outputs[i] = anonymous_buffers[write]
+        for i, subgraph in enumerate(fused_graph.subgraphs):
+            subgraph.name = f"asc_graph{i}"
+            subgraph.inputs = [anonymous_buffers.get(read, read) for read in subgraph.inputs]
+            subgraph.outputs = [anonymous_buffers.get(write, write) for write in subgraph.outputs]
 
         self._kernel_def.clear()
         from npu_extension_for_inductor import codegen as npu_codegen
