@@ -104,8 +104,8 @@ def convert_reduce_scatter_tensor_uneven(
 
 
 def npu_reduce_scatter_tensor_uneven_patch_dist(
-        output_tensor,
-        input_tensor,
+        output,
+        input,
         input_split_sizes=None,
         op=torch.distributed.ReduceOp.SUM,
         group=None,
@@ -115,7 +115,7 @@ def npu_reduce_scatter_tensor_uneven_patch_dist(
         from torchair import REDUCE_SCATTER_TENSOR_UNEVEN
         if REDUCE_SCATTER_TENSOR_UNEVEN is None:
             raise AttributeError(f'torch_npu.distributed has no attribute: reduce_scatter_tensor_uneven')
-        REDUCE_SCATTER_TENSOR_UNEVEN(output_tensor, input_tensor, input_split_sizes, op, group, async_op)
+        REDUCE_SCATTER_TENSOR_UNEVEN(output, input, input_split_sizes, op, group, async_op)
         return
     if async_op:
         raise AssertionError(f'When you enable torch.compile or use the cache_compile feature, '
@@ -131,14 +131,14 @@ def npu_reduce_scatter_tensor_uneven_patch_dist(
 
     # each rank get equal split from input tensor by dim 0
     if input_split_sizes is None:
-        input_split_sizes = [input_tensor.size(0) // group_size for _ in rank_list]
-    if sum(input_split_sizes) != input_tensor.size(0):
+        input_split_sizes = [input.size(0) // group_size for _ in rank_list]
+    if sum(input_split_sizes) != input.size(0):
         raise AssertionError(f'Split sizes sum does not match total dim 0 size')
 
-    npu_output = torch.ops.npu_define.reduce_scatter_tensor_uneven(input_tensor, send_counts=input_split_sizes,
-                                                                   recv_count=output_tensor.size(0),
+    npu_output = torch.ops.npu_define.reduce_scatter_tensor_uneven(input, send_counts=input_split_sizes,
+                                                                   recv_count=output.size(0),
                                                                    reduce_type=reduce_type,
                                                                    tag=tag,
                                                                    rank_list=rank_list, group_size=group_size,
                                                                    send_displacements=[])
-    output_tensor.copy_(npu_output.reshape(output_tensor.size()))
+    output.copy_(npu_output.reshape(output.size()))
