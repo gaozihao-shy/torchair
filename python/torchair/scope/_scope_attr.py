@@ -18,7 +18,8 @@ class ScopeAttrs:
 
     def pop(self):
         if self._attribute_stack:
-            self._attribute_stack.pop()
+            return self._attribute_stack.pop()
+        return None
 
     def apply(self, op):
         for attrs in self._attribute_stack:
@@ -27,15 +28,48 @@ class ScopeAttrs:
                 logger.debug(f"Set attribute {key}: {value} on op: {op.name}")
 
 
+import threading
+from torchair.core.utils import logger
+_GLOBAL_TAG_TO_STREAM = {}
+_GLOBAL_LOCK = threading.Lock()
+
+def _npu_get_or_create_stream_with_tag(tag: str):
+    with _GLOBAL_LOCK:
+        if tag in _GLOBAL_TAG_TO_STREAM.keys():
+            logger.debug("get stream with tag = [%s] successfully", tag)
+            return _GLOBAL_TAG_TO_STREAM[tag]
+        import torch_npu
+        stream = torch_npu.npu.Stream()
+        _GLOBAL_TAG_TO_STREAM[tag] = stream
+        logger.debug("create stream with tag = [%s] successfully", tag)
+        return stream
+
 def scope_enter(keys: List[str], values: List[str]):
     if not hasattr(local, 'scope_attr'):
         local.scope_attr = ScopeAttrs()
-    local.scope_attr.push(dict(zip(keys, values)))
+    key_value = dict(zip(keys, values))
+    if "_user_stream_label" in key_value:
+        for key, value in key_value.items():
+            if key == "_user_stream_label":
+                import torch_npu
+                stream = _npu_get_or_create_stream_with_tag(value)
+                torch_npu.npu.set_stream(stream)
+                logger.debug("scope_enter: switch to stream with tag = [%s]", value)
+    local.scope_attr.push(key_value)
 
 
 def scope_exit():
     if hasattr(local, 'scope_attr'):
-        local.scope_attr.pop()
+        popped_attrs = local.scope_attr.pop()
+        if popped_attrs and '_user_stream_label' in popped_attrs:
+            for key, value in popped_attrs.items():
+                if key == "_user_stream_label":
+                    import torch_npu
+                    stream = _npu_get_or_create_stream_with_tag(value)
+                    torch_npu.npu.set_stream(stream)
+                    logger.debug("scope_exit: recovery to stream with tag = [%s]", value)
+
+
 
 
 def apply_scope_attr(ops):

@@ -135,13 +135,18 @@ class AclConcreteGraph(ConcreteGraphBase):
         logger.debug('before graph optimization, graph is %s', self.fx_graph.graph)
 
         # graph optimization passes here
-        from torchair._acl_concrete_graph.acl_graph import replace_dynamic_workspace_ops, _find_mutated_user_inputs
+
+        from torchair._acl_concrete_graph.acl_graph import (replace_dynamic_workspace_ops, _find_mutated_user_inputs,
+                                                            replace_wait_tensor_with_event)
         replace_dynamic_workspace_ops(self.fx_graph)
+        logger.debug('after replace_dynamic_workspace_ops optimization, graph is %s', self.fx_graph.graph)
 
         # find mutated inputs after graph optimization passes
         self._mutated_user_inputs = _find_mutated_user_inputs(self.fx_graph)
         logger.debug('find mutated user inputs: %s', self._mutated_user_inputs)
-        logger.debug('after graph optimization, graph is %s', self.fx_graph.graph)
+
+        replace_wait_tensor_with_event(self.fx_graph)
+        logger.debug('after replace_wait_tensor_with_event optimization, graph is %s', self.fx_graph.graph)
 
     def compile(self, *args: Any, **kwargs: Any):
         if self._captured:
@@ -151,8 +156,8 @@ class AclConcreteGraph(ConcreteGraphBase):
         import torch_npu
         # warm up before capture
         with record_function("acl_graph_warm_up"):
-            torch_npu.npu.synchronize()
             for _ in range(self.num_warmup_iters):
+                torch_npu.npu.synchronize()
                 outs = self.fx_graph(*args, **kwargs)
                 torch_npu.npu.synchronize()
 
@@ -167,14 +172,14 @@ class AclConcreteGraph(ConcreteGraphBase):
                     id(self.fx_graph), id(self.graph))
 
     def capture(self, *args: Any, **kwargs: Any):
-        from torchair._acl_concrete_graph.acl_graph import UpdatedNodeCaptureInterp, CapturedGraphUpdateAndReplay
+        from torchair._acl_concrete_graph.acl_graph import (UpdatedNodeCaptureInterp, CapturedGraphUpdateAndReplay,
+                                                            CapturedGraph)
         captured_interpreter = UpdatedNodeCaptureInterp(self.fx_graph, self._meta_inputs)
 
         updated_input_func = captured_interpreter.process_need_updated_ops()
 
-        import torch_npu
-        with torch_npu.npu.graph(self.graph, pool=self.pool, stream=self.stream,
-                                 capture_error_mode=self.capture_error_mode):
+        with CapturedGraph(self.graph, pool=self.pool, stream=self.stream,
+                            capture_error_mode=self.capture_error_mode):
             self._capture_outputs = captured_interpreter.run(*args, **kwargs)
         updated_node_infos = captured_interpreter.captured_node_infos
         logger.debug('In graph {%s}, the updated node num is {%s}.', id(self.fx_graph), len(updated_node_infos))

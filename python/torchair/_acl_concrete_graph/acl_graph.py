@@ -1,6 +1,8 @@
 import functools
 import os
 import sys
+import gc
+import threading
 import torch
 
 from torch import fx
@@ -368,6 +370,74 @@ def replace_dynamic_workspace_ops(graph_module: fx.GraphModule):
     graph_module.recompile()
     logger.debug("End to replace dynamic workspace ops in graph[%s].", id(graph_module))
 
+@dataclass
+class WaitTensorInfo:
+    ori_self_node: fx.Node
+    dependency_node: fx.Node
+    wait_tensor_as_input_node: List[fx.Node]
+
+_GLOBAL_TAG_TO_EVENT = {}
+_GLOBAL_LOCK = threading.Lock()
+def _get_or_create_event(node:fx.Node):
+    global _GLOBAL_TAG_TO_EVENT
+    with _GLOBAL_LOCK:
+        if node not in _GLOBAL_TAG_TO_EVENT:
+            _GLOBAL_TAG_TO_EVENT[node] = torch.npu.Event()
+            logger.debug(f"Create new event {_GLOBAL_TAG_TO_EVENT[node]} with key {node}.")
+        logger.debug(f"Get event {_GLOBAL_TAG_TO_EVENT[node]} for with key {node}.")
+        return _GLOBAL_TAG_TO_EVENT[node]
+
+def _get_wait_tensor_info(graph_module: fx.GraphModule):
+    wait_tensor_info = {}
+    for node in graph_module.graph.nodes:
+        if node.target != torch.ops.air.wait_tensor.default:
+            continue
+        if len(node.all_input_nodes) != 2:
+            raise RuntimeError(f"torch.ops.air.wait_tensor.default require input length is 2, "
+                               f"but got {len(node.all_input_nodes())}")
+        ori_self_node = node.all_input_nodes[0]
+        dependency_node = node.all_input_nodes[1]
+        wait_tensor_as_input_node = []
+        for n in graph_module.graph.nodes:
+            if node in n.all_input_nodes:
+                wait_tensor_as_input_node.append(n)
+
+        wait_tensor_info[node] = WaitTensorInfo(ori_self_node=ori_self_node,
+                                                dependency_node=dependency_node,
+                                                wait_tensor_as_input_node=wait_tensor_as_input_node)
+
+        logger.debug(f"Get wait tensor info, wait_tensor_node{node.name} ori_self_node{ori_self_node.name}, dependency_node{dependency_node.name},"
+                     f"wait_tensor_as_input_node{wait_tensor_info}.")
+    return wait_tensor_info
+
+
+def _replace_wait_tensor_with_event(graph_module: fx.GraphModule, wait_tensor_info: dict):
+    for node, info in wait_tensor_info.items():
+        # get or create event
+        event = _get_or_create_event(info.dependency_node)
+        with graph_module.graph.inserting_after(info.dependency_node): # insert record node after dependency node
+            record_node = graph_module.graph.call_method("record", args=(event,))
+
+        for wait_tensor_as_input_node in info.wait_tensor_as_input_node:
+            with graph_module.graph.inserting_before(wait_tensor_as_input_node): # insert record node after dependency node
+                wait_node = graph_module.graph.call_method("wait", args=(event,))
+
+
+        # erase wait_tensor node
+        node.replace_all_uses_with(info.ori_self_node)
+        graph_module.graph.erase_node(node)
+        logger.debug(f"Replace wait tensor node{node.name} "
+                     f"with event record node {record_node.name} and event wait node {wait_node.name} in graph[%s].")
+
+    return graph_module.graph.lint()
+
+
+
+def replace_wait_tensor_with_event(graph_module: fx.GraphModule):
+    wait_tensor_info = _get_wait_tensor_info(graph_module)
+    _replace_wait_tensor_with_event(graph_module, wait_tensor_info)
+    logger.debug("End to replace wait tensor with event in graph[%s].", id(graph_module))
+    return
 
 def _is_inplace_node(node: Node):
     # simple analysis of function schema to determine
@@ -390,3 +460,29 @@ def _find_mutated_user_inputs(gm: fx.GraphModule):
         elif _is_inplace_node(node):
             inplace_node_args_list.append(node.args[0].name)
     return [arg for arg in inplace_node_args_list if arg in placeholder_args]
+
+try:
+    import torch_npu
+except ImportError as e:
+    raise RuntimeError(
+        "Couldn't import torch_npu. When the CompilerConfig.mode is reduce-overhead, "
+        "it is necessary to use torch_npu.npu.NPUGraph(), so importing torch_npu is essential.") from e
+
+
+class CapturedGraph(torch_npu.npu.graph):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+    # TODOO: Mitigation: Avoid device synchronization while there is a replay interaction between two graphs.
+    # graph A: op1 -> record1 -> op2 -> op3 -> wait2 -> op4
+    # graph B: op5 -> op6 -> wait1 -> op7 -> op8 -> record2
+    # The graph A and graph B will be executed in parallel, while capture A then replay A, then capture B and replay B.
+    # if do synchronize device before capture, graph A replay is blocking due to record2 in graph B is not executed,
+    # graph B is not launched right now, so rewrite torch.npu.graph.__enter__() to avoid synchronize.
+    def __enter__(self):
+        gc.collect()
+        self.stream_ctx.__enter__()
+
+        self.npu_graph.capture_begin(
+            *self.pool, capture_error_mode=self.capture_error_mode
+        )
