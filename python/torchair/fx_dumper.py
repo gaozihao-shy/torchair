@@ -112,12 +112,10 @@ class _NpuFxDumper(Interpreter):
         return result
 
     def full_path(self, name):
-        return self._config.full_path(
-            f'{self.step_path}/{name}', with_timestap=False)
+        return os.path.join(self.step_path, name)
 
     @property
     def step_path(self):
-        # Todo change data_dump to graph_name, but GraphModule doesn't have a name.
         if dist.is_available() and dist.is_initialized() and dist.get_world_size() > 1:
             global_rank = dist.get_rank()
             worldsize = dist.get_world_size()
