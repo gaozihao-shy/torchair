@@ -6,7 +6,8 @@ from torch.distributed.distributed_c10d import _world
 from torchair.ge_concrete_graph.ge_graph import Tensor
 from torchair.ge_concrete_graph import ge_apis as ge
 from torchair.ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter
-from torchair.ge_concrete_graph.utils import normalize_reduceop_type, get_group_name_and_record
+from torchair.ge_concrete_graph.utils import normalize_reduceop_type
+from torchair.ge_concrete_graph.hcom_utils import get_group_name_and_record
 from torchair.core.utils import logger
 
 npu_define_lib = Library("npu_define", "DEF")

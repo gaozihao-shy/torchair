@@ -5,8 +5,9 @@ import functools
 import threading
 import contextlib
 import inspect
-import numpy as np
 from enum import Enum
+from abc import abstractmethod
+import numpy as np
 
 import torch
 from torch.fx.node import Argument, Target
@@ -17,6 +18,46 @@ from torchair.ge_concrete_graph.ge_ir_pb2 import ModelDef, GraphDef, OpDef, Attr
 from torchair.ge_concrete_graph.ge_ir_pb2 import DataType as ProtoDataType
 
 local_variable = threading.local()
+
+
+class TensorBase():
+    @abstractmethod
+    def __init__(self):
+        ...
+
+    @abstractmethod
+    def index(self):
+        ...
+
+    @abstractmethod
+    def dtype():
+        ...
+
+    @abstractmethod
+    def rank():
+        ...
+
+    __module__ = "torchair.ge"
+
+
+class TensorSpecBase():
+    @abstractmethod
+    def __init__(self):
+        ...
+
+    @abstractmethod
+    def dtype():
+        ...
+
+    @abstractmethod
+    def rank():
+        ...
+
+    @abstractmethod
+    def size():
+        ...
+
+    __module__ = "torchair.ge"
 
 
 class Format(Enum):
@@ -35,6 +76,8 @@ class Format(Enum):
     FORMAT_FRACTAL_Z_3D = 33
     FORMAT_NC = 35
     FORMAT_NCL = 47
+
+    __module__ = "torchair.ge"
 
 
 class DataType:
@@ -73,6 +116,8 @@ class DataType:
     DT_UINT2 = 32           # uint2 type
     DT_COMPLEX32 = 33       # complex64 type
     DT_MAX = 34             # Mark the boundaries of data types
+
+    __module__ = "torchair.ge"
 
 
 class TensorType:
@@ -578,13 +623,22 @@ class GeGraph(object):
         if create_pg and len(self.used_process_group) != 0:
             rank = torch.distributed.get_rank()
             created_group = {}
+            for pg in torch.distributed.distributed_c10d._world.pg_map.keys():
+                if torch.distributed.distributed_c10d.get_backend(pg) != "hccl":
+                    continue
+                hcom_pg_name = pg._get_backend(torch.device("npu")).get_hccl_comm_name(rank)
+                created_group[hcom_pg_name] = hcom_pg_name
+
             for op in self._proto.op:
+                if "group" not in op.attr:
+                    continue
                 group_name = op.attr["group"].s.decode()
                 if group_name not in self.used_process_group:
                     continue
                 if group_name not in created_group:
                     rank_list = self.used_process_group[group_name]
-                    pg = torch.distributed.distributed_c10d.new_group(rank_list)
+                    pg = torch.distributed.distributed_c10d._find_or_create_pg_by_ranks_and_tag(
+                        group_name, rank_list, len(rank_list))
                     new_group_name = pg._get_backend(torch.device("npu")).get_hccl_comm_name(rank)
                     created_group[group_name] = new_group_name
                     logger.debug(f'Recover used process group name {group_name} from rank_list {rank_list} '
@@ -672,8 +726,8 @@ class GeGraph(object):
     def used_process_group(self):
         return self._used_process_group
 
-    def record_process_group(self, group_name, rank_list):
-        self._used_process_group[group_name] = rank_list
+    def record_process_group(self, group_name, rank_list, tag):
+        self._used_process_group[group_name] = (rank_list, tag)
 
     def set_used_process_group(self, used_process_group):
         self._used_process_group = used_process_group
@@ -760,7 +814,7 @@ def next_unique_name(name: str, op: str):
     return f'{op}_{_g_name_dict[op]}'
 
 
-class TensorSpec:
+class TensorSpec(TensorSpecBase):
     def __init__(self, meta_output):
         self._meta = meta_output
         if isinstance(meta_output, torch.Tensor):
@@ -800,7 +854,16 @@ class TensorSpec:
         return f'TensorSpec(dtype={_ge_proto_dtype_str(_ge_dtype_to_ge_proto_dtype(self._ge_dtype))}, size={self._symsize})'
 
 
-class Tensor:
+class ControlTensor:
+    def __init__(self, node: OpDef):
+        self._node = node
+
+    @property
+    def controller(self):
+        return f'{self._node.name}:-1'
+
+
+class Tensor(TensorBase):
     def __init__(self, node: OpDef, index: int = 0):
         self._node = node
         self._index = index
