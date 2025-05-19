@@ -20,6 +20,7 @@ def fill_empty_tensorlist(input_data, desired_dtype):
     else:
         return input_data
 
+
 def convert_tensorlist_to_int4(input_data: List[Tensor]):
     input_dtype = input_data[0].dtype
     w_list = []
@@ -35,6 +36,7 @@ def convert_tensorlist_to_int4(input_data: List[Tensor]):
         w_list = weight
     return w_list
 
+
 def convert_ydtype(output_dtype: Optional[int] = None):
     y_dtype = -1
     if output_dtype == torch.float16:
@@ -49,6 +51,7 @@ def convert_ydtype(output_dtype: Optional[int] = None):
         raise ValueError(f"output_dtype should be float16, bfloat16 or int32, "
                             f"otherwise it should be None, but got {output_dtype}")
     return y_dtype
+
 
 def conveter_npu_npu_grouped_matmul(
     x: List[Tensor],
