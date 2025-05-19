@@ -90,7 +90,19 @@ def conveter_npu_npu_grouped_matmul(
     if group_list is not None and not isinstance(group_list, Tensor):
         group_list = dtype_promote(group_list, target_dtype=torch.int64)
 
-    return ge.GroupedMatmul(x, weight, bias, scale, offset, antiquant_scale, antiquant_offset, group_list,
+    w_list = []
+    if w_dtype == DataType.DT_INT32:
+        for w_item in weight:
+            const_w = ge.Const([1] * (w_item.rank - 1) + [8])
+            shape_w = ge.Shape(w_item)
+            shape_w = ge.Mul(shape_w, const_w)
+            new_w = ge.Bitcast(w_item, type=DataType.DT_INT4)
+            new_w = ge.Reshape(new_w, shape_w)
+            w_list.append(new_w)
+    else:
+        w_list = weight
+
+    return ge.GroupedMatmul(x, w_list, bias, scale, offset, antiquant_scale, antiquant_offset, group_list,
                             per_token_scale, split_item=split_item, dtype=y_dtype, transpose_weight=False,
                             transpose_x=False, group_type=group_type, group_list_type=group_list_type,
                             act_type=act_type, tuning_config=tuning_config)
