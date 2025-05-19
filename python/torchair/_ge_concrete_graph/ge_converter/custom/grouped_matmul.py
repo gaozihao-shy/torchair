@@ -22,6 +22,7 @@ def fill_empty_tensorlist(input_data, desired_dtype):
 
 def convert_tensorlist_to_int4(input_data: List[Tensor]):
     input_dtype = input_data[0].dtype
+    w_list = []
     if input_dtype == DataType.DT_INT32:
         for w_item in input_data:
             const_w = ge.Const([1] * (w_item.rank - 1) + [8])
@@ -35,6 +36,7 @@ def convert_tensorlist_to_int4(input_data: List[Tensor]):
     return w_list
 
 def convert_ydtype(output_dtype: Optional[int] = None):
+    y_dtype = -1
     if output_dtype == torch.float16:
         y_dtype = 0
     elif output_dtype == torch.bfloat16:
