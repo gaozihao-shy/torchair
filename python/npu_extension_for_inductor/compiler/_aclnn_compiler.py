@@ -23,9 +23,14 @@ class FusedKernelSpec:
     host_impl: str
     device_impl: str
     cpp_wrapper: str
+    pgo: str
 
+    def __init__(self, pgo=None, **kwargs):
+        self.pgo = pgo
+        for key, value in kwargs.items():
+            setattr(self, key, value)
 
-def codegen_cpp_source(kernel_spec: FusedKernelSpec, kernel_path: str):
+def codegen_cpp_source(kernel_spec: FusedKernelSpec, kernel_path: str, lib_dir: str):
     wrapper = IndentedBuffer()
     wrapper.splice('''
     #include <iostream>
@@ -36,9 +41,8 @@ def codegen_cpp_source(kernel_spec: FusedKernelSpec, kernel_path: str):
     ''')
 
     wrapper.splice(kernel_spec.tiling_def)
-
-    config_file = os.path.join(os.path.dirname(kernel_path), f"config.txt")
-    search_file = os.path.join(os.path.dirname(kernel_path), f"search.txt")
+    config_file = os.path.join(lib_dir, f"config.txt")
+    search_file = os.path.join(lib_dir, f"search.txt")
     wrapper.writeline(f'const char *config_file = "{config_file}";')
     wrapper.writeline(f'const char *search_file = "{search_file}";')
     wrapper.writeline(f'const char *kernel_file = "{kernel_path}";')
@@ -91,6 +95,100 @@ def codegen_cpp_source(kernel_spec: FusedKernelSpec, kernel_path: str):
 
     return wrapper.getvalue()
 
+def codegen_pgo_cpp_source(kernel_spec: FusedKernelSpec, kernel_path: str, lib_dir: str):
+    wrapper = IndentedBuffer()
+    wrapper.splice('''
+    #include <iostream>
+    #include <dlfcn.h>
+    #include <cstdint>
+    #include "torch_npu/csrc/core/npu/NPUStream.h"
+    #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
+    #include <fstream>
+    #include <sstream>
+    #include <thread>
+    #include "mspti.h"
+    #include "acl/acl.h"
+    ''')
+
+    wrapper.splice(kernel_spec.tiling_def)
+    config_file = os.path.join(lib_dir, f"config.txt")
+    search_file = os.path.join(lib_dir, f"search.txt")
+    wrapper_file = os.path.join(lib_dir, f"wrapper.so")
+    wrapper.writeline(f'const char *config_file = "{config_file}";')
+    wrapper.writeline(f'const char *search_file = "{search_file}";')
+    wrapper.writeline(f'const char *wrapper_file = "{wrapper_file}";')
+    wrapper.writeline(f'const char *kernel_file = "{kernel_path}";')
+    wrapper.splice("""
+    const static bool debug = std::getenv("TORCH_COMPILE_DEBUG") != nullptr;
+    #undef DLOG
+    #define DLOG() if (debug) std::cerr << "[PGO] "
+    static void *handle = nullptr;
+    static void *wrapper_handle = nullptr;
+    static bool initialized = false;
+    namespace {
+    __attribute__((constructor)) void Init() {
+        if (initialized) return;
+        handle = dlopen(kernel_file, RTLD_NOW | RTLD_LOCAL);
+        if (!handle) {
+            std::cerr << "Failed to load " << kernel_file << ": " << dlerror() << std::endl;
+            return;
+        }
+        DLOG() << "Kernel api lib " << kernel_file << " load succeed" << std::endl;
+        wrapper_handle = dlopen(wrapper_file, RTLD_NOW | RTLD_LOCAL);
+        if (!wrapper_handle) {
+            std::cerr << "Failed to load " << wrapper_file << ": " << dlerror() << std::endl;
+            return;
+        }
+        DLOG() << "wrapper api lib " << wrapper_file << " load succeed" << std::endl;
+        initialized = true;
+    }
+    __attribute__((destructor)) void DeInit() {
+        if (handle) {
+            dlclose(handle);
+            handle = nullptr;
+        }
+        if (wrapper_handle) {
+            dlclose(wrapper_handle);
+            wrapper_handle = nullptr;
+        }
+        initialized = false;
+    }
+    inline void *GetFunc(const char *func_name) {
+        if (handle == nullptr) {
+            return nullptr;
+        }
+        void *func = dlsym(handle, func_name);
+        if (func == nullptr) {
+            DLOG() << "Failed to load api func: " << dlerror() << std::endl;
+        }
+        return func;
+    }
+
+    inline void *GetWrapperFunc(const char *func_name) {
+        if (wrapper_handle == nullptr) {
+            return nullptr;
+        }
+        void *func = dlsym(wrapper_handle, func_name);
+        if (func == nullptr) {
+            DLOG() << "Failed to load wrapper api func: " << dlerror() << std::endl;
+        }
+        return func;
+    }
+    
+    inline void *GetStream(void *stream) {
+        return (stream == nullptr) ? c10_npu::getCurrentNPUStream().stream() : stream;
+    }
+    inline void *MallocWorkspace(int64_t size, void *stream) {
+        return c10_npu::NPUCachingAllocator::raw_alloc_with_stream(size_t(size), stream);
+    }
+    inline void FreeWorkspace(void *ptr) {
+        c10_npu::NPUCachingAllocator::raw_delete(ptr);
+    }
+    } // namespace
+    """)
+    wrapper.splice(kernel_spec.pgo)
+
+    return wrapper.getvalue()
 
 @contextlib.contextmanager
 def recover_dir():
@@ -198,6 +296,7 @@ def compile_ascendc(artifacts: Dict, lib_dir: str, asserts_base: str = None):
 
     lib_wrapper = os.path.join(lib_dir, f"wrapper.so")
     lib_kernel = os.path.join(lib_dir, f"kernel.so")
+    lib_pgo = os.path.join(lib_dir, f"pgo.so")
 
     def cache_command(cache_file, content, func, target):
         if not os.path.exists(cache_file) or not os.path.exists(target):
@@ -218,7 +317,13 @@ def compile_ascendc(artifacts: Dict, lib_dir: str, asserts_base: str = None):
 
         compile_comments = ' '.join(["//", "g++", "-shared", "-std=c++17", "-fPIC", "-Wall",
                                      "-O2", "-o", lib_wrapper, f"{{this_file}}"] + ctx.compile_flags + ['\n'])
-        cpp_source = compile_comments + codegen_cpp_source(kernel_spec, lib_kernel)
+        cpp_source = compile_comments + codegen_cpp_source(kernel_spec, lib_kernel, lib_dir)
         save_asserts(kernel_spec.name, cpp_source, 'inductor_wrapper.cpp', asserts_base)
         build_wrapper = functools.partial(_build_cpp, compile_flags=ctx.compile_flags, output_file=lib_wrapper)
         cache_command(os.path.join(lib_dir, 'inductor_wrapper.cpp'), cpp_source, build_wrapper, lib_wrapper)
+
+        if kernel_spec.pgo:
+            pgo_cpp_source = compile_comments + codegen_pgo_cpp_source(kernel_spec, lib_kernel, lib_dir)
+            save_asserts(kernel_spec.name, pgo_cpp_source, 'inductor_pgo.cpp', asserts_base)
+            build_pgo = functools.partial(_build_cpp, compile_flags=ctx.compile_flags, output_file=lib_pgo)
+            cache_command(os.path.join(lib_dir, 'inductor_pgo.cpp'), pgo_cpp_source, build_pgo, lib_pgo)

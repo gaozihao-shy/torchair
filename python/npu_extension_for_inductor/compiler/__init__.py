@@ -58,6 +58,24 @@ class _NpuInductorKernel:
         folders = normalized.split(os.sep)
         return folders[-3] if len(folders) >= 3 else path
 
+class _NpuInductorPgo:
+    default_stream = c_void_p(0)
+
+    def __init__(self, pgo_lib_path):
+        self.name = self.get_kernel_name(pgo_lib_path)
+        self.kernel = cdll.LoadLibrary(pgo_lib_path).pgo
+
+    def __call__(self, *args):
+        result = self.kernel(*[c_void_p(t.data_ptr()) if isinstance(t, torch.Tensor) else c_int64(t) for t in args],
+                             self.default_stream)
+        if result != 0:
+            raise RuntimeError(f"NPU pgo kernel {self.name} execution failed({result})")
+
+    @staticmethod
+    def get_kernel_name(path):
+        normalized = os.path.normpath(path)
+        folders = normalized.split(os.sep)
+        return folders[-3] if len(folders) >= 3 else path
 
 class _NpuInductorPgoSearch:
     default_stream = c_void_p(0)
@@ -84,6 +102,12 @@ def _get_wrapper_lib(artifacts: Dict) -> str:
     hash_str = ''.join([v for k, v in artifacts.items() if k != 'name'])
     lib_dir = os.path.join(os.getcwd(), ".npu_kernels", name, hashlib.md5(hash_str.encode()).hexdigest())
     return os.path.join(lib_dir, "wrapper.so")
+
+def _get_pgo_lib(artifacts: Dict) -> str:
+    name = artifacts.get('name', 'default')
+    hash_str = ''.join([v for k, v in artifacts.items() if k != 'name'])
+    lib_dir = os.path.join(os.getcwd(), ".npu_kernels", name, hashlib.md5(hash_str.encode()).hexdigest())
+    return os.path.join(lib_dir, "pgo.so")
 
 
 class _AscendcFeature(Future):
@@ -128,3 +152,13 @@ def load_pgo_search(artifacts: Dict[str, str]):
     launcher = _get_wrapper_lib(artifacts)
     logging.info("Load pgo search for %s", launcher)
     return _NpuInductorPgoSearch(launcher)
+
+def async_compile_pgo(executor: Optional[AsyncCompile], artifacts: Dict[str, str]):
+    from torch._inductor import config
+    from npu_extension_for_inductor.common.debug import _get_asserts_base
+    launcher = _get_pgo_lib(artifacts)
+    asserts_base = _get_asserts_base()
+
+    logging.info("PGO compile for %s", launcher)
+    _aclnn_compiler.compile_ascendc(artifacts, os.path.dirname(launcher), asserts_base)
+    return _NpuInductorPgo(launcher)
