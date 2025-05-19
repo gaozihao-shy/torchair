@@ -80,8 +80,6 @@ def codegen_kernel_def(graph: FusedASCGraph, var_name=None) -> str:
         kernel_def.splice(f"{graph_fn}_artifacts['{k}'] = '''{v}'''")
     kernel_def.writeline(
         f"{var_name} = async_compile_ascendc(globals().get('async_compile', None), {graph_fn}_artifacts)")
-    kernel_def.writeline(
-        f"{var_name}_pgo = async_compile_pgo(globals().get('async_compile', None), {graph_fn}_artifacts)")
 
     return kernel_def.getvalue()
 
@@ -179,7 +177,7 @@ extern "C" int wrapper({signature}) {{
     return 0;
 }}
 
-extern "C" int wrapper_pgo({signature}) {{
+extern "C" int wrapper_pgo_search({signature}) {{
     {tiling_dtype} tiling_data;
     uint32_t workspace_size = 0;
     uint32_t block_dim = 0;

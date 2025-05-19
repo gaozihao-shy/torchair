@@ -367,7 +367,7 @@ class NPUKernel(Kernel):
             becnhmark_code.writeline(
                 "from npu_extension_for_inductor.compiler import async_compile as async_compile_ascendc")
             becnhmark_code.writeline(
-                "from npu_extension_for_inductor.compiler import async_compile_pgo")
+                "from npu_extension_for_inductor.compiler import load_pgo_search")
             becnhmark_code.writeline("from torch_npu.profiler.profiler import analyse")
             becnhmark_code.splice(self._kernel_def)
             becnhmark_code.splice('''
@@ -474,10 +474,10 @@ def write_to_outpot(perf_dict, config_file, prof_result_file):
                 becnhmark_code.writeline(f"torch.npu.synchronize()")
                 becnhmark_code.writeline(f"{self.kernel_name}({', '.join(call_args)})")
                 becnhmark_code.writeline(f"torch.npu.synchronize()")
-                becnhmark_code.writeline(f"{self.kernel_name}_pgo({', '.join(call_args)})")
+                becnhmark_code.writeline(f"{self.kernel_name}_pgo_search = load_pgo_search({self.kernel_name}_artifacts)")
                 becnhmark_code.splice(f'''
                     torch.npu.synchronize()
-                    {self.kernel_name}_pgo({', '.join(call_args)})  # 第一次调研触发TilingSearch 
+                    {self.kernel_name}_pgo_search({', '.join(call_args)})  # 触发TilingSearch
                     torch.npu.synchronize()
                     # 读取搜索空间
                     search_file, config_file, prof_result_file = get_serach_and_config_file({self.kernel_name}_artifacts)
@@ -549,9 +549,6 @@ def write_to_outpot(perf_dict, config_file, prof_result_file):
                             torch.npu.synchronize()
                             prof.step()
                 ''')
-                # becnhmark_code.writeline(f"torch.npu.synchronize()")
-                # becnhmark_code.writeline(f"{self.kernel_name}({', '.join(call_args)})")
-                # becnhmark_code.writeline(f"torch.npu.synchronize()")
             f.write(becnhmark_code.getvalue())
 
     def load(self, name: str, index: sympy.Expr):
@@ -829,7 +826,7 @@ class NpuWrapperCodeGen(WrapperCodeGen):
         self.header.splice(
             f"""
                 from npu_extension_for_inductor.compiler import async_compile as async_compile_ascendc
-                from npu_extension_for_inductor.compiler import async_compile_pgo
+                from npu_extension_for_inductor.compiler import load_pgo_search
             """
         )
 
