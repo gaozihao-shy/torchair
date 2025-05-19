@@ -170,23 +170,16 @@ extern "C" int wrapper({signature}) {{
     return 0;
 }}
 
-extern "C" int wrapper_pgo({signature}, uint32_t workspace_size, {tiling_dtype} *tiling_data) {{
-    uint32_t block_dim = 0;
+extern "C" int wrapper_pgo_mspti({signature}, uint32_t workspace_size, {tiling_dtype} *tiling_data) {{
+    uint32_t block_dim = tiling_data->block_dim;
     if (tiling_fn == nullptr || launch_fn == nullptr) {{
         if (tiling_fn == nullptr) std::cerr << "{graph.name} kernel tiling func not found" << std::endl;
         if (launch_fn == nullptr) std::cerr << "{graph.name} kernel launch func not found" << std::endl;
         return -1;
     }}
 
-    int64_t result = -1;
     if (tiling_data == nullptr) {{
-        result = tiling_fn({', '.join(tiling_args + ["tiling_data", "&workspace_size", "&block_dim", "nullptr"])});
-        if (result != 0) {{
-            std::cerr << "{graph.name} kernel tiling failed" << std::endl;
-            return -1;
-        }}
-    }} else {{
-        block_dim = tiling_data->block_dim;
+        std::cerr << "{graph.name} tiling data is null" << std::endl;
     }}
 
     void *current_stream = GetStream(stream);
@@ -206,7 +199,7 @@ extern "C" int wrapper_pgo({signature}, uint32_t workspace_size, {tiling_dtype} 
 
     {buffer_assign_pgo}
 
-    result = launch_fn({', '.join(["block_dim", "current_stream"] + launch_args + ["tiling_data"])});
+    int64_t result = launch_fn({', '.join(["block_dim", "current_stream"] + launch_args + ["tiling_data"])});
     if (workspace != nullptr) {{
         FreeWorkspace(workspace);
     }}
@@ -260,7 +253,7 @@ def codegen_pgo_def(graph: FusedASCGraph):
 typedef int64_t (*PgoTilingSearchType)({', '.join(pgo_tiling_signature)});
 typedef int64_t (*WrapperFuncType)({signature}, uint32_t workspace_size, {tiling_dtype} *tiling_data);
 static PgoTilingSearchType pgo_search_fn = reinterpret_cast<PgoTilingSearchType>(GetFunc("PgoTilingSearch"));
-static WrapperFuncType wrapper_fn = reinterpret_cast<WrapperFuncType>(GetWrapperFunc("wrapper_pgo"));
+static WrapperFuncType wrapper_fn = reinterpret_cast<WrapperFuncType>(GetWrapperFunc("wrapper_pgo_mspti"));
 
 #define ALIGN_SIZE (8)
 #define ALIGN_BUFFER(buffer, align)         \\\\
@@ -451,6 +444,26 @@ std::vector<{tiling_dtype}>::iterator end, size_t begin_index, std::vector<std::
     return 0;
 }}
 
+int64_t WriteConfigFile({tiling_dtype} *tiling) {{
+    std::ofstream outFile(config_file);
+    if (!outFile.is_open()) {{
+        std::cerr << "[PGO] write config file failed" << std::endl;
+        return -1;
+    }}
+    outFile << "1" << std::endl;
+    outFile << sizeof(tiling->block_dim)  << " " << tiling->block_dim  << ";";
+    outFile << sizeof(tiling->corenum)    << " " << tiling->corenum    << ";";
+    outFile << sizeof(tiling->ub_size)    << " " << tiling->ub_size    << ";";
+    outFile << sizeof(tiling->tiling_key) << " " << tiling->tiling_key << ";";
+    outFile << sizeof(tiling->hbm_size)   << " " << tiling->hbm_size   << ";";
+    outFile << sizeof(tiling->s0)         << " " << tiling->s0         << ";";
+    outFile << sizeof(tiling->s1)         << " " << tiling->s1         << ";";
+    outFile << sizeof(tiling->z0t_size)   << " " << tiling->z0t_size   << ";";
+    outFile << sizeof(tiling->z0Tb_size)  << " " << tiling->z0Tb_size  << ";" << std::endl;
+    outFile.close();
+    return 0;
+}}
+
 int64_t MsptiPgoTiling({mspti_pgo_tiling_signature}, {tiling_dtype} *tiling_data, uint32_t workspace_size, const char *search_file) {{
     auto start_pgo_tiling = std::chrono::high_resolution_clock::now();
 
@@ -507,7 +520,7 @@ int64_t MsptiPgoTiling({mspti_pgo_tiling_signature}, {tiling_dtype} *tiling_data
     << worst_tiling_data.z0t_size << ",z0Tb_size:" << worst_tiling_data.z0Tb_size  << "]" << std::endl;
 
     tiling_data = &best_tiling_data;
-
+    WriteConfigFile(tiling_data);
     auto end_pgo_tiling = std::chrono::high_resolution_clock::now();
     auto pgo_tiling_duration = std::chrono::duration_cast<std::chrono::nanoseconds>(end_pgo_tiling - start_pgo_tiling).count();
     DLOG() << "{graph.name} tiling cost: " << pgo_tiling_duration << "ns" << std::endl;
