@@ -79236,3 +79236,149 @@ def MoeReRouting(tokens: Tensor,
     expert_token_num = Tensor(op, output_index)
     output_index += 1
     return permute_tokens, permute_per_token_scales, permute_token_idx, expert_token_num
+
+
+# This api is auto-generated from IR GroupedMatMulAlltoAllv
+@auto_convert_to_tensor([False, False, False, False, False, False], [False, False, True, True, True, True], inputs_tensor_type=[TensorType.TT_UNKNOWN, TensorType.TT_UNKNOWN, TensorType.TT_INDEX_NUMBER, TensorType.TT_INDEX_NUMBER, TensorType.TT_UNKNOWN, TensorType.TT_UNKNOWN])
+def GroupedMatMulAlltoAllv(gmm_x: Tensor, gmm_weight: Tensor, send_counts_tensor: Optional[Tensor], recv_counts_tensor: Optional[Tensor], mm_x: Optional[Tensor], mm_weight: Optional[Tensor], *, hcom: str, ep_world_size: int, send_counts: List[int], recv_counts: List[int], trans_gmm_weight: bool=False, trans_mm_weight: bool=False, dependencies=[], node_name=None):
+    """REG_OP(GroupedMatMulAlltoAllv)\n
+.INPUT(gmm_x, TensorType({DT_FLOAT16, DT_BF16}))\n
+.INPUT(gmm_weight, TensorType({DT_FLOAT16, DT_BF16}))\n
+.OPTIONAL_INPUT(send_counts_tensor, TensorType({DT_INT32, DT_INT64}))\n
+.OPTIONAL_INPUT(recv_counts_tensor, TensorType({DT_INT32, DT_INT64}))\n
+.OPTIONAL_INPUT(mm_x, TensorType({DT_FLOAT16, DT_BF16}))\n
+.OPTIONAL_INPUT(mm_weight, TensorType({DT_FLOAT16, DT_BF16}))\n
+.OUTPUT(y, TensorType({DT_FLOAT16, DT_BF16}))\n
+.OUTPUT(mm_y_optional, TensorType({DT_FLOAT16, DT_BF16}))\n
+.REQUIRED_ATTR(hcom, String)\n
+.REQUIRED_ATTR(ep_world_size, Int)\n
+.REQUIRED_ATTR(send_counts, ListInt)\n
+.REQUIRED_ATTR(recv_counts, ListInt)\n
+.ATTR(trans_gmm_weight, Bool, false)\n
+.ATTR(trans_mm_weight, Bool, false)\n
+"""
+
+    # process inputs
+    inputs = {
+        "gmm_x": gmm_x,
+        "gmm_weight": gmm_weight,
+        "send_counts_tensor": send_counts_tensor,
+        "recv_counts_tensor": recv_counts_tensor,
+        "mm_x": mm_x,
+        "mm_weight": mm_weight,
+    }
+
+    # process attrs
+    attrs = {
+        "hcom": attr.Str(hcom),
+        "ep_world_size": attr.Int(ep_world_size),
+        "send_counts": attr.ListInt(send_counts),
+        "recv_counts": attr.ListInt(recv_counts),
+        "trans_gmm_weight": attr.Bool(trans_gmm_weight),
+        "trans_mm_weight": attr.Bool(trans_mm_weight),
+    }
+
+    # process outputs
+    outputs = [
+    "y",
+    "mm_y_optional",
+    ]
+
+    return ge_op(
+        op_type="GroupedMatMulAlltoAllv",
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
+        dependencies=dependencies,
+        ir=IrDef("GroupedMatMulAlltoAllv") \
+        .input("gmm_x", "DT_FLOAT16, DT_BF16") \
+        .input("gmm_weight", "DT_FLOAT16, DT_BF16") \
+        .optional_input("send_counts_tensor", "DT_INT32, DT_INT64") \
+        .optional_input("recv_counts_tensor", "DT_INT32, DT_INT64") \
+        .optional_input("mm_x", "DT_FLOAT16, DT_BF16") \
+        .optional_input("mm_weight", "DT_FLOAT16, DT_BF16") \
+        .required_attr("hcom", attr.Str) \
+        .required_attr("ep_world_size", attr.Int) \
+        .required_attr("send_counts", attr.ListInt) \
+        .required_attr("recv_counts", attr.ListInt) \
+        .attr("trans_gmm_weight", attr.Bool(False)) \
+        .attr("trans_mm_weight", attr.Bool(False)) \
+        .output("y" , "DT_FLOAT16, DT_BF16") \
+        .output("mm_y_optional" , "DT_FLOAT16, DT_BF16")
+    )
+
+
+# This api is auto-generated from IR AlltoAllvGroupedMatMul
+@auto_convert_to_tensor([False, False, False, False, False, False], [False, False, True, True, True, True], inputs_tensor_type=[TensorType.TT_UNKNOWN, TensorType.TT_UNKNOWN, TensorType.TT_INDEX_NUMBER, TensorType.TT_INDEX_NUMBER, TensorType.TT_UNKNOWN, TensorType.TT_UNKNOWN])
+def AlltoAllvGroupedMatMul(gmm_x: Tensor, gmm_weight: Tensor, send_counts_tensor: Optional[Tensor], recv_counts_tensor: Optional[Tensor], mm_x: Optional[Tensor], mm_weight: Optional[Tensor], *, hcom: str, ep_world_size: int, send_counts: List[int], recv_counts: List[int], trans_gmm_weight: bool=False, trans_mm_weight: bool=False, permute_out_flag: bool=False, dependencies=[], node_name=None):
+    """REG_OP(AlltoAllvGroupedMatMul)\n
+.INPUT(gmm_x, TensorType({DT_FLOAT16, DT_BF16}))\n
+.INPUT(gmm_weight, TensorType({DT_FLOAT16, DT_BF16}))\n
+.OPTIONAL_INPUT(send_counts_tensor, TensorType({DT_INT32, DT_INT64}))\n
+.OPTIONAL_INPUT(recv_counts_tensor, TensorType({DT_INT32, DT_INT64}))\n
+.OPTIONAL_INPUT(mm_x, TensorType({DT_FLOAT16, DT_BF16}))\n
+.OPTIONAL_INPUT(mm_weight, TensorType({DT_FLOAT16, DT_BF16}))\n
+.OUTPUT(gmm_y, TensorType({DT_FLOAT16, DT_BF16}))\n
+.OUTPUT(mm_y_optional, TensorType({DT_FLOAT16, DT_BF16}))\n
+.OUTPUT(permute_out_optional, TensorType({DT_FLOAT16, DT_BF16}))\n
+.REQUIRED_ATTR(hcom, String)\n
+.REQUIRED_ATTR(ep_world_size, Int)\n
+.REQUIRED_ATTR(send_counts, ListInt)\n
+.REQUIRED_ATTR(recv_counts, ListInt)\n
+.ATTR(trans_gmm_weight, Bool, false)\n
+.ATTR(trans_mm_weight, Bool, false)\n
+.ATTR(permute_out_flag, Bool, false)\n
+"""
+
+    # process inputs
+    inputs = {
+        "gmm_x": gmm_x,
+        "gmm_weight": gmm_weight,
+        "send_counts_tensor": send_counts_tensor,
+        "recv_counts_tensor": recv_counts_tensor,
+        "mm_x": mm_x,
+        "mm_weight": mm_weight,
+    }
+
+    # process attrs
+    attrs = {
+        "hcom": attr.Str(hcom),
+        "ep_world_size": attr.Int(ep_world_size),
+        "send_counts": attr.ListInt(send_counts),
+        "recv_counts": attr.ListInt(recv_counts),
+        "trans_gmm_weight": attr.Bool(trans_gmm_weight),
+        "trans_mm_weight": attr.Bool(trans_mm_weight),
+        "permute_out_flag": attr.Bool(permute_out_flag),
+    }
+
+    # process outputs
+    outputs = [
+    "gmm_y",
+    "mm_y_optional",
+    "permute_out_optional",
+    ]
+
+    return ge_op(
+        op_type="AlltoAllvGroupedMatMul",
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
+        dependencies=dependencies,
+        ir=IrDef("AlltoAllvGroupedMatMul") \
+        .input("gmm_x", "DT_FLOAT16, DT_BF16") \
+        .input("gmm_weight", "DT_FLOAT16, DT_BF16") \
+        .optional_input("send_counts_tensor", "DT_INT32, DT_INT64") \
+        .optional_input("recv_counts_tensor", "DT_INT32, DT_INT64") \
+        .optional_input("mm_x", "DT_FLOAT16, DT_BF16") \
+        .optional_input("mm_weight", "DT_FLOAT16, DT_BF16") \
+        .required_attr("hcom", attr.Str) \
+        .required_attr("ep_world_size", attr.Int) \
+        .required_attr("send_counts", attr.ListInt) \
+        .required_attr("recv_counts", attr.ListInt) \
+        .attr("trans_gmm_weight", attr.Bool(False)) \
+        .attr("trans_mm_weight", attr.Bool(False)) \
+        .attr("permute_out_flag", attr.Bool(False)) \
+        .output("gmm_y" , "DT_FLOAT16, DT_BF16") \
+        .output("mm_y_optional" , "DT_FLOAT16, DT_BF16") \
+        .output("permute_out_optional" , "DT_FLOAT16, DT_BF16")
+    )
