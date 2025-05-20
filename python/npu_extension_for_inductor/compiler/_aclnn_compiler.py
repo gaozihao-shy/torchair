@@ -262,8 +262,10 @@ class NpuContext:
             torch_npu_dir = os.path.dirname(torch_npu.__file__)
             ascend_dir = os.path.dirname(os.getenv("ASCEND_OPP_PATH", "/usr/local/Ascend/latest/opp"))
             torch_dir = os.path.dirname(torch.__file__)
-            self.compile_flags = [f"-I{v}/include" for v in [ascend_dir, torch_dir, torch_npu_dir]]
+            mspti_lib_dir = os.path.join(ascend_dir, "tools/mspti")
+            self.compile_flags = [f"-I{v}/include" for v in [ascend_dir, mspti_lib_dir, torch_dir, torch_npu_dir]]
             self.compile_flags.extend([f"-L{ascend_dir}/lib64", f"-lascendcl", f"-lnnopbase"])
+            self.compile_flags.extend([f"-L{mspti_lib_dir}/lib64", f"-lmspti"])
             self.compile_flags.extend([f"-L{torch_npu_dir}/lib", f"-ltorch_npu"])
         else:
             from pathlib import Path

@@ -369,9 +369,9 @@ void SetUpMspti(msptiSubscriberHandle* subscriber) {{
 
 void TearDownMspti(msptiSubscriberHandle* subscriber) {{
     DLOG() << "[mspti] tear down mspti" << std::endl;
-    msptiActivityFlushAll(1);
     msptiUnsubscribe(*subscriber);
     msptiActivityDisable(MSPTI_ACTIVITY_KIND_KERNEL);
+    msptiActivityFlushAll(1);
 }}
 
 int64_t LoadTilingData(const char *search_file, std::vector<{tiling_dtype}> *tiling_list) {{
@@ -418,7 +418,7 @@ std::vector<{tiling_dtype}>::iterator end, size_t begin_index, std::vector<std::
     for (auto it = begin; it != end; ++it, ++i) {{
         {tiling_dtype} tiling = *it;
         for (int j = 0; j < loop; ++j) {{
-            result = wrapper_fn({', '.join(pgo_args + ["stream"])}, workspace_size, &tiling);
+            result = wrapper_fn({', '.join(pgo_args + ["stream", "workspace_size", "&tiling"])});
             if (result != 0) {{
                 std::cerr << "[PGO] {graph.name} launch failed case_num:" << begin_index + i << ", loop:" << j << std::endl;
                 TearDownMspti(&subscriber);
@@ -441,7 +441,6 @@ std::vector<{tiling_dtype}>::iterator end, size_t begin_index, std::vector<std::
       DLOG() << "begin_index: " << begin_index << ", g_profiling_map size = " << g_profiling_map.size() << " < " 
       << batch_size * loop << ", flush count:" << flush_count << std::endl;
       SetUpMspti(&subscriber);
-      aclrtSynchronizeStream(stream);
       TearDownMspti(&subscriber);
       std::this_thread::sleep_for(std::chrono::seconds(1));
     }}
@@ -550,8 +549,10 @@ int64_t MsptiPgoTiling({mspti_pgo_tiling_signature}, {tiling_dtype} *tiling_data
     tiling_data = &best_tiling_data;
     WriteConfigFile(tiling_data);
     auto end_pgo_tiling = std::chrono::high_resolution_clock::now();
-    auto pgo_tiling_duration = std::chrono::duration_cast<std::chrono::nanoseconds>(end_pgo_tiling - start_pgo_tiling).count();
-    DLOG() << "{graph.name} tiling cost: " << pgo_tiling_duration << "ns" << std::endl;
+    auto pgo_tiling_duration = std::chrono::duration_cast<std::chrono::seconds>(end_pgo_tiling - start_pgo_tiling).count();
+    double pgo_tiling_duration_minute = static_cast<double>(pgo_tiling_duration) / 60;
+    pgo_tiling_duration_minute = std::round(pgo_tiling_duration_minute * 100) / 100;
+    DLOG() << "{graph.name} tiling cost: " << pgo_tiling_duration_minute << "m(" << pgo_tiling_duration << "s)" << std::endl;
     return 0;
 }}
 
