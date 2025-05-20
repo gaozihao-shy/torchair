@@ -432,9 +432,14 @@ class NPUKernel(Kernel):
                         f"{buffer} = rand_strided({tuple(layout.size)}, {tuple(layout.stride)}, "
                         f"device='{layout.device}', dtype={layout.dtype})")
                 call_args = used_buffers + [str(v) for v in self.fused_graph.size_vars]
+                ascend_dir = os.path.dirname(os.getenv("ASCEND_OPP_PATH", "/usr/local/Ascend/latest/opp"))
+                mspti_lib_path = os.path.join(ascend_dir, "tools/mspti/lib64/libmspti.so")
+                becnhmark_code.writeline(f"import os")
+                becnhmark_code.writeline(f"os.environ['LD_PRELOAD'] = '{mspti_lib_path}'")
                 becnhmark_code.writeline(f"torch.npu.synchronize()")
                 becnhmark_code.writeline(f"{self.kernel_name}_pgo({', '.join(call_args)})")
                 becnhmark_code.writeline(f"torch.npu.synchronize()")
+                becnhmark_code.writeline(f"del os.environ['LD_PRELOAD']")
             
             content = becnhmark_code.getvalue()
             import re
