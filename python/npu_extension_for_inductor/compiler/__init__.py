@@ -85,7 +85,7 @@ def _get_wrapper_lib(artifacts: Dict) -> str:
 
 def _get_pgo_lib(artifacts: Dict) -> str:
     name = artifacts.get('name', 'default')
-    hash_str = ''.join([v for k, v in artifacts.items() if k != 'name'])
+    hash_str = ''.join([v for k, v in artifacts.items() if k != 'name' and k != 'pgo'])
     lib_dir = os.path.join(os.getcwd(), ".npu_kernels", name, hashlib.md5(hash_str.encode()).hexdigest())
     return os.path.join(lib_dir, "pgo.so")
 
