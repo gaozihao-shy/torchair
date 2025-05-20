@@ -390,7 +390,7 @@ std::vector<{tiling_dtype}>::iterator end, size_t begin_index, std::vector<std::
     for (auto it = begin; it != end; ++it, ++i) {{
         {tiling_dtype} tiling = *it;
         for (int j = 0; j < loop; ++j) {{
-            result = wrapper_fn(in_ptr0, out_ptr0, s0, s1, stream, workspace_size, &tiling);
+            result = wrapper_fn({', '.join(pgo_args + ["stream"])}, workspace_size, &tiling);
             if (result != 0) {{
                 std::cerr << "[PGO] {graph.name} launch failed case_num:" << begin_index + i << ", loop:" << j << std::endl;
                 TearDownMspti(&subscriber);
