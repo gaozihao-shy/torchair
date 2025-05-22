@@ -25,15 +25,14 @@ from torchair._ge_concrete_graph.supported_declaration import _TypedTensor, F32,
 
 @register_fx_node_ge_converter(torch.ops.npu.npu_fused_matmul.default)
 def conveter_npu_npu_fused_matmul(
-    c_input: Tensor,
+    x: Tensor,
     weight: Tensor,
-    v_input: Optional[Tensor] = None,
     bias: Optional[Tensor] = None,
-    op_type: Optional[str] = "",
-    enable_hf32: Optional[bool] = False,
+    x3: Optional[Tensor] = None,
+    fused_op_type: Optional[str] = "",
     meta_outputs: TensorSpec = None,
 ):
-    """NB: npu::npu_fused_matmul(Tensor c_input, Tensor weight, *, Tensor? v_input=None, Tensor? bias=None, str op_type="", bool enable_hf32=False) -> Tensor
+    """NB: npu::npu_fused_matmul(Tensor x, Tensor weight, *, Tensor? bias=None, Tensor? x3=None, str fused_op_type='') -> Tensor
     """
 
-    return ge.FusedMatMul(c_input, weight, v_input=v_input, bias=bias, op_type=op_type, enable_hf32=enable_hf32)
+    return ge.FusedMatMul(x, weight, bias=bias, x3=x3, transpose_x1 = False, transpose_x2 = False, enable_hf32=False, fused_op_type=fused_op_type)
