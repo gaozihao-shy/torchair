@@ -451,14 +451,14 @@ class NPUKernel(Kernel):
 
     def _load_indirect_buffer(self, name):
         buf: ASCBuffer = self.get_asc_buffer(name)
-        exist_tensor = self.graph.get_tensor(name)
+        exist_tensor = self.graph.get_input_tensor(name)
         if exist_tensor is not None:
             return exist_tensor
         return buf.bind(self.graph.input(name, buf.asc_dtype))
 
     def _load_buffer(self, name, loop: Loop):
         buf: ASCBuffer = self.get_asc_buffer(name)
-        exist_tensor = self.graph.get_tensor(name)
+        exist_tensor = self.graph.get_input_tensor(name)
         if exist_tensor is not None:
             return exist_tensor, loop
         return buf.bind(self.graph.input(name, buf.asc_dtype)), loop

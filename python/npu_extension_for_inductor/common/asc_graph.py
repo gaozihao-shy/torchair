@@ -87,6 +87,13 @@ class ASCGraph:
             return _Tensor(op.y)
         return None
 
+    def get_input_tensor(self, name):
+        try:
+            index = self.inputs.index(name)
+            return self.get_tensor(f'data{index if index > 0 else ""}')
+        except ValueError:
+            return None
+
     def input(self, name, dtype, *, outer_name=None):
         outer_name = outer_name or name
         self.inputs.append(name)
