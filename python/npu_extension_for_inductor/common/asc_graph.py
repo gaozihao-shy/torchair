@@ -142,8 +142,9 @@ class FusedASCGraph:
         buffer_writes = sum([g.outputs for g in subgraphs], [])
         buffer_reads = sum([g.inputs for g in subgraphs], [])
 
-        self.inputs: List[str] = list(set(buffer_reads) - set(buffer_writes))  # kernel输入地址
-        self.outputs: List[str] = list(outputs)  # kernel输出地址
+        self.inputs: List[str] = [buf for buf in list(dict.fromkeys(
+            buffer_reads)) if buf not in buffer_writes]  # kernel输入地址
+        self.outputs: List[str] = outputs  # kernel输出地址
         # Tiling使用的symbols，与外部传参的顺序一致
         self.size_vars = sorted(set(sum([list(g.size_vars) for g in subgraphs], [])))
 

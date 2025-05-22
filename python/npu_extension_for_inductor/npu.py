@@ -1,3 +1,4 @@
+from collections import OrderedDict
 import dataclasses
 import functools
 import itertools
@@ -148,6 +149,15 @@ class Reduction:
         return self.src
 
 
+def _get_nodes_outputs(nodes: List[BaseSchedulerNode]):
+    buffers = []
+    for node in nodes:
+        user_nodes = set(user.node for user in node.users)
+        if not user_nodes.issubset(nodes):
+            buffers.append(node.node.name)
+    return list(OrderedDict.fromkeys(buffers))
+
+
 class NPUKernel(Kernel):
     overrides = NPUOverrides
     _index = 0
@@ -165,11 +175,7 @@ class NPUKernel(Kernel):
         self._asc_buffer: Dict[str:ASCBuffer] = {}
         self._torch_arg_wrappers = dict()
         self._nodes = nodes
-        self._outputs = set()
-        for node in nodes:
-            user_nodes = set(user.node for user in node.users)
-            if not user_nodes.issubset(nodes):
-                self._outputs.add(node.node.name)
+        self._outputs = _get_nodes_outputs(nodes)
 
     @property
     def graph(self):
