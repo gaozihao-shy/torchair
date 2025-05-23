@@ -9,7 +9,7 @@ export ENABLE_ACLGRAPH=0
 export ENABLE_PROFILE=0
 export LAYER_NUM=94
 
-cann_path=/usr/local/Ascend/latest
+cann_path=/usr/local/Ascend/ascend-toolkit/latest
 source $cann_path/bin/setenv.bash
 export ASCEND_HOME_PATH=$cann_path
 export ASCEND_GLOBAL_LOG_LEVEL=3
