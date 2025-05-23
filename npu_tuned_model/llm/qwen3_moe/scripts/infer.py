@@ -24,7 +24,7 @@ import torch
 CUR_DIR = os.path.dirname(__file__)
 ROOT_DIR = os.path.realpath(os.path.join(CUR_DIR, ".."))
 sys.path.append(ROOT_DIR)
-from runner_deepseek import DeepSeekRunner
+from runner_qwen3_moe import Qwen3MoeRunner
 
 root_logger = logging.getLogger()
 root_logger.handlers.clear()
@@ -86,9 +86,9 @@ def parse_args():
     return parser_args
 
 
-def run_deepseek(model_path, execute_mode, **kwargs):
+def run_qwen3_moe(model_path, execute_mode, **kwargs):
     preset_prompts = generate_prompt(1, args.tokenizer_mode)
-    model_runner = DeepSeekRunner(model_path, execute_mode, **kwargs)
+    model_runner = Qwen3MoeRunner(model_path, execute_mode, **kwargs)
     # 表示在图模式下开启算子二进制复用，提高图模式下编译阶段性能
     torch.npu.set_compile_mode(jit_compile=False)
     model_runner.init_model()
@@ -116,5 +116,5 @@ if __name__ == "__main__":
     }
     config = {**model_config, **run_config}
     os.environ["EXE_MODE"] = args.execute_mode
-    run_deepseek(args.model_path, args.execute_mode, **config)
+    run_qwen3_moe(args.model_path, args.execute_mode, **config)
     logging.info("model run success")

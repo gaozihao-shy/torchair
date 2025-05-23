@@ -24,7 +24,7 @@ import torch
 import torch_npu
 
 from engine.model_runner import ModelRunner
-from models.modeling_deepseek import DeepseekV3ForCausalLM
+from models.modeling_qwen3_moe import Qwen3MoeForCausalLM
 
 root_logger = logging.getLogger()
 root_logger.handlers.clear()
@@ -58,7 +58,7 @@ def get_decode_mask(mask_length, device, position):
     return decode_mask
 
 
-class DeepSeekRunner(ModelRunner):
+class Qwen3MoeRunner(ModelRunner):
     def __init__(self, model_path, execute_mode, **kwargs):
         super().__init__(model_path, execute_mode, **kwargs)
         self.enable_mla = kwargs.get("enable_mla", 0)
@@ -75,8 +75,8 @@ class DeepSeekRunner(ModelRunner):
             config = None
         else:
             self.use_pretrained_model = False
-            from models.configuration_deepseek import DeepseekV3Config as config
-        super().init_model(DeepseekV3ForCausalLM, config)
+            from models.configuration_qwen3_moe import Qwen3MoeConfig as config
+        super().init_model(Qwen3MoeForCausalLM, config)
     
     @override        
     def mark_inputs(self, model_inputs):
@@ -168,8 +168,7 @@ class DeepSeekRunner(ModelRunner):
         inputs = tokenizer(prompts, **kwargs).to(self.device)
 
         # get init input_dict
-        share_mask_tril = get_init_attn_mask(self.max_position_embeddings, self.device, valid_len=self.input_max_len)
-        share_mask_tril = share_mask_tril[None, None, ...]
+        share_mask_tril = get_init_attn_mask(2048, self.device)
         
         input_lens = copy.deepcopy(inputs.input_ids.size()[1])
         logging.info("Prompt lens is : %d", input_lens)

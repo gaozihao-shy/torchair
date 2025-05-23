@@ -1,16 +1,18 @@
-export WORLD_SIZE=8
-export MODEL_NAME="deepseek_v3"
+export WORLD_SIZE=16
+export MODEL_NAME="qwen3_moe"
 export MODEL_DIR=$1
-export INPUT_MAX_LEN=24
-export MAX_NEW_TOKENS=64
+export INPUT_MAX_LEN=4080
+export MAX_NEW_TOKENS=16
 export BATCH_SIZE=1
-export EXE_MODE="dynamo"
+export EXE_MODE="eager"
 export ENABLE_ACLGRAPH=0
+export ENABLE_PROFILE=0
+export LAYER_NUM=94
 
 cann_path=/usr/local/Ascend/latest
 source $cann_path/bin/setenv.bash
 export ASCEND_HOME_PATH=$cann_path
-export ASCEND_GLOBAL_LOG_LEVEL=1
+export ASCEND_GLOBAL_LOG_LEVEL=3
 export ASCEND_SLOG_PRINT_TO_STDOUT=0
 
 export MASTER_ADDR="127.0.0.1"
@@ -28,7 +30,7 @@ do
     export LOCAL_RANK=$i
     export RANK_ID=$i
     python3 infer.py \
-            --model_name=${MODEL_NAME} --model_path=${MODEL_DIR} --tokenizer_mode=chat \
+            --model_name=${MODEL_NAME} --model_path=${MODEL_DIR} --tokenizer_mode=default \
             --input_max_len=${INPUT_MAX_LEN} --max_new_tokens=${MAX_NEW_TOKENS} --batch_size=${BATCH_SIZE} \
             --execute_mode=${EXE_MODE} &> ${RES_PATH}/log_${LOCAL_RANK}.log &
 done
