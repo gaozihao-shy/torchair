@@ -111,8 +111,15 @@ def _compile_py_code(py_code: str):
 
 
 def _patch_user_const(code: types.CodeType):
-    consts = tuple(f'<user_class>{c.__module__}|{c.__name__}' if isinstance(c, type) else c for c in code.co_consts)
-    return code.replace(co_consts=consts)
+    consts = []
+    for c in code.co_consts:
+        if isinstance(c, type):
+            consts.append(f'<user_class>{c.__module__}|{c.__name__}')
+        elif isinstance(c, torch.dtype):
+            consts.append(f'<torch_dtype>{str(c)}')
+        else:
+            consts.append(c)
+    return code.replace(co_consts=tuple(consts))
 
 
 def _depatch_user_const(code: types.CodeType):
@@ -121,6 +128,9 @@ def _depatch_user_const(code: types.CodeType):
         if isinstance(c, str) and c.startswith('<user_class>'):
             module, name = c[len('<user_class>'):].split('|')
             consts.append(importlib.import_module(module).__dict__[name])
+        elif isinstance(c, str) and c.startswith('<torch_dtype>'):
+            dtype_str = c[len('<torch_dtype>'):]
+            consts.append(eval(dtype_str))
         else:
             consts.append(c)
     return code.replace(co_consts=tuple(consts))
