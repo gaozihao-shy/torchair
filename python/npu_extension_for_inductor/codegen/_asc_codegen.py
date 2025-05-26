@@ -124,7 +124,7 @@ typedef int64_t (*PGOTilingFuncType)({', '.join(pgo_tiling_signature)});
 static TilingFuncType tiling_fn = reinterpret_cast<TilingFuncType>(GetFunc("AutofuseTiling"));
 static LaunchFuncType launch_fn = reinterpret_cast<LaunchFuncType>(GetFunc("AutofuseLaunch"));
 static PGOTilingFuncType pgo_tiling_fn = reinterpret_cast<PGOTilingFuncType>(GetFunc("PgoAutofuseTiling"));
-static PGOTilingFuncType pgo_search_fn = reinterpret_cast<PGOTilingFuncType>(GetFunc("PgoTilingSearch"));
+// static PGOTilingFuncType pgo_search_fn = reinterpret_cast<PGOTilingFuncType>(GetFunc("PgoTilingSearch"));
 const static bool pgo_enable = std::getenv("EXPERIMENTAL_AUTOFUSE_PGO") != nullptr;
 
 extern "C" int wrapper({signature}) {{
@@ -182,19 +182,19 @@ extern "C" int wrapper({signature}) {{
 }}
 
 extern "C" int wrapper_pgo_search({signature}) {{
-    {tiling_dtype} tiling_data;
-    uint32_t workspace_size = 0;
-    uint32_t block_dim = 0;
-    if (pgo_search_fn == nullptr) {{
-        std::cerr << "{graph.name} kernel pgo search tiling func not found" << std::endl;
-        return -1;
-    }}
-    int64_t result = pgo_search_fn((char *)search_file, {', '.join(tiling_args + ["&tiling_data", "&workspace_size", "&block_dim", "nullptr"])});
-    if (result != 0) {{
-        std::cerr << "{graph.name} kernel tiling failed" << std::endl;
-        return -1;
-    }}
-    DLOG() << "PGP block_dim: " << block_dim << std::endl;
+    //{tiling_dtype} tiling_data;
+    //uint32_t workspace_size = 0;
+    //uint32_t block_dim = 0;
+    //if (pgo_search_fn == nullptr) {{
+    //    std::cerr << "{graph.name} kernel pgo search tiling func not found" << std::endl;
+    //    return -1;
+    //}}
+    //int64_t result = pgo_search_fn((char *)search_file, {', '.join(tiling_args + ["&tiling_data", "&workspace_size", "&block_dim", "nullptr"])});
+    //if (result != 0) {{
+    //    std::cerr << "{graph.name} kernel tiling failed" << std::endl;
+    //    return -1;
+    //}}
+    //DLOG() << "PGP block_dim: " << block_dim << std::endl;
     return 0;
 }}
 
@@ -263,7 +263,7 @@ def codegen_pgo_def(graph: FusedASCGraph):
     tiling_signature.append(f"uint32_t *workspace_size")
     tiling_signature.append(f"uint32_t *block_dim")
     tiling_signature.append(f"void *resource_limit")
-    pgo_tiling_signature = ["char* file"] + tiling_signature
+    #pgo_tiling_signature = ["char* file"] + tiling_signature
 
     # mspti_pgo_tiling_all_args = [TensorArg(v) for v in graph.args] + symbols + [stream]
     mspti_pgo_tiling_signature = ', '.join([v.signature for v in all_args])
@@ -272,6 +272,7 @@ def codegen_pgo_def(graph: FusedASCGraph):
     launch_args = [v.name for v in itertools.chain(inputs, outputs, workspaces)]
     launch_signature = ["uint32_t block_dim", "void *stream"]
     launch_signature.extend([v.signature for v in itertools.chain(inputs, outputs, workspaces)])
+    pgo_tiling_signature = ["char* file"] + tiling_signature + [v.signature for v in itertools.chain(inputs, outputs)] + ["void *stream", "void *prof_callback"]
     launch_signature.append(f"{tiling_dtype} *tiling_data")
 
     pgo_all_args = [TensorArg(v) for v in graph.args] + symbols
@@ -466,8 +467,75 @@ std::vector<{tiling_dtype}>::iterator end, size_t begin_index, std::vector<std::
         DLOG() << "Tiling case: " << begin_index + i << ", valid count: " << loop << ", average duration: "
         << average_duration << ", tilingdata[block_dim:" << tiling_data.block_dim << ",corenum:" << tiling_data.corenum
         << ",ub_size:" << tiling_data.ub_size << ",tiling_key:" << tiling_data.tiling_key << ",hbm_size:" << tiling_data.hbm_size 
-        << ",z0t_size:" << tiling_data.z0t_size << ",z0Tb_size:" << tiling_data.z0Tb_size  << "]" << std::endl;
+        // << ",z0t_size:" << tiling_data.z0t_size << ",z0Tb_size:" << tiling_data.z0Tb_size  << "]" << std::endl;
+        << "]" << std::endl;
     }}
+    return 0;
+}}
+
+extern "C" long int PGOGetProfiling({mspti_pgo_tiling_signature}, uint32_t workspace_size, AutofuseTilingData* tilingData, float* outCostTime) {{
+    g_profiling_map.clear();
+    msptiSubscriberHandle subscriber;
+    SetUpMspti(&subscriber);
+
+    int batch_size = 1;
+    int64_t result = -1;
+    int i = 0;
+
+    for (int j = 0; j < loop; ++j) {{
+        result = wrapper_fn({', '.join(pgo_args + ["stream", "workspace_size", "tilingData"])});
+        if (result != 0) {{
+            // std::cerr << "[PGO] {graph.name} launch failed case_num:" << begin_index + i << ", loop:" << j << std::endl;
+            TearDownMspti(&subscriber);
+            return -1;
+        }}
+    }}
+
+
+    result = aclrtSynchronizeStream(stream);
+    if (result != 0) {{
+        // std::cerr << "[PGO] {graph.name} sync stream failed, begin_index:" << begin_index << std::endl;
+        TearDownMspti(&subscriber);
+        return -1;
+    }}
+
+    int flush_count = 0;
+    while (g_profiling_map.size() < batch_size * loop && flush_count < max_flush_times) {{
+      flush_count++;
+      //DLOG() << "begin_index: " << begin_index << ", g_profiling_map size = " << g_profiling_map.size() << " < " 
+      //<< batch_size * loop << ", flush count:" << flush_count << std::endl;
+      SetUpMspti(&subscriber);
+      TearDownMspti(&subscriber);
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }}
+    TearDownMspti(&subscriber);
+
+    DLOG() << "batch size: " << batch_size << ", g_profiling_map size: " << g_profiling_map.size() << std::endl;
+    if (g_profiling_map.size() < batch_size * loop) {{
+        std::cerr << "[PGO] {graph.name} batch_size * loop not equals to g_profiling_map size" << std::endl;
+        return -1;
+    }}
+
+    auto it = g_profiling_map.begin();
+    for (uint64_t i = 0; i < batch_size; ++i) {{
+        int loop_count = 0;
+        int total_duration = 0;
+        for (uint64_t j = 0; j < loop; ++j) {{
+            msptiActivityKernel* kernel = reinterpret_cast<msptiActivityKernel*>(it->second);
+            total_duration += kernel->end - kernel->start;
+            std::advance(it, 1);
+        }}
+        //auto tiling_data = *(begin + i);
+        float average_duration = static_cast<float>(total_duration) / loop;
+        *outCostTime = average_duration;
+        //result_list->push_back(std::make_pair(begin_index + i, average_duration));
+        //DLOG() << "Tiling case: " << begin_index + i << ", valid count: " << loop << ", average duration: "
+        //<< average_duration << ", tilingdata[block_dim:" << tiling_data.block_dim << ",corenum:" << tiling_data.corenum
+        //<< ",ub_size:" << tiling_data.ub_size << ",tiling_key:" << tiling_data.tiling_key << ",hbm_size:" << tiling_data.hbm_size 
+        // << ",z0t_size:" << tiling_data.z0t_size << ",z0Tb_size:" << tiling_data.z0Tb_size  << "]" << std::endl;
+        //<< "]" << std::endl;
+    }}
+    DLOG() << "outCostTime:" << *outCostTime << std::endl;
     return 0;
 }}
 
@@ -483,10 +551,10 @@ int64_t WriteConfigFile({tiling_dtype} *tiling) {{
     outFile << sizeof(tiling->ub_size)    << " " << tiling->ub_size    << ";";
     outFile << sizeof(tiling->tiling_key) << " " << tiling->tiling_key << ";";
     outFile << sizeof(tiling->hbm_size)   << " " << tiling->hbm_size   << ";";
-    outFile << sizeof(tiling->s0)         << " " << tiling->s0         << ";";
-    outFile << sizeof(tiling->s1)         << " " << tiling->s1         << ";";
-    outFile << sizeof(tiling->z0t_size)   << " " << tiling->z0t_size   << ";";
-    outFile << sizeof(tiling->z0Tb_size)  << " " << tiling->z0Tb_size  << ";" << std::endl;
+    // outFile << sizeof(tiling->s0)         << " " << tiling->s0         << ";";
+    // outFile << sizeof(tiling->s1)         << " " << tiling->s1         << ";";
+    // outFile << sizeof(tiling->z0t_size)   << " " << tiling->z0t_size   << ";";
+    // outFile << sizeof(tiling->z0Tb_size)  << " " << tiling->z0Tb_size  << ";" << std::endl;
     outFile.close();
     return 0;
 }}
@@ -534,8 +602,9 @@ int64_t MsptiPgoTiling({mspti_pgo_tiling_signature}, {tiling_dtype} *tiling_data
     {tiling_dtype} best_tiling_data = tiling_list[best_pair.first];
     DLOG() << "{graph.name} best Tiling data [block_dim:" << best_tiling_data.block_dim << ",corenum:" 
     << best_tiling_data.corenum << ",ub_size:" << best_tiling_data.ub_size << ",tiling_key:" 
-    << best_tiling_data.tiling_key << ",hbm_size:" << best_tiling_data.hbm_size << ",z0t_size:" 
-    << best_tiling_data.z0t_size << ",z0Tb_size:" << best_tiling_data.z0Tb_size  << "]" << std::endl;
+    << best_tiling_data.tiling_key << ",hbm_size:" << best_tiling_data.hbm_size // << ",z0t_size:"
+    // << best_tiling_data.z0t_size << ",z0Tb_size:" << best_tiling_data.z0Tb_size
+    << "]" << std::endl;
 
     std::pair<int, float> worst_pair = result_list[result_list.size() - 1];
     {tiling_dtype} worst_tiling_data = tiling_list[worst_pair.first];
@@ -544,7 +613,8 @@ int64_t MsptiPgoTiling({mspti_pgo_tiling_signature}, {tiling_dtype} *tiling_data
     DLOG() << "{graph.name} worst Tiling data [block_dim:" << worst_tiling_data.block_dim << ",corenum:"
     << worst_tiling_data.corenum << ",ub_size:" << worst_tiling_data.ub_size << ",tiling_key:"
     << worst_tiling_data.tiling_key << ",hbm_size:" << worst_tiling_data.hbm_size << ",z0t_size:"
-    << worst_tiling_data.z0t_size << ",z0Tb_size:" << worst_tiling_data.z0Tb_size  << "]" << std::endl;
+    // << worst_tiling_data.z0t_size << ",z0Tb_size:" << worst_tiling_data.z0Tb_size
+    << "]" << std::endl;
 
     tiling_data = &best_tiling_data;
     WriteConfigFile(tiling_data);
@@ -573,8 +643,8 @@ extern "C" int pgo({signature}) {{
         return -1;
     }}
 
-    int64_t result = pgo_search_fn((char *)search_file, {', '.join(tiling_args + ["&tiling_data", "&workspace_size", "&block_dim", "nullptr"])});
-    result = MsptiPgoTiling({', '.join(pgo_args + ["current_stream", "&tiling_data", "workspace_size", "search_file"])});
+    int64_t result = pgo_search_fn((char *)search_file, {', '.join(tiling_args + ["&tiling_data", "&workspace_size", "&block_dim", "nullptr"] + pgo_args + ["current_stream", "reinterpret_cast<void*>(PGOGetProfiling)"])});
+    // result = MsptiPgoTiling({', '.join(pgo_args + ["current_stream", "&tiling_data", "workspace_size", "search_file"])});
     if (result != 0) {{
         std::cerr << "[PGO] {graph.name} mspti profiling failed" << std::endl;
         return -1;

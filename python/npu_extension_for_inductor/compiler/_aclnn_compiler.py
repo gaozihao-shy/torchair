@@ -258,15 +258,17 @@ class NpuContext:
 
     def __enter__(self):
         if os.getenv("ASCIR_NOT_READY", None) != "1" or 'torch_npu' in sys.modules:
-            import torch_npu
-            torch_npu_dir = os.path.dirname(torch_npu.__file__)
+            #import torch_npu
+            #torch_npu_dir = os.path.dirname(torch_npu.__file__)
+            torch_npu_dir = os.path.dirname("/home/bruce/pgo/pgo3.10/lib/python3.10/site-packages/torch_npu/")
             ascend_dir = os.path.dirname(os.getenv("ASCEND_OPP_PATH", "/usr/local/Ascend/latest/opp"))
             torch_dir = os.path.dirname(torch.__file__)
             mspti_lib_dir = os.path.join(ascend_dir, "tools/mspti")
             self.compile_flags = [f"-I{v}/include" for v in [ascend_dir, mspti_lib_dir, torch_dir, torch_npu_dir]]
+            print(f'------{self.compile_flags}----+++++++++++++++{torch_npu_dir}-----')
             self.compile_flags.extend([f"-L{ascend_dir}/lib64", f"-lascendcl", f"-lnnopbase"])
             self.compile_flags.extend([f"-L{mspti_lib_dir}/lib64", f"-lmspti"])
-            self.compile_flags.extend([f"-L{torch_npu_dir}/lib", f"-ltorch_npu"])
+            #self.compile_flags.extend([f"-L{torch_npu_dir}/lib", f"-ltorch_npu"])
         else:
             from pathlib import Path
             self.tmp_resource = tempfile.TemporaryDirectory()
