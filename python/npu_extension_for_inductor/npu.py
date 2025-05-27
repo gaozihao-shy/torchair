@@ -339,7 +339,8 @@ class NPUKernel(Kernel):
         self._pgo_def.clear()
         from npu_extension_for_inductor import codegen as npu_codegen
         self._pgo_def.splice(f"{fused_graph.name}_artifacts['pgo'] = '''{npu_codegen.codegen_pgo_def(fused_graph)}'''")
-        self._pgo_def.splice(f"{self.kernel_name}_pgo = async_compile_ascendc(globals().get('async_compile_pgo', None), {fused_graph.name}_artifacts)")
+        self._pgo_def.splice(f"{self.kernel_name}_pgo = async_compile_ascendc(globals().get('async_compile_pgo', None), {\
+            fused_graph.name}_artifacts)")
         return self._pgo_def.getvalue()
 
     def record_summary(self, nodes, model_path=None):
@@ -370,13 +371,7 @@ class NPUKernel(Kernel):
         file_path = file_path if file_path else f"./{self._kernel}_benchmark.py"
         if not self._kernel_def.getvalue():
             self.codegen()
-        seen_symbols = self._get_free_symbols(nodes)
-        _, used_buffers, _ = self.args.python_argdefs()
-        for buffer in used_buffers:
-            layout = V.graph.get_buffer(buffer).layout
-            for expr in itertools.chain(layout.stride or [], layout.size or [], [layout.offset]):
-                seen_symbols.extend(V.graph.sizevars.simplify(
-                    expr).free_symbols if isinstance(expr, sympy.Expr) else [])
+        seen_symbols, used_buffers = self._get_seen_symbols(nodes)
 
         with open(file_path, "w") as f:
             becnhmark_code = IndentedBuffer()
@@ -450,7 +445,8 @@ class NPUKernel(Kernel):
             
             content = becnhmark_code.getvalue()
             import re
-            pattern = f"{self.kernel_name} = async_compile_ascendc(globals().get('async_compile', None), {self.fused_graph.name}_artifacts)"
+            pattern = f"{self.kernel_name} = async_compile_ascendc(globals().get('async_compile', None), {\
+                self.fused_graph.name}_artifacts)"
             escape_pattern = f"^{re.escape(pattern)}$"
             content = re.sub(escape_pattern, "", content, flags=re.MULTILINE)
             f.write(content)
@@ -522,6 +518,16 @@ class NPUKernel(Kernel):
 
     def index_to_str(self, index):
         return str(index)
+
+    def _get_seen_symbols(self, nodes: Union[BaseSchedulerNode, List[BaseSchedulerNode]]):
+        seen_symbols = self._get_free_symbols(nodes)
+        _, used_buffers, _ = self.args.python_argdefs()
+        for buffer in used_buffers:
+            layout = V.graph.get_buffer(buffer).layout
+            for expr in itertools.chain(layout.stride or [], layout.size or [], [layout.offset]):
+                seen_symbols.extend(V.graph.sizevars.simplify(
+                    expr).free_symbols if isinstance(expr, sympy.Expr) else [])
+        return seen_symbols, used_buffers
 
     def _load_indirect_buffer(self, name):
         buf: ASCBuffer = self.get_asc_buffer(name)

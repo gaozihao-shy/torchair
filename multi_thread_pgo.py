@@ -1,15 +1,18 @@
+# Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
 import os
+import logging
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 import subprocess
 
+
 def execute_benchmark(benchmark_path):
     """执行单个 benchmark.py 文件"""
     try:
-        # print(f"正在执行: {benchmark_path}")
         subprocess.run(["python3", benchmark_path], check=True)
     except Exception as e:
-        print(f"执行失败 {benchmark_path}: {str(e)}")
+        logging.error("执行失败 %s: %s", benchmark_path, e, exc_info=True)
+
 
 def find_latest_run_dir(base_path: Path) -> Path:
     """查找 base_path 下以 'run_' 开头的最新目录"""
@@ -20,19 +23,20 @@ def find_latest_run_dir(base_path: Path) -> Path:
     latest_dir = max(run_dirs, key=lambda x: x.stat().st_mtime)
     return latest_dir
 
+
 def main():
     base_path = Path("./torch_compile_debug")
 
     try:
         latest_run_dir = find_latest_run_dir(base_path)
-        print(f"将处理最新目录: {latest_run_dir}")
+        logging.info("将处理最新目录: %s", latest_run_dir)
     except FileNotFoundError as e:
-        print(e)
+        logging.error("%s", e, exc_info=True)
         return
 
     inductor_dir = latest_run_dir / "torchinductor"
     if not inductor_dir.exists():
-        print(f"未找到 'torchinductor' 子目录: {inductor_dir}")
+        logging.error("未找到 'torchinductor' 子目录: %s", inductor_dir)
         return
 
     with ThreadPoolExecutor(max_workers=4) as executor:
@@ -42,7 +46,7 @@ def main():
 
             sub_dirs = [d for d in model_dir.iterdir() if d.is_dir()]
             if len(sub_dirs) != 1:
-                print(f"模型目录 {model_dir} 下未找到唯一算子目录（找到 {len(sub_dirs)} 个）")
+                logging.info(f"模型目录 %s 下未找到唯一算子目录（找到 %d 个）", model_dir, len(sub_dirs))
                 continue
 
             op_dir = sub_dirs[0]
@@ -51,7 +55,7 @@ def main():
             if benchmark_path.exists():
                 executor.submit(execute_benchmark, benchmark_path)
             else:
-                print(f"未找到 benchmark.py: {benchmark_path}")
+                logging.info("未找到 benchmark.py: %s", benchmark_path)
 
 if __name__ == "__main__":
     main()
