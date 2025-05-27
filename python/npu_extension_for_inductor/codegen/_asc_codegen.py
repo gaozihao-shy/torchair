@@ -225,42 +225,31 @@ extern "C" int wrapper_pgo_mspti({signature}, uint32_t workspace_size, {tiling_d
 
 
 def codegen_pgo_def(graph: FusedASCGraph):
-    wrapper = IndentedBuffer()
-    inputs = [TensorArg(v) for v in graph.inputs]
-    outputs = [TensorArg(v) for v in graph.outputs]
+    pgo = IndentedBuffer()
     symbols = [SymArg(str(v)) for v in graph.size_vars]
-    stream = StreamArg("stream")
     tiling_dtype = f"AutofuseTilingData"
 
-    all_args = [TensorArg(v) for v in graph.args] + symbols + [stream]
+    all_args = [TensorArg(v) for v in graph.args]
+    all_args.extend(symbols)
+    all_args.append(StreamArg("stream"))
     signature = ', '.join([v.signature for v in all_args])
+    pgo_args = [v.name for v in all_args]
     buffer_assign = ''
     for in_name, out_name in zip(graph.inputs + graph.outputs, graph.inputs_outer + graph.outputs_outer):
         buffer_assign += f'\n    auto *{in_name} = {out_name};'
         buffer_assign += f'\n    DLOG() << "{in_name}: " << {in_name} << std::endl;'
 
     tiling_args = [v.name for v in symbols]
-    tiling_signature = [v.signature for v in symbols]
-    tiling_signature.append(f"{tiling_dtype} *tiling_data")
-    tiling_signature.append(f"uint32_t *workspace_size")
-    tiling_signature.append(f"uint32_t *block_dim")
-    tiling_signature.append(f"void *resource_limit")
-    pgo_tiling_signature = ["char* file"] + tiling_signature
+    tiling_search_signature = ["char* file"]
+    for v in symbols:
+        tiling_search_signature.append(v.signature)
+    tiling_search_signature.append(f"{tiling_dtype} *tiling_data")
+    tiling_search_signature.append(f"uint32_t *workspace_size")
+    tiling_search_signature.append(f"uint32_t *block_dim")
+    tiling_search_signature.append(f"void *resource_limit")
 
-    # mspti_pgo_tiling_all_args = [TensorArg(v) for v in graph.args] + symbols + [stream]
-    mspti_pgo_tiling_signature = ', '.join([v.signature for v in all_args])
-
-    workspaces = [TensorArg("workspace")]
-    launch_args = [v.name for v in itertools.chain(inputs, outputs, workspaces)]
-    launch_signature = ["uint32_t block_dim", "void *stream"]
-    launch_signature.extend([v.signature for v in itertools.chain(inputs, outputs, workspaces)])
-    launch_signature.append(f"{tiling_dtype} *tiling_data")
-
-    pgo_all_args = [TensorArg(v) for v in graph.args] + symbols
-    pgo_args = [v.name for v in pgo_all_args]
-
-    wrapper.splice(f'''
-typedef int64_t (*PgoTilingSearchType)({', '.join(pgo_tiling_signature)});
+    pgo.splice(f'''
+typedef int64_t (*PgoTilingSearchType)({', '.join(tiling_search_signature)});
 typedef int64_t (*WrapperFuncType)({signature}, uint32_t workspace_size, {tiling_dtype} *tiling_data);
 static PgoTilingSearchType pgo_search_fn = reinterpret_cast<PgoTilingSearchType>(GetFunc("PgoTilingSearch"));
 static WrapperFuncType wrapper_fn = reinterpret_cast<WrapperFuncType>(GetWrapperFunc("wrapper_pgo_mspti"));
@@ -389,7 +378,7 @@ int64_t LoadTilingData(const char *search_file, std::vector<{tiling_dtype}> *til
     return 0;
 }}
 
-int64_t PgoBatchProcess({mspti_pgo_tiling_signature}, uint32_t workspace_size, std::vector<{tiling_dtype}>::iterator begin, 
+int64_t PgoBatchProcess({signature}, uint32_t workspace_size, std::vector<{tiling_dtype}>::iterator begin, 
 std::vector<{tiling_dtype}>::iterator end, size_t begin_index, std::vector<std::pair<int, float>> *result_list) {{
     int batch_size = end - begin;
     msptiSubscriberHandle subscriber;
@@ -400,7 +389,7 @@ std::vector<{tiling_dtype}>::iterator end, size_t begin_index, std::vector<std::
     for (auto it = begin; it != end; ++it, ++i) {{
         {tiling_dtype} tiling = *it;
         for (int j = 0; j < loop; ++j) {{
-            result = wrapper_fn({', '.join(pgo_args + ["stream", "workspace_size", "&tiling"])});
+            result = wrapper_fn({', '.join(pgo_args + ["workspace_size", "&tiling"])});
             if (result != 0) {{
                 std::cerr << "[PGO] {graph.name} launch failed case_num:" << begin_index + i << ", loop:" << j << std::endl;
                 TearDownMspti(&subscriber);
@@ -473,7 +462,7 @@ int64_t WriteConfigFile({tiling_dtype} *tiling) {{
     return 0;
 }}
 
-int64_t MsptiPgoTiling({mspti_pgo_tiling_signature}, {tiling_dtype} *tiling_data, uint32_t workspace_size, const char *search_file) {{
+int64_t MsptiPgoTiling({signature}, {tiling_dtype} *tiling_data, uint32_t workspace_size, const char *search_file) {{
     auto start_pgo_tiling = std::chrono::high_resolution_clock::now();
 
     std::vector<{tiling_dtype}> tiling_list;
@@ -493,7 +482,7 @@ int64_t MsptiPgoTiling({mspti_pgo_tiling_signature}, {tiling_dtype} *tiling_data
         size_t begin_index = std::distance(tiling_list.begin(), it);
         while (true) {{
             g_profiling_map.clear();
-            result = PgoBatchProcess({', '.join(pgo_args + ["stream", "workspace_size"])}, it, end_it, begin_index, &result_list);
+            result = PgoBatchProcess({', '.join(pgo_args + ["workspace_size"])}, it, end_it, begin_index, &result_list);
             retry_count++;
             if (result == 0 || retry_count >= batch_max_retry_num) {{
                 break;
@@ -549,14 +538,14 @@ extern "C" int pgo({signature}) {{
         return -1;
     }}
 
-    void *current_stream = GetStream(stream);
-    if (current_stream == nullptr) {{
+    stream = GetStream(stream);
+    if (stream == nullptr) {{
         std::cerr << "[PGO] {graph.name} kernel get stream failed" << std::endl;
         return -1;
     }}
 
     int64_t result = pgo_search_fn((char *)search_file, {', '.join(tiling_args + ["&tiling_data", "&workspace_size", "&block_dim", "nullptr"])});
-    result = MsptiPgoTiling({', '.join(pgo_args + ["current_stream", "&tiling_data", "workspace_size", "search_file"])});
+    result = MsptiPgoTiling({', '.join(pgo_args + ["&tiling_data", "workspace_size", "search_file"])});
     if (result != 0) {{
         std::cerr << "[PGO] {graph.name} mspti profiling failed" << std::endl;
         return -1;
@@ -567,4 +556,4 @@ extern "C" int pgo({signature}) {{
 
     ''')
 
-    return wrapper.getvalue()
+    return pgo.getvalue()
