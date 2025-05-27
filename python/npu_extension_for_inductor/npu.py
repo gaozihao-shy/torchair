@@ -339,8 +339,10 @@ class NPUKernel(Kernel):
         self._pgo_def.clear()
         from npu_extension_for_inductor import codegen as npu_codegen
         self._pgo_def.splice(f"{fused_graph.name}_artifacts['pgo'] = '''{npu_codegen.codegen_pgo_def(fused_graph)}'''")
-        self._pgo_def.splice(f"{self.kernel_name}_pgo = async_compile_ascendc(globals().get('async_compile_pgo', None), {\
-            fused_graph.name}_artifacts)")
+        self._pgo_def.splice(
+            f"{self.kernel_name}_pgo = async_compile_ascendc(globals().get('async_compile_pgo', None), "
+            f"{fused_graph.name}_artifacts)"
+        )
         return self._pgo_def.getvalue()
 
     def record_summary(self, nodes, model_path=None):
@@ -445,8 +447,10 @@ class NPUKernel(Kernel):
             
             content = becnhmark_code.getvalue()
             import re
-            pattern = f"{self.kernel_name} = async_compile_ascendc(globals().get('async_compile', None), {\
-                self.fused_graph.name}_artifacts)"
+            pattern = (
+                f"{self.kernel_name} = async_compile_ascendc(globals().get('async_compile', None), "
+                f"{self.fused_graph.name}_artifacts)"
+            )
             escape_pattern = f"^{re.escape(pattern)}$"
             content = re.sub(escape_pattern, "", content, flags=re.MULTILINE)
             f.write(content)
