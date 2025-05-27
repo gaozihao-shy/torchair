@@ -30,6 +30,7 @@ class FusedKernelSpec:
         for key, value in kwargs.items():
             setattr(self, key, value)
 
+
 def codegen_cpp_source(kernel_spec: FusedKernelSpec, kernel_path: str, lib_dir: str):
     wrapper = IndentedBuffer()
     wrapper.splice('''
@@ -94,6 +95,7 @@ def codegen_cpp_source(kernel_spec: FusedKernelSpec, kernel_path: str, lib_dir: 
     wrapper.splice(kernel_spec.cpp_wrapper)
 
     return wrapper.getvalue()
+
 
 def codegen_pgo_cpp_source(kernel_spec: FusedKernelSpec, kernel_path: str, lib_dir: str):
     wrapper = IndentedBuffer()
@@ -189,6 +191,7 @@ def codegen_pgo_cpp_source(kernel_spec: FusedKernelSpec, kernel_path: str, lib_d
     wrapper.splice(kernel_spec.pgo)
 
     return wrapper.getvalue()
+
 
 @contextlib.contextmanager
 def recover_dir():

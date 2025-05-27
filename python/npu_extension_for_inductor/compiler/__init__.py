@@ -58,6 +58,7 @@ class _NpuInductorKernel:
         folders = normalized.split(os.sep)
         return folders[-3] if len(folders) >= 3 else path
 
+
 class _NpuInductorPgo:
     default_stream = c_void_p(0)
 
@@ -77,11 +78,13 @@ class _NpuInductorPgo:
         folders = normalized.split(os.sep)
         return folders[-3] if len(folders) >= 3 else path
 
+
 def _get_wrapper_lib(artifacts: Dict) -> str:
     name = artifacts.get('name', 'default')
     hash_str = ''.join([v for k, v in artifacts.items() if k != 'name'])
     lib_dir = os.path.join(os.getcwd(), ".npu_kernels", name, hashlib.md5(hash_str.encode()).hexdigest())
     return os.path.join(lib_dir, "wrapper.so")
+
 
 def _get_pgo_lib(artifacts: Dict) -> str:
     name = artifacts.get('name', 'default')
@@ -115,6 +118,7 @@ def async_compile(executor: Optional[AsyncCompile], artifacts: Dict[str, str]):
         logging.info("Sync compile for %s", launcher)
         _aclnn_compiler.compile_ascendc(artifacts, os.path.dirname(launcher), asserts_base)
         return _NpuInductorKernel(launcher)
+
 
 def async_compile_pgo(executor: Optional[AsyncCompile], artifacts: Dict[str, str]):
     from torch._inductor import config
