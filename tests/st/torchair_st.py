@@ -1929,5 +1929,36 @@ class TorchairSt(unittest.TestCase):
         with self.assertRaises(NotADirectoryError):
             test_model(x, y)
 
+
+    def test_process_contiguous_static(self):
+        initialize_graph_engine()
+        from torchair.core import _npu_graph_executor
+        import _privateuse1_backend
+        npu_device = _privateuse1_backend.npu_device()
+        torch.utils.rename_privateuse1_backend("npu")
+
+        with GeGraph() as graph:
+            x = ge.Data(index=0, shape=[4, 4], dtype=DataType.DT_FLOAT, placement='NPU')
+            y = ge.Data(index=1, shape=[4, 4], dtype=DataType.DT_FLOAT, placement='NPU')
+            z = ge.Add(x, y)
+            output = ge.NetOutput([z])
+
+            set_graph_output_dtypes(graph, [DataType.DT_FLOAT])
+
+            executor = TorchNpuGraph()
+            executor.load(graph)
+            executor.compile()
+
+            base_x = torch.ones([12, 4]).float().to(npu_device)
+            base_y = torch.ones([12, 4]).float().to(npu_device)
+            non_contiguous_x = base_x[::2]
+            non_contiguous_y = base_y[::2]
+            npu_x = non_contiguous_x
+            npu_y = non_contiguous_y
+
+            out = executor.run([npu_x, npu_y])
+            out2 = executor.run([npu_x, npu_y])
+
+
 if __name__ == '__main__':
     unittest.main()

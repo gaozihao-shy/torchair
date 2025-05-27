@@ -269,6 +269,32 @@ at::Tensor MakeAtTensor(const std::vector<int64_t> &dims, c10::ScalarType &torch
   return tensor;
 }
 
+at::Tensor GetAtTensor(const at::Tensor* in) {
+  c10::ScalarType torch_dtype = in->scalar_type();
+  std::vector<int64_t> dims(in->sizes().begin(), in->sizes().end());
+  size_t tensor_nbytes = static_cast<size_t>(in->numel() * in->element_size());
+  at::TensorOptions option = at::TensorOptions().dtype(torch_dtype).device(c10::DeviceType::PrivateUse1);
+  at::Tensor tensor = at::empty({0}, option);
+  SetTensorMemory(tensor, tensor_nbytes, dims);
+  return tensor;
+}
+
+void SetTensorMemory(at::Tensor tensor, size_t tensor_nbytes, std::vector<int64_t> dims) {
+  at::Storage storage;
+  // get npu storage constructor from register and construct storage
+  auto fptr = c10::GetStorageImplCreate(c10::DeviceType::PrivateUse1);
+  auto allocator = c10::GetAllocator(c10::DeviceType::PrivateUse1);
+  at::DataPtr data_ptr = allocator->allocate(tensor_nbytes);
+#if defined(TNG_TORCH_VERSION) && (TNG_TORCH_VERSION < 20300)  // v2.3.0
+  storage = fptr(c10::StorageImpl::use_byte_size_t(), 0, allocator, true);
+#else
+  storage = fptr(c10::StorageImpl::use_byte_size_t(), 0, allocator->allocate(0), allocator, true);
+#endif
+  storage.unsafeGetStorageImpl()->set_nbytes(tensor_nbytes);
+  storage.set_data_ptr(std::move(data_ptr));
+  tensor.set_(storage, 0, dims);
+}
+
 Status UpdateTensorInfos(ge::Tensor &ge_tensor, const std::vector<int64_t> &shape, const ge::Format format,
                          const ge::DataType data_type) {
   TNG_ASSERT_GE_OK(ge_tensor.SetDataType(data_type));
