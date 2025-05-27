@@ -473,7 +473,7 @@ std::vector<{tiling_dtype}>::iterator end, size_t begin_index, std::vector<std::
     return 0;
 }}
 
-extern "C" long int PGOGetProfiling({mspti_pgo_tiling_signature}, uint32_t workspace_size, AutofuseTilingData* tilingData, float* outCostTime) {{
+extern "C" long int PGOGetProfiling({mspti_pgo_tiling_signature}, uint32_t workspace_size, AutofuseTilingData* tilingData, double* outCostTime) {{
     g_profiling_map.clear();
     msptiSubscriberHandle subscriber;
     SetUpMspti(&subscriber);
@@ -526,7 +526,7 @@ extern "C" long int PGOGetProfiling({mspti_pgo_tiling_signature}, uint32_t works
             std::advance(it, 1);
         }}
         //auto tiling_data = *(begin + i);
-        float average_duration = static_cast<float>(total_duration) / loop;
+        double average_duration = static_cast<double>(total_duration) / loop;
         *outCostTime = average_duration;
         //result_list->push_back(std::make_pair(begin_index + i, average_duration));
         //DLOG() << "Tiling case: " << begin_index + i << ", valid count: " << loop << ", average duration: "
@@ -643,7 +643,7 @@ extern "C" int pgo({signature}) {{
         return -1;
     }}
 
-    int64_t result = pgo_search_fn((char *)search_file, {', '.join(tiling_args + ["&tiling_data", "&workspace_size", "&block_dim", "nullptr"] + pgo_args + ["current_stream", "reinterpret_cast<void*>(PGOGetProfiling)"])});
+    int64_t result = pgo_search_fn((char *)config_file, {', '.join(tiling_args + ["&tiling_data", "&workspace_size", "&block_dim", "nullptr"] + pgo_args + ["current_stream", "reinterpret_cast<void*>(PGOGetProfiling)"])});
     // result = MsptiPgoTiling({', '.join(pgo_args + ["current_stream", "&tiling_data", "workspace_size", "search_file"])});
     if (result != 0) {{
         std::cerr << "[PGO] {graph.name} mspti profiling failed" << std::endl;
