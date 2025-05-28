@@ -247,6 +247,8 @@ def codegen_pgo_def(graph: FusedASCGraph):
     for v in itertools.chain(inputs, outputs):
         tiling_search_signature.append(v.signature)
     tiling_search_signature.extend([f"void *stream", "void *prof_callback"])
+    pgo_inpu_output_args = [TensorArg(v) for v in graph.args]
+    pgo_inpu_output_args_name = [v.name for v in pgo_inpu_output_args]
 
     pgo.splice(f'''
 typedef int64_t (*PgoTilingSearchType)({', '.join(tiling_search_signature)});
@@ -613,7 +615,7 @@ extern "C" int pgo({signature}) {{
         return -1;
     }}
 
-    int64_t result = pgo_search_fn((char *)config_file, {', '.join(tiling_args + ["&tiling_data", "&workspace_size", "&block_dim", "nullptr"] + pgo_args + ["reinterpret_cast<void*>(PGOGetProfiling)"])});
+    int64_t result = pgo_search_fn((char *)config_file, {', '.join(tiling_args + ["&tiling_data", "&workspace_size", "&block_dim", "nullptr"] + pgo_inpu_output_args_name + ["stream", "reinterpret_cast<void*>(PGOGetProfiling)"])});
     // result = MsptiPgoTiling({', '.join(pgo_args + ["&tiling_data", "workspace_size", "search_file"])});
     if (result != 0) {{
         std::cerr << "[PGO] {graph.name} mspti profiling failed" << std::endl;
