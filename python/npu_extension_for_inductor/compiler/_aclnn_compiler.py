@@ -257,6 +257,7 @@ def save_manual_asserts(fn, content):
 class NpuContext:
     def __init__(self):
         self.compile_flags = []
+        self.pgo_compile_flags = []
         self.tmp_resource = None
 
     def __enter__(self):
@@ -265,11 +266,15 @@ class NpuContext:
             torch_npu_dir = os.path.dirname(torch_npu.__file__)
             ascend_dir = os.path.dirname(os.getenv("ASCEND_OPP_PATH", "/usr/local/Ascend/latest/opp"))
             torch_dir = os.path.dirname(torch.__file__)
-            mspti_lib_dir = os.path.join(ascend_dir, "tools/mspti")
-            self.compile_flags = [f"-I{v}/include" for v in [ascend_dir, mspti_lib_dir, torch_dir, torch_npu_dir]]
+            self.compile_flags = [f"-I{v}/include" for v in [ascend_dir, torch_dir, torch_npu_dir]]
             self.compile_flags.extend([f"-L{ascend_dir}/lib64", f"-lascendcl", f"-lnnopbase"])
-            self.compile_flags.extend([f"-L{mspti_lib_dir}/lib64", f"-lmspti"])
             self.compile_flags.extend([f"-L{torch_npu_dir}/lib", f"-ltorch_npu"])
+            mspti_lib_dir = os.path.join(ascend_dir, "tools/mspti")
+            self.pgo_compile_flags.extend(self.compile_flags)
+            self.pgo_compile_flags.append(f"-I{mspti_lib_dir}/include")
+            self.pgo_compile_flags.extend([f"-L{mspti_lib_dir}/lib64", f"-lmspti"])
+
+
         else:
             from pathlib import Path
             self.tmp_resource = tempfile.TemporaryDirectory()
@@ -328,7 +333,9 @@ def compile_ascendc(artifacts: Dict, lib_dir: str, asserts_base: str = None):
         cache_command(os.path.join(lib_dir, 'inductor_wrapper.cpp'), cpp_source, build_wrapper, lib_wrapper)
 
         if kernel_spec.pgo:
-            pgo_cpp_source = compile_comments + codegen_pgo_cpp_source(kernel_spec, lib_kernel, lib_dir)
+            pgo_compile_comments = ' '.join(["//", "g++", "-shared", "-std=c++17", "-fPIC", "-Wall",
+                                             "-O2", "-o", lib_pgo, f"{{this_file}}"] + ctx.pgo_compile_flags + ['\n'])
+            pgo_cpp_source = pgo_compile_comments + codegen_pgo_cpp_source(kernel_spec, lib_kernel, lib_dir)
             save_asserts(kernel_spec.name, pgo_cpp_source, 'inductor_pgo.cpp', asserts_base)
-            build_pgo = functools.partial(_build_cpp, compile_flags=ctx.compile_flags, output_file=lib_pgo)
+            build_pgo = functools.partial(_build_cpp, compile_flags=ctx.pgo_compile_flags, output_file=lib_pgo)
             cache_command(os.path.join(lib_dir, 'inductor_pgo.cpp'), pgo_cpp_source, build_pgo, lib_pgo)
