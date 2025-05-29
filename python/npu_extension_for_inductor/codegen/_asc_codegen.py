@@ -238,7 +238,7 @@ def codegen_pgo_def(graph: FusedASCGraph):
         buffer_assign += f'\n    DLOG() << "{in_name}: " << {in_name} << std::endl;'
 
     tiling_args = [v.name for v in symbols]
-    tiling_search_signature = ["char* file"]
+    tiling_search_signature = ["char* search_file", "char* config_file"]
     for v in symbols:
         tiling_search_signature.append(v.signature)
     tiling_search_signature.append(f"{tiling_dtype} *tiling_data")
@@ -346,6 +346,8 @@ void TearDownMspti(msptiSubscriberHandle* subscriber) {{
     msptiActivityFlushAll(1);
 }}
 
+#include <cfloat>
+
 extern "C" long int PGOGetProfiling({only_launch_signature}, uint32_t workspace_size, AutofuseTilingData* tilingData, double* outCostTime) {{
     g_profiling_map.clear();
     msptiSubscriberHandle subscriber;
@@ -353,6 +355,7 @@ extern "C" long int PGOGetProfiling({only_launch_signature}, uint32_t workspace_
 
     size_t batch_size = 1;
     int64_t result = -1;
+    *outCostTime = DBL_MAX;
 
     for (uint64_t j = 0; j < loop; ++j) {{
         result = wrapper_fn({', '.join(pgo_inpu_output_signature + ["stream", "workspace_size", "tilingData"])});
@@ -424,7 +427,7 @@ extern "C" int pgo({signature}) {{
         return -1;
     }}
 
-    int64_t result = pgo_search_fn((char *)config_file, {', '.join(tiling_args + ["&tiling_data", "&workspace_size", "&block_dim", "nullptr"] + pgo_inpu_output_signature + ["current_stream", "reinterpret_cast<void*>(PGOGetProfiling)"])});
+    int64_t result = pgo_search_fn((char*)search_file, (char *)config_file, {', '.join(tiling_args + ["&tiling_data", "&workspace_size", "&block_dim", "nullptr"] + pgo_inpu_output_signature + ["current_stream", "reinterpret_cast<void*>(PGOGetProfiling)"])});
     if (result != 0) {{
         std::cerr << "[PGO] {graph.name} mspti profiling failed" << std::endl;
         return -1;
