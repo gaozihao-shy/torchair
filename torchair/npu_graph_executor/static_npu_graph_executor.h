@@ -18,6 +18,8 @@ class StaticNpuGraphExecutor : public Executor {
 
   Status AssembleInputs(const std::vector<const at::Tensor*> &inputs) override;
 
+  Status CopyBackInputs(const std::vector<const at::Tensor*> &inputs) override;
+
   ~StaticNpuGraphExecutor() override;
 
  private:
@@ -38,6 +40,7 @@ class StaticNpuGraphExecutor : public Executor {
   Status AssembleOutputs(const std::vector<c10::optional<at::Tensor>> &assigned_outputs,
                          std::vector<at::DataPtr> &data_ptrs, std::vector<T> &output_holders, void *stream);
 
+  std::vector<at::Tensor> contiguous_input_buffers_;
   std::vector<ge::Tensor> inputs_holder_;
   std::vector<ge::Tensor> outputs_holder_;
   std::vector<gert::Tensor> gert_inputs_holder_;

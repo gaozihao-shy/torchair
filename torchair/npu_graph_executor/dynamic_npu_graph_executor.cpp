@@ -96,6 +96,10 @@ Status DynamicNpuGraphExecutor::AssembleInputsInner(const std::vector<const at::
   return Status::Success();
 }
 
+Status DynamicNpuGraphExecutor::CopyBackInputs(const std::vector<const at::Tensor*> &inputs) {
+  return Status::Success();
+}
+
 template <typename T>
 Status DynamicNpuGraphExecutor::UpdateHostInput(const at::Tensor &input, T &input_holder,
                                                 at::Tensor &host_input_holder, bool update_shape_flag) {

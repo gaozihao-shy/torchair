@@ -114,8 +114,9 @@ class TorchNpuGraph(_torchair.TorchNpuGraphBase):
         executor_type = ge_graph.attr["_executor_type"].i
         inputs_shape = _get_input_shape(ge_graph)
         output_shapes = _get_output_shapes(ge_graph)
+        inplace_input_indices = ge_graph.attr["_inplace_input_indices"].list.i
         super(TorchNpuGraph, self).load(ge_graph.SerializeToString(), options, input_placements, output_dtypes,
-                                        executor_type)
+                                        executor_type, inplace_input_indices)
         super(TorchNpuGraph, self).set_hint_shape(inputs_shape, output_shapes)
         logger.debug('Load graph set_hint_shape input shape: %s , output shape: %s', inputs_shape, output_shapes)
 

@@ -624,6 +624,10 @@ class GeConcreteGraph(ConcreteGraphBase):
         for ge_index, input_info in enumerate(self._input_info_list):
             if isinstance(input_info.func, _DiscontiguousTensorInput):
                 self._cloned_ge_input_mapping[ge_index] = input_info.func.fx_input_idx
+        inplace_input_indices = [ge_index 
+                                 for ge_index in self._cloned_ge_input_mapping.keys() 
+                                 if ge_index in self._ref_data_idx]
+        self.graph.attr["_inplace_input_indices"].list.i.extend(inplace_input_indices)
 
         # Note: The following two passes must be executed after the above pass.
         explict_order_for_side_effect_nodes(self.graph, self._graph_output_ref_input)

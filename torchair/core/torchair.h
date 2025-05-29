@@ -33,7 +33,8 @@ class TorchNpuGraphBase {
   ~TorchNpuGraphBase() = default;
 
   void Load(const std::string &serialized_proto, const std::map<std::string, std::string> &options,
-            std::vector<int64_t> input_placements, std::vector<int64_t> output_dtypes, int64_t executor_type);
+            std::vector<int64_t> input_placements, std::vector<int64_t> output_dtypes, int64_t executor_type,
+            std::vector<int64_t> inplace_input_indices);
 
   void Compile();
 

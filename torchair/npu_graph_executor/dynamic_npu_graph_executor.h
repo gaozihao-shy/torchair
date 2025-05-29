@@ -17,6 +17,8 @@ class DynamicNpuGraphExecutor : public Executor {
 
   Status AssembleInputs(const std::vector<const at::Tensor*> &inputs) override;
 
+  Status CopyBackInputs(const std::vector<const at::Tensor*> &inputs) override;
+
   ~DynamicNpuGraphExecutor() override;
 
  private:

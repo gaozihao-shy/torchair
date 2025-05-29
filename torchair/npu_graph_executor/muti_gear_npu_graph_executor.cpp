@@ -161,6 +161,10 @@ Status MutiGearNpuGraphExecutor::UpdateInputsInner(const std::vector<const at::T
   return Status::Success();
 }
 
+Status MutiGearNpuGraphExecutor::CopyBackInputs(const std::vector<const at::Tensor*> &inputs) {
+  return Status::Success();
+}
+
 Status MutiGearNpuGraphExecutor::Run(const std::vector<c10::optional<at::Tensor>> &torch_outputs,
                                      std::vector<at::Tensor> &outputs, void *stream) {
   SetStageTime(ExecutorStage::kBegin);
