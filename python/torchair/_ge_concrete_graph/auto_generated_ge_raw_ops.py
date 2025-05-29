@@ -78660,10 +78660,10 @@ def MoeDistributeCombineSetup(expand_x: Tensor, ep_send_counts: Tensor, *, group
 @auto_convert_to_tensor([False, False, False, False, False, False, False], [False, False, False, False, False, True, True])
 def MoeDistributeCombineTeardown(expand_x: Tensor, expert_ids: Tensor, expand_idx: Tensor, expert_scales: Tensor, quant_expand_x: Tensor, x_active_mask: Optional[Tensor], shared_expert_x: Optional[Tensor], *, group_ep: str, ep_world_size: int, ep_rank_id: int, moe_expert_num: int, expert_shard_type: int=0, shared_expert_num: int=1, shared_expert_rank_num: int=0, global_bs: int=0, comm_quant_mode: int=0, comm_type: int=0, dependencies=[], node_name=None):
     """REG_OP(MoeDistributeCombineTeardown)\n
-    .INPUT(expand_x, TensorType({DT_BF16, DT_FLOAT16}))\n
+    .INPUT(expand_x, TensorType({DT_BF16, DT_FLOAT16, DT_INT32}))\n
     .INPUT(expert_ids, TensorType({DT_INT32}))\n
     .INPUT(expand_idx, TensorType({DT_INT32}))\n
-    .INPUT(expert_scales, TensorType({DT_FLOAT}))\n
+    .INPUT(expert_scales, TensorType({DT_FLOAT32}))\n
     .INPUT(quant_expand_x, TensorType({INT8}))\n
     .OPTIONAL_INPUT(x_active_mask, TensorType({DT_BOOL}))\n
     .OPTIONAL_INPUT(shared_expert_x, TensorType({DT_BF16}))\n
@@ -78680,72 +78680,62 @@ def MoeDistributeCombineTeardown(expand_x: Tensor, expert_ids: Tensor, expand_id
     .ATTR(comm_type, Int, 0)\n
     """
 
-    op = get_default_ge_graph().op.add()
-    op.type = "MoeDistributeCombineTeardown"
-    op.name = next_unique_name(node_name, "MoeDistributeCombineTeardown")
-
-    # process dependices
-    for dependency in dependencies:
-        op.input.append(dependency.controller)
-
     # process inputs
-    op.input.append(expand_x.tensor)
-    op.input_desc.add().CopyFrom(expand_x.desc)
-    op.input_desc[-1].name = "expand_x"
-
-    op.input.append(expert_ids.tensor)
-    op.input_desc.add().CopyFrom(expert_ids.desc)
-    op.input_desc[-1].name = "expert_ids"
-
-    op.input.append(expand_idx.tensor)
-    op.input_desc.add().CopyFrom(expand_idx.desc)
-    op.input_desc[-1].name = "expand_idx"
-
-    op.input.append(expert_scales.tensor)
-    op.input_desc.add().CopyFrom(expert_scales.desc)
-    op.input_desc[-1].name = "expert_scales"
-
-    op.input.append(quant_expand_x.tensor)
-    op.input_desc.add().CopyFrom(quant_expand_x.desc)
-    op.input_desc[-1].name = "quant_expand_x"
-
-    if x_active_mask is not None:
-        op.input.append(x_active_mask.tensor)
-        op.input_desc.add().CopyFrom(x_active_mask.desc)
-        op.input_desc[-1].name = "x_active_mask"
-    else:
-        op.input.append('')
-        op.input_desc.add().CopyFrom(get_invalid_desc())
-        op.input_desc[-1].name = "x_active_mask"
-
-    if shared_expert_x is not None:
-        op.input.append(shared_expert_x.tensor)
-        op.input_desc.add().CopyFrom(shared_expert_x.desc)
-        op.input_desc[-1].name = "shared_expert_x"
-    else:
-        op.input.append('')
-        op.input_desc.add().CopyFrom(get_invalid_desc())
-        op.input_desc[-1].name = "shared_expert_x"
+    inputs = {
+        "expand_x": expand_x,
+        "expert_ids": expert_ids,
+        "expand_idx": expand_idx,
+        "expert_scales": expert_scales,
+        "shared_expert_x": shared_expert_x,
+        "x_active_mask": x_active_mask,
+        "scales": scales,
+    }
 
     # process attrs
-    op.attr["group_ep"].s = compat_as_bytes(group_ep)
-    op.attr["ep_world_size"].i = ep_world_size
-    op.attr["ep_rank_id"].i = ep_rank_id
-    op.attr["moe_expert_num"].i = moe_expert_num
-    op.attr["expert_shard_type"].i = expert_shard_type
-    op.attr["shared_expert_num"].i = shared_expert_num
-    op.attr["shared_expert_rank_num"].i = shared_expert_rank_num
-    op.attr["global_bs"].i = global_bs
-    op.attr["comm_quant_mode"].i = comm_quant_mode
-    op.attr["comm_type"].i = comm_type
+    attrs = {
+        "group_ep": attr.Str(group_ep),
+        "ep_world_size": attr.Int(ep_world_size),
+        "ep_rank_id": attr.Int(ep_rank_id),
+        "moe_expert_num": attr.Int(moe_expert_num),
+        "expert_shard_type": attr.Int(expert_shard_type),
+        "shared_expert_num": attr.Int(shared_expert_num),
+        "shared_expert_rank_num": attr.Int(shared_expert_rank_num),
+        "global_bs": attr.Int(global_bs),
+        "comm_quant_mode": attr.Int(comm_quant_mode),
+        "comm_type": attr.Int(comm_type),
+    }
 
     # process outputs
-    output_index = 0
-    op.output_desc.add().name = "x"
-    x = Tensor(op, output_index)
-    output_index += 1
+    outputs = [
+        "x",
+    ]
 
-    return x
+    return ge_op(
+        op_type="MoeDistributeCombineTeardown",
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
+        dependencies=dependencies,
+        ir=IrDef("MoeDistributeCombineTeardown") \
+        .input("expand_x", "DT_BF16, DT_FLOAT16, DT_INT32") \
+        .input("expert_ids", "DT_INT32") \
+        .input("expand_idx", "DT_INT32") \
+        .input("expert_scales", "DT_FLOAT32") \
+        .input("shared_expert_x", "DT_INT8") \
+        .optional_input("x_active_mask", "DT_BOOL") \
+        .optional_input("scales", "DT_BF16") \
+        .required_attr("group_ep", attr.Str) \
+        .required_attr("ep_world_size", attr.Int) \
+        .required_attr("ep_rank_id", attr.Int) \
+        .required_attr("moe_expert_num", attr.Int) \
+        .attr("expert_shard_type", attr.Int(0)) \
+        .attr("shared_expert_num", attr.Int(1)) \
+        .attr("shared_expert_rank_num", attr.Int(0)) \
+        .attr("global_bs", attr.Int(0)) \
+        .attr("comm_quant_mode", attr.Int(0)) \
+        .attr("comm_type", attr.Int(0)) \
+        .output("x", "DT_BF16, DT_FLOAT16")
+    )
 
 
 # This api is auto-generated from IR MoeDistributeDispatch
