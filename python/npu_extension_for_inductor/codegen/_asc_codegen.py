@@ -253,7 +253,7 @@ def codegen_pgo_def(graph: FusedASCGraph):
     launch_args = [v.name for v in itertools.chain(inputs, outputs, workspaces)]
     launch_signature = ["uint32_t block_dim", "void *stream"]
     launch_signature.extend([v.signature for v in itertools.chain(inputs, outputs, workspaces)])
-    pgo_tiling_signature = ["char* file"] + tiling_signature + [v.signature for v in itertools.chain(inputs, outputs)] + ["void *stream", "void *prof_callback"]
+    pgo_tiling_signature = ["char* search_file", "char* config_file"] + tiling_signature + [v.signature for v in itertools.chain(inputs, outputs)] + ["void *stream", "void *prof_callback"]
     launch_signature.append(f"{tiling_dtype} *tiling_data")
 
     pgo_inpu_output_args = [TensorArg(v) for v in graph.args]
@@ -356,6 +356,8 @@ void TearDownMspti(msptiSubscriberHandle* subscriber) {{
     msptiActivityFlushAll(1);
 }}
 
+#include <cfloat>
+
 extern "C" long int PGOGetProfiling({only_launch_signature}, uint32_t workspace_size, AutofuseTilingData* tilingData, double* outCostTime) {{
     g_profiling_map.clear();
     msptiSubscriberHandle subscriber;
@@ -364,6 +366,7 @@ extern "C" long int PGOGetProfiling({only_launch_signature}, uint32_t workspace_
     int batch_size = 1;
     int64_t result = -1;
     int i = 0;
+    *outCostTime = DBL_MAX;
 
     for (int j = 0; j < loop; ++j) {{
         result = wrapper_fn({', '.join(pgo_inpu_output_signature + ["stream", "workspace_size", "tilingData"])});
@@ -438,7 +441,7 @@ extern "C" int pgo({signature}) {{
         return -1;
     }}
 
-    int64_t result = pgo_search_fn((char *)config_file, {', '.join(tiling_args + ["&tiling_data", "&workspace_size", "&block_dim", "nullptr"] + pgo_inpu_output_signature + ["current_stream", "reinterpret_cast<void*>(PGOGetProfiling)"])});
+    int64_t result = pgo_search_fn((char*)search_file, (char *)config_file, {', '.join(tiling_args + ["&tiling_data", "&workspace_size", "&block_dim", "nullptr"] + pgo_inpu_output_signature + ["current_stream", "reinterpret_cast<void*>(PGOGetProfiling)"])});
     if (result != 0) {{
         std::cerr << "[PGO] {graph.name} mspti profiling failed" << std::endl;
         return -1;
