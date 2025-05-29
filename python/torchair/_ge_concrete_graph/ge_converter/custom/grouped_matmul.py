@@ -36,6 +36,7 @@ def convert_tensorlist_to_int4(input_data: List[Tensor]):
         w_list = input_data
     return w_list
 
+
 def convert_scale_tensorlist(scales: List[Tensor]):
     scale_type = scales[0].dtype
     output = []
@@ -45,7 +46,8 @@ def convert_scale_tensorlist(scales: List[Tensor]):
             output.append(item)
     else:
         output = scales
-    return  output
+    return output
+
 
 def convert_ydtype(output_dtype: Optional[int] = None):
     y_dtype = -1
