@@ -14,7 +14,7 @@ from torchair._ge_concrete_graph.supported_declaration import _TypedTensor, F32,
 
 
 @register_fx_node_ge_converter(torch.ops.npu.npu_moe_distribute_combine_teardown.default)
-def convert_npu_moe_distribute_combineTeardown(
+def convert_npu_moe_distribute_combine_teardown(
     expand_x: Tensor,
     expert_ids: Tensor,
     expand_idx: Tensor,
