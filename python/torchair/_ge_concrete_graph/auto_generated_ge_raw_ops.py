@@ -78658,15 +78658,15 @@ def MoeDistributeCombineSetup(expand_x: Tensor, ep_send_counts: Tensor, *, group
 
 # This api is auto-generated from IR MoeDistributeCombineTeardown
 @auto_convert_to_tensor([False, False, False, False, False, False, False], [False, False, False, False, False, True, True])
-def MoeDistributeCombineTeardown(expand_x: Tensor, expert_ids: Tensor, expand_idx: Tensor, expert_scales: Tensor, shared_expert_x: Tensor, x_active_mask: Optional[Tensor], scales: Optional[Tensor], *, group_ep: str, ep_world_size: int, ep_rank_id: int, moe_expert_num: int, expert_shard_type: int=0, shared_expert_num: int=1, shared_expert_rank_num: int=0, global_bs: int=0, comm_quant_mode: int=0, comm_type: int=0, dependencies=[], node_name=None):
+def MoeDistributeCombineTeardown(expand_x: Tensor, expert_ids: Tensor, expand_idx: Tensor, expert_scales: Tensor, quant_expand_x: Tensor, x_active_mask: Optional[Tensor], shared_expert_x: Optional[Tensor], *, group_ep: str, ep_world_size: int, ep_rank_id: int, moe_expert_num: int, expert_shard_type: int=0, shared_expert_num: int=1, shared_expert_rank_num: int=0, global_bs: int=0, comm_quant_mode: int=0, comm_type: int=0, dependencies=[], node_name=None):
     """REG_OP(MoeDistributeCombineTeardown)\n
     .INPUT(expand_x, TensorType({DT_BF16, DT_FLOAT16, DT_INT32}))\n
     .INPUT(expert_ids, TensorType({DT_INT32}))\n
     .INPUT(expand_idx, TensorType({DT_INT32}))\n
     .INPUT(expert_scales, TensorType({DT_FLOAT32}))\n
-    .INPUT(shared_expert_x, TensorType({DT_INT8}))\n
+    .INPUT(quant_expand_x, TensorType({DT_INT8}))\n
     .OPTIONAL_INPUT(x_active_mask, TensorType({DT_BOOL}))\n
-    .OPTIONAL_INPUT(scales, TensorType({DT_BF16}))\n
+    .OPTIONAL_INPUT(shared_expert_x, TensorType({DT_BF16}))\n
     .OUTPUT(x, TensorType({DT_BF16, DT_FLOAT16}))\n
     .REQUIRED_ATTR(group_ep, String)\n
     .REQUIRED_ATTR(ep_world_size, Int)\n
@@ -78686,9 +78686,9 @@ def MoeDistributeCombineTeardown(expand_x: Tensor, expert_ids: Tensor, expand_id
         "expert_ids": expert_ids,
         "expand_idx": expand_idx,
         "expert_scales": expert_scales,
-        "shared_expert_x": shared_expert_x,
+        "quant_expand_x": quant_expand_x,
         "x_active_mask": x_active_mask,
-        "scales": scales,
+        "shared_expert_x": shared_expert_x,
     }
 
     # process attrs
@@ -78721,9 +78721,9 @@ def MoeDistributeCombineTeardown(expand_x: Tensor, expert_ids: Tensor, expand_id
         .input("expert_ids", "DT_INT32") \
         .input("expand_idx", "DT_INT32") \
         .input("expert_scales", "DT_FLOAT32") \
-        .input("shared_expert_x", "DT_INT8") \
+        .input("quant_expand_x", "DT_INT8") \
         .optional_input("x_active_mask", "DT_BOOL") \
-        .optional_input("scales", "DT_BF16") \
+        .optional_input("shared_expert_x", "DT_BF16") \
         .required_attr("group_ep", attr.Str) \
         .required_attr("ep_world_size", attr.Int) \
         .required_attr("ep_rank_id", attr.Int) \
