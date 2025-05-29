@@ -36,6 +36,16 @@ def convert_tensorlist_to_int4(input_data: List[Tensor]):
         w_list = weight
     return w_list
 
+def convert_scale_tensorlist(scales: List[Tensor]):
+    scale_type = scales[0].dtype
+    output = []
+    if scale_type == DataType.DT_INT64:
+        for scale in scales:
+            item = ge.Cast(scale, dst_type=DataType.DT_UINT64)
+            output.append(item)
+    else:
+        output = scales
+    return  output
 
 def convert_ydtype(output_dtype: Optional[int] = None):
     y_dtype = -1
@@ -92,6 +102,7 @@ def conveter_npu_npu_grouped_matmul(
         bias = fill_empty_tensorlist(bias, x_dtype)
 
     scale = fill_empty_tensorlist(scale, DataType.DT_UINT64)
+    scale = convert_scale_tensorlist(scale)
     offset = fill_empty_tensorlist(offset, DataType.DT_FLOAT)
 
     w_dtype = weight[0].dtype
