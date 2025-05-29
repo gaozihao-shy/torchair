@@ -33,7 +33,7 @@ def convert_tensorlist_to_int4(input_data: List[Tensor]):
             new_w = ge.Reshape(new_w, shape_w)
             w_list.append(new_w)
     else:
-        w_list = weight
+        w_list = input_data
     return w_list
 
 def convert_scale_tensorlist(scales: List[Tensor]):
