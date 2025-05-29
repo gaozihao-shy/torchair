@@ -263,7 +263,6 @@ static WrapperOnlyLaunchFuncType wrapper_fn = reinterpret_cast<WrapperOnlyLaunch
 
 static std::map<uint64_t, msptiActivity*> g_profiling_map;
 static uint64_t loop = 10;
-static int batch_max_retry_num = 100;
 static int max_flush_times = 5;
 
 static const char* GetActivityKindString(msptiActivityKind kind) {{
@@ -344,7 +343,6 @@ void SetUpMspti(msptiSubscriberHandle* subscriber) {{
 void TearDownMspti(msptiSubscriberHandle* subscriber) {{
     DLOG() << "[mspti] tear down mspti" << std::endl;
     msptiUnsubscribe(*subscriber);
-    msptiActivityDisable(MSPTI_ACTIVITY_KIND_KERNEL);
     msptiActivityFlushAll(1);
 }}
 
@@ -353,19 +351,17 @@ extern "C" long int PGOGetProfiling({only_launch_signature}, uint32_t workspace_
     msptiSubscriberHandle subscriber;
     SetUpMspti(&subscriber);
 
-    int batch_size = 1;
+    size_t batch_size = 1;
     int64_t result = -1;
-    int i = 0;
 
-    for (int j = 0; j < loop; ++j) {{
+    for (uint64_t j = 0; j < loop; ++j) {{
         result = wrapper_fn({', '.join(pgo_inpu_output_signature + ["stream", "workspace_size", "tilingData"])});
         if (result != 0) {{
-            // std::cerr << "[PGO] {graph.name} launch failed case_num:" << begin_index + i << ", loop:" << j << std::endl;
+            // std::cerr << "[PGO] {graph.name} launch failed loop:" << j << std::endl;
             TearDownMspti(&subscriber);
             return -1;
         }}
     }}
-
 
     result = aclrtSynchronizeStream(stream);
     if (result != 0) {{
@@ -379,9 +375,8 @@ extern "C" long int PGOGetProfiling({only_launch_signature}, uint32_t workspace_
       flush_count++;
       //DLOG() << "begin_index: " << begin_index << ", g_profiling_map size = " << g_profiling_map.size() << " < " 
       //<< batch_size * loop << ", flush count:" << flush_count << std::endl;
-      SetUpMspti(&subscriber);
-      TearDownMspti(&subscriber);
-      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+      std::this_thread::sleep_for(std::chrono::milliseconds(10 * flush_count));
+      msptiActivityFlushAll(1);
     }}
     TearDownMspti(&subscriber);
 
@@ -393,7 +388,6 @@ extern "C" long int PGOGetProfiling({only_launch_signature}, uint32_t workspace_
 
     auto it = g_profiling_map.begin();
     for (uint64_t i = 0; i < batch_size; ++i) {{
-        int loop_count = 0;
         int total_duration = 0;
         for (uint64_t j = 0; j < loop; ++j) {{
             msptiActivityKernel* kernel = reinterpret_cast<msptiActivityKernel*>(it->second);
