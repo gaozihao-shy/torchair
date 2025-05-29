@@ -426,7 +426,7 @@ extern "C" long int PGOGetProfiling({only_launch_signature}, uint32_t workspace_
 }}
 
 extern "C" int pgo({signature}) {{
-    {tiling_dtype} tiling_data;
+    {tiling_dtype} tiling_data = {{0}};
     uint32_t workspace_size = 0;
     uint32_t block_dim = 0;
     if (pgo_search_fn == nullptr || wrapper_fn == nullptr) {{
