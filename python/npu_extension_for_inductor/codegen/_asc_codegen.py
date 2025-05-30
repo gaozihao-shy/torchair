@@ -94,16 +94,10 @@ def codegen_cpp_wrapper(graph: FusedASCGraph):
 
     all_args = [TensorArg(v) for v in graph.args] + symbols + [stream]
     signature = ', '.join([v.signature for v in all_args])
-    only_launch_all_args = [TensorArg(v) for v in graph.args] + [stream]
-    only_launch_signature = ', '.join([v.signature for v in only_launch_all_args])
     buffer_assign = ''
     for in_name, out_name in zip(graph.inputs + graph.outputs, graph.inputs_outer + graph.outputs_outer):
         buffer_assign += f'\n    auto *{in_name} = {out_name};'
         buffer_assign += f'\n    DLOG() << "{in_name}: " << {in_name} << std::endl;'
-
-    buffer_assign_pgo = ''
-    for in_name, out_name in zip(graph.inputs + graph.outputs, graph.inputs_outer + graph.outputs_outer):
-        buffer_assign_pgo += f'\n    auto *{in_name} = {out_name};'
 
     tiling_args = [v.name for v in symbols]
     tiling_signature = [v.signature for v in symbols]
@@ -118,6 +112,9 @@ def codegen_cpp_wrapper(graph: FusedASCGraph):
     launch_signature = ["uint32_t block_dim", "void *stream"]
     launch_signature.extend([v.signature for v in itertools.chain(inputs, outputs, workspaces)])
     launch_signature.append(f"{tiling_dtype} *tiling_data")
+
+    pgo_signature = [v.signature for v in itertools.chain(inputs, outputs)]
+    pgo_signature.extend(["void *stream"])
 
     wrapper.splice(f'''
 typedef int64_t (*TilingFuncType)({', '.join(tiling_signature)});
@@ -182,7 +179,7 @@ extern "C" int wrapper({signature}) {{
     return 0;
 }}
 
-extern "C" int wrapper_only_launch({only_launch_signature}, uint32_t workspace_size, {tiling_dtype} *tiling_data) {{
+extern "C" int wrapper_only_launch({', '.join(pgo_signature)}, uint32_t workspace_size, {tiling_dtype} *tiling_data) {{
     uint32_t block_dim = tiling_data->block_dim;
     if (launch_fn == nullptr) {{
         std::cerr << "{graph.name} kernel launch func not found" << std::endl;
@@ -207,8 +204,6 @@ extern "C" int wrapper_only_launch({only_launch_signature}, uint32_t workspace_s
             return -1;
         }}
     }}
-
-    {buffer_assign_pgo}
 
     int64_t result = launch_fn({', '.join(["block_dim", "current_stream"] + launch_args + ["tiling_data"])});
     if (workspace != nullptr) {{
@@ -235,12 +230,10 @@ def codegen_pgo_def(graph: FusedASCGraph):
 
     all_args = [TensorArg(v) for v in graph.args] + symbols + [stream]
     signature = ', '.join([v.signature for v in all_args])
-    only_launch_all_args = [TensorArg(v) for v in graph.args] + [stream]
-    only_launch_signature = ', '.join([v.signature for v in only_launch_all_args])
-    buffer_assign = ''
+
+    buffer_assign_pgo = ''
     for in_name, out_name in zip(graph.inputs + graph.outputs, graph.inputs_outer + graph.outputs_outer):
-        buffer_assign += f'\n    auto *{in_name} = {out_name};'
-        buffer_assign += f'\n    DLOG() << "{in_name}: " << {in_name} << std::endl;'
+        buffer_assign_pgo += f'\n    auto *{in_name} = {out_name};'
 
     tiling_args = [v.name for v in symbols]
     tiling_signature = [v.signature for v in symbols]
@@ -249,19 +242,15 @@ def codegen_pgo_def(graph: FusedASCGraph):
     tiling_signature.append(f"uint32_t *block_dim")
     tiling_signature.append(f"void *resource_limit")
 
-    workspaces = [TensorArg("workspace")]
-    launch_args = [v.name for v in itertools.chain(inputs, outputs, workspaces)]
-    launch_signature = ["uint32_t block_dim", "void *stream"]
-    launch_signature.extend([v.signature for v in itertools.chain(inputs, outputs, workspaces)])
+    pgo_launch_args = [v.name for v in itertools.chain(inputs, outputs)]
+    pgo_signature = [v.signature for v in itertools.chain(inputs, outputs)]
+    pgo_signature.extend(["void *stream"])
     pgo_tiling_signature = ["char* search_file", "char* config_file"] + tiling_signature + [v.signature for v in itertools.chain(inputs, outputs)] + ["void *stream", "void *prof_callback"]
-    launch_signature.append(f"{tiling_dtype} *tiling_data")
 
-    pgo_inpu_output_args = [TensorArg(v) for v in graph.args]
-    pgo_inpu_output_signature = [v.name for v in pgo_inpu_output_args]
 
     wrapper.splice(f'''
 typedef int64_t (*PgoTilingSearchType)({', '.join(pgo_tiling_signature)});
-typedef int64_t (*WrapperOnlyLaunchFuncType)({only_launch_signature}, uint32_t workspace_size, {tiling_dtype} *tiling_data);
+typedef int64_t (*WrapperOnlyLaunchFuncType)({', '.join(pgo_signature)}, uint32_t workspace_size, {tiling_dtype} *tiling_data);
 static PgoTilingSearchType pgo_search_fn = reinterpret_cast<PgoTilingSearchType>(GetFunc("PgoTilingSearch"));
 static WrapperOnlyLaunchFuncType wrapper_fn = reinterpret_cast<WrapperOnlyLaunchFuncType>(GetWrapperFunc("wrapper_only_launch"));
 
@@ -358,7 +347,7 @@ void TearDownMspti(msptiSubscriberHandle* subscriber) {{
 
 #include <cfloat>
 
-extern "C" long int PGOGetProfiling({only_launch_signature}, uint32_t workspace_size, AutofuseTilingData* tilingData, double* outCostTime) {{
+extern "C" long int PGOGetProfiling({', '.join(pgo_signature)}, uint32_t workspace_size, AutofuseTilingData* tilingData, double* outCostTime) {{
     g_profiling_map.clear();
     msptiSubscriberHandle subscriber;
     SetUpMspti(&subscriber);
@@ -369,7 +358,7 @@ extern "C" long int PGOGetProfiling({only_launch_signature}, uint32_t workspace_
     *outCostTime = DBL_MAX;
 
     for (int j = 0; j < loop; ++j) {{
-        result = wrapper_fn({', '.join(pgo_inpu_output_signature + ["stream", "workspace_size", "tilingData"])});
+        result = wrapper_fn({', '.join(pgo_launch_args + ["stream", "workspace_size", "tilingData"])});
         if (result != 0) {{
             // std::cerr << "[PGO] {graph.name} launch failed case_num:" << begin_index + i << ", loop:" << j << std::endl;
             TearDownMspti(&subscriber);
@@ -435,13 +424,9 @@ extern "C" int pgo({signature}) {{
         return -1;
     }}
 
-    void *current_stream = GetStream(stream);
-    if (current_stream == nullptr) {{
-        std::cerr << "[PGO] {graph.name} kernel get stream failed" << std::endl;
-        return -1;
-    }}
+    {buffer_assign_pgo}
 
-    int64_t result = pgo_search_fn((char*)search_file, (char *)config_file, {', '.join(tiling_args + ["&tiling_data", "&workspace_size", "&block_dim", "nullptr"] + pgo_inpu_output_signature + ["current_stream", "reinterpret_cast<void*>(PGOGetProfiling)"])});
+    int64_t result = pgo_search_fn((char*)search_file, (char *)config_file, {', '.join(tiling_args + ["&tiling_data", "&workspace_size", "&block_dim", "nullptr"] + pgo_launch_args + ["stream", "reinterpret_cast<void*>(PGOGetProfiling)"])});
     if (result != 0) {{
         std::cerr << "[PGO] {graph.name} mspti profiling failed" << std::endl;
         return -1;
