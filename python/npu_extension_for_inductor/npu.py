@@ -158,6 +158,7 @@ class NPUKernel(Kernel):
         self._kernel = NPUKernel.next_kernel_name(nodes)
         self.kernel_name = self._kernel
         self._kernel_def = IndentedBuffer()
+        self._pgo_def = IndentedBuffer()
         self._subgraphs: List[ASCGraph] = []
         self._indirect_to_scalar: Dict[str, _Scalar] = dict()
         self._current_loop = None
@@ -318,6 +319,21 @@ class NPUKernel(Kernel):
         from npu_extension_for_inductor import codegen as npu_codegen
         self._kernel_def.splice(npu_codegen.codegen_kernel_def(fused_graph, self._kernel))
         return self._kernel_def.getvalue()
+    
+    def codegen_pgo(self):
+        fused_graph = self.fused_graph
+        # 对于输出复用输入的场景，可能出现多个asc graph上的buffer（Data/Output）对应同一个python kernel入参的情况，
+        # outer是python kernel层的入参名，而inputs/outputs，则是asc graph上的buffer名，也对应rt层kernel的args
+        fused_graph.inputs_outer = [self.args.input(read) for read in fused_graph.inputs]
+        fused_graph.outputs_outer = [self.args.output(write) for write in fused_graph.outputs]
+        # 这里的args，对应python kernel的入参，而第二个返回，是在output code call函数中，调用python kernel时传入的参数
+        fused_graph.args, _, _ = self.args.python_argdefs()
+
+        self._pgo_def.clear()
+        from npu_extension_for_inductor import codegen as npu_codegen
+        self._pgo_def.splice(f"{fused_graph.name}_artifacts['pgo'] = '''{npu_codegen.codegen_pgo_def(fused_graph)}'''")
+        self._pgo_def.splice(f"{self.kernel_name}_pgo = async_compile_ascendc(globals().get('async_compile_pgo', None), {fused_graph.name}_artifacts)")
+        return self._pgo_def.getvalue()
 
     def record_summary(self, nodes, model_path=None):
         for i, graph in enumerate(self._subgraphs):
@@ -357,11 +373,107 @@ class NPUKernel(Kernel):
 
         with open(file_path, "w") as f:
             becnhmark_code = IndentedBuffer()
+            becnhmark_code.writeline(f"import os")
+            becnhmark_code.writeline(f"import csv")
+            becnhmark_code.writeline(f"import hashlib")            
+            becnhmark_code.writeline(f"import json")            
+            becnhmark_code.writeline(f"from itertools import islice")
             becnhmark_code.writeline(f"import torch")
             becnhmark_code.writeline(f"import torch_npu")
             becnhmark_code.writeline(
                 "from npu_extension_for_inductor.compiler import async_compile as async_compile_ascendc")
+            becnhmark_code.writeline(
+                "from npu_extension_for_inductor.compiler import load_pgo_search")
+            becnhmark_code.writeline("from torch_npu.profiler.profiler import analyse")
             becnhmark_code.splice(self._kernel_def)
+            becnhmark_code.splice('''
+case_by_perf_dict = dict()
+case_list = []
+loop_iters = 3
+warmup_iters = 0
+skip_iters = 0
+repeat_iters = 1
+chunk_size = 30
+path_to_time_csv = list()
+PROFILING_DIR_PREFIX = 'PROF'
+SUMMARY_FILE_PREFIX = 'op_summary'
+PROFILER_OUTPUT_DIR = 'mindstudio_profiler_output'
+TIME_COL_NAME = 'Task Duration(us)'
+
+def encode_dir(artifacts: dict) -> str:
+    name = artifacts.get('name', 'default')
+    hash_str = ''.join([v for k, v in artifacts.items() if k != 'name'])
+    lib_dir = os.path.join(os.getcwd(), ".npu_kernels", name, hashlib.md5(hash_str.encode()).hexdigest())
+    return lib_dir
+
+def chunked_iterable(iterable, size):
+    it = iter(iterable)
+    while True:
+        chunk = list(islice(it, size))
+        if not chunk:
+            break
+        yield chunk
+
+def get_serach_and_config_file(artifacts: dict) -> str:
+    lib_dir = encode_dir(artifacts)
+    return os.path.join(lib_dir, "search.txt"), os.path.join(lib_dir, "config.txt"), os.path.join(lib_dir, "prof_result.txt")
+
+def __get_first_filename_with_prefix(dir_path: str, prefix: str) -> str:
+    list_of_files = [filename for filename in os.listdir(dir_path) if filename.startswith(prefix)]
+    if len(list_of_files) == 0:
+      return "None"
+    return list_of_files[0]
+
+def __get_path_to_time_csv(results_dir: str) -> str:
+    if (__get_first_filename_with_prefix(results_dir, PROFILING_DIR_PREFIX) == "None"):
+      return "None"
+    prof_dir_path = os.path.join(
+        results_dir, __get_first_filename_with_prefix(results_dir, PROFILING_DIR_PREFIX), PROFILER_OUTPUT_DIR)
+
+    if (__get_first_filename_with_prefix(prof_dir_path, SUMMARY_FILE_PREFIX) == "None"):
+      return "None"
+    time_csv_name = __get_first_filename_with_prefix(prof_dir_path, SUMMARY_FILE_PREFIX)
+    time_csv_path = os.path.join(prof_dir_path, time_csv_name)
+
+    return time_csv_path
+
+def read_time_csv(time_csv_path, time_column_name, case_idx, loop_iters):
+    with open(time_csv_path, 'r') as f:
+        reader = csv.DictReader(f)
+        for chunk_idx, chunk in enumerate(chunked_iterable(reader, loop_iters)):
+            perf_list_by_case = []
+            for row in chunk:
+                perf_list_by_case.append(float(row[time_column_name]))
+            if case_list[case_idx + chunk_idx] not in case_by_perf_dict:
+                case_by_perf_dict[case_list[case_idx + chunk_idx]] = sum(perf_list_by_case) / len(perf_list_by_case)
+            else:
+                print("key exist!!!!!")
+
+def read_search_csv(search_file) -> list:
+    case_list = []
+    with open(search_file, 'r') as f:
+        for row in f:
+            stripped_row = row.strip()
+            case_list.append(stripped_row)
+    return case_list
+
+def set_config_csv(case_item, config_file):
+    try:
+        with open(config_file, 'w') as f:
+            f.write(f"0\\n{case_item}")
+    except FileNotFoundError:
+        raise RuntimeError(f'"{config_file}" Not found')
+
+def write_to_outpot(perf_dict, config_file, prof_result_file):
+    with open(prof_result_file, 'w') as f:
+        f.write(f'{perf_dict}')
+    best_case = min(perf_dict, key=perf_dict.get)
+    try:
+        with open(config_file, "w") as file:
+            file.write(f"1\\n{best_case}")
+    except FileNotFoundError:
+        raise RuntimeError(f'write "{config_file}" Error')
+            ''')
             becnhmark_code.writelines(["\n"] * 2)
             becnhmark_code.writeline("if __name__ == '__main__':")
             with becnhmark_code.indent():
@@ -378,7 +490,134 @@ class NPUKernel(Kernel):
                 becnhmark_code.writeline(f"torch.npu.synchronize()")
                 becnhmark_code.writeline(f"{self.kernel_name}({', '.join(call_args)})")
                 becnhmark_code.writeline(f"torch.npu.synchronize()")
+                becnhmark_code.writeline(f"{self.kernel_name}_pgo_search = load_pgo_search({self.kernel_name}_artifacts)")
+                becnhmark_code.splice(f'''
+                    torch.npu.synchronize()
+                    {self.kernel_name}_pgo_search({', '.join(call_args)})  # 触发TilingSearch
+                    torch.npu.synchronize()
+                    # 读取搜索空间
+                    search_file, config_file, prof_result_file = get_serach_and_config_file({self.kernel_name}_artifacts)
+                    case_list = read_search_csv(search_file)
+
+                    profiling_result = './prof_data-pid' + str(os.getpid())
+                    experimental_config = torch_npu.profiler._ExperimentalConfig(
+                        aic_metrics=torch_npu.profiler.AiCMetrics.AiCoreNone,
+                        profiler_level=torch_npu.profiler.ProfilerLevel.Level1,
+                        l2_cache=False, 
+                        data_simplification=False
+                    )
+                    # 读case文件的range并分块 
+                    for chunk_Idx, chunk in enumerate(chunked_iterable(case_list, chunk_size)):
+                        with torch_npu.profiler.profile(
+                            activities=[
+                                torch_npu.profiler.ProfilerActivity.CPU,
+                                torch_npu.profiler.ProfilerActivity.NPU
+                                ],
+                            schedule=torch_npu.profiler.schedule(wait=0, warmup=warmup_iters, active=loop_iters * len(chunk), repeat=repeat_iters, skip_first=skip_iters),
+                            on_trace_ready=torch_npu.profiler.tensorboard_trace_handler(profiling_result, analyse_flag=False),
+                            record_shapes=False,
+                            profile_memory=False,
+                            with_stack=False,
+                            with_flops=False,
+                            with_modules=False,
+                            experimental_config=experimental_config) as prof:
+                            for step in range(skip_iters + (warmup_iters + loop_iters) * chunk_size):
+                                for case_Idx, case in enumerate(chunk):
+                                    # 先写config文件再跑 
+                                    set_config_csv(case, config_file)
+                                    for loop_iter in range(loop_iters):
+                                        torch.npu.synchronize()
+                                        {self.kernel_name}({', '.join(call_args)})
+                                        torch.npu.synchronize()
+                                        prof.step()
+                        path_to_time_csv.append([prof.prof_if.prof_path, chunk_Idx * chunk_size])
+                    
+                    analyse(profiler_path=profiling_result, max_process_number=-1) # 传非法值默认使用cpu核数的一半
+
+                    for prof_path, case_start_pos in path_to_time_csv:
+                        try:
+                            path_to_time_csv_data = __get_path_to_time_csv(prof_path)
+                            read_time_csv(path_to_time_csv_data, TIME_COL_NAME, case_start_pos, loop_iters)
+                        except FileNotFoundError as e:
+                            print(e)
+                            continue
+
+                    print("case_by_perf_dict: ", case_by_perf_dict)
+                    write_to_outpot(case_by_perf_dict, config_file, prof_result_file)
+
+                    # 正常运行
+                    with torch_npu.profiler.profile(
+                            activities=[
+                                torch_npu.profiler.ProfilerActivity.CPU,
+                                torch_npu.profiler.ProfilerActivity.NPU
+                            ],
+                            schedule=torch_npu.profiler.schedule(wait=0, warmup=0, active=1, repeat=1, skip_first=0),
+                            on_trace_ready=torch_npu.profiler.tensorboard_trace_handler(profiling_result),
+                            record_shapes=False,
+                            profile_memory=False,
+                            with_stack=False,
+                            with_flops=False,
+                            with_modules=False,
+                            experimental_config=experimental_config) as prof:
+                        for i in range(1):
+                            torch.npu.synchronize()
+                            {self.kernel_name}({', '.join(call_args)})
+                            torch.npu.synchronize()
+                            prof.step()
+                ''')
             f.write(becnhmark_code.getvalue())
+    
+    def pgo(self, nodes, file_path=None):
+        file_path = file_path if file_path else f"./{self._kernel}_pgo.py"
+        if not self._kernel_def.getvalue():
+            self.codegen()
+        if not self._pgo_def.getvalue():
+            self.codegen_pgo()
+        seen_symbols = self._get_free_symbols(nodes)
+        _, used_buffers, _ = self.args.python_argdefs()
+        for buffer in used_buffers:
+            layout = V.graph.get_buffer(buffer).layout
+            for expr in itertools.chain(layout.stride or [], layout.size or [], [layout.offset]):
+                seen_symbols.extend(V.graph.sizevars.simplify(
+                    expr).free_symbols if isinstance(expr, sympy.Expr) else [])
+
+        with open(file_path, "w") as f:
+            becnhmark_code = IndentedBuffer()
+            becnhmark_code.writeline(f"import torch")
+            becnhmark_code.writeline(f"import torch_npu")
+            becnhmark_code.writeline(
+                "from npu_extension_for_inductor.compiler import async_compile_pgo as async_compile_ascendc")
+            becnhmark_code.splice(self._kernel_def)
+            becnhmark_code.writelines(["\n"] * 2)
+            becnhmark_code.splice(self._pgo_def)
+            becnhmark_code.writelines(["\n"] * 2)
+            becnhmark_code.writeline("if __name__ == '__main__':")
+            with becnhmark_code.indent():
+                becnhmark_code.writeline(f"from torch._dynamo.testing import rand_strided")
+                symbols_to_init = self._get_symbols_hints(seen_symbols)
+                for k in sorted(symbols_to_init.keys()):
+                    becnhmark_code.writeline(f"{k} = {symbols_to_init[k]}")
+                for buffer in used_buffers:
+                    layout = V.graph.get_buffer(buffer).layout
+                    becnhmark_code.writeline(
+                        f"{buffer} = rand_strided({tuple(layout.size)}, {tuple(layout.stride)}, "
+                        f"device='{layout.device}', dtype={layout.dtype})")
+                call_args = used_buffers + [str(v) for v in self.fused_graph.size_vars]
+                ascend_dir = os.path.dirname(os.getenv("ASCEND_OPP_PATH", "/usr/local/Ascend/latest/opp"))
+                mspti_lib_path = os.path.join(ascend_dir, "tools/mspti/lib64/libmspti.so")
+                becnhmark_code.writeline(f"import os")
+                becnhmark_code.writeline(f"os.environ['LD_PRELOAD'] = '{mspti_lib_path}'")
+                becnhmark_code.writeline(f"torch.npu.synchronize()")
+                becnhmark_code.writeline(f"{self.kernel_name}_pgo({', '.join(call_args)})")
+                becnhmark_code.writeline(f"torch.npu.synchronize()")
+                becnhmark_code.writeline(f"del os.environ['LD_PRELOAD']")
+            
+            content = becnhmark_code.getvalue()
+            import re
+            pattern = f"{self.kernel_name} = async_compile_ascendc(globals().get('async_compile', None), {self.fused_graph.name}_artifacts)"
+            escape_pattern = f"^{re.escape(pattern)}$"
+            content = re.sub(escape_pattern, "", content, flags=re.MULTILINE)
+            f.write(content)
 
     def load(self, name: str, index: sympy.Expr):
         ir_data = self.current_node.node.data
@@ -636,6 +875,7 @@ class NPUScheduling(BaseScheduling):
         from torch._inductor import config
         if config.trace.enabled:
             kernel.benchmark(nodes, V.debug.filename(f"{kernel.kernel_name}/benchmark.py"))
+            kernel.pgo(nodes, V.debug.filename(f"{kernel.kernel_name}/pgo.py"))
             kernel.view_dot(nodes, V.debug.filename(f"{kernel.kernel_name}/graph.svg"))
             kernel.record_summary(nodes, V.debug.filename(f"{kernel.kernel_name}/fuse_summary.csv"))
 
@@ -655,5 +895,7 @@ class NpuWrapperCodeGen(WrapperCodeGen):
         self.header.splice(
             f"""
                 from npu_extension_for_inductor.compiler import async_compile as async_compile_ascendc
+                from npu_extension_for_inductor.compiler import load_pgo_search
             """
         )
+

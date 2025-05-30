@@ -84,6 +84,22 @@ extern "C" int64_t AutofuseTiling({', '.join(signature)}) {{
     return 0;
 }}
         """)
+        code.splice(f"""
+extern "C" int64_t PgoAutofuseTiling(char* config_file, {', '.join(signature)}) {{
+    *block_dim = 24;
+    *workspace_size = 1024 * 1024;
+    {debug_code}
+    return 0;
+}}
+        """)
+        code.splice(f"""
+extern "C" int64_t PgoTilingSearch(char* search_file, {', '.join(signature)}) {{
+    *block_dim = 24;
+    *workspace_size = 1024 * 1024;
+    {debug_code}
+    return 0;
+}}
+        """)
         return code.getvalue()
 
     @property
