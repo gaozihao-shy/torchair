@@ -1,10 +1,11 @@
-__all__ = ["cache_compile", "readable_cache", "set_dim_gears"]
+__all__ = ["cache_compile", "readable_cache", "set_dim_gears", "get_cache_bin_with_md5"]
 
 from typing import List, Optional, Callable, Dict
 
 import torch
 from torchair.inference._cache_compiler import cache_compile as _cache_compile
 from torchair.inference._cache_compiler import readable_cache as _readable_cache
+from torchair.inference._cache_utils import get_cache_bin_with_md5 as _get_cache_bin_with_md5
 from torchair.inference._gear_utils import set_dim_gears as _set_dim_gears
 from torchair.configs.compiler_config import CompilerConfig
 
@@ -23,3 +24,12 @@ def readable_cache(cache_bin, print_output=True, file=None):
 
 def set_dim_gears(t: torch.Tensor, dim_gears: Dict[int, List[int]]):
     _set_dim_gears(t, dim_gears=dim_gears)
+
+
+def get_cache_bin_with_md5(func, *, config: Optional[CompilerConfig] = None, dynamic: bool = True,
+                           cache_dir: Optional[str] = None, global_rank: Optional[int] = None,
+                           tp_rank: Optional[int] = None, pp_rank: Optional[int] = None, ge_cache: bool = False,
+                           **kwargs) -> str:
+    return _get_cache_bin_with_md5(func, config=config, dynamic=dynamic,
+                                   cache_dir=cache_dir, global_rank=global_rank,
+                                   tp_rank=tp_rank, pp_rank=pp_rank, ge_cache=ge_cache, **kwargs)
