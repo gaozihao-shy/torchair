@@ -406,13 +406,7 @@ class NPUKernel(Kernel):
             self.codegen()
         if not self._pgo_def.getvalue():
             self.codegen_pgo()
-        seen_symbols = self._get_free_symbols(nodes)
-        _, used_buffers, _ = self.args.python_argdefs()
-        for buffer in used_buffers:
-            layout = V.graph.get_buffer(buffer).layout
-            for expr in itertools.chain(layout.stride or [], layout.size or [], [layout.offset]):
-                seen_symbols.extend(V.graph.sizevars.simplify(
-                    expr).free_symbols if isinstance(expr, sympy.Expr) else [])
+        seen_symbols, used_buffers = self._get_seen_symbols(nodes)
 
         with open(file_path, "w") as f:
             becnhmark_code = IndentedBuffer()

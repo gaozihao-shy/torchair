@@ -6,12 +6,12 @@ from concurrent.futures import ThreadPoolExecutor
 import subprocess
 
 
-def execute_benchmark(benchmark_path):
-    """执行单个 benchmark.py 文件"""
+def execute_pgo(pgo_path):
+    """执行单个 pgo.py 文件"""
     try:
-        subprocess.run(["python3", benchmark_path], check=True)
+        subprocess.run(["python3", pgo_path], check=True)
     except Exception as e:
-        logging.error("执行失败 %s: %s", benchmark_path, e, exc_info=True)
+        logging.error("执行失败 %s: %s", pgo_path, e, exc_info=True)
 
 
 def find_latest_run_dir(base_path: Path) -> Path:
@@ -24,7 +24,7 @@ def find_latest_run_dir(base_path: Path) -> Path:
     return latest_dir
 
 
-def main():
+def run():
     base_path = Path("./torch_compile_debug")
 
     try:
@@ -51,11 +51,11 @@ def main():
 
             op_dir = sub_dirs[0]
 
-            benchmark_path = op_dir / "pgo.py"
-            if benchmark_path.exists():
-                executor.submit(execute_benchmark, benchmark_path)
+            pgo_path = op_dir / "pgo.py"
+            if pgo_path.exists():
+                executor.submit(execute_pgo, pgo_path)
             else:
-                logging.info("未找到 benchmark.py: %s", benchmark_path)
+                logging.info("未找到 pgo.py: %s", pgo_path)
 
 if __name__ == "__main__":
-    main()
+    run()

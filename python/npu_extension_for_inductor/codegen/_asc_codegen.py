@@ -240,7 +240,8 @@ def codegen_pgo_def(graph: FusedASCGraph):
     pgo_launch_args = [v.name for v in itertools.chain(inputs, outputs)]
     pgo_signature = [v.signature for v in itertools.chain(inputs, outputs)]
     pgo_signature.extend(["void *stream"])
-    pgo_tiling_signature = ["char* search_file", "char* config_file"] + tiling_signature + [v.signature for v in itertools.chain(inputs, outputs)] + ["void *stream", "void *prof_callback"]
+    pgo_tiling_signature = (["char* search_file", "char* config_file"] + tiling_signature
+        + [v.signature for v in itertools.chain(inputs, outputs)] + ["void *stream", "void *prof_callback"])
 
 
     pgo.splice(f'''
