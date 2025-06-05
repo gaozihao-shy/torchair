@@ -8,10 +8,18 @@
 #include "external/graph/ascend_string.h"
 #include "external/graph/types.h"
 #include "graph/tensor.h"
+#include "session.h"
 #include "tng_status.h"
 #include "torch/torch.h"
 
 namespace tng {
+static void remove_graph_id_deleter(uint32_t *graph_id) {
+  if (graph_id != nullptr) {
+    Session::GetInstance().RemoveGraph(*graph_id);
+    delete graph_id;
+  }
+}
+
 class GraphData;
 class NpuConcreteGraph {
  public:
@@ -33,6 +41,9 @@ class NpuConcreteGraph {
   NpuConcreteGraph(std::shared_ptr<GraphData> graph_data);
   std::shared_ptr<GraphData> graph_data_ = nullptr;
   std::unique_ptr<Executor> executor_ = nullptr;
+
+  bool is_graph_unloaded_{true};
+  std::unique_ptr<uint32_t, decltype(&remove_graph_id_deleter)> graph_id_{nullptr, &remove_graph_id_deleter};
 };
 }  // namespace tng
 
