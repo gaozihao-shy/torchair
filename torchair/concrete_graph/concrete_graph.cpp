@@ -158,7 +158,8 @@ Status NpuConcreteGraph::InitializeResource(const std::map<std::string, std::str
 Status NpuConcreteGraph::Create(const void *serialized_proto, size_t proto_size,
                                 const std::map<ge::AscendString, ge::AscendString> &options,
                                 std::vector<int64_t> input_placements, std::vector<int64_t> output_dtypes,
-                                int64_t executor_type, std::unique_ptr<NpuConcreteGraph> &graph) {
+                                int64_t executor_type, std::vector<int64_t> inplace_input_indices, 
+                                std::unique_ptr<NpuConcreteGraph> &graph) {
   TNG_LOG(INFO) << "Creating concrete graph from proto with size " << proto_size;
   TNG_ASSERT_NOTNULL(serialized_proto, "Given serialized proto is nullptr.");
   TNG_ASSERT(ge::IntegerChecker<int32_t>::Compat(proto_size), "Proto size %zu exceed 2G limit.", proto_size);
@@ -169,6 +170,7 @@ Status NpuConcreteGraph::Create(const void *serialized_proto, size_t proto_size,
   graph_data->input_placements = ParsePlacements(input_placements);
   graph_data->output_dtypes = ParseOutputDtypes(output_dtypes);
   graph_data->executor_type = ParseExecutorType(executor_type);
+  graph_data->inplace_input_indices = inplace_input_indices;
   TNG_ASSERT(graph_data->executor_type != ExecutorType::UNKNOWN, "Executor type is unknown.");
 
   TNG_RETURN_IF_ERROR(NormalizeCompileOptions(options, graph_data->compile_options));
@@ -265,6 +267,11 @@ Status NpuConcreteGraph::SetHintShape(const std::vector<std::vector<int64_t>> &i
 
 Status NpuConcreteGraph::AssembleInputs(const std::vector<const at::Tensor*> &tensors) {
   TNG_RETURN_IF_ERROR(executor_->AssembleInputs(tensors));
+  return Status::Success();
+}
+
+Status NpuConcreteGraph::CopyBackInputs(const std::vector<const at::Tensor*> &tensors) {
+  TNG_RETURN_IF_ERROR(executor_->CopyBackInputs(tensors));
   return Status::Success();
 }
 }  // namespace tng

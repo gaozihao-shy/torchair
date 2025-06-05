@@ -40,6 +40,10 @@ class CpuGraphExecutor : public Executor {
     return Status::Success();
   }
 
+  Status CopyBackInputs(const std::vector<const at::Tensor*> &inputs) override {
+    return Status::Success();
+  }
+
   Status Run(const std::vector<c10::optional<at::Tensor>> &torch_outputs,
              std::vector<at::Tensor> &outputs, void *stream) override {
     TNG_RETURN_IF_ERROR(AssembleOutputs(torch_outputs));

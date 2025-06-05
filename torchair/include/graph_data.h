@@ -38,6 +38,7 @@ class GraphData {
   std::vector<std::vector<int64_t>> inputs_shape;
   std::vector<std::vector<int64_t>> outputs_shape;
   std::vector<ge::DataType> output_dtypes;
+  std::vector<int64_t> inplace_input_indices;
   ExecutorType executor_type = ExecutorType::UNKNOWN;
   std::shared_ptr<ge::CompiledGraphSummary> summary = nullptr;
   int32_t deterministic_value = 1;

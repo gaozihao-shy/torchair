@@ -20,6 +20,8 @@ class MutiGearNpuGraphExecutor : public StaticNpuGraphExecutor {
 
   Status AssembleInputs(const std::vector<const at::Tensor*> &inputs) override;
 
+  Status CopyBackInputs(const std::vector<const at::Tensor*> &inputs) override;
+
  private:
   template <typename T>
   Status AssembleInputsInner(const std::vector<const at::Tensor*> &inputs, std::vector<T> &input_holders);

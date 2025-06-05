@@ -44,25 +44,32 @@ Status StaticNpuGraphExecutor::AssembleInputsInner(const std::vector<const at::T
   host_input_holders_.resize(inputs.size());
   TNG_ASSERT(graph_data_->frozen_input_flag_list.size() == inputs.size());
 
+  contiguous_input_buffers_.resize(inputs.size());
   for (size_t i = 0U; i < inputs.size(); ++i) {
-    TNG_ASSERT(CheckPlacement(graph_data_->input_placements[i], *inputs[i]),
+    at::Tensor process_input = *inputs[i];
+    if (!inputs[i]->is_contiguous()) {
+      contiguous_input_buffers_[i] = GetAtTensor(inputs[i]);
+      contiguous_input_buffers_[i].copy_(*inputs[i]); // contiguous
+      process_input = contiguous_input_buffers_[i];
+    }
+    TNG_ASSERT(CheckPlacement(graph_data_->input_placements[i], process_input),
                "Input %zu placement is incompatible with expected %d.", i,
                static_cast<int>(graph_data_->input_placements[i]));
     if ((graph_data_->input_placements[i] == Placement::HOST) && !IsSupportHostInput()) {
-      auto host_input_holder = at::empty((*inputs[i]).sizes(), (*inputs[i]).options().device(at::kPrivateUse1));
+      auto host_input_holder = at::empty((process_input).sizes(), (process_input).options().device(at::kPrivateUse1));
       size_t dst_size = static_cast<size_t>(host_input_holder.numel() * host_input_holder.element_size());
-      size_t src_size = static_cast<size_t>((*inputs[i]).numel() * (*inputs[i]).element_size());
+      size_t src_size = static_cast<size_t>((process_input).numel() * (process_input).element_size());
       auto copy_size = std::make_pair(src_size, dst_size);
       host_input_holders_[i] = std::make_pair(host_input_holder, copy_size);
       TNG_RETURN_IF_ERROR(AtTensorToGeTensor(host_input_holders_[i].first, input_holders[i]));
       if (host_input_holders_[i].second.first > 0) {
         TNG_RETURN_IF_ERROR(H2DMemcpy(host_input_holders_[i].first.data_ptr(), host_input_holders_[i].second.second,
-                                      (*inputs[i]).data_ptr(), host_input_holders_[i].second.first, first_stream_));
+                                      (process_input).data_ptr(), host_input_holders_[i].second.first, first_stream_));
       }
     } else {
-      TNG_RETURN_IF_ERROR(AtNpuTensorToGeTensor(*inputs[i], input_holders[i]));
+      TNG_RETURN_IF_ERROR(AtNpuTensorToGeTensor(process_input, input_holders[i]));
     }
-    TNG_LOG(DEBUG) << "Assemble aten input " << i << " " << DebugString(*inputs[i]) << " to "
+    TNG_LOG(DEBUG) << "Assemble aten input " << i << " " << DebugString(process_input) << " to "
                    << DebugString(input_holders[i]);
   }
   return Status::Success();
@@ -72,24 +79,48 @@ template <typename T>
 Status StaticNpuGraphExecutor::UpdateInputsInner(const std::vector<const at::Tensor*> &inputs,
                                                  std::vector<T> &input_holders) {
   for (size_t i = 0U; i < inputs.size(); ++i) {
+    at::Tensor process_input = *inputs[i];
+    if (contiguous_input_buffers_[i].defined()) { // discontiguous
+      std::vector<int64_t> dims(inputs[i]->sizes().begin(), inputs[i]->sizes().end());
+      size_t tensor_nbytes = static_cast<size_t>(inputs[i]->numel() * inputs[i]->element_size());
+      SetTensorMemory(contiguous_input_buffers_[i], tensor_nbytes, dims);
+      contiguous_input_buffers_[i].copy_(*inputs[i]); // contiguous
+      process_input = contiguous_input_buffers_[i];
+    }
     if (graph_data_->frozen_input_flag_list[i]) {
       TNG_LOG(DEBUG) << "Frozen input " << i << " skip update";
       continue;
     }
-    TNG_ASSERT(CheckPlacement(graph_data_->input_placements[i], *inputs[i]),
+    TNG_ASSERT(CheckPlacement(graph_data_->input_placements[i], process_input),
                "Input %zu placement is incompatible with expected %d.", i,
                static_cast<int>(graph_data_->input_placements[i]));
     if ((graph_data_->input_placements[i] == Placement::HOST) && !IsSupportHostInput()) {
       if (host_input_holders_[i].second.first > 0) {
         TNG_RETURN_IF_ERROR(H2DMemcpy(host_input_holders_[i].first.data_ptr(), host_input_holders_[i].second.second,
-                                      (*inputs[i]).data_ptr(), host_input_holders_[i].second.first, first_stream_));
+                                      (process_input).data_ptr(), host_input_holders_[i].second.first, first_stream_));
       }
     } else {
       // In static graph input shape remains unchanged, only data ptr need to be updated.
-      TNG_RETURN_IF_ERROR(AssembleDataToGe(*inputs[i], input_holders[i], false));
+      TNG_RETURN_IF_ERROR(AssembleDataToGe(process_input, input_holders[i], false));
     }
-    TNG_LOG(DEBUG) << "Update aten input " << i << " " << DebugString(*inputs[i]) << " to "
+    TNG_LOG(DEBUG) << "Update aten input " << i << " " << DebugString(process_input) << " to "
                    << DebugString(input_holders[i]);
+  }
+  return Status::Success();
+}
+
+Status StaticNpuGraphExecutor::CopyBackInputs(const std::vector<const at::Tensor*>& inputs) {
+  RECORD_FUNCTION("CopyBackInputs", std::vector<c10::IValue>({}));
+  for (const auto& index : graph_data_->inplace_input_indices) { 
+    const_cast<at::Tensor*>(inputs[index])->copy_(contiguous_input_buffers_[index]);
+  }
+
+  for (auto tensor : contiguous_input_buffers_) { // release memory
+    if (!tensor.defined()) {
+      continue;
+    }
+    std::vector<int64_t> dims(tensor.sizes().begin(), tensor.sizes().end());
+    SetTensorMemory(tensor, 0, dims);
   }
   return Status::Success();
 }

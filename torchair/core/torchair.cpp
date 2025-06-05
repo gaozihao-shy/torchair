@@ -134,7 +134,7 @@ TorchNpuGraphBase::TorchNpuGraphBase(const std::string &name) : name_(name), con
 
 void TorchNpuGraphBase::Load(const std::string &serialized_proto, const std::map<std::string, std::string> &options,
                              std::vector<int64_t> input_placements, std::vector<int64_t> output_dtypes,
-                             int64_t executor_type) {
+                             int64_t executor_type, std::vector<int64_t> inplace_input_indices) {
   RECORD_FUNCTION("TorchNpuGraphBase::Load", {});
   const pybind11::gil_scoped_release release;
   std::map<ge::AscendString, ge::AscendString> compat_options;
@@ -142,7 +142,8 @@ void TorchNpuGraphBase::Load(const std::string &serialized_proto, const std::map
     compat_options[ge::AscendString(option.first.c_str())] = ge::AscendString(option.second.c_str());
   }
   TNG_RAISE_IF_ERROR(tng::NpuConcreteGraph::Create(serialized_proto.c_str(), serialized_proto.size(), compat_options,
-                                                   input_placements, output_dtypes, executor_type, concrete_graph_));
+                                                   input_placements, output_dtypes, executor_type,
+                                                   inplace_input_indices, concrete_graph_));
   const pybind11::gil_scoped_acquire acquire;
 }
 
@@ -208,6 +209,7 @@ py::object TorchNpuGraphBase::Run(py::object obj) {
   auto t_param = tng::GetTimestampForEventLog();
   std::vector<at::Tensor> outputs;
   TNG_RAISE_IF_ERROR(concrete_graph_->Run(output_optional_tensors, outputs, nullptr));
+  TNG_RAISE_IF_ERROR(concrete_graph_->CopyBackInputs(input_tensors));
   auto t_run = tng::GetTimestampForEventLog();
 
   TNG_LOG(EVENT) << "Graph run at " << t_begin << ", handle param: " << t_param - t_begin

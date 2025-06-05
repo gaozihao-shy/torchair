@@ -28,6 +28,8 @@ class Executor {
 
   virtual Status AssembleInputs(const std::vector<const at::Tensor*> &inputs) = 0;
 
+  virtual Status CopyBackInputs(const std::vector<const at::Tensor*> &inputs) = 0;
+
   using Creator = std::function<Status(const std::shared_ptr<GraphData> &, std::unique_ptr<Executor> &)>;
   static bool RegisterExecutorCreator(const Creator &creator, int32_t priority = 0);
 
