@@ -80,17 +80,20 @@ class _NpuInductorPgo:
         return folders[-3] if len(folders) >= 3 else path
 
 
-def _get_wrapper_lib(artifacts: Dict) -> str:
+def get_lib_dir(artifacts: Dict) -> str:
     name = artifacts.get('name', 'default')
-    hash_str = ''.join([v for k, v in artifacts.items() if k != 'name'])
+    hash_str = ''.join([v for k, v in artifacts.items() if k != 'name' and k != 'pgo'])
     lib_dir = os.path.join(os.getcwd(), ".npu_kernels", name, hashlib.md5(hash_str.encode()).hexdigest())
+    return lib_dir
+
+
+def _get_wrapper_lib(artifacts: Dict) -> str:
+    lib_dir = get_lib_dir(artifacts)
     return os.path.join(lib_dir, "wrapper.so")
 
 
 def _get_pgo_lib(artifacts: Dict) -> str:
-    name = artifacts.get('name', 'default')
-    hash_str = ''.join([v for k, v in artifacts.items() if k != 'name' and k != 'pgo'])
-    lib_dir = os.path.join(os.getcwd(), ".npu_kernels", name, hashlib.md5(hash_str.encode()).hexdigest())
+    lib_dir = get_lib_dir(artifacts)
     return os.path.join(lib_dir, "pgo.so")
 
 
@@ -128,5 +131,5 @@ def async_compile_pgo(executor: Optional[AsyncCompile], artifacts: Dict[str, str
     asserts_base = _get_asserts_base()
 
     logging.info("PGO compile for %s", launcher)
-    _aclnn_compiler.compile_ascendc(artifacts, os.path.dirname(launcher), asserts_base)
+    _aclnn_compiler.compile_ascendc(artifacts, os.path.dirname(launcher), asserts_base, True, True)
     return _NpuInductorPgo(launcher)

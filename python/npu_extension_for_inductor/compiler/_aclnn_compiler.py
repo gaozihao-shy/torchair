@@ -300,16 +300,17 @@ class NpuContext:
             self.tmp_resource.cleanup()
 
 
-def compile_ascendc(artifacts: Dict, lib_dir: str, asserts_base: str = None):
+def compile_ascendc(artifacts: Dict, lib_dir: str, asserts_base: str = None, force_unknow_arg = False, force_rebuild = False):
     kernel_spec = FusedKernelSpec(**artifacts)
     os.makedirs(lib_dir, exist_ok=True)
 
     lib_wrapper = os.path.join(lib_dir, f"wrapper.so")
     lib_kernel = os.path.join(lib_dir, f"kernel.so")
     lib_pgo = os.path.join(lib_dir, f"pgo.so")
+    pgo_tiling_config_file = os.path.join(lib_dir, f"config.txt")
 
     def cache_command(cache_file, content, func, target):
-        if not os.path.exists(cache_file) or not os.path.exists(target):
+        if not os.path.exists(cache_file) or not os.path.exists(target) or force_rebuild:
             save_manual_asserts(cache_file, content)
             logging.info("Compiling %s", target)
             func(content)
@@ -320,7 +321,7 @@ def compile_ascendc(artifacts: Dict, lib_dir: str, asserts_base: str = None):
             logging.warning("Cache file %s for %s has been manual changed!", cache_file, target)
 
     with NpuContext() as ctx:
-        jit_command = setup_asc_jit_command(ctx, kernel_spec, output_file=lib_kernel, graph_name=kernel_spec.name)
+        jit_command = setup_asc_jit_command(ctx, kernel_spec, output_file=lib_kernel, graph_name=kernel_spec.name, force_unknown=force_unknow_arg, config_file=pgo_tiling_config_file)
         save_asserts(kernel_spec.name, jit_command, 'asc_kernel.py', asserts_base)
         with load_compiler(kernel_spec.name):
             cache_command(os.path.join(lib_dir, 'asc_kernel.py'), jit_command, build_ascend_lib, lib_kernel)

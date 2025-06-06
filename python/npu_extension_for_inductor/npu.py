@@ -418,6 +418,9 @@ class NPUKernel(Kernel):
             becnhmark_code.writelines(["\n"] * 2)
             becnhmark_code.splice(self._pgo_def)
             becnhmark_code.writelines(["\n"] * 2)
+            becnhmark_code.writeline("from npu_extension_for_inductor.compiler import get_lib_dir")
+            becnhmark_code.writeline("import os")
+            becnhmark_code.writelines(["\n"] * 2)
             becnhmark_code.writeline("if __name__ == '__main__':")
             with becnhmark_code.indent():
                 becnhmark_code.writeline(f"from torch._dynamo.testing import rand_strided")
@@ -438,6 +441,10 @@ class NPUKernel(Kernel):
                 becnhmark_code.writeline(f"{self.kernel_name}_pgo({', '.join(call_args)})")
                 becnhmark_code.writeline(f"torch.npu.synchronize()")
                 becnhmark_code.writeline(f"del os.environ['LD_PRELOAD']")
+                becnhmark_code.writeline(f"print('PGO调优完成', flush = True)")
+                becnhmark_code.writeline(f"lib_dir = get_lib_dir({self.fused_graph.name}_artifacts)")
+                becnhmark_code.writeline(f"# 删除kernel.so 触发正常执行重编译")
+                becnhmark_code.writeline(f'os.remove(os.path.join(lib_dir, "kernel.so"))')
             
             content = becnhmark_code.getvalue()
             import re
