@@ -9,7 +9,8 @@ import subprocess
 def execute_pgo(pgo_path):
     """执行单个 pgo.py 文件"""
     try:
-        subprocess.run(["python3", pgo_path], check=True)
+        args = "python3"
+        subprocess.run([args, pgo_path], check=True)
     except Exception as e:
         logging.error("执行失败 %s: %s", pgo_path, e, exc_info=True)
 

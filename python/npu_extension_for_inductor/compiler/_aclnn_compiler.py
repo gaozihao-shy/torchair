@@ -130,40 +130,31 @@ def codegen_pgo_cpp_source(kernel_spec: FusedKernelSpec, kernel_path: str, lib_d
     namespace {
     __attribute__((constructor)) void Init() {
         if (initialized) return;
-        handle = dlopen(kernel_file, RTLD_NOW | RTLD_LOCAL);
-        if (!handle) {
-            std::cerr << "Failed to load " << kernel_file << ": " << dlerror() << std::endl;
-            return;
-        }
-        DLOG() << "Kernel api lib " << kernel_file << " load succeed" << std::endl;
         wrapper_handle = dlopen(wrapper_file, RTLD_NOW | RTLD_LOCAL);
         if (!wrapper_handle) {
             std::cerr << "Failed to load " << wrapper_file << ": " << dlerror() << std::endl;
             return;
         }
         DLOG() << "wrapper api lib " << wrapper_file << " load succeed" << std::endl;
+        handle = dlopen(kernel_file, RTLD_NOW | RTLD_LOCAL);
+        if (!handle) {
+            std::cerr << "Failed to load " << kernel_file << ": " << dlerror() << std::endl;
+            return;
+        }
+        DLOG() << "Kernel api lib " << kernel_file << " load succeed" << std::endl;
         initialized = true;
     }
+    
     __attribute__((destructor)) void DeInit() {
-        if (handle) {
-            dlclose(handle);
-            handle = nullptr;
-        }
         if (wrapper_handle) {
             dlclose(wrapper_handle);
             wrapper_handle = nullptr;
         }
+        if (handle) {
+            dlclose(handle);
+            handle = nullptr;
+        }
         initialized = false;
-    }
-    inline void *GetFunc(const char *func_name) {
-        if (handle == nullptr) {
-            return nullptr;
-        }
-        void *func = dlsym(handle, func_name);
-        if (func == nullptr) {
-            DLOG() << "Failed to load api func: " << dlerror() << std::endl;
-        }
-        return func;
     }
 
     inline void *GetWrapperFunc(const char *func_name) {
@@ -177,12 +168,25 @@ def codegen_pgo_cpp_source(kernel_spec: FusedKernelSpec, kernel_path: str, lib_d
         return func;
     }
     
-    inline void *GetStream(void *stream) {
-        return (stream == nullptr) ? c10_npu::getCurrentNPUStream().stream() : stream;
+    inline void *GetFunc(const char *func_name) {
+        if (handle == nullptr) {
+            return nullptr;
+        }
+        void *func = dlsym(handle, func_name);
+        if (func == nullptr) {
+            DLOG() << "Failed to load api func: " << dlerror() << std::endl;
+        }
+        return func;
     }
+    
     inline void *MallocWorkspace(int64_t size, void *stream) {
         return c10_npu::NPUCachingAllocator::raw_alloc_with_stream(size_t(size), stream);
     }
+    
+    inline void *GetStream(void *stream) {
+        return (stream == nullptr) ? c10_npu::getCurrentNPUStream().stream() : stream;
+    }
+    
     inline void FreeWorkspace(void *ptr) {
         c10_npu::NPUCachingAllocator::raw_delete(ptr);
     }
@@ -300,7 +304,8 @@ class NpuContext:
             self.tmp_resource.cleanup()
 
 
-def compile_ascendc(artifacts: Dict, lib_dir: str, asserts_base: str = None, force_unknow_arg = False, force_rebuild = False):
+def compile_ascendc(artifacts: Dict, lib_dir: str, asserts_base: str = None, force_unknow_arg=False,
+                    force_rebuild=False):
     kernel_spec = FusedKernelSpec(**artifacts)
     os.makedirs(lib_dir, exist_ok=True)
 
@@ -321,7 +326,8 @@ def compile_ascendc(artifacts: Dict, lib_dir: str, asserts_base: str = None, for
             logging.warning("Cache file %s for %s has been manual changed!", cache_file, target)
 
     with NpuContext() as ctx:
-        jit_command = setup_asc_jit_command(ctx, kernel_spec, output_file=lib_kernel, graph_name=kernel_spec.name, force_unknown=force_unknow_arg, config_file=pgo_tiling_config_file)
+        jit_command = setup_asc_jit_command(ctx, kernel_spec, output_file=lib_kernel, graph_name=kernel_spec.name,
+                                            force_unknown=force_unknow_arg, config_file=pgo_tiling_config_file)
         save_asserts(kernel_spec.name, jit_command, 'asc_kernel.py', asserts_base)
         with load_compiler(kernel_spec.name):
             cache_command(os.path.join(lib_dir, 'asc_kernel.py'), jit_command, build_ascend_lib, lib_kernel)

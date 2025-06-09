@@ -409,44 +409,44 @@ class NPUKernel(Kernel):
         seen_symbols, used_buffers = self._get_seen_symbols(nodes)
 
         with open(file_path, "w") as f:
-            becnhmark_code = IndentedBuffer()
-            becnhmark_code.writeline(f"import torch")
-            becnhmark_code.writeline(f"import torch_npu")
-            becnhmark_code.writeline(
+            pgo_code = IndentedBuffer()
+            pgo_code.writeline(f"import torch")
+            pgo_code.writeline(f"import torch_npu")
+            pgo_code.writeline(
                 "from npu_extension_for_inductor.compiler import async_compile_pgo as async_compile_ascendc")
-            becnhmark_code.splice(self._kernel_def)
-            becnhmark_code.writelines(["\n"] * 2)
-            becnhmark_code.splice(self._pgo_def)
-            becnhmark_code.writelines(["\n"] * 2)
-            becnhmark_code.writeline("from npu_extension_for_inductor.compiler import get_lib_dir")
-            becnhmark_code.writeline("import os")
-            becnhmark_code.writelines(["\n"] * 2)
-            becnhmark_code.writeline("if __name__ == '__main__':")
-            with becnhmark_code.indent():
-                becnhmark_code.writeline(f"from torch._dynamo.testing import rand_strided")
+            pgo_code.splice(self._kernel_def)
+            pgo_code.writelines(["\n"] * 2)
+            pgo_code.splice(self._pgo_def)
+            pgo_code.writelines(["\n"] * 2)
+            pgo_code.writeline("from npu_extension_for_inductor.compiler import get_lib_dir")
+            pgo_code.writeline("import os")
+            pgo_code.writelines(["\n"] * 2)
+            pgo_code.writeline("if __name__ == '__main__':")
+            with pgo_code.indent():
+                pgo_code.writeline(f"from torch._dynamo.testing import rand_strided")
                 symbols_to_init = self._get_symbols_hints(seen_symbols)
                 for k in sorted(symbols_to_init.keys()):
-                    becnhmark_code.writeline(f"{k} = {symbols_to_init[k]}")
+                    pgo_code.writeline(f"{k} = {symbols_to_init[k]}")
                 for buffer in used_buffers:
                     layout = V.graph.get_buffer(buffer).layout
-                    becnhmark_code.writeline(
+                    pgo_code.writeline(
                         f"{buffer} = rand_strided({tuple(layout.size)}, {tuple(layout.stride)}, "
                         f"device='{layout.device}', dtype={layout.dtype})")
                 call_args = used_buffers + [str(v) for v in self.fused_graph.size_vars]
                 ascend_dir = os.path.dirname(os.getenv("ASCEND_OPP_PATH", "/usr/local/Ascend/latest/opp"))
                 mspti_lib_path = os.path.join(ascend_dir, "tools/mspti/lib64/libmspti.so")
-                becnhmark_code.writeline(f"import os")
-                becnhmark_code.writeline(f"os.environ['LD_PRELOAD'] = '{mspti_lib_path}'")
-                becnhmark_code.writeline(f"torch.npu.synchronize()")
-                becnhmark_code.writeline(f"{self.kernel_name}_pgo({', '.join(call_args)})")
-                becnhmark_code.writeline(f"torch.npu.synchronize()")
-                becnhmark_code.writeline(f"del os.environ['LD_PRELOAD']")
-                becnhmark_code.writeline(f"print('PGO调优完成', flush = True)")
-                becnhmark_code.writeline(f"lib_dir = get_lib_dir({self.fused_graph.name}_artifacts)")
-                becnhmark_code.writeline(f"# 删除kernel.so 触发正常执行重编译")
-                becnhmark_code.writeline(f'os.remove(os.path.join(lib_dir, "kernel.so"))')
+                pgo_code.writeline(f"import os")
+                pgo_code.writeline(f"os.environ['LD_PRELOAD'] = '{mspti_lib_path}'")
+                pgo_code.writeline(f"torch.npu.synchronize()")
+                pgo_code.writeline(f"{self.kernel_name}_pgo({', '.join(call_args)})")
+                pgo_code.writeline(f"torch.npu.synchronize()")
+                pgo_code.writeline(f"del os.environ['LD_PRELOAD']")
+                pgo_code.writeline(f"print('PGO调优完成', flush = True)")
+                pgo_code.writeline(f"lib_dir = get_lib_dir({self.fused_graph.name}_artifacts)")
+                pgo_code.writeline(f"# 删除kernel.so 触发正常执行重编译")
+                pgo_code.writeline(f'os.remove(os.path.join(lib_dir, "kernel.so"))')
             
-            content = becnhmark_code.getvalue()
+            content = pgo_code.getvalue()
             import re
             pattern = (
                 f"{self.kernel_name} = async_compile_ascendc(globals().get('async_compile', None), "
