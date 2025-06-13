@@ -78096,6 +78096,50 @@ def MoeInitRouting(x: Tensor,
     # return outputs
     return expanded_x, expanded_row_idx, expanded_expert_idx
 
+# This api is auto-generated from IR IndexWithTensor
+@auto_convert_to_tensor([False, False, False], [False])
+def IndexWithTensor(x: Tensor,
+                   indices0: Tensor,
+                   indices1: Tensor,
+                   dependencies=[], 
+                   node_name=None):
+    """REG_OP(IndexWithTensor)\n
+    .INPUT(x, "T1")\n
+    .INPUT(indices0, "T2")\n
+    .INPUT(indices1, "T2")\n
+    .OUTPUT(y, "T1")\n
+    .DATATYPE(T1, TensorType({DT_INT32}))\n
+    .DATATYPE(T2, TensorType({DT_INT64}))\n
+    .OP_END_FACTORY_REG(IndexWithTensor)\n
+    """
+
+    op = get_default_ge_graph().op.add()
+    op.type = "IndexWithTensor"
+    op.name = next_unique_name(node_name, "IndexWithTensor")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    op.input.append(x.tensor)
+    op.input_desc.add().CopyFrom(x.desc)
+    op.input_desc[-1].name = "x"
+    op.input.append(indices0.tensor)
+    op.input_desc.add().CopyFrom(indices0.desc)
+    op.input_desc[-1].name = "indices0"
+    op.input.append(indices1.tensor)
+    op.input_desc.add().CopyFrom(indices1.desc)
+    op.input_desc[-1].name = "indices1"
+
+    # process outputs
+    output_index = 0
+    op.output_desc.add().name = "y"
+    y = Tensor(op, output_index)
+
+    # return outputs
+    return y
+
 
 # This api is auto-generated from IR MoeInitRoutingV3
 @auto_convert_to_tensor([False, False, False, False], [False, False, True, True])
