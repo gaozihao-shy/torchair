@@ -365,7 +365,6 @@ class _NpuFxCompiler:
 
         return concrete_graph
 
-
 def get_compiler(compiler_config: CompilerConfig = None):
     if compiler_config is None:
         compiler_config = CompilerConfig()
