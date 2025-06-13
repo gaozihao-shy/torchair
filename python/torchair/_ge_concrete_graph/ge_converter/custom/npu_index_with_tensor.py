@@ -20,4 +20,4 @@ def conveter_npu_index_with_tensor_default(
         indices0: Tensor,
         indices1: Tensor,
         meta_outputs: TensorSpec = None):
-    return ge.MoeReRouting(x, indices0, indices1)
+    return ge.IndexWithTensor(x, indices0, indices1)
