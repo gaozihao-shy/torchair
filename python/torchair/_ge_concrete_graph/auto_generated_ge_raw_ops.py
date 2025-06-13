@@ -78097,7 +78097,7 @@ def MoeInitRouting(x: Tensor,
     return expanded_x, expanded_row_idx, expanded_expert_idx
 
 # This api is auto-generated from IR IndexWithTensor
-@auto_convert_to_tensor([False, False, False], [False])
+@auto_convert_to_tensor([False, False, False], [False, False, False])
 def IndexWithTensor(x: Tensor,
                    indices0: Tensor,
                    indices1: Tensor,
