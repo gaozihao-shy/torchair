@@ -14,6 +14,7 @@ source $cann_path/bin/setenv.bash
 export ASCEND_HOME_PATH=$cann_path
 export ASCEND_GLOBAL_LOG_LEVEL=3
 export ASCEND_SLOG_PRINT_TO_STDOUT=0
+export HCCL_OP_EXPANSION_MODE=AIV
 
 export MASTER_ADDR="127.0.0.1"
 export MASTER_PORT=6038
