@@ -392,7 +392,6 @@ class _NpuFxCompiler:
 
         return functools.partial(inference, npu_compiled_gm=concrete_graph, original_gm=gm, data_dumper=data_dumper)
 
-
 def get_compiler(compiler_config: CompilerConfig = None):
     if compiler_config is None:
         compiler_config = CompilerConfig()

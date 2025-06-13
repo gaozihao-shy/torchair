@@ -437,6 +437,9 @@ class GeConcreteGraph(ConcreteGraphBase):
 
         return tuple(fx_outputs)
 
+    def set_hint_inputs(self, runtime_inputs, local_compile_options):
+       
+
     def load(self, runtime_inputs) -> Any:
         if self._is_compiled:
             return
@@ -462,6 +465,7 @@ class GeConcreteGraph(ConcreteGraphBase):
         if len(output_reuse_indexes) != 0:
             # support output memory reuse while output is not ref to input
             local_compile_options["ge.exec.outputReuseMemIndexes"] = ",".join(str(x) for x in output_reuse_indexes)
+        self.set_hint_inputs(runtime_inputs, local_compile_options)
         logger.info("local compile options:")
         for k, v in local_compile_options.items():
             logger.info(f"  {k}: {v}")
