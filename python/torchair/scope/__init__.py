@@ -39,3 +39,16 @@ def limit_core_num(op_aicore_num: int, op_vectorcore_num: int):
         ("_op_aicore_num", str(op_aicore_num)),
         ("_op_vectorcore_num", str(op_vectorcore_num))
     ])
+
+
+def qos(op_part_id: int, op_qos: int):
+    if not (0 <= op_part_id <= 127):
+        raise ValueError(f"op_part_id must be between 0 and 127, got {op_part_id}.")
+
+    if not (0 <= op_qos <= 6):
+        raise ValueError(f"op_qos must be between 0 and 6, got {op_qos}.")
+
+    return _Scope([
+        ("_op_part_id", str(op_part_id)),
+        ("_op_qos", str(op_qos))
+    ])
