@@ -36,14 +36,14 @@ def conveter_aten_reflection_pad2d_backward_default(
     # padding padding to all dims
     padding.extend([0 for _ in range(2 * self_rank - len(padding))])
 
-    # convert torch padding to PadV3Grad padding required, WHCN -> NCHW
+    # convert torch padding to PadV4Grad padding required, WHCN -> NCHW
     padding.reverse()
     for i in range(len(padding) // 2):
         tmp = padding[i * 2]
         padding[i * 2] = padding[i * 2 + 1]
         padding[i * 2 + 1] = tmp
 
-    output = ge.PadV3Grad(grad_output, padding, mode='reflect', paddings_contiguous=True)
+    output = ge.PadV4Grad(grad_output, padding, mode='reflect', paddings_contiguous=True)
 
     if self.rank == 3:
         output = ge.Squeeze(output, axis=[0])
