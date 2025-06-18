@@ -13,7 +13,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-cann_path=/usr/local/Ascend/latest
+cann_path=/usr/local/Ascend/ascend-toolkit/latest
 source $cann_path/bin/setenv.bash
 export ASCEND_HOME_PATH=$cann_path
 
