@@ -1,3 +1,4 @@
+#include <regex>
 #include "utils.h"
 
 #include "checker.h"
@@ -15,6 +16,11 @@
 
 namespace tng {
 namespace {
+constexpr size_t kVersionIndex1 = 1;
+constexpr size_t kVersionIndex2 = 2;
+constexpr size_t kVersionIndex3 = 3;
+constexpr size_t kVersionIndex4 = 4;
+
 std::string DeviceTypeToString(c10::DeviceType device_type) {
   switch (device_type) {
     case c10::DeviceType::PrivateUse1:
@@ -535,6 +541,45 @@ std::vector<bool> Split(const std::string &str, char pattern) {
     pos = str_and_pattern.find(str_pattern);
   }
   return res_vec;
+}
+
+int64_t VersionToNum(std::string versionStr) {
+    TNG_LOG(DEBUG) << "Version to number, version: " << versionStr;
+    std::smatch results;
+    int64_t major = -1L;
+    int64_t minor = -1L;
+    int64_t release = -1L;
+    int64_t RCVersion = -51L;
+    int64_t TVersion = -1L;
+    int64_t alphaVersion = 0L;
+    if (std::regex_match(versionStr, results, std::regex("([0-9]+).([0-9]+).RC([0-9]+)"))) {
+        major = stoll(results[kVersionIndex1]);
+        minor = stoll(results[kVersionIndex2]);
+        RCVersion = stoll(results[kVersionIndex3]);
+    } else if (std::regex_match(versionStr, results, std::regex("([0-9]+).([0-9]+).([0-9]+)"))) {
+        major = stoll(results[kVersionIndex1]);
+        minor = stoll(results[kVersionIndex2]);
+        release = stoll(results[kVersionIndex3]);
+    } else if (std::regex_match(versionStr, results, std::regex("([0-9]+).([0-9]+).T([0-9]+)"))) {
+        major = stoll(results[kVersionIndex1]);
+        minor = stoll(results[kVersionIndex2]);
+        TVersion = stoll(results[kVersionIndex3]);
+    } else if (std::regex_match(versionStr, results, std::regex("([0-9]+).([0-9]+).RC([0-9]+).alpha([0-9]+)"))) {
+        major = stoll(results[kVersionIndex1]);
+        minor = stoll(results[kVersionIndex2]);
+        RCVersion = stoll(results[kVersionIndex3]);
+        alphaVersion = stoll(results[kVersionIndex4]);
+    } else {
+        return 0L;
+    }
+
+    int64_t num = ((major + 1) * 100000000) +
+                  ((minor + 1) * 1000000) +
+                  ((release + 1) * 10000) +
+                  ((RCVersion + 1) * 100 + 5000) +
+                  ((TVersion + 1) * 100) - (100 - alphaVersion);
+    TNG_LOG(DEBUG) << "Version to number, number: " << num;
+    return num;
 }
 }  // namespace tng
 
