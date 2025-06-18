@@ -88,7 +88,6 @@ class ModelRunner:
         self.init_tokenizer()
 
     def init_model_from_config(self, model, config):
-        assert config is not None
         config_file = "config.json"
         model_config = config.from_pretrained(config_file, torch_dtype=self.dtype,
                                               max_position_embeddings=self.max_position_embeddings)

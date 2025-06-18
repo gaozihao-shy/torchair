@@ -392,14 +392,15 @@ def apply_rotary_pos_emb(q, k, cos, sin, position_ids, unsqueeze_dim=1):
     k_embed = (k * cos) + (rotate_half(k) * sin)
     return q_embed, k_embed
 
+
 def npu_apply_rotary_pos_emb(q, k, cos, sin, position_ids, layer_idx):
     b, h, s, d = q.shape
     q = q.view(b, h, s, d // 2, 2).transpose(4, 3).reshape(b, h, s, d)
-    q = q.transpose(1, 2) #BSND
+    q = q.transpose(1, 2) # BSND
 
     b, h, s, d = k.shape
     k = k.view(b, h, s, d // 2, 2).transpose(4, 3).reshape(b, h, s, d)
-    k = k.transpose(1, 2) #BSND
+    k = k.transpose(1, 2) # BSND
 
     q_embed, k_embed = torch_npu.npu_apply_rotary_pos_emb(q, k, cos, sin, layout="BSH")
 
@@ -529,6 +530,7 @@ class AddAuxiliaryLoss(torch.autograd.Function):
         if ctx.required_aux_loss:
             grad_loss = torch.ones(1, dtype=ctx.dtype, device=grad_output.device)
         return grad_output, grad_loss
+
 
 class Qwen3MoeSparseMoeBlockOri(nn.Module):
     def __init__(self, config):

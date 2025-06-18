@@ -434,14 +434,15 @@ def apply_rotary_pos_emb(q, k, cos, sin, position_ids, unsqueeze_dim=1):
     k_embed = (k * cos) + (rotate_half(k) * sin)
     return q_embed, k_embed
 
+
 def npu_apply_rotary_pos_emb(q, k, cos, sin, position_ids, layer_idx):
     b, h, s, d = q.shape
     q = q.view(b, h, s, d // 2, 2).transpose(4, 3).reshape(b, h, s, d)
-    q = q.transpose(1, 2) #BSND
+    q = q.transpose(1, 2) # BSND
 
     b, h, s, d = k.shape
     k = k.view(b, h, s, d // 2, 2).transpose(4, 3).reshape(b, h, s, d)
-    k = k.transpose(1, 2) #BSND
+    k = k.transpose(1, 2) # BSND
 
     q_embed, k_embed = torch_npu.npu_apply_rotary_pos_emb(q, k, cos, sin, layout="BSH")
 
@@ -565,6 +566,7 @@ class AddAuxiliaryLoss(torch.autograd.Function):
         if ctx.required_aux_loss:
             grad_loss = torch.ones(1, dtype=ctx.dtype, device=grad_output.device)
         return grad_output, grad_loss
+
 
 class Qwen3MoeSparseMoeBlock(nn.Module):
     def __init__(self, config):
@@ -729,7 +731,6 @@ class Qwen3MoeAttention(nn.Module):
         self.k_norm = Qwen3MoeRMSNorm(self.head_dim, eps=config.rms_norm_eps)
 
         self.o_proj = nn.Linear(self.atten_intermediate_size, self.hidden_size, bias=False)
-        self.commute_type = "no_commute"
 
         self.scale_fa = 1 / (self.head_dim ** 0.5)
 
@@ -803,11 +804,6 @@ class Qwen3MoeAttention(nn.Module):
         attn_output = attn_output.reshape(bsz, q_len, self.atten_intermediate_size)
         attn_output = self.o_proj(attn_output)
 
-        if self.commute_type == "all_reduce":
-            dist.all_reduce(attn_output)
-        else:
-            attn_output = attn_output
-        
         return attn_output
 
     def forward(
@@ -1127,7 +1123,7 @@ class Qwen3MoeModel(Qwen3MoePreTrainedModel):
         return hidden_states
 
 
-class Qwen3MoeForCausalLM_ori(Qwen3MoePreTrainedModel):
+class Qwen3MoeForCausalLMOri(Qwen3MoePreTrainedModel):
     _tied_weights_keys = ["lm_head.weight"]
 
     def __init__(self, config):
