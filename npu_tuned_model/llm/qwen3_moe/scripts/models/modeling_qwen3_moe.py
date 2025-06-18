@@ -18,6 +18,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+
 """ PyTorch Qwen3_MOE model."""
 import os
 import math
@@ -32,20 +33,15 @@ from torch.nn import BCEWithLogitsLoss, CrossEntropyLoss, MSELoss
 from torch.distributed.distributed_c10d import _world
 
 import torch_npu
+import torchair
+torchair.patch_for_hcom()
+
 from mindspeed.ops import gmm
+import torch.distributed as dist
+import numpy as np
 
 from transformers.activations import ACT2FN
 from transformers.cache_utils import Cache, DynamicCache
-from transformers.modeling_attn_mask_utils import (
-    AttentionMaskConverter,
-    _prepare_4d_attention_mask,
-    _prepare_4d_causal_attention_mask,
-)
-from transformers.modeling_outputs import (
-    BaseModelOutputWithPast,
-    CausalLMOutputWithPast,
-    SequenceClassifierOutputWithPast,
-)
 from transformers.modeling_utils import PreTrainedModel
 from transformers.pytorch_utils import (
     ALL_LAYERNORM_LAYERS,
@@ -54,54 +50,14 @@ from transformers.pytorch_utils import (
 from transformers.utils import (
     add_start_docstrings,
     add_start_docstrings_to_model_forward,
-    is_flash_attn_2_available,
-    is_flash_attn_greater_or_equal_2_10,
     logging,
-    replace_return_docstrings,
 )
-from transformers.utils.import_utils import is_torch_fx_available
 from .configuration_qwen3_moe import Qwen3MoeConfig
-import torch.distributed as dist
-import numpy as np
-
-import torchair
-torchair.patch_for_hcom()
-
 from .global_setting import _OPTIMIZER_SETTING
-
-
-if is_flash_attn_2_available():
-    from flash_attn import flash_attn_func, flash_attn_varlen_func
-    from flash_attn.bert_padding import index_first_axis, pad_input, unpad_input  # noqa
-
-
-# This makes `_prepare_4d_causal_attention_mask` a leaf function in the FX graph.
-# It means that the function will not be traced through and simply appear as a node in the graph.
-if is_torch_fx_available():
-    if not is_torch_greater_or_equal_than_1_13:
-        import torch.fx
-
-    _prepare_4d_causal_attention_mask = torch.fx.wrap(_prepare_4d_causal_attention_mask)
-
 
 logger = logging.get_logger(__name__)
 
 _CONFIG_FOR_DOC = "Qwen3MoeConfig"
-
-
-def _get_unpad_data(attention_mask):
-    seqlens_in_batch = attention_mask.sum(dim=-1, dtype=torch.int32)
-    indices = torch.nonzero(attention_mask.flatten(), as_tuple=False).flatten()
-    max_seqlen_in_batch = seqlens_in_batch.max().item()
-    cu_seqlens = F.pad(
-        torch.cumsum(seqlens_in_batch, dim=0, dtype=torch.torch.int32), (1, 0)
-    )
-    return (
-        indices,
-        cu_seqlens,
-        max_seqlen_in_batch,
-    )
-
 
 class Qwen3MoeRMSNorm(nn.Module):
     def __init__(self, hidden_size, eps=1e-6):
@@ -451,27 +407,8 @@ def npu_apply_rotary_pos_emb(q, k, cos, sin, position_ids, layer_idx):
     k_embed = k_embed.transpose(1, 2)
     return q_embed, k_embed
 
-    
+
 class Qwen3MoeMLP(nn.Module):
-    def __init__(self, config, hidden_size=None, intermediate_size=None):
-        super().__init__()
-        self.config = config
-        self.hidden_size = config.hidden_size if hidden_size is None else hidden_size
-        self.intermediate_size = (
-            config.intermediate_size if intermediate_size is None else intermediate_size
-        )
-
-        self.gate_proj = nn.Linear(self.hidden_size, self.intermediate_size, bias=False)
-        self.up_proj = nn.Linear(self.hidden_size, self.intermediate_size, bias=False)
-        self.down_proj = nn.Linear(self.intermediate_size, self.hidden_size, bias=False)
-        self.act_fn = ACT2FN[config.hidden_act]
-
-    def forward(self, x):
-        down_proj = self.down_proj(self.act_fn(self.gate_proj(x)) * self.up_proj(x))
-        return down_proj
-
-
-class npu_Qwen3MoeMLP(nn.Module):
     def __init__(self, config, hidden_size=None, intermediate_size=None):
         super().__init__()
         self.config = config
@@ -532,7 +469,7 @@ class MoEGate(nn.Module):
         scores = logits.softmax(dim=-1, dtype=torch.float32)
         group_scores = (
             scores.view(bs_seq, self.n_group, -1).max(dim=-1).values
-        ) #[n, n_group]
+        ) # [n, n_group]
 
         group_idx = torch.topk(
             group_scores, k=self.topk_group, dim=-1
@@ -593,7 +530,7 @@ class AddAuxiliaryLoss(torch.autograd.Function):
             grad_loss = torch.ones(1, dtype=ctx.dtype, device=grad_output.device)
         return grad_output, grad_loss
 
-class Qwen3MoeSparseMoeBlock(nn.Module):
+class Qwen3MoeSparseMoeBlockOri(nn.Module):
     def __init__(self, config):
         super().__init__()
         self.num_experts = config.num_experts
@@ -646,7 +583,7 @@ class Qwen3MoeSparseMoeBlock(nn.Module):
         return final_hidden_states, router_logits
 
 
-class npu_Qwen3MoeSparseMoeBlock_tp(nn.Module):
+class Qwen3MoeSparseMoeBlock(nn.Module):
     def __init__(self, config):
         super().__init__()
         self.config = config
@@ -661,7 +598,7 @@ class npu_Qwen3MoeSparseMoeBlock_tp(nn.Module):
         self.num_experts_per_tok = config.num_experts_per_tok
         self.num_experts = config.num_experts
         self.top_k = config.num_experts_per_tok
-        self.experts = npu_Qwen3MoeMLP(config, intermediate_size=config.moe_intermediate_size)
+        self.experts = Qwen3MoeMLP(config, intermediate_size=config.moe_intermediate_size)
         
         self.gate = MoEGate(config)
         if self.npu_routing_kernel:
@@ -1017,9 +954,9 @@ class Qwen3MoeDecoderLayer(nn.Module):
         )
 
         if _OPTIMIZER_SETTING["npu_gmm"]:
-            moe_class = npu_Qwen3MoeSparseMoeBlock_tp
-        else:
             moe_class = Qwen3MoeSparseMoeBlock
+        else:
+            moe_class = Qwen3MoeSparseMoeBlockOri
         
         self.layer_idx = layer_idx
 
@@ -1218,7 +1155,6 @@ class Qwen3MoeModel(Qwen3MoePreTrainedModel):
                 for layer_idx in range(config.num_hidden_layers)
             ]
         )
-        self._use_flash_attention_2 = config._attn_implementation == "flash_attention_2"
         self.norm = Qwen3MoeRMSNorm(config.hidden_size, eps=config.rms_norm_eps)
         self.gradient_checkpointing = False
         # Initialize weights and apply final processing

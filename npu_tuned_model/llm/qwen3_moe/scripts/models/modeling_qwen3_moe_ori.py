@@ -32,7 +32,12 @@ from torch.nn import BCEWithLogitsLoss, CrossEntropyLoss, MSELoss
 from torch.distributed.distributed_c10d import _world
 
 import torch_npu
+import torchair
+torchair.patch_for_hcom()
+
 from mindspeed.ops import gmm
+import torch.distributed as dist
+import numpy as np
 
 from transformers.activations import ACT2FN
 from transformers.cache_utils import Cache, DynamicCache
@@ -61,14 +66,7 @@ from transformers.utils import (
 )
 from transformers.utils.import_utils import is_torch_fx_available
 from .configuration_qwen3_moe import Qwen3MoeConfig
-import torch.distributed as dist
-import numpy as np
-
-import torchair
-torchair.patch_for_hcom()
-
 from .global_setting import _OPTIMIZER_SETTING
-
 
 if is_flash_attn_2_available():
     from flash_attn import flash_attn_func, flash_attn_varlen_func
@@ -507,7 +505,7 @@ class MoEGate(nn.Module):
         scores = logits.softmax(dim=-1, dtype=torch.float32)
         group_scores = (
             scores.view(bs_seq, self.n_group, -1).max(dim=-1).values
-        ) #[n, n_group]
+        ) # [n, n_group]
 
         group_idx = torch.topk(
             group_scores, k=self.topk_group, dim=-1
