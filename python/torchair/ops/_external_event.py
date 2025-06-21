@@ -3,6 +3,7 @@ import threading
 import torch
 from torch.fx.node import has_side_effect
 from torchair.core.utils import logger
+from torchair._ge_concrete_graph import ge_apis as ge
 from torchair._ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter
 from torchair.ge._ge_graph import Tensor, TensorSpec, ControlTensor, DataType
 from ._lib import lib
@@ -120,16 +121,16 @@ torch.library.impl(lib, "external_event_reset", "CompositeExplicitAutograd")(res
 @register_fx_node_ge_converter(torch.ops.air.external_event_record.default)
 def convert_event_record(tag: str,
                          meta_outputs: List[TensorSpec] = None):
-    return None
+    return ge.ExternalEvent(tag=tag, type="record")
 
 
 @register_fx_node_ge_converter(torch.ops.air.external_event_wait.default)
 def convert_event_wait(tag: str,
                        meta_outputs: List[TensorSpec] = None):
-    return None
+    return ge.ExternalEvent(tag=tag, type="wait")
 
 
 @register_fx_node_ge_converter(torch.ops.air.external_event_reset.default)
 def convert_event_reset(tag: str,
                         meta_outputs: List[TensorSpec] = None):
-    return None
+    return ge.ExternalEvent(tag=tag, type="reset")

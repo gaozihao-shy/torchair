@@ -79894,6 +79894,38 @@ def AlltoAllvGroupedMatMul(gmm_x: Tensor, gmm_weight: Tensor,
     output_index += 1
     return gmm_y, mm_y, permute_out
 
+# This api is auto-generated from IR ExternalEvent
+@auto_convert_to_tensor([], [])
+def ExternalEvent(*, tag: str, type: str, dependencies=[], node_name=None):
+    """REG_OP(ExternalEvent)\n
+.REQUIRED_ATTR(tag, String)\n
+.REQUIRED_ATTR(type, String)\n
+"""
+
+    # process inputs
+    inputs = {
+    }
+
+    # process attrs
+    attrs = {
+        "tag": attr.Str(tag),
+        "type": attr.Str(type),
+    }
+
+    # process outputs
+    outputs = [
+    ]
+
+    return ge_op(
+        op_type="ExternalEvent",
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
+        dependencies=dependencies,
+        ir=IrDef("ExternalEvent") \
+        .required_attr("tag", attr.Str) \
+        .required_attr("type", attr.Str)
+    )
 
 # This api is auto-generated from IR MoeEplbUpdateExpert
 @auto_convert_to_tensor([False, False], [False, False])
