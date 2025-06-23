@@ -14,6 +14,7 @@ class _DataDumpConfig(NpuBaseConfig):
         self.quant_dumpable = OptionValue(False, [False, True])
         self.dump_step = RegexValue("", r'^(((\d+)|(\d+-{0,1}\d+))\|{0,1})*$', "0|1|2-5|6")
         self.dump_layer = RegexValue("", r'^[0-9a-zA-Z_" "/\\.]*$', "Mul_1 Add1 Conv2D_1")
+        self.dump_data = OptionValue('tensor', ['tensor', 'stats'])
 
         super(_DataDumpConfig, self).__init__()
 
@@ -24,6 +25,7 @@ class _DataDumpConfig(NpuBaseConfig):
             dump_option['ge.exec.dumpPath'] = self.dump_path.value
             dump_option['ge.exec.dumpMode'] = self.dump_mode.value
             dump_option["ge.quant_dumpable"] = "1" if self.quant_dumpable else "0"
+            dump_option["ge.exec.dumpData"] = self.dump_data.value
             if self.dump_step.value != "":
                 dump_option['ge.exec.dumpStep'] = self.dump_step.value
             if self.dump_layer.value != "":
