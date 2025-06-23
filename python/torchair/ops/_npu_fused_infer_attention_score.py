@@ -116,13 +116,13 @@ def convert_npu_npu_fused_infer_attention_score_tensor(
         key_shared_prefix_shape = ge.Mul(shape, const)
         key_shared_prefix = ge.Bitcast(key_shared_prefix, type=DataType.DT_INT4)
         key_shared_prefix = ge.Reshape(key_shared_prefix, key_shared_prefix_shape)
- 
+
     if value is not None and value.dtype == DataType.DT_INT32:
         shape = ge.Shape(value)
         value_shape = ge.Mul(shape, const)
         value = ge.Bitcast(value, type=DataType.DT_INT4)
         value = ge.Reshape(value, value_shape)
- 
+
     if value_shared_prefix is not None and value_shared_prefix.dtype == DataType.DT_INT32:
         shape = ge.Shape(value_shared_prefix)
         value_shared_prefix_shape = ge.Mul(shape, const)
@@ -131,32 +131,35 @@ def convert_npu_npu_fused_infer_attention_score_tensor(
 
     key_list = [key]
     value_list = [value]
+    dequant_scale_query = None
+    query_quant_mode = 0
     return ge.FusedInferAttentionScore(query, key_list, value_list, pse_shift=pse_shift, atten_mask=atten_mask,
         actual_seq_lengths=actual_seq_lengths, actual_seq_lengths_kv=actual_seq_lengths_kv,
         dequant_scale1=dequant_scale1, quant_scale1=quant_scale1, dequant_scale2=dequant_scale2,
         quant_scale2=quant_scale2, quant_offset2=quant_offset2, antiquant_scale=antiquant_scale,
-        antiquant_offset=antiquant_offset, block_table=block_table,
-        query_padding_size=query_padding_size, kv_padding_size=kv_padding_size,
-        key_antiquant_scale=key_antiquant_scale, key_antiquant_offset=key_antiquant_offset,
-        value_antiquant_scale=value_antiquant_scale, value_antiquant_offset=value_antiquant_offset,
-        key_shared_prefix=key_shared_prefix, value_shared_prefix=value_shared_prefix,
-        actual_shared_prefix_len=actual_shared_prefix_len, query_rope=query_rope, key_rope=key_rope,
-        key_rope_antiquant_scale=key_rope_antiquant_scale, num_heads=num_heads, scale=scale, pre_tokens=pre_tokens,
+        antiquant_offset=antiquant_offset, block_table=block_table, query_padding_size=query_padding_size,
+        kv_padding_size=kv_padding_size, key_antiquant_scale=key_antiquant_scale,
+        key_antiquant_offset=key_antiquant_offset, value_antiquant_scale=value_antiquant_scale,
+        value_antiquant_offset=value_antiquant_offset, key_shared_prefix=key_shared_prefix,
+        value_shared_prefix=value_shared_prefix, actual_shared_prefix_len=actual_shared_prefix_len,
+        query_rope=query_rope, key_rope=key_rope, key_rope_antiquant_scale=key_rope_antiquant_scale,
+        dequant_scale_query=dequant_scale_query, num_heads=num_heads, scale=scale, pre_tokens=pre_tokens,
         next_tokens=next_tokens, input_layout=input_layout, num_key_value_heads=num_key_value_heads,
         sparse_mode=sparse_mode, inner_precise=inner_precise, block_size=block_size, antiquant_mode=antiquant_mode,
         softmax_lse_flag=softmax_lse_flag, key_antiquant_mode=key_antiquant_mode,
-        value_antiquant_mode=value_antiquant_mode)
+        value_antiquant_mode=value_antiquant_mode, query_quant_mode=query_quant_mode)
 
 
 @torch.library.impl(lib, "npu_fused_infer_attention_score", "Meta")
-def npu_fused_infer_attention_score_meta_impl(query, key, value, *, pse_shift=None, atten_mask=None, actual_seq_lengths=None, actual_seq_lengths_kv=None,
-                                    dequant_scale1=None, quant_scale1=None, dequant_scale2=None, quant_scale2=None,
-                                    quant_offset2=None, antiquant_scale=None, antiquant_offset=None, block_table=None,
-                                    query_padding_size=None, kv_padding_size=None, key_antiquant_scale=None, key_antiquant_offset=None,
-                                    value_antiquant_scale=None, value_antiquant_offset=None, key_shared_prefix=None, value_shared_prefix=None,
-                                    actual_shared_prefix_len=None, query_rope=None, key_rope=None, key_rope_antiquant_scale=None, num_heads=1, scale=1.0, pre_tokens=2147483647, next_tokens=2147483647,
-                                    input_layout="BSH", num_key_value_heads=0, sparse_mode=0, inner_precise=0, block_size=0, antiquant_mode=0,
-                                    softmax_lse_flag=False, key_antiquant_mode=0, value_antiquant_mode=0):
+def npu_fused_infer_attention_score_meta_impl(query, key, value, *, pse_shift=None, atten_mask=None,
+    actual_seq_lengths=None, actual_seq_lengths_kv=None, dequant_scale1=None, quant_scale1=None, dequant_scale2=None,
+    quant_scale2=None, quant_offset2=None, antiquant_scale=None, antiquant_offset=None, block_table=None,
+    query_padding_size=None, kv_padding_size=None, key_antiquant_scale=None, key_antiquant_offset=None,
+    value_antiquant_scale=None, value_antiquant_offset=None, key_shared_prefix=None, value_shared_prefix=None,
+    actual_shared_prefix_len=None, query_rope=None, key_rope=None, key_rope_antiquant_scale=None, num_heads=1,
+    scale=1.0, pre_tokens=2147483647, next_tokens=2147483647, input_layout="BSH", num_key_value_heads=0, sparse_mode=0,
+    inner_precise=0, block_size=0, antiquant_mode=0, softmax_lse_flag=False, key_antiquant_mode=0,
+    value_antiquant_mode=0):
     # 禁止单独修改此函数，请同步修改actual seq length为symint list的接口
     tmp_out = torch.empty_like(query, dtype=query.dtype, device='meta')
     B = 1
@@ -169,7 +172,8 @@ def npu_fused_infer_attention_score_meta_impl(query, key, value, *, pse_shift=No
             lambda: "Layout BNSD_BSND, queryDims must be 4! but the actual value is "\
              + str(token_x_dim) + ops_error(ErrCode.VALUE),
         )
-        tmp_out = torch.empty([query.size(0), query.size(2), query.size(1), query.size(3)], dtype=query.dtype, device='meta')
+        tmp_out = torch.empty([query.size(0), query.size(2), query.size(1), query.size(3)], dtype=query.dtype, \
+                              device='meta')
         B = query.size(0)
         N = query.size(1)
         S1 = query.size(2)
@@ -180,7 +184,8 @@ def npu_fused_infer_attention_score_meta_impl(query, key, value, *, pse_shift=No
             lambda: "Layout BNSD_NBSD, queryDims must be 4! but the actual value is "\
              + str(token_x_dim) + ops_error(ErrCode.VALUE),
         )
-        tmp_out = torch.empty([query.size(1), query.size(0), query.size(2), query.size(3)], dtype=query.dtype, device='meta')
+        tmp_out = torch.empty([query.size(1), query.size(0), query.size(2), query.size(3)], dtype=query.dtype, \
+                              device='meta')
         B = query.size(0)
         N = query.size(1)
         S1 = query.size(2)
@@ -191,7 +196,8 @@ def npu_fused_infer_attention_score_meta_impl(query, key, value, *, pse_shift=No
             lambda: "Layout BSND_NBSD, queryDims must be 4! but the actual value is "\
              + str(token_x_dim) + ops_error(ErrCode.VALUE),
         )
-        tmp_out = torch.empty([query.size(2), query.size(0), query.size(1), query.size(3)], dtype=query.dtype, device='meta')
+        tmp_out = torch.empty([query.size(2), query.size(0), query.size(1), query.size(3)], dtype=query.dtype, \
+                              device='meta')
         B = query.size(0)
         N = query.size(2)
         S1 = query.size(1)
@@ -202,7 +208,8 @@ def npu_fused_infer_attention_score_meta_impl(query, key, value, *, pse_shift=No
             lambda: "Layout BSH_NBSD, queryDims must be 3! but the actual value is "\
              + str(token_x_dim) + ops_error(ErrCode.VALUE),
         )
-        tmp_out = torch.empty([num_heads, query.size(0), query.size(1), query.size(2) // num_heads], dtype=query.dtype, device='meta')
+        tmp_out = torch.empty([num_heads, query.size(0), query.size(1), query.size(2) // num_heads], \
+                              dtype=query.dtype, device='meta')
         B = query.size(0)
         N = num_heads
         S1 = query.size(1)
@@ -240,7 +247,8 @@ def npu_fused_infer_attention_score_meta_impl(query, key, value, *, pse_shift=No
             lambda: "Layout BSND, queryDims must be 4! but the actual value is "\
              + str(token_x_dim) + ops_error(ErrCode.VALUE),
         )
-        tmp_out = torch.empty([query.size(0), query.size(1), query.size(2), query.size(3)], dtype=query.dtype, device='meta')
+        tmp_out = torch.empty([query.size(0), query.size(1), query.size(2), query.size(3)], dtype=query.dtype, \
+                              device='meta')
         B = query.size(0)
         N = num_heads
         S1 = query.size(1)
@@ -265,7 +273,7 @@ def npu_fused_infer_attention_score_meta_impl(query, key, value, *, pse_shift=No
         if block_table is not None: # IFA目前TND只支持PA场景，PFA目前TND只支持非PA场景
             tmp_out = torch.empty([query.size(0), query.size(1), query.size(2)], dtype=query.dtype, device='meta')
         else:
-            tmp_out = torch.empty([query.size(0), query.size(1), value.size(2)], dtype=query.dtype, device='meta')           
+            tmp_out = torch.empty([query.size(0), query.size(1), value.size(2)], dtype=query.dtype, device='meta')
     if input_layout == "TND_NTD":
         token_x_dim = query.dim()
         torch._check(
@@ -285,11 +293,14 @@ def npu_fused_infer_attention_score_meta_impl(query, key, value, *, pse_shift=No
     if quant_scale2 is not None:
         if (softmax_lse_flag):
             if input_layout == "TND":
-                return (torch.empty_like(tmp_out, dtype=torch.int8), torch.empty([query.size(0), num_heads, 1], dtype=torch.float32, device='meta'))
+                return (torch.empty_like(tmp_out, dtype=torch.int8), torch.empty([query.size(0), num_heads, 1], \
+                        dtype=torch.float32, device='meta'))
             elif input_layout == "TND_NTD":
-                return (torch.empty_like(tmp_out, dtype=torch.int8), torch.empty([num_heads, query.size(0), 1], dtype=torch.float32, device='meta'))
+                return (torch.empty_like(tmp_out, dtype=torch.int8), torch.empty([num_heads, query.size(0), 1], \
+                        dtype=torch.float32, device='meta'))
             else:
-                return (torch.empty_like(tmp_out, dtype=torch.int8), torch.empty([B, N, S1, 1], dtype=torch.float32, device='meta'))
+                return (torch.empty_like(tmp_out, dtype=torch.int8), torch.empty([B, N, S1, 1], dtype=torch.float32, \
+                        device='meta'))
         else:
             return (torch.empty_like(tmp_out, dtype=torch.int8), torch.empty([1], dtype=torch.float32, device='meta'))
     elif query.dtype == torch.int8:
@@ -315,8 +326,8 @@ def npu_fused_infer_attention_score_meta_impl(query, key, value, *, pse_shift=No
                     return (torch.empty_like(tmp_out), torch.empty([query.size(0), num_heads, 1], dtype=torch.float32, \
                                                                    device='meta'))
                 else:
-                    return (torch.empty_like(tmp_out), torch.empty([query.size(0), query.size(1), 1], dtype=torch.float32, \
-                                                                   device='meta'))
+                    return (torch.empty_like(tmp_out), torch.empty([query.size(0), query.size(1), 1], \
+                            dtype=torch.float32, device='meta'))
             elif input_layout == "TND_NTD":
                 return (torch.empty_like(tmp_out), torch.empty([num_heads, query.size(0), 1], dtype=torch.float32, \
                                                                device='meta'))
