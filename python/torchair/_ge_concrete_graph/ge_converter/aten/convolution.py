@@ -15,6 +15,17 @@ from torchair._ge_concrete_graph.utils import dtype_promote, specific_op_input_l
 from torchair._ge_concrete_graph.supported_declaration import F32, F16, Support
 from torchair.core.utils import logger
 
+import torch_npu.npu.utils as utils
+
+def is_conv_backward_ascendc_version():
+    soc_version = utils.get_soc_version()
+    return soc_version >= 260
+
+def check_input_dtype(x, weight):
+    if x.dtype == DataType.DT_FLOAT8_E4M3FN:
+        raise TypeError("x dtype does not support 8-bit data types.")
+    if weight.dtype == DataType.DT_FLOAT8_E4M3FN:
+        raise TypeError("weight dtype does not support 8-bit data types.")
 
 def _cal_length(x, dilation, kernel_size, output_padding, padding, stride, index):
     x0 = ge.Mul(ge.Sub(x, 1), stride[index])
@@ -76,6 +87,9 @@ def _conv_transpose2d_npu_output_size(x, weight, padding, output_padding, stride
     n, c, h, w = dtype_promote(n, c, h, w, target_dtype=DataType.DT_INT32)
     return ge.Pack([n, c, h, w], N=4, axis=0)
 
+def specific_convolution_transpose2d_op_desc(output):
+    specific_op_input_layout(output, indices=[1, 2], layout="NCHW")
+    specific_op_output_layout(output, indices=0, layout="NCHW")
 
 def _npu_conv_transpose2d(x, weight, bias, padding, output_padding, stride, dilation, groups):
     input_size = _conv_transpose2d_npu_output_size(x, weight, padding, output_padding, stride, dilation, groups)
@@ -84,14 +98,24 @@ def _npu_conv_transpose2d(x, weight, bias, padding, output_padding, stride, dila
     dilation = [1, 1, dilation[0], dilation[1]]
     output_padding = [0, 0, output_padding[0], output_padding[1]]
 
-    output = ge.Conv2DTranspose(input_size=input_size, x=x, filter=weight, bias=bias, offset_w=None,
-                                strides=strides, pads=pads, dilations=dilation, groups=groups, data_format="NCHW",
-                                output_padding=output_padding)
-    specific_op_input_layout(output, indices=[0, 3] if bias is not None else [0], layout="ND")
-    specific_op_input_layout(output, indices=[1, 2], layout="NCHW")
-    specific_op_output_layout(output, indices=0, layout="NCHW")
+    if is_conv_backward_ascendc_version():
+        check_input_dtype(x, weight)
+        output = ge.Conv2DTransposeV2(input_size=input_size, x=x, filter=weight, bias=None, offset_w=None,
+                                    strides=strides, pads=pads, dilations=dilation, groups=groups, data_format="NCHW",
+                                    output_padding=output_padding)
+        specific_convolution_transpose2d_op_desc(output)
+        if bias is not None:
+            bias_shape = ge.Shape(bias)
+            bias_channel_size = ge.Gather(bias_shape, 0)
+            bias = ge.Reshape(bias, ge.Pack([1, bias_channel_size, 1, 1], N=4, axis=0))
+            output = ge.Add(output, bias)
+    else:
+        output = ge.Conv2DTranspose(input_size=input_size, x=x, filter=weight, bias=bias, offset_w=None,
+                                    strides=strides, pads=pads, dilations=dilation, groups=groups, data_format="NCHW",
+                                    output_padding=output_padding)
+        specific_op_input_layout(output, indices=[0, 3] if bias is not None else [0], layout="ND")
+        specific_convolution_transpose2d_op_desc(output)
     return output
-
 
 def _conv_transpose3d_npu_output_size(x, w, padding, output_padding, stride, dilation, groups):
     input_shape = ge.Shape(x)
@@ -130,9 +154,16 @@ def _conv_transpose3d_npu_output_size_const(x: Tensor, weight: Tensor, padding: 
     n, c, d, h, w = dtype_promote(n, c, d, h, w, target_dtype=DataType.DT_INT32)
     return ge.Pack([n, c, d, h, w], N=5, axis=0)
 
+def is_const_tensor(input_tensor):
+    return input_tensor._symsize is not None and all([not isinstance(s, torch.SymInt) for s in input_tensor._symsize])
+
+def specific_convolution_transpose3d_op_desc(output):
+    specific_op_input_layout(output, indices=1, layout="NCDHW")
+    specific_op_input_layout(output, indices=2, layout="NCDHW")
+    specific_op_output_layout(output, indices=0, layout="NCDHW")
 
 def _convolution_transpose3d_nocheck(x, weight, bias, padding, output_padding, stride, dilation, groups):
-    if x._symsize is not None and all([not isinstance(s, torch.SymInt) for s in x._symsize]):
+    if is_const_tensor(x) and is_const_tensor(weight):
         input_size = _conv_transpose3d_npu_output_size_const(x, weight, padding, output_padding, stride, dilation,
                                                              groups)
     else:
@@ -141,25 +172,30 @@ def _convolution_transpose3d_nocheck(x, weight, bias, padding, output_padding, s
     output_padding = [0, 0, 0, 0, 0]
     strides = [1, 1, stride[0], stride[1], stride[2]]
     dilation = [1, 1, dilation[0], dilation[1], dilation[2]]
-    output = ge.Conv3DTranspose(input_size=input_size, x=x, filter=weight, bias=bias, offset_w=None,
-                                strides=strides, pads=pads, dilations=dilation, groups=groups, data_format="NCDHW",
-                                output_padding=output_padding)
-    specific_op_input_layout(output, indices=[0, 3] if bias is not None else [0], layout="ND")
-
-    specific_op_input_layout(output, indices=1, layout="NCDHW")
-    specific_op_input_layout(output, indices=2, layout="NCDHW")
-    specific_op_output_layout(output, indices=0, layout="NCDHW")
+    if is_conv_backward_ascendc_version():
+        check_input_dtype(x, weight)
+        output = ge.Conv3DTransposeV2(input_size=input_size, x=x, filter=weight, bias=None, offset_w=None,
+                                    strides=strides, pads=pads, dilations=dilation, groups=groups, data_format="NCDHW",
+                                    output_padding=output_padding)
+        specific_convolution_transpose3d_op_desc(output)
+        if bias is not None:
+            bias_shape = ge.Shape(bias)
+            bias_channel_size = ge.Gather(bias_shape, 0)
+            bias = ge.Reshape(bias, ge.Pack([1, bias_channel_size, 1, 1, 1], N=5, axis=0))
+            output = ge.Add(bias, output)
+    else:
+        output = ge.Conv3DTranspose(input_size=input_size, x=x, filter=weight, bias=bias, offset_w=None,
+                                    strides=strides, pads=pads, dilations=dilation, groups=groups, data_format="NCDHW",
+                                    output_padding=output_padding)
+        specific_op_input_layout(output, indices=[0, 3] if bias is not None else [0], layout="ND")
+        specific_convolution_transpose3d_op_desc(output)
     return output
-
 
 def _npu_convolution_transpose(x, weight, bias, padding, output_padding, stride, dilation, groups, meta_outputs):
     dim = meta_outputs.rank
     if dim == 4 or dim == 3:
         return _npu_conv_transpose2d(x, weight, bias, padding, output_padding, stride, dilation, groups)
     else:
-        logger.warning_once("conv3d only support non-generalized scenarios before 2024.02: "
-                            "padding must be less than weight/filter/kernel."
-                            "might be support generalized scenarios in future vision.")
         return _convolution_transpose3d_nocheck(x, weight, bias, padding, output_padding, stride, dilation, groups)
 
 
@@ -199,12 +235,16 @@ def conveter_aten_convolution_default(
 ):
     """NB: aten::convolution(Tensor input, Tensor weight, Tensor? bias, int[] stride, SymInt[] padding, int[] dilation, bool transposed, SymInt[] output_padding, int groups) -> Tensor"""
     if isinstance(padding, Tensor):
+        logger.error("torch.ops.aten.convolution does not support dynamic graph scenarios where the padding"
+            " of a certain dimension is greater than 0 or padding is of Tensor type.")
         raise NotImplementedError("torch.ops.aten.convolution.default ge converter is not implement "
-                                  "when padding is tensor.")
+                                "when padding is tensor.")
     if isinstance(output_padding, Tensor):
+        logger.error("torch.ops.aten.convolution does not support dynamic graph scenarios where the output_padding"
+            " of a certain dimension is greater than 0 or output_padding is of Tensor type.")
         raise NotImplementedError("torch.ops.aten.convolution.default ge converter is not implement "
-                                  "when output_padding is tensor.")
-    if bias is not None:
+                                "when output_padding is tensor.")
+    if bias is not None and x.dtype != DataType.DT_HIFLOAT8:
         bias = dtype_promote(bias, target_dtype=meta_outputs.dtype)
     x, weight = dtype_promote(x, weight, target_dtype=meta_outputs.dtype)
     if len(padding) == 1:

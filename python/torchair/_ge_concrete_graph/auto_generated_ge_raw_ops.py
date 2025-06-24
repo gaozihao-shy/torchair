@@ -79940,3 +79940,216 @@ def MoeEplbUpdateExpert(expert_ids: Tensor,
     balanced_expert_ids = Tensor(op, output_index)
     output_index += 1
     return balanced_expert_ids
+
+
+# This api is auto-generated from IR Conv3DBackpropInputV2
+@auto_convert_to_tensor([False, False, False], [False, False, False], inputs_tensor_type=[TensorType.TT_INDEX_NUMBER, TensorType.TT_UNKNOWN, TensorType.TT_UNKNOWN])
+def Conv3DBackpropInputV2(input_size: Tensor, filter: Tensor, out_backprop: Tensor, *, strides: List[int], pads: List[int], dilations: List[int]=[1, 1, 1, 1, 1], groups: int=1, data_format: str="NDHWC", dependencies=[], node_name=None):
+    """REG_OP(Conv3DBackpropInputV2)\n
+.INPUT(input_size, TensorType({DT_INT32, DT_INT64}))\n
+.INPUT(filter, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))\n
+.INPUT(out_backprop, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))\n
+.OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))\n
+.REQUIRED_ATTR(strides, ListInt)\n
+.REQUIRED_ATTR(pads, ListInt)\n
+.ATTR(dilations, ListInt, {1, 1, 1, 1, 1})\n
+.ATTR(groups, Int, 1)\n
+.ATTR(data_format, String, "NDHWC")\n
+"""
+    op = get_default_ge_graph().op.add()
+    op.type = "Conv3DBackpropInputV2"
+    op.name = next_unique_name(node_name, "Conv3DBackpropInputV2")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    op.input.append(input_size.tensor)
+    op.input_desc.add().CopyFrom(input_size.desc)
+    op.input_desc[-1].name = "input_size"
+    op.input.append(filter.tensor)
+    op.input_desc.add().CopyFrom(filter.desc)
+    op.input_desc[-1].name = "filter"
+    op.input.append(out_backprop.tensor)
+    op.input_desc.add().CopyFrom(out_backprop.desc)
+    op.input_desc[-1].name = "out_backprop"
+
+    # process attrs
+    op.attr["strides"].list.val_type = 2
+    op.attr["strides"].list.i.extend(strides)
+    op.attr["pads"].list.val_type = 2
+    op.attr["pads"].list.i.extend(pads)
+    op.attr["dilations"].list.val_type = 2
+    op.attr["dilations"].list.i.extend(dilations)
+    op.attr["groups"].i = groups
+    op.attr["data_format"].s = compat_as_bytes(data_format)
+
+    # process outputs
+    output_index = 0
+    op.output_desc.add().name = "y"
+    y = Tensor(op, output_index)
+    output_index += 1
+
+    # return outputs
+    return y
+
+# This api is auto-generated from IR Conv2DBackpropInputV2
+@auto_convert_to_tensor([False, False, False], [False, False, False])
+def Conv2DBackpropInputV2(input_size: Tensor, filter: Tensor, out_backprop: Tensor, *, strides: List[int], pads: List[int], dilations: List[int]=[1, 1, 1, 1], groups: int=1, data_format: str="NHWC", dependencies=[], node_name=None):
+    """REG_OP(Conv2DBackpropInputV2)\n
+.INPUT(input_size, TensorType({DT_INT32}))\n
+.INPUT(filter, TensorType({DT_FLOAT16, DT_FLOAT, DT_DOUBLE}))\n
+.INPUT(out_backprop, TensorType({DT_FLOAT16, DT_FLOAT, DT_DOUBLE}))\n
+.OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_DOUBLE}))\n
+.REQUIRED_ATTR(strides, ListInt)\n
+.REQUIRED_ATTR(pads, ListInt)\n
+.ATTR(dilations, ListInt, {1, 1, 1, 1})\n
+.ATTR(groups, Int, 1)\n
+.ATTR(data_format, String, "NHWC")\n
+"""
+
+    op = get_default_ge_graph().op.add()
+    op.type = "Conv2DBackpropInputV2"
+    op.name = next_unique_name(node_name, "Conv2DBackpropInputV2")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    op.input.append(input_size.tensor)
+    op.input_desc.add().CopyFrom(input_size.desc)
+    op.input_desc[-1].name = "input_size"
+    op.input.append(filter.tensor)
+    op.input_desc.add().CopyFrom(filter.desc)
+    op.input_desc[-1].name = "filter"
+    op.input.append(out_backprop.tensor)
+    op.input_desc.add().CopyFrom(out_backprop.desc)
+    op.input_desc[-1].name = "out_backprop"
+
+    # process attrs
+    op.attr["strides"].list.val_type = 2
+    op.attr["strides"].list.i.extend(strides)
+    op.attr["pads"].list.val_type = 2
+    op.attr["pads"].list.i.extend(pads)
+    op.attr["dilations"].list.val_type = 2
+    op.attr["dilations"].list.i.extend(dilations)
+    op.attr["groups"].i = groups
+    op.attr["data_format"].s = compat_as_bytes(data_format)
+
+    # process outputs
+    output_index = 0
+    op.output_desc.add().name = "y"
+    y = Tensor(op, output_index)
+    output_index += 1
+
+    # return outputs
+    return y
+
+
+# This api is auto-generated from IR Conv3DBackpropFilter
+@auto_convert_to_tensor([False, False, False], [False, False, False])
+def Conv3DBackpropFilterV2(x: Tensor, filter_size: Tensor, out_backprop: Tensor, *, strides: List[int], pads: List[int], dilations: List[int]=[1, 1, 1, 1, 1], groups: int=1, data_format: str="NDHWC", dependencies=[], node_name=None):
+    """REG_OP(Conv3DBackpropFilterV2)\n
+.INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_DOUBLE}))\n
+.INPUT(filter_size, TensorType({DT_INT32}))\n
+.INPUT(out_backprop, TensorType({DT_FLOAT16, DT_FLOAT, DT_DOUBLE}))\n
+.OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_DOUBLE}))\n
+.REQUIRED_ATTR(strides, ListInt)\n
+.REQUIRED_ATTR(pads, ListInt)\n
+.ATTR(dilations, ListInt, {1, 1, 1, 1, 1})\n
+.ATTR(groups, Int, 1)\n
+.ATTR(data_format, String, "NDHWC")\n
+"""
+
+    op = get_default_ge_graph().op.add()
+    op.type = "Conv3DBackpropFilterV2"
+    op.name = next_unique_name(node_name, "Conv3DBackpropFilterV2")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    op.input.append(x.tensor)
+    op.input_desc.add().CopyFrom(x.desc)
+    op.input_desc[-1].name = "x"
+    op.input.append(filter_size.tensor)
+    op.input_desc.add().CopyFrom(filter_size.desc)
+    op.input_desc[-1].name = "filter_size"
+    op.input.append(out_backprop.tensor)
+    op.input_desc.add().CopyFrom(out_backprop.desc)
+    op.input_desc[-1].name = "out_backprop"
+
+    # process attrs
+    op.attr["strides"].list.val_type = 2
+    op.attr["strides"].list.i.extend(strides)
+    op.attr["pads"].list.val_type = 2
+    op.attr["pads"].list.i.extend(pads)
+    op.attr["dilations"].list.val_type = 2
+    op.attr["dilations"].list.i.extend(dilations)
+    op.attr["groups"].i = groups
+    op.attr["data_format"].s = compat_as_bytes(data_format)
+
+    # process outputs
+    output_index = 0
+    op.output_desc.add().name = "y"
+    y = Tensor(op, output_index)
+    output_index += 1
+
+    # return outputs
+    return y
+
+# This api is auto-generated from IR Conv2DBackpropFilterV2
+@auto_convert_to_tensor([False, False, False], [False, False, False])
+def Conv2DBackpropFilterV2(x: Tensor, filter_size: Tensor, out_backprop: Tensor, *, strides: List[int], pads: List[int], dilations: List[int]=[1, 1, 1, 1], groups: int=1, data_format: str="NHWC", dependencies=[], node_name=None):
+    """REG_OP(Conv2DBackpropFilterV2)\n
+.INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_DOUBLE}))\n
+.INPUT(filter_size, TensorType({DT_INT32}))\n
+.INPUT(out_backprop, TensorType({DT_FLOAT16, DT_FLOAT, DT_DOUBLE}))\n
+.OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_DOUBLE}))\n
+.REQUIRED_ATTR(strides, ListInt)\n
+.REQUIRED_ATTR(pads, ListInt)\n
+.ATTR(dilations, ListInt, {1, 1, 1, 1})\n
+.ATTR(groups, Int, 1)\n
+.ATTR(data_format, String, "NHWC")\n
+"""
+
+    op = get_default_ge_graph().op.add()
+    op.type = "Conv2DBackpropFilterV2"
+    op.name = next_unique_name(node_name, "Conv2DBackpropFilterV2")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    op.input.append(x.tensor)
+    op.input_desc.add().CopyFrom(x.desc)
+    op.input_desc[-1].name = "x"
+    op.input.append(filter_size.tensor)
+    op.input_desc.add().CopyFrom(filter_size.desc)
+    op.input_desc[-1].name = "filter_size"
+    op.input.append(out_backprop.tensor)
+    op.input_desc.add().CopyFrom(out_backprop.desc)
+    op.input_desc[-1].name = "out_backprop"
+
+    # process attrs
+    op.attr["strides"].list.val_type = 2
+    op.attr["strides"].list.i.extend(strides)
+    op.attr["pads"].list.val_type = 2
+    op.attr["pads"].list.i.extend(pads)
+    op.attr["dilations"].list.val_type = 2
+    op.attr["dilations"].list.i.extend(dilations)
+    op.attr["groups"].i = groups
+    op.attr["data_format"].s = compat_as_bytes(data_format)
+
+    # process outputs
+    output_index = 0
+    op.output_desc.add().name = "y"
+    y = Tensor(op, output_index)
+    output_index += 1
+
+    # return outputs
+    return y
