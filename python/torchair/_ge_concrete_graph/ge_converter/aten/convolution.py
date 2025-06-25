@@ -15,6 +15,7 @@ from torchair._ge_concrete_graph.utils import dtype_promote, specific_op_input_l
 from torchair._ge_concrete_graph.supported_declaration import F32, F16, Support
 from torchair.core.utils import logger
 
+
 def is_conv_backward_ascendc_version():
     try:
         import torch_npu.npu.utils as utils
@@ -23,11 +24,13 @@ def is_conv_backward_ascendc_version():
     except (ImportError, RuntimeError):
         return False
 
+
 def check_input_dtype(x, weight):
     if x.dtype == DataType.DT_FLOAT8_E4M3FN:
         raise TypeError("x dtype does not support 8-bit data types.")
     if weight.dtype == DataType.DT_FLOAT8_E4M3FN:
         raise TypeError("weight dtype does not support 8-bit data types.")
+
 
 def _cal_length(x, dilation, kernel_size, output_padding, padding, stride, index):
     x0 = ge.Mul(ge.Sub(x, 1), stride[index])
@@ -89,9 +92,11 @@ def _conv_transpose2d_npu_output_size(x, weight, padding, output_padding, stride
     n, c, h, w = dtype_promote(n, c, h, w, target_dtype=DataType.DT_INT32)
     return ge.Pack([n, c, h, w], N=4, axis=0)
 
+
 def specific_convolution_transpose2d_op_desc(output):
     specific_op_input_layout(output, indices=[1, 2], layout="NCHW")
     specific_op_output_layout(output, indices=0, layout="NCHW")
+
 
 def _npu_conv_transpose2d(x, weight, bias, padding, output_padding, stride, dilation, groups):
     input_size = _conv_transpose2d_npu_output_size(x, weight, padding, output_padding, stride, dilation, groups)
@@ -118,6 +123,7 @@ def _npu_conv_transpose2d(x, weight, bias, padding, output_padding, stride, dila
         specific_op_input_layout(output, indices=[0, 3] if bias is not None else [0], layout="ND")
         specific_convolution_transpose2d_op_desc(output)
     return output
+
 
 def _conv_transpose3d_npu_output_size(x, w, padding, output_padding, stride, dilation, groups):
     input_shape = ge.Shape(x)
@@ -156,13 +162,16 @@ def _conv_transpose3d_npu_output_size_const(x: Tensor, weight: Tensor, padding: 
     n, c, d, h, w = dtype_promote(n, c, d, h, w, target_dtype=DataType.DT_INT32)
     return ge.Pack([n, c, d, h, w], N=5, axis=0)
 
+
 def is_const_tensor(input_tensor):
     return input_tensor._symsize is not None and all([not isinstance(s, torch.SymInt) for s in input_tensor._symsize])
+
 
 def specific_convolution_transpose3d_op_desc(output):
     specific_op_input_layout(output, indices=1, layout="NCDHW")
     specific_op_input_layout(output, indices=2, layout="NCDHW")
     specific_op_output_layout(output, indices=0, layout="NCDHW")
+
 
 def _convolution_transpose3d_nocheck(x, weight, bias, padding, output_padding, stride, dilation, groups):
     if is_const_tensor(x) and is_const_tensor(weight):
@@ -192,6 +201,7 @@ def _convolution_transpose3d_nocheck(x, weight, bias, padding, output_padding, s
         specific_op_input_layout(output, indices=[0, 3] if bias is not None else [0], layout="ND")
         specific_convolution_transpose3d_op_desc(output)
     return output
+
 
 def _npu_convolution_transpose(x, weight, bias, padding, output_padding, stride, dilation, groups, meta_outputs):
     dim = meta_outputs.rank

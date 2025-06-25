@@ -79941,12 +79941,13 @@ def MoeEplbUpdateExpert(expert_ids: Tensor,
     output_index += 1
     return balanced_expert_ids
 
+
 # This api is auto-generated from IR Conv3DBackpropInputV2
 @auto_convert_to_tensor([False, False, False], [False, False, False], inputs_tensor_type=[TensorType.TT_INDEX_NUMBER,
     TensorType.TT_UNKNOWN, TensorType.TT_UNKNOWN])
 def Conv3DBackpropInputV2(input_size: Tensor, filter: Tensor, out_backprop: Tensor, *, strides: List[int],
-    pads: List[int], dilations: List[int]=[1, 1, 1, 1, 1], groups: int=1, data_format: str="NDHWC", dependencies=[],
-    node_name=None):
+    pads: List[int], dilations: List[int] = [1, 1, 1, 1, 1], groups: int = 1, data_format: str = "NDHWC",
+    dependencies = [], node_name=None):
     """REG_OP(Conv3DBackpropInputV2)\n
 .INPUT(input_size, TensorType({DT_INT32, DT_INT64}))\n
 .INPUT(filter, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))\n
@@ -79996,11 +79997,12 @@ def Conv3DBackpropInputV2(input_size: Tensor, filter: Tensor, out_backprop: Tens
     # return outputs
     return y
 
+
 # This api is auto-generated from IR Conv2DBackpropInputV2
 @auto_convert_to_tensor([False, False, False], [False, False, False])
 def Conv2DBackpropInputV2(input_size: Tensor, filter: Tensor, out_backprop: Tensor, *, strides: List[int],
-    pads: List[int], dilations: List[int]=[1, 1, 1, 1], groups: int=1, data_format: str="NHWC", dependencies=[],
-    node_name=None):
+    pads: List[int], dilations: List[int] = [1, 1, 1, 1], groups: int = 1, data_format: str = "NHWC",
+    dependencies = [], node_name=None):
     """REG_OP(Conv2DBackpropInputV2)\n
 .INPUT(input_size, TensorType({DT_INT32}))\n
 .INPUT(filter, TensorType({DT_FLOAT16, DT_FLOAT, DT_DOUBLE}))\n
@@ -80050,10 +80052,12 @@ def Conv2DBackpropInputV2(input_size: Tensor, filter: Tensor, out_backprop: Tens
     # return outputs
     return y
 
+
 # This api is auto-generated from IR Conv3DBackpropFilter
 @auto_convert_to_tensor([False, False, False], [False, False, False])
 def Conv3DBackpropFilterV2(x: Tensor, filter_size: Tensor, out_backprop: Tensor, *, strides: List[int], pads: List[int],
-    dilations: List[int]=[1, 1, 1, 1, 1], groups: int=1, data_format: str="NDHWC", dependencies=[], node_name=None):
+    dilations: List[int] = [1, 1, 1, 1, 1], groups: int = 1, data_format: str = "NDHWC", dependencies = [],
+    node_name = None):
     """REG_OP(Conv3DBackpropFilterV2)\n
 .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_DOUBLE}))\n
 .INPUT(filter_size, TensorType({DT_INT32}))\n
@@ -80103,10 +80107,12 @@ def Conv3DBackpropFilterV2(x: Tensor, filter_size: Tensor, out_backprop: Tensor,
     # return outputs
     return y
 
+
 # This api is auto-generated from IR Conv2DBackpropFilterV2
 @auto_convert_to_tensor([False, False, False], [False, False, False])
 def Conv2DBackpropFilterV2(x: Tensor, filter_size: Tensor, out_backprop: Tensor, *, strides: List[int], pads: List[int],
-    dilations: List[int]=[1, 1, 1, 1], groups: int=1, data_format: str="NHWC", dependencies=[], node_name=None):
+    dilations: List[int] = [1, 1, 1, 1], groups: int = 1, data_format: str = "NHWC", dependencies = [],
+    node_name = None):
     """REG_OP(Conv2DBackpropFilterV2)\n
 .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_DOUBLE}))\n
 .INPUT(filter_size, TensorType({DT_INT32}))\n
