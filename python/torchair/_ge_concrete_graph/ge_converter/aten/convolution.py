@@ -15,11 +15,13 @@ from torchair._ge_concrete_graph.utils import dtype_promote, specific_op_input_l
 from torchair._ge_concrete_graph.supported_declaration import F32, F16, Support
 from torchair.core.utils import logger
 
-import torch_npu.npu.utils as utils
-
 def is_conv_backward_ascendc_version():
-    soc_version = utils.get_soc_version()
-    return soc_version >= 260
+    try:
+        import torch_npu.npu.utils as utils
+        soc_version = utils.get_soc_version()
+        return soc_version >= 260
+    except (ImportError, RuntimeError):
+        return False
 
 def check_input_dtype(x, weight):
     if x.dtype == DataType.DT_FLOAT8_E4M3FN:
