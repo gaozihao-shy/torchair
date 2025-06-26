@@ -263,6 +263,8 @@ class CompiledModel:
             if hasattr(ge_mod, '_update_ge_cache_dir'):
                 ge_update_cache_dir = getattr(ge_mod, '_update_ge_cache_dir')
                 ge_update_cache_dir(cache_dir)
+            if hasattr(ge_mod, 'reset'):
+                graph_reset_func = getattr(ge_mod, 'reset')
 
         parameters = self._get_used_params(model)
 
@@ -290,7 +292,19 @@ class CompiledModel:
         def compiled_method(*args, **kwargs):
             return compiled_fn(model, *args, **kwargs)
 
-        return compiled_method
+        class CompiledMethod:
+            def __init__(self, model, reset_func):
+                self._model = model
+                self._reset_func = reset_func
+
+            def __call__(self, *args, **kwargs):
+                return compiled_fn(self._model, *args, **kwargs)
+
+            def reset(self):
+                logger.debug(f"Start reset graph for loading cache case.")
+                self._reset_func()
+
+        return CompiledMethod(model, graph_reset_func)
 
     def readable(self, print_output=True, file: Optional[str] = None):
         readable_str = ['=' * 100, str(self.meta), str(self.compiled_fx.signature), _pretty_title('caller frame'),
@@ -341,6 +355,7 @@ class CacheBackend:
             self.compiler = get_compiler(config)
         else:
             self.compiler = fw_compiler
+        self.reset_func = None
 
     def __call__(self, gm: torch.fx.GraphModule, inputs: List[torch.Tensor], *args):
         self.saver.save_reserved_params(gm)
@@ -382,6 +397,8 @@ class CacheBackend:
             if hasattr(ge_mod, '_update_ge_cache_dir'):
                 ge_update_cache_dir = getattr(ge_mod, '_update_ge_cache_dir')
                 ge_update_cache_dir(ge_cache_dir)
+            if hasattr(ge_mod, 'reset'):
+                self.reset_func = getattr(ge_mod, 'reset')
             return getattr(ge_mod, 'kernel')
 
     @staticmethod
@@ -400,13 +417,17 @@ class ModelCacheSaver:
         self.compiled_model = CompiledModel(func)
         self.name = self.compiled_model.name
         extend_config = {"ge.graph_compiler_cache_dir": self.cache_dir} if ge_cache else {}
-        cache_backend = CacheBackend(config, self, decompositions=decompositions, extend_config=extend_config)
-        self.compiled_func = torch.compile(func, backend=cache_backend, fullgraph=True, dynamic=dynamic)
+        self.cache_backend = CacheBackend(config, self, decompositions=decompositions, extend_config=extend_config)
+        self.compiled_func = torch.compile(func, backend=self.cache_backend, fullgraph=True, dynamic=dynamic)
 
         self._code_id = None
         self.input_parameters: List[Tuple[str, bool]] = []
 
         self.errors = []  # for record caching errors
+
+    def reset(self):
+        logger.debug(f"Start reset graph for compiling cache case.")
+        self.cache_backend.reset_func()
 
     def save_reserved_params(self, gm: torch.fx.GraphModule):
         if self.model is None:
@@ -522,6 +543,9 @@ class LazyCompiledModel:
         self._compiled_model = None
         self.decompositions = decompositions
         self.ge_cache = ge_cache
+
+    def reset(self):
+        self._compiled_model.reset()
 
     def compile(self, global_vars=None):
         cache_bin = CompiledModel.get_cache_bin(self.func, config=self.config, dynamic=self.dynamic,

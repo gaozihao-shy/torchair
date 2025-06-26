@@ -2,6 +2,7 @@
 #define TORCH_AIR_TORCH_AIR_CONCRETE_GRAPH_CONCRETE_GRAPH_H_
 
 #include <map>
+#include <unistd.h>
 
 #include "executor.h"
 #include "export.h"
@@ -11,6 +12,7 @@
 #include "session.h"
 #include "tng_status.h"
 #include "torch/torch.h"
+#include "logger.h"
 
 namespace tng {
 class GraphData;
@@ -22,6 +24,12 @@ class NpuConcreteGraph {
                        std::unique_ptr<NpuConcreteGraph> &graph);
 
   ~NpuConcreteGraph() {
+    if (created_pid_ != getpid()) {
+      TNG_LOG(DEBUG) << "Skip release graph " << graph_id_ << " for unmatched pid: " << created_pid_ << " and "
+                     << getpid();
+      return;
+    }
+
     // When ge session is not initialized or graph is unloaded, remove graph is forbidden.
     if (Session::GetInstance().IsInitialized() && is_graph_added_) {
       Session::GetInstance().RemoveGraph(graph_id_);
@@ -46,6 +54,7 @@ class NpuConcreteGraph {
 
   bool is_graph_added_{false};
   uint32_t graph_id_{0};
+  pid_t created_pid_;
 };
 }  // namespace tng
 
