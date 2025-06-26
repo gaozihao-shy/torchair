@@ -34,5 +34,6 @@ def conveter_npu_npu_fused_matmul(
 ):
     """NB: npu::npu_fused_matmul(Tensor x, Tensor x2, *, Tensor? bias=None, Tensor? x3=None, str fused_op_type='') -> Tensor
     """
-
+    if not is_arch35():
+        raise NotImplementedError("only support Ascend910_95 platform right now!")
     return ge.FusedMatMul(x, x2, bias=bias, x3=x3, transpose_x1 = False, transpose_x2 = False, enable_hf32=False, fused_op_type=fused_op_type)
