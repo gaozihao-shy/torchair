@@ -22,6 +22,7 @@ from torchair._ge_concrete_graph.fx2ge_converter import declare_supported, regis
 from torchair.ge._ge_graph import DataType, Tensor, TensorSpec
 from torchair._ge_concrete_graph.supported_declaration import _TypedTensor, F32, F16, F64, I32, I16, I64, I8, U8, BOOL, \
     Support
+from torchair._utils.check_platform import is_arch35
 
 @register_fx_node_ge_converter(torch.ops.npu.npu_fused_matmul.default)
 def conveter_npu_npu_fused_matmul(
