@@ -155,6 +155,10 @@ Status NpuConcreteGraph::Compile() {
 
   TNG_RETURN_IF_ERROR(
       Session::GetInstance().AddGraph(graph_data_->id, *graph_data_->graph, graph_data_->compile_options));
+  is_graph_added_ = true;
+  graph_id_ = graph_data_->id;
+  created_pid_ = getpid();
+
   if (graph_data_->executor_type == ExecutorType::NPU) {
     // Only device input is supported for compile
     TNG_RETURN_IF_ERROR(Session::GetInstance().CompileGraph(graph_data_->id, graph_data_->summary));
@@ -182,6 +186,7 @@ Status NpuConcreteGraph::Run(const std::vector<at::Tensor> &torch_inputs,
                              const std::vector<c10::optional<at::Tensor>> &torch_outputs,
                              std::vector<at::Tensor> &outputs, void *stream) {
   TNG_LOG(INFO) << "Run concrete graph " << graph_data_->id << " with stream " << stream;
+
   HcclConfigValue hccl_config = {graph_data_->deterministic_value};
   TNG_ASSERT(HcclSetConfig(HcclConfig::HCCL_DETERMINISTIC, hccl_config) == HCCL_SUCCESS,
              "Failed to set HCCL_DETERMINISTIC.");
