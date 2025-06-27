@@ -424,6 +424,11 @@ class NPUKernel(Kernel):
             pgo_code.writeline("if __name__ == '__main__':")
             with pgo_code.indent():
                 pgo_code.writeline(f"from torch._dynamo.testing import rand_strided")
+                pgo_code.writeline(f"import argparse")
+                pgo_code.writeline(f"parser = argparse.ArgumentParser(description='PGO调优脚本 执行命令 python3 pgo.py -d/--device <device_id>')")
+                pgo_code.writeline(f"parser.add_argument('-d', '--device', type=int, default=0, help='指定设备ID，默认为0')")
+                pgo_code.writeline(f"args = parser.parse_args()")
+                pgo_code.writeline(f"torch_npu.npu.set_device(args.device)")
                 symbols_to_init = self._get_symbols_hints(seen_symbols)
                 for k in sorted(symbols_to_init.keys()):
                     pgo_code.writeline(f"{k} = {symbols_to_init[k]}")
@@ -431,7 +436,7 @@ class NPUKernel(Kernel):
                     layout = V.graph.get_buffer(buffer).layout
                     pgo_code.writeline(
                         f"{buffer} = rand_strided({tuple(layout.size)}, {tuple(layout.stride)}, "
-                        f"device='{layout.device}', dtype={layout.dtype})")
+                        f"device=f'npu:{{args.device}}', dtype={layout.dtype})")
                 call_args = used_buffers + [str(v) for v in self.fused_graph.size_vars]
                 ascend_dir = os.path.dirname(os.getenv("ASCEND_OPP_PATH", "/usr/local/Ascend/latest/opp"))
                 mspti_lib_path = os.path.join(ascend_dir, "tools/mspti/lib64/libmspti.so")

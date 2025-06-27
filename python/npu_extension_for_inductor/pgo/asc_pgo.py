@@ -3,16 +3,41 @@ import os
 import logging
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
+import torch
+import torch_npu
 import subprocess
+import queue
 
+device_pool = queue.Queue()
+device_count = 0
 
-def execute_pgo(pgo_path):
+def is_device_available(device_id: int) -> bool:
+    try:
+        torch_npu.npu.set_device(device_id)
+        _ = torch.tensor([1.0], device=f'npu:{device_id}')
+        return True
+    except Exception:
+        return False
+
+def initialize_device_pool() -> None:
+    global device_count
+    for i in range(torch_npu.npu.device_count()):
+        if is_device_available(i):
+            device_count += 1
+            device_pool.put(i)
+        else:
+            logging.warning("设备 %d 不可用，跳过", i)
+
+def execute_pgo(pgo_path: str) -> None:
     """执行单个 pgo.py 文件"""
+    device_id = device_pool.get()
     try:
         args = "python3"
-        subprocess.run([args, pgo_path], check=True)
+        subprocess.run([args, pgo_path, "-d", str(device_id)], check=True)
     except Exception as e:
         logging.error("执行失败 %s: %s", pgo_path, e, exc_info=True)
+    finally:
+        device_pool.put(device_id)
 
 
 def find_latest_run_dir(base_path: Path) -> Path:
@@ -23,7 +48,6 @@ def find_latest_run_dir(base_path: Path) -> Path:
     # 按修改时间排序，取最新的目录
     latest_dir = max(run_dirs, key=lambda x: x.stat().st_mtime)
     return latest_dir
-
 
 def run():
     base_path = Path("./torch_compile_debug")
@@ -40,7 +64,9 @@ def run():
         logging.error("未找到 'torchinductor' 子目录: %s", inductor_dir)
         return
 
-    with ThreadPoolExecutor(max_workers=4) as executor:
+    initialize_device_pool()
+
+    with ThreadPoolExecutor(max_workers=device_count) as executor:
         for model_dir in inductor_dir.iterdir():
             if not model_dir.is_dir():
                 continue
