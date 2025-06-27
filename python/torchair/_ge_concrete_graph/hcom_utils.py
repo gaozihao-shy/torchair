@@ -1,7 +1,11 @@
 import inspect
 
 import torch
+from torchair.core.utils import logger
 from torchair.ge._ge_graph import compat_as_bytes, get_default_ge_graph
+
+
+_GROUP_TAG = ["group", "group_ep", "group_tp"]
 
 
 def get_group_name_and_record(tag, rank_list, group_size):
@@ -35,12 +39,19 @@ def record_pg_to_graph(graph):
             tag = torch.distributed.distributed_c10d._get_group_tag(pg)
             all_created_pg[hcom_pg_name] = pg_rank_list, tag
 
+    group_name_list = []
     for op in graph.op:
-        if "group" not in op.attr:
+        if all(g not in op.attr for g in _GROUP_TAG):
             continue
-        group_name = op.attr["group"].s.decode()
-        if group_name in all_created_pg:
-            graph.record_process_group(group_name, all_created_pg[group_name][0], all_created_pg[group_name][1])
+        for g in _GROUP_TAG:
+            if g in op.attr:
+                group_name_list.append(op.attr[g].s.decode())
+                logger.info(f'record_pg_to_graph with op {op}, attr {g}, group name: {op.attr[g].s.decode()}.')
+        for group_name in group_name_list:
+            if group_name in all_created_pg:
+                graph.record_process_group(group_name, all_created_pg[group_name][0], all_created_pg[group_name][1])
+                logger.info(f'record_pg_to_graph with op {op}, group name: {group_name} '
+                            f'ranklist: {all_created_pg[group_name][0]}, tag: {all_created_pg[group_name][1]}')
 
 
 def encode_pg_tag_ranklist(tag, rank_list):
@@ -50,14 +61,19 @@ def encode_pg_tag_ranklist(tag, rank_list):
 def rename_cached_pgname(graph_proto, pg_name_to_tag_ranklist):
     if len(pg_name_to_tag_ranklist) == 0:
         return
+
     for op in graph_proto.op:
-        if "group" not in op.attr:
+        if all(g not in op.attr for g in _GROUP_TAG):
             continue
-        group_name = op.attr["group"].s.decode()
-        if group_name not in pg_name_to_tag_ranklist:
-            continue
-        rank_list, tag = pg_name_to_tag_ranklist[group_name]
-        op.attr["group"].s = compat_as_bytes(encode_pg_tag_ranklist(tag, rank_list))
+        for g in _GROUP_TAG:
+            if g in op.attr:
+                group_name = op.attr[g].s.decode()
+                if group_name not in pg_name_to_tag_ranklist:
+                    continue
+                rank_list, tag = pg_name_to_tag_ranklist[group_name]
+                op.attr[g].s = compat_as_bytes(encode_pg_tag_ranklist(tag, rank_list))
+                logger.info(f'rename_cached_pgname with op {op}, attr {g}, old group name: {group_name}.'
+                            f'ranklist: {rank_list}, tag: {tag}, op.attr.s: {op.attr[g].s}')
 
 
 def codegen_refresh_cache_pgname(used_process_group):
@@ -86,13 +102,14 @@ def codegen_refresh_cache_pgname(used_process_group):
             cache_inited_group[encode_pg_tag_ranklist(tag, rank_list)] = new_group_name
 
         from torchair.ge.attr import Str
+        _GROUP_TAG = ["group", "group_ep", "group_tp"]
         for op in ge_graph._proto.op:
-            if "group" not in op.attr:
-                continue
-            tag_ranklist = Str.get(op.attr["group"]).value
-            if tag_ranklist not in cache_inited_group:
-                continue
-            Str(cache_inited_group[tag_ranklist]).merge_to(op.attr["group"])
+            for g in _GROUP_TAG:
+                if g in op.attr:
+                    tag_ranklist = Str.get(op.attr[g]).value
+                    if tag_ranklist not in cache_inited_group:
+                        continue
+                    Str(cache_inited_group[tag_ranklist]).merge_to(op.attr[g])
         ''')
     code.writelines([f'init_process_group(ge_graph)'])
     return code
