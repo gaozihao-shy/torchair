@@ -16,7 +16,6 @@ from typing import (
 
 import torch
 import torch_npu
-from torch_npu.op_plugin.meta._meta_registrations import TORCH_DTYPE_MAP
 from torchair._ge_concrete_graph import ge_apis as ge
 from torchair._ge_concrete_graph.fx2ge_converter import declare_supported, register_fx_node_ge_converter
 from torchair.ge._ge_graph import Tensor, TensorSpec
