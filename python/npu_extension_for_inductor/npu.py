@@ -433,14 +433,10 @@ class NPUKernel(Kernel):
                         f"{buffer} = rand_strided({tuple(layout.size)}, {tuple(layout.stride)}, "
                         f"device='{layout.device}', dtype={layout.dtype})")
                 call_args = used_buffers + [str(v) for v in self.fused_graph.size_vars]
-                ascend_dir = os.path.dirname(os.getenv("ASCEND_OPP_PATH", "/usr/local/Ascend/latest/opp"))
-                mspti_lib_path = os.path.join(ascend_dir, "tools/mspti/lib64/libmspti.so")
                 pgo_code.writeline(f"import os")
-                pgo_code.writeline(f"os.environ['LD_PRELOAD'] = '{mspti_lib_path}'")
                 pgo_code.writeline(f"torch.npu.synchronize()")
                 pgo_code.writeline(f"{self.kernel_name}_pgo({', '.join(call_args)})")
                 pgo_code.writeline(f"torch.npu.synchronize()")
-                pgo_code.writeline(f"del os.environ['LD_PRELOAD']")
                 pgo_code.writeline(f"print('PGO调优完成', flush = True)")
                 pgo_code.writeline(f"lib_dir = get_lib_dir({self.fused_graph.name}_artifacts)")
                 pgo_code.writeline(f"# 删除kernel.so 触发正常执行重编译")

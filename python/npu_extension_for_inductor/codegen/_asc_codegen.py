@@ -251,106 +251,111 @@ typedef int64_t (*WrapperOnlyLaunchFuncType)({', '.join(pgo_signature)}, uint32_
 static PgoTilingSearchType pgo_search_fn = reinterpret_cast<PgoTilingSearchType>(GetFunc("PgoTilingSearch"));
 static WrapperOnlyLaunchFuncType wrapper_fn = reinterpret_cast<WrapperOnlyLaunchFuncType>(GetWrapperFunc("wrapper_only_launch"));
 
-#define ALIGN_SIZE (8)
-#define ALIGN_BUFFER(buffer, align)         \\\\
-    (((uintptr_t) (buffer) & ((align)-1)) ? ((buffer) + (align) - ((uintptr_t) (buffer) & ((align)-1))) : (buffer))
-
 static size_t group_size = 1000;
-static std::map<uint64_t, msptiActivity*> g_profiling_map;
 static uint64_t loop = 10;
-static int max_flush_times = 5;
 static double best_perf = DBL_MAX;
 
-static const char* GetActivityKindString(msptiActivityKind kind) {{
-    static const std::unordered_map<msptiActivityKind, const char*> STRING_MAP = {{
-        {{MSPTI_ACTIVITY_KIND_INVALID, "INVALID"}},
-        {{MSPTI_ACTIVITY_KIND_MARKER, "MARKER"}},
-        {{MSPTI_ACTIVITY_KIND_KERNEL, "KERNEL"}},
-        {{MSPTI_ACTIVITY_KIND_API, "API"}},
-        {{MSPTI_ACTIVITY_KIND_HCCL, "HCCL"}},
-        {{MSPTI_ACTIVITY_KIND_MEMORY, "MEMORY"}},
-        {{MSPTI_ACTIVITY_KIND_MEMSET, "MEMSET"}},
-        {{MSPTI_ACTIVITY_KIND_MEMCPY, "MEMCPY"}},
-        {{MSPTI_ACTIVITY_KIND_EXTERNAL_CORRELATION, "CORRELATION"}}
-    }};
-    auto it = STRING_MAP.find(kind);
-    return it != STRING_MAP.end() ? it->second : "<unknown>";
-}}
+extern "C" aclError ProfOpSubscribe(uint32_t devId, const aclprofSubscribeConfig *profSubscribeConfig);
+extern "C" aclError ProfOpUnSubscribe(uint32_t devId);
 
-static const char* GetResultCodeString(msptiResult result) {{
-    static const std::unordered_map<msptiResult, const char*> STRING_MAP = {{
-        {{MSPTI_SUCCESS, "SUCCESS"}},
-        {{MSPTI_ERROR_INVALID_PARAMETER, "ERROR_INVALID_PARAMETER"}},
-        {{MSPTI_ERROR_MULTIPLE_SUBSCRIBERS_NOT_SUPPORTED, "MULTIPLE_SUBSCRIBERS_NOT_SUPPORTED"}},
-        {{MSPTI_ERROR_DEVICE_OFFLINE, "DEVICE_OFFLINE"}},
-        {{MSPTI_ERROR_QUEUE_EMPTY, "QUEUE_EMPTY"}},
-        {{MSPTI_ERROR_INNER, "ERROR_INNER"}}
-    }};
-
-    auto it = STRING_MAP.find(result);
-    return it != STRING_MAP.end() ? it->second : "<unknown>";
-}}
-
-void UserBufferRequest(uint8_t **buffer, size_t *size, size_t *maxNumRecords) {{
-    DLOG() << "[mspti] UserBufferRequest..." << std::endl;
-    uint8_t *pBuffer = reinterpret_cast<uint8_t *>(malloc(16 * 1024 * 1024 + ALIGN_SIZE));
-    *buffer = ALIGN_BUFFER(pBuffer, ALIGN_SIZE);
-    *size = 16 * 1024 * 1024;
-    *maxNumRecords = 0;
-}}
-
-void UserBufferComplete(uint8_t *buffer, size_t size, size_t validSize) {{
-    DLOG() << "[mspti] UserBufferComplete, address: " << reinterpret_cast<uintptr_t>(buffer) << ", size: " << size 
-    << ", valid size: " << validSize << std::endl;
-    if (validSize > 0) {{
-        msptiActivity *pRecord = NULL;
-        msptiResult status = MSPTI_SUCCESS;
-        do {{
-            status = msptiActivityGetNextRecord(buffer, validSize, &pRecord);
-            if (status == MSPTI_SUCCESS) {{
-                if (pRecord->kind == MSPTI_ACTIVITY_KIND_KERNEL) {{
-                    msptiActivityKernel* kernelRecord = (msptiActivityKernel*)pRecord;
-                    msptiActivity* pRecordCopy = (msptiActivity *)malloc(sizeof(msptiActivityKernel));
-                    memset(pRecordCopy, 0, sizeof(msptiActivityKernel));
-                    memcpy(pRecordCopy, kernelRecord, sizeof(msptiActivityKernel));
-                    g_profiling_map[kernelRecord->start] = pRecordCopy;
-
-                }} else {{
-                    DLOG() << "[mspti] [" << GetActivityKindString(pRecord->kind) << "] ignored" << std::endl;
-                }}
-            }} else if (status == MSPTI_ERROR_MAX_LIMIT_REACHED) {{
-                break;
-            }} else {{
-                DLOG() << "[mspti] Consume data fail error is" << GetResultCodeString(status) << std::endl;
-                break;
-            }}
-        }} while (1);
+class PgoProfiler {{
+public:
+    PgoProfiler(uint64_t dataSize) : dataSize(dataSize), stopped(false) {{
+        if (pipe(subFd) < 0) {{
+            throw std::runtime_error("[Profiler] create pipe failed");
+        }}
+        config = aclprofCreateSubscribeConfig(1, ACL_AICORE_NONE, &subFd[1]);
+        if (config == nullptr) {{
+            throw std::runtime_error("[Profiler] aclprofCreateSubscribeConfig failed");
+        }}
+        if (aclrtGetDevice(&deviceId) != 0) {{
+            throw std::runtime_error("[Profiler] aclrtGetDevice failed");
+        }}
+        if (ProfOpSubscribe(deviceId, config) != 0) {{
+            throw std::runtime_error("[Profiler] ProfOpSubscribe failed");
+        }}
+        sub_thread = std::thread(&PgoProfiler::ProfDataRead, this, &subFd[0]);
     }}
-    free(buffer);
-}}
+    
+    ~PgoProfiler() {{
+        if (!stopped) {{
+            Teardown();
+        }}
+    }}
+    
+    const std::map<uint64_t, uint64_t>& GetProfilingMap() const {{
+        return profilingMap;
+    }}
+    
+    bool Success() {{
+        bool flag = profilingMap.size() == dataSize;
+        if (!flag) {{
+            std::cerr << "[PGO] [Profiler] profilingMap size " << profilingMap.size() << " not equals to dataSize " << dataSize << std::endl;
+        }}
+        return flag;
+    }}
+    
+    void Teardown() {{
+        if (stopped) {{
+            return;
+        }}
+        if (ProfOpUnSubscribe(deviceId) != ACL_SUCCESS) {{
+            std::cerr << "[PGO] [Profiler] ProfOpUnSubscribe failed" << std::endl;
+        }}
+        sub_thread.join();
+        close(subFd[0]);
+        if (aclprofDestroySubscribeConfig(config) != ACL_SUCCESS) {{
+            std::cerr << "[PGO] [Profiler] aclprofDestroySubscribeConfig failed" << std::endl;
+        }}
+        stopped = true;
+    }}
 
-void SetUpMspti(msptiSubscriberHandle* subscriber) {{
-    DLOG() << "[mspti] setup mspti" << std::endl;
-    msptiSubscribe(subscriber, nullptr, nullptr);
-    msptiActivityRegisterCallbacks(UserBufferRequest, UserBufferComplete);
-    msptiActivityEnable(MSPTI_ACTIVITY_KIND_KERNEL);
-}}
+private:
+    void GetProfileInfo(void *data, uint32_t len) {{
+        uint32_t opNumber = 0;
+        if (aclprofGetOpNum(data, len, &opNumber) != ACL_SUCCESS) {{
+            std::cerr << "[PGO] [Profiler] aclprofGetOpNum failed" << std::endl;
+        }}
+        for (uint32_t i = 0; i < opNumber; ++i) {{
+            uint64_t opStart = aclprofGetOpStart(data, len, i);
+            uint64_t opDuration = aclprofGetOpDuration(data, len, i);
+            profilingMap[opStart] = opDuration;
+        }}
+    }}
+    
+    void *ProfDataRead(void *fd) {{
+        uint64_t bufferSize = 0;
+        if (aclprofGetOpDescSize(&bufferSize) != ACL_SUCCESS) {{
+            std::cerr << "[PGO] [Profiler] aclprofGetOpDescSize failed" << std::endl;
+        }}
+        uint64_t readBufLen = bufferSize * dataSize;
+        char *readBuf = new char[readBufLen];
+        auto dataLen = read(*(int*)fd, readBuf, readBufLen);
+        while (dataLen > 0) {{
+            GetProfileInfo(readBuf, dataLen);
+            memset(readBuf, 0, bufferSize);
+            dataLen = read(*(int*)fd, readBuf, readBufLen);
+        }}
+        delete []readBuf;
+        return nullptr;
+    }}
 
-void TearDownMspti(msptiSubscriberHandle* subscriber) {{
-    DLOG() << "[mspti] tear down mspti" << std::endl;
-    msptiUnsubscribe(*subscriber);
-    msptiActivityFlushAll(1);
-}}
+private:
+    int subFd[2];
+    aclprofSubscribeConfig *config;
+    int32_t deviceId;
+    std::thread sub_thread;
+    uint64_t dataSize;
+    std::map<uint64_t, uint64_t> profilingMap;
+    bool stopped;
+}};
 
 int ProfilingBatchProcess({', '.join(pgo_signature)}, uint32_t workspace_size, std::vector<AutofuseTilingDataPerf>::iterator begin, std::vector<AutofuseTilingDataPerf>::iterator end) {{
-    uint64_t batch_size = end - begin;
-    g_profiling_map.clear();
-    msptiSubscriberHandle subscriber;
-    SetUpMspti(&subscriber);
-    
     static int64_t count = 0;
     count++;
     
+    uint64_t batch_size = end - begin;
+    PgoProfiler profiler(batch_size * loop);
     int64_t result = 0;
     for (auto it = begin; it != end; ++it) {{
         it->best_perf = DBL_MAX;
@@ -359,38 +364,26 @@ int ProfilingBatchProcess({', '.join(pgo_signature)}, uint32_t workspace_size, s
             result = wrapper_fn({', '.join(pgo_launch_args + ["stream", "workspace_size", "&tilingData"])});
             if (result != 0) {{
                 std::cerr << "[PGO] {graph.name} ProfilingBatchProcess launch failed loop:" << i << std::endl;
-                TearDownMspti(&subscriber);
                 return -1;
             }}
         }}
     }}
-    
     result = aclrtSynchronizeStream(stream);
     if (result != 0) {{
         std::cerr << "[PGO] {graph.name} ProfilingBatchProcess sync stream failed" << std::endl;
-        TearDownMspti(&subscriber);
         return -1;
     }}
-    TearDownMspti(&subscriber);
-    
-    int flush_count = 0;
-    while (g_profiling_map.size() < batch_size * loop && flush_count < max_flush_times) {{
-        flush_count++;
-        std::this_thread::sleep_for(std::chrono::milliseconds(10 * flush_count));
-        msptiActivityFlushAll(1);
-    }}
-    
-    if (g_profiling_map.size() != batch_size * loop) {{
-        std::cerr << "[PGO] {graph.name} map size " << g_profiling_map.size() << " not equals to loop * batch_size " << batch_size * loop << std::endl;
+    profiler.Teardown();
+    if (!profiler.Success()) {{
         return -1;
     }}
     
-    auto it = g_profiling_map.begin();
+    const std::map<uint64_t, uint64_t>& profiling_map = profiler.GetProfilingMap();
+    auto it = profiling_map.begin();
     for (uint64_t i = 0; i < batch_size; ++i) {{
         int total_duration = 0;
         for (uint64_t j = 0; j < loop; ++j) {{
-            msptiActivityKernel* kernel = reinterpret_cast<msptiActivityKernel*>(it->second);
-            total_duration += kernel->end - kernel->start;
+            total_duration += it->second;
             std::advance(it, 1);
         }}
         double average_duration = static_cast<double>(total_duration) / loop;
@@ -398,7 +391,7 @@ int ProfilingBatchProcess({', '.join(pgo_signature)}, uint32_t workspace_size, s
         if (best_perf > average_duration) {{
             best_perf = average_duration;
         }}
-        DLOG() << "average_duration:" << average_duration << " best_perf:" << best_perf << " count:" << count << " batch_size:" << batch_size << " flush_count:" << flush_count << std::endl;
+        DLOG() << "average_duration:" << average_duration << " best_perf:" << best_perf << " count:" << count << " batch_size:" << batch_size << std::endl;
     }}
     return 0;
 }}
@@ -424,50 +417,35 @@ extern "C" long int PGOGetProfilingBatch({', '.join(pgo_signature)}, uint32_t wo
     return 0;
 }}
 
-
-extern "C" long int PGOGetProfiling({', '.join(pgo_signature)}, uint32_t workspace_size, {tiling_dtype}* tilingData, double* outCostTime) {{
-    g_profiling_map.clear();
-    msptiSubscriberHandle subscriber;
-    SetUpMspti(&subscriber);
-
-    int64_t result = -1;
+extern "C" long int PGOGetProfiling({', '.join(pgo_signature)}, uint32_t workspace_size, {tiling_dtype}* tilingData, double* outCostTime) {{    
     *outCostTime = DBL_MAX;
     static int64_t count = 0;
     count++;
-
+    
+    PgoProfiler profiler(loop);
+    int64_t result = 0;
     for (uint64_t j = 0; j < loop; ++j) {{
         result = wrapper_fn({', '.join(pgo_launch_args + ["stream", "workspace_size", "tilingData"])});
         if (result != 0) {{
             std::cerr << "[PGO] {graph.name} launch failed loop:" << j << std::endl;
-            TearDownMspti(&subscriber);
             return -1;
         }}
     }}
-
+    
     result = aclrtSynchronizeStream(stream);
     if (result != 0) {{
-        std::cerr << "[PGO] {graph.name} sync stream failed" << std::endl;
-        TearDownMspti(&subscriber);
+        std::cerr << "[PGO] {graph.name} aclrtSynchronizeStream failed" << std::endl;
         return -1;
     }}
-    TearDownMspti(&subscriber);
-
-    int flush_count = 0;
-    while (g_profiling_map.size() < loop && flush_count < max_flush_times) {{
-      flush_count++;
-      std::this_thread::sleep_for(std::chrono::milliseconds(10 * flush_count));
-      msptiActivityFlushAll(1);
-    }}
-
-    if (g_profiling_map.size() != loop) {{
-        std::cerr << "[PGO] {graph.name} map size " << g_profiling_map.size() << " not equals to loop " << loop << std::endl;
+    profiler.Teardown();
+    if (!profiler.Success()) {{
         return -1;
     }}
-
+    
+    const std::map<uint64_t, uint64_t>& profiling_map = profiler.GetProfilingMap();
     int total_duration = 0;
-    for (const auto& pair : g_profiling_map) {{
-        msptiActivityKernel* kernel = reinterpret_cast<msptiActivityKernel*>(pair.second);
-        total_duration += kernel->end - kernel->start;
+    for (const auto& pair : profiling_map) {{
+        total_duration += pair.second;
     }}
     double average_duration = static_cast<double>(total_duration) / loop;
     *outCostTime = average_duration;
@@ -475,7 +453,7 @@ extern "C" long int PGOGetProfiling({', '.join(pgo_signature)}, uint32_t workspa
     if (best_perf > *outCostTime) {{
         best_perf = *outCostTime;
     }}
-    DLOG() << "average_duration:" << *outCostTime << " best_perf:" << best_perf << " count:" << count << " flush_count:" << flush_count << std::endl;
+    DLOG() << "average_duration:" << *outCostTime << " best_perf:" << best_perf << " count:" << count << std::endl;
     return 0;
 }}
 
@@ -499,7 +477,7 @@ extern "C" int pgo({signature}) {{
 
     int64_t result = pgo_search_fn((char*)search_file, (char *)config_file, {', '.join(tiling_args + ["&tiling_data", "&workspace_size", "&block_dim", "nullptr"] + pgo_launch_args + ["stream", "reinterpret_cast<void*>(PGOGetProfiling)", "reinterpret_cast<void*>(PGOGetProfilingBatch)"])});
     if (result != 0) {{
-        std::cerr << "[PGO] {graph.name} mspti profiling failed" << std::endl;
+        std::cerr << "[PGO] {graph.name} profiling failed" << std::endl;
         return -1;
     }}
 

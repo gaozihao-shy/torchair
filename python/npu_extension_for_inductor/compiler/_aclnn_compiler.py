@@ -108,9 +108,10 @@ def codegen_pgo_cpp_source(kernel_spec: FusedKernelSpec, kernel_path: str, lib_d
     #include <fstream>
     #include <sstream>
     #include <cfloat>
+    #include <unistd.h>
     #include <thread>
-    #include "mspti.h"
     #include "acl/acl.h"
+    #include "acl/acl_prof.h"
     ''')
 
     wrapper.splice(kernel_spec.tiling_def)
@@ -274,10 +275,9 @@ class NpuContext:
             self.compile_flags = [f"-I{v}/include" for v in [ascend_dir, torch_dir, torch_npu_dir]]
             self.compile_flags.extend([f"-L{ascend_dir}/lib64", f"-lascendcl", f"-lnnopbase"])
             self.compile_flags.extend([f"-L{torch_npu_dir}/lib", f"-ltorch_npu"])
-            mspti_lib_dir = os.path.join(ascend_dir, "tools/mspti")
+            acl_prof_api_lib_dir = os.path.join(ascend_dir, "runtime/lib64")
             self.pgo_compile_flags.extend(self.compile_flags)
-            self.pgo_compile_flags.append(f"-I{mspti_lib_dir}/include")
-            self.pgo_compile_flags.extend([f"-L{mspti_lib_dir}/lib64", f"-lmspti"])
+            self.pgo_compile_flags.extend([f"-L{acl_prof_api_lib_dir}", f"-lprofapi"])
 
 
         else:
