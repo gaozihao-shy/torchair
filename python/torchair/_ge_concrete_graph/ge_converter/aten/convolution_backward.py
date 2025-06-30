@@ -262,8 +262,8 @@ def conveter_aten_convolution_backward_default(
         raise NotImplementedError("torch.ops.aten.convolution_backward.default ge converter is not implement "
                                 "when padding is tensor.")
     if isinstance(output_padding, Tensor):
-        logger.error("torch.ops.aten.convolution_backward does not support dynamic graph scenarios where the output_padding"
-            " of a certain dimension is greater than 0 or output_padding is of Tensor type.")
+        logger.error("torch.ops.aten.convolution_backward does not support dynamic graph scenarios where the "
+            "output_padding of a certain dimension is greater than 0 or output_padding is of Tensor type.")
         raise NotImplementedError("torch.ops.aten.convolution_backward.default ge converter is not implement "
                                 "when output_padding is tensor.")
     grad, weight = dtype_promote(grad_output, weight, target_dtype=x.dtype)

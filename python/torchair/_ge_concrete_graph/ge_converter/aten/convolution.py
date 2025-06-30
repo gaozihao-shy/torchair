@@ -139,7 +139,7 @@ def _conv_transpose3d_npu_output_size_const(x: Tensor, weight: Tensor, padding: 
 
 
 def is_const_tensor(input_tensor):
-    return input_tensor._symsize is not None and all([not isinstance(s, torch.SymInt) for s in input_tensor._symsize])
+    return input_tensor.symsize is not None and all([not isinstance(s, torch.SymInt) for s in input_tensor.symsize])
 
 
 def _convolution_transpose3d_nocheck(x, weight, bias, padding, output_padding, stride, dilation, groups):
