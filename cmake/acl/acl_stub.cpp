@@ -46,6 +46,10 @@ aclError aclrtMemcpyAsync(void *dst, size_t destMax,
     return ACL_SUCCESS;
 }
 
+aclError aclrtMemset(void *dstPtr, size_t maxCount, int32_t value, size_t count) {
+  return ACL_SUCCESS;
+}
+
 aclError aclrtSynchronizeDevice(void) {
   return ACL_SUCCESS;
 }

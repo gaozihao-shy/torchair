@@ -1,7 +1,7 @@
 #include <atomic>
 #include <iostream>
-#include <memory>
 #include <map>
+#include <memory>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -20,6 +20,7 @@
 
 #include "torchair.h"
 #include "llm_datadist/llm_datadist.h"
+#include "llm_datadist/schedule_context.h"
 #include "cann_ir_ability.h"
 
 namespace py = pybind11;
@@ -67,5 +68,13 @@ PYBIND11_MODULE(_torchair, m) {
       .export_values();
   (void)m.def("as_torch_tensors", &llm_datadist::AsTorchTensor);
   m.def("check_cann_compat", &cann_ir_ability::CheckCannCompat);
+
+  py::class_<llm_datadist::ScheduleContextHolder>(m, "ScheduleContextHolder")
+      .def(py::init<int32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint64_t, uint64_t,
+                    uint64_t, uint64_t>())
+      .def("init", &llm_datadist::ScheduleContextHolder::Init)
+      .def("get_context_tensor", &llm_datadist::ScheduleContextHolder::GetContextTensor)
+      .def("stop_schedule", &llm_datadist::ScheduleContextHolder::StopSchedule)
+      .def("get_schedule_context_info", &llm_datadist::ScheduleContextHolder::GetScheduleContextInfo);
 };
 }  // namespace npu
