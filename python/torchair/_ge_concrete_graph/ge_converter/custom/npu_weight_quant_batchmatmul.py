@@ -59,6 +59,16 @@ def conveter_npu_npu_weight_quant_batchmatmul(
         weight = ge.Reshape(weight, weight_shape)
         if trans_weight:
             weight = ge.Transpose(weight, perm)
+
+    if antiquant_scale.dtype == DataType.DT_UINT8:
+        perm = [1, 0]
+        trans_flag = "Transpose" in antiquant_scale.tensor
+        if trans_flag:
+            antiquant_scale = ge.Transpose(antiquant_scale, perm)
+        antiquant_scale = ge.Bitcast(antiquant_scale, type=DataType.DT_FLOAT8_E8M0)
+        if trans_flag:
+            antiquant_scale = ge.Transpose(antiquant_scale, perm)
+
     return ge.WeightQuantBatchMatmulV2(x, weight, antiquant_scale, antiquant_offset=antiquant_offset,
                                        quant_scale=quant_scale, quant_offset=quant_offset, bias=bias,
                                        transpose_x=False, transpose_weight=False,
