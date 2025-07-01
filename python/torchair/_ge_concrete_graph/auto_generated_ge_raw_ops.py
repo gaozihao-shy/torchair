@@ -53369,6 +53369,63 @@ def Gelu(x: Tensor, *, dependencies=[], node_name=None):
     return y
 
 
+# This api is auto-generated from IR GeluGradV2
+@auto_convert_to_tensor([False], [False])
+def GeluQuant(self: Tensor, *, input_scale: Optional[Tensor]=None, input_offset: Optional[Tensor]=None,
+              approximate: str="none", quant_mode: str='dynamic', 
+              dst_type: int=2, round_mode: str="rint", dependencies=[], node_name=None):
+    """REG_OP(GeluQuant)\n
+    .INPUT(x, TensorType({DT_FLOAT32, DT_FLOAT16, DT_BF16}))\n
+    .OPTIONAL_INPUT(input_scale, TensorType({DT_FLOAT32, DT_FLOAT16, DT_BF16}))\n
+    .OPTIONAL_INPUT(input_offset, TensorType({DT_FLOAT32, DT_FLOAT16, DT_BF16}))\n
+    .OUTPUT(y, TensorType({DT_INT8, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2, DT_HIFLOAT8}))\n
+    .OUTPUT(out_scale, TensorType({DT_FLOAT32}))\n
+    .ATTR(approximate, String, "none")\n
+    .ATTR(quant_mode, String, "dynamic")\n
+    .ATTR(dst_type, int, DT_INT8)\n
+    .ATTR(round_mode, String, "rint")\n
+    """
+
+    # process inputs
+    inputs = {
+        "x": self,
+        "input_scale": input_scale,
+        "input_offset": input_offset,
+    }
+
+    # process attrs
+    attrs = {
+        "approximate": attr.Str(approximate),
+        "quant_mode": attr.Str(quant_mode),
+        "dst_type": attr.Int(dst_type),
+        "round_mode": attr.Str(round_mode),
+    }
+
+    # process outputs
+    outputs = [
+        "y",
+        "out_scale"
+    ]
+
+    return ge_op(
+        op_type="GeluQuant",
+        inputs = inputs,
+        attrs = attrs,
+        outputs = outputs,
+        dependencies=dependencies,
+        ir=IrDef("GeluQuant") \
+         .input("x", "DT_FLOAT32, DT_FLOAT16, DT_BF16") \
+         .optional_input("x", "DT_FLOAT32, DT_FLOAT16, DT_BF16") \
+         .optional_input("x", "DT_FLOAT32, DT_FLOAT16, DT_BF16") \
+         .attr("approximate", attr.Str("none")) \
+         .attr("quant_mode", attr.Str("dynamic")) \
+         .attr("dst_type", attr.Int(2)) \
+         .attr("round_mode", attr.Str("rint")) \
+         .output("y", "DT_INT8, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2, DT_HIFLOAT8") \
+         .output("out_scale", "DT_FLOAT32")
+    )
+
+
 # This api is auto-generated from IR HardSwish
 @auto_convert_to_tensor([False], [False])
 def HardSwish(x: Tensor, *, dependencies=[], node_name=None):
