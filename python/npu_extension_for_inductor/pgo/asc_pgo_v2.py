@@ -88,12 +88,58 @@ class MsprofDeal:
                 logging.error(f"未找到 {search_path} 文件")
                 raise FileNotFoundError(f"文件 {search_path} 不存在")
             
-            op_dict = ProfilerDeal._parse_file_content(search_path)
-            TopN = ProfilerDeal._process_cases(op_dict, cases_range)
-            last_case = ProfilerDeal._get_last_case_info(search_path)
+            op_dict = {}
+            last_case_str = None
+            last_duration = None
 
-            if last_case[0] is not None and last_case[1] is not None:
-                TopN = ProfilerDeal._update_with_last_case(TopN, last_case)
+            with open(search_path, 'r', encoding='utf-8') as file:
+                lines = file.readlines()
+                for line in lines:
+                    parts = line.split('#')
+                    # 如果没有#号说明该case格式有问题，无法正常set config，跳过
+                    if len(parts) < 2:
+                        continue
+
+                    case_str = line.strip()
+                    case_duration_time = parts[1].strip()
+                    if not case_str or not case_duration_time:
+                        continue
+
+                    op_dict[case_str] = case_duration_time
+
+                if lines:
+                    last_line = lines[-1]
+                    parts = last_line.split('#')
+                    if len(parts) >= 2:
+                        last_case_str = last_line.strip()
+                        last_duration_str = parts[1].strip()
+                        try:
+                            last_duration = float(last_duration_str)
+                        except ValueError:
+                            last_duration = None
+            if not op_dict:
+                raise ValueError("文件中未提取到有效的数据。")
+
+            cases = []
+            for case_str, duration_str in op_dict.items():
+                try:
+                    duration = float(duration_str)
+                    cases.append((case_str, duration))
+                except ValueError:
+                    continue
+            if not cases:
+                raise ValueError("文件中未提取到有效的数值数据")
+
+            cases.sort(key=lambda x: x[1])
+            TopN = cases[:cases_range] 
+
+            if last_duration is not None and last_case_str is not None:
+                for i, (case_str, duration) in enumerate(TopN):
+                    if case_str == last_case_str:
+                        del TopN[i]
+                        break
+
+                TopN.append((last_case_str, last_duration))
 
             op_data[op_name] = TopN
             logging.info(f"成功读取并存储算子 {op_name} 的数据")
@@ -102,63 +148,91 @@ class MsprofDeal:
             logging.error(f"读取和处理文件 {search_path} 时出错：{e}")
             raise
 
-    @staticmethod
-    def _parse_file_content(file_path):
-        """解析文件内容并返回操作字典"""
-        op_dict = {}
-        with open(file_path, 'r', encoding='utf-8') as file:
-            for line in file:
-                parts = line.split('#')
-                if len(parts) < 2:
-                    continue
-                case_str = line.strip()
-                case_duration_time = parts[1].strip()
-                if case_str and case_duration_time:
-                    op_dict[case_str] = case_duration_time
-        if not op_dict:
-            raise ValueError("文件中未提取到有效的数据。")
-        return op_dict
 
-    @staticmethod
-    def _process_cases(op_dict, cases_range):
-        """处理案例并返回排序后的TopN"""
-        cases = []
-        for case_str, duration_str in op_dict.items():
-            try:
-                cases.append((case_str, float(duration_str)))
-            except ValueError:
-                continue
-        if not cases:
-            raise ValueError("文件中未提取到有效的数值数据")
-        cases.sort(key=lambda x: x[1])
-        return cases[:cases_range]
+    # @staticmethod
+    # def deal_search_file(search_path, op_name, cases_range):
+    #     global op_data
 
-    @staticmethod
-    def _get_last_case_info(file_path):
-        """获取文件最后一行案例信息"""
-        with open(file_path, 'r', encoding='utf-8') as file:
-            lines = file.readlines()
-            if not lines:
-                return (None, None)
-            last_line = lines[-1]
-            parts = last_line.split('#')
-            if len(parts) >= 2:
-                try:
-                    return (last_line.strip(), float(parts[1].strip()))
-                except ValueError:
-                    return (last_line.strip(), None)
-            return (None, None)
+    #     if op_name in op_data:
+    #         logging.info(f"算子 {op_name} 的数据已存在于内存中，直接使用")
+    #         return op_data[op_name]
 
-    @staticmethod
-    def _update_with_last_case(TopN, last_case):
-        """使用最后一个案例更新TopN列表"""
-        last_case_str, last_duration = last_case
-        for i, (case_str, _) in enumerate(TopN):
-            if case_str == last_case_str:
-                del TopN[i]
-                break
-        TopN.append((last_case_str, last_duration))
-        return TopN
+    #     try:
+    #         if not os.path.exists(search_path):
+    #             logging.error(f"未找到 {search_path} 文件")
+    #             raise FileNotFoundError(f"文件 {search_path} 不存在")
+            
+    #         op_dict = ProfilerDeal._parse_file_content(search_path)
+    #         TopN = ProfilerDeal._process_cases(op_dict, cases_range)
+    #         last_case = ProfilerDeal._get_last_case_info(search_path)
+
+    #         if last_case[0] is not None and last_case[1] is not None:
+    #             TopN = ProfilerDeal._update_with_last_case(TopN, last_case)
+
+    #         op_data[op_name] = TopN
+    #         logging.info(f"成功读取并存储算子 {op_name} 的数据")
+    #         return op_data[op_name]
+    #     except Exception as e:
+    #         logging.error(f"读取和处理文件 {search_path} 时出错：{e}")
+    #         raise
+
+    # @staticmethod
+    # def _parse_file_content(file_path):
+    #     """解析文件内容并返回操作字典"""
+    #     op_dict = {}
+    #     with open(file_path, 'r', encoding='utf-8') as file:
+    #         for line in file:
+    #             parts = line.split('#')
+    #             if len(parts) < 2:
+    #                 continue
+    #             case_str = line.strip()
+    #             case_duration_time = parts[1].strip()
+    #             if case_str and case_duration_time:
+    #                 op_dict[case_str] = case_duration_time
+    #     if not op_dict:
+    #         raise ValueError("文件中未提取到有效的数据。")
+    #     return op_dict
+
+    # @staticmethod
+    # def _process_cases(op_dict, cases_range):
+    #     """处理案例并返回排序后的TopN"""
+    #     cases = []
+    #     for case_str, duration_str in op_dict.items():
+    #         try:
+    #             cases.append((case_str, float(duration_str)))
+    #         except ValueError:
+    #             continue
+    #     if not cases:
+    #         raise ValueError("文件中未提取到有效的数值数据")
+    #     cases.sort(key=lambda x: x[1])
+    #     return cases[:cases_range]
+
+    # @staticmethod
+    # def _get_last_case_info(file_path):
+    #     """获取文件最后一行案例信息"""
+    #     with open(file_path, 'r', encoding='utf-8') as file:
+    #         lines = file.readlines()
+    #         if not lines:
+    #             return (None, None)
+    #         last_line = lines[-1]
+    #         parts = last_line.split('#')
+    #         if len(parts) >= 2:
+    #             try:
+    #                 return (last_line.strip(), float(parts[1].strip()))
+    #             except ValueError:
+    #                 return (last_line.strip(), None)
+    #         return (None, None)
+
+    # @staticmethod
+    # def _update_with_last_case(TopN, last_case):
+    #     """使用最后一个案例更新TopN列表"""
+    #     last_case_str, last_duration = last_case
+    #     for i, (case_str, _) in enumerate(TopN):
+    #         if case_str == last_case_str:
+    #             del TopN[i]
+    #             break
+    #     TopN.append((last_case_str, last_duration))
+    #     return TopN
 
     @staticmethod
     def write_to_config(selected_case, config_path):
@@ -244,58 +318,102 @@ class MsprofDeal:
             config_path = self.get_config_path(lib_dir, op_name)
             self.write_to_config(selected_case, config_path)
 
-    def read_csv(self, test_dir, results_dir):
-    """
-    处理目录中的所有csv文件
-    """
-    file_list = self.get_path_to_time_csv(test_dir)
-    valid_file_idx = 0
+    # def read_csv(self, test_dir, results_dir):
+    #     """
+    #     处理目录中的所有csv文件
+    #     """
+    #     file_list = self.get_path_to_time_csv(test_dir)
+    #     valid_file_idx = 0
 
-    for file_path in file_list:
-        file_path_str = str(file_path)
-        if self._should_skip_file(file_path_str, valid_file_idx):
-            valid_file_idx += 1
-            continue
-        
-        try:
-            self._process_single_csv(file_path_str, valid_file_idx)
-        except Exception as e:
-            logging.info(f"处理文件 {file_path_str} 时出错: {str(e)}", file=sys.stderr)
-        
-        valid_file_idx += 1
-
-    return op_data
-
-    def _should_skip_file(self, file_path, idx):
-        """判断是否应该跳过当前文件"""
-        if file_path.upper() == "NULL":
-            logging.info(f"跳过NULL文件路径: 索引位置 {idx} 将被跳过")
-            return True
-        if not os.path.exists(file_path):
-            logging.info(f"警告：文件不存在，跳过 - {file_path}")
-            return True
-        return False
-
-    def _process_single_csv(self, file_path, idx):
-        """处理单个CSV文件"""
-        with open(file_path, 'r', encoding='utf-8') as f:
-            reader = csv.DictReader(f)
-            for row in reader:
-                self._process_csv_row(row, idx)
-
-    def _process_csv_row(self, row, idx):
-        """处理CSV文件中的一行数据"""
-        op_name = row['Op Name']
-        if op_name not in op_data:
-            return
-        
-        op_cases = op_data[op_name]
-        if idx < len(op_cases):
-            case_str, _ = op_cases[idx]
-            op_cases[idx] = (case_str, row['Task Duration(us)'])
-        else:
-            logging.info(f"警告：算子 {op_name} 在索引 {idx} 处没有对应的case, 跳过")
+    #     for file_path in file_list:
+    #         file_path_str = str(file_path)
+    #         if self._should_skip_file(file_path_str, valid_file_idx):
+    #             valid_file_idx += 1
+    #             continue
             
+    #         try:
+    #             self._process_single_csv(file_path_str, valid_file_idx)
+    #         except Exception as e:
+    #             logging.info(f"处理文件 {file_path_str} 时出错: {str(e)}", file=sys.stderr)
+            
+    #         valid_file_idx += 1
+
+    #     return op_data
+
+    # def _should_skip_file(self, file_path, idx):
+    #     """判断是否应该跳过当前文件"""
+    #     if file_path.upper() == "NULL":
+    #         logging.info(f"跳过NULL文件路径: 索引位置 {idx} 将被跳过")
+    #         return True
+    #     if not os.path.exists(file_path):
+    #         logging.info(f"警告：文件不存在，跳过 - {file_path}")
+    #         return True
+    #     return False
+
+    # def _process_single_csv(self, file_path, idx):
+    #     """处理单个CSV文件"""
+    #     with open(file_path, 'r', encoding='utf-8') as f:
+    #         reader = csv.DictReader(f)
+    #         for row in reader:
+    #             self._process_csv_row(row, idx)
+
+    # def _process_csv_row(self, row, idx):
+    #     """处理CSV文件中的一行数据"""
+    #     op_name = row['Op Name']
+    #     if op_name not in op_data:
+    #         return
+        
+    #     op_cases = op_data[op_name]
+    #     if idx < len(op_cases):
+    #         case_str, _ = op_cases[idx]
+    #         op_cases[idx] = (case_str, row['Task Duration(us)'])
+    #     else:
+    #         logging.info(f"警告：算子 {op_name} 在索引 {idx} 处没有对应的case, 跳过")
+            
+    def read_csv(self, test_dir, results_dir):
+        """
+        处理目录中的所有csv文件
+        """
+        file_list = self.get_path_to_time_csv(test_dir)
+        valid_file_idx = 0
+
+        for file_path in file_list:
+            file_path_str = str(file_path)
+
+            if file_path_str.upper() == "NULL":
+                logging.info(f"跳过NULL文件路径: 索引位置 {valid_file_idx} 将被跳过")
+                valid_file_idx += 1
+                continue
+
+            if not os.path.exists(file_path_str):
+                logging.info(f"警告：文件不存在，跳过 - {file_path_str}")
+                valid_file_idx += 1
+                continue
+            
+            try:
+                with open(file_path_str, 'r', encoding='utf-8') as f:
+                    reader = csv.DictReader(f)
+                    for row in reader:
+                        op_name = row['Op Name']
+
+                        if op_name in op_data:
+                            op_cases = op_data[op_name]
+
+                            if valid_file_idx < len(op_cases):
+                                case_str, _ = op_cases[valid_file_idx]
+
+                                new_value = (case_str, row['Task Duration(us)'])
+                                op_cases[valid_file_idx] = new_value
+                            else:
+                                logging.info(f"警告：算子 {op_name} 在索引 {valid_file_idx} 处没有对应的case, 跳过")
+            except Exception as e:
+                logging.info(f"处理文件 {file_path_str} 时出错: {str(e)}", file=sys.stderr)
+
+            valid_file_idx += 1 
+
+        json_str = json.dumps(op_data)
+        return op_data
+        
     def run(self, cases_range=10, test_dir=None, exec_mode=None, results_dir=None):
         cache_dir = test_dir / ".npu_kernels"
         if test_dir is not None:
@@ -344,105 +462,181 @@ class ProfilerDeal(MsprofDeal):
 
         for file_path in file_list:
             file_path_str = str(file_path)
-            if self._should_skip_file(file_path_str, valid_file_idx):
+
+            if file_path_str.upper() == "NULL":
+                logging.info(f"跳过NULL文件路径: 索引位置 {valid_file_idx} 将被跳过")
                 valid_file_idx += 1
                 continue
             
+            if not os.path.exists(file_path_str):
+                logging.info(f"文件路径不存在: {file_path}")
+                valid_file_idx += 1
+                continue
+
             try:
-                self._process_csv_file(file_path_str, valid_file_idx)
+                with open(file_path_str, 'r', encoding='utf-8') as f:
+                    reader = csv.DictReader(f)
+
+                    duration_sums = {}
+                    counts = {}
+
+                    for row in reader:
+                        op_name = row['Op Name']
+                        duration = row['Task Duration(us)']
+
+                        try:
+                            duration_float = float(duration)
+                        except (ValueError, TypeError):
+                            continue
+
+                        if op_name in duration_sums:
+                            duration_sums[op_name] += duration_float
+                            counts[op_name] += 1
+                        else:
+                            duration_sums[op_name] = duration_float
+                            counts[op_name] = 1
+                    
+                    for op_name, total_duration in duration_sums.items():
+                        avg_duration = total_duration / counts[op_name]
+
+                        if op_name in op_data:
+                            op_cases = op_data[op_name]
+                            if valid_file_idx < len(op_cases):
+                                case_str, _ = op_cases[valid_file_idx]
+                                op_cases[valid_file_idx] = (case_str, str(avg_duration))
+                            else:
+                                logging.info(f"警告：算子 {op_name} 在索引 {valid_file_idx} 处没有对应的case")
             except Exception as e:
                 logging.info(f"处理文件{file_path_str}时出错：{str(e)}")
-            
+                continue
+
             valid_file_idx += 1
 
-    def _should_skip_file(self, file_path, idx):
-        """判断是否应该跳过当前文件"""
-        if file_path.upper() == "NULL":
-            logging.info(f"跳过NULL文件路径: 索引位置 {idx} 将被跳过")
-            return True
-        if not os.path.exists(file_path):
-            logging.info(f"文件路径不存在: {file_path}")
-            return True
-        return False
 
-    def _process_csv_file(self, file_path, idx):
-        """处理单个CSV文件并计算平均值"""
-        with open(file_path, 'r', encoding='utf-8') as f:
-            reader = csv.DictReader(f)
-            duration_sums, counts = self._calculate_duration_sums(reader)
-            self._update_op_data_with_averages(duration_sums, counts, idx)
+    # def read_csv(self, test_dir, results_dir):
+    #     """
+    #     处理目录中的所有 csv 文件，每个 reader 只更新一个均值
+    #     """
+    #     file_list = self.get_path_to_time_csv(results_dir)
+    #     valid_file_idx = 0
 
-    def _calculate_duration_sums(self, reader):
-        """计算每个op_name的总持续时间和计数"""
-        duration_sums = {}
-        counts = {}
+    #     for file_path in file_list:
+    #         file_path_str = str(file_path)
+    #         if self._should_skip_file(file_path_str, valid_file_idx):
+    #             valid_file_idx += 1
+    #             continue
+            
+    #         try:
+    #             self._process_csv_file(file_path_str, valid_file_idx)
+    #         except Exception as e:
+    #             logging.info(f"处理文件{file_path_str}时出错：{str(e)}")
+            
+    #         valid_file_idx += 1
+
+    # def _should_skip_file(self, file_path, idx):
+    #     """判断是否应该跳过当前文件"""
+    #     if file_path.upper() == "NULL":
+    #         logging.info(f"跳过NULL文件路径: 索引位置 {idx} 将被跳过")
+    #         return True
+    #     if not os.path.exists(file_path):
+    #         logging.info(f"文件路径不存在: {file_path}")
+    #         return True
+    #     return False
+
+    # def _process_csv_file(self, file_path, idx):
+    #     """处理单个CSV文件并计算平均值"""
+    #     with open(file_path, 'r', encoding='utf-8') as f:
+    #         reader = csv.DictReader(f)
+    #         duration_sums, counts = self._calculate_duration_sums(reader)
+    #         self._update_op_data_with_averages(duration_sums, counts, idx)
+
+    # def _calculate_duration_sums(self, reader):
+    #     """计算每个op_name的总持续时间和计数"""
+    #     duration_sums = {}
+    #     counts = {}
         
-        for row in reader:
-            op_name = row['Op Name']
-            duration = row['Task Duration(us)']
+    #     for row in reader:
+    #         op_name = row['Op Name']
+    #         duration = row['Task Duration(us)']
             
-            try:
-                duration_float = float(duration)
-            except (ValueError, TypeError):
-                continue
+    #         try:
+    #             duration_float = float(duration)
+    #         except (ValueError, TypeError):
+    #             continue
             
-            if op_name in duration_sums:
-                duration_sums[op_name] += duration_float
-                counts[op_name] += 1
-            else:
-                duration_sums[op_name] = duration_float
-                counts[op_name] = 1
+    #         if op_name in duration_sums:
+    #             duration_sums[op_name] += duration_float
+    #             counts[op_name] += 1
+    #         else:
+    #             duration_sums[op_name] = duration_float
+    #             counts[op_name] = 1
         
-        return duration_sums, counts
+    #     return duration_sums, counts
 
-    def _update_op_data_with_averages(self, duration_sums, counts, idx):
-        """用计算的平均值更新op_data"""
-        for op_name, total_duration in duration_sums.items():
-            avg_duration = total_duration / counts[op_name]
+    # def _update_op_data_with_averages(self, duration_sums, counts, idx):
+    #     """用计算的平均值更新op_data"""
+    #     for op_name, total_duration in duration_sums.items():
+    #         avg_duration = total_duration / counts[op_name]
             
-            if op_name not in op_data:
-                continue
+    #         if op_name not in op_data:
+    #             continue
                 
-            op_cases = op_data[op_name]
-            if idx < len(op_cases):
-                case_str, _ = op_cases[idx]
-                op_cases[idx] = (case_str, str(avg_duration))
-            else:
-                logging.info(f"警告：算子 {op_name} 在索引 {idx} 处没有对应的case")
+    #         op_cases = op_data[op_name]
+    #         if idx < len(op_cases):
+    #             case_str, _ = op_cases[idx]
+    #             op_cases[idx] = (case_str, str(avg_duration))
+    #         else:
+    #             logging.info(f"警告：算子 {op_name} 在索引 {idx} 处没有对应的case")
+
+    # def get_path_to_time_csv(self, results_dir: str) -> list:
+    #     """获取所有时间统计CSV文件的路径"""
+    #     csv_files = []
+        
+    #     for second_level_dir in os.listdir(results_dir):
+    #         second_level_dir_path = os.path.join(results_dir, second_level_dir)
+    #         if not os.path.isdir(second_level_dir_path):
+    #             continue
+            
+    #         self._process_profiling_dirs(second_level_dir_path, csv_files)
+        
+    #     return csv_files
+
+    # def _process_profiling_dirs(self, base_dir: str, csv_files: list):
+    #     """处理分析目录并收集CSV文件路径"""
+    #     prof_dirs = self.get_all_filenames_with_prefix(base_dir, PROFILING_DIR_PREFIX)
+    #     for prof_dir in prof_dirs:
+    #         prof_dir_path = os.path.join(base_dir, prof_dir, PROFILER_OUTPUT_DIR)
+    #         self._collect_summary_files(prof_dir_path, csv_files)
+
+    # def _collect_summary_files(self, dir_path: str, csv_files: list):
+    #     """收集指定目录中的摘要文件"""
+    #     summary_files = self.get_all_filenames_with_prefix(dir_path, SUMMARY_FILE_PREFIX)
+    #     if not summary_files:
+    #         return
+        
+    #     for summary_file in summary_files:
+    #         csv_file_path = os.path.join(dir_path, summary_file)
+    #         csv_files.append(csv_file_path)
 
     def get_path_to_time_csv(self, results_dir: str) -> list:
-        """获取所有时间统计CSV文件的路径"""
         csv_files = []
-        
+
         for second_level_dir in os.listdir(results_dir):
             second_level_dir_path = os.path.join(results_dir, second_level_dir)
-            if not os.path.isdir(second_level_dir_path):
-                continue
-            
-            self._process_profiling_dirs(second_level_dir_path, csv_files)
-        
+            if os.path.isdir(second_level_dir_path):
+                prof_dirs = self.get_all_filenames_with_prefix(second_level_dir_path, PROFILING_DIR_PREFIX)
+                for prof_dir in prof_dirs:
+                    prof_dir_path = os.path.join(second_level_dir_path, prof_dir, PROFILER_OUTPUT_DIR)
+                    summary_files = self.get_all_filenames_with_prefix(prof_dir_path, SUMMARY_FILE_PREFIX)
+                    if summary_files:
+                        for summary_file in summary_files:
+                            csv_file_path = os.path.join(prof_dir_path, summary_file)
+                            csv_files.append(csv_file_path)
         return csv_files
-
-    def _process_profiling_dirs(self, base_dir: str, csv_files: list):
-        """处理分析目录并收集CSV文件路径"""
-        prof_dirs = self.get_all_filenames_with_prefix(base_dir, PROFILING_DIR_PREFIX)
-        for prof_dir in prof_dirs:
-            prof_dir_path = os.path.join(base_dir, prof_dir, PROFILER_OUTPUT_DIR)
-            self._collect_summary_files(prof_dir_path, csv_files)
-
-    def _collect_summary_files(self, dir_path: str, csv_files: list):
-        """收集指定目录中的摘要文件"""
-        summary_files = self.get_all_filenames_with_prefix(dir_path, SUMMARY_FILE_PREFIX)
-        if not summary_files:
-            return
-        
-        for summary_file in summary_files:
-            csv_file_path = os.path.join(dir_path, summary_file)
-            csv_files.append(csv_file_path)
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description='运行 res_optimizer 脚本命令: python3 res_optimizer.py -n 3 -test_path ./ -exec_mode "python test.py" -results_path prof_file')
+    parser = argparse.ArgumentParser(description='运行 res_optimizer 脚本命令: python3 res_optimizer.py -n 3 -test_path ./ -exec_mode "python test.py" -results_dir prof_file')
     parser.add_argument('-n', type=int, default=10, help='top n个case参与回归')
     parser.add_argument('-test_path', type=str, help='指定测试脚本与.npu_kernels缓存路径')
     #例如 "msprof python test.py" 或 "python test.py"'
