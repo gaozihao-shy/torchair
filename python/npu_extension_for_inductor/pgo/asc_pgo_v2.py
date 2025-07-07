@@ -51,64 +51,6 @@ class MsprofDeal:
                 logging.error("kernel so文件不存在 %s", kernel_so_path)
 
     @staticmethod
-    def _parse_file_content(file_path):
-        """解析文件内容并返回操作字典"""
-        op_dict = {}
-        with open(file_path, 'r', encoding='utf-8') as file:
-            for line in file:
-                parts = line.split('#')
-                if len(parts) < 2:
-                    continue
-                case_str = line.strip()
-                case_duration_time = parts[1].strip()
-                if case_str and case_duration_time:
-                    op_dict[case_str] = case_duration_time
-        if not op_dict:
-            raise ValueError("文件中未提取到有效的数据。")
-        return op_dict
-
-    @staticmethod
-    def _process_cases(op_dict, cases_range):
-        """处理案例并返回排序后的top_n"""
-        cases = []
-        for case_str, duration_str in op_dict.items():
-            try:
-                cases.append((case_str, float(duration_str)))
-            except ValueError:
-                continue
-        if not cases:
-            raise ValueError("文件中未提取到有效的数值数据")
-        cases.sort(key=lambda x: x[1])
-        return cases[:cases_range]
-
-    @staticmethod
-    def _get_last_case_info(file_path):
-        """获取文件最后一行案例信息"""
-        with open(file_path, 'r', encoding='utf-8') as file:
-            lines = file.readlines()
-            if not lines:
-                return (None, None)
-            last_line = lines[-1]
-            parts = last_line.split('#')
-            if len(parts) >= 2:
-                try:
-                    return (last_line.strip(), float(parts[1].strip()))
-                except ValueError:
-                    return (last_line.strip(), None)
-            return (None, None)
-
-    @staticmethod
-    def _update_with_last_case(top_n, last_case):
-        """使用最后一个案例更新top_n列表"""
-        last_case_str, last_duration = last_case
-        for i, (case_str, _) in enumerate(top_n):
-            if case_str == last_case_str:
-                del top_n[i]
-                break
-        top_n.append((last_case_str, last_duration))
-        return top_n
-
-    @staticmethod
     def write_to_config(selected_case, config_path):
         try:
             if not selected_case:
@@ -135,6 +77,64 @@ class MsprofDeal:
     @staticmethod
     def get_all_filenames_with_prefix(dir_path: str, prefix: str) -> list:
         return [filename for filename in os.listdir(dir_path) if filename.startswith(prefix)]
+
+    @staticmethod
+    def _update_with_last_case(top_n, last_case):
+        """使用最后一个案例更新top_n列表"""
+        last_case_str, last_duration = last_case
+        for i, (case_str, _) in enumerate(top_n):
+            if case_str == last_case_str:
+                del top_n[i]
+                break
+        top_n.append((last_case_str, last_duration))
+        return top_n
+
+    @staticmethod
+    def _get_last_case_info(file_path):
+        """获取文件最后一行案例信息"""
+        with open(file_path, 'r', encoding='utf-8') as file:
+            lines = file.readlines()
+            if not lines:
+                return (None, None)
+            last_line = lines[-1]
+            parts = last_line.split('#')
+            if len(parts) >= 2:
+                try:
+                    return (last_line.strip(), float(parts[1].strip()))
+                except ValueError:
+                    return (last_line.strip(), None)
+            return (None, None)
+
+    @staticmethod
+    def _process_cases(op_dict, cases_range):
+        """处理案例并返回排序后的top_n"""
+        cases = []
+        for case_str, duration_str in op_dict.items():
+            try:
+                cases.append((case_str, float(duration_str)))
+            except ValueError:
+                continue
+        if not cases:
+            raise ValueError("文件中未提取到有效的数值数据")
+        cases.sort(key=lambda x: x[1])
+        return cases[:cases_range]
+
+    @staticmethod
+    def _parse_file_content(file_path):
+        """解析文件内容并返回操作字典"""
+        op_dict = {}
+        with open(file_path, 'r', encoding='utf-8') as file:
+            for line in file:
+                parts = line.split('#')
+                if len(parts) < 2:
+                    continue
+                case_str = line.strip()
+                case_duration_time = parts[1].strip()
+                if case_str and case_duration_time:
+                    op_dict[case_str] = case_duration_time
+        if not op_dict:
+            raise ValueError("文件中未提取到有效的数据。")
+        return op_dict
 
     @staticmethod
     def _should_skip_file(file_path, idx):
@@ -288,13 +288,6 @@ class MsprofDeal:
             valid_file_idx += 1
 
         return op_data
-
-    def _process_single_csv(self, file_path, idx):
-        """处理单个CSV文件"""
-        with open(file_path, 'r', encoding='utf-8') as f:
-            reader = csv.DictReader(f)
-            for row in reader:
-                self._process_csv_row(row, idx)
             
     def run(self, cases_range=10, test_dir=None, exec_mode=None, results_dir=None):
         cache_dir = test_dir / ".npu_kernels"
@@ -307,6 +300,13 @@ class MsprofDeal:
                     self.submit_pgo_tasks(test_dir, exec_mode)
         self.read_csv(test_dir, results_dir)
         self.process_op_data(cache_dir)
+
+    def _process_single_csv(self, file_path, idx):
+        """处理单个CSV文件"""
+        with open(file_path, 'r', encoding='utf-8') as f:
+            reader = csv.DictReader(f)
+            for row in reader:
+                self._process_csv_row(row, idx)
 
 
 class ProfilerDeal(MsprofDeal):
@@ -406,13 +406,6 @@ class ProfilerDeal(MsprofDeal):
             
             valid_file_idx += 1
 
-    def _process_csv_file(self, file_path, idx):
-        """处理单个CSV文件并计算平均值"""
-        with open(file_path, 'r', encoding='utf-8') as f:
-            reader = csv.DictReader(f)
-            duration_sums, counts = self._calculate_duration_sums(reader)
-            self._update_op_data_with_averages(duration_sums, counts, idx)
-
     def get_path_to_time_csv(self, results_dir: str) -> list:
         """获取所有时间统计CSV文件的路径"""
         csv_files = []
@@ -425,6 +418,13 @@ class ProfilerDeal(MsprofDeal):
             self._process_profiling_dirs(second_level_dir_path, csv_files)
         
         return csv_files
+
+    def _process_csv_file(self, file_path, idx):
+        """处理单个CSV文件并计算平均值"""
+        with open(file_path, 'r', encoding='utf-8') as f:
+            reader = csv.DictReader(f)
+            duration_sums, counts = self._calculate_duration_sums(reader)
+            self._update_op_data_with_averages(duration_sums, counts, idx)
 
     def _process_profiling_dirs(self, base_dir: str, csv_files: list):
         """处理分析目录并收集CSV文件路径"""
