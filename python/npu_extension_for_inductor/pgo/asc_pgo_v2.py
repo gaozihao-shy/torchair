@@ -17,7 +17,6 @@ op_data = {}
 PROFILING_DIR_PREFIX = 'PROF'
 SUMMARY_FILE_PREFIX = 'op_summary'
 PROFILER_OUTPUT_DIR = 'mindstudio_profiler_output'
-TIME_COL_NAME = 'Task Duration(us)'
 
 
 class MsprofDeal:
@@ -57,7 +56,7 @@ class MsprofDeal:
             return
 
         for op_name_dir in lib_dir.iterdir():
-            if op_name_dir.is_dir():
+            if op_name_dir.is_dir() is False:
                 continue
             try:
                 op_name = op_name_dir.name
