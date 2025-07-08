@@ -562,7 +562,6 @@ class GeConcreteGraph(ConcreteGraphBase):
         if not self._is_compiled:
             local_compile_options, global_compile_options = self._normalize_ge_option()
             initialize_graph_engine(global_compile_options)
-            _append_hint_input_shape(inputs, local_compile_options)
             self.graph.load(local_compile_options)
 
         if self.should_auto_tune:
@@ -675,7 +674,6 @@ class GeConcreteGraph(ConcreteGraphBase):
         import os
         import numpy
         from torchair.core._backend import initialize_graph_engine
-        from torchair.core._backend import _append_hint_input_shape
         from torchair.ge._ge_graph import GeGraph
         from torchair._ge_concrete_graph.fx2ge_converter import _update_constplaceholder_attr_from_inputs
         from torchair._ge_concrete_graph.fx2ge_converter import _update_internal_format_from_inputs
@@ -734,7 +732,6 @@ class GeConcreteGraph(ConcreteGraphBase):
                 kernel.splice(assert_code)
                 kernel.writelines(['_update_constplaceholder_attr_from_inputs(ge_graph, args)',
                                    '_update_internal_format_from_inputs(ge_graph, ge_inputs)',
-                                   '_append_hint_input_shape(ge_inputs, local_compile_options)',
                                    'ge_graph.load(local_compile_options, create_pg=False)',
                                    'ge_graph.compile()'])
 
@@ -1010,7 +1007,7 @@ class GeConcreteGraph(ConcreteGraphBase):
         logger.info("local compile options:")
         for k, v in local_compile_options.items():
             logger.info(f"  {k}: {v}")
-
+        _append_hint_input_shape(self._all_meta_tensor_input, local_compile_options)
         return local_compile_options, global_compile_options
 
     @staticmethod

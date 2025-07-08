@@ -90,12 +90,12 @@ def initialize_graph_engine(global_compile_options: Dict = None):
 
 
 @pretty_error_msg
-def _append_hint_input_shape(runtime_inputs, local_compile_options):
+def _append_hint_input_shape(inputs, local_compile_options):
     hint_input_option_str = ""
-    for idx, hint_input in enumerate(runtime_inputs):
+    for idx, hint_input in enumerate(inputs):
         hint_input_option_str += str(idx) + ":"
         hint_input_option_str += str(list(hint_input.shape))
-        if (idx < (len(runtime_inputs) - 1)):
+        if (idx < (len(inputs) - 1)):
             hint_input_option_str += ";"
     logger.info(f'Append ge.inputHintShape: {hint_input_option_str} to local compile options.')
     local_compile_options["ge.inputHintShape"] = hint_input_option_str
