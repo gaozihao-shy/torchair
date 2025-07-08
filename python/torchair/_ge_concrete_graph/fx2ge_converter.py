@@ -22,7 +22,6 @@ import torch.utils._pytree as pytree
 from torchair.configs.compiler_config import CompilerConfig
 from torchair.core import _torchair
 from torchair.core._backend import initialize_graph_engine
-from torchair.core._backend import _append_hint_input_shape
 from torchair.core._concrete_graph import ConcreteGraphBase, ValuePack
 from torchair.core.utils import logger, EVENT_LEVEL
 from torchair._ge_concrete_graph.ge_ir_pb2 import GraphDef, TensorDescriptor, TensorDef, OpDef
@@ -1004,10 +1003,19 @@ class GeConcreteGraph(ConcreteGraphBase):
         if len(optimize_frozen_flag_list) != 0:
             local_compile_options["frozenInput"] = ",".join(str(x) for x in optimize_frozen_flag_list)
         local_compile_options["ge.exec.allTensorNotEmpty"] = '0' if self._has_empty_tensor else '1'
+
+        hint_input_option_str = ""
+        for idx, meta in enumerate(self._all_meta_tensor_input):
+            hint_input_option_str += str(idx) + ":"
+            hint_input_option_str += str(list(meta.shape))
+            if (idx < (len(self._all_meta_tensor_input) - 1)):
+                hint_input_option_str += ";"
+        logger.info(f'Append ge.inputHintShape: {hint_input_option_str} to local compile options.')
+        local_compile_options["ge.inputHintShape"] = hint_input_option_str
+
         logger.info("local compile options:")
         for k, v in local_compile_options.items():
             logger.info(f"  {k}: {v}")
-        _append_hint_input_shape(self._all_meta_tensor_input, local_compile_options)
         return local_compile_options, global_compile_options
 
     @staticmethod
