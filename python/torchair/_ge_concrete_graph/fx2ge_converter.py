@@ -517,7 +517,29 @@ class GeConcreteGraph(ConcreteGraphBase):
             _input_func_list = [info.func for info in self._input_info_list]
             self._input_process = self._gen_input_process(self._fx_input_names, self._all_sym_input_idx,
                                                           _input_func_list)
+        import torch_npu
+        if os.getenv("XXX_TORCHAIR_DEBUG", "0") == '1':
+            for idx, t in enumerate(args):
+                try:
+                    logger.error(f"args[{idx}], "
+                                 f"size:{list(t.size())}, "
+                                 f"data_ptr:{hex(t.storage().data_ptr())}, "
+                                 f"offset:{t.storage_offset()}, "
+                                 f"is_contiguous:{t.is_contiguous()}, "
+                                 f"is_cpu:{t.is_cpu}, "
+                                 f"format:{None if t.is_cpu else torch_npu.get_npu_format(t)}")
+                except Exception:
+                    logger.error(f"args[{idx}], type:{type(t)}")
         inputs = self._input_process(*args)
+        if os.getenv("XXX_TORCHAIR_DEBUG", "0") == '1':
+            for idx, t in enumerate(inputs):
+                logger.error(f"ge_inputs[{idx}], "
+                             f"size:{list(t.size())}, "
+                             f"data_ptr:{hex(t.storage().data_ptr())}, "
+                             f"offset:{t.storage_offset()}, "
+                             f"is_contiguous:{t.is_contiguous()}, "
+                             f"is_cpu:{t.is_cpu}, "
+                             f"format:{None if t.is_cpu else torch_npu.get_npu_format(t)}")
         t_input_process = time.time() if enable_event_log else 0
 
         self.update_graph_with_runtime(inputs, args)
