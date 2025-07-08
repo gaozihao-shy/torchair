@@ -14,6 +14,11 @@
 #include "utils.h"
 
 namespace tng {
+    bool getenv() {
+        char* env_val = std::getenv("XXX_TORCHAIR_DEBUG");
+        int64_t envFlag = (env_val != nullptr) ? strtol(env_val, nullptr, 10) : 0;
+        return (envFlag != 0) ? 1 : 0;
+    }
 
 template <typename T>
 Status StaticNpuGraphExecutor::AssembleInputs(const std::vector<at::Tensor> &inputs, std::vector<T> &input_holders,
@@ -26,6 +31,7 @@ Status StaticNpuGraphExecutor::AssembleInputs(const std::vector<at::Tensor> &inp
     host_input_holders_.resize(inputs.size());
     TNG_ASSERT(graph_data_->frozen_input_flag_list.size() == inputs.size());
   }
+  bool env = getenv();
   for (size_t i = 0U; i < inputs.size(); ++i) {
     if (!is_first_run && graph_data_->frozen_input_flag_list[i]) {
       TNG_LOG(DEBUG) << "Assemble frozen input " << i << " " << DebugString(inputs[i])
@@ -39,9 +45,15 @@ Status StaticNpuGraphExecutor::AssembleInputs(const std::vector<at::Tensor> &inp
       }
       if (is_first_run) {
         TNG_RETURN_IF_ERROR(AtTensorToGeTensor(inputs[i], input_holders[i]));
+          TNG_LOG(ERROR) << "First run Assemble aten device input " << i << " " << DebugString(inputs[i]) << " to "
+                         << DebugString(input_holders[i]);
       } else {
         // In static graph input shape remains unchanged, only data ptr need to be updated.
         TNG_RETURN_IF_ERROR(AssembleDataToGe(inputs[i], input_holders[i], false));
+        if (env) {
+            TNG_LOG(ERROR) << "Assemble aten device input " << i << " " << DebugString(inputs[i]) << " to "
+                           << DebugString(input_holders[i]);
+        }
       }
       TNG_LOG(DEBUG) << "Assemble aten device input " << i << " " << DebugString(inputs[i]) << " to "
                      << DebugString(input_holders[i]);
@@ -51,6 +63,9 @@ Status StaticNpuGraphExecutor::AssembleInputs(const std::vector<at::Tensor> &inp
                              DebugString(inputs[i].device()).c_str());
       }
       TNG_LOG(DEBUG) << "Host input " << i << " " << DebugString(inputs[i]) << " need copy to device";
+        if (env) {
+            TNG_LOG(ERROR) << "Host input " << i << " " << DebugString(inputs[i]) << " need copy to device";
+        }
       TNG_RETURN_IF_ERROR(AssembleHostInputs(inputs[i], input_holders[i], host_input_holders_[i], stream, is_first_run));
       TNG_LOG(DEBUG) << "Assemble aten host input " << i << " " << DebugString(inputs[i]) << " to "
                      << DebugString(input_holders[i]);
