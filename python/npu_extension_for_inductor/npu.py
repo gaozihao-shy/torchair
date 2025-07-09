@@ -425,7 +425,10 @@ class NPUKernel(Kernel):
             with pgo_code.indent():
                 pgo_code.writeline(f"from torch._dynamo.testing import rand_strided")
                 pgo_code.writeline(f"import argparse")
-                pgo_code.writeline(f"parser = argparse.ArgumentParser(description='PGO调优脚本 执行命令 python3 pgo.py -d/--device <device_id>')")
+                pgo_code.writeline(
+                    f"parser = argparse.ArgumentParser("
+                    f"description='PGO调优脚本 执行命令 python3 pgo.py -d/--device <device_id>')"
+                )
                 pgo_code.writeline(f"parser.add_argument('-d', '--device', type=int, default=0, help='指定设备ID，默认为0')")
                 pgo_code.writeline(f"args = parser.parse_args()")
                 pgo_code.writeline(f"torch_npu.npu.set_device(args.device)")

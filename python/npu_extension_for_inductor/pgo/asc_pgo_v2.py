@@ -50,32 +50,9 @@ class MsprofDeal:
             except Exception as e:
                 logging.error("kernel so文件不存在 %s", kernel_so_path)
 
-    def deal_cache_files(self, lib_dir: Path, case_idx: int, cases_range: int):
-        """处理缓存目录中的文件"""
-        if lib_dir is None:
-            return
-
-        for op_name_dir in lib_dir.iterdir():
-            if op_name_dir.is_dir() is False:
-                continue
-            try:
-                op_name = op_name_dir.name
-                md5_dir = next(op_name_dir.iterdir())
-                search_path = md5_dir / "search.txt"
-                selected_cases = self.deal_search_file(search_path, op_name, cases_range)
-                if len(selected_cases) > case_idx:
-                    config_path = md5_dir / "config.txt"
-                    self.write_to_config(selected_cases[case_idx][0], config_path)
-
-                    kernel_so_path = md5_dir / "kernel.so"
-                    self.remove_kernel(kernel_so_path)
-
-            except Exception as e:
-                logging.error(f"处理缓存下{op_name_dir}目录时出错：{e}")
-                continue
-
     @staticmethod
     def deal_search_file(search_path, op_name, cases_range):
+        """获取算子调优配置数据"""
         global op_data
 
         if op_name in op_data:
@@ -86,15 +63,15 @@ class MsprofDeal:
             if not os.path.exists(search_path):
                 logging.error(f"未找到 {search_path} 文件")
                 raise FileNotFoundError(f"文件 {search_path} 不存在")
-            
-            op_dict = ProfilerDeal._parse_file_content(search_path)
-            TopN = ProfilerDeal._process_cases(op_dict, cases_range)
-            last_case = ProfilerDeal._get_last_case_info(search_path)
+
+            op_dict = ProfilerDeal.parse_file_content(search_path)
+            top_n = ProfilerDeal.process_cases(op_dict, cases_range)
+            last_case = ProfilerDeal.get_last_case_info(search_path)
 
             if last_case[0] is not None and last_case[1] is not None:
-                TopN = ProfilerDeal._update_with_last_case(TopN, last_case)
+                top_n = ProfilerDeal.update_with_last_case(top_n, last_case)
 
-            op_data[op_name] = TopN
+            op_data[op_name] = top_n
             logging.info(f"成功读取并存储算子 {op_name} 的数据")
             return op_data[op_name]
         except Exception as e:
@@ -102,7 +79,7 @@ class MsprofDeal:
             raise
 
     @staticmethod
-    def _parse_file_content(file_path):
+    def parse_file_content(file_path):
         """解析文件内容并返回操作字典"""
         op_dict = {}
         with open(file_path, 'r', encoding='utf-8') as file:
@@ -119,8 +96,8 @@ class MsprofDeal:
         return op_dict
 
     @staticmethod
-    def _process_cases(op_dict, cases_range):
-        """处理案例并返回排序后的TopN"""
+    def process_cases(op_dict, cases_range):
+        """处理案例并返回排序后的top_n"""
         cases = []
         for case_str, duration_str in op_dict.items():
             try:
@@ -133,7 +110,7 @@ class MsprofDeal:
         return cases[:cases_range]
 
     @staticmethod
-    def _get_last_case_info(file_path):
+    def get_last_case_info(file_path):
         """获取文件最后一行案例信息"""
         with open(file_path, 'r', encoding='utf-8') as file:
             lines = file.readlines()
@@ -149,18 +126,19 @@ class MsprofDeal:
             return (None, None)
 
     @staticmethod
-    def _update_with_last_case(TopN, last_case):
-        """使用最后一个案例更新TopN列表"""
+    def update_with_last_case(top_n, last_case):
+        """使用最后一个案例更新top_n列表"""
         last_case_str, last_duration = last_case
-        for i, (case_str, _) in enumerate(TopN):
+        for i, (case_str, _) in enumerate(top_n):
             if case_str == last_case_str:
-                del TopN[i]
+                del top_n[i]
                 break
-        TopN.append((last_case_str, last_duration))
-        return TopN
+        top_n.append((last_case_str, last_duration))
+        return top_n
 
     @staticmethod
     def write_to_config(selected_case, config_path):
+        """将最优解写入配置文件"""
         try:
             if not selected_case:
                 raise ValueError("selected_case 不能为空")
@@ -173,26 +151,75 @@ class MsprofDeal:
         except Exception as e:
             logging.error(f"写入配置文件 {config_path} 时出错。")
             raise
-    
+
+    @staticmethod
+    def get_all_filenames_with_prefix(dir_path: str, prefix: str) -> list:
+        """获取指定目录下所有以特定前缀开头的文件名"""
+        return [filename for filename in os.listdir(dir_path) if filename.startswith(prefix)]
+
+    @staticmethod
+    def get_config_path(lib_dir: Path, op_name: str) -> Path:
+        """获取算子对应的config文件路径"""
+        op_dir = lib_dir / op_name
+        npu_kernel_dir = next(op_dir.iterdir())
+        return npu_kernel_dir / "config.txt"
+
+    @staticmethod
+    def _should_skip_file(file_path, idx):
+        """判断是否应该跳过当前文件"""
+        if file_path.upper() == "NULL":
+            logging.info(f"跳过NULL文件路径: 索引位置 {idx} 将被跳过")
+            return True
+        if not os.path.exists(file_path):
+            logging.info(f"警告：文件不存在，跳过 - {file_path}")
+            return True
+        return False
+
+    @staticmethod
+    def _process_csv_row(row, idx):
+        """处理CSV文件中的一行数据"""
+        op_name = row['Op Name']
+        if op_name not in op_data:
+            return
+
+        op_cases = op_data[op_name]
+        if idx < len(op_cases):
+            case_str, _ = op_cases[idx]
+            op_cases[idx] = (case_str, row['Task Duration(us)'])
+        else:
+            logging.info(f"警告：算子 {op_name} 在索引 {idx} 处没有对应的case, 跳过")
+
+    def deal_cache_files(self, lib_dir: Path, case_idx: int, cases_range: int):
+        """处理缓存目录中的文件"""
+        if lib_dir is None:
+            return
+
+        for op_name_dir in lib_dir.iterdir():
+            if op_name_dir.is_dir() is False:
+                continue
+            try:
+                op_name = op_name_dir.name
+                npu_kernel_dir = next(op_name_dir.iterdir())
+                search_path = npu_kernel_dir / "search.txt"
+                selected_cases = self.deal_search_file(search_path, op_name, cases_range)
+                if len(selected_cases) > case_idx:
+                    config_path = npu_kernel_dir / "config.txt"
+                    self.write_to_config(selected_cases[case_idx][0], config_path)
+
+                    kernel_so_path = npu_kernel_dir / "kernel.so"
+                    self.remove_kernel(kernel_so_path)
+
+            except Exception as e:
+                logging.error(f"处理缓存下{op_name_dir}目录时出错：{e}")
+                continue
+
     def submit_pgo_tasks(self, inductor_dir: Path, exec_mode=None):
         """提交 任务 到线程池"""
         with ThreadPoolExecutor(max_workers=1) as executor:
             executor.submit(self.execute_test, exec_mode)
 
-    @staticmethod
-    def get_config_path(lib_dir: Path, op_name: str) -> Path:
-        """
-        获取算子对应的config文件路径
-        """
-        op_dir = lib_dir / op_name
-        md5_dir = next(op_dir.iterdir())
-        return md5_dir / "config.txt"
-    
-    @staticmethod
-    def get_all_filenames_with_prefix(dir_path: str, prefix: str) -> list:
-        return [filename for filename in os.listdir(dir_path) if filename.startswith(prefix)]
-
     def get_path_to_time_csv(self, results_dir: str) -> list:
+        """获取所有时间统计CSV文件的路径"""
         prof_dirs = self.get_all_filenames_with_prefix(results_dir, PROFILING_DIR_PREFIX)
         if not prof_dirs:
             return []
@@ -219,9 +246,7 @@ class MsprofDeal:
         return time_csv_paths
 
     def process_op_data(self, lib_dir: Path):
-        """
-        处理op_data, 找到每个算子中执行时间最小的case, 并写入对应的配置文件
-        """
+        """处理op_data, 找到每个算子中执行时间最小的case, 并写入对应的配置文件"""
         for op_name, cases in op_data.items():
             numeric_cases = []
             for case in cases:
@@ -244,9 +269,7 @@ class MsprofDeal:
             self.write_to_config(selected_case, config_path)
 
     def read_csv(self, test_dir, results_dir):
-        """
-        处理目录中的所有csv文件
-        """
+        """处理目录中的所有csv文件"""
         file_list = self.get_path_to_time_csv(test_dir)
         valid_file_idx = 0
 
@@ -255,46 +278,16 @@ class MsprofDeal:
             if self._should_skip_file(file_path_str, valid_file_idx):
                 valid_file_idx += 1
                 continue
-            
+
             try:
                 self._process_single_csv(file_path_str, valid_file_idx)
             except Exception as e:
                 logging.info(f"处理文件 {file_path_str} 时出错: {str(e)}", file=sys.stderr)
-            
+
             valid_file_idx += 1
 
         return op_data
 
-    def _should_skip_file(self, file_path, idx):
-        """判断是否应该跳过当前文件"""
-        if file_path.upper() == "NULL":
-            logging.info(f"跳过NULL文件路径: 索引位置 {idx} 将被跳过")
-            return True
-        if not os.path.exists(file_path):
-            logging.info(f"警告：文件不存在，跳过 - {file_path}")
-            return True
-        return False
-
-    def _process_single_csv(self, file_path, idx):
-        """处理单个CSV文件"""
-        with open(file_path, 'r', encoding='utf-8') as f:
-            reader = csv.DictReader(f)
-            for row in reader:
-                self._process_csv_row(row, idx)
-
-    def _process_csv_row(self, row, idx):
-        """处理CSV文件中的一行数据"""
-        op_name = row['Op Name']
-        if op_name not in op_data:
-            return
-        
-        op_cases = op_data[op_name]
-        if idx < len(op_cases):
-            case_str, _ = op_cases[idx]
-            op_cases[idx] = (case_str, row['Task Duration(us)'])
-        else:
-            logging.info(f"警告：算子 {op_name} 在索引 {idx} 处没有对应的case, 跳过")
-            
     def run(self, cases_range=10, test_dir=None, exec_mode=None, results_dir=None):
         cache_dir = test_dir / ".npu_kernels"
         if test_dir is not None:
@@ -307,12 +300,17 @@ class MsprofDeal:
         self.read_csv(test_dir, results_dir)
         self.process_op_data(cache_dir)
 
+    def _process_single_csv(self, file_path, idx):
+        """处理单个CSV文件"""
+        with open(file_path, 'r', encoding='utf-8') as f:
+            reader = csv.DictReader(f)
+            for row in reader:
+                self._process_csv_row(row, idx)
+
 
 class ProfilerDeal(MsprofDeal):
     def process_op_data(self, lib_dir: Path):
-        """
-        处理算子数据
-        """
+        """处理算子数据"""
         for op_name, cases in op_data.items():
             numeric_cases = []
             for case in cases:
@@ -325,7 +323,7 @@ class ProfilerDeal(MsprofDeal):
                     continue
             if not numeric_cases:
                 continue
-                
+
             min_case = min(numeric_cases, key=lambda x: x[1])
 
             logging.info(f"Operator Name: {op_name}")
@@ -335,9 +333,7 @@ class ProfilerDeal(MsprofDeal):
             self.write_to_config(min_case[0], config_path)
 
     def read_csv(self, test_dir, results_dir):
-        """
-        处理目录中的所有 csv 文件，每个 reader 只更新一个均值
-        """
+        """处理目录中的所有 csv 文件，每个 reader 只更新一个均值"""
         file_list = self.get_path_to_time_csv(results_dir)
         valid_file_idx = 0
 
@@ -346,13 +342,26 @@ class ProfilerDeal(MsprofDeal):
             if self._should_skip_file(file_path_str, valid_file_idx):
                 valid_file_idx += 1
                 continue
-            
+
             try:
                 self._process_csv_file(file_path_str, valid_file_idx)
             except Exception as e:
                 logging.info(f"处理文件{file_path_str}时出错：{str(e)}")
-            
+
             valid_file_idx += 1
+
+    def get_path_to_time_csv(self, results_dir: str) -> list:
+        """获取所有时间统计CSV文件的路径"""
+        csv_files = []
+
+        for second_level_dir in os.listdir(results_dir):
+            second_level_dir_path = os.path.join(results_dir, second_level_dir)
+            if not os.path.isdir(second_level_dir_path):
+                continue
+
+            self._process_profiling_dirs(second_level_dir_path, csv_files)
+
+        return csv_files
 
     def _should_skip_file(self, file_path, idx):
         """判断是否应该跳过当前文件"""
@@ -375,52 +384,39 @@ class ProfilerDeal(MsprofDeal):
         """计算每个op_name的总持续时间和计数"""
         duration_sums = {}
         counts = {}
-        
+
         for row in reader:
             op_name = row['Op Name']
             duration = row['Task Duration(us)']
-            
+
             try:
                 duration_float = float(duration)
             except (ValueError, TypeError):
                 continue
-            
+
             if op_name in duration_sums:
                 duration_sums[op_name] += duration_float
                 counts[op_name] += 1
             else:
                 duration_sums[op_name] = duration_float
                 counts[op_name] = 1
-        
+
         return duration_sums, counts
 
     def _update_op_data_with_averages(self, duration_sums, counts, idx):
         """用计算的平均值更新op_data"""
         for op_name, total_duration in duration_sums.items():
             avg_duration = total_duration / counts[op_name]
-            
+
             if op_name not in op_data:
                 continue
-                
+
             op_cases = op_data[op_name]
             if idx < len(op_cases):
                 case_str, _ = op_cases[idx]
                 op_cases[idx] = (case_str, str(avg_duration))
             else:
                 logging.info(f"警告：算子 {op_name} 在索引 {idx} 处没有对应的case")
-
-    def get_path_to_time_csv(self, results_dir: str) -> list:
-        """获取所有时间统计CSV文件的路径"""
-        csv_files = []
-        
-        for second_level_dir in os.listdir(results_dir):
-            second_level_dir_path = os.path.join(results_dir, second_level_dir)
-            if not os.path.isdir(second_level_dir_path):
-                continue
-            
-            self._process_profiling_dirs(second_level_dir_path, csv_files)
-        
-        return csv_files
 
     def _process_profiling_dirs(self, base_dir: str, csv_files: list):
         """处理分析目录并收集CSV文件路径"""
@@ -434,18 +430,23 @@ class ProfilerDeal(MsprofDeal):
         summary_files = self.get_all_filenames_with_prefix(dir_path, SUMMARY_FILE_PREFIX)
         if not summary_files:
             return
-        
+
         for summary_file in summary_files:
             csv_file_path = os.path.join(dir_path, summary_file)
             csv_files.append(csv_file_path)
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description='运行 res_optimizer 脚本命令: python3 res_optimizer.py -n 3 -test_path ./ -exec_mode "python test.py" -results_dir prof_file')
+    parser = argparse.ArgumentParser(
+        description=(
+            '运行 asc_pgo_v2 脚本命令: '
+            'python3 asc_pgo_v2.py -n 3 -test_path ./ '
+            '-exec_mode "python test.py" -results_dir prof_file'
+        )
+    )
     parser.add_argument('-n', type=int, default=10, help='top n个case参与回归')
     parser.add_argument('-test_path', type=str, help='指定测试脚本与.npu_kernels缓存路径')
-    #例如 "msprof python test.py" 或 "python test.py"'
-    parser.add_argument('-exec_mode', type=str, help='执行命令模式')
+    parser.add_argument('-exec_mode', type=str, help='执行命令模式，例如 "msprof python test.py" 或 "python test.py"')
     parser.add_argument('-results_dir', type=str, help='指定csv文件所在目录, profiler指定到代码中的目录, msprof指定到PROF*的父目录')
     args = parser.parse_args()
 

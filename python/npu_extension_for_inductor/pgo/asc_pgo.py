@@ -3,13 +3,14 @@ import os
 import logging
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
-import torch
-import torch_npu
 import subprocess
 import queue
+import torch
+import torch_npu
 
 device_pool = queue.Queue()
 device_count = 0
+
 
 def is_device_available(device_id: int) -> bool:
     try:
@@ -19,6 +20,7 @@ def is_device_available(device_id: int) -> bool:
     except Exception:
         return False
 
+
 def initialize_device_pool() -> None:
     global device_count
     for i in range(torch_npu.npu.device_count()):
@@ -27,6 +29,7 @@ def initialize_device_pool() -> None:
             device_pool.put(i)
         else:
             logging.warning("设备 %d 不可用，跳过", i)
+
 
 def execute_pgo(pgo_path: str) -> None:
     """执行单个 pgo.py 文件"""
@@ -48,6 +51,7 @@ def find_latest_run_dir(base_path: Path) -> Path:
     # 按修改时间排序，取最新的目录
     latest_dir = max(run_dirs, key=lambda x: x.stat().st_mtime)
     return latest_dir
+
 
 def run():
     base_path = Path("./torch_compile_debug")
