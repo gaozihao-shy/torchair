@@ -34,7 +34,8 @@ class _ExperimentalConfig(NpuBaseConfig):
         local_experiment_option["ge.featureBaseRefreshable"] = "1" if self.memory_efficiency else "0"
         local_experiment_option["ge.topoSortingMode"] = sorting_strategy_dict[self.topology_sorting_strategy.value]
         if self.jit_compile.value == "auto":
-            local_experiment_option["ge.jit_compile"] = "2"
+            # true:1, false:0, auto:2
+            local_experiment_option["ge.jit_compile"] = "0"
         if self.static_model_ops_lower_limit.value is not None:
             local_experiment_option["ge.exec.static_model_ops_lower_limit"] = \
                 str(self.static_model_ops_lower_limit.value)
