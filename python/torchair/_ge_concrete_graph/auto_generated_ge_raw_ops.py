@@ -78932,7 +78932,7 @@ def MoeFinalizeRoutingV2(expanded_x: Tensor, expanded_row_idx: Tensor, x1: Optio
 # This api is auto-generated from IR MoeDistributeCombine
 @auto_convert_to_tensor([False, False, False, False, False, False, False, False, False, False, False, False],
     [False, False, False, False, False, True, True, True, True, True, True, True])
-def MoeDistributeCombine(expand_x: Tensor, expert_ids: Tensor, expand_idx: Tensor, ep_send_counts: Tensor, expert_scales: Tensor, tp_send_counts: Optional[Tensor], x_active_mask: Optional[Tensor], activation_scale: Optional[Tensor], weight_scale: Optional[Tensor], group_list: Optional[Tensor], expand_scales: Optional[Tensor], shared_expert_x: Optional[Tensor], *, group_ep: str, ep_world_size: int, ep_rank_id: int, moe_expert_num: int, group_tp: str="", tp_world_size: int=0, tp_rank_id: int=0, expert_shard_type: int=0, shared_expert_num: int=1, shared_expert_rank_num: int=0, global_bs: int=0, out_dtype: int=0, comm_quant_mode: int=0, group_list_type: int=0, dependencies=[], node_name=None):
+def MoeDistributeCombine(expand_x: Tensor, expert_ids: Tensor, expand_idx: Tensor, ep_send_counts: Tensor, expert_scales: Tensor, tp_send_counts: Optional[Tensor], x_active_mask: Optional[Tensor], activation_scale: Optional[Tensor], weight_scale: Optional[Tensor], group_list: Optional[Tensor], expand_scales: Optional[Tensor], shared_expert_x: Optional[Tensor], *, group_ep: str, ep_world_size: int, ep_rank_id: int, moe_expert_num: int, group_tp: str="", tp_world_size: int=0, tp_rank_id: int=0, expert_shard_type: int=0, shared_expert_num: int=1, shared_expert_rank_num: int=0, global_bs: int=0, out_dtype: int=0, comm_quant_mode: int=0, group_list_type: int=0, comm_alg: str="", dependencies=[], node_name=None):
     """REG_OP(MoeDistributeCombine)\n
     .INPUT(expand_x, TensorType({DT_BF16, DT_FLOAT16}))\n
     .INPUT(expert_ids, TensorType({DT_INT32}))\n
@@ -78961,6 +78961,7 @@ def MoeDistributeCombine(expand_x: Tensor, expert_ids: Tensor, expand_idx: Tenso
     .ATTR(out_dtype, Int, 0)\n
     .ATTR(comm_quant_mode, Int, 0)\n
     .ATTR(group_list_type, Int, 0)\n
+    .ATTR(comm_alg, String, "")\n
     """
 
     op = get_default_ge_graph().op.add()
@@ -79075,6 +79076,7 @@ def MoeDistributeCombine(expand_x: Tensor, expert_ids: Tensor, expand_idx: Tenso
     op.attr["out_dtype"].i = out_dtype
     op.attr["comm_quant_mode"].i = comm_quant_mode
     op.attr["group_list_type"].i = group_list_type
+    op.attr["comm_alg"].s = compat_as_bytes(comm_alg)
 
     # process outputs
     output_index = 0
@@ -79452,7 +79454,7 @@ def DistributeBarrier(x_ref: Tensor, *, group: str, world_size: int, dependencie
 
 # This api is auto-generated from IR MoeDistributeDispatch
 @auto_convert_to_tensor([False, False, False, False, False], [False, False, True, True, True])
-def MoeDistributeDispatch(x: Tensor, expert_ids: Tensor, scales: Optional[Tensor], x_active_mask: Optional[Tensor], expert_scales: Optional[Tensor], *, group_ep: str, ep_world_size: int, ep_rank_id: int, moe_expert_num: int, group_tp: str="", tp_world_size: int=0, tp_rank_id: int=0, expert_shard_type: int=0, shared_expert_num: int=1, shared_expert_rank_num: int=0, quant_mode: int=0, global_bs: int=0, expert_token_nums_type: int=1, dependencies=[], node_name=None):
+def MoeDistributeDispatch(x: Tensor, expert_ids: Tensor, scales: Optional[Tensor], x_active_mask: Optional[Tensor], expert_scales: Optional[Tensor], *, group_ep: str, ep_world_size: int, ep_rank_id: int, moe_expert_num: int, group_tp: str="", tp_world_size: int=0, tp_rank_id: int=0, expert_shard_type: int=0, shared_expert_num: int=1, shared_expert_rank_num: int=0, quant_mode: int=0, global_bs: int=0, expert_token_nums_type: int=1, comm_alg: str="", dependencies=[], node_name=None):
     """REG_OP(MoeDistributeDispatch)\n
     .INPUT(x, TensorType({DT_BF16, DT_FLOAT16}))\n
     .INPUT(expert_ids, TensorType({DT_INT32}))\n
@@ -79479,6 +79481,7 @@ def MoeDistributeDispatch(x: Tensor, expert_ids: Tensor, scales: Optional[Tensor
     .ATTR(quant_mode, Int, 0)\n
     .ATTR(global_bs, Int, 0)\n
     .ATTR(expert_token_nums_type, Int, 1)\n
+    .ATTR(comm_alg, String, "")\n
     """
     op = get_default_ge_graph().op.add()
     has_v2 = _torchair.CheckAclnnAvaliable("aclnnMoeDistributeDispatchV2")
@@ -79543,6 +79546,7 @@ def MoeDistributeDispatch(x: Tensor, expert_ids: Tensor, scales: Optional[Tensor
     op.attr["quant_mode"].i = quant_mode
     op.attr["global_bs"].i = global_bs
     op.attr["expert_token_nums_type"].i = expert_token_nums_type
+    op.attr["comm_alg"].s = compat_as_bytes(comm_alg)
 
     # process outputs
     output_index = 0

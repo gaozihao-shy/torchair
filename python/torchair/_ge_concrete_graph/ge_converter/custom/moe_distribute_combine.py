@@ -42,6 +42,7 @@ def convert_npu_moe_distribute_combine(
     out_dtype: int = 0,
     comm_quant_mode: int = 0,
     group_list_type: int = 0,
+    comm_alg: str = "",
     meta_outputs: TensorSpec = None
 ):
 
@@ -70,4 +71,5 @@ def convert_npu_moe_distribute_combine(
                                    global_bs=global_bs,
                                    out_dtype=out_dtype,
                                    comm_quant_mode=comm_quant_mode,
-                                   group_list_type=group_list_type)
+                                   group_list_type=group_list_type,
+                                   comm_alg=comm_alg)
