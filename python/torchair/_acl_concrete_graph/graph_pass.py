@@ -239,20 +239,20 @@ def _reinplace_input_mutated_ops(gm: GraphModule):
     return gm
 
 
-_GLOBAL_TAG_TO_EVENT = {}
+_GLOBAL_NAME_TO_EVENT = {}
 _GLOBAL_EVENT_LOCK = threading.Lock()
 
 
 def _get_or_create_event_by_name(name: str):
-    global _GLOBAL_TAG_TO_EVENT
+    global _GLOBAL_NAME_TO_EVENT
     with _GLOBAL_EVENT_LOCK:
-        if name not in _GLOBAL_TAG_TO_EVENT:
+        if name not in _GLOBAL_NAME_TO_EVENT:
             new_event = torch.npu.Event()
-            _GLOBAL_TAG_TO_EVENT[name] = new_event
-            logger.debug(f"Create new event {_GLOBAL_TAG_TO_EVENT[name]} with key {name}.")
+            _GLOBAL_NAME_TO_EVENT[name] = new_event
+            logger.debug(f"Create new event {_GLOBAL_NAME_TO_EVENT[name]} with key {name}.")
             return new_event
-        logger.debug(f"Get event {_GLOBAL_TAG_TO_EVENT[name]} for with key {name}.")
-        return _GLOBAL_TAG_TO_EVENT[name]
+        logger.debug(f"Get event {_GLOBAL_NAME_TO_EVENT[name]} for with key {name}.")
+        return _GLOBAL_NAME_TO_EVENT[name]
 
 
 # to keep capture multi stream in acl graph, insert event while stream switch

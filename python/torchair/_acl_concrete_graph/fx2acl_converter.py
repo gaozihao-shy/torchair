@@ -208,12 +208,12 @@ class AclConcreteGraph(ConcreteGraphBase):
         return graph_key
 
     def capture(self, graph_key, *args: Any, **kwargs: Any):
-        from torchair._acl_concrete_graph.acl_graph import (UpdatedNodeCaptureInterp,
-                                                            CapturedGraphUpdateAndReplay, CapturedGraph)
+        from torchair._acl_concrete_graph.acl_graph import (UpdatedNodeCaptureInterp, CapturedGraphUpdateAndReplay)
         captured_interpreter = UpdatedNodeCaptureInterp(self.fx_graph, self._updated_ops_param)
 
-        with CapturedGraph(self.graph[graph_key], pool=self.pool, stream=self.stream,
-                           capture_error_mode=self.capture_error_mode, fx_graph=self.fx_graph):
+        import torch_npu
+        with torch_npu.npu.graph(self.graph, pool=self.pool, stream=self.stream,
+                                 capture_error_mode=self.capture_error_mode):
             self._capture_outputs[graph_key] = captured_interpreter.run(*args, **kwargs)
         updated_node_infos = captured_interpreter.captured_node_infos
         logger.info('Success to capture fx graph[id: %s], and the updated node num is {%s}. '

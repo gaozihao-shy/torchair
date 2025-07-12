@@ -489,128 +489,13 @@ class AclGraphSt(unittest.TestCase):
         ):
             model(x)
 
-    def test_aclgraph_capture_and_replay_with_multi_stream_external_event(self):
-        config = CompilerConfig()
-        config.mode = "reduce-overhead"
-        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
-
+    def test_eager_with_multi_stream_event(self):
         class Model(torch.nn.Module):
             def __init__(self):
                 super().__init__()
                 self.stream1 = torch.npu.Stream()
                 self.stream2 = torch.npu.Stream()
-                self.ext_event = torchair.ops.npu_create_tagged_external_event(tag="11")
-
-            def forward(self, x):
-                @torch.compile(backend=aclgraph_backend, fullgraph=True, dynamic=False)
-                def branch1(xx):
-                    y = xx + 1
-                    y = y @ y
-                    y = y * y
-                    y = y - 1
-                    torchair.ops.npu_tagged_event_record(self.ext_event)
-                    return y
-
-                @torch.compile(backend=aclgraph_backend, fullgraph=True, dynamic=False)
-                def branch2(xx):
-                    torchair.ops.npu_tagged_event_wait(self.ext_event)
-                    torchair.ops.npu_tagged_event_reset(self.ext_event)
-                    y = xx + 1
-                    y = y @ y
-                    y = y * y
-                    y = y - 1
-                    return y
-
-                with torch.npu.stream(self.stream1):
-                    out1 = branch1(x)
-                with torch.npu.stream(self.stream2):
-                    out2 = branch2(x)
-                return out1, out2
-
-        model = Model()
-        x = torch.randn([3, 3])
-        for _ in range(2):
-            model(x)
-
-    def test_two_aclgraph_with_multi_stream_external_event(self):
-        from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
-        event_record_count = 0
-        event_wait_count = 0
-        event_reset_count = 0
-
-        def get_graph_event_num(concrete_graph):
-            nonlocal event_record_count
-            nonlocal event_wait_count
-            nonlocal event_reset_count
-            for node in concrete_graph.fx_graph.graph.nodes:
-                print(node.target)
-                if node.name == "external_event_record":
-                    event_record_count += 1
-                if node.name == "external_event_wait":
-                    event_wait_count += 1
-                if node.name == "external_event_reset":
-                    event_reset_count += 1
-
-        def wrapper_call(func):
-            def wrapper(*args, **kwargs):
-                assert len(args) > 0, f"expect len(args) > 0, but got {len(args)}"
-                ret = func(*args, **kwargs)
-                get_graph_event_num(args[0])
-                return ret
-
-            return wrapper
-
-        AclConcreteGraph.__call__ = wrapper_call(AclConcreteGraph.__call__)
-
-        config = CompilerConfig()
-        config.mode = "reduce-overhead"
-        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
-
-        class Model(torch.nn.Module):
-            def __init__(self):
-                super().__init__()
-                self.stream1 = torch.npu.Stream()
-                self.stream2 = torch.npu.Stream()
-                self.ext_event = torchair.ops.npu_create_tagged_external_event(tag="22")
-
-            def forward(self, x):
-                @torch.compile(backend=aclgraph_backend, fullgraph=True, dynamic=False)
-                def branch1(xx):
-                    y = xx + 1
-                    y = y @ y
-                    torchair.ops.npu_tagged_event_record(self.ext_event)
-                    return y
-
-                @torch.compile(backend=aclgraph_backend, fullgraph=True, dynamic=False)
-                def branch2(xx):
-                    torchair.ops.npu_tagged_event_wait(self.ext_event)
-                    torchair.ops.npu_tagged_event_reset(self.ext_event)
-                    y = xx + 1
-                    y = y * y
-                    y = y @ y
-                    return y
-
-                with torch.npu.stream(self.stream1):
-                    out1 = branch1(x)
-                with torch.npu.stream(self.stream2):
-                    out2 = branch2(x)
-                return out1, out2
-
-        model = Model()
-        x = torch.randn([3, 3])
-        model(x)
-
-        assert event_record_count == 1, f"expect event record count is 1, but got {event_record_count}"
-        assert event_wait_count == 1, f"expect event wait count is 1, but got {event_wait_count}"
-        assert event_reset_count == 1, f"expect event reset count is 1, but got {event_reset_count}"
-
-    def test_eager_with_multi_stream_external_event(self):
-        class Model(torch.nn.Module):
-            def __init__(self):
-                super().__init__()
-                self.stream1 = torch.npu.Stream()
-                self.stream2 = torch.npu.Stream()
-                self.ext_event = torchair.ops.npu_create_tagged_external_event(tag="33")
+                self.ext_event = torchair.ops.npu_create_tagged_event(tag="33")
 
             def forward(self, x):
                 def branch1(xx):
@@ -638,7 +523,7 @@ class AclGraphSt(unittest.TestCase):
         for _ in range(2):
             model(x)
 
-    def test_ge_with_multi_stream_external_event(self):
+    def test_ge_with_multi_stream_event(self):
         from torchair._ge_concrete_graph.fx2ge_converter import GeConcreteGraph
         # ignore event in ge mode
         config = CompilerConfig()
@@ -647,7 +532,7 @@ class AclGraphSt(unittest.TestCase):
         class Model(torch.nn.Module):
             def __init__(self):
                 super().__init__()
-                self.ext_event = torchair.ops.npu_create_tagged_external_event(tag="44")
+                self.ext_event = torchair.ops.npu_create_tagged_event(tag="44")
 
             def forward(self, xx):
                 y = xx + xx
@@ -685,52 +570,7 @@ class AclGraphSt(unittest.TestCase):
             try:
                 opt_model(x)
             except Exception as e:
-                assert str(e).__contains__("torch.ops.air.external_event_record.default ge_converter is not implemented")
-
-    def test_aclgraph_with_multi_stream_external_event_no_sync_device_called(self):
-        config = CompilerConfig()
-        config.mode = "reduce-overhead"
-        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
-
-        class Model(torch.nn.Module):
-            def __init__(self):
-                super().__init__()
-                self.stream1 = torch.npu.Stream()
-                self.stream2 = torch.npu.Stream()
-                self.ext_event = torchair.ops.npu_create_tagged_external_event(tag="55")
-
-            def forward(self, x):
-                @torch.compile(backend=aclgraph_backend, fullgraph=True, dynamic=False)
-                def branch1(xx):
-                    y = xx + 1
-                    y = y * y
-                    y = y - 1
-                    y = y @ y
-                    torchair.ops.npu_tagged_event_record(self.ext_event)
-                    return y
-
-                @torch.compile(backend=aclgraph_backend, fullgraph=True, dynamic=False)
-                def branch2(xx):
-                    torchair.ops.npu_tagged_event_wait(self.ext_event)
-                    torchair.ops.npu_tagged_event_reset(self.ext_event)
-                    y = xx + 1
-                    y = y @ y
-                    return y
-
-                with torch.npu.stream(self.stream1):
-                    out1 = branch1(x)
-                with torch.npu.stream(self.stream2):
-                    out2 = branch2(x)
-                return out1, out2
-
-        self.stub_module.synchronize = Mock()  # mock torch.npu.synchronize, count sync call times
-        model = Model()
-        x = torch.randn([3, 3])
-        for _ in range(2):
-            model(x)
-        # no sync called
-        assert torch.npu.synchronize.call_count == 0, \
-            f"expect no torch.npu.synchonize() call time is 0, but got {torch.npu.synchronize.call_count}"
+                assert str(e).__contains__("torch.ops.air.tagged_event_record.default ge_converter is not implemented")
 
     def test_npu_stream_switch_with_stream_closure(self):
         class Model(torch.nn.Module):
@@ -809,7 +649,7 @@ class AclGraphSt(unittest.TestCase):
             any("Try to capture node names[wait_3] type[wait]" in log for log in cm.output),
             f"Expected no DEBUG log 'Try to capture node names[wait_3] type[wait]' in logs: {cm.output}")
 
-    def test_npu_stream_switch_with_tagged_external_event(self):
+    def test_npu_stream_switch_with_tagged_event(self):
         from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
         config = CompilerConfig()
         config.mode = "reduce-overhead"
@@ -817,8 +657,8 @@ class AclGraphSt(unittest.TestCase):
         class Model(torch.nn.Module):
             def __init__(self):
                 super().__init__()
-                self.ext_event1 = torchair.ops.npu_create_tagged_external_event(tag="66")
-                self.ext_event2 = torchair.ops.npu_create_tagged_external_event(tag="77")
+                self.ext_event1 = torchair.ops.npu_create_tagged_event(tag="66")
+                self.ext_event2 = torchair.ops.npu_create_tagged_event(tag="77")
             def forward(self, in1, in2, in3, in4):
                 add_result = torch.add(in1, in2)
                 torchair.ops.npu_tagged_event_record(self.ext_event1)
@@ -835,8 +675,8 @@ class AclGraphSt(unittest.TestCase):
             event_record = 0
             for node in concrete_graph.fx_graph.graph.nodes:
                 if str(node.target) == "aten.mm.default":
-                    assert str(node.prev.target) == "air.external_event_wait.default"
-                if str(node.target) == "air.external_event_record.default":
+                    assert str(node.prev.target) == "air.tagged_event_wait.default"
+                if str(node.target) == "air.tagged_event_record.default":
                     event_record += 1
             assert event_record == 2, f"expect event record count is 2, but got {event_record}"
         def decorator(call):
