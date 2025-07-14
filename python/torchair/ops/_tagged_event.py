@@ -12,18 +12,18 @@ try:
     import torch_npu
 except ImportError as e:
     raise RuntimeError(
-        "Couldn't import torch_npu. While use tagged_event_record/wait/reset/ api, import torch_npu is necessary"
+        "Couldn't import torch_npu. While use tagged_event_record/wait/ api, import torch_npu is necessary"
     ) from e
 
 lib.define("tagged_event_record(str tag) -> ()")
 lib.define("tagged_event_wait(str tag) -> ()")
-lib.define("tagged_event_reset(str tag) -> ()")
-lib.define("record_tagged_stream(Tensor(a!) self, str tag) -> ()")
+lib.define("record_tagged_stream_(Tensor(a!) self, str tag) -> ()")
+lib.define("record_tagged_stream(Tensor self, str tag) -> Tensor")
 
 has_side_effect(torch.ops.air.tagged_event_record.default)
 has_side_effect(torch.ops.air.tagged_event_wait.default)
-has_side_effect(torch.ops.air.tagged_event_reset.default)
 has_side_effect(torch.ops.air.record_tagged_stream.default)
+has_side_effect(torch.ops.air.record_tagged_stream_.default)
 
 _GLOBAL_TAG_TO_EVENT = {}
 _GLOBAL_LOCK = threading.Lock()
@@ -64,17 +64,8 @@ def _npu_tagged_event_wait(event: torch.npu.Event):
     return torch.ops.air.tagged_event_wait(tag)
 
 
-def _npu_tagged_event_reset(event: torch.npu.Event):
-    tag = _get_tag_by_event(event)
-    if tag is None:
-        raise AssertionError(
-            "call npu_tagged_event_reset failed while event tag is None, please use "
-            "torchair.ops.npu_create_tagged_tagged_event(tag: str) to create event then do event reset!")
-    return torch.ops.air.tagged_event_reset(tag)
-
-
-def _npu_record_tagged_stream(self: torch.Tensor, tag: str):
-    return torch.ops.air.record_tagged_stream(self, tag)
+def _npu_record_tagged_stream(self: torch.Tensor, tagged_stream: str):
+    return torch.ops.air.record_tagged_stream_(self, tagged_stream)
 
 
 @torch.library.impl(lib, "tagged_event_record", "Meta")
@@ -87,14 +78,19 @@ def wait_meta(tag: str):
     return None
 
 
-@torch.library.impl(lib, "tagged_event_reset", "Meta")
-def reset_meta(tag: str):
+@torch.library.impl(lib, "record_tagged_stream_", "Meta")
+def record_tagged_stream_inplace_meta(self: torch.Tensor, tagged_stream: str):
     return None
 
 
 @torch.library.impl(lib, "record_tagged_stream", "Meta")
-def record_tagged_stream_meta(self: torch.Tensor, tag: str):
-    return None
+def record_tagged_stream_meta(self: torch.Tensor, tagged_stream: str):
+    return self
+
+
+@torch.library.impl(lib, "record_tagged_stream_", "Functionalize")
+def record_tagged_stream_inplace_func(self: torch.Tensor, tagged_stream: str):
+    self.copy_(torch.ops.air.record_tagged_stream(self, tagged_stream))
 
 
 def record_impl(tag: str):
@@ -115,26 +111,29 @@ def wait_impl(tag: str):
     return event.wait(torch.npu.current_stream())
 
 
-def reset_impl(tag: str):
-    event = _GLOBAL_TAG_TO_EVENT.get(tag)
-    if event is None:
-        raise AssertionError(f"tagged event is None while tag is {tag}, "
-                             f"tagged event reset failed, please check the tag!")
-    logger.debug("tagged event reset with tag = [%s]", tag)
-    return event.reset(torch.npu.current_stream())
-
-def record_tagged_stream_impl(self: torch.Tensor, tag: str):
-    stream = _npu_get_or_create_stream_with_tag(tag)
+def record_tagged_stream_inplace_impl(self: torch.Tensor, tagged_stream: str):
+    stream = _npu_get_or_create_stream_with_tag(tagged_stream)
     if stream is None:
-        raise AssertionError(f"get stream with tag = {tag} failed")
-    logger.debug(f"tagged stream = {stream} record with tag = {tag}", tag)
+        raise AssertionError(f"get stream with tag = {tagged_stream} failed")
+    logger.debug(f"tagged stream = {stream} recorded with tag = {tagged_stream}")
     return self.record_stream(stream)
+
+
+def record_tagged_stream_impl(self: torch.Tensor, tagged_stream: str):
+    stream = _npu_get_or_create_stream_with_tag(tagged_stream)
+    if stream is None:
+        raise AssertionError(f"get stream with tag = {tagged_stream} failed")
+    logger.debug(f"tagged stream = {stream} recorded with tag = {tagged_stream}")
+    clone_tensor = self.clone()
+    clone_tensor.record_stream(stream)
+    return clone_tensor
+
 
 
 torch.library.impl(lib, "tagged_event_record", "CompositeExplicitAutograd")(record_impl)
 torch.library.impl(lib, "tagged_event_wait", "CompositeExplicitAutograd")(wait_impl)
-torch.library.impl(lib, "tagged_event_reset", "CompositeExplicitAutograd")(reset_impl)
 torch.library.impl(lib, "record_tagged_stream", "CompositeExplicitAutograd")(record_tagged_stream_impl)
+torch.library.impl(lib, "record_tagged_stream_", "CompositeExplicitAutograd")(record_tagged_stream_inplace_impl)
 
 
 @register_fx_node_ge_converter(torch.ops.air.tagged_event_record.default)
@@ -149,14 +148,8 @@ def convert_event_wait(tag: str,
     raise NotImplementedError("torch.ops.air.tagged_event_wait.default ge_converter is not implemented!")
 
 
-@register_fx_node_ge_converter(torch.ops.air.tagged_event_reset.default)
-def convert_event_reset(tag: str,
-                        meta_outputs: List[TensorSpec] = None):
-    raise NotImplementedError("torch.ops.air.tagged_event_reset.default ge_converter is not implemented!")
-
-
 @register_fx_node_ge_converter(torch.ops.air.record_tagged_stream.default)
-def convert_event_reset(self: torch.Tensor,
-                        tag: str,
-                        meta_outputs: List[TensorSpec] = None):
+def convert_record_tagged_stream(self: torch.Tensor,
+                                 tagged_stream: str,
+                                 meta_outputs: List[TensorSpec] = None):
     raise NotImplementedError("torch.ops.air.record_tagged_stream.default ge_converter is not implemented!")

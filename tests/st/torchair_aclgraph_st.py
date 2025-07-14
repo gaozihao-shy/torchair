@@ -136,26 +136,31 @@ def set_stream(stream):
     return "set_stream"
 
 
+def record_stream():
+    logger.debug('[Stub] run stub API record_stream.')
+    return "record_stream"
+
+
 def current_device():
     logger.debug('[Stub] run stub API current_device.')
     return "current_device"
     # 无恢复操作
 
 
-class StubExternalEvent:
+class StubEvent:
     def __new__(cls):
         return super().__new__(cls)
 
     def record(self, stream=None):
-        logger.debug('[Stub]ExternalEvent record.')
+        logger.debug('[Stub]Event record.')
         return
 
     def wait(self, stream=None):
-        logger.debug('[Stub]ExternalEvent wait.')
+        logger.debug('[Stub]Event wait.')
         return
 
     def reset(self, stream=None):
-        logger.debug('[Stub]ExternalEvent reset.')
+        logger.debug('[Stub]Event reset.')
         return
 
 
@@ -170,8 +175,7 @@ class StubNpu:
         self.NPUGraph = StubNPUGraph
         self.graph = graph
         self.Stream = StubStream
-        self.ExternalEvent = StubExternalEvent
-        self.Event = StubExternalEvent
+        self.Event = StubEvent
         self.current_stream = current_stream
         self.set_stream = set_stream
         self.current_device = current_device
@@ -507,7 +511,6 @@ class AclGraphSt(unittest.TestCase):
 
                 def branch2(xx):
                     torchair.ops.npu_tagged_event_wait(self.ext_event)
-                    torchair.ops.npu_tagged_event_reset(self.ext_event)
                     y = xx - 1
                     y = y @ y
                     return y
@@ -541,7 +544,6 @@ class AclGraphSt(unittest.TestCase):
                 y = y + y
                 torchair.ops.npu_tagged_event_record(self.ext_event)
                 torchair.ops.npu_tagged_event_wait(self.ext_event)
-                torchair.ops.npu_tagged_event_reset(self.ext_event)
                 return y
 
         def check_graph(concrete_graph):
@@ -601,7 +603,8 @@ class AclGraphSt(unittest.TestCase):
         # stream tag 1
         self.assertTrue(
             any("guard with user stream scope, node = wait, user stream label = 1" in log for log in cm.output),
-            f"Expected no DEBUG log 'guard with user stream scope, node = wait, user stream label = 1' in logs: {cm.output}")
+            f"Expected no DEBUG log 'guard with user stream scope, node = wait, user stream label = 1' in logs: "
+            f"{cm.output}")
         self.assertTrue(
             any("Try to capture node names[wait] type[wait]" in log for log in cm.output),
             f"Expected no DEBUG log 'Try to capture node names[wait] type[wait]' in logs: {cm.output}")
@@ -609,7 +612,8 @@ class AclGraphSt(unittest.TestCase):
         # stream tag 2
         self.assertTrue(
             any("guard with user stream scope, node = wait_1, user stream label = 2" in log for log in cm.output),
-            f"Expected no DEBUG log 'guard with user stream scope, node = wait_1, user stream label = 2' in logs: {cm.output}")
+            f"Expected no DEBUG log 'guard with user stream scope, node = wait_1, user stream label = 2' in logs:"
+            f" {cm.output}")
         self.assertTrue(
             any("Try to capture node names[wait_1] type[wait]" in log for log in cm.output),
             f"Expected no DEBUG log 'Try to capture node names[wait_1] type[wait]' in logs: {cm.output}")
@@ -618,19 +622,22 @@ class AclGraphSt(unittest.TestCase):
         # mm在stream tag 1上执行
         self.assertTrue(
             any("guard with user stream scope, node = mm, user stream label = 1" in log for log in cm.output),
-            f"Expected no DEBUG log 'guard with user stream scope, node = mm, user stream label = 1' in logs: {cm.output}")
+            f"Expected no DEBUG log 'guard with user stream scope, node = mm, user stream label = 1' in logs:"
+            f" {cm.output}")
 
         # mm_1 在stream tag 2上执行
         self.assertTrue(
             any("guard with user stream scope, node = mm_1, user stream label = 2" in log for log in cm.output),
-            f"Expected no DEBUG log 'guard with user stream scope, node = mm_1, user stream label = 2' in logs: {cm.output}")
+            f"Expected no DEBUG log 'guard with user stream scope, node = mm_1, user stream label = 2' in logs:"
+            f" {cm.output}")
 
 
         # 两条从流stream分别向主capture流发送record-wait对，以完成event闭环
         # stream tag 2
         self.assertTrue(
             any("guard with user stream scope, node = record_1, user stream label = 2" in log for log in cm.output),
-            f"Expected no DEBUG log 'guard with user stream scope, node = record_1, user stream label = 2' in logs: {cm.output}")
+            f"Expected no DEBUG log 'guard with user stream scope, node = record_1, user stream label = 2' in logs:"
+            f" {cm.output}")
         self.assertTrue(
             any("Try to capture node names[record_1] type[record]" in log for log in cm.output),
             f"Expected no DEBUG log 'Try to capture node names[record_1] type[record]' in logs: {cm.output}")
@@ -641,7 +648,8 @@ class AclGraphSt(unittest.TestCase):
         # stream tag 1
         self.assertTrue(
             any("guard with user stream scope, node = record_2, user stream label = 1" in log for log in cm.output),
-            f"Expected no DEBUG log 'guard with user stream scope, node = record_2, user stream label = 1' in logs: {cm.output}")
+            f"Expected no DEBUG log 'guard with user stream scope, node = record_2, user stream label = 1' "
+            f"in logs: {cm.output}")
         self.assertTrue(
             any("Try to capture node names[record_2] type[record]" in log for log in cm.output),
             f"Expected no DEBUG log 'Try to capture node names[record_2] type[record]' in logs: {cm.output}")
@@ -654,11 +662,13 @@ class AclGraphSt(unittest.TestCase):
         config = CompilerConfig()
         config.mode = "reduce-overhead"
         aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+
         class Model(torch.nn.Module):
             def __init__(self):
                 super().__init__()
                 self.ext_event1 = torchair.ops.npu_create_tagged_event(tag="66")
                 self.ext_event2 = torchair.ops.npu_create_tagged_event(tag="77")
+
             def forward(self, in1, in2, in3, in4):
                 add_result = torch.add(in1, in2)
                 torchair.ops.npu_tagged_event_record(self.ext_event1)
@@ -679,6 +689,7 @@ class AclGraphSt(unittest.TestCase):
                 if str(node.target) == "air.tagged_event_record.default":
                     event_record += 1
             assert event_record == 2, f"expect event record count is 2, but got {event_record}"
+
         def decorator(call):
             def wrapper(*args, **kwargs):
                 assert len(args) >= 3
@@ -726,6 +737,41 @@ class AclGraphSt(unittest.TestCase):
         except Exception as e:
             assert str(e).__contains__("torch.ops.air.wait_tensor kernel_impl is not implemented! "
                                        "if you are using torch.compile")
+
+    def test_record_stream_with_reduce_over_head(self):
+
+        class StubTensor:
+            def record_stream(self, stream):
+                return
+
+        origin = torch.Tensor.record_stream
+        torch.Tensor.record_stream = StubTensor.record_stream
+        def func():
+            A = torch.ones([100, 100])
+            mm_input = torch.randn(3200, 32000)
+            with torchair.scope.npu_stream_switch('1', 3):
+                for _ in range(10): # 延长secend stream执行时间，使得A.add(1)晚于主流C.add_(2)计算
+                    out = mm_input * mm_input
+                B = A.add(1)
+                torchair.ops.npu_record_tagged_stream(B, '1')
+            del A
+            C = torch.ones([100, 100])
+            C.add_(2)
+            return B, C
+
+        config_view = CompilerConfig()
+        config_view.mode = "reduce-overhead"
+        npu_backend_view = torchair.get_npu_backend(compiler_config=config_view)
+        model = torch.compile(func, backend=npu_backend_view, dynamic=False)
+
+        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
+            model()
+
+        self.assertTrue(
+            any("call_function[target=torch.ops.air.record_tagged_stream.default]" in log for log in cm.output),
+            f"Expected DEBUG log 'call_function[target=torch.ops.air.record_tagged_stream.default]' in logs: {cm.output}"
+        )
+        torch.Tensor.record_stream = origin
 
 
     def test_reinplace_pass_disblabled_with_multi_stream(self):
