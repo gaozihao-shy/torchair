@@ -13,6 +13,7 @@ from torch import nn
 from torch.fx import Node, Proxy
 
 from torchair.core.utils import logger
+from torchair.scope._scope_attr import guard_with_user_stream_scope
 
 
 @dataclass
@@ -308,6 +309,7 @@ class UpdatedNodeCaptureInterp(fx.Interpreter):
     def captured_node_infos(self):
         return self._captured_node_info
 
+    @guard_with_user_stream_scope
     def run_node(self, node):
         logger.debug("Try to capture node names[%s] type[%s] args[%s] kwargs[%s] in graph[%s] .",
                      node.name, node.target, node.args, node.kwargs, id(self._graph_module))
@@ -511,7 +513,7 @@ def replace_dynamic_workspace_ops(graph_module: fx.GraphModule, meta_inputs: Lis
 
     for node in erase_nodes:
         graph_module.graph.erase_node(node)
-    graph_module.recompile()
+    graph_module.graph.lint()
     logger.debug("End to replace dynamic workspace ops in graph[%s].", id(graph_module))
 
 
