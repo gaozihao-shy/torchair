@@ -21,6 +21,7 @@ class _ExperimentalConfig(NpuBaseConfig):
         self.enable_ref_data = OptionValue(False, [True, False])
         self.enable_view_optimize = OptionValue(True, [True, False])
         self.tiling_schedule_optimize = OptionValue(False, [True, False])
+        self.graph_loop_times = OptionValue(0, None)
 
         super(_ExperimentalConfig, self).__init__()
 
@@ -38,5 +39,7 @@ class _ExperimentalConfig(NpuBaseConfig):
         if self.static_model_ops_lower_limit.value is not None:
             local_experiment_option["ge.exec.static_model_ops_lower_limit"] = \
                 str(self.static_model_ops_lower_limit.value)
+        if int(self.graph_loop_times.value) > 1:
+            local_experiment_option["ge.graph_loop_times"] = self.graph_loop_times.value
         return local_experiment_option, global_experiment_option
     
