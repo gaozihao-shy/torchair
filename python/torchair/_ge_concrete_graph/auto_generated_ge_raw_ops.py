@@ -18608,6 +18608,78 @@ def IncreFlashAttention(query: Tensor,
     return attention_out
 
 
+# This api is auto-generated from IR Nsa
+@auto_convert_to_tensor([False], [True])
+def Nsa(inputs: List[Tensor], *,
+    epsilon_cq: float=0.000010, epsilon_ckv: float=0.000010, cache_mode: str="PA_BSND", block_size: int=128,
+    softmax_scale: float=1.0, cmp_mode: str="mlp", slc_block_size: int=64, cmp_block_size: int=32,
+    cmp_stride: int=16, front: int=1, near: int=2, k: int=16, win: int=512, gate_mode: str="standard",
+    sparse_mode: int=-1, dependencies=[], node_name=None):
+    """REG_OP(Nsa)\n
+.DYNAMIC_INPUT(inputs, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT, DT_INT8, DT_INT32, DT_INT64}))
+.DYNAMIC_INPUT(outputs, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT, DT_INT8, DT_INT32, DT_INT64}))
+.ATTR(epsilon_cq, Float, 1e-05)\n
+.ATTR(epsilon_ckv, Float, 1e-05)\n
+.ATTR(cache_mode, String, "PA_BSND")\n
+.ATTR(block_size, Int, 128)\n
+.ATTR(softmax_scale, Float, 1.0)\n
+.ATTR(cmp_mode, String, "mlp")\n
+.ATTR(slc_block_size, Int, 64)\n
+.ATTR(cmp_block_size, Int, 32)\n
+.ATTR(cmp_stride, Int, 16)\n
+.ATTR(front, Int, 1)\n
+.ATTR(near, Int, 2)\n
+.ATTR(k, Int, 16)\n
+.ATTR(win, Int, 512)\n
+.ATTR(gate_mode, String, "standard")\n
+.ATTR(sparse_mode, Int, 0)\n
+"""
+
+    op = get_default_ge_graph().op.add()
+    op.type = "Nsa"
+    op.name = next_unique_name(node_name, "Nsa")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    if not isinstance(inputs, (tuple, list)):
+        raise AssertionError("inputs must be a tuple or a list.")
+    for i, v in enumerate(inputs):
+        if v is not None:
+            op.input.append(v.tensor)
+            op.input_desc.add().CopyFrom(v.desc)
+        else:
+            op.input.append('')
+            op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "input" + str(i)
+
+    # process attrs
+    op.attr["epsilon_cq"].f = epsilon_cq
+    op.attr["epsilon_ckv"].f = epsilon_ckv
+    op.attr["cache_mode"].s = compat_as_bytes(cache_mode)
+    op.attr["block_size"].i = block_size
+    op.attr["softmax_scale"].f = softmax_scale
+    op.attr["cmp_mode"].s = compat_as_bytes(cmp_mode)
+    op.attr["slc_block_size"].i = slc_block_size
+    op.attr["cmp_block_size"].i = cmp_block_size
+    op.attr["cmp_stride"].i = cmp_stride
+    op.attr["front"].i = front
+    op.attr["near"].i = near
+    op.attr["k"].i = k
+    op.attr["win"].i = win
+    op.attr["gate_mode"].s = compat_as_bytes(gate_mode)
+    op.attr["sparse_mode"].i = sparse_mode
+
+    # process outputs
+    output_index = 0
+    op.output_desc.add().name = "nsa_out"
+    nsa_out = Tensor(op, output_index)
+
+    return [nsa_out]
+
+
 # This api is auto-generated from IR MlaProlog
 @auto_convert_to_tensor([False, False, False, False, False, False, False, False, False, False,
 False, False, False, False, False, False, False, False, False], [False, False, False, False,
