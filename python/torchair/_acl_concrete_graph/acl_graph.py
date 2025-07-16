@@ -13,7 +13,6 @@ from torch import nn
 from torch.fx import Node, Proxy
 
 from torchair.core.utils import logger
-from torchair.scope._scope_attr import guard_with_user_stream_scope
 
 
 @dataclass
@@ -134,7 +133,7 @@ def gen_unupdate_input_func(unupdated_input_index: List):
     return gen_unupdated_input_key
 
 
-def get_unupdated_input_fn(graph_module: torch.fx.GraphModule):
+def get_unupdated_input_fn(graph_module: torch.fx.GraphModule, graph_node_is_sym: List):
     updated_op_params = {}
     for func_iter in _REPLACE_FUNC_MAP.values():
         if len(func_iter.workspace_keys) > 0:
@@ -148,9 +147,14 @@ def get_unupdated_input_fn(graph_module: torch.fx.GraphModule):
         if node.op != "placeholder":
             continue
         data_idx = data_idx + 1
-        node_meta = node.meta['val']
-        if not have_sym_in_meta(node_meta):
-            continue
+        if 'val' in node.meta:
+            node_meta = node.meta['val']
+            if not have_sym_in_meta(node_meta):
+                continue
+        else:
+            node_meta = ()
+            if not graph_node_is_sym[node.name]:
+                continue
         logger.debug("In graph[%s], the %s th meta input[%s] have sym, with all users[%s].",
                      id(graph_module), data_idx, node_meta, node.users)
         if len(node.users) == 0:
@@ -225,14 +229,14 @@ def gen_updated_input_func(ops_update_rulers: Dict):
     return func
 
 
-def get_updated_ops_fn(graph_module: torch.fx.GraphModule, meta_inputs: List):
+def get_updated_ops_fn(graph_module: torch.fx.GraphModule, meta_inputs: List, meta_inputs_len: int):
     logger.debug("Start process inputs in graph[%s], with all meta inputs[%s].", id(graph_module), meta_inputs)
 
     placeholder_nodes = [node for node in graph_module.graph.nodes if node.op == "placeholder"]
-    if len(placeholder_nodes) != len(meta_inputs):
+    if len(placeholder_nodes) != meta_inputs_len:
         raise RuntimeError(
             f'The lengths of the the placeholder nodes {len(placeholder_nodes)} and '
-            f'the recorded meta inputs {len(meta_inputs)} do not match.')
+            f'the recorded meta inputs {meta_inputs_len} do not match.')
 
     updated_dict = {}
     for func_iter in _REPLACE_FUNC_MAP.values():

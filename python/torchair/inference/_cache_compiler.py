@@ -104,9 +104,12 @@ def timer(prefix: str):
     logger.info("%s took %.3f [s]", prefix, time.time() - start_time)
 
 
-def _compile_py_code(py_code: str):
+def _compile_py_code(py_code: str, example_inputs: List[torch.Tensor]=None):
     ge_mod = ModuleType('ge_mod')
-    exec(compile(py_code, '<string>', 'exec'), ge_mod.__dict__, ge_mod.__dict__)
+    namespace = ge_mod.__dict__
+    if example_inputs is not None:
+        namespace["__example_inputs"] = example_inputs
+    exec(compile(py_code, '<string>', 'exec'), namespace, namespace)
     return ge_mod
 
 
@@ -218,6 +221,8 @@ class CompiledModel:
         suffixes = [cls_name] + trace_tag
         if ge_cache:
             suffixes += ['gecache']
+        if config.mode.value == "reduce-overhead":
+            suffixes += ['aclgraphcache']
         suffixes += [str(md5)]
         cache_bin = os.path.join(cache_dir, '_'.join(suffixes), dist_dir, func.__name__, CompiledModel.FILE)
         return os.path.realpath(cache_bin)
@@ -374,7 +379,7 @@ class CacheBackend:
         os.makedirs(ge_cache_dir, exist_ok=True)
         self.saver.save_compiled_fx(gm, example_inputs, self.config, py_code)
         with timer(f"{self.saver.name} compile ge graph"):
-            ge_mod = _compile_py_code(py_code)
+            ge_mod = _compile_py_code(py_code, example_inputs)
             if hasattr(ge_mod, '_update_ge_cache_dir'):
                 ge_update_cache_dir = getattr(ge_mod, '_update_ge_cache_dir')
                 ge_update_cache_dir(ge_cache_dir)
