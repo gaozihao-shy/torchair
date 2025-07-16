@@ -182,16 +182,14 @@ class AclConcreteGraph(ConcreteGraphBase):
                          f'graph_node_is_sym = {self.get_graph_node_has_sym()}',
                          f'mutated_user_inputs = {self.get_mutated_user_inputs()}',
                          f'user_inputs_mapping = {self.get_user_inputs_mapping()}'])
-
+        config_code = self._codegen_config()
+        head.splice(config_code)
         head.writelines(['',
-                         'config = CompilerConfig()',
-                         'config.mode.value = "reduce-overhead"',
-                         'config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True',
                          'acl_graph = AclConcreteGraph(config, serialized_model_def=serialized_fx_graph, meta_info=meta_info, meta_input_len=meta_input_len, graph_node_is_sym=graph_node_is_sym, mutated_user_inputs=mutated_user_inputs, user_inputs_mapping=user_inputs_mapping)'])
         head.splice(f'''
         def _update_gm_with_example_inputs(graph: AclConcreteGraph):
             from torch.fx.passes.fake_tensor_prop import FakeTensorProp
-            new_mode = FakeTenosrMode()
+            new_mode = FakeTensorMode()
             for inp in __example_inputs:
                 if not isinstance(inp, torch.Tensor):
                     continue
@@ -345,6 +343,19 @@ class AclConcreteGraph(ConcreteGraphBase):
             self._meta_outputs.append(arg.meta)
 
         return meta_outputs
+
+    def _codegen_config(self):
+        from torch._inductor.utils import IndentedBuffer
+        from torchair.configs.compiler_config import _get_all_leaf_properties
+
+        _dict_config_value = dict(_get_all_leaf_properties(self._config))
+        config_code = IndentedBuffer()
+        config_code.writelines(['', f'config = CompilerConfig()'])
+        for k, v in _dict_config_value.items():
+            config_code.writeline(f'config.{k} = {v}')
+
+        return config_code.getvalue()
+
 
     def _update_meta_input_len(self):
         self._meta_input_len = len(self._meta_inputs)
