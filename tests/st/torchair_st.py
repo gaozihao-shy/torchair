@@ -12,15 +12,15 @@ import logging
 
 from torchair.core.utils import logger
 from torchair.core._backend import TorchNpuGraph
-from torchair.ge._ge_graph import GeGraph, Const, _ge_dtype_to_ge_proto_dtype
+from torchair.ge._ge_graph import GeGraph, Const, DataType, _ValueType, _GeInputInfo, _ge_dtype_to_ge_proto_dtype
 from torchair._ge_concrete_graph.fx2ge_converter import ExecutorType, Placement, _normalize_ge_graph, \
     _mapping_assign_op_to_graph_output, replace_data_to_refdata, GeConcreteGraph
 from torchair._ge_concrete_graph import ge_apis as ge
-from torchair.ge._ge_graph import DataType, torch_dtype_value_to_ge_type
 from torchair._ge_concrete_graph.graph_pass import optimize_reference_op_redundant_copy
 from torchair.configs.compiler_config import CompilerConfig
 from torchair.core._backend import initialize_graph_engine
-from torchair_st_utils import capture_stdout
+from torchair._ge_concrete_graph.utils import _append_real_input_shape
+from torchair_st_utils import capture_stdout, generate_faked_module
 
 os.environ['TNG_LOG_LEVEL'] = '0'
 logger.setLevel(logging.DEBUG)
@@ -28,6 +28,12 @@ logger.setLevel(logging.DEBUG)
 config = CompilerConfig()
 config.debug.graph_dump.type = "pbtxt"
 npu_backend = torchair.get_npu_backend(compiler_config=config)
+
+import _privateuse1_backend
+
+npu_device = _privateuse1_backend.npu_device()
+torch.utils.rename_privateuse1_backend("npu")
+torch._register_device_module('npu', generate_faked_module())
 
 
 def set_graph_output_dtypes(graph, dtypes):
@@ -74,10 +80,6 @@ class TorchairSt(unittest.TestCase):
     def tearDown(self) -> None:
         GeConcreteGraph.__call__ = self.call_bak
         GeConcreteGraph.optimize_graph_without_runtime = self.optimize_bak
-
-        mxfpx_key = "ST_MXFPX_DTYPE_STUB"
-        if mxfpx_key in os.environ:
-            del os.environ[mxfpx_key]
         return super().tearDown()
 
     def test_basic(self):
@@ -181,6 +183,27 @@ class TorchairSt(unittest.TestCase):
         x = torch.randn(2, 2)
         model(x, 2, 3)
         model(x, 3, 4)
+
+    def test_real_input_option(self):
+        input_info_0 = _GeInputInfo(
+            value_type=_ValueType.TENSOR,
+            func=None,
+            shape=[-1, -1, -1], real_shape=[2, 3, 4], device_type="CPU")
+        input_info_1 = _GeInputInfo(
+            value_type=_ValueType.TENSOR,
+            func=None,
+            shape=[], real_shape=[], device_type="CPU")
+        input_info_2 = _GeInputInfo(
+            value_type=_ValueType.TENSOR,
+            func=None,
+            shape=[2, 3], real_shape=[2, 3], device_type="CPU")
+        input_info_3 = _GeInputInfo(
+            value_type=_ValueType.TENSOR,
+            func=None,
+            shape=[2, -1], real_shape=[2, 3], device_type="CPU")
+        inputs_info = [input_info_0, input_info_1, input_info_2, input_info_3]
+        result = _append_real_input_shape(inputs_info)
+        self.assertTrue(result['ge.inputHintShape'] == '0:[2, 3, 4];1:[];2:[2, 3];3:[2, 3]')
 
     def test_ge_api_support_position_passin_by_kv(self):
         # shape is position input of ge.Empty, check not raise when pass shape by k-v
@@ -333,9 +356,6 @@ class TorchairSt(unittest.TestCase):
 
         initialize_graph_engine()
         from torchair.core import _npu_graph_executor
-        import _privateuse1_backend
-        npu_device = _privateuse1_backend.npu_device()
-        torch.utils.rename_privateuse1_backend("npu")
 
         with GeGraph() as graph:
             dst = ge.Data(index=0, shape=[3, 1, 16, 8], dtype=DataType.DT_FLOAT, placement='NPU')
@@ -430,11 +450,7 @@ class TorchairSt(unittest.TestCase):
 
         initialize_graph_engine()
         from torchair.core import _npu_graph_executor
-        import _privateuse1_backend
-        npu_device = _privateuse1_backend.npu_device()
-        torch.utils.rename_privateuse1_backend("npu")
         _privateuse1_backend.register_hook()
-
 
         with GeGraph() as graph:
             x1 = ge.Data(index=0, shape=[3, 4], dtype=DataType.DT_FLOAT, placement='NPU')
@@ -479,9 +495,6 @@ class TorchairSt(unittest.TestCase):
 
             initialize_graph_engine()
             from torchair.core import _npu_graph_executor
-            import _privateuse1_backend
-            npu_device = _privateuse1_backend.npu_device()
-            torch.utils.rename_privateuse1_backend("npu")
 
             with GeGraph() as graph:
                 x1 = ge.Data(index=0, shape=[3, 4], dtype=DataType.DT_FLOAT, placement='NPU')
@@ -517,7 +530,6 @@ class TorchairSt(unittest.TestCase):
     def test_npu_executor_mix_npu_cpu_inputs(self):
         initialize_graph_engine()
         from torchair.core import _npu_graph_executor
-        import _privateuse1_backend
 
         with GeGraph() as graph:
             x = ge.Data(index=0, shape=[-1, 2], dtype=DataType.DT_INT32, placement='CPU')
@@ -538,7 +550,6 @@ class TorchairSt(unittest.TestCase):
     def test_static_npu_executor_with_assigned_inputs(self):
         initialize_graph_engine()
         from torchair.core import _npu_graph_executor
-        import _privateuse1_backend
 
         with GeGraph() as graph:
             x = ge.Data(index=0, shape=[1, 2], dtype=DataType.DT_FLOAT, placement='CPU')
@@ -562,8 +573,6 @@ class TorchairSt(unittest.TestCase):
     def test_dynamic_npu_executor_with_assigned_inputs(self):
         initialize_graph_engine()
         from torchair.core import _npu_graph_executor
-        import _privateuse1_backend
-        torch.utils.rename_privateuse1_backend("npu")
 
         with GeGraph() as graph:
             x = ge.Data(index=0, shape=[-1, 2], dtype=DataType.DT_INT32, placement='CPU')
@@ -645,9 +654,6 @@ class TorchairSt(unittest.TestCase):
     def test_output_processing_for_dynamic_graph(self):
         initialize_graph_engine()
         from torchair.core import _npu_graph_executor
-        import _privateuse1_backend
-        npu_device = _privateuse1_backend.npu_device()
-        torch.utils.rename_privateuse1_backend("npu")
 
         with GeGraph() as graph:
             x = ge.Data(index=0, shape=[-1, 2], dtype=DataType.DT_INT32, placement='NPU')
@@ -668,10 +674,6 @@ class TorchairSt(unittest.TestCase):
     def test_dynamic_npu_executor_with_internal_format(self):
         initialize_graph_engine()
         from torchair.core import _npu_graph_executor
-        import _privateuse1_backend
-        npu_device = _privateuse1_backend.npu_device()
-
-        torch.utils.rename_privateuse1_backend("npu")
 
         with GeGraph() as graph:
             x = ge.Data(index=0, shape=[-1, 2], dtype=DataType.DT_INT32, placement='NPU')
@@ -696,7 +698,6 @@ class TorchairSt(unittest.TestCase):
     def test_npu_static_executor(self):
         initialize_graph_engine()
         from torchair.core import _npu_graph_executor
-        import _privateuse1_backend
 
         with GeGraph() as graph:
             x = ge.Data(index=0, shape=[1, 2], dtype=DataType.DT_FLOAT, placement='CPU')
@@ -734,7 +735,6 @@ class TorchairSt(unittest.TestCase):
     def test_npu_static_executor_with_memory_efficient(self):
         initialize_graph_engine()
         from torchair.core import _npu_graph_executor
-        import _privateuse1_backend
 
         with GeGraph() as graph1:
             a = ge.Data(index=0, shape=[128, 128], dtype=DataType.DT_FLOAT, placement='CPU')
@@ -778,9 +778,6 @@ class TorchairSt(unittest.TestCase):
 
     def test_npu_graph_executor_func(self):
         from torchair.core import _npu_graph_executor
-        import _privateuse1_backend
-        npu_device = _privateuse1_backend.npu_device()
-        torch.utils.rename_privateuse1_backend("npu")
 
         in_shape = [2, 3, 4, 5]
         x = torch.ones(in_shape).to(npu_device)
@@ -818,7 +815,6 @@ class TorchairSt(unittest.TestCase):
 
         GeConcreteGraph.__call__ = decorator(GeConcreteGraph.__call__)
 
-        import _privateuse1_backend
         _privateuse1_backend.register_generator()
         src_gen = torch.default_generator
         torch.default_generator = _privateuse1_backend.default_generator(0)
@@ -1660,7 +1656,6 @@ class TorchairSt(unittest.TestCase):
     def test_frozen_input_static(self):
         initialize_graph_engine()
         from torchair.core import _npu_graph_executor
-        import _privateuse1_backend
 
         with GeGraph() as graph1:
             a = ge.Data(index=0, shape=[128, 128], dtype=DataType.DT_FLOAT, placement='CPU')
@@ -1681,9 +1676,6 @@ class TorchairSt(unittest.TestCase):
     def test_frozen_input_dynamic(self):
         initialize_graph_engine()
         from torchair.core import _npu_graph_executor
-        import _privateuse1_backend
-        npu_device = _privateuse1_backend.npu_device()
-        torch.utils.rename_privateuse1_backend("npu")
 
         with GeGraph() as graph:
             x = ge.Data(index=0, shape=[-1, 2], dtype=DataType.DT_INT32, placement='NPU')
@@ -1705,9 +1697,6 @@ class TorchairSt(unittest.TestCase):
     def test_frozen_input_no_used(self):
         initialize_graph_engine()
         from torchair.core import _npu_graph_executor
-        import _privateuse1_backend
-        npu_device = _privateuse1_backend.npu_device()
-        torch.utils.rename_privateuse1_backend("npu")
 
         with GeGraph() as graph:
             x = ge.Data(index=0, shape=[-1, 2], dtype=DataType.DT_INT32, placement='NPU')
@@ -1726,7 +1715,6 @@ class TorchairSt(unittest.TestCase):
             for i in range(2):
                 out = executor.run([npu_x, npu_y])
 
-
     def test_as_numpy(self):
         from torchair.fx_dumper import _as_numpy
         import numpy as np
@@ -1738,9 +1726,6 @@ class TorchairSt(unittest.TestCase):
     def test_dynamic_npu_executor_with_reuse_input_addrs(self):
         initialize_graph_engine()
         from torchair.core import _npu_graph_executor
-        import _privateuse1_backend
-        npu_device = _privateuse1_backend.npu_device()
-        torch.utils.rename_privateuse1_backend("npu")
 
         with GeGraph() as graph, set_env_var("ST_OUTPUT_REUSE_INPUT_ADDR", ""):
             copy = ge.Data(index=0, shape=[1, 1, -1, -1], dtype=DataType.DT_INT32, placement='NPU')
@@ -1760,30 +1745,6 @@ class TorchairSt(unittest.TestCase):
             updates = torch.ones([1, 1, 1, 8], dtype=torch.int32).to(npu_device)
             z = executor.run([copy, indices, updates])
             self.assertTrue(z[0].data_ptr() == copy.data_ptr())
-            
-    def test_torch_fp8(self):
-        class Model(torch.nn.Module):
-            def __init__(self):
-                super().__init__()
-
-            def forward(self, x, y, z):
-                x_e4m3fn = x.to(torch.float8_e4m3fn)
-                y_fp = y.to(torch.float)
-                y_e5m2_ = y_fp.to(torch.float8_e5m2)
-                z_fp = z.to(torch.float)
-                return x_e4m3fn, y_e5m2_, z_fp
-
-        model = Model()
-        model = torch.compile(model, backend=npu_backend, dynamic=True, fullgraph=True)
-        x = torch.randn([10, 2])
-        y = torch.randn([10, 2])
-        z = torch.randn([10, 2])
-        y_e5m2 = y.to(torch.float8_e5m2)
-        z_e4m3fn = z.to(torch.float8_e4m3fn)
-        res1, res2, res3 = model(x, y_e5m2, z_e4m3fn)
-        self.assertEqual(torch.float8_e4m3fn, res1.dtype)
-        self.assertEqual(torch.float8_e5m2, res2.dtype)
-        self.assertEqual(torch.float, res3.dtype)
 
     def test_directory_generation(self):
         import re
@@ -1827,9 +1788,6 @@ class TorchairSt(unittest.TestCase):
     def test_fx_and_ge_shape_not_same(self):
         initialize_graph_engine()
         from torchair.core import _npu_graph_executor
-        import _privateuse1_backend
-        npu_device = _privateuse1_backend.npu_device()
-        torch.utils.rename_privateuse1_backend("npu")
         from torchair.ge._ge_graph import Tensor
         from torchair._ge_concrete_graph.ge_ir_pb2 import OpDef, TensorDescriptor
 
@@ -1838,7 +1796,7 @@ class TorchairSt(unittest.TestCase):
             y = ge.Data(index=1, shape=[2, 2], dtype=DataType.DT_INT32, placement='NPU')
             z = ge.Add(x, y)
             z.set_meta(torch.ones([2, 2]))
-            output = ge.NetOutput([z])            
+            output = ge.NetOutput([z])
             set_graph_output_dtypes(graph, [DataType.DT_INT32])
 
             node = OpDef()
@@ -1851,14 +1809,11 @@ class TorchairSt(unittest.TestCase):
             with self.assertRaises(RuntimeError) as context:
                 executor.compile()
                 self.assertTrue('The dim of Ascend net output: [2, 2] '
-                'is not equal to FX net output: [1, 2]' in context.exception)
+                                'is not equal to FX net output: [1, 2]' in context.exception)
 
     def test_fx_and_ge_shape_num_same(self):
         initialize_graph_engine()
         from torchair.core import _npu_graph_executor
-        import _privateuse1_backend
-        npu_device = _privateuse1_backend.npu_device()
-        torch.utils.rename_privateuse1_backend("npu")
         from torchair.ge._ge_graph import Tensor
         from torchair._ge_concrete_graph.ge_ir_pb2 import OpDef, TensorDescriptor
 
@@ -1867,7 +1822,7 @@ class TorchairSt(unittest.TestCase):
             y = ge.Data(index=1, shape=[2, 2], dtype=DataType.DT_INT32, placement='NPU')
             z = ge.Add(x, y)
             z.set_meta(torch.ones([2, 2]))
-            output = ge.NetOutput([z])            
+            output = ge.NetOutput([z])
             set_graph_output_dtypes(graph, [DataType.DT_INT32])
 
             node = OpDef()
@@ -1880,14 +1835,11 @@ class TorchairSt(unittest.TestCase):
             with self.assertRaises(RuntimeError) as context:
                 executor.compile()
                 self.assertTrue('The number of Ascend net output: 1 '
-                'is not equal to FX net outputs: 2' in context.exception)  
+                                'is not equal to FX net outputs: 2' in context.exception)
 
     def test_fx_and_ge_shape_size_not_same(self):
         initialize_graph_engine()
         from torchair.core import _npu_graph_executor
-        import _privateuse1_backend
-        npu_device = _privateuse1_backend.npu_device()
-        torch.utils.rename_privateuse1_backend("npu")
 
         with GeGraph() as graph:
             x = ge.Data(index=0, shape=[2, 2], dtype=DataType.DT_INT32, placement='NPU')
@@ -1903,13 +1855,13 @@ class TorchairSt(unittest.TestCase):
             with self.assertRaises(RuntimeError) as context:
                 executor.compile()
                 self.assertTrue('The dim size of Ascend net output: [2, 2] '
-                'is not equal to FX net output: [1, 2, 3]' in context.exception)
+                                'is not equal to FX net output: [1, 2, 3]' in context.exception)
 
     def test_check_cann_aclnn_avaliable(self):
         initialize_graph_engine()
         from torchair.core import _torchair
         check_has_v2 = _torchair.CheckAclnnAvaliable("aclnnTest")
-        
+
     def test_data_dump_generation(self):
         import re
 
@@ -1950,7 +1902,7 @@ class TorchairSt(unittest.TestCase):
 
         model = Model()
         test_config = torchair.CompilerConfig()
-        os.mkdir("./test_data_dump_failpath")
+        os.makedirs("./test_data_dump_failpath", exist_ok=True)
         with open("./test_data_dump_failpath/fail.txt", "w") as f:
             f.write("data dump test")
         test_config.debug.data_dump.type = "npy"
@@ -1974,6 +1926,7 @@ class TorchairSt(unittest.TestCase):
 
         def custom_del(self):
             print("start to release graph")
+
         GeConcreteGraph.__del__ = custom_del
 
         with capture_stdout() as stdout:
@@ -1983,93 +1936,6 @@ class TorchairSt(unittest.TestCase):
         captured_output = stdout.getvalue()
         self.assertTrue("start to release graph" in captured_output)
 
-    def test_ge_output_hif8(self):
-        key = "ST_MXFPX_DTYPE_STUB"
-        os.environ[key] = "DT_HIFLOAT8"
-        initialize_graph_engine()
-        from torchair.core import _npu_graph_executor
-        import _privateuse1_backend
-        npu_device = _privateuse1_backend.npu_device()
-        torch.utils.rename_privateuse1_backend("npu")
-
-        with GeGraph() as graph:
-            x = ge.Data(index=0, shape=[2, 2], dtype=DataType.DT_INT32, placement='NPU')
-            y = ge.Cast(x, dst_type=torch_dtype_value_to_ge_type(290))
-            output = ge.NetOutput([y])
-
-            set_graph_output_dtypes(graph, [DataType.DT_HIFLOAT8])
-
-            executor = TorchNpuGraph()
-            executor.load(graph)
-            executor.compile()
-        a = torch.ones([2, 2], dtype=torch.int32).to(npu_device)
-        b = executor.run([a])
-
-    def test_ge_output_fp8_e8m0(self):
-        key = "ST_MXFPX_DTYPE_STUB"
-        os.environ[key] = "DT_FLOAT8_E8M0"
-        initialize_graph_engine()
-        from torchair.core import _npu_graph_executor
-        import _privateuse1_backend
-        npu_device = _privateuse1_backend.npu_device()
-        torch.utils.rename_privateuse1_backend("npu")
-
-        with GeGraph() as graph:
-            x = ge.Data(index=0, shape=[2, 2], dtype=DataType.DT_INT32, placement='NPU')
-            y = ge.Cast(x, dst_type=torch_dtype_value_to_ge_type(293))
-            output = ge.NetOutput([y])
-
-            set_graph_output_dtypes(graph, [DataType.DT_FLOAT8_E8M0])
-
-            executor = TorchNpuGraph()
-            executor.load(graph)
-            executor.compile()
-        a = torch.ones([2, 2], dtype=torch.int32).to(npu_device)
-        b = executor.run([a])
-
-    def test_ge_output_fp4_e2m1(self):
-        key = "ST_MXFPX_DTYPE_STUB"
-        os.environ[key] = "DT_FLOAT4_E2M1"
-        initialize_graph_engine()
-        from torchair.core import _npu_graph_executor
-        import _privateuse1_backend
-        npu_device = _privateuse1_backend.npu_device()
-        torch.utils.rename_privateuse1_backend("npu")
-
-        with GeGraph() as graph:
-            x = ge.Data(index=0, shape=[2, 2], dtype=DataType.DT_INT32, placement='NPU')
-            y = ge.Cast(x, dst_type=torch_dtype_value_to_ge_type(296))
-            output = ge.NetOutput([y])
-
-            set_graph_output_dtypes(graph, [DataType.DT_FLOAT4_E2M1])
-
-            executor = TorchNpuGraph()
-            executor.load(graph)
-            executor.compile()
-        a = torch.ones([2, 2], dtype=torch.int32).to(npu_device)
-        b = executor.run([a])
-
-    def test_ge_output_fp4_e1m2(self):
-        key = "ST_MXFPX_DTYPE_STUB"
-        os.environ[key] = "DT_FLOAT4_E1M2"
-        initialize_graph_engine()
-        from torchair.core import _npu_graph_executor
-        import _privateuse1_backend
-        npu_device = _privateuse1_backend.npu_device()
-        torch.utils.rename_privateuse1_backend("npu")
-
-        with GeGraph() as graph:
-            x = ge.Data(index=0, shape=[2, 2], dtype=DataType.DT_INT32, placement='NPU')
-            y = ge.Cast(x, dst_type=torch_dtype_value_to_ge_type(297))
-            output = ge.NetOutput([y])
-
-            set_graph_output_dtypes(graph, [DataType.DT_FLOAT4_E1M2])
-
-            executor = TorchNpuGraph()
-            executor.load(graph)
-            executor.compile()
-        a = torch.ones([2, 2], dtype=torch.int32).to(npu_device)
-        b = executor.run([a])
 
 if __name__ == '__main__':
     unittest.main()

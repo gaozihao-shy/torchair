@@ -11,6 +11,7 @@ import time
 import os
 import warnings
 import sympy
+from packaging import version
 
 import torch
 from torch.fx.node import Argument, Target
@@ -35,8 +36,9 @@ from torchair._ge_concrete_graph.graph_pass import optimize_sym_pack, optimize_r
     replace_data_to_refdata, get_frozen_flag, frozen_data_by_constplaceholder
 from torchair._ge_concrete_graph.utils import convert_to_tensorboard, dump_graph, force_op_unknown_shape, \
     is_host_data_tensor, get_used_sym_value_mapping, Placement, compute_value_of_sym, \
-    generate_sym_exper, get_sym_int_value, generate_shape_from_tensor, update_op_input_name_from_mapping, \
-    is_zero_element_tensor, flatten_meta_outputs, make_real_tensor_like, get_used_syms_in_meta
+    generate_sym_exper, get_sym_int_value, generate_shape_from_tensor, generate_real_shape_from_tensor,  \
+    update_op_input_name_from_mapping, is_zero_element_tensor, flatten_meta_outputs, \
+    make_real_tensor_like, get_used_syms_in_meta, _append_real_input_shape
 from torchair._ge_concrete_graph.hcom_utils import record_pg_to_graph, codegen_refresh_cache_pgname, \
     rename_cached_pgname
 from torchair._ge_concrete_graph.supported_declaration import Support
@@ -187,7 +189,7 @@ def get_meta_outputs(meta_outputs):
 
 def set_ge_outputs(ge_outputs, meta_outputs):
     if isinstance(ge_outputs, ge.Tensor):
-        ge_outputs.set_meta(meta_outputs, ge_outputs)
+        ge_outputs.set_meta(meta_outputs)
     elif isinstance(ge_outputs, int):
         if not isinstance(meta_outputs, (torch.SymInt, int)):
             raise AssertionError("meta_outputs must be a torch.SymInt or an integer.")
@@ -794,20 +796,28 @@ class GeConcreteGraph(ConcreteGraphBase):
             data = ge.Data(index=data_index, dtype=sym_to_ge_dtype(meta_outputs), shape=[], placement='CPU',
                            node_name=target)
             input_info = _GeInputInfo(value_type=_ValueType.TENSOR, func=_ValueInput(data_index), shape=[],
-                                      device_type="CPU")
+                                      device_type="CPU", real_shape=[])
         else:
             if not isinstance(meta_outputs, torch.Tensor):
                 raise AssertionError("meta_outputs must be instance of torch.Tensor")
             self._all_meta_tensor_input[data_index] = meta_outputs
             dtype = torch_type_to_ge_type(meta_outputs.dtype)
             shape = generate_shape_from_tensor(meta_outputs)
+            real_shape = generate_real_shape_from_tensor(meta_outputs)
             placement = 'CPU' if (meta_outputs.device is None or meta_outputs.device.type == 'cpu') else 'NPU'
             data = ge.Data(index=data_index, dtype=dtype, shape=shape, placement=placement, node_name=target)
+            value_type = _ValueType.TENSOR
+            if isinstance(meta_outputs, torch.nn.Parameter):
+                value_type = _ValueType.PARAMETER
+            elif hasattr(meta_outputs, "_dynamo_static_input_type"):
+                value_type = _ValueType.STATIC_TENSOR
+
             input_info = _GeInputInfo(
-                value_type=_ValueType.PARAMETER if isinstance(meta_outputs, torch.nn.Parameter) else _ValueType.TENSOR,
+                value_type=value_type,
                 func=_TensorInput(data_index) if meta_outputs.is_contiguous() else _DiscontiguousTensorInput(
                     data_index),
-                shape=shape, dim_gears=get_dim_gears(meta_outputs) or {}, device_type=placement)
+                shape=shape, dim_gears=get_dim_gears(meta_outputs) or {}, device_type=placement,
+                real_shape=real_shape)
 
         data.set_meta(meta_outputs)
         self.graph.record_input_info(data.node.name, input_info)
@@ -994,15 +1004,22 @@ class GeConcreteGraph(ConcreteGraphBase):
         local_compile_options.update(generate_dynamic_dims_option(self.graph.named_inputs_info,
                                      self.config.inference_config.dynamic_gears_merge_policy.value))
         if self._config.experimental_config.frozen_parameter:
-            warnings.warn(f'When enable frozen_parameter, Parameters will be considered frozen.'
-                          'Please make sure that the Parameters data address remain the same '
-                          'throughout the program runtime.')
+            if version.parse(torch.__version__) < version.parse("2.5.1"):
+                warnings.warn('When enable frozen_parameter, Parameters will be considered frozen. '
+                              'Please make sure that the Parameters data address remain the same '
+                              'throughout the program runtime.')
+            else:
+                warnings.warn('When enable frozen_parameter, Parameters and input tensors with immutable data_ptr '
+                              'marked by `torch._dynamo.mark_static_address()` will be considered frozen. '
+                              'Please make sure that the Parameters data address remain the same '
+                              'throughout the program runtime.')
             optimize_frozen_flag_list = get_frozen_flag(self._input_info_list)
         else:
             optimize_frozen_flag_list = [0] * len(self._input_info_list)
         if len(optimize_frozen_flag_list) != 0:
             local_compile_options["frozenInput"] = ",".join(str(x) for x in optimize_frozen_flag_list)
         local_compile_options["ge.exec.allTensorNotEmpty"] = '0' if self._has_empty_tensor else '1'
+        local_compile_options.update(_append_real_input_shape(self._input_info_list))
         logger.info("local compile options:")
         for k, v in local_compile_options.items():
             logger.info(f"  {k}: {v}")
