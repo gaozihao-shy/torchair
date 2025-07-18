@@ -16,6 +16,7 @@ def convert_npu_grouped_matmul_swiglu_quant(
     x_scale: Tensor,
     output: Tensor = None,
     output_scale: Tensor = None,
+    output_offset: Tensor = None,
     meta_outputs: Any = None
 ):
     return torchair.ge.custom_op(
@@ -29,5 +30,5 @@ def convert_npu_grouped_matmul_swiglu_quant(
         },
         attrs={
         },
-        outputs=['output', 'output_scale']
+        outputs=['output', 'output_scale', 'output_offset']
     )
