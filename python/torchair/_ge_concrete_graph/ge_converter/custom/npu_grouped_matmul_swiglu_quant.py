@@ -8,9 +8,16 @@ from torchair.ge import Tensor
 
 
 @register_fx_node_ge_converter(torch.ops.npu.npu_grouped_matmul_swiglu_quant.default)
-def convert_npu_grouped_matmul_swiglu_quant(x: Tensor, weight: Tensor, group_list: Tensor, weight_scale: Tensor,
-                                            x_scale: Tensor, output: Tensor = None, output_scale: Tensor = None,
-                                            meta_outputs: Any = None):
+def convert_npu_grouped_matmul_swiglu_quant(
+    x: Tensor,
+    weight: Tensor,
+    group_list: Tensor,
+    weight_scale: Tensor,
+    x_scale: Tensor,
+    output: Tensor = None,
+    output_scale: Tensor = None,
+    meta_outputs: Any = None
+):
     return torchair.ge.custom_op(
         "GroupedMatmulSwigluQuant",
         inputs={
