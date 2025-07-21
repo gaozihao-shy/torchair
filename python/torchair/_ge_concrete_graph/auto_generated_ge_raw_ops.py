@@ -18607,6 +18607,83 @@ def IncreFlashAttention(query: Tensor,
 
     return attention_out
 
+#This api is auto-generated from IR NativeSparseAttention
+@auto_convert_to_tensor([True], [False])
+def NativeSparseAttention(inputs: List[Tensor], *, size_of_outputs: int, epsilon_cq: float=0.000010, epsilon_ckv: float=0.000010, cache_mode: str="PA_BSND", block_size: int=128, softmax_scale: float=1.000000, cmp_mode: str="mlp", slc_block_size: int=64, cmp_block_size: int=32, cmp_stride: int=16, front: int=1, near: int=2, k: int=16, win: int=512, gate_mode: str="standard", sparse_mode: int=-1, dependencies=[], node_name=None):
+"""REG_OP(NativeSparseAttention)\n
+.DYNAMIC_INPUT(inputs, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT, DT_INT8, DT_INT32, DT_INT64}))\n
+.DYNAMIC_OUTPUT(outputs, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT, DT_INT8, DT_INT32, DT_INT64}))\n
+.ATTR(epsilon_cq, Float, 1e-05)\n
+.ATTR(epsilon_ckv, Float, 1e-05)\n
+.ATTR(cache_mode, String, "PA_BSND")\n
+.ATTR(block_size, Int, 128)\n
+.ATTR(softmax_scale, Float, 1.0)\n
+.ATTR(cmp_mode, String, "mlp")\n
+.ATTR(slc_block_size, Int, 64)\n
+.ATTR(cmp_block_size, Int, 32)\n
+.ATTR(cmp_stride, Int, 16)\n
+.ATTR(front, Int, 1)\n
+.ATTR(near, Int, 2)\n
+.ATTR(k, Int, 16)\n
+.ATTR(win, Int, 512)\n
+.ATTR(gate_mode, String, "standard")\n
+.ATTR(sparse_mode, Int, -1)\n
+"""
+
+    # process inputs
+    inputs = {
+        "inputs": inputs,
+    }
+
+    # process attrs
+    attrs = {
+        "epsilon_cq": attr.Float(epsilon_cq),
+        "epsilon_ckv": attr.Float(epsilon_ckv),
+        "cache_mode": attr.Str(cache_mode),
+        "block_size": attr.Int(block_size),
+        "softmax_scale": attr.Float(softmax_scale),
+        "cmp_mode": attr.Str(cmp_mode),
+        "slc_block_size": attr.Int(slc_block_size),
+        "cmp_block_size": attr.Int(cmp_block_size),
+        "cmp_stride": attr.Int(cmp_stride),
+        "front": attr.Int(front),
+        "near": attr.Int(near),
+        "k": attr.Int(k),
+        "win": attr.Int(win),
+        "gate_mode": attr.Str(gate_mode),
+        "sparse_mode": attr.Int(sparse_mode),
+    }
+
+    # process outputs
+    outputs = [
+    ("outputs", size_of_outputs),
+    ]
+
+    return ge_op(
+        op_type="NativeSparseAttention",
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
+        dependencies=dependencies,
+        ir=IrDef("NativeSparseAttention") \
+        .dynamic_input("inputs", "DT_FLOAT16, DT_BF16, DT_FLOAT, DT_INT8, DT_INT32, DT_INT64") \
+        .attr("epsilon_cq", attr.Float(0.000010)) \
+        .attr("epsilon_ckv", attr.Float(0.000010)) \
+        .attr("cache_mode", attr.Str("PA_BSND")) \
+        .attr("block_size", attr.Int(128)) \
+        .attr("softmax_scale", attr.Float(1.000000)) \
+        .attr("cmp_mode", attr.Str("mlp")) \
+        .attr("slc_block_size", attr.Int(64)) \
+        .attr("cmp_block_size", attr.Int(32)) \
+        .attr("cmp_stride", attr.Int(16)) \
+        .attr("front", attr.Int(1)) \
+        .attr("near", attr.Int(2)) \
+        .attr("k", attr.Int(16)) \
+        .attr("win", attr.Int(512)) \
+        .attr("gate_mode", attr.Str("standard")) \
+        .attr("sparse_mode", attr.Int(-1)) \
+        .dynamic_output("outputs" , "DT_FLOAT16, DT_BF16, DT_FLOAT, DT_INT8, DT_INT32, DT_INT64")
+    )
 
 # This api is auto-generated from IR MlaProlog
 @auto_convert_to_tensor([False, False, False, False, False, False, False, False, False, False,
