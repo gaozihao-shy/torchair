@@ -18632,7 +18632,7 @@ def NativeSparseAttention(inputs: List[Tensor], *, size_of_outputs: int, epsilon
 
     # process inputs
     inputs = {
-        "inputs": inputs,
+        "x": inputs,
     }
 
     # process attrs
@@ -18656,7 +18656,7 @@ def NativeSparseAttention(inputs: List[Tensor], *, size_of_outputs: int, epsilon
 
     # process outputs
     outputs = [
-    ("outputs", size_of_outputs),
+    ("y", size_of_outputs),
     ]
 
     return ge_op(
@@ -18666,7 +18666,7 @@ def NativeSparseAttention(inputs: List[Tensor], *, size_of_outputs: int, epsilon
         outputs=outputs,
         dependencies=dependencies,
         ir=IrDef("NativeSparseAttention") \
-        .dynamic_input("inputs", "DT_FLOAT16, DT_BF16, DT_FLOAT, DT_INT8, DT_INT32, DT_INT64") \
+        .dynamic_input("x", "DT_FLOAT16, DT_BF16, DT_FLOAT, DT_INT8, DT_INT32, DT_INT64") \
         .attr("epsilon_cq", attr.Float(0.000010)) \
         .attr("epsilon_ckv", attr.Float(0.000010)) \
         .attr("cache_mode", attr.Str("PA_BSND")) \
@@ -18682,7 +18682,7 @@ def NativeSparseAttention(inputs: List[Tensor], *, size_of_outputs: int, epsilon
         .attr("win", attr.Int(512)) \
         .attr("gate_mode", attr.Str("standard")) \
         .attr("sparse_mode", attr.Int(-1)) \
-        .dynamic_output("outputs" , "DT_FLOAT16, DT_BF16, DT_FLOAT, DT_INT8, DT_INT32, DT_INT64")
+        .dynamic_output("y" , "DT_FLOAT16, DT_BF16, DT_FLOAT, DT_INT8, DT_INT32, DT_INT64")
     )
 
 # This api is auto-generated from IR MlaProlog
