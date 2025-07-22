@@ -44215,7 +44215,8 @@ def DynamicQuant(x: Tensor, smooth_scales: Optional[Tensor], group_index: Option
 
 # This api is auto-generated from IR DynamicQuantV2
 @auto_convert_to_tensor([False, False, False], [False, True, True])
-def DynamicQuantV2(x: Tensor, smooth_scales: Optional[Tensor], group_index: Optional[Tensor], *, dst_type: int=2, dependencies=[], node_name=None):
+def DynamicQuantV2(x: Tensor, smooth_scales: Optional[Tensor], group_index: Optional[Tensor], *, dst_type: int=2,
+    is_symmetrical: bool=False, quant_mode: str="pertoken", dependencies=[], node_name=None):
     """REG_OP(DynamicQuantV2)\n
 .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))\n
 .OPTIONAL_INPUT(smooth_scales, TensorType({DT_FLOAT16, DT_BF16}))\n
@@ -44257,6 +44258,8 @@ def DynamicQuantV2(x: Tensor, smooth_scales: Optional[Tensor], group_index: Opti
 
     # process attrs
     op.attr["dst_type"].i = dst_type
+    op.attr["is_symmetrical"].b = is_symmetrical
+    op.attr["quant_mode"].s = compat_as_bytes(quant_mode)
 
     # process outputs
     output_index = 0
