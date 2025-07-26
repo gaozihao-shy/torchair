@@ -80024,6 +80024,103 @@ def KvRmsNormRopeCache(kv: Tensor,
 
     return k_cache, ckv_cache, k_rope, c_kv
 
+@auto_convert_to_tensor([False, False, False, False, False, False, False, False, False], [False, False, False, False, False, False, False, False, False])
+def RopeQkRmsNormKStoreKvCache(qkv: Tensor,
+                            sin: Tensor,
+                            cos: Tensor,
+                            gamma: Tensor,
+                            k_scale: Tensor,
+                            v_scale: Tensor,
+                            index: Tensor,
+                            k_cache: Tensor,
+                            v_cache: Tensor,
+                            *,
+                            epsilon: float = 1e-5,
+                            q_head_num: int = 10,
+                            kv_head_num: int = 1,
+                            dependencies=[],
+                            node_name=None):
+    """REG_OP(RopeQkRmsNormKStoreKvCache)
+    .INPUT(qkv, TensorType({DT_BF16}))
+    .INPUT(sin, TensorType({DT_BF16}))
+    .INPUT(cos, TensorType({DT_BF16}))
+    .INPUT(gamma, TensorType({DT_FLOAT}))
+    .INPUT(k_scale, TensorType({DT_FLOAT}))
+    .INPUT(v_scale, TensorType({DT_FLOAT}))
+    .INPUT(index, TensorType({DT_INT64}))
+    .INPUT(k_cache, TensorType({DT_INT8}))
+    .INPUT(v_cache, TensorType({DT_INT8}))
+    .OUTPUT(q, TensorType({DT_BF16}))
+    .OUTPUT(k_cache, TensorType({DT_INT8}))
+    .OUTPUT(v_cache, TensorType({DT_INT8}))
+    .ATTR(epsilon, Float, 1e-5)
+    .ATTR(q_head_num, Int, 10)
+    .ATTR(kv_head_num, Int, 1)
+    .OP_END_FACTORY_REG(RopeQkRmsNormKStoreKvCache)
+    """
+
+    op = get_default_ge_graph().op.add()
+    op.type = "RopeQkRmsNormKStoreKvCache"
+    op.name = next_unique_name(node_name, "RopeQkRmsNormKStoreKvCache")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    op.input.append(qkv.tensor)
+    op.input_desc.add().CopyFrom(qkv.desc)
+    op.input_desc[-1].name = "qkv"
+
+    op.input.append(sin.tensor)
+    op.input_desc.add().CopyFrom(sin.desc)
+    op.input_desc[-1].name = "sin"
+
+    op.input.append(cos.tensor)
+    op.input_desc.add().CopyFrom(cos.desc)
+    op.input_desc[-1].name = "cos"
+
+    op.input.append(gamma.tensor)
+    op.input_desc.add().CopyFrom(gamma.desc)
+    op.input_desc[-1].name = "gamma"
+
+    op.input.append(k_scale.tensor)
+    op.input_desc.add().CopyFrom(k_scale.desc)
+    op.input_desc[-1].name = "k_scale"
+
+    op.input.append(v_scale.tensor)
+    op.input_desc.add().CopyFrom(v_scale.desc)
+    op.input_desc[-1].name = "v_scale"
+
+    op.input.append(index.tensor)
+    op.input_desc.add().CopyFrom(index.desc)
+    op.input_desc[-1].name = "index"
+
+    op.input.append(k_cache.tensor)
+    op.input_desc.add().CopyFrom(k_cache.desc)
+    op.input_desc[-1].name = "k_cache"
+
+    op.input.append(v_cache.tensor)
+    op.input_desc.add().CopyFrom(v_cache.desc)
+    op.input_desc[-1].name = "v_cache"
+
+    # process attrs
+    op.attr["epsilon"].f = epsilon
+    op.attr["q_head_num"].i = q_head_num
+    op.attr["kv_head_num"].i = kv_head_num
+
+    # process outputs
+    output_index = 0
+    op.output_desc.add().name = "q"
+    q = Tensor(op, output_index)
+    output_index += 1
+    op.output_desc.add().name = "k_cache"
+    k_cache = Tensor(op, output_index)
+    output_index += 1
+    op.output_desc.add().name = "v_cache"
+    v_cache = Tensor(op, output_index)
+
+    return q, k_cache, v_cache
 
 # This api is auto-generated from IR InterleaveRope
 @auto_convert_to_tensor([False, False, False], [False, False, False])
