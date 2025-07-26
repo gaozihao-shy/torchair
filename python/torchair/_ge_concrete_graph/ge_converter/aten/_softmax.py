@@ -49,7 +49,7 @@ def conveter_aten__softmax_out(
     Support(F32(32, 100, 100), -1, torch.float16),
     Support(F32(32, 100, 100), 1, torch.bfloat16),
     Support(F32(32, 100, 100), 1, torch.float),
-    Support(F32(32, 100, 100), 1, torch.double),
+    Support(F32(32, 100, 100), 1, torch.float64),
 ])
 @register_fx_node_ge_converter(torch.ops.aten._safe_softmax.default)
 def conveter_aten__safe_softmax_default(
@@ -59,7 +59,6 @@ def conveter_aten__safe_softmax_default(
     meta_outputs: TensorSpec = None
 ):
     """NB: aten::_safe_softmax(Tensor self, int dim, ScalarType? dtype=None) -> Tensor"""
-    result = ge.SoftmaxV2(self, axes=[dim], half_to_float=False)
     target_dtype = dtype if dtype else meta_outputs.dtype
-    result = dtype_promote(result, target_dtype=target_dtype)
-    return result
+    self = dtype_promote(self, target_dtype=target_dtype)
+    return ge.SoftmaxV2(self, axes=[dim], half_to_float=False)
