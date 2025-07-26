@@ -4,11 +4,12 @@ from typing import (
 )
 
 import torch
+from torch_npu.op_plugin.meta._meta_registrations import TORCH_DTYPE_MAP
 from torch import Generator, contiguous_format, inf, strided, SymInt
 from torch.types import Device, Number, _bool, _complex, _device, _dtype, _float, _int, _layout, _qscheme, _size
 from torchair._ge_concrete_graph import ge_apis as ge
 from torchair._ge_concrete_graph.fx2ge_converter import declare_supported, register_fx_node_ge_converter
-from torchair.ge._ge_graph import Tensor, TensorSpec, DataType
+from torchair.ge._ge_graph import Tensor, TensorSpec, DataType, torch_dtype_value_to_ge_proto_type, torch_dtype_value_to_ge_type
 from torchair._ge_concrete_graph.supported_declaration import _TypedTensor, F32, F16, F64, I32, I16, I64, I8, U8, BOOL, \
     Support
 from torchair._ge_concrete_graph.utils import dtype_promote
@@ -20,6 +21,12 @@ def fill_empty_tensorlist(input_data, desired_dtype):
     else:
         return input_data
 
+def fp8_quant_mode(x_dtype, w_dtype, scale):
+    if scale is None:
+        return False
+    if x_dtype == DataType.DT_FLOAT8_E4M3FN or x_dtype == DataType.DT_FLOAT8_E5M2:
+        return True
+    return False
 
 def convert_tensorlist_to_int4(input_data: List[Tensor]):
     input_dtype = input_data[0].dtype
@@ -51,16 +58,18 @@ def convert_scale_tensorlist(scales: List[Tensor]):
 
 def convert_ydtype(output_dtype: Optional[int] = None):
     y_dtype = -1
-    if output_dtype == torch.float16:
+    if output_dtype == TORCH_DTYPE_MAP[torch.float16]:
         y_dtype = 0
-    elif output_dtype == torch.bfloat16:
+    elif output_dtype == TORCH_DTYPE_MAP[torch.bfloat16]:
         y_dtype = 1
-    elif output_dtype == torch.int32:
+    elif output_dtype == TORCH_DTYPE_MAP[torch.int32]:
         y_dtype = 2
+    elif output_dtype == TORCH_DTYPE_MAP[torch.float32]:
+        y_dtype = 3
     elif output_dtype == torch.int8:
         raise ValueError("output_dtype not support int8 yet for graph mode")
     else:
-        raise ValueError(f"output_dtype should be float16, bfloat16 or int32, "
+        raise ValueError(f"output_dtype should be float16, bfloat16, float32 or int32, "
                             f"otherwise it should be None, but got {output_dtype}")
     return y_dtype
 
@@ -85,39 +94,47 @@ def conveter_npu_npu_grouped_matmul(
     act_type: Optional[int] = 0,
     tuning_config: Optional[List[int]] = None,
     output_dtype: Optional[int] = None,
+    x_dtype: Optional[int] = None,
+    weight_dtype: Optional[int] = None,
+    scale_dtype: Optional[int] = None,
+    per_token_scale_dtype: Optional[int] = None,
     meta_outputs: TensorSpec = None,
 ):
-    """NB: npu::npu_grouped_matmul(x, weight, *, bias=None, scale=None, offset=None, antiquant_scale=None, 
+    """NB: npu::npu_grouped_matmul(x, weight, *, bias=None, scale=None, offset=None, antiquant_scale=None,
             antiquant_offset=None, per_token_scale=None, group_list=None,
-            activation_input=None, activation_quant_offset=None, activation_quant_offset=None, 
+            activation_input=None, activation_quant_offset=None, activation_quant_offset=None,
             split_item=0, group_type=-1, group_list_type=0, act_type=0,
-            tuning_config=[0], output_dtype=None) -> Tensor[]
+            tuning_config=[0], output_dtype=None, x_dtype=None, weight_dtype=None, scale_dtype=None, per_token_scale_dtype=None) -> Tensor[]
     """
     tuning_config = tuning_config or [0]
-    x_dtype = x[0].dtype
+    intpu_x_dtype = x[0].dtype
+    w_dtype = weight[0].dtype
 
-    if x_dtype == DataType.DT_BF16:
-        bias = fill_empty_tensorlist(bias, DataType.DT_FLOAT)
-    elif x_dtype == DataType.DT_INT8:
-        bias = fill_empty_tensorlist(bias, DataType.DT_INT32)
+    if fp8_quant_mode(intpu_x_dtype, w_dtype, scale):
+        if bias is None:
+            bias = fill_empty_tensorlist(bias, DataType.DT_FLOAT)
     else:
-        bias = fill_empty_tensorlist(bias, x_dtype)
+        if intpu_x_dtype == DataType.DT_BF16:
+            bias = fill_empty_tensorlist(bias, DataType.DT_FLOAT)
+        elif intpu_x_dtype == DataType.DT_INT8:
+            bias = fill_empty_tensorlist(bias, DataType.DT_INT32)
+        else:
+            bias = fill_empty_tensorlist(bias, intpu_x_dtype)
 
     scale = fill_empty_tensorlist(scale, DataType.DT_UINT64)
     scale = convert_scale_tensorlist(scale)
     offset = fill_empty_tensorlist(offset, DataType.DT_FLOAT)
 
-    w_dtype = weight[0].dtype
-
-    if (x_dtype == DataType.DT_FLOAT16 or x_dtype == DataType.DT_BF16) and w_dtype == DataType.DT_INT8:
-        antiquant_scale = fill_empty_tensorlist(antiquant_scale, x_dtype)
-        antiquant_offset = fill_empty_tensorlist(antiquant_offset, x_dtype)
+    if (intpu_x_dtype == DataType.DT_FLOAT16 or intpu_x_dtype == DataType.DT_BF16) and w_dtype == DataType.DT_INT8:
+        antiquant_scale = fill_empty_tensorlist(antiquant_scale, intpu_x_dtype)
+        antiquant_offset = fill_empty_tensorlist(antiquant_offset, intpu_x_dtype)
     else:
         antiquant_scale = fill_empty_tensorlist(antiquant_scale, DataType.DT_FLOAT16)
         antiquant_offset = fill_empty_tensorlist(antiquant_offset, DataType.DT_FLOAT16)
 
     y_dtype = -1
-    if output_dtype is not None and x[0].dtype == DataType.DT_INT8:
+    x_quant_dtype_list = [DataType.DT_INT8, DataType.DT_FLOAT8_E4M3FN, DataType.DT_FLOAT8_E5M2]
+    if output_dtype is not None and x[0].dtype in x_quant_dtype_list:
         y_dtype = convert_ydtype(output_dtype)
 
     per_token_scale = per_token_scale[0] if per_token_scale is not None and len(per_token_scale) else None
@@ -126,6 +143,14 @@ def conveter_npu_npu_grouped_matmul(
         group_list = dtype_promote(group_list, target_dtype=torch.int64)
 
     w_list = convert_tensorlist_to_int4(weight)
+
+    if scale_dtype is not None:
+        scale[0] = ge.Bitcast(scale[0], type=torch_dtype_value_to_ge_type(scale_dtype))
+        scale[0].desc.dtype = torch_dtype_value_to_ge_proto_type(scale_dtype)
+
+    if per_token_scale_dtype is not None:
+        per_token_scale = ge.Bitcast(per_token_scale, type=torch_dtype_value_to_ge_type(per_token_scale_dtype))
+        per_token_scale.desc.dtype = torch_dtype_value_to_ge_proto_type(per_token_scale_dtype)
 
     return ge.GroupedMatmul(x, w_list, bias, scale, offset, antiquant_scale, antiquant_offset, group_list,
                             per_token_scale, split_item=split_item, dtype=y_dtype, transpose_weight=False,
