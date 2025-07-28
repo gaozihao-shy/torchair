@@ -156,7 +156,8 @@ class AclConcreteGraph(ConcreteGraphBase):
             # when use custom pool from user, do not enable mem pool reuse in same fx.
             self.config.debug.aclgraph.disable_mempool_reuse_in_same_fx = True
 
-        multi_stream_enabled = apply_event_closure_with_multi_stream(self.fx_graph)
+        multi_stream_enabled = apply_event_closure_with_multi_stream(self.fx_graph,
+                                                                     self._aclgraph_cache_info.fx_graph_name)
         logger.debug('after apply_stream_event_closure optimization, '
                      'multi_stream_enabled is %s, graph is %s.', multi_stream_enabled, self.fx_graph.graph)
 
