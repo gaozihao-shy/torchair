@@ -14,6 +14,9 @@ class _DataDumpConfig(NpuBaseConfig):
         self.quant_dumpable = OptionValue(False, [False, True])
         self.dump_step = RegexValue("", r'^(((\d+)|(\d+-{0,1}\d+))\|{0,1})*$', "0|1|2-5|6")
         self.dump_layer = RegexValue("", r'^[0-9a-zA-Z_" "/\\.]*$', "Mul_1 Add1 Conv2D_1")
+        self.dump_data = OptionValue('tensor', ['tensor', 'stats'])
+        self.enable_dump_debug = OptionValue(False, [False, True])
+        self.dump_debug_mode = OptionValue('all', ['aicore_overflow', 'atomic_overflow', 'all'])
 
         super(_DataDumpConfig, self).__init__()
 
@@ -21,6 +24,10 @@ class _DataDumpConfig(NpuBaseConfig):
         dump_option = {}
         if self.enable_dump:
             dump_option['ge.exec.enableDump'] = '1'
+        if self.enable_dump_debug:
+            dump_option['ge.exec.enableDumpDebug'] = '1'
+            dump_option['ge.exec.dumpDebugMode'] = self.dump_debug_mode.value
+        if self.enable_dump or self.enable_dump_debug:
             dump_option['ge.exec.dumpPath'] = self.dump_path.value
             dump_option['ge.exec.dumpMode'] = self.dump_mode.value
             dump_option["ge.quant_dumpable"] = "1" if self.quant_dumpable else "0"
@@ -28,4 +35,5 @@ class _DataDumpConfig(NpuBaseConfig):
                 dump_option['ge.exec.dumpStep'] = self.dump_step.value
             if self.dump_layer.value != "":
                 dump_option['ge.exec.dumpLayer'] = self.dump_layer.value
+            dump_option['ge.exec.dumpData'] = self.dump_data.value
         return {}, dump_option

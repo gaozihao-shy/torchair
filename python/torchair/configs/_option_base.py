@@ -91,6 +91,19 @@ class MustExistedPathValue(OptionValue):
             raise FileNotFoundError('Please set legal dir path, '
                                     + f'{str(v)} is not found or is not a file directory!')
         self._value = v
+        
+
+class MustExistedDumpConfigFile(OptionValue):
+    @property
+    def value(self):
+        return super().value
+
+    @value.setter
+    def value(self, v):
+        if v is None or not (os.path.exists(v) and v.endswith(".json")):
+            raise FileNotFoundError('Please set legal file path, '
+                                    + f'{str(v)} is not found or is in wrong file format!')
+        self._value = v
 
 
 class RegexValue(OptionValue):
