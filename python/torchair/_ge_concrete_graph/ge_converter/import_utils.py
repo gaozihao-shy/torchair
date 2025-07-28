@@ -14,5 +14,6 @@ from torchair._ge_concrete_graph.fx2ge_converter import register_fx_node_ge_conv
 from torchair.ge._ge_graph import DataType, Tensor, TensorSpec
 from torchair.ge._ge_graph import is_sym
 from torchair._ge_concrete_graph.utils import dtype_promote
-from torchair._ge_concrete_graph.supported_declaration import F32, F16, I32, Support
+from torchair._ge_concrete_graph.supported_declaration import _TypedTensor, F32, F16, BF16, F64, I32, I16, I64, \
+    I8, U8, BOOL, Support
 
