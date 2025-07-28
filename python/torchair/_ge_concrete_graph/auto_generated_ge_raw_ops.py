@@ -35948,18 +35948,20 @@ def QuantUpdateScatter(var: Tensor,
                        reduce: str,
                        axis: int = 0,
                        quant_axis: int = 1,
+                       round_mode: str = 'rint',
                        dependencies=[],
                        node_name=None):
     """REG_OP(QuantUpdateScatter)\n
-.INPUT(var, TensorType({DT_INT32, DT_INT8, DT_UINT8}))\n
+.INPUT(var, TensorType({DT_INT8, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2, DT_HIFLOAT8}))\n
 .INPUT(indices, TensorType::IndexNumberType())\n
 .INPUT(updates, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))\n
 .INPUT(quant_scales, TensorType({DT_FLOAT, DT_BF16}))\n
 .OPTIONAL_INPUT(quant_zero_points, TensorType({DT_INT8, DT_UINT8, DT_INT32, DT_BF16}))\n
-.OUTPUT(var, TensorType({DT_INT32, DT_INT8, DT_UINT8}))\n
+.OUTPUT(var, TensorType({DT_INT8, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2, DT_HIFLOAT8}))\n
 .REQUIRED_ATTR(reduce, String)\n
 .ATTR(axis, Int, 0)\n
 .ATTR(quant_axis, Int, 1)\n
+.ATTR(round_mode, String, "rint")\n
 """
 
     op = get_default_ge_graph().op.add()
@@ -35996,6 +35998,7 @@ def QuantUpdateScatter(var: Tensor,
     op.attr["reduce"].s = compat_as_bytes(reduce)
     op.attr["axis"].i = axis
     op.attr["quant_axis"].i = quant_axis
+    op.attr["round_mode"].s = compat_as_bytes(round_mode)
 
     # process outputs
     output_index = 0
