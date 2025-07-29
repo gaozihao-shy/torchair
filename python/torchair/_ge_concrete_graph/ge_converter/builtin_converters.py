@@ -1,4 +1,4 @@
-from torchair._ge_concrete_graph.get_converter.import_utils import *
+from torchair._ge_concrete_graph.ge_converter.import_utils import *
 
 
 @register_fx_node_ge_converter(operator.add)
