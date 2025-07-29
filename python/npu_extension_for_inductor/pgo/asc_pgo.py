@@ -1,18 +1,22 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
 import os
 import logging
+from typing import List
 from pathlib import Path
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait, ALL_COMPLETED
+import argparse
 import subprocess
 import queue
 import torch
 import torch_npu
+
 
 device_pool = queue.Queue()
 device_count = 0
 
 
 def is_device_available(device_id: int) -> bool:
+    """检查指定的 NPU 设备是否可用"""
     try:
         torch_npu.npu.set_device(device_id)
         _ = torch.tensor([1.0], device=f'npu:{device_id}')
@@ -22,6 +26,7 @@ def is_device_available(device_id: int) -> bool:
 
 
 def initialize_device_pool() -> None:
+    """初始化设备池"""
     global device_count
     for i in range(torch_npu.npu.device_count()):
         if is_device_available(i):
@@ -43,6 +48,41 @@ def execute_pgo(pgo_path: str) -> None:
         device_pool.put(device_id)
 
 
+def get_compile_concurrency(cli_max: int = 0) -> int:
+    """获取编译并发数，优先使用命令行参数，否则按CPU核心数/4，最大不超过64"""
+    cpu_count = os.cpu_count() or 1
+    default_concurrency = max(1, cpu_count // 4)
+    max_concurrency = 64
+
+    # 如果cli_max为0或None，则用default_concurrency，否则用cli_max
+    concurrency = cli_max if cli_max else default_concurrency
+    return min(concurrency, max_concurrency)
+
+
+def compile_case(case_path: Path, run_pool: ThreadPoolExecutor) -> None:
+    """编译单个 pgo.py 文件"""
+    try:
+        args = "python3"
+        subprocess.run([args, str(case_path), "compile"], check=True)
+        run_pool.submit(run_case, case_path)
+    except Exception as e:
+        logging.error("编译失败 %s: %s", case_path, e, exc_info=True)
+
+
+def run_case(case_path: Path) -> None:
+    """运行编译后的 pgo.py 文件"""
+    device_id = None
+    try:
+        device_id = device_pool.get()
+        args = "python3"
+        subprocess.run([args, str(case_path), "run", "-d", str(device_id)], check=True)
+    except Exception as e:
+        logging.error("运行失败 %s: %s", case_path, e, exc_info=True)
+    finally:
+        if device_id is not None:
+            device_pool.put(device_id)
+
+
 def find_latest_run_dir(base_path: Path) -> Path:
     """查找 base_path 下以 'run_' 开头的最新目录"""
     run_dirs = [d for d in base_path.iterdir() if d.is_dir() and d.name.startswith("run_")]
@@ -53,7 +93,31 @@ def find_latest_run_dir(base_path: Path) -> Path:
     return latest_dir
 
 
+def collect_pgo_cases(inductor_dir: Path) -> List[Path]:
+    """遍历 inductor_dir，收集所有存在的 pgo.py 路径"""
+    case_paths = []
+    for pgo_path in inductor_dir.rglob("pgo.py"):
+        if pgo_path.is_file():
+            case_paths.append(pgo_path)
+    return case_paths
+
+
 def run():
+    parser = argparse.ArgumentParser(
+        description="批量编译和运行 NPU PGO 优化脚本"
+    )
+    parser.add_argument(
+        "-c", "--max-compile", type=int, default=None,
+        help="最大编译并发数（默认四分之一CPU，最多64）"
+    )
+    parser.add_argument(
+        "-r", "--max-run", type=int, default=8,
+        help="最大调优并发数（默认8）"
+    )
+    args = parser.parse_args()
+    max_compile = get_compile_concurrency(args.max_compile)
+    max_run = args.max_run
+
     base_path = Path("./torch_compile_debug")
 
     try:
@@ -70,23 +134,16 @@ def run():
 
     initialize_device_pool()
 
-    with ThreadPoolExecutor(max_workers=device_count) as executor:
-        for model_dir in inductor_dir.iterdir():
-            if not model_dir.is_dir():
-                continue
+    case_paths = collect_pgo_cases(inductor_dir)
 
-            sub_dirs = [d for d in model_dir.iterdir() if d.is_dir()]
-            if len(sub_dirs) != 1:
-                logging.info(f"模型目录 %s 下未找到唯一算子目录（找到 %d 个）", model_dir, len(sub_dirs))
-                continue
-
-            op_dir = sub_dirs[0]
-
-            pgo_path = op_dir / "pgo.py"
-            if pgo_path.exists():
-                executor.submit(execute_pgo, pgo_path)
-            else:
-                logging.info("未找到 pgo.py: %s", pgo_path)
+    with ThreadPoolExecutor(max_workers=max_run) as run_pool:
+        with ThreadPoolExecutor(max_workers=max_compile) as compile_pool:
+            futures = [
+                compile_pool.submit(compile_case, path, run_pool)
+                for path in case_paths
+            ]
+            wait(futures, return_when=ALL_COMPLETED)
+        run_pool.shutdown(wait=True)
 
 if __name__ == "__main__":
     run()
