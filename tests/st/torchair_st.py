@@ -9,7 +9,6 @@ import torch
 import unittest
 import time
 import logging
-from torch.library import Library
 
 from torchair.core.utils import logger
 from torchair.core._backend import TorchNpuGraph
@@ -1991,7 +1990,7 @@ class TorchairSt(unittest.TestCase):
         self.assertTrue("arg2_1: torch.float32[s0, s0]cpu" in dump_line)
 
     def test_output_always_with_correct_dtype(self):
-        m = Library("test", "DEF")
+        m = torch.library.Library("test", "DEF")
         m.define("custom(Tensor x) -> Tensor")
 
         @torch.library.impl(m, "custom", "Meta")
@@ -2000,7 +1999,10 @@ class TorchairSt(unittest.TestCase):
 
         @torchair.register_fx_node_ge_converter(torch.ops.test.custom.default)
         def custom_converter(x):
-            return torchair.ge.custom_op("Custom", inputs={"x":x}, outputs=["y"], attrs={})
+            return torchair.ge.custom_op("Custom",
+                                         inputs={"x": x},
+                                         outputs=["y"],
+                                         attrs={})
 
         @torch.compile(backend=torchair.get_npu_backend(), dynamic=True)
         def custom_func(x):
