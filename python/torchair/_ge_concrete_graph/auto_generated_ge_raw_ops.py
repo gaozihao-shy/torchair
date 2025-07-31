@@ -76989,138 +76989,125 @@ def MatmulAllReduce(x1: Tensor,
 
 # This api is auto-generated from IR MatmulReduceScatter
 @auto_convert_to_tensor([False, False, False], [False, False, True])
-def MatmulReduceScatter(x1: Tensor,
-                        x2: Tensor,
-                        bias: Optional[Tensor],
-                        *,
-                        group: str,
-                        reduce_op: str="sum",
-                        is_trans_a: bool=False,
-                        is_trans_b: bool=False,
-                        comm_turn: int=0,
-                        dependencies=[],
-                        node_name=None):
-    """
-    REG_OP(MatmulReduceScatter)\n
-    .INPUT(x1, TensorType({DT_FLOAT16, DT_BF16}))\n
-    .INPUT(x2, TensorType({DT_FLOAT16, DT_BF16}))\n
-    .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT16, DT_BF16}))\n
-    .OUTPUT(y, TensorType({DT_FLOAT16, DT_BF16}))\n
-    .REQUIRED_ATTR(group, String)\n
-    .ATTR(reduce_op, String, "sum")\n
-    .ATTR(is_trans_a, Bool, false)\n
-    .ATTR(is_trans_b, Bool, false)\n
-    .ATTR(comm_turn, Int, 0)\n
-    """
-    op = get_default_ge_graph().op.add()
-    op.type = "MatmulReduceScatter"
-    op.name = next_unique_name(node_name, "MatmulReduceScatter")
-
-    # process dependices
-    for dependency in dependencies:
-        op.input.append(dependency.controller)
+def MatmulReduceScatter(x1: Tensor, x2: Tensor, bias: Optional[Tensor], *, group: str, reduce_op: str="sum", is_trans_a: bool=False, is_trans_b: bool=False, comm_turn: int=0, rank_size: int=0, dependencies=[], node_name=None):
+    """REG_OP(MatmulReduceScatter)\n
+.INPUT(x1, TensorType({DT_FLOAT16, DT_BF16}))\n
+.INPUT(x2, TensorType({DT_FLOAT16, DT_BF16}))\n
+.OPTIONAL_INPUT(bias, TensorType({DT_FLOAT16, DT_BF16}))\n
+.OUTPUT(y, TensorType({DT_FLOAT16, DT_BF16}))\n
+.REQUIRED_ATTR(group, String)\n
+.ATTR(reduce_op, String, "sum")\n
+.ATTR(is_trans_a, Bool, false)\n
+.ATTR(is_trans_b, Bool, false)\n
+.ATTR(comm_turn, Int, 0)\n
+.ATTR(rank_size, Int, 0)\n
+"""
 
     # process inputs
-    op.input.append(x1.tensor)
-    op.input_desc.add().CopyFrom(x1.desc)
-    op.input_desc[-1].name = "x1"
-    op.input.append(x2.tensor)
-    op.input_desc.add().CopyFrom(x2.desc)
-    op.input_desc[-1].name = "x2"
-    if bias is not None:
-        op.input.append(bias.tensor)
-        op.input_desc.add().CopyFrom(bias.desc)
-        op.input_desc[-1].name = "bias"
-    else:
-        op.input.append('')
-        op.input_desc.add().CopyFrom(get_invalid_desc())
-        op.input_desc[-1].name = "bias"
+    inputs = {
+        "x1": x1,
+        "x2": x2,
+        "bias": bias,
+    }
 
     # process attrs
-    op.attr["group"].s = compat_as_bytes(group)
-    op.attr["reduce_op"].s = compat_as_bytes(reduce_op)
-    op.attr["is_trans_a"].b = is_trans_a
-    op.attr["is_trans_b"].b = is_trans_b
-    op.attr["comm_turn"].i = comm_turn
-
+    attrs = {
+        "group": attr.Str(group),
+        "reduce_op": attr.Str(reduce_op),
+        "is_trans_a": attr.Bool(is_trans_a),
+        "is_trans_b": attr.Bool(is_trans_b),
+        "comm_turn": attr.Int(comm_turn),
+        "rank_size": attr.Int(rank_size),
+    }
+    
     # process outputs
-    output_index = 0
-    op.output_desc.add().name = "y"
-    y = Tensor(op, output_index)
-    output_index += 1
+    outputs = [
+    "y",
+    ]
 
-
-    return y
+    return ge_op(
+        op_type="MatmulReduceScatter",
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
+        dependencies=dependencies,
+        ir=IrDef("MatmulReduceScatter") \
+        .input("x1", "DT_FLOAT16, DT_BF16") \
+        .input("x2", "DT_FLOAT16, DT_BF16") \
+        .optional_input("bias", "DT_FLOAT16, DT_BF16") \
+        .required_attr("group", attr.Str) \
+        .attr("reduce_op", attr.Str("sum")) \
+        .attr("is_trans_a", attr.Bool(False)) \
+        .attr("is_trans_b", attr.Bool(False)) \
+        .attr("gather_index", attr.Int(0)) \
+        .attr("comm_turn", attr.Int(0)) \
+        .attr("rank_size", attr.Int(0)) \
+        .output("y", "DT_FLOAT16, DT_BF16")
+    )
 
 
 # This api is auto-generated from IR AllGatherMatmul
 @auto_convert_to_tensor([False, False, False], [False, False, True])
-def AllGatherMatmul(x1: Tensor,
-                    x2: Tensor,
-                    bias: Optional[Tensor],
-                    *,
-                    group: str,
-                    is_trans_a: bool=False,
-                    is_trans_b: bool=False,
-                    gather_index: int=0,
-                    comm_turn: int=0,
-                    dependencies=[],
-                    node_name=None):
-    """
-    REG_OP(AllGatherMatmul)\n
-    .INPUT(x1, TensorType({DT_FLOAT16, DT_BF16}))\n
-    .INPUT(x2, TensorType({DT_FLOAT16, DT_BF16}))\n
-    .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT16, DT_BF16}))\n
-    .OUTPUT(y, TensorType({DT_FLOAT16, DT_BF16}))\n
-    .OUTPUT(gather_out, TensorType({DT_FLOAT16, DT_BF16}))\n
-    .REQUIRED_ATTR(group, String)\n
-    .ATTR(is_trans_a, Bool, false)\n
-    .ATTR(is_trans_b, Bool, false)\n
-    .ATTR(gather_index, Int, 0)\n
-    .ATTR(comm_turn, Int, 0)\n
-    """
-    op = get_default_ge_graph().op.add()
-    op.type = "AllGatherMatmul"
-    op.name = next_unique_name(node_name, "AllGatherMatmul")
-
-    # process dependices
-    for dependency in dependencies:
-        op.input.append(dependency.controller)
-
+def AllGatherMatmul(x1: Tensor, x2: Tensor, bias: Optional[Tensor], *, group: str, is_trans_a: bool=False, is_trans_b: bool=False, gather_index: int=0, comm_turn: int=0, rank_size: int=0, is_gather_out: bool=True, dependencies=[], node_name=None):
+    """REG_OP(AllGatherMatmul)\n
+.INPUT(x1, TensorType({DT_FLOAT16, DT_BF16}))\n
+.INPUT(x2, TensorType({DT_FLOAT16, DT_BF16}))\n
+.OPTIONAL_INPUT(bias, TensorType({DT_FLOAT16, DT_BF16}))\n
+.OUTPUT(y, TensorType({DT_FLOAT16, DT_BF16}))\n
+.OUTPUT(gather_out, TensorType({DT_FLOAT16, DT_BF16}))\n
+.REQUIRED_ATTR(group, String)\n
+.ATTR(is_trans_a, Bool, false)\n
+.ATTR(is_trans_b, Bool, false)\n
+.ATTR(gather_index, Int, 0)\n
+.ATTR(comm_turn, Int, 0)\n
+.ATTR(rank_size, Int, 0)\n
+.ATTR(is_gather_out, Bool, true)\n
+"""
+    
     # process inputs
-    op.input.append(x1.tensor)
-    op.input_desc.add().CopyFrom(x1.desc)
-    op.input_desc[-1].name = "x1"
-    op.input.append(x2.tensor)
-    op.input_desc.add().CopyFrom(x2.desc)
-    op.input_desc[-1].name = "x2"
-    if bias is not None:
-        op.input.append(bias.tensor)
-        op.input_desc.add().CopyFrom(bias.desc)
-        op.input_desc[-1].name = "bias"
-    else:
-        op.input.append('')
-        op.input_desc.add().CopyFrom(get_invalid_desc())
-        op.input_desc[-1].name = "bias"
+    inputs = {
+        "x1": x1,
+        "x2": x2,
+        "bias": bias,
+    }
 
     # process attrs
-    op.attr["group"].s = compat_as_bytes(group)
-    op.attr["is_trans_a"].b = is_trans_a
-    op.attr["is_trans_b"].b = is_trans_b
-    op.attr["gather_index"].i = gather_index
-    op.attr["comm_turn"].i = comm_turn
-
+    attrs = {
+        "group": attr.Str(group),
+        "is_trans_a": attr.Bool(is_trans_a),
+        "is_trans_b": attr.Bool(is_trans_b),
+        "gather_index": attr.Int(gather_index),
+        "comm_turn": attr.Int(comm_turn),
+        "rank_size": attr.Int(rank_size),
+        "is_gather_out": attr.Bool(is_gather_out),
+    }
+    
     # process outputs
-    output_index = 0
-    op.output_desc.add().name = "y"
-    y = Tensor(op, output_index)
-    output_index += 1
-    op.output_desc.add().name = "gather_out"
-    gather_out = Tensor(op, output_index)
-    output_index += 1
+    outputs = [
+    "y",
+    "gather_out",
+    ]
 
-
-    return y, gather_out
+    return ge_op(
+        op_type="AllGatherMatmul",
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
+        dependencies=dependencies,
+        ir=IrDef("AllGatherMatmul") \
+        .input("x1", "DT_FLOAT16, DT_BF16") \
+        .input("x2", "DT_FLOAT16, DT_BF16") \
+        .optional_input("bias", "DT_FLOAT16, DT_BF16") \
+        .required_attr("group", attr.Str) \
+        .attr("is_trans_a", attr.Bool(False)) \
+        .attr("is_trans_b", attr.Bool(False)) \
+        .attr("gather_index", attr.Int(0)) \
+        .attr("comm_turn", attr.Int(0)) \
+        .attr("rank_size", attr.Int(0)) \
+        .attr("is_gather_out", attr.Bool(True)) \
+        .output("y", "DT_FLOAT16, DT_BF16") \
+        .output("gather_out", "DT_FLOAT16, DF_BF16")
+    )
 
 
 # This api is auto-generated from IR WeightQuantBatchMatmulV2
