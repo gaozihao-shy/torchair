@@ -36,12 +36,26 @@ def initialize_device_pool() -> None:
             logging.warning("设备 %d 不可用，跳过", i)
 
 
+def get_mspti_path() -> str:
+    """获取 mspti 库的路径"""
+    ascend_dir = os.path.dirname(os.getenv("ASCEND_OPP_PATH", "/usr/local/Ascend/latest/opp"))
+    mspti_lib_path = os.path.join(ascend_dir, "tools/mspti/lib64/libmspti.so")
+    return mspti_lib_path if os.path.exists(mspti_lib_path) else ""
+
+
 def execute_pgo(pgo_path: str) -> None:
     """执行单个 pgo.py 文件"""
     device_id = device_pool.get()
     try:
         args = "python3"
-        subprocess.run([args, pgo_path, "-d", str(device_id)], check=True)
+        subprocess.run(
+            [args, pgo_path, "-d", str(device_id)],
+            check=True,
+            env={
+                    "LD_PRELOAD": get_mspti_path(),
+                    **dict(os.environ)
+                }
+        )
     except Exception as e:
         logging.error("执行失败 %s: %s", pgo_path, e, exc_info=True)
     finally:
@@ -49,33 +63,44 @@ def execute_pgo(pgo_path: str) -> None:
 
 
 def get_compile_concurrency(cli_max: int = 0) -> int:
-    """获取编译并发数，优先使用命令行参数，否则按CPU核心数/4，最大不超过64"""
+    """获取编译并发数，优先使用命令行参数，否则按最大CPU数量并行，且不超过CPU数量"""
     cpu_count = os.cpu_count() or 1
-    default_concurrency = max(1, cpu_count // 4)
-    max_concurrency = 64
 
-    # 如果cli_max为0或None，则用default_concurrency，否则用cli_max
-    concurrency = cli_max if cli_max else default_concurrency
-    return min(concurrency, max_concurrency)
+    concurrency = cli_max if cli_max > 0 else cpu_count
+    return concurrency
 
 
-def compile_case(case_path: Path, run_pool: ThreadPoolExecutor) -> None:
+def compile_case(case_path: Path, mspti_path: str, run_pool: ThreadPoolExecutor) -> None:
     """编译单个 pgo.py 文件"""
     try:
         args = "python3"
-        subprocess.run([args, str(case_path), "compile"], check=True)
-        run_pool.submit(run_case, case_path)
+        subprocess.run(
+            [args, str(case_path), "compile"],
+            check=True,
+            env={
+                    "LD_PRELOAD": mspti_path,
+                    **dict(os.environ)
+                }
+        )
+        run_pool.submit(run_case, case_path, mspti_path)
     except Exception as e:
         logging.error("编译失败 %s: %s", case_path, e, exc_info=True)
 
 
-def run_case(case_path: Path) -> None:
+def run_case(case_path: Path, mspti_path: str) -> None:
     """运行编译后的 pgo.py 文件"""
     device_id = None
     try:
         device_id = device_pool.get()
         args = "python3"
-        subprocess.run([args, str(case_path), "run", "-d", str(device_id)], check=True)
+        subprocess.run(
+            [args, str(case_path), "run", "-d", str(device_id)],
+            check=True,
+            env={
+                    "LD_PRELOAD": mspti_path,
+                    **dict(os.environ)
+                }
+        )
     except Exception as e:
         logging.error("运行失败 %s: %s", case_path, e, exc_info=True)
     finally:
@@ -136,10 +161,12 @@ def run():
 
     case_paths = collect_pgo_cases(inductor_dir)
 
+    mspti_path = get_mspti_path()
+
     with ThreadPoolExecutor(max_workers=max_run) as run_pool:
         with ThreadPoolExecutor(max_workers=max_compile) as compile_pool:
             futures = [
-                compile_pool.submit(compile_case, path, run_pool)
+                compile_pool.submit(compile_case, path, mspti_path, run_pool)
                 for path in case_paths
             ]
             wait(futures, return_when=ALL_COMPLETED)
