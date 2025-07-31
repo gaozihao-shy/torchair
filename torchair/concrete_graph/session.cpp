@@ -10,6 +10,7 @@
 #include <ATen/record_function.h>
 #include "acl/acl_rt.h"
 #include "acl/acl_tdt.h"
+#include "acl/acl_mdl.h"
 #include "ge/ge_api_types.h"
 #include "ge/ge_api.h"
 #include "hdc_channel.h"
@@ -53,6 +54,11 @@ Status Session::Initialize(const std::map<std::string, std::string> &options) {
     TNG_LOG(INFO) << "  " << option.first << ": " << option.second;
     if (option.first == "ge_run_with_torch_npu") {
       run_with_torch_npu_ = option.second == "1";
+      continue;
+    }
+    if (option.first == "ge_dump_with_acl_config") {
+      TNG_RETURN_IF_ERROR(DumpAclConfigInit(option.second));
+      aclmd_initialzed_ = true;
       continue;
     }
     ge_options[option.first.c_str()] = option.second.c_str();
@@ -100,6 +106,10 @@ Status Session::EnsureInitialized() {
 Status Session::Finalize() {
   if (!initialized_) {
     return Status::Success();
+  }
+
+  if (aclmd_initialzed_) {
+    (void)DumpAclConfigFinalize();
   }
 
   TNG_LOG(DEBUG) << "Start to synchronize device in Finalize.";
@@ -272,6 +282,24 @@ Status Session::FastExecuteGraph(uint32_t graph_id, const std::vector<gert::Tens
   TNG_LOG(DEBUG) << "Start to session execute graph " << graph_id;
 
   TNG_ASSERT_GE_OK(fast_execute_graph_async_(*global_ge_session, graph_id, stream, inputs, outputs));
+  return Status::Success();
+}
+
+Status Session::DumpAclConfigInit(const std::string &dump_path) {
+  auto dump_ret = aclmdlInitDump();
+  TNG_ASSERT(dump_ret == ACL_ERROR_NONE, "Fail in acl init dump, dump path: %s",
+            dump_path.c_str());
+  dump_ret = aclmdlSetDump(const_cast<char *>(dump_path.c_str()));
+  TNG_ASSERT(dump_ret == ACL_ERROR_NONE, "Fail in acl set dump, dump path: %s",
+            dump_path.c_str());
+  TNG_LOG(DEBUG) << "Success to config aclmd dump at" << dump_path.c_str();
+  return Status::Success();
+}
+
+Status Session::DumpAclConfigFinalize() {
+  auto ret = aclmdlFinalizeDump();
+  TNG_ASSERT(ret == ACL_ERROR_NONE, "Fail in acl finalize dump, return %d", ret);
+  TNG_LOG(DEBUG) << "Success to finalize aclmd dump";
   return Status::Success();
 }
 }  // namespace tng
