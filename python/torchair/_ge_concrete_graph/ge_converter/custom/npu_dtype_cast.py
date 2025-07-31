@@ -32,6 +32,7 @@ def converter_npu_dtype_cast_default(
             self.desc.dtype = torch_dtype_value_to_ge_proto_type(input_dtype)
 
     out = ge.Cast(self, dst_type=torch_dtype_value_to_ge_type(dtype))
+    out.desc.dtype = torch_dtype_value_to_ge_proto_type(dtype)
     if dtype == 296 or dtype == 297:
         dim_num = self.rank
         bit_shape = []
@@ -44,7 +45,7 @@ def converter_npu_dtype_cast_default(
         out_shape_fp4_4bit = ge.ConcatV2([out_shape_uint8, ge.Cast(ge.Const([2]), dst_type=DataType.DT_INT32)], concat_dim=0, N=2)
         out = ge.Bitcast(ge.Reshape(out, out_shape_fp4_4bit), type=DataType.DT_UINT8)
         out = ge.Reshape(out, out_shape_uint8)
-    out.desc.dtype = torch_dtype_value_to_ge_proto_type(dtype)
+
     return out
 
 
