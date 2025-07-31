@@ -35,21 +35,21 @@ def converter_npu_dtype_cast_backward_default(
     if input_dtype is not None:
         out = ge.Cast(self, dst_type=torch_dtype_value_to_ge_type(input_dtype))
         out.desc.dtype = torch_dtype_value_to_ge_proto_type(input_dtype)
+        if input_dtype == 296 or input_dtype == 297:
+            dim_num = self.rank
+            bit_shape = []
+            for _ in range(dim_num - 1):
+                bit_shape.append(1)
+            bit_shape.append(2)
+            div_num = ge.Cast(ge.Const(bit_shape), dst_type=DataType.DT_INT32)
+            out_shape_fp4 = ge.Shape(out)
+            out_shape_uint8 = ge.Div(out_shape_fp4, div_num)
+            out_shape_fp4_4bit = ge.ConcatV2([out_shape_uint8, ge.Cast(ge.Const([2]), dst_type=DataType.DT_INT32)], concat_dim=0, N=2)
+            out = ge.Bitcast(ge.Reshape(out, out_shape_fp4_4bit), type=DataType.DT_UINT8)
+            out = ge.Reshape(out, out_shape_uint8)
     else:
         out = ge.Cast(self, dst_type=torch_type_to_ge_type(dtype))
-    if input_dtype == 296 or input_dtype == 297:
-        dim_num = self.rank
-        bit_shape = []
-        for _ in range(dim_num - 1):
-            bit_shape.append(1)
-        bit_shape.append(2)
-        div_num = ge.Cast(ge.Const(bit_shape), dst_type=DataType.DT_INT32)
-        out_shape_fp4 = ge.Shape(out)
-        out_shape_uint8 = ge.Div(out_shape_fp4, div_num)
-        out_shape_fp4_4bit = ge.ConcatV2([out_shape_uint8, ge.Cast(ge.Const([2]), dst_type=DataType.DT_INT32)], concat_dim=0, N=2)
-        out = ge.Bitcast(ge.Reshape(out, out_shape_fp4_4bit), type=DataType.DT_UINT8)
-        out = ge.Reshape(out, out_shape_uint8)
-    out.desc.dtype = torch_type_to_ge_type(dtype)
+
     return out
 
 

@@ -58086,7 +58086,7 @@ def Quantize(x: Tensor, scales: Tensor, zero_points: Optional[Tensor], *, dtype:
     """REG_OP(Quantize)\n
 .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))\n
 .INPUT(scales, TensorType({DT_FLOAT, DT_BF16}))\n
-.OPTIONAL_INPUT(zero_points, TensorType({DT_INT8, DT_UINT8, DT_INT32, DT_BF16}))\n
+.OPTIONAL_INPUT(zero_points, TensorType({DT_INT8, DT_UINT8, DT_INT32, DT_FLOAT, DT_BF16}))\n
 .OUTPUT(y, TensorType({DT_INT8, DT_UINT8, DT_INT32, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2, DT_HIFLOAT8}))\n
 .REQUIRED_ATTR(dtype, String)\n
 .ATTR(axis, Int, 1)\n
