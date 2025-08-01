@@ -195,6 +195,8 @@ class AclConcreteGraph(ConcreteGraphBase):
 
         # Must not optimize fx_graph after this. Initialize aclgraph.
         configs = self.normalize_config()
+        # Need recompile to save optimization to gm.__code__ for cache_compile
+        self.fx_graph.recompile()
         self._aclgraph_manager = AclGraph(fx_graph=self.fx_graph, config=configs)
         self.graph.load(self._aclgraph_cache_info)
 
