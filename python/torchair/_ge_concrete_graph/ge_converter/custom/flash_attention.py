@@ -225,7 +225,8 @@ def convert_npu_npu_nsa(
     if atten_mask is None:
         atten_mask = torch.tensor([-1])
 
-    '''NB: npu_nsa(Tensor token_x, Tensor weight_dq, Tensor weight_uq_qr, Tensor weight_uk, Tensor weight_dkv_kr, Tensor gamma_cq, Tensor gamma_ckv, Tensor prolog_sin, Tensor prolog_cos, Tensor cache_index, Tensor cmp_cache_index, Tensor kv_cache, Tensor kr_cache, Tensor cmp_kv_cache, Tensor cmp_kr_cache, Tensor block_table, Tensor cmp_block_table, Tensor act_seqs, Tensor act_cmp_seqs, Tensor weight_mlp_k1, Tensor weight_mlp_v1, Tensor weight_mlp_k2, Tensor weight_mlp_v2, Tensor mlp_sin, Tensor mlp_cos, Tensor weight_avg_k, Tensor weight_avg_v, Tensor weight_gate1, Tensor weight_gate2, Tensor weight_sim_gate1, Tensor weight_uv, Tensor weight_o, *, Tensor? dequant_scale_x=None, Tensor? dequant_scale_w_dq=None, Tensor? dequant_scale_w_uq_qr=None, Tensor? dequant_scale_w_dkv_kr=None, Tensor? smooth_scales_cq=None, Tensor? dequant_scale_w_gate1=None, Tensor? dequant_scale_w_sim_gate1=None, Tensor? dequant_scale_w_o=None, Tensor? smooth_scales_w_o=None, Tensor? atten_mask=None, float epsilon_cq=1e-05, float epsilon_ckv=1e-05, str cache_mode="PA_BSND", int block_size=128, float softmax_scale=1.0, str cmp_mode="mlp", int slc_block_size=64, int cmp_block_size=32, int cmp_stride=16, int front=1, int near=2, int k=16, int win=512, str gate_mode="standard", int sparse_mode=0) -> Tensor'''
+    '''NB: npu_nsa(Tensor token_x, Tensor weight_dq, Tensor weight_uq_qr, Tensor weight_uk, Tensor weight_dkv_kr, Tensor gamma_cq, Tensor gamma_ckv,
+        Tensor prolog_sin, Tensor prolog_cos, Tensor cache_index, Tensor cmp_cache_index, Tensor kv_cache, Tensor kr_cache, Tensor cmp_kv_cache, Tensor cmp_kr_cache, Tensor block_table, Tensor cmp_block_table, Tensor act_seqs, Tensor act_cmp_seqs, Tensor weight_mlp_k1, Tensor weight_mlp_v1, Tensor weight_mlp_k2, Tensor weight_mlp_v2, Tensor mlp_sin, Tensor mlp_cos, Tensor weight_avg_k, Tensor weight_avg_v, Tensor weight_gate1, Tensor weight_gate2, Tensor weight_sim_gate1, Tensor weight_uv, Tensor weight_o, *, Tensor? dequant_scale_x=None, Tensor? dequant_scale_w_dq=None, Tensor? dequant_scale_w_uq_qr=None, Tensor? dequant_scale_w_dkv_kr=None, Tensor? smooth_scales_cq=None, Tensor? dequant_scale_w_gate1=None, Tensor? dequant_scale_w_sim_gate1=None, Tensor? dequant_scale_w_o=None, Tensor? smooth_scales_w_o=None, Tensor? atten_mask=None, float epsilon_cq=1e-05, float epsilon_ckv=1e-05, str cache_mode="PA_BSND", int block_size=128, float softmax_scale=1.0, str cmp_mode="mlp", int slc_block_size=64, int cmp_block_size=32, int cmp_stride=16, int front=1, int near=2, int k=16, int win=512, str gate_mode="standard", int sparse_mode=0) -> Tensor'''
     input_list = [token_x, weight_dq, weight_uq_qr, weight_uk, weight_dkv_kr, gamma_cq, gamma_ckv, prolog_sin,
             prolog_cos, cache_index, cmp_cache_index, kv_cache, kr_cache, cmp_kv_cache, cmp_kr_cache, block_table,
             cmp_block_table, act_seqs, act_cmp_seqs, weight_mlp_k1, weight_mlp_v1, weight_mlp_k2, weight_mlp_v2,
@@ -239,6 +240,7 @@ def convert_npu_npu_nsa(
             epsilon_ckv=epsilon_ckv, cache_mode=cache_mode, block_size=block_size, softmax_scale=softmax_scale,
             cmp_mode=cmp_mode, slc_block_size=slc_block_size, cmp_block_size=cmp_block_size, cmp_stride=cmp_stride,
             front=front, near=near, k=k, win=win, gate_mode=gate_mode, sparse_mode=sparse_mode)
+
 
 @register_fx_node_ge_converter(torch.ops.npu.npu_mla_prolog.default)
 def convert_npu_npu_mla_prolog(
