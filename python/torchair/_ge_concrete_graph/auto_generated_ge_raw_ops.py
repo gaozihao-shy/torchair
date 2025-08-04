@@ -18610,7 +18610,8 @@ def IncreFlashAttention(query: Tensor,
 
 #This api is auto-generated from IR NativeSparseAttention
 @auto_convert_to_tensor([True], [False])
-def NativeSparseAttention(inputs: List[Tensor], *, size_of_outputs: int, epsilon_cq: float=0.000010, epsilon_ckv: float=0.000010, cache_mode: str="PA_BSND", block_size: int=128, softmax_scale: float=1.000000, cmp_mode: str="mlp",
+def NativeSparseAttention(inputs: List[Tensor], *, size_of_outputs: int, epsilon_cq: float=0.000010, epsilon_ckv: float=0.000010,
+    cache_mode: str="PA_BSND", block_size: int=128, softmax_scale: float=1.000000, cmp_mode: str="mlp",
     slc_block_size: int=64, cmp_block_size: int=32, cmp_stride: int=16, front: int=1, near: int=2, k: int=16, win: int=512, gate_mode: str="standard", sparse_mode: int=-1, dependencies=[], node_name=None):
     """REG_OP(NativeSparseAttention)\n
 .DYNAMIC_INPUT(inputs, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT, DT_INT8, DT_INT32, DT_INT64}))\n
