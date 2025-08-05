@@ -33,7 +33,11 @@ def conveter_npu_kv_rmsnorm_rope_cache_default(
     meta_outputs: List[TensorSpec] = None
 
 ):
-    return ge.KvRmsNormRopeCache(kv, gamma, cos, sin, index, k_cache, ckv_cache,
+    # 保证非原地算子的输入不会被修改
+    k_cache_copy = ge.TensorMove(k_cache)
+    ckv_cache_copy = ge.TensorMove(ckv_cache)
+    return ge.KvRmsNormRopeCache(kv, gamma, cos, sin, index, k_cache_copy, ckv_cache_copy,
                                  k_rope_scale=k_rope_scale, c_kv_scale=c_kv_scale,
                                  k_rope_offset=k_rope_offset, c_kv_offset=c_kv_offset,
                                  epsilon=epsilon, cache_mode=cache_mode, is_output_kv=is_output_kv)
+
