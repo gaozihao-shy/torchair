@@ -1,15 +1,4 @@
-from typing import (
-    Any, Callable, ContextManager, Iterator, List, Literal, NamedTuple, Optional, Sequence, Tuple, TypeVar,
-    Union, overload,
-)
-import torch
-import torch.distributed._functional_collectives
-from torchair._ge_concrete_graph import ge_apis as ge
-from torchair._ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter
-from torchair.ge._ge_graph import Tensor, TensorSpec, DataType
-from torchair._ge_concrete_graph.supported_declaration import _TypedTensor, F32, F16, F64, I32, I16, I64, I8, U8, BOOL, \
-    Support
-from torchair.core.utils import logger
+from torchair._ge_concrete_graph.ge_converter.import_utils import *
 from torchair._ge_concrete_graph.utils import normalize_reduceop_type, dtype_promote
 from torchair._ge_concrete_graph.hcom_utils import get_group_name_and_record
 from torchair._ge_concrete_graph.ge_converter.experimental.hcom_alltoall import _all_to_all_single
