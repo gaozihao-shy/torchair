@@ -16,6 +16,10 @@ m.define("npu_kv_rmsnorm_rope_cache(Tensor kv, Tensor gamma, Tensor cos, Tensor 
           Tensor index, Tensor k_cache, Tensor ckv_cache, *, Tensor? k_rope_scale=None, \
           Tensor? c_kv_scale=None, Tensor? k_rope_offset=None, Tensor? c_kv_offset=None, \
           float epsilon=1e-5, str cache_mode='Norm', bool is_output_kv=False) -> (Tensor, Tensor, Tensor, Tensor)")
+m.define("npu_kv_rmsnorm_rope_cache_(Tensor kv, Tensor gamma, Tensor cos, Tensor sin, \
+          Tensor index, Tensor k_cache(a!), Tensor ckv_cache(b!), *, Tensor? k_rope_scale=None, \
+          Tensor? c_kv_scale=None, Tensor? k_rope_offset=None, Tensor? c_kv_offset=None, \
+          float epsilon=1e-5, str cache_mode='Norm', bool is_output_kv=False) -> (Tensor(a!), Tensor(b!), Tensor, Tensor)")
 m.define("npu_interleave_rope(Tensor x, Tensor cos, Tensor sin) -> Tensor")
 m.define("npu_dequant_swiglu_quant(Tensor x, *, Tensor? weight_scale=None, Tensor? activation_scale=None, \
           Tensor? bias=None, Tensor? quant_scale=None, Tensor? quant_offset=None, Tensor? group_index=None, \
@@ -92,6 +96,35 @@ def npu_kv_rmsnorm_rope_cache_meta(kv, gamma, cos, sin, index, k_cache, ckv_cach
     return (torch.empty_like(k_cache), torch.empty_like(ckv_cache),
             torch.empty(k_rope_size, dtype=kv.dtype, device=kv.device),
             torch.empty(c_kv_size, dtype=kv.dtype, device=kv.device))
+
+@impl(m, "npu_kv_rmsnorm_rope_cache_", "Meta")
+def npu_kv_rmsnorm_rope_cache_meta_(kv, gamma, cos, sin, index, k_cache, ckv_cache, *, k_rope_scale=None,
+                                   c_kv_scale=None, k_rope_offset=None, c_kv_offset=None, epsilon=1e-5,
+                                   cache_mode='Norm', is_output_kv=False):
+    if kv.dim() != 4:
+        raise RuntimeError("4D tensor expected for input kv")
+    if gamma.dim() != 1:
+        raise RuntimeError("1D tensor expected for input gamma")
+    if cos.dim() != 4:
+        raise RuntimeError("4D tensor expected for input cos")
+    k_rope_size = []
+    c_kv_size = []
+    for i in range(kv.dim() - 1):
+        k_rope_size.append(kv.size(i))
+        c_kv_size.append(kv.size(i))
+    k_rope_size.append(cos.size(3))
+    c_kv_size.append(gamma.size(0))
+    return (k_cache, ckv_cache,
+            torch.empty(k_rope_size, dtype=kv.dtype, device=kv.device),
+            torch.empty(c_kv_size, dtype=kv.dtype, device=kv.device))
+
+@impl(m, "npu_kv_rmsnorm_rope_cache_", "Functionalize")
+def functionalize_npu_kv_rmsnorm_rope_cache_(kv, gamma, cos, sin, index, k_cache, ckv_cache, *, k_rope_scale=None,
+                                             c_kv_scale=None, k_rope_offset=None, c_kv_offset=None, epsilon=1e-5,
+                                             cache_mode='Norm', is_output_kv=False):
+    return torch.ops.npu.npu_kv_rmsnorm_rope_cache(kv, gamma, cos, sin, index, k_cache, ckv_cache, k_rope_scale=k_rope_scale,
+                                             c_kv_scale=c_kv_scale, k_rope_offset=k_rope_offset, c_kv_offset=c_kv_offset, epsilon=epsilon,
+                                             cache_mode=cache_mode, is_output_kv=is_output_kv)
 
 
 @impl(m, "npu_interleave_rope", "Meta")
