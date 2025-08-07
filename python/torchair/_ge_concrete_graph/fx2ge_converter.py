@@ -724,7 +724,10 @@ class GeConcreteGraph(ConcreteGraphBase):
                 local_compile_options["ge.graph_compiler_cache_dir"] = path
             ''')
         head.writelines(['', 'initialize_graph_engine(global_compile_options)',
-                         'ge_graph = GeGraph(serialized_model_def=serialized_graph)'])
+                         'ge_graph = GeGraph(serialized_model_def=serialized_graph)',
+                         'def reset():'])
+        with head.indent():
+            head.writelines(['ge_graph._executor = None'])
         if need_rebuild_pg:
             create_pgname_code = codegen_refresh_cache_pgname(self.graph.used_process_group)
             head.splice(create_pgname_code)
