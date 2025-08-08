@@ -35955,8 +35955,8 @@ def QuantUpdateScatter(var: Tensor,
                        quant_zero_points: Optional[Tensor],
                        *,
                        reduce: str,
-                       axis: int = 0,
-                       quant_axis: int = 1,
+                       axis: int = -2,
+                       quant_axis: int = -1,
                        round_mode: str = 'rint',
                        dependencies=[],
                        node_name=None):
@@ -35968,8 +35968,8 @@ def QuantUpdateScatter(var: Tensor,
 .OPTIONAL_INPUT(quant_zero_points, TensorType({DT_INT8, DT_UINT8, DT_INT32, DT_BF16}))\n
 .OUTPUT(var, TensorType({DT_INT8, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2, DT_HIFLOAT8}))\n
 .REQUIRED_ATTR(reduce, String)\n
-.ATTR(axis, Int, 0)\n
-.ATTR(quant_axis, Int, 1)\n
+.ATTR(axis, Int, -2)\n
+.ATTR(quant_axis, Int, -1)\n
 .ATTR(round_mode, String, "rint")\n
 """
 
