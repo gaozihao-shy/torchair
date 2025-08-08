@@ -58372,7 +58372,7 @@ def DynamicMxQuant(x: Tensor,
     op.attr["axis"].i = axis
     op.attr["round_mode"].s = compat_as_bytes(round_mode)
     op.attr["dst_type"].i = dst_type
-    op.attr["block_size"].i = block_size
+    op.attr["blocksize"].i = block_size
 
     # process outputs
     output_index = 0
