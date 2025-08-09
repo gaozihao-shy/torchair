@@ -47,25 +47,26 @@ from torchair._ge_concrete_graph.supported_declaration import _TypedTensor, F32,
     ]
 )
 
-@register_fx_node_ge_converter(torch.ops.npu.npu_scatter_pa_kv_cache_functional)
+@register_fx_node_ge_converter(torch.ops.npu.npu_scatter_pa_kv_cache_functional.default)
 def conveter_npu_scatter_pa_kv_cache_functional(
     key: Tensor,
     value: Tensor,
-    out:[Tensor, Tensor],
+    key_cache: Tensor,
+    value_cache: Tensor,
     slot_mapping: Tensor,
     *,
     compress_lens: Optional[Tensor] = None,
     compress_seq_offsets: Optional[Tensor] = None,
     seq_lens: Optional[Tensor] = None,
-    cache_mode: str = 'Norm',
     meta_outputs: TensorSpec = None
 ):
 
     '''
     npu_scatter_pa_kv_cache_functional(Tensor key, Tensor value, Tensor key_cache, Tensor value_cache, Tensor slot_mapping, *, Tensor? compress_lens=None, Tensor? compress_seq_offsets=None, Tensor? seq_lens=None, str cache_mode='Norm') -> (Tensor, Tensor)
     '''
-    key_cache_copy = ge.TensorMove(out[0])
-    value_cache_copy = ge.TensorMove(out[1])
+    key_cache_copy = ge.TensorMove(key_cache)
+    value_cache_copy = ge.TensorMove(value_cache)
+    cache_mode = "PA_NZ"
     return ge.ScatterPaKvCache(key,
                                key_cache_copy,
                                slot_mapping,
