@@ -723,7 +723,10 @@ class AclGraph(object):
             s = torch_npu.npu.Stream()
             with torch_npu.npu.stream(s):
                 g = torch_npu.npu.NPUGraph()
+<<<<<<< HEAD
                 g.capture_begin(pool=self.pool)
+=======
+>>>>>>> a0a71a7f3ef5b5c9b541170f2129e19f9d4b8eb0
                 g.reset()
 
         # start capture aclgraph
