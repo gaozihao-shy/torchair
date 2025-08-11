@@ -705,13 +705,36 @@ class AclGraph(object):
             # record the original memory state before capture,
             # and it will be used to restore the mem state when capturing another acl graph for different shape.
             self._original_mem_state = torch_npu._C._npu_getCheckpointState(self.device, self.pool)
-
+        
+        # recapture_flag 标记判断本次行为
+        recapture_flag = 0
         # get graph key based on unupdated sym input shape or value
         graph_key = self._unupdated_input_func(*args, **kwargs)
+        logger.debug('AclGraph Tensormove ***Test*** Step1')
         if graph_key in self._graphs_meta.keys():
-            logger.debug('Find captured AclGraph{id: %s} of fx_graph %s with graph key {%s}.',
+            logger.debug('Find captured AclGraph *** Test Step2 ***{id: %s} of fx_graph %s with graph key {%s}.',
                          id(self.graph[graph_key]), self.name, graph_key)
+            recapture_flag = 1
+        # 判断是否有地址输入变化
+        for idx in self._user_inputs_mapping.values():
+            logger.debug('AclGraph Tensormove ***Test*** Step3')
+            if self._graphs_meta[graph_key].captured_inputs[idx].data_ptr() != args[idx].data_ptr():
+                logger.debug('AclGraph Tensormove ***Test*** Step4')
+                recapture_flag = 2
+                
+        logger.debug('AclGraph Tensormove ***Test*** Step5 flag: %s', recapture_flag)
+        if recapture_flag == 1:
             return graph_key
+        if recapture_flag == 2:
+            import torch_npu
+            s = torch_npu.npu.Stream()
+            with torch_npu.npu.stream(s):
+                g = torch_npu.npu.NPUGraph()
+<<<<<<< HEAD
+                g.capture_begin(pool=self.pool)
+=======
+>>>>>>> a0a71a7f3ef5b5c9b541170f2129e19f9d4b8eb0
+                g.reset()
 
         # start capture aclgraph
         import torch_npu
