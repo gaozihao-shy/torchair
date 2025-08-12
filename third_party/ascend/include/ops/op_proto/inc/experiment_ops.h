@@ -1805,6 +1805,7 @@ REG_OP(NativeSparseAttention)
     .ATTR(gate_mode, String, "standard")
     .ATTR(cmp_block_size, Int, 32)
     .ATTR(cmp_stride, Int, 16)
+    .ATTR(output_reuse_idx, ListListInt, {{7, 10}, {8, 11}})
     .OP_END_FACTORY_REG(NativeSparseAttention)
 
 REG_OP(MlaProlog)
