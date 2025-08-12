@@ -557,6 +557,188 @@ def _find_mutated_user_inputs(gm: fx.GraphModule):
     return [arg for arg in inplace_node_args_list if arg in placeholder_args]
 
 
+def instrument_forward_code(
+    code_str: str,
+    node_name: str,
+    op_name: str,
+    updated_param_names: List[str],
+    global_var_name: str = "__node_info"
+) -> str:
+    """
+    在forward代码中插入监控逻辑，捕获特定节点的信息
+
+    Args:
+        code_str: 原始代码字符串
+        node_name: 目标节点名称
+        op_name: 操作名称 (如 'relu')
+        updated_param_names: 需要更新的参数名列表
+        global_var_name: 存储节点信息的全局变量名
+
+    Returns:
+        插入监控逻辑后的代码字符串
+    """
+    # 1. 添加全局变量声明
+    lines = code_str.splitlines()
+    header_added = False
+    for i, line in enumerate(lines):
+        if "def forward(" in line:
+            # 在函数定义后立即插入全局变量声明
+            lines.insert(i+1, f"    global {global_var_name}")
+            lines.insert(i+2, f"    {global_var_name} = None")
+            header_added = True
+            break
+
+    if not header_added:
+        # 如果没有找到函数定义，在开头插入
+        lines.insert(0, f"global {global_var_name}")
+        lines.insert(1, f"{global_var_name} = None")
+
+    # 2. 准备监控代码块
+    instrumentation = f"""
+    # --- Instrumentation for {node_name} ---
+    # 捕获位置参数和关键字参数
+    {node_name}_args = ()
+    {node_name}_kwargs = {{}}
+
+    # 直接使用locals()获取当前作用域的所有变量
+    local_vars = locals()
+
+    # 提取目标操作的实际参数
+    try:
+        # 从调用表达式中提取参数部分
+        call_line = "{node_name} = torch.{op_name}("
+        start_idx = call_line.find("(") + 1
+        end_idx = call_line.rfind(")")
+        arg_str = call_line[start_idx:end_idx]
+
+        # 解析参数
+        if arg_str:
+            parts = [p.strip() for p in arg_str.split(',') if p.strip()]
+            for part in parts:
+                if '=' in part:
+                    # 关键字参数
+                    key, value_expr = part.split('=', 1)
+                    key = key.strip()
+                    {node_name}_kwargs[key] = eval(value_expr.strip(), globals(), local_vars)
+                else:
+                    # 位置参数
+                    {node_name}_args += (eval(part.strip(), globals(), local_vars),)
+    except Exception as e:
+        print(f"Error capturing arguments for {node_name}: {{str(e)}}")
+
+    # 构建节点信息
+    {global_var_name} = UpdatedNodeInfo(
+        node_name='{node_name}',
+        updated_func=torch.{op_name},
+        updated_param_name={updated_param_names},
+        args={node_name}_args,
+        kwargs={node_name}_kwargs,
+        handle=None,
+        event=None
+    )
+    # --- End instrumentation ---
+    """.strip()
+
+    # 3. 查找目标节点行并插入监控代码
+    modified = False
+    target_line_pattern = f"{node_name} = torch.{op_name}("
+
+    for i, line in enumerate(lines):
+        if target_line_pattern in line:
+            # 在目标节点前插入监控代码
+            lines[i] = instrumentation + "\n" + line
+            modified = True
+            break
+
+    if not modified:
+        # 尝试更宽松的匹配
+        for i, line in enumerate(lines):
+            if node_name in line and op_name in line:
+                lines[i] = instrumentation + "\n" + line
+                modified = True
+                break
+
+    if not modified:
+        # 如果仍然没找到，在最后插入警告
+        lines.append(f"# WARNING: Could not find target node {node_name} with op {op_name}")
+
+    return "\n".join(lines)
+
+def capture_node_info(
+    gm: torch.fx.GraphModule,
+    target_node: torch.fx.Node,
+    updated_param_names: List[str],
+    *inputs,
+    global_var_name: str = "__node_info"
+) -> UpdatedNodeInfo:
+    """
+    执行GraphModule并捕获特定节点的信息
+
+    Args:
+        gm: GraphModule实例
+        target_node: 目标节点
+        updated_param_names: 需要更新的参数名列表
+        inputs: 输入参数
+        global_var_name: 存储节点信息的全局变量名
+
+    Returns:
+        UpdatedNodeInfo: 包含节点信息的对象
+    """
+    # 1. 获取原始代码
+    original_code = gm.code
+
+    # 2. 确定操作名称
+    if callable(target_node.target):
+        op_name = target_node.target.__name__
+    else:
+        op_name = str(target_node.target)
+
+    # 3. 插入监控逻辑
+    instrumented_code = instrument_forward_code(
+        original_code,
+        node_name=target_node.name,
+        op_name=op_name,
+        updated_param_names=updated_param_names,
+        global_var_name=global_var_name
+    )
+
+    # 4. 准备执行环境
+    # 获取GraphModule的所有属性和子模块
+    env = {name: getattr(gm, name) for name in dir(gm)}
+    env.update({name: module for name, module in gm.named_children()})
+
+    # 添加必要的全局变量
+    env["torch"] = torch
+    env["UpdatedNodeInfo"] = UpdatedNodeInfo
+    env[global_var_name] = None
+
+    # 5. 执行代码
+    try:
+        exec(instrumented_code, env)
+    except Exception as e:
+        raise RuntimeError(f"Error executing instrumented code: {str(e)}")
+
+    # 6. 执行forward函数
+    forward_func = env["forward"]
+    output = forward_func(*inputs)
+
+    # 7. 获取捕获的信息
+    node_info = env.get(global_var_name)
+
+    if node_info is None:
+        raise RuntimeError(f"Failed to capture information for node {target_node.name}")
+
+    return node_info
+
+# 辅助函数：查找图中的目标节点
+def find_target_node(gm: torch.fx.GraphModule, target_op: Callable) -> Optional[torch.fx.Node]:
+    """在GraphModule中查找特定操作类型的节点"""
+    for node in gm.graph.nodes:
+        if node.target == target_op:
+            return node
+    return None
+
+
 @dataclass
 class AclGraphCacheInfo:
     pool: Any
