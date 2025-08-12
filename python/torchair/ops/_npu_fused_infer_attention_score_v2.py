@@ -351,6 +351,9 @@ def npu_fused_infer_attention_score_v2_meta_impl(query, key, value, *, query_rop
         if (return_softmax_lse):
             if input_layout == "TND":
                 if block_table is not None: # IFA目前TND只支持PA场景，PFA目前TND只支持非PA场景
+                    if query.size(2) == 0:
+                        return (torch.empty_like(tmp_out), torch.empty([query.size(0), num_query_heads, 0], \
+                                                                    dtype=torch.float32, device='meta'))
                     return (torch.empty_like(tmp_out), torch.empty([query.size(0), num_query_heads, 1], \
                                                                    dtype=torch.float32, device='meta'))
                 else:
@@ -360,6 +363,10 @@ def npu_fused_infer_attention_score_v2_meta_impl(query, key, value, *, query_rop
                 return (torch.empty_like(tmp_out), torch.empty([num_query_heads, query.size(0), 1], \
                                                                dtype=torch.float32, device='meta'))
             elif input_layout == "NTD_TND":
+                if block_table is not None: 
+                    if query.size(2) == 0:
+                        return (torch.empty_like(tmp_out), torch.empty([query.size(0), num_query_heads, 0], \
+                                                                    dtype=torch.float32, device='meta'))
                 return (torch.empty_like(tmp_out), torch.empty([query.size(1), query.size(0), 1], dtype=torch.float32, \
                                                                device='meta'))
             else:
