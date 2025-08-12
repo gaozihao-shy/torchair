@@ -192,9 +192,12 @@ class AclConcreteGraph(ConcreteGraphBase):
         self._aclgraph_cache_info.ops_update_rulers, self._aclgraph_cache_info.updated_ops_param = \
             get_updated_ops_rulers_param(self.fx_graph, self._meta_inputs)
 
-        # Must not optimize fx_graph after this. Initialize aclgraph.
+        # Note: must not optimize fx_graph after this. Initialize aclgraph.
+        # Note: it is necessary to recompile GraphModule to make sure that changes to graph take effect.
         configs = self.normalize_config()
-        self._aclgraph_manager = AclGraph(fx_graph=self.fx_graph, config=configs)
+        gm_python_code = self.fx_graph.recompile()
+        self._aclgraph_manager = AclGraph(fx_forward=self._make_fx_forward_callable(gm_python_code.src), config=configs)
+        # self._aclgraph_manager = AclGraph(fx_graph=self.fx_graph, config=configs)
         self.graph.load(self._aclgraph_cache_info)
 
     def normalize_config(self):
@@ -254,17 +257,17 @@ class AclConcreteGraph(ConcreteGraphBase):
     def _codegen_init(self):
         from torch._inductor.utils import IndentedBuffer
         init_code = IndentedBuffer()
-        # Please make sure that fx graph will not be changed/optimized after serialized_fx_graph
+        # Please make sure that fx graph will not be changed/optimized after serialized_fx_forward
 
         init_code.writelines(['',
-                              f'serialized_fx_graph = {AclGraph.save_graphmodule_to_str(self.fx_graph)}',
+                              f'serialized_fx_forward = {AclGraph.save_graphmodule_to_str(self.fx_graph)}',
                               f'compile_configs = {{}}'])
         configs = self.normalize_config()
         for k, v in configs.items():
             init_code.writeline(f'compile_configs["{k}"] = "{v}"')
 
         init_code.writelines(['',
-                              f'acl_graph = AclGraph(serialized_fx_graph=serialized_fx_graph, config=compile_configs)'])
+                              f'acl_graph = AclGraph(serialized_fx_forward=serialized_fx_forward, config=compile_configs)'])
 
         init_code.splice(f'''
             aclgraph_cache_info = AclGraphCacheInfo(
@@ -336,3 +339,36 @@ class AclConcreteGraph(ConcreteGraphBase):
                     continue
                 input_code.writeline(f'{str(name)} = {self._fx_input_names[idx]}')
         return input_code.getvalue()
+
+    def _make_fx_forward_callable(self, forward_code):
+        """
+        Remove the 'self' parameter from the forward function in the code obtained from torch.fx.GraphModule.code,
+        and replace all explicit arguments with '*args'.
+        """
+        from torch._inductor.utils import IndentedBuffer
+        new_forward_code = IndentedBuffer()
+        import re
+        # to find signature of forward
+        forward_def_match = re.search(r"def forward\(self[^)]*\):", forward_code)
+        if not forward_def_match:
+            raise ValueError("Cannot find 'forward' in the code.")
+
+        # gen args list e.g. 'arg0_1, arg1_1 = args'
+        all_input_str = ', '.join(self._fx_input_names)
+        if all_input_str:
+            if len(self._fx_input_names) == 1:
+                all_input_str += ', '
+        args_code = f'{all_input_str} = args'
+
+        # get the rest of the code
+        body_start = forward_def_match.end()
+        body_lines = forward_code[body_start:].splitlines()
+
+        # gen new forward func
+        new_forward_code.writeline("def forward(*args):")
+        with new_forward_code.indent():
+            new_forward_code.writeline(args_code)
+            for line in body_lines:
+                # no leading whitespace
+                new_forward_code.writeline(line.strip())
+        return new_forward_code.getvalue()

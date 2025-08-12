@@ -7,6 +7,7 @@ import os
 import pickle
 import sys
 import sympy
+import types
 import warnings
 
 import torch
@@ -571,7 +572,7 @@ class AclGraphCacheInfo:
 
 
 class AclGraph(object):
-    def __init__(self, fx_graph: torch.fx.GraphModule = None, serialized_fx_graph=None, config=None):
+    def __init__(self, fx_forward: str = None, serialized_fx_forward=None, config=None):
         try:
             import torch_npu
         except ImportError as e:
@@ -579,16 +580,17 @@ class AclGraph(object):
                 "Couldn't import torch_npu. When the CompilerConfig.mode is reduce-overhead, "
                 "it is necessary to use torch_npu.npu.NPUGraph(), so importing torch_npu is essential.") from e
 
-        if fx_graph is not None and serialized_fx_graph is None:
-            self._fx_graph = fx_graph
-        elif fx_graph is None and serialized_fx_graph is not None:
-            self._fx_graph = self.load_graphmodule_from_str(serialized_fx_graph)
+        if fx_forward is not None and serialized_fx_forward is None:
+            self._fx_forward = fx_forward
+        elif fx_forward is None and serialized_fx_forward is not None:
+            self._fx_forward = self.load_graphmodule_from_str(serialized_fx_forward)
         else:
             raise AssertionError(f"Unsupported init method: "
-                                 f"must provide exactly one of either fx_graph or serialized_fx_graph.")
+                                 f"must provide exactly one of either fx_forward or serialized_fx_forward.")
         self._config = config if config is not None else {}
 
         # members for npugraph
+        self._fx_forward_func = None
         self._fx_graph_name = None
         self._mempool = None
         self._stream = None
@@ -615,6 +617,7 @@ class AclGraph(object):
 
     @property
     def graph(self):
+        # is a Dict:[str, obj(torch_npu.npu.NPUGraph())], which mapping graph_key to NPUGraph
         return {graph_key: graph_meta.acl_graph for graph_key, graph_meta in self._graphs_meta.items()}
 
     @property
@@ -645,23 +648,42 @@ class AclGraph(object):
     def device(self):
         return self._device
 
+    # @property
+    # def fx_graph(self):
+    #     return self._fx_graph
+
     @property
-    def fx_graph(self):
-        return self._fx_graph
+    def fx_forward(self):
+        return self._fx_forward
+
+    @property
+    def fx_forward_func(self):
+        if self._fx_forward_func is None:
+            self._fx_forward_func = self._fx_forward_to_func()
+        return self._fx_forward_func
 
     @staticmethod
-    def save_graphmodule_to_str(gm: torch.fx.GraphModule):
-        serialized_to_str = ""
+    def save_graphmodule_to_str(gm: torch.fx.GraphModule, fx_forward: str = None):
+        serialized_str = ""
 
         if isinstance(gm, torch.fx.GraphModule):
-            reduce_data = gm.__reduce__()
-            data = (reduce_data, gm.state_dict())
             try:
-                serialized_to_str = pickle.dumps(data)
+                # 序列化到内存
+                serialized_data = {
+                    "code": gm.code,  # 代码字符串
+                    "state_dict": pickle.dumps(gm.state_dict()),  # 参数序列化为字节
+                }
+
+                # 转换为字符串传输格式（JSON 安全）
+                import json
+                serialized_str = json.dumps({
+                    k: v.decode('latin1') if isinstance(v, bytes) else v
+                    for k, v in serialized_data.items()
+                })
             except Exception as e:
                 logger.warning(f"Faild to serialize fx graph, error msg: {e}")
 
-        return serialized_to_str
+        return serialized_str
 
     def load(self, aclgraph_cache_info: AclGraphCacheInfo):
         # call load before compile
@@ -682,7 +704,7 @@ class AclGraph(object):
             # warm up before capture
             with record_function("acl_graph_warm_up"):
                 for _ in range(self.num_warmup_iters):
-                    self.fx_graph(*args, **kwargs)
+                    self.fx_forward_func(*args, **kwargs)
                     torch.npu.synchronize()
 
             self._unupdated_input_func = get_unupdated_input_fn(self._unupdated_sym_input_index)
@@ -914,10 +936,19 @@ class AclGraph(object):
                      self.name, graph_key, reconstructed_outputs_to_add_deleter, debug_mem_state())
 
     def load_graphmodule_from_str(self, serialized_str: str):
-        reduce_data, state_dict = pickle.loads(serialized_str)
-        callable_fn, args = reduce_data
-        gm = callable_fn(*args)
-        gm.load_state_dict(state_dict)
-        gm.recompile()
+        import json
+        data = json.loads(serialized_str)
+        return data["code"]
 
-        return gm
+    def _fx_forward_to_func(self):
+        # Convert a string containing a function definition into an executable Python function.
+        fx_forward_mod = types.ModuleType('fx_forward_mod')
+        try:
+            compiled_fx_forward_code = compile(self._fx_forward, '<string>', 'exec')
+        except SyntaxError as e:
+            raise ValueError(f"Syntax error in code: {e}")
+        exec(compiled_fx_forward_code, fx_forward_mod.__dict__, fx_forward_mod.__dict__)
+        if not hasattr(fx_forward_mod, 'forward'):
+            raise RuntimeError(f"fx_forward must contain a definition of a 'forward' function.")
+        fx_forward_func = getattr(fx_forward_mod, 'forward')
+        return fx_forward_func
