@@ -77,6 +77,112 @@ def convert_npu_npu_prompt_flash_attention(
         num_key_value_heads=num_key_value_heads, sparse_mode=sparse_mode, inner_precise=inner_precise)
 
 
+@register_fx_node_ge_converter(torch.ops.npu.npu_nsa.default)
+def convert_npu_npu_nsa(
+token_x: Tensor,
+weight_dq: Tensor,
+weight_uq_qr: Tensor,
+weight_uk: Tensor,
+weight_dkv_kr: Tensor,
+gamma_cq: Tensor,
+gamma_ckv: Tensor,
+prolog_sin: Tensor,
+prolog_cos: Tensor,
+cache_index: Tensor,
+kv_cache: Tensor,
+kr_cache: Tensor,
+topk_indices: Tensor,
+topk_tensor_shape: Tensor,
+act_seqs: Tensor,
+block_table: Tensor,
+slc_act_seqs: Tensor,
+weight_gate1: Tensor,
+weight_gate2: Tensor,
+weight_sim_gate1: Tensor,
+cmp_atten: Tensor,
+weight_uv: Tensor,
+weight_o: Tensor,
+cmp_kv_cache: Tensor,
+cmp_kr_cache: Tensor,
+cmp_block_table: Tensor,
+act_seq_len: Tensor,
+act_cmp_seq_len: Tensor,
+weight_mlp_k1: Tensor,
+weight_mlp_k2: Tensor,
+mlp_sin: Tensor,
+mlp_cos: Tensor,
+firstRope: Tensor,
+firstRopeInput: Tensor,
+*,
+dequant_scale_x: Optional[Tensor] = None,
+dequant_scale_w_dq: Optional[Tensor] = None,
+dequant_scale_w_uq_qr: Optional[Tensor] = None,
+dequant_scale_w_dkv_kr: Optional[Tensor] = None,
+quant_scale_ckv: Optional[Tensor] = None,
+quant_scale_ckr: Optional[Tensor] = None,
+smooth_scales_cq: Optional[Tensor] = None,
+dequant_scale_w_o: Optional[Tensor] = None,
+smooth_scales_w_o: Optional[Tensor] = None,
+epsilon_cq: float = 1e-5,
+epsilon_ckv: float = 1e-5,
+cache_mode: str = "PA_BSND",
+block_size: int = 128,
+softmax_scale: float = 1.0,
+cmp_mode: str = "mlp",
+slc_block_size: int = 64,
+front: int = 1,
+near: int = 2,
+k: int = 16,
+win: int = 512,
+gate_mode: str = "standard",
+cmp_block_size: int = 32,
+cmp_stride: int = 16,
+meta_outputs: List[TensorSpec] = None
+):
+
+if dequant_scale_x is None:
+    dequant_scale_x = torch.tensor([-1])
+
+if dequant_scale_w_dq is None:
+    dequant_scale_w_dq = torch.tensor([-1])
+
+if dequant_scale_w_uq_qr is None:
+    dequant_scale_w_uq_qr = torch.tensor([-1])
+
+if dequant_scale_w_dkv_kr is None:
+    dequant_scale_w_dkv_kr = torch.tensor([-1])
+
+if smooth_scales_cq is None:
+    smooth_scales_cq = torch.tensor([-1])
+
+if quant_scale_ckv is None:
+    quant_scale_ckv = torch.tensor([-1])
+
+if quant_scale_ckr is None:
+    quant_scale_ckr = torch.tensor([-1])
+
+if dequant_scale_w_o is None:
+    dequant_scale_w_o = torch.tensor([-1])
+
+if smooth_scales_w_o is None:
+    smooth_scales_w_o = torch.tensor([-1])
+
+'''NB: npu_nsa(Tensor token_x, Tensor weight_dq, Tensor weight_uq_qr, Tensor weight_uk, Tensor weight_dkv_kr, Tensor gamma_cq, Tensor gamma_ckv,
+    Tensor prolog_sin, Tensor prolog_cos, Tensor cache_index, Tensor cmp_cache_index, Tensor kv_cache, Tensor kr_cache, Tensor cmp_kv_cache, Tensor cmp_kr_cache, Tensor block_table, Tensor cmp_block_table, Tensor act_seqs, Tensor act_cmp_seqs, Tensor weight_mlp_k1, Tensor weight_mlp_v1, Tensor weight_mlp_k2, Tensor weight_mlp_v2, Tensor mlp_sin, Tensor mlp_cos, Tensor weight_avg_k, Tensor weight_avg_v, Tensor weight_gate1, Tensor weight_gate2, Tensor weight_sim_gate1, Tensor weight_uv, Tensor weight_o, *, Tensor? dequant_scale_x=None, Tensor? dequant_scale_w_dq=None, Tensor? dequant_scale_w_uq_qr=None, Tensor? dequant_scale_w_dkv_kr=None, Tensor? smooth_scales_cq=None, Tensor? dequant_scale_w_gate1=None, Tensor? dequant_scale_w_sim_gate1=None, Tensor? dequant_scale_w_o=None, Tensor? smooth_scales_w_o=None, Tensor? atten_mask=None, float epsilon_cq=1e-05, float epsilon_ckv=1e-05, str cache_mode="PA_BSND", int block_size=128, float softmax_scale=1.0, str cmp_mode="mlp", int slc_block_size=64, int cmp_block_size=32, int cmp_stride=16, int front=1, int near=2, int k=16, int win=512, str gate_mode="standard", int sparse_mode=0) -> Tensor'''
+input_list = [token_x, weight_dq, weight_uq_qr, weight_uk, weight_dkv_kr, gamma_cq, gamma_ckv, prolog_sin,
+        prolog_cos, cache_index, kv_cache, kr_cache, topk_indices, topk_tensor_shape, act_seqs, block_table,
+        slc_act_seqs, weight_gate1, weight_gate2, weight_sim_gate1, cmp_atten, weight_uv, weight_o, cmp_kv_cache, cmp_kr_cache,
+        cmp_block_table, act_seq_len, act_cmp_seq_len,  weight_mlp_k1, weight_mlp_k2, mlp_sin, mlp_cos, firstRope, firstRopeInput,
+        dequant_scale_x, dequant_scale_w_dq, dequant_scale_w_uq_qr, dequant_scale_w_dkv_kr,
+        smooth_scales_cq, quant_scale_ckv, quant_scale_ckr, dequant_scale_w_o, smooth_scales_w_o]
+
+
+return ge.NativeSparseAttention(input_list, size_of_outputs=1, epsilon_cq=epsilon_cq,
+        epsilon_ckv=epsilon_ckv, cache_mode=cache_mode, block_size=block_size, softmax_scale=softmax_scale,
+        cmp_mode=cmp_mode, slc_block_size=slc_block_size, cmp_block_size=cmp_block_size, cmp_stride=cmp_stride,
+        front=front, near=near, k=k, win=win, gate_mode=gate_mode, sparse_mode=sparse_mode)
+
+        
 @declare_supported(
     [
         # 支持输入q、k、v，BSH三维格式,q:b=1, s=1, h=40*128;k/v:b=1, s=2048, h=40*128;
