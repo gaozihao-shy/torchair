@@ -1147,11 +1147,14 @@ class AclGraph(object):
         event: Any
 
 
-    def instrument_forward_code(
+
+
+    def _instrument_forward_code(
+        self,
         forward_code: str,
         update_node_name: List[str],
         global_var_name: str = "__node_infos"
-    ) -> str:
+        ) -> str:
         """
         在forward代码中插入监控逻辑，捕获特定节点的信息
 
@@ -1167,93 +1170,96 @@ class AclGraph(object):
         """
         import re
         for node_name in update_node_name:
+            body_lines = forward_code.splitlines()
             # 事件处理和任务组管理代码模板
             event_code_template = f"""
-            # --- Instrumentation for {node_name} ---
-            # create event and stream
-            __external_event_{node_name} = torch.npu.ExternalEvent()
-            __capture_stream_{node_name} = torch.npu.current_stream()
-            __external_event_{node_name}.wait(__capture_stream_{node_name})
-            __external_event_{node_name}.reset(__capture_stream_{node_name})
-            torch.npu.graph_task_group_begin(__capture_stream_{node_name})
+
+    # --- Instrumentation for {node_name} ---
+    # create event and stream
+    __external_event_{node_name} = torch.npu.ExternalEvent()
+    __capture_stream_{node_name} = torch.npu.current_stream()
+    __external_event_{node_name}.wait(__capture_stream_{node_name})
+    __external_event_{node_name}.reset(__capture_stream_{node_name})
+    torch.npu.graph_task_group_begin(__capture_stream_{node_name})
             """
 
             # 任务组结束和句柄记录代码模板
             handle_code_template = f"""
-            # 结束任务组并获取句柄
-            __temp_handle_{node_name} = torch.npu.graph_task_group_end(__capture_stream_{node_name})
+    # 结束任务组并获取句柄
+    __temp_handle_{node_name} = torch.npu.graph_task_group_end(__capture_stream_{node_name})
             """
 
             # 记录节点信息的代码模板
             record_code_template = f"""
-            # 记录节点信息
-            __node_info_{node_name} = UpdateInfo(
-                node_name='{node_name}',
-                args=__node_args_{node_name},
-                kwargs=__node_kwargs_{node_name},
-                handle=__temp_handle_{node_name},
-                event=__external_event_{node_name}
-            )
+    # 记录节点信息
+    __node_info_{node_name} = UpdateInfo(
+        node_name='{node_name}',
+        args=__node_args_{node_name},
+        kwargs=__node_kwargs_{node_name},
+        handle=__temp_handle_{node_name},
+        event=__external_event_{node_name}
+    )
 
-            # 添加到全局节点信息列表
-            {global_var_name}.append(__node_info_{node_name})
-            # --- End instrumentation ---
+    # 添加到全局节点信息列表
+    {global_var_name}.append(__node_info_{node_name})
+    # --- End instrumentation ---
+
             """
+            for line in body_lines:
+                # 在目标行前插入事件处理代码
+                insertion_line = f"{node_name} = torch"
+                if not insertion_line in line:
+                    continue
+                original_line = line
+                print(f"--------------------------------------------here3-------------------------------------------\n original_line:{original_line}")
+                indent = re.match(r'^(\s*)', original_line).group(1)
 
-            # 在目标行前插入事件处理代码
-            insertion_line = f"{node_name} = .*"
-            pattern = re.escape(insertion_line)
-
-            match = re.search(pattern, forward_code, re.MULTILINE)
-            if not match:
-                return forward_code  # 没有匹配到，返回原始代码
-
-            original_line = match.group(0)
-            indent = re.match(r'^(\s*)', original_line).group(1)
-
-            # 提取位置参数和关键字参数
-            call_line = original_line.strip()
-            arg_start = call_line.find('(') + 1
-            arg_end = call_line.rfind(')')
-            arg_str = call_line[arg_start:arg_end].strip()
-
-            # 构建参数提取代码
-            arg_extraction_code = ""
-            if arg_str:
-                parts = [p.strip() for p in arg_str.split(',') if p.strip()]
-                positional_args = []
-                keyword_args = []
-
-                for part in parts:
-                    if '=' in part:
-                        key, value = [s.strip() for s in part.split('=', 1)]
-                        keyword_args.append(f"'{key}': {value}")
-                    else:
-                        positional_args.append(part)
+                # 提取位置参数和关键字参数
+                call_line = original_line.strip()
+                arg_start = call_line.find('(') + 1
+                arg_end = call_line.rfind(')')
+                arg_str = call_line[arg_start:arg_end].strip()
 
                 # 构建参数提取代码
-                if positional_args:
-                    arg_extraction_code += f"__node_args_{safe_suffix} = ({', '.join(positional_args)},)\n{indent}"
-                else:
-                    arg_extraction_code += f"__node_args_{safe_suffix} = ()\n{indent}"
+                arg_extraction_code = ""
+                if arg_str:
+                    parts = [p.strip() for p in arg_str.split(',') if p.strip()]
+                    positional_args = []
+                    keyword_args = []
 
-                if keyword_args:
-                    arg_extraction_code += f"__node_kwargs_{safe_suffix} = {{{', '.join(keyword_args)}}}"
-                else:
-                    arg_extraction_code += f"__node_kwargs_{safe_suffix} = {{}}"
+                    for part in parts:
+                        if '=' in part:
+                            key, value = [s.strip() for s in part.split('=', 1)]
+                            keyword_args.append(f"'{key}': {value}")
+                        else:
+                            positional_args.append(part)
 
-            # 构建完整的插入代码块
-            insertion_block = f"""
-        {indent}{event_code_template.strip()}
-        {indent}{arg_extraction_code}
-        {indent}{original_line.strip()}
-        {indent}{handle_code_template.strip()}
-        {indent}{record_code_template.strip()}
-            """.strip()
+                    # 构建参数提取代码
+                    if positional_args:
+                        arg_extraction_code += f"__node_args_{node_name} = ({', '.join(positional_args)},)\n{indent}"
+                    else:
+                        arg_extraction_code += f"__node_args_{node_name} = ()\n{indent}"
 
-            # 替换原始行
-            modified_code = forward_code.replace(original_line, insertion_block)
+                    if keyword_args:
+                        arg_extraction_code += f"__node_kwargs_{node_name} = {{{', '.join(keyword_args)}}}"
+                    else:
+                        arg_extraction_code += f"__node_kwargs_{node_name} = {{}}"
+
+                # 构建完整的插入代码块
+                insertion_block = f"""
+    {indent}{event_code_template.strip()}
+    {indent}{arg_extraction_code}
+    {indent}{original_line.strip()}
+    {indent}{handle_code_template.strip()}
+    {indent}{record_code_template.strip()}
+                """.strip()
+
+                # 替换原始行
+                forward_code = forward_code.replace(original_line, insertion_block)
+                break
 
         # 处理下global变量
 
-        return modified_code
+        return forward_code
+
+
