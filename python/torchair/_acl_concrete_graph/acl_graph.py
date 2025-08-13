@@ -961,7 +961,7 @@ class AclGraph(object):
             raise RuntimeError(f"fx_forward must contain a definition of a 'forward' function.")
         fx_forward_func = getattr(fx_forward_mod, 'forward')
         return fx_forward_func
-    
+
     def capture_node_info(self) -> UpdatedNodeInfo:
         """
         执行fx_forward并捕获特定节点的信息
@@ -973,42 +973,56 @@ class AclGraph(object):
         """
         # 1. 获取原始代码
         original_code = self.fx_forward
-        
+        update_node_name = []
+        for k in self._updated_ops_param.keys():
+            update_node_name.append(k)
+
         def instrument_forward_code(
-            code_str: str,
-            node_name: str,
-            op_name: str,
-            updated_param_names: List[str],
+            forward_code: str,
+            update_node_name: List[str],
             global_var_name: str = "__node_info"
         ) -> str:
             """
-            在forward代码中插入监控逻辑，捕获特定节点的信息
-
-            Args:
-                code_str: 原始代码字符串
-                node_name: 目标节点名称
-                op_name: 操作名称 (如 'relu')
-                updated_param_names: 需要更新的参数名列表
-                global_var_name: 存储节点信息的全局变量名
-
-            Returns:
-                插入监控逻辑后的代码字符串
+            实现了什么？
+            根据给定的update_node_name列表，在code中找到匹配的行，在行前行后插入event相关代码，
+            并获取匹配行的args和kwargs，并将这些信息保存在一个全局变量中
             """
-            # 1. 添加全局变量声明
-            lines = code_str.splitlines()
-            header_added = False
-            for i, line in enumerate(lines):
-                if "def forward(" in line:
-                    # 在函数定义后立即插入全局变量声明
-                    lines.insert(i+1, f"    global {global_var_name}")
-                    lines.insert(i+2, f"    {global_var_name} = None")
-                    header_added = True
-                    break
+            from torch._inductor.utils import IndentedBuffer
+            new_forward_code = IndentedBuffer()
+            import re
+            forward_def_match = re.search(r"def forward\(*\):", forward_code)
+            if not forward_def_match:
+                raise ValueError("Cannot find 'forward' in the code.")
 
-            if not header_added:
-                # 如果没有找到函数定义，在开头插入
-                lines.insert(0, f"global {global_var_name}")
-                lines.insert(1, f"{global_var_name} = None")
+            update_node_match_list = []
+            for name in update_node_name:
+                node_name_pattern = rf"{re.escape(name)}\s*=\s*.*"
+                update_node_match = re.search(node_name_pattern, forward_code)
+                if update_node_match:
+                    update_node_match_list.append(update_node_match)
+
+            if len(update_node_match_list) != len(update_node_name):
+                raise RuntimeError(
+                    f'The numbers of updated ops found in fx_forward, which is {len(update_node_match_list)}, does not'
+                    f'equal to the number of ops recorded in _updated_ops_param, which is {len(update_node_name)}.')
+
+            # get the rest of the code
+            body_start = forward_def_match.end()
+            forward_lines = forward_code[:body_start].splitlines()
+            body_lines = forward_code[body_start:].splitlines()
+
+            # gen new forward func
+            for line in forward_lines:
+                # no leading whitespace
+                new_forward_code.writeline(line.strip())
+
+            with new_forward_code.indent():
+                new_forward_code.writeline(f"global {global_var_name}")
+                new_forward_code.writeline(f"{global_var_name} = None")
+                for line in body_lines:
+                    # no leading whitespace
+                    new_forward_code.writeline(line.strip())
+
 
             # 2. 准备监控代码块
             instrumentation = f"""
@@ -1122,3 +1136,124 @@ class AclGraph(object):
             raise RuntimeError(f"Failed to capture information for node {target_node.name}")
 
         return node_info
+
+
+    @dataclass
+    class UpdateInfo:
+        node_name: str
+        args: Tuple[Any, ...]
+        kwargs: Dict[str, Any]
+        handle: Any
+        event: Any
+
+
+    def instrument_forward_code(
+        forward_code: str,
+        update_node_name: List[str],
+        global_var_name: str = "__node_infos"
+    ) -> str:
+        """
+        在forward代码中插入监控逻辑，捕获特定节点的信息
+
+        Args:
+            forward_code: 原始代码字符串
+            node_name: 目标节点名称
+            target_op: 操作名称 (如 'torch.ops.npu.npu_fused_infer_attention_score.out')
+            updated_param_names: 需要更新的参数名列表
+            global_var_name: 存储节点信息的全局变量名
+
+        Returns:
+            插入监控逻辑后的代码字符串
+        """
+        import re
+        for node_name in update_node_name:
+            # 事件处理和任务组管理代码模板
+            event_code_template = f"""
+            # --- Instrumentation for {node_name} ---
+            # create event and stream
+            __external_event_{node_name} = torch.npu.ExternalEvent()
+            __capture_stream_{node_name} = torch.npu.current_stream()
+            __external_event_{node_name}.wait(__capture_stream_{node_name})
+            __external_event_{node_name}.reset(__capture_stream_{node_name})
+            torch.npu.graph_task_group_begin(__capture_stream_{node_name})
+            """
+
+            # 任务组结束和句柄记录代码模板
+            handle_code_template = f"""
+            # 结束任务组并获取句柄
+            __temp_handle_{node_name} = torch.npu.graph_task_group_end(__capture_stream_{node_name})
+            """
+
+            # 记录节点信息的代码模板
+            record_code_template = f"""
+            # 记录节点信息
+            __node_info_{node_name} = UpdateInfo(
+                node_name='{node_name}',
+                args=__node_args_{node_name},
+                kwargs=__node_kwargs_{node_name},
+                handle=__temp_handle_{node_name},
+                event=__external_event_{node_name}
+            )
+
+            # 添加到全局节点信息列表
+            {global_var_name}.append(__node_info_{node_name})
+            # --- End instrumentation ---
+            """
+
+            # 在目标行前插入事件处理代码
+            insertion_line = f"{node_name} = .*"
+            pattern = re.escape(insertion_line)
+
+            match = re.search(pattern, forward_code, re.MULTILINE)
+            if not match:
+                return forward_code  # 没有匹配到，返回原始代码
+
+            original_line = match.group(0)
+            indent = re.match(r'^(\s*)', original_line).group(1)
+
+            # 提取位置参数和关键字参数
+            call_line = original_line.strip()
+            arg_start = call_line.find('(') + 1
+            arg_end = call_line.rfind(')')
+            arg_str = call_line[arg_start:arg_end].strip()
+
+            # 构建参数提取代码
+            arg_extraction_code = ""
+            if arg_str:
+                parts = [p.strip() for p in arg_str.split(',') if p.strip()]
+                positional_args = []
+                keyword_args = []
+
+                for part in parts:
+                    if '=' in part:
+                        key, value = [s.strip() for s in part.split('=', 1)]
+                        keyword_args.append(f"'{key}': {value}")
+                    else:
+                        positional_args.append(part)
+
+                # 构建参数提取代码
+                if positional_args:
+                    arg_extraction_code += f"__node_args_{safe_suffix} = ({', '.join(positional_args)},)\n{indent}"
+                else:
+                    arg_extraction_code += f"__node_args_{safe_suffix} = ()\n{indent}"
+
+                if keyword_args:
+                    arg_extraction_code += f"__node_kwargs_{safe_suffix} = {{{', '.join(keyword_args)}}}"
+                else:
+                    arg_extraction_code += f"__node_kwargs_{safe_suffix} = {{}}"
+
+            # 构建完整的插入代码块
+            insertion_block = f"""
+        {indent}{event_code_template.strip()}
+        {indent}{arg_extraction_code}
+        {indent}{original_line.strip()}
+        {indent}{handle_code_template.strip()}
+        {indent}{record_code_template.strip()}
+            """.strip()
+
+            # 替换原始行
+            modified_code = forward_code.replace(original_line, insertion_block)
+
+        # 处理下global变量
+
+        return modified_code
