@@ -303,8 +303,8 @@ def npu_fused_infer_attention_score_v2_meta_impl(query, key, value, *, query_rop
         token_x_dim = query.dim()
         torch._check(
             token_x_dim == 3,
-            lambda: "Layout NTD_TND, queryDims must be 3!, but the actual value is "
-            + str(token_x_dim) + ops_error(ErrCode.VALUE),
+            lambda: "Layout NTD_TND, queryDims must be 3!, but the actual value is "\
+             + str(token_x_dim) + ops_error(ErrCode.VALUE),
         )
         if enable_pa:
             torch._check(
