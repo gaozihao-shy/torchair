@@ -7,6 +7,7 @@ import os
 import pickle
 import sys
 import sympy
+import types
 import warnings
 
 import torch
@@ -558,6 +559,15 @@ def _find_mutated_user_inputs(gm: fx.GraphModule):
     return [arg for arg in inplace_node_args_list if arg in placeholder_args]
 
 
+# 辅助函数：查找图中的目标节点
+def find_target_node(gm: torch.fx.GraphModule, target_op: Callable) -> Optional[torch.fx.Node]:
+    """在GraphModule中查找特定操作类型的节点"""
+    for node in gm.graph.nodes:
+        if node.target == target_op:
+            return node
+    return None
+
+
 @dataclass
 class AclGraphCacheInfo:
     pool: Any
@@ -573,7 +583,7 @@ class AclGraphCacheInfo:
 
 
 class AclGraph(object):
-    def __init__(self, fx_graph: torch.fx.GraphModule = None, serialized_fx_graph=None, config=None):
+    def __init__(self, fx_forward: str = None, serialized_fx_forward=None, config=None):
         try:
             import torch_npu
         except ImportError as e:
@@ -581,16 +591,17 @@ class AclGraph(object):
                 "Couldn't import torch_npu. When the CompilerConfig.mode is reduce-overhead, "
                 "it is necessary to use torch_npu.npu.NPUGraph(), so importing torch_npu is essential.") from e
 
-        if fx_graph is not None and serialized_fx_graph is None:
-            self._fx_graph = fx_graph
-        elif fx_graph is None and serialized_fx_graph is not None:
-            self._fx_graph = self.load_graphmodule_from_str(serialized_fx_graph)
+        if fx_forward is not None and serialized_fx_forward is None:
+            self._fx_forward = fx_forward
+        elif fx_forward is None and serialized_fx_forward is not None:
+            self._fx_forward = self.load_graphmodule_from_str(serialized_fx_forward)
         else:
             raise AssertionError(f"Unsupported init method: "
-                                 f"must provide exactly one of either fx_graph or serialized_fx_graph.")
+                                 f"must provide exactly one of either fx_forward or serialized_fx_forward.")
         self._config = config if config is not None else {}
 
         # members for npugraph
+        self._fx_forward_func = None
         self._fx_graph_name = None
         self._mempool = None
         self._stream = None
@@ -617,6 +628,7 @@ class AclGraph(object):
 
     @property
     def graph(self):
+        # is a Dict:[str, obj(torch_npu.npu.NPUGraph())], which mapping graph_key to NPUGraph
         return {graph_key: graph_meta.acl_graph for graph_key, graph_meta in self._graphs_meta.items()}
 
     @property
@@ -647,23 +659,42 @@ class AclGraph(object):
     def device(self):
         return self._device
 
+    # @property
+    # def fx_graph(self):
+    #     return self._fx_graph
+
     @property
-    def fx_graph(self):
-        return self._fx_graph
+    def fx_forward(self):
+        return self._fx_forward
+
+    @property
+    def fx_forward_func(self):
+        if self._fx_forward_func is None:
+            self._fx_forward_func = self._fx_forward_to_func()
+        return self._fx_forward_func
 
     @staticmethod
-    def save_graphmodule_to_str(gm: torch.fx.GraphModule):
-        serialized_to_str = ""
+    def save_graphmodule_to_str(gm: torch.fx.GraphModule, fx_forward: str = None):
+        serialized_str = ""
 
         if isinstance(gm, torch.fx.GraphModule):
-            reduce_data = gm.__reduce__()
-            data = (reduce_data, gm.state_dict())
             try:
-                serialized_to_str = pickle.dumps(data)
+                # 序列化到内存
+                serialized_data = {
+                    "code": gm.code,  # 代码字符串
+                    "state_dict": pickle.dumps(gm.state_dict()),  # 参数序列化为字节
+                }
+
+                # 转换为字符串传输格式（JSON 安全）
+                import json
+                serialized_str = json.dumps({
+                    k: v.decode('latin1') if isinstance(v, bytes) else v
+                    for k, v in serialized_data.items()
+                })
             except Exception as e:
                 logger.warning(f"Faild to serialize fx graph, error msg: {e}")
 
-        return serialized_to_str
+        return serialized_str
 
     def load(self, aclgraph_cache_info: AclGraphCacheInfo):
         # call load before compile
@@ -684,7 +715,7 @@ class AclGraph(object):
             # warm up before capture
             with record_function("acl_graph_warm_up"):
                 for _ in range(self.num_warmup_iters):
-                    self.fx_graph(*args, **kwargs)
+                    self.fx_forward_func(*args, **kwargs)
                     torch.npu.synchronize()
 
             if self.config.get('kernel_aot_optimization', False):
@@ -920,10 +951,321 @@ class AclGraph(object):
                      self.name, graph_key, reconstructed_outputs_to_add_deleter, debug_mem_state())
 
     def load_graphmodule_from_str(self, serialized_str: str):
-        reduce_data, state_dict = pickle.loads(serialized_str)
-        callable_fn, args = reduce_data
-        gm = callable_fn(*args)
-        gm.load_state_dict(state_dict)
-        gm.recompile()
+        import json
+        data = json.loads(serialized_str)
+        return data["code"]
 
-        return gm
+    def _fx_forward_to_func(self):
+        # Convert a string containing a function definition into an executable Python function.
+        fx_forward_mod = types.ModuleType('fx_forward_mod')
+        try:
+            compiled_fx_forward_code = compile(self._fx_forward, '<string>', 'exec')
+        except SyntaxError as e:
+            raise ValueError(f"Syntax error in code: {e}")
+        exec(compiled_fx_forward_code, fx_forward_mod.__dict__, fx_forward_mod.__dict__)
+        if not hasattr(fx_forward_mod, 'forward'):
+            raise RuntimeError(f"fx_forward must contain a definition of a 'forward' function.")
+        fx_forward_func = getattr(fx_forward_mod, 'forward')
+        return fx_forward_func
+
+    def capture_node_info(self) -> UpdatedNodeInfo:
+        """
+        执行fx_forward并捕获特定节点的信息
+
+        Args:
+
+        Returns:
+            UpdatedNodeInfo: 包含节点信息的对象
+        """
+        # 1. 获取原始代码
+        original_code = self.fx_forward
+        update_node_name = []
+        for k in self._updated_ops_param.keys():
+            update_node_name.append(k)
+
+        def instrument_forward_code(
+            forward_code: str,
+            update_node_name: List[str],
+            global_var_name: str = "__node_info"
+        ) -> str:
+            """
+            实现了什么？
+            根据给定的update_node_name列表，在code中找到匹配的行，在行前行后插入event相关代码，
+            并获取匹配行的args和kwargs，并将这些信息保存在一个全局变量中
+            """
+            from torch._inductor.utils import IndentedBuffer
+            new_forward_code = IndentedBuffer()
+            import re
+            forward_def_match = re.search(r"def forward\(*\):", forward_code)
+            if not forward_def_match:
+                raise ValueError("Cannot find 'forward' in the code.")
+
+            update_node_match_list = []
+            for name in update_node_name:
+                node_name_pattern = rf"{re.escape(name)}\s*=\s*.*"
+                update_node_match = re.search(node_name_pattern, forward_code)
+                if update_node_match:
+                    update_node_match_list.append(update_node_match)
+
+            if len(update_node_match_list) != len(update_node_name):
+                raise RuntimeError(
+                    f'The numbers of updated ops found in fx_forward, which is {len(update_node_match_list)}, does not'
+                    f'equal to the number of ops recorded in _updated_ops_param, which is {len(update_node_name)}.')
+
+            # get the rest of the code
+            body_start = forward_def_match.end()
+            forward_lines = forward_code[:body_start].splitlines()
+            body_lines = forward_code[body_start:].splitlines()
+
+            # gen new forward func
+            for line in forward_lines:
+                # no leading whitespace
+                new_forward_code.writeline(line.strip())
+
+            with new_forward_code.indent():
+                new_forward_code.writeline(f"global {global_var_name}")
+                new_forward_code.writeline(f"{global_var_name} = None")
+                for line in body_lines:
+                    # no leading whitespace
+                    new_forward_code.writeline(line.strip())
+
+
+            # 2. 准备监控代码块
+            instrumentation = f"""
+            # --- Instrumentation for {node_name} ---
+            # 捕获位置参数和关键字参数
+            {node_name}_args = ()
+            {node_name}_kwargs = {{}}
+
+            # 直接使用locals()获取当前作用域的所有变量
+            local_vars = locals()
+
+            # 提取目标操作的实际参数
+            try:
+                # 从调用表达式中提取参数部分
+                call_line = "{node_name} = torch.{op_name}("
+                start_idx = call_line.find("(") + 1
+                end_idx = call_line.rfind(")")
+                arg_str = call_line[start_idx:end_idx]
+
+                # 解析参数
+                if arg_str:
+                    parts = [p.strip() for p in arg_str.split(',') if p.strip()]
+                    for part in parts:
+                        if '=' in part:
+                            # 关键字参数
+                            key, value_expr = part.split('=', 1)
+                            key = key.strip()
+                            {node_name}_kwargs[key] = eval(value_expr.strip(), globals(), local_vars)
+                        else:
+                            # 位置参数
+                            {node_name}_args += (eval(part.strip(), globals(), local_vars),)
+            except Exception as e:
+                print(f"Error capturing arguments for {node_name}: {{str(e)}}")
+
+            # 构建节点信息
+            {global_var_name} = UpdatedNodeInfo(
+                node_name='{node_name}',
+                updated_func=torch.{op_name},
+                updated_param_name={updated_param_names},
+                args={node_name}_args,
+                kwargs={node_name}_kwargs,
+                handle=None,
+                event=None
+            )
+            # --- End instrumentation ---
+            """.strip()
+
+            # 3. 查找目标节点行并插入监控代码
+            modified = False
+            target_line_pattern = f"{node_name} = torch.{op_name}("
+
+            for i, line in enumerate(lines):
+                if target_line_pattern in line:
+                    # 在目标节点前插入监控代码
+                    lines[i] = instrumentation + "\n" + line
+                    modified = True
+                    break
+
+            if not modified:
+                # 尝试更宽松的匹配
+                for i, line in enumerate(lines):
+                    if node_name in line and op_name in line:
+                        lines[i] = instrumentation + "\n" + line
+                        modified = True
+                        break
+
+            if not modified:
+                # 如果仍然没找到，在最后插入警告
+                lines.append(f"# WARNING: Could not find target node {node_name} with op {op_name}")
+
+            return "\n".join(lines)
+        # 2. 确定操作名称
+        if node.name not in self._updated_ops_param.keys():
+        if callable(target_node.target):
+            op_name = target_node.target.__name__
+        else:
+            op_name = str(target_node.target)
+
+        # 3. 插入监控逻辑
+        instrumented_code = instrument_forward_code(
+            original_code,
+            node_name=target_node.name,
+            op_name=op_name,
+            updated_param_names=updated_param_names,
+            global_var_name=global_var_name
+        )
+
+        # 4. 准备执行环境
+        # 获取GraphModule的所有属性和子模块
+        env = {name: getattr(gm, name) for name in dir(gm)}
+        env.update({name: module for name, module in gm.named_children()})
+
+        # 添加必要的全局变量
+        env["UpdatedNodeInfo"] = UpdatedNodeInfo
+        env[global_var_name] = None
+
+        # 5. 执行代码
+        try:
+            exec(instrumented_code, env)
+        except Exception as e:
+            raise RuntimeError(f"Error executing instrumented code: {str(e)}")
+
+        # 6. 执行forward函数
+        forward_func = env["forward"]
+        output = forward_func(*inputs)
+
+        # 7. 获取捕获的信息
+        node_info = env.get(global_var_name)
+
+        if node_info is None:
+            raise RuntimeError(f"Failed to capture information for node {target_node.name}")
+
+        return node_info
+
+
+    @dataclass
+    class UpdateInfo:
+        node_name: str
+        args: Tuple[Any, ...]
+        kwargs: Dict[str, Any]
+        handle: Any
+        event: Any
+
+
+
+
+    def _instrument_forward_code(
+        self,
+        forward_code: str,
+        update_node_name: List[str],
+        global_var_name: str = "__node_infos"
+        ) -> str:
+        """
+        在forward代码中插入监控逻辑，捕获特定节点的信息
+
+        Args:
+            forward_code: 原始代码字符串
+            node_name: 目标节点名称
+            target_op: 操作名称 (如 'torch.ops.npu.npu_fused_infer_attention_score.out')
+            updated_param_names: 需要更新的参数名列表
+            global_var_name: 存储节点信息的全局变量名
+
+        Returns:
+            插入监控逻辑后的代码字符串
+        """
+        import re
+        for node_name in update_node_name:
+            body_lines = forward_code.splitlines()
+            # 事件处理和任务组管理代码模板
+            event_code_template = f"""
+
+    # --- Instrumentation for {node_name} ---
+    # create event and stream
+    __external_event_{node_name} = torch.npu.ExternalEvent()
+    __capture_stream_{node_name} = torch.npu.current_stream()
+    __external_event_{node_name}.wait(__capture_stream_{node_name})
+    __external_event_{node_name}.reset(__capture_stream_{node_name})
+    torch.npu.graph_task_group_begin(__capture_stream_{node_name})
+            """
+
+            # 任务组结束和句柄记录代码模板
+            handle_code_template = f"""
+    # 结束任务组并获取句柄
+    __temp_handle_{node_name} = torch.npu.graph_task_group_end(__capture_stream_{node_name})
+            """
+
+            # 记录节点信息的代码模板
+            record_code_template = f"""
+    # 记录节点信息
+    __node_info_{node_name} = UpdateInfo(
+        node_name='{node_name}',
+        args=__node_args_{node_name},
+        kwargs=__node_kwargs_{node_name},
+        handle=__temp_handle_{node_name},
+        event=__external_event_{node_name}
+    )
+
+    # 添加到全局节点信息列表
+    {global_var_name}.append(__node_info_{node_name})
+    # --- End instrumentation ---
+
+            """
+            for line in body_lines:
+                # 在目标行前插入事件处理代码
+                insertion_line = f"{node_name} = torch"
+                if not insertion_line in line:
+                    continue
+                original_line = line
+                print(f"--------------------------------------------here3-------------------------------------------\n original_line:{original_line}")
+                indent = re.match(r'^(\s*)', original_line).group(1)
+
+                # 提取位置参数和关键字参数
+                call_line = original_line.strip()
+                arg_start = call_line.find('(') + 1
+                arg_end = call_line.rfind(')')
+                arg_str = call_line[arg_start:arg_end].strip()
+
+                # 构建参数提取代码
+                arg_extraction_code = ""
+                if arg_str:
+                    parts = [p.strip() for p in arg_str.split(',') if p.strip()]
+                    positional_args = []
+                    keyword_args = []
+
+                    for part in parts:
+                        if '=' in part:
+                            key, value = [s.strip() for s in part.split('=', 1)]
+                            keyword_args.append(f"'{key}': {value}")
+                        else:
+                            positional_args.append(part)
+
+                    # 构建参数提取代码
+                    if positional_args:
+                        arg_extraction_code += f"__node_args_{node_name} = ({', '.join(positional_args)},)\n{indent}"
+                    else:
+                        arg_extraction_code += f"__node_args_{node_name} = ()\n{indent}"
+
+                    if keyword_args:
+                        arg_extraction_code += f"__node_kwargs_{node_name} = {{{', '.join(keyword_args)}}}"
+                    else:
+                        arg_extraction_code += f"__node_kwargs_{node_name} = {{}}"
+
+                # 构建完整的插入代码块
+                insertion_block = f"""
+    {indent}{event_code_template.strip()}
+    {indent}{arg_extraction_code}
+    {indent}{original_line.strip()}
+    {indent}{handle_code_template.strip()}
+    {indent}{record_code_template.strip()}
+                """.strip()
+
+                # 替换原始行
+                forward_code = forward_code.replace(original_line, insertion_block)
+                break
+
+        # 处理下global变量
+
+        return forward_code
+
+
