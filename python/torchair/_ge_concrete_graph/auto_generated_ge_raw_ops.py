@@ -78027,6 +78027,99 @@ def TransQuantParamV2(scale: Tensor, offset: Optional[Tensor], *, round_mode: in
     )
 
 
+# This api is auto-generated from IR QbmmReduceSum
+@auto_convert_to_tensor([False, False, False], [False, False, False], 
+                        inputs_tensor_type=[TensorType.TT_UNKNOWN, TensorType.TT_UNKNOWN, TensorType.TT_INDEX_NUMBER])
+def QuantMatmulReduceSum(
+    x1: Tensor,
+    x2: Tensor,
+    dims: Tensor, *,
+    bias: Tensor = None,
+    x1_scale: Tensor = None,
+    x2_scale: Tensor = None,
+    y_scale: Tensor = None,
+    x1_offset: Tensor = None,
+    x2_offset: Tensor = None,
+    y_offset: Tensor = None,
+    x2_table: Tensor = None,
+    dtype: int = 27,
+    compute_type: int = -1,
+    transpose_x1: bool = False,
+    transpose_x2: bool = False,
+    group_size: int = -1,
+    keep_dims: bool = False,
+    dependencies=[],
+    node_name=None):
+    """REG_OP(QuantMatmulReduceSum)\n
+    .INPUT(x1, TensorType({DT_INT8}))\n
+    .INPUT(x2, TensorType({DT_INT8}))\n
+    .INPUT(dims, TensorType({DT_INT64}))\n
+    .OPTIONAL_INPUT(bias, TensorType({DT_BF16}))\n
+    .OPTIONAL_INPUT(x1_scale, TensorType({DT_FLOAT32}))\n
+    .OPTIONAL_INPUT(x2_scale, TensorType({DT_BF16}))\n
+    .OPTIONAL_INPUT(y_scale, TensorType({DT_UINT64}))\n
+    .OPTIONAL_INPUT(x1_offset, TensorType({DT_BF16}))\n
+    .OPTIONAL_INPUT(x2_offset, TensorType({DT_BF16}))\n
+    .OPTIONAL_INPUT(y_offset, TensorType({DT_BF16}))\n
+    .OPTIONAL_INPUT(x2_table, TensorType({DT_INT8}))\n
+    .OUTPUT(y, TensorType({DT_BF16}))\n
+    .REQUIRED_ATTR(dtype, Int)\n
+    .ATTR(compute_type, Int, -1)\n
+    .ATTR(transpose_x1, Bool, false)\n
+    .ATTR(transpose_x2, Bool, false)\n
+    .ATTR(group_size, Int, -1)\n
+    .ATTR(keep_dims, Bool, false)\n
+    .OP_END_FACTORY_REG(QuantMatmulReduceSum)\n
+    """
+
+    op = get_default_ge_graph().op.add()
+    op.type = "QuantMatmulReduceSum"
+    op.name = next_unique_name(node_name, "QuantMatmulReduceSum")
+    
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+    
+    # process inputs
+    input_list = [
+        (x1, "x1"),
+        (x2, "x2"),
+        (dims, "dims"),
+        (bias, "bias"),
+        (x1_scale, "x1_scale"),
+        (x2_scale, "x2_scale"),
+        (y_scale, "y_scale"),
+        (x1_offset, "x1_offset"),
+        (x2_offset, "x2_offset"),
+        (y_offset, "y_offset"),
+        (x2_table, "x2_table")]
+    for item in input_list:
+        if item[0] is not None:
+            op.input.append(item[0].tensor)
+            op.input_desc.add().CopyFrom(item[0].desc)
+            op.input_desc[-1].name = item[1]
+        else:
+            op.input.append('')
+            op.input_desc.add().CopyFrom(get_invalid_desc())
+            op.input_desc[-1].name = item[1]
+    
+    # process attrs
+    op.attr["dtype"].i = dtype
+    op.attr["compute_type"].i = compute_type
+    op.attr["transpose_x1"].b = transpose_x1
+    op.attr["transpose_x2"].b = transpose_x2
+    op.attr["group_size"].i = group_size
+    op.attr["keep_dims"].b = keep_dims
+
+    # process outputs
+    output_index = 0
+    op.output_desc.add().name = "y"
+    out = Tensor(op, output_index)
+    output_index += 1
+
+    return out
+
+
 # This api is auto-generated from IR FlatQuant
 @auto_convert_to_tensor([False, False, False], [False, False, False])
 def FlatQuant(
@@ -80440,48 +80533,320 @@ def AlltoAllvGroupedMatMul(gmm_x: Tensor, gmm_weight: Tensor,
     return gmm_y, mm_y, permute_out
 
 
-# This api is auto-generated from IR MoeEplbUpdateExpert
-@auto_convert_to_tensor([False, False], [False, False])
-def MoeEplbUpdateExpert(expert_ids: Tensor,
-                        eplb_table: Tensor,
-                        *,
-                        local_rank_id: int,
-                        world_size: int,
-                        balance_mode: int = 0,
-                        dependencies=[],
-                        node_name=None):
-    """REG_OP(MoeEplbUpdateExpert)\n
+# This api is auto-generated from IR MoeUpdateExpert
+@auto_convert_to_tensor([False, False, False, False, False], [False, False, True, True, True], 
+                        inputs_tensor_type=[TensorType.TT_INDEX_NUMBER, TensorType.TT_UNKNOWN, TensorType.TT_UNKNOWN, 
+                        TensorType.TT_UNKNOWN, TensorType.TT_UNKNOWN])
+def MoeUpdateExpert(expert_ids: Tensor, 
+                    eplb_table: Tensor, 
+                    expert_scales: Optional[Tensor], 
+                    pruning_threshold: Optional[Tensor], 
+                    active_mask: Optional[Tensor], 
+                    *, 
+                    local_rank_id: int = -1, 
+                    world_size: int = -1, 
+                    balance_mode: int = 0, 
+                    dependencies=[], 
+                    node_name=None):
+    """REG_OP(MoeUpdateExpert)\n
     .INPUT(expert_ids, TensorType({DT_INT32, DT_INT64}))\n
     .INPUT(eplb_table, TensorType({DT_INT32}))\n
-    .REQUIRED_ATTR(local_rank_id, Int)\n
-    .REQUIRED_ATTR(world_size, Int)\n
+    .OPTIONAL_INPUT(expert_scales, TensorType({DT_BF16, DT_FP16, DT_FLOAT}))\n
+    .OPTIONAL_INPUT(pruning_threshold, TensorType({DT_FLOAT}))\n
+    .OPTIONAL_INPUT(active_mask, TensorType({DT_BOOL}))\n
+    .ATTR(local_rank_id, Int, -1)\n
+    .ATTR(world_size, Int, -1)\n
     .ATTR(balance_mode, Int, 0)\n
     .OUTPUT(balanced_expert_ids, TensorType({DT_INT32, DT_INT64}))\n
+    .OUTPUT(balanced_expert_ids, TensorType({DT_BOOL}))\n
     """
+
+    inputs = {
+        "expert_ids": expert_ids,
+        "eplb_table": eplb_table,
+        "expert_scales": expert_scales,
+        "pruning_threshold": pruning_threshold,
+        "active_mask": active_mask,
+    }
+
+    attrs = {
+        "local_rank_id": attr.Int(local_rank_id),
+        "world_size": attr.Int(world_size),
+        "balance_mode": attr.Int(balance_mode),
+    }
+
+    outputs = [
+        "balanced_expert_ids",
+        "balanced_active_mask",
+    ]
+
+    return ge_op(
+        op_type="MoeUpdateExpert",
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
+        dependencies=dependencies,
+        ir=IrDef("MoeUpdateExpert")\
+        .input("expert_ids", "DT_INT32, DT_INT64")\
+        .input("eplb_table", "DT_INT32")\
+        .optional_input("expert_scales", "DT_BF16, DT_FLOAT16, DT_FLOAT")\
+        .optional_input("pruning_threshold", "DT_FLOAT")\
+        .optional_input("active_mask", "DT_BOOL")\
+        .attr("local_rank_id", attr.Int(-1))\
+        .attr("world_size", attr.Int(-1))\
+        .attr("balance_mode", attr.Int(0))\
+        .output("balanced_expert_ids", "DT_INT32, DT_INT64")\
+        .output("balanced_active_mask", "DT_BOOL")
+    )
+
+# This api is auto-generated from IR NsaCompressAttentionInfer
+@auto_convert_to_tensor([False, False, False, False, False, False, False, False, False, False, False], [False, False, False, True, True, True, True, True, True, True, True])
+def NsaCompressAttentionInfer(query: Tensor, key: Tensor, value: Tensor, attentionMaskOptional: Optional[Tensor],
+    blockTableOptional: Optional[Tensor], actualQSeqLenOptional: Optional[Tensor], actualCmpKvSeqLenOptional: Optional[Tensor],
+    actualSelKvSeqLenOptional: Optional[Tensor], topkMaskOptional: Optional[Tensor], queryRopeOptional: Optional[Tensor],
+    keyRopeOptional: Optional[Tensor], *,
+    numHeads: int=1, numKeyValueHeads: int=0, selectBlockSize: int=0, selectBlockCount: int=0, compressBlockSize: int=0, compressStride: int=0, scaleValue: float=1.000000, layoutOptional: str="", pageBlockSize: int=0, sparseMode: int=0, dependencies=[], node_name=None):
+    """REG_OP(NsaCompressAttentionInfer)\n
+    .INPUT(query, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .INPUT(key, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .INPUT(value, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .OPTIONAL_INPUT(attentionMaskOptional, TensorType({DT_BOOL}))\n
+    .OPTIONAL_INPUT(blockTableOptional, TensorType({DT_INT32}))\n
+    .OPTIONAL_INPUT(actualQSeqLenOptional, TensorType({DT_INT64}))\n
+    .OPTIONAL_INPUT(actualCmpKvSeqLenOptional, TensorType({DT_INT64}))\n
+    .OPTIONAL_INPUT(actualSelKvSeqLenOptional, TensorType({DT_INT64}))\n
+    .OPTIONAL_INPUT(topkMaskOptional, TensorType({DT_BOOL}))\n
+    .OPTIONAL_INPUT(queryRopeOptional, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .OPTIONAL_INPUT(keyRopeOptional, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .OUTPUT(output, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .OUTPUT(topkIndicesOut, TensorType({DT_INT32}))\n
+    .ATTR(numHeads, Int, 1)\n
+    .ATTR(numKeyValueHeads, Int, 0)\n
+    .ATTR(selectBlockSize, Int, 0)\n
+    .ATTR(selectBlockCount, Int, 0)\n
+    .ATTR(compressBlockSize, Int, 0)\n
+    .ATTR(compressStride, Int, 0)\n
+    .ATTR(scaleValue, Float, 1.0)\n
+    .ATTR(layoutOptional, String, "")\n
+    .ATTR(pageBlockSize, Int, 0)\n
+    .ATTR(sparseMode, Int, 0)\n
+"""
     op = get_default_ge_graph().op.add()
-    op.type = "MoeEPLBUpdateExpert"
-    op.name = next_unique_name(node_name, "MoeEPLBUpdateExpert")
+    op.type = "NsaCompressAttentionInfer"
+    op.name = next_unique_name(node_name, "NsaCompressAttentionInfer")
 
     # process dependices
     for dependency in dependencies:
         op.input.append(dependency.controller)
 
     # process inputs
-    op.input.append(expert_ids.tensor)
-    op.input_desc.add().CopyFrom(expert_ids.desc)
-    op.input_desc[-1].name = "expert_ids"
-    op.input.append(eplb_table.tensor)
-    op.input_desc.add().CopyFrom(eplb_table.desc)
-    op.input_desc[-1].name = "eplb_table"
+    op.input.append(query.tensor)
+    op.input_desc.add().CopyFrom(query.desc)
+    op.input_desc[-1].name = "query"
+    op.input.append(key.tensor)
+    op.input_desc.add().CopyFrom(key.desc)
+    op.input_desc[-1].name = "key"
+    op.input.append(value.tensor)
+    op.input_desc.add().CopyFrom(value.desc)
+    op.input_desc[-1].name = "value"
 
+    if attentionMaskOptional is not None:
+        op.input.append(attentionMaskOptional.tensor)
+        op.input_desc.add().CopyFrom(attentionMaskOptional.desc)
+        op.input_desc[-1].name = "attentionMaskOptional"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "attentionMaskOptional"
+    if blockTableOptional is not None:
+        op.input.append(blockTableOptional.tensor)
+        op.input_desc.add().CopyFrom(blockTableOptional.desc)
+        op.input_desc[-1].name = "blockTableOptional"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "blockTableOptional"
+    if actualQSeqLenOptional is not None:
+        op.input.append(actualQSeqLenOptional.tensor)
+        op.input_desc.add().CopyFrom(actualQSeqLenOptional.desc)
+        op.input_desc[-1].name = "actualQSeqLenOptional"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "actualQSeqLenOptional"
+    if actualCmpKvSeqLenOptional is not None:
+        op.input.append(actualCmpKvSeqLenOptional.tensor)
+        op.input_desc.add().CopyFrom(actualCmpKvSeqLenOptional.desc)
+        op.input_desc[-1].name = "actualCmpKvSeqLenOptional"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "actualCmpKvSeqLenOptional"
+    if actualSelKvSeqLenOptional is not None:
+        op.input.append(actualSelKvSeqLenOptional.tensor)
+        op.input_desc.add().CopyFrom(actualSelKvSeqLenOptional.desc)
+        op.input_desc[-1].name = "actualSelKvSeqLenOptional"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "actualSelKvSeqLenOptional"
+    if topkMaskOptional is not None:
+        op.input.append(topkMaskOptional.tensor)
+        op.input_desc.add().CopyFrom(topkMaskOptional.desc)
+        op.input_desc[-1].name = "topkMaskOptional"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "topkMaskOptional"
+    if queryRopeOptional is not None:
+        op.input.append(queryRopeOptional.tensor)
+        op.input_desc.add().CopyFrom(queryRopeOptional.desc)
+        op.input_desc[-1].name = "queryRopeOptional"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "queryRopeOptional"
+    if keyRopeOptional is not None:
+        op.input.append(keyRopeOptional.tensor)
+        op.input_desc.add().CopyFrom(keyRopeOptional.desc)
+        op.input_desc[-1].name = "keyRopeOptional"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "keyRopeOptional"
     # process attrs
-    op.attr["local_rank_id"].i = local_rank_id
-    op.attr["world_size"].i = world_size
-    op.attr["balance_mode"].i = balance_mode
-
+    op.attr["numHeads"].i = numHeads
+    op.attr["numKeyValueHeads"].i = numKeyValueHeads
+    op.attr["selectBlockSize"].i = selectBlockSize
+    op.attr["selectBlockCount"].i = selectBlockCount
+    op.attr["compressBlockSize"].i = compressBlockSize
+    op.attr["compressStride"].i = compressStride
+    op.attr["scaleValue"].f = scaleValue
+    op.attr["layoutOptional"].s = compat_as_bytes(layoutOptional)
+    op.attr["pageBlockSize"].i = pageBlockSize
+    op.attr["sparseMode"].i = sparseMode
     # process outputs
     output_index = 0
-    op.output_desc.add().name = "balanced_expert_ids"
-    balanced_expert_ids = Tensor(op, output_index)
+    op.output_desc.add().name = "output"
+    output = Tensor(op, output_index)
     output_index += 1
-    return balanced_expert_ids
+    op.output_desc.add().name = "topkIndicesOut"
+    topkIndicesOut = Tensor(op, output_index)
+    output_index += 1
+
+    return output, topkIndicesOut
+
+
+# This api is auto-generated from IR NsaSelectAttentionInfer
+@auto_convert_to_tensor([False, False, False, False, False, False, False, False, False, False], [False, False, False, False, True, True, True, True, True, True])
+def NsaSelectAttentionInfer(query: Tensor, key: Tensor, value: Tensor, topk_indices: Tensor, atten_mask: Optional[Tensor],
+    block_table: Optional[Tensor], actual_q_seq_lengths: Optional[Tensor], actual_kv_seq_lengths: Optional[Tensor],
+    query_rope: Optional[Tensor], key_rope: Optional[Tensor], *,
+    input_layout: str="", num_heads: int=1, num_key_value_heads: int=1, selected_block_size: int=1, selected_block_count: int=1, block_size: int=1, scale_value: float=1.000000, sparse_mode: int=0, dependencies=[], node_name=None):
+    """REG_OP(NsaSelectAttentionInfer)\n
+    .INPUT(query, TensorType({DT_FLOAT16, DT_BF16}))
+    .INPUT(key, TensorType({DT_FLOAT16, DT_BF16}))
+    .INPUT(value, TensorType({DT_FLOAT16, DT_BF16}))
+    .INPUT(topk_indices, TensorType({DT_INT32}))
+    .OPTIONAL_INPUT(atten_mask, TensorType({DT_BOOL, DT_UINT8}))
+    .OPTIONAL_INPUT(block_table, TensorType({DT_INT32}))
+    .OPTIONAL_INPUT(actual_q_seq_lengths, TensorType({DT_INT64}))
+    .OPTIONAL_INPUT(actual_kv_seq_lengths, TensorType({DT_INT64}))
+    .OPTIONAL_INPUT(query_rope, TensorType({DT_FLOAT16, DT_BF16}))
+    .OPTIONAL_INPUT(key_rope, TensorType({DT_FLOAT16, DT_BF16}))
+    .OUTPUT(attention_out, TensorType({DT_FLOAT16, DT_BF16}))
+    .REQUIRED_ATTR(input_layout, String, "BSND")
+    .REQUIRED_ATTR(num_heads, Int, 1)
+    .REQUIRED_ATTR(num_key_value_heads, Int, 1)
+    .REQUIRED_ATTR(selected_block_size, Int, 1)
+    .REQUIRED_ATTR(selected_block_count, Int, 1)
+    .REQUIRED_ATTR(block_size, Int, 1)
+    .REQUIRED_ATTR(scale_value, Float, 1.0)
+    .REQUIRED_ATTR(sparse_mode, Int, 0)
+"""
+    op = get_default_ge_graph().op.add()
+    op.type = "NsaSelectAttentionInfer"
+    op.name = next_unique_name(node_name, "NsaSelectAttentionInfer")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    op.input.append(query.tensor)
+    op.input_desc.add().CopyFrom(query.desc)
+    op.input_desc[-1].name = "query"
+    op.input.append(key.tensor)
+    op.input_desc.add().CopyFrom(key.desc)
+    op.input_desc[-1].name = "key"
+    op.input.append(value.tensor)
+    op.input_desc.add().CopyFrom(value.desc)
+    op.input_desc[-1].name = "value"
+    op.input.append(topk_indices.tensor)
+    op.input_desc.add().CopyFrom(topk_indices.desc)
+    op.input_desc[-1].name = "topk_indices"
+
+    if atten_mask is not None:
+        op.input.append(atten_mask.tensor)
+        op.input_desc.add().CopyFrom(atten_mask.desc)
+        op.input_desc[-1].name = "atten_mask"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "atten_mask"
+    if block_table is not None:
+        op.input.append(block_table.tensor)
+        op.input_desc.add().CopyFrom(block_table.desc)
+        op.input_desc[-1].name = "block_table"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "block_table"
+    if actual_q_seq_lengths is not None:
+        op.input.append(actual_q_seq_lengths.tensor)
+        op.input_desc.add().CopyFrom(actual_q_seq_lengths.desc)
+        op.input_desc[-1].name = "actual_q_seq_lengths"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "actual_q_seq_lengths"
+    if actual_kv_seq_lengths is not None:
+        op.input.append(actual_kv_seq_lengths.tensor)
+        op.input_desc.add().CopyFrom(actual_kv_seq_lengths.desc)
+        op.input_desc[-1].name = "actual_kv_seq_lengths"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "actual_kv_seq_lengths"
+    if query_rope is not None:
+        op.input.append(query_rope.tensor)
+        op.input_desc.add().CopyFrom(query_rope.desc)
+        op.input_desc[-1].name = "query_rope"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "query_rope"
+    if key_rope is not None:
+        op.input.append(key_rope.tensor)
+        op.input_desc.add().CopyFrom(key_rope.desc)
+        op.input_desc[-1].name = "key_rope"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "key_rope"
+    # process attrs
+    op.attr["input_layout"].s = compat_as_bytes(input_layout)
+    op.attr["num_heads"].i = num_heads
+    op.attr["num_key_value_heads"].i = num_key_value_heads
+    op.attr["selected_block_size"].i = selected_block_size
+    op.attr["selected_block_count"].i = selected_block_count
+    op.attr["block_size"].i = block_size
+    op.attr["scale_value"].f = scale_value
+    op.attr["sparse_mode"].i = sparse_mode
+    # process outputs
+    output_index = 0
+    op.output_desc.add().name = "attention_out"
+    attention_out = Tensor(op, output_index)
+    output_index += 1
+
+    return attention_out
