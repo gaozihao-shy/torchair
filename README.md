@@ -113,6 +113,36 @@ y = torch.randn(2, 2)
 model(x, y)
 ```
 
+# 快速适配
+当前Torch中还有很多的算子没有做Torchair入图的适配，同时新的自定义算子也需要做入图适配。当您判断该算子的api能力和AscendIR算子能力相同时（即输出和输入能力完全一样），Torchair提供了一种快速完成适配的方式，只需要根据算子的基础信息补充python\torchair\_ge_concrete_graph\ge_converter\operators.yaml文件即可，示例如下：
+
+```yaml
+  - name: "torch.ops.npu.npu_add_rms_norm.default" #torch对应api的名称
+    ascendir: "AddRmsNorm" #对应AscendIR算子的名称
+    inputs: #输入的名称及类型
+      - name: "x1"
+        type: "Tensor"
+      - name: "x2"
+        type: "Tensor"
+      - name: "gamma"
+        type: "Tensor"
+    outputs: #输出的名称及类型
+      - name: "x1"
+        type: "Tensor"
+      - name: "x2"
+        type: "Tensor"
+      - name: "gamma"
+        type: "Tensor"
+      - name: "meta_outputs"
+        type: "Any"
+        default: "None"
+    attrs: #属性的名称及类型
+      - name: "epsilon"
+        type: "float"
+        ascendtype: "Float"
+        default: "1e-6"
+```
+完成yaml后，在编译时会在python\torchair\_ge_concrete_graph\ge_converter\onetoone底下生成对应的converter适配python文件。
 
 # 特性介绍
 TorchAir常用特性介绍
