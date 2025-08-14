@@ -274,8 +274,8 @@ def npu_fused_infer_attention_score_v2_meta_impl(query, key, value, *, query_rop
         if enable_pa: # IFA目前TND只支持PA场景，PFA目前TND只支持非PA场景
             torch._check(
                 token_kv_dim == 3 or token_kv_dim == 4 or token_kv_dim == 5,
-                lambda: "Layout NTD_TND, token_kv_dim must be 3/4/5!, but the actual value is "
-                + str(token_kv_dim) + ops_error(ErrCode.VALUE),
+                lambda: "Layout NTD_TND, token_kv_dim must be 3/4/5!, but the actual value is "\
+                 + str(token_kv_dim) + ops_error(ErrCode.VALUE),
             )
             if token_kv_dim == 3:
                 tmp_out = torch.empty([query.size(0), query.size(1), value.size(2) // num_key_value_heads], \
@@ -309,8 +309,8 @@ def npu_fused_infer_attention_score_v2_meta_impl(query, key, value, *, query_rop
         if enable_pa:
             torch._check(
                 token_kv_dim == 3 or token_kv_dim == 4 or token_kv_dim == 5,
-                lambda: "Layout NTD_TND, token_kv_dim must be 3/4/5!, but the actual value is "
-                + str(token_kv_dim) + ops_error(ErrCode.VALUE),
+                lambda: "Layout NTD_TND, token_kv_dim must be 3/4/5!, but the actual value is "\
+                 + str(token_kv_dim) + ops_error(ErrCode.VALUE),
             )
             if token_kv_dim == 3:
                 tmp_out = torch.empty([query.size(1), query.size(0), value.size(2) // num_key_value_heads], \
