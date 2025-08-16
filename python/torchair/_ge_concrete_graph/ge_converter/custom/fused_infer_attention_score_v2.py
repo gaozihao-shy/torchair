@@ -60,6 +60,7 @@ def convert_npu_npu_fused_infer_attention_score_v2(
     dequant_scale_key_dtype: Optional[int] = None,
     dequant_scale_value_dtype: Optional[int] = None,
     dequant_scale_key_rope_dtype: Optional[int] = None,
+    sinks: Optional[Tensor] = None,
     meta_outputs: TensorSpec = None,
 ):
     # 禁止单独修改此函数，请同步修改传device tensor的actual seq length接口
@@ -108,7 +109,7 @@ def convert_npu_npu_fused_infer_attention_score_v2(
         value_antiquant_offset=dequant_offset_value, key_shared_prefix=key_shared_prefix,
         value_shared_prefix=value_shared_prefix, actual_shared_prefix_len=actual_shared_prefix_len,
         query_rope=query_rope, key_rope=key_rope, key_rope_antiquant_scale=dequant_scale_key_rope,
-        dequant_scale_query=dequant_scale_query, num_heads=num_query_heads, scale=softmax_scale,
+        dequant_scale_query=dequant_scale_query, sinks=sinks, num_heads=num_query_heads, scale=softmax_scale,
         pre_tokens=pre_tokens, next_tokens=next_tokens, input_layout=input_layout,
         num_key_value_heads=num_key_value_heads, sparse_mode=sparse_mode, inner_precise=inner_precise,
         block_size=block_size, antiquant_mode=antiquant_mode, softmax_lse_flag=return_softmax_lse,

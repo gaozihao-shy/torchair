@@ -24,7 +24,8 @@ lib.define(
     int value_quant_mode=0, int inner_precise=0, bool return_softmax_lse=False, int? query_dtype=None, \
     int? key_dtype=None, int? value_dtype=None, int? query_rope_dtype=None, int? key_rope_dtype=None, \
     int? key_shared_prefix_dtype=None, int? value_shared_prefix_dtype=None, int? dequant_scale_query_dtype=None, \
-    int? dequant_scale_key_dtype=None, int? dequant_scale_value_dtype=None, int? dequant_scale_key_rope_dtype=None) \
+    int? dequant_scale_key_dtype=None, int? dequant_scale_value_dtype=None, int? dequant_scale_key_rope_dtype=None, \
+    Tensor? sinks=None) \
     -> (Tensor, Tensor)
     """
 )
@@ -101,6 +102,7 @@ def convert_npu_npu_fused_infer_attention_score_v2_tensor(
     dequant_scale_key_dtype: Optional[int] = None,
     dequant_scale_value_dtype: Optional[int] = None,
     dequant_scale_key_rope_dtype: Optional[int] = None,
+    sinks: Optional[Tensor] = None,
     meta_outputs: TensorSpec = None,
 ):
     # 禁止单独修改此函数，请同步修改actual seq length为symint list的接口
@@ -144,7 +146,7 @@ def convert_npu_npu_fused_infer_attention_score_v2_tensor(
         value_antiquant_offset=dequant_offset_value, key_shared_prefix=key_shared_prefix,
         value_shared_prefix=value_shared_prefix, actual_shared_prefix_len=actual_shared_prefix_len,
         query_rope=query_rope, key_rope=key_rope, key_rope_antiquant_scale=dequant_scale_key_rope,
-        dequant_scale_query=dequant_scale_query, num_heads=num_query_heads, scale=softmax_scale,
+        dequant_scale_query=dequant_scale_query, sinks=sinks, num_heads=num_query_heads, scale=softmax_scale,
         pre_tokens=pre_tokens, next_tokens=next_tokens, input_layout=input_layout,
         num_key_value_heads=num_key_value_heads, sparse_mode=sparse_mode, inner_precise=inner_precise,
         block_size=block_size, antiquant_mode=antiquant_mode, softmax_lse_flag=return_softmax_lse,
@@ -160,7 +162,7 @@ def npu_fused_infer_attention_score_v2_meta_impl(query, key, value, *, query_rop
     query_quant_mode=0, key_quant_mode=0, value_quant_mode=0, inner_precise=0, return_softmax_lse=False,
     query_dtype=None, key_dtype=None, value_dtype=None, query_rope_dtype=None, key_rope_dtype=None, 
     key_shared_prefix_dtype=None, value_shared_prefix_dtype=None, dequant_scale_query_dtype=None, 
-    dequant_scale_key_dtype=None, dequant_scale_value_dtype=None, dequant_scale_key_rope_dtype=None):
+    dequant_scale_key_dtype=None, dequant_scale_value_dtype=None, dequant_scale_key_rope_dtype=None, sinks=None):
     # 禁止单独修改此函数，请同步修改actual seq length为symint list的接口
     tmp_out = torch.empty_like(query, dtype=query.dtype, device='meta')
     B = 1
