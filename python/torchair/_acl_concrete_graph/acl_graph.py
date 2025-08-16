@@ -743,16 +743,16 @@ class AclGraph(object):
         bool is_need_recapture = False
         # get graph key based on unupdated sym input shape or value
         graph_key = self._unupdated_input_func(*args, **kwargs)
-            if graph_key in self._graphs_meta.keys():
-                for arg_name in self._mutated_user_inputs:
-                    if arg_name not in self._user_inputs_mapping:
-                        raise RuntimeError(f"{arg_name} is not in input args: {self._user_inputs_mapping.keys()}")
-                    idx = self._user_inputs_mapping[arg_name]
-                    if self.graphs_meta[graph_key].captured_inputs[idx].data_ptr() != args[idx].data_ptr():
-                        is_need_recapture = True
-                        break
-                if is_need_recapture == False:
-                    return graph_key
+        if graph_key in self._graphs_meta.keys():
+            for arg_name in self._mutated_user_inputs:
+                if arg_name not in self._user_inputs_mapping:
+                    raise RuntimeError(f"{arg_name} is not in input args: {self._user_inputs_mapping.keys()}")
+                idx = self._user_inputs_mapping[arg_name]
+                if self.graphs_meta[graph_key].captured_inputs[idx].data_ptr() != args[idx].data_ptr():
+                    is_need_recapture = True
+                    break
+            if is_need_recapture == False:
+                return graph_key
         if is_need_recapture == True:
             import torch_npu
             self._graphs_meta[graph_key].acl_graph.reset()
