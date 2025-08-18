@@ -8,7 +8,7 @@ from torch import Generator, contiguous_format, inf, strided, SymInt
 from torch.types import Device, Number, _bool, _complex, _device, _dtype, _float, _int, _layout, _qscheme, _size
 from torchair._ge_concrete_graph import ge_apis as ge
 from torchair._ge_concrete_graph.fx2ge_converter import declare_supported, register_fx_node_ge_converter
-from torchair.ge._ge_graph import Tensor, TensorSpec
+from torchair.ge._ge_graph import Tensor, TensorSpec, DataType
 from torchair._ge_concrete_graph.supported_declaration import _TypedTensor, F32, F16, BF16, F64, I32, I16, I64, \
     I8, U8, BOOL, Support
 from torchair._ge_concrete_graph.utils import dtype_promote
@@ -23,6 +23,11 @@ def conveter_npu_moe_re_routing_default(
         expert_token_num_type: int = 1,
         idx_type: int = 0,
         meta_outputs: List[TensorSpec] = None):
-    return ge.MoeReRouting(tokens, expert_token_num_per_rank, per_token_scales,
+    if (per_token_scales is not None and per_token_scales.dtype == DataType.DT_UINT8):
+        per_token_scales.desc.dtype = DataType.DT_FLOAT8_E8M0
+    permute_tokens, permute_per_token_scales, permute_token_idx, expert_token_num = ge.MoeReRouting(tokens, expert_token_num_per_rank, per_token_scales,
                            expert_token_num_type=expert_token_num_type,
                            idx_type=idx_type)
+    if (per_token_scales is not None and per_token_scales.dtype == DataType.DT_UINT8):
+        permute_per_token_scales.desc.dtype = DataType.DT_UINT8
+    return permute_tokens, permute_per_token_scales, permute_token_idx, expert_token_num
