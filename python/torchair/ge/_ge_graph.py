@@ -17,6 +17,7 @@ from torch.utils._mode_utils import no_dispatch
 from torchair.core.utils import logger
 from torchair._ge_concrete_graph.ge_ir_pb2 import ModelDef, GraphDef, OpDef, AttrDef, TensorDescriptor
 from torchair._ge_concrete_graph.ge_ir_pb2 import DataType as ProtoDataType
+import torchair.ge.attr as _attr
 
 
 local_variable = threading.local()
@@ -177,6 +178,15 @@ def torch_type_to_ge_type(dtype, m=DataType):
         return m.DT_QINT32
     if dtype == torch.quint4x2:
         return m.DT_INT4
+
+    for type_name, ge_type in [
+        ("uint16", m.DT_UINT16),
+        ("uint32", m.DT_UINT32),
+        ("uint64", m.DT_UINT64),
+        ("qint16", m.DT_QINT16),
+    ]:
+        if hasattr(torch, type_name) and dtype == getattr(torch, type_name):
+            return ge_type
 
     raise RuntimeError(f"Unsupported torch type {dtype} by ge")
 
@@ -1422,3 +1432,61 @@ def assert_args_checkout(arg_flag, message=None):
             raise AssertionError
         else:
             raise AssertionError(message)
+
+
+def torch_args_to_ge_args(*args, ge_support_info):
+    attr_type_map = {
+        "VT_INT":           _attr.Int,
+        "VT_FLOAT":         _attr.Float,
+        "VT_BOOL":          _attr.Bool,
+        "VT_DATA_TYPE":     _attr.DataType,
+        "VT_LIST_INT":      _attr.ListInt,
+        "VT_LIST_FLOAT":    _attr.ListFloat,
+        "VT_LIST_BOOL":     _attr.ListBool,
+        "VT_LIST_DATA_TYPE":_attr.ListDataType,
+        "VT_STRING":        _attr.Str,
+        "VT_LIST_STRING":   _attr.ListStr,
+        "VT_LIST_LIST_INT": _attr.ListListInt,
+        "VT_LIST_LIST_FLOAT": _attr.ListListFloat,
+    }
+
+    ge_inputs  = ge_support_info.get("ge_inputs", {})
+    ge_attrs   = ge_support_info.get("ge_attrs", {})
+    ge_outputs = ge_support_info.get("ge_outputs", {})
+
+    total_expected = len(ge_inputs) + len(ge_attrs)
+    if len(args) != total_expected:
+        raise TypeError(f"Expected {total_expected} args but got {len(args)}")
+
+    inputs = {}
+    for idx, (name, expected_type) in enumerate(ge_inputs.items()):
+        val = args[idx]
+        if isinstance(val, torch.Tensor):
+            inputs[name] = val
+        elif isinstance(val, list):
+            if expected_type != "dynamic":
+                raise TypeError(f"Input '{name}' expects type '{expected_type}', got list")
+            inputs[name] = val
+        else:
+            raise TypeError(f"Input '{name}' has unsupported type {type(val).__name__}")
+
+
+    attrs = {}
+    for j, (name, vt_tag) in enumerate(ge_attrs.items(), start=len(ge_inputs)):
+        val = args[j]
+
+        if isinstance(val, torch.dtype):
+            try:
+                ge_type = torch_type_to_ge_type(val)
+            except RuntimeError:
+                raise TypeError(f"Unsupported torch.dtype for '{name}': {val}")
+            attrs[name] = ge_type
+            continue
+
+        constructor = attr_type_map.get(vt_tag)
+        if constructor is None:
+            raise ValueError(f"Unsupported attr type '{vt_tag}' for '{name}'")
+        attrs[name] = constructor(val)
+
+    outputs = list(ge_outputs.keys())
+    return {"inputs": inputs, "attrs": attrs, "outputs": outputs}
