@@ -119,6 +119,7 @@ struct TngRuntimeError : public torch::PyTorchError {
   } while (false)
 
 namespace tng {
+
 void Export(const std::string &serialized_proto, const std::map<std::string, std::string> &options) {
   RECORD_FUNCTION("torchair::Export", {});
   const pybind11::gil_scoped_release release;
@@ -130,6 +131,25 @@ void Export(const std::string &serialized_proto, const std::map<std::string, std
   const pybind11::gil_scoped_acquire acquire;
 }
 
+std::tuple<std::string, tng::IrOutType, tng::IrOutType, tng::IrOutType> GetGeIrDef(const char *op_type) {
+  using GeOutType = std::vector<std::pair<ge::AscendString, ge::AscendString>>;
+  GeOutType inputs_ge, outputs_ge, attrs_ge;
+  ge::Status status = (GetRegisteredIrDef(op_type, inputs_ge, outputs_ge, attrs_ge));
+  IrOutType inputs, outputs, attrs;
+  for (const auto &pair : inputs_ge) {
+    inputs.emplace_back(pair.first.GetString(), pair.second.GetString());
+  }
+  for (const auto &pair : outputs_ge) {
+    outputs.emplace_back(pair.first.GetString(), pair.second.GetString());
+  }
+  for (const auto &pair : attrs_ge) {
+    attrs.emplace_back(pair.first.GetString(), pair.second.GetString());
+  }
+  if (status != ge::SUCCESS) {
+    return std::make_tuple("ERROR", inputs, outputs, attrs);
+  }
+  return std::make_tuple("SUCCESS", inputs, outputs, attrs);
+}
 TorchNpuGraphBase::TorchNpuGraphBase(const std::string &name) : name_(name), concrete_graph_(nullptr){};
 
 void TorchNpuGraphBase::Load(const std::string &serialized_proto, const std::map<std::string, std::string> &options,

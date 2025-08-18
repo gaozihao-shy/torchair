@@ -416,5 +416,12 @@ ge::Status GeSessionExecuteGraphWithStreamAsync(ge::Session &session, uint32_t g
 
   return ge::SUCCESS;
 }
+
+ge::Status GetRegisteredIrDef(const char *op_type, std::vector<std::pair<ge::AscendString, ge::AscendString>> &inputs,
+                              std::vector<std::pair<ge::AscendString, ge::AscendString>> &outputs,
+                              std::vector<std::pair<ge::AscendString, ge::AscendString>> &attrs) {
+  std::cerr << "[STUB] GetRegisteredIrDef, op_type is" << op_type << std::endl;
+  return ge::SUCCESS;
+}
 } // extern "C"
 

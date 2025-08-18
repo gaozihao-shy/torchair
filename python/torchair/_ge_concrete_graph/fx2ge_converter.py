@@ -16,6 +16,8 @@ from packaging import version
 import torch
 from torch.fx.node import Argument, Target, Node
 from torch import Tensor
+from torch.types import Number
+from torchair.core import _torchair
 from torch._subclasses.fake_tensor import FakeTensor, is_fake
 from torch._ops import OpOverload, OpOverloadPacket
 import torch.utils._pytree as pytree
@@ -1089,7 +1091,10 @@ class GeConcreteGraph(ConcreteGraphBase):
         else:
             converter = _get_converter(target)
         if converter is None:
-            raise RuntimeError(f"Ascend op converter is not implemented of: {target}")
+            if self._can_autogenerate_converter(target, args):
+                self._generate_converter_code
+            else:
+                raise RuntimeError(f"Ascend op converter is not implemented of: {target}")
         if converter.require_meta:
             kwargs['meta_outputs'] = meta_outputs
         ge_outputs = converter(*args, **kwargs)
@@ -1104,8 +1109,75 @@ class GeConcreteGraph(ConcreteGraphBase):
                         ge_output.desc.attr["_fx_tensor_name"].s = compat_as_bytes(f'{fx_tensor_prefix}.{i}')
         return ge_outputs
 
+    def _can_autogenerate_converter(self, target, args):
+        if self._is_torch_custom(target) and self._has_no_scalar(target):
+            self._get_geir_args(target)
+            return True
+        return False
 
-    def dump(self, path: str):
+    def _is_torch_custom(self, target):
+        target_list = target.split(".")
+        if target_list[0] == "npu":
+            return True
+        else:
+            return False
+
+    def _has_no_scalar(self, target):
+        for arg in target._schema.arguments:
+            if arg.type == Number:
+                return False
+        return True
+
+    def _get_geir_args(self, target):
+        target_list = target.split(".")
+        ge_name = "".join(word.capitalize() for word in target_list[1].split("_")) 
+        (ge_inputs, ge_outputs, ge_attrs) = _torchair.get_registered_ir_def(ge_name)
+        return {"ge_inputs":ge_inputs, "ge_outputs":ge_outputs, "ge_attrs":ge_attrs}
+
+    def _generate_converter_code(self, target):
+            func_name = f"converter_{rule['name'].replace('.', '_')}"
+            params, param_inputs, param_outputs, param_attrs = calculate_param(rule)
+                
+            imports = textwrap.dedent('''\
+            # Auto-generated from {aten_op}, DO NOT EDIT
+            from typing import (
+            Any, Callable, ContextManager, Iterator, List, Literal, NamedTuple, Optional, Sequence, Tuple, TypeVar,
+            Union, overload,
+            )
+            import torch
+            import torchair.ge as ge
+            from torchair._ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter
+            from torchair.ge._ge_graph import Tensor, TensorSpec''').format(aten_op=rule['name'])
+
+            function = textwrap.dedent('''\
+            @register_fx_node_ge_converter({aten_op})
+            def {func_name}(
+                {params}
+            ):
+                return ge.custom_op(
+                    {ascendir},
+                    inputs={inputs},
+                    outputs=[{outputs}],
+                    attrs={attrs}
+                    )
+            ''').format(
+                aten_op=rule['name'],
+                func_name=func_name,
+                params=",\n   ".join(params),
+                ascendir="'" + rule['ascendir'] + "'",
+                inputs="{" + ",\n           ".join(param_inputs) + "}",
+                outputs=",".join(param_outputs),
+                attrs="{" + ",\n           ".join(param_attrs) + "}"
+            )
+            
+            code = f"{imports}\n\n{function}"
+
+            if preview:
+                return None
+            return code
+
+
+    def dump(self, path: str):  
         dump_graph(path, self.graph)
 
     @property

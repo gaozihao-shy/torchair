@@ -21,11 +21,16 @@
 #include "torch/csrc/utils/python_arg_parser.h"
 #include "torch/torch.h"
 
+#include "ge/ge_api.h"
 #include "concrete_graph.h"
 #include "utils_tools.h"
 #include "logger.h"
 
 namespace tng {
+using IrOutType = std::vector<std::pair<std::string, std::string>>;
+
+std::tuple<std::string, IrOutType, IrOutType, IrOutType> GetGeIrDef(const char *op_type);
+
 void Export(const std::string &serialized_proto, const std::map<std::string, std::string> &options);
 
 class TorchNpuGraphBase {
