@@ -28,6 +28,7 @@ from torchair.core.utils import logger, EVENT_LEVEL
 from torchair._ge_concrete_graph.ge_ir_pb2 import GraphDef, TensorDescriptor, TensorDef, OpDef
 from torchair._ge_concrete_graph.ge_ir_pb2 import DataType as ProtoDataType
 from torchair.ge._ge_graph import Tensor as GeTensor
+from torchair.ge._ge_graph import get_default_ge_graph
 from torchair.ge._ge_graph import _ValueInput, _TensorInput, _DiscontiguousTensorInput, _RngStatusInput, \
     _ValueType, _GeInputInfo, _SymPackInput
 from torchair.ge._ge_graph import torch_type_to_ge_type, torch_type_to_ge_proto_type, default_ge_graph, \
@@ -48,6 +49,7 @@ from torchair._utils.export_utils import make_export_graph, get_export_file_name
 from torchair.inference._gear_utils import generate_dynamic_dims_option, get_dim_gears
 from torchair.ge._ge_graph import compat_as_bytes, _ge_proto_dtype_to_ge_dtype
 from torchair.scope._scope_attr import guard_scope_attr
+from torchair._ge_concrete_graph.infer_symbol_shape import infer_and_gen_sym_shape
 from . import ge_apis as ge
 
 
@@ -909,7 +911,7 @@ class GeConcreteGraph(ConcreteGraphBase):
         if str(target) in ['air.scope_enter.default', 'air.scope_exit.default']:
             return target(*args, **kwargs, need_excute=True)
         all_zero_and_nosym = all([is_zero_element_tensor(t) and not get_used_syms_in_meta(t)
-            for t in flatten_meta_outputs(meta_outputs)])
+                                  for t in flatten_meta_outputs(meta_outputs)])
         if all_zero_and_nosym and (str(target) not in _DONT_EMPTY_TENSOR_OPT_OPS):
             return make_real_tensor_like(meta_outputs)
 
@@ -921,9 +923,13 @@ class GeConcreteGraph(ConcreteGraphBase):
             converter = _get_converter(target)
         if converter is None:
             raise RuntimeError(f"Ascend op converter is not implemented of: {target}")
+
+        graph = get_default_ge_graph()
+        num_ops = len(graph.op)
         if converter.require_meta:
             kwargs['meta_outputs'] = meta_outputs
         ge_outputs = converter(*args, **kwargs)
+        infer_and_gen_sym_shape(target, args, kwargs, ge_outputs, graph.op[num_ops:])
         if meta_outputs is not None:
             set_ge_outputs(ge_outputs, meta_outputs)
             if hasattr(self._converter_ctx, 'node') and self._converter_ctx.node:
@@ -934,7 +940,6 @@ class GeConcreteGraph(ConcreteGraphBase):
                     for i, ge_output in enumerate(ge_outputs):
                         ge_output.desc.attr["_fx_tensor_name"].s = compat_as_bytes(f'{fx_tensor_prefix}.{i}')
         return ge_outputs
-
 
     def dump(self, path: str):
         dump_graph(path, self.graph)
