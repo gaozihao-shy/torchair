@@ -223,9 +223,9 @@ def infer_and_gen_sym_shape(target, args, kwargs, ge_outputs, ops):
             for i, _ in enumerate(op.output_desc):
                 syms_ctx[ge.Tensor(op, i).tensor] = output[i]
 
-    print(f"Start infer ge sym for {target}")
+    logger.debug(f"Start infer ge sym for {target}")
     for k, v in syms_ctx.items():
-        print(f"Tensor {k}: {v}")
+        logger.debug(f"Tensor {k}: {v}")
 
     for op in ops:
         infer_sym_shape(op, syms_ctx)
@@ -233,7 +233,7 @@ def infer_and_gen_sym_shape(target, args, kwargs, ge_outputs, ops):
         inputs_str = ', '.join([str(syms_ctx[input_name]) for input_name in op.input])
         outputs_str = ', '.join([str(syms_ctx[ge.Tensor(op, i).tensor]) for i in range(len(op.output_desc))])
 
-        print(f"Infer {op.name}({op.type}): {inputs_str} -> {outputs_str}")
+        logger.debug(f"Infer {op.name}({op.type}): {inputs_str} -> {outputs_str}")
 
     def minimal_required_inputs(inputs: List[SymTensor], symbols: Set) -> List[Optional[SymTensor]]:
         result = [None] * len(inputs)
@@ -290,13 +290,15 @@ def infer_and_gen_sym_shape(target, args, kwargs, ge_outputs, ops):
                 output.sym_size[i] = sympy_to_ge_expr(str(s), name_replacements)
             codegen_outputs.append(str_join(output.sym_size))
 
-        infer_shapes = f"{';'.join(codegen_inputs)} -> {';'.join(codegen_outputs)}"
-        dtypes = [t.dtype for t in output_sym_tensors]
 
-        print(f"Codegen infer shape {op.name}({op.type}): {infer_shapes}")
-        print(f"Codegen infer dtype {op.name}({op.type}): {'; '.join([t.dtype_str for t in output_sym_tensors])}")
+        logger.debug(f"Shape and dtypes for {op.name}({op.type})")
+        for i, input_shape in enumerate(codegen_inputs):
+            logger.debug(f"input[{i}]: {input_shape if input_shape else 'None'}")
+
+        for i, output_shape in enumerate(codegen_outputs):
+            logger.debug(f"output[{i}]: {output_shape}, dtype: {output_sym_tensors[i].dtype_str}")
 
         from torchair.ge import attr
         attr.ListStr(codegen_inputs).merge_to(op.attr["_input_symbol_shapes"])
         attr.ListStr(codegen_outputs).merge_to(op.attr["_output_symbol_shapes"])
-        attr.ListInt(dtypes).merge_to(op.attr["_output_dtypes"])
+        attr.ListInt([t.dtype for t in output_sym_tensors]).merge_to(op.attr["_output_dtypes"])
