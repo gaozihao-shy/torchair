@@ -79,81 +79,82 @@ def sympy_to_ge_expr(expr: str, name_replacements=None) -> str:
     return ast.unparse(new_tree)
 
 
+class SymTensor:
+    def __init__(self, meta=None):
+        self.ge_dtype = None
+        self.sym_size = None
+        self.sym_value = None
+        if meta is None:
+            return
+        if isinstance(meta, SymTensor):
+            self.ge_dtype = meta.ge_dtype
+            self.sym_size = meta.sym_size[:] if meta.sym_size else None
+            self.sym_value = meta.sym_value[:] if meta.sym_value else None
+            return
+
+        if isinstance(meta, torch.Tensor):
+            self.sym_size = list(meta.size())
+            self.ge_dtype = torch_type_to_ge_type(meta.dtype)
+            return
+
+        if is_sym(meta):
+            meta = [meta]
+        if isinstance(meta, (list, tuple)):
+            self.sym_value = list(meta)
+            for v in meta:
+                if is_sym(v):
+                    self.ge_dtype = sym_to_ge_dtype(v)
+                    break
+
+    def to(self, ge_dtype):
+        clone = SymTensor(self)
+        clone.ge_dtype = ge_dtype
+        return clone
+
+    @property
+    def dtype(self):
+        return self.ge_dtype
+
+    @property
+    def dtype_str(self):
+        if self.ge_dtype is None:
+            return "Undefined"
+        return str(ge_type_to_torch_type(self.ge_dtype)).split(".")[-1]
+
+    def is_defined_sym_tensor(self):
+        if self.sym_size is None or self.ge_dtype is None:
+            return False
+        if not all(isinstance(v, (torch.SymInt, int)) for v in self.sym_size):
+            return False
+        return True
+
+    def free_symbols(self):
+        def get_symbols(value):
+            if isinstance(value, torch.SymInt):
+                return value.node.expr.free_symbols
+            else:
+                return set()
+        symbols = set()
+        if self.sym_value:
+            symbols |= set(itertools.chain(*[get_symbols(v) for v in self.sym_value]))
+        if self.sym_size:
+            symbols |= set(itertools.chain(*[get_symbols(v) for v in self.sym_size]))
+        return symbols
+
+    def __repr__(self):
+        if self.sym_size:
+            return f"SymTensor({self.dtype_str}, {self.sym_size})"
+        elif self.sym_value:
+            return f"ValueTensor({self.dtype_str}, {self.sym_value})"
+        elif self.ge_dtype:
+            return f"TypeTensor({self.dtype_str})"
+        return f"UndefinedTensor()"
+
+
 def infer_and_gen_sym_shape(target, args, kwargs, ge_outputs, ops):
     kwargs = dict(kwargs)
     kwargs.pop('meta_outputs', None)
     syms_ctx = defaultdict(lambda: SymTensor())
-
-    class SymTensor:
-        def __init__(self, meta=None):
-            self.ge_dtype = None
-            self.sym_size = None
-            self.sym_value = None
-            if meta is None:
-                return
-            if isinstance(meta, SymTensor):
-                self.ge_dtype = meta.ge_dtype
-                self.sym_size = meta.sym_size[:] if meta.sym_size else None
-                self.sym_value = meta.sym_value[:] if meta.sym_value else None
-                return
-
-            if isinstance(meta, torch.Tensor):
-                self.sym_size = list(meta.size())
-                self.ge_dtype = torch_type_to_ge_type(meta.dtype)
-                return
-
-            if is_sym(meta):
-                meta = [meta]
-            if isinstance(meta, (list, tuple)):
-                self.sym_value = list(meta)
-                for v in meta:
-                    if is_sym(v):
-                        self.ge_dtype = sym_to_ge_dtype(v)
-                        break
-
-        def to(self, ge_dtype):
-            clone = SymTensor(self)
-            clone.ge_dtype = ge_dtype
-            return clone
-
-        @property
-        def dtype(self):
-            return self.ge_dtype
-
-        @property
-        def dtype_str(self):
-            if self.ge_dtype is None:
-                return "Undefined"
-            return str(ge_type_to_torch_type(self.ge_dtype)).split(".")[-1]
-
-        def is_defined_sym_tensor(self):
-            if self.sym_size is None or self.ge_dtype is None:
-                return False
-            if not all(isinstance(v, (torch.SymInt, int)) for v in self.sym_size):
-                return False
-            return True
-
-        def free_symbols(self):
-            def get_symbols(value):
-                if isinstance(value, torch.SymInt):
-                    return value.node.expr.free_symbols
-                else:
-                    return set()
-            symbols = set()
-            if self.sym_value:
-                symbols |= set(itertools.chain(*[get_symbols(v) for v in self.sym_value]))
-            if self.sym_size:
-                symbols |= set(itertools.chain(*[get_symbols(v) for v in self.sym_size]))
-            return symbols
-
-        def __repr__(self):
-            if self.sym_size:
-                return f"SymTensor({self.dtype_str}, {self.sym_size})"
-            elif self.sym_value:
-                return f"ValueTensor({self.dtype_str}, {self.sym_value})"
-            elif self.ge_dtype:
-                return f"TypeTensor({self.dtype_str})"
-            return f"UndefinedTensor()"
 
     def _reconstruct_meta(args, kwargs, map_func):
         unpacked_args = []
@@ -289,7 +290,6 @@ def infer_and_gen_sym_shape(target, args, kwargs, ge_outputs, ops):
             for i, s in enumerate(output.sym_size):
                 output.sym_size[i] = sympy_to_ge_expr(str(s), name_replacements)
             codegen_outputs.append(str_join(output.sym_size))
-
 
         logger.debug(f"Shape and dtypes for {op.name}({op.type})")
         for i, input_shape in enumerate(codegen_inputs):
