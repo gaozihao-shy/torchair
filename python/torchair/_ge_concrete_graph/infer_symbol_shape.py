@@ -86,6 +86,7 @@ class SymTensor:
         self.sym_value = None
         if meta is None:
             return
+        self.meta = meta
         if isinstance(meta, SymTensor):
             self.ge_dtype = meta.ge_dtype
             self.sym_size = meta.sym_size[:] if meta.sym_size else None
@@ -198,8 +199,9 @@ def infer_and_gen_sym_shape(target, args, kwargs, ge_outputs, ops):
                 meta = symbolic_int(meta)
             elif isinstance(meta, (list, tuple)):
                 meta = [symbolic_int(v) for v in meta]
-            syms_ctx[tensor.tensor] = SymTensor(meta)
-            return meta
+            if not tensor.tensor in syms_ctx:
+                syms_ctx[tensor.tensor] = SymTensor(meta)
+            return syms_ctx[tensor.tensor].meta
 
         meta_args, meta_kwargs = _reconstruct_meta(args, kwargs, map_func)
         meta_outputs = target(*meta_args, **meta_kwargs)
