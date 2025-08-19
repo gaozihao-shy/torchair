@@ -13,7 +13,7 @@ from torchair.core.utils import logger
 _uninstall_path = None
 
 
-def compile_static_kernel(fx_func, *args, build_dir=None, tagged_event_names=None, **kwargs):
+def compile_static_kernel(fx_func, *args, build_dir=None, **kwargs):
     warnings.warn("Starting static kernel compilation")
 
     result_root = safe_resolve_output_dir(build_dir)
@@ -25,7 +25,7 @@ def compile_static_kernel(fx_func, *args, build_dir=None, tagged_event_names=Non
         if isinstance(fx_func, torch.fx.GraphModule):
             torch.fx.Interpreter(fx_func).run(*args, **kwargs)
         else:
-            fx_func(*args, tagged_event_names=tagged_event_names, **kwargs)
+            fx_func(*args, **kwargs)
     finally:
         acl.op.stop_dump_args(1)
     logger.debug("static kernel run eager success")

@@ -176,8 +176,13 @@ class AclConcreteGraph(ConcreteGraphBase):
         head.writeline('')
         init_code = self._codegen_init()
         head.splice(init_code)
+        need_update_tagged_event = (len(self._aclgraph_cache_info.tagged_event_names) > 0)
+        if need_update_tagged_event:
+            head.writeline('')
+            update_code = self._codegen_update_tagged_event()
+            head.splice(update_code)
         head.writeline('')
-        kernel_code = self._codegen_kernel()
+        kernel_code = self._codegen_kernel(need_update_tagged_event)
         head.splice(kernel_code)
 
         return head.getvalue()
@@ -254,8 +259,8 @@ class AclConcreteGraph(ConcreteGraphBase):
         # It is necessary to recompile GraphModule to make sure that changes to graph take effect.
         self.fx_graph.recompile()
         self._fx_forward = self._codegen_fx_forward(self.fx_graph, self.fx_graph.code,
-                                                    self._aclgraph_cache_info.updated_ops_param,
-                                                    self._aclgraph_cache_info.tagged_event_names)
+                                                    self._aclgraph_cache_info.updated_ops_param)
+        logger.debug('Original fx_forward is: %s', self.fx_graph.code)
         self._aclgraph_manager = AclGraph(fx_graph=self.fx_graph, config=configs)
         self.graph.load(self._aclgraph_cache_info)
 
@@ -402,7 +407,20 @@ class AclConcreteGraph(ConcreteGraphBase):
 
         return init_code.getvalue()
 
-    def _codegen_kernel(self):
+    def _codegen_update_tagged_event(self):
+        from torch._inductor.utils import IndentedBuffer
+        update_code = IndentedBuffer()
+        update_code.splice('''
+        def _update_tagged_event_dict():
+            from torchair.ops._tagged_event import _GLOBAL_TAG_TO_EVENT, _GLOBAL_LOCK
+            with _GLOBAL_LOCK:
+                for i, tag in enumerate(aclgraph_cache_info.tagged_event_names):
+                    tagged_event = torch.npu.Event()
+                    _GLOBAL_TAG_TO_EVENT[tag] = tagged_event
+        ''')
+        return update_code.getvalue()
+
+    def _codegen_kernel(self, need_update_tagged_event=False):
         from torch._inductor.utils import IndentedBuffer
         kernel_code = IndentedBuffer()
         kernel_code.writelines(['', '_is_first_run = True', f'def kernel(*args):'])
@@ -411,6 +429,8 @@ class AclConcreteGraph(ConcreteGraphBase):
             kernel_code.writelines(['', 'global _is_first_run', 'if _is_first_run:'])
             with kernel_code.indent():
                 kernel_code.writelines(['_is_first_run = False', ''])
+                if need_update_tagged_event:
+                    kernel_code.writelines(['_update_tagged_event_dict()', ''])
                 input_code = self._codegen_input()
                 kernel_code.splice(input_code)
                 assert_code = self._codegen_assert_size_stride()
@@ -455,21 +475,20 @@ class AclConcreteGraph(ConcreteGraphBase):
                 input_code.writeline(f'{str(name)} = {self._fx_input_names[idx]}')
         return input_code.getvalue()
 
-    def _codegen_fx_forward(self, gm: torch.fx.GraphModule, code: str, need_updated_ops: Dict,
-                            tagged_event_names: List):
+    def _codegen_fx_forward(self, gm: torch.fx.GraphModule, code: str, need_updated_ops: Dict):
         import re
         forward_def_match = re.search(r"def forward\(self[^)]*\):", code)
         if not forward_def_match:
             raise ValueError("Cannot find 'forward' in the code which is generated from recompile of a GraphModule.")
 
-        # 提取函数体
+        # get func body and split it by line
         body_start = forward_def_match.end()
         body = code[body_start:].splitlines()
 
         from torch._inductor.utils import IndentedBuffer
         forward_code = IndentedBuffer()
         # func signiture
-        forward_code.writeline("def forward(*args, node_info=[], tagged_event_names=[]):")
+        forward_code.writeline("def forward(*args, node_info=[]):")
 
         with forward_code.indent():
             all_input_str = ', '.join(self._fx_input_names)
@@ -478,34 +497,20 @@ class AclConcreteGraph(ConcreteGraphBase):
                     all_input_str += ', '
             forward_code.writeline(f'{all_input_str} = args')
             need_updated_ops_dict = {}
-            tagged_event_dict = {}
             has_need_updated_ops = self._codegen_fx_forward_updated_ops(gm, need_updated_ops, need_updated_ops_dict)
-            self._codegen_fx_forward_multi_stream(gm, tagged_event_names, tagged_event_dict)
             if has_need_updated_ops:
                 forward_code.writelines(["from torch import device",
                                          "from torchair._acl_concrete_graph.utils import reconstruct_args_kwargs",
                                          "from torchair._acl_concrete_graph.acl_graph import UpdatedNodeInfo"])
-            if len(tagged_event_names) > 0:
-                forward_code.writeline("import torchair")
-                forward_code.writeline("from torchair.npu_fx_compiler import _next_unique_graph_id")
-                forward_code.writeline("graph_id = _next_unique_graph_id()")
-                forward_code.splice("""
-                    for i, name in enumerate(tagged_event_names):
-                        tagged_event_names[i] = name + '_for_cache_' + str(graph_id)
-                    """)
-                for i, _ in enumerate(tagged_event_names):
-                    forward_code.writeline(f"event_{tagged_event_names[i]} = "
-                                           f"torchair.ops.npu_create_tagged_event(tagged_event_names[{i}])")
             for line in body:
                 need_update = False
                 for k in need_updated_ops_dict.keys():
                     if k in line:
                         forward_code.splice(need_updated_ops_dict[k])
-                        need_update = True
-                        break
-                for k in tagged_event_dict.keys():
-                    if all(arg in line for arg in k):
-                        forward_code.writeline(tagged_event_dict[k])
+                        # Frees memory that won't be used afterward.
+                        line_parts = line.split(';', 1)
+                        mem_free_part = line_parts[1].strip() if len(line_parts) > 1 else ""
+                        forward_code.writeline(mem_free_part)
                         need_update = True
                         break
                 if not need_update:
@@ -551,15 +556,3 @@ class AclConcreteGraph(ConcreteGraphBase):
                     need_updated_ops_code.getvalue()
 
         return has_need_updated_ops
-
-    def _codegen_fx_forward_multi_stream(self, gm: torch.fx.GraphModule, tagged_event_names: List,
-                                         tagged_event_dict: Dict):
-        for node in gm.graph.nodes:
-            if node.op != "call_function":
-                continue
-            if any(s in node.name for s in ['tagged_event_record', 'tagged_event_wait']) and \
-                    any(arg in tagged_event_names for arg in node.args):
-                # tag must have non-empty string value
-                tag = next((arg for arg in node.args if arg in tagged_event_names), "")
-                tagged_event_dict[tuple([node.name, tag])] = \
-                    f'torch.ops.{node.target}(tagged_event_names[{tagged_event_names.index(tag)}])'

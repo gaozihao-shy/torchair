@@ -715,7 +715,7 @@ class AclGraph(object):
                     if self.fx_graph is not None:
                         self.fx_graph(*args, **kwargs)
                     else:
-                        self.fx_forward(*args, tagged_event_names=self._tagged_event_names, **kwargs)
+                        self.fx_forward(*args, **kwargs)
                     torch.npu.synchronize()
 
             if self.config.get('kernel_aot_optimization', False):
@@ -723,8 +723,7 @@ class AclGraph(object):
                 if self.fx_graph is not None:
                     compile_static_kernel(self.fx_graph, *args, build_dir=path, **kwargs)
                 else:
-                    compile_static_kernel(self.fx_forward, *args, build_dir=path,
-                                          tagged_event_names=self._tagged_event_names, **kwargs)
+                    compile_static_kernel(self.fx_forward, *args, build_dir=path, **kwargs)
 
             self._unupdated_input_func = get_unupdated_input_fn(self._unupdated_sym_input_index)
             self._updated_input_func = get_updated_ops_fn(self._ops_update_rulers)
@@ -839,8 +838,7 @@ class AclGraph(object):
             import torch_npu
             with torch_npu.npu.graph(self.graph[graph_key], pool=self.pool, stream=self.stream,
                                      capture_error_mode=self.capture_error_mode):
-                captured_outputs = self.fx_forward(*args, node_info=self._updated_node_infos,
-                                                   tagged_event_names=self._tagged_event_names, **kwargs)
+                captured_outputs = self.fx_forward(*args, node_info=self._updated_node_infos, **kwargs)
                 for i, _ in enumerate(self._updated_node_infos):
                     logger.debug("Record the %s th updated node, node name[%s], node func[%s], node args length[%s], "
                                  "node kwargs length[%s], update param name[%s], update task handle[%s], "
