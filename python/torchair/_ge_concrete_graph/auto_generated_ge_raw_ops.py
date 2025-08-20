@@ -80217,6 +80217,82 @@ def KvRmsNormRopeCache(kv: Tensor,
     return k_cache, ckv_cache, k_rope, c_kv
 
 
+# This api is auto-generated from IR GatherSelectionKvCache
+@auto_convert_to_tensor([False, False, False, False, False, False, False, False, False, False], [False, False, False, False, False, False, False, False, False, False])
+def GatherSelectionKvCache(selection_k_rope: Tensor, selection_kv_cache: Tensor, selection_kv_block_table: Tensor, selection_kv_block_status: Tensor, selection_topk_indices: Tensor, full_k_rope: Tensor, full_kv_cache: Tensor, full_kv_block_table: Tensor, full_kv_actual_seq: Tensor, full_q_actual_seq: Tensor, *, selection_topk_block_size: int, dependencies=[], node_name=None):
+    """REG_OP(GatherSelectionKvCache)\n
+    .INPUT(selection_k_rope, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))\n
+    .INPUT(selection_kv_cache, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))\n
+    .INPUT(selection_kv_block_table, TensorType({DT_INT32}))\n
+    .INPUT(selection_kv_block_status, TensorType({DT_INT32}))\n
+    .INPUT(selection_topk_indices, TensorType({DT_INT32}))\n
+    .INPUT(full_k_rope, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))\n
+    .INPUT(full_kv_cache, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))\n
+    .INPUT(full_kv_block_table, TensorType({DT_INT32}))\n
+    .INPUT(full_kv_actual_seq, TensorType({DT_INT32}))\n
+    .INPUT(full_q_actual_seq, TensorType({DT_INT32}))\n
+    .OUTPUT(selection_k_rope, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))\n
+    .OUTPUT(selection_kv_cache, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))\n
+    .OUTPUT(selection_kv_block_table, TensorType({DT_INT32}))\n
+    .OUTPUT(selection_kv_block_status, TensorType({DT_INT32}))\n
+    .OUTPUT(selection_kv_actual_seq, TensorType({DT_INT32}))\n
+    .REQUIRED_ATTR(selection_topk_block_size, Int)\n
+    """    
+
+    # process inputs
+    inputs = {
+        "selection_k_rope": selection_k_rope,
+        "selection_kv_cache": selection_kv_cache,
+        "selection_kv_block_table": selection_kv_block_table,
+        "selection_kv_block_status": selection_kv_block_status,
+        "selection_topk_indices": selection_topk_indices,
+        "full_k_rope": full_k_rope,
+        "full_kv_cache": full_kv_cache,
+        "full_kv_block_table": full_kv_block_table,
+        "full_kv_actual_seq": full_kv_actual_seq,
+        "full_q_actual_seq": full_q_actual_seq,
+    }
+
+    # process attrs
+    attrs = {
+        "selection_topk_block_size": attr.Int(selection_topk_block_size),
+    }
+
+    # process outputs
+    outputs = [
+    "selection_k_rope",
+    "selection_kv_cache",
+    "selection_kv_block_table",
+    "selection_kv_block_status",
+    "selection_kv_actual_seq",
+    ]
+
+    return ge_op(
+        op_type="GatherSelectionKvCache",
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
+        dependencies=dependencies,
+        ir=IrDef("GatherSelectionKvCache") \
+        .input("selection_k_rope", "DT_FLOAT16, DT_BF16, DT_INT8") \
+        .input("selection_kv_cache", "DT_FLOAT16, DT_BF16, DT_INT8") \
+        .input("selection_kv_block_table", "DT_INT32") \
+        .input("selection_kv_block_status", "DT_INT32") \
+        .input("selection_topk_indices", "DT_INT32") \
+        .input("full_k_rope", "DT_FLOAT16, DT_BF16, DT_INT8") \
+        .input("full_kv_cache", "DT_FLOAT16, DT_BF16, DT_INT8") \
+        .input("full_kv_block_table", "DT_INT32") \
+        .input("full_kv_actual_seq", "DT_INT32") \
+        .input("full_q_actual_seq", "DT_INT32") \
+        .required_attr("selection_topk_block_size", attr.Int) \
+        .output("selection_k_rope", "DT_FLOAT16, DT_BF16, DT_INT8") \
+        .output("selection_kv_cache", "DT_FLOAT16, DT_BF16, DT_INT8") \
+        .output("selection_kv_block_table", "DT_INT32") \
+        .output("selection_kv_block_status", "DT_INT32") \
+        .output("selection_kv_actual_seq", "DT_INT32")
+    )
+
+
 # This api is auto-generated from IR InterleaveRope
 @auto_convert_to_tensor([False, False, False], [False, False, False])
 def InterleaveRope(x: Tensor, cos: Tensor, sin: Tensor, *, dependencies=[], node_name=None):
