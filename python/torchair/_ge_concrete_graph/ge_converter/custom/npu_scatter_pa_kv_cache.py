@@ -72,8 +72,8 @@ import _TypedTensor, F32, F16, I32, I16, I64, I8, U8, BF16, Support
     ]
 )
 
-@register_fx_node_ge_converter(torch.ops.npu.npu_scatter_pa_kv_cache_functional.default)
-def conveter_npu_scatter_pa_kv_cache_functional(
+@register_fx_node_ge_converter(torch.ops.npu.npu_scatter_pa_kv_cache.default)
+def conveter_npu_scatter_pa_kv_cache(
     key: Tensor,
     value: Tensor,
     key_cache: Tensor,
@@ -87,7 +87,7 @@ def conveter_npu_scatter_pa_kv_cache_functional(
 ):
 
     """
-    NB: func: npu_scatter_pa_kv_cache_functional(Tensor key, Tensor value, Tensor key_cache, Tensor value_cache,
+    NB: func: npu_scatter_pa_kv_cache(Tensor key, Tensor value, Tensor key_cache, Tensor value_cache,
                                        Tensor slot_mapping, *, Tensor? compress_lens=None,
                                        Tensor? compress_seq_offsets=None, Tensor? seq_lens=None,
                                        str cache_mode='Norm') -> (Tensor, Tensor)
