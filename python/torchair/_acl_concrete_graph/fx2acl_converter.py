@@ -300,8 +300,7 @@ class AclConcreteGraph(ConcreteGraphBase):
 
         # Lazy check for int/sym inputs
         if isinstance(meta_outputs, torch.Tensor):
-            if not isinstance(meta_outputs, torch.nn.Parameter):
-                self._aclgraph_cache_info.user_inputs_mapping.setdefault(target, len(self._meta_inputs) - 1)
+            self._aclgraph_cache_info.user_inputs_mapping.setdefault(target, len(self._meta_inputs) - 1)
         # for assert_size_stride
         self._fx_input_names.append(target)
         if is_sym(meta_outputs):
