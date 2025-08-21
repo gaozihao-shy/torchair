@@ -746,7 +746,7 @@ class AclGraph(object):
             logger.debug('Find captured AclGraph{id: %s} of fx_graph %s with graph key {%s}.',
                          id(self.graph[graph_key]), self.name, graph_key)
             if self.is_need_to_recapture(graph_key, *args):
-                logger.info('The current aclgraph needs to be recaptured with fx_graph %s and graph key {%s}.',
+                logger.info('The current AclGraph needs to be recaptured for fx_graph %s with graph key %s.',
                          self.name, graph_key)
                 self._graphs_meta[graph_key].acl_graph.reset()
                 del self._graphs_meta[graph_key]
@@ -856,8 +856,8 @@ class AclGraph(object):
         # When the memory addresses of mutated_inputs and parameter type inputs change
         # recapture the aclgraph to reduce copy time and improve performance
         for input_name, input_value in self._user_inputs_mapping.items():
-            if self.graphs_meta[graph_key].captured_inputs[inputs_value].data_ptr() != args[inputs_value].data_ptr():
-                if inputs_name in self._mutated_user_inputs or isinstance(inputs_value, torch.nn.Parameter):
+            if self.graphs_meta[graph_key].captured_inputs[input_value].data_ptr() != args[input_value].data_ptr():
+                if input_name in self._mutated_user_inputs or isinstance(input_value, torch.nn.Parameter):
                     return True
         return False
 
