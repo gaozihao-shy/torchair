@@ -745,7 +745,11 @@ class AclGraph(object):
         if graph_key in self._graphs_meta.keys():
             logger.debug('Find captured AclGraph{id: %s} of fx_graph %s with graph key {%s}.',
                          id(self.graph[graph_key]), self.name, graph_key)
-            return graph_key
+            if self.is_need_to_recapture(graph_key, *args):
+                self._graphs_meta[graph_key].acl_graph.reset()
+                del self._graphs_meta[graph_key]
+            else:
+                return graph_key
 
         # start capture aclgraph
         import torch_npu
@@ -858,6 +862,18 @@ class AclGraph(object):
                 logger.warning_once(f"Mutated input[{arg_name}]'s data_ptr is different between capture and replay. "
                                     f"This may call redundant copy. ")
                 args[idx].copy_(self.graphs_meta[graph_key].captured_inputs[idx])
+
+    def is_need_to_recapture(self, graph_key, *args: Any):
+        # When the addresses of mutated_inputs and parameter type inputs change
+        # recapture the aclgraph to reduce copy time and improve performance
+        for key in self._user_inputs_mapping.keys():
+            value = self._user_inputs_mapping[key]
+            if self.graphs_meta[graph_key].captured_inputs[value].data_ptr() != args[value].data_ptr():
+                if key in self._mutated_user_inputs or isinstance(value, torch.nn.Parameter):
+                    return True
+                else:
+                    continue
+        return False
 
     def reconstruct_outputs(self, graph_key: str) -> List:
         """
