@@ -11,15 +11,24 @@ import time
 import os
 import warnings
 import sympy
+import importlib
+import textwrap
 from packaging import version
 
 import torch
+import torchair
 from torch.fx.node import Argument, Target, Node
 from torch import Tensor
-from torch.types import Number
+from torch._C import NumberType
 from torchair.core import _torchair
 from torch._subclasses.fake_tensor import FakeTensor, is_fake
 from torch._ops import OpOverload, OpOverloadPacket
+
+try:
+    from torch._dynamo.allowed_functions import is_builtin_callable
+except ModuleNotFoundError:
+    from torch._dynamo.trace_rules import is_builtin_callable
+
 import torch.utils._pytree as pytree
 
 from torchair.configs.compiler_config import CompilerConfig
@@ -1092,7 +1101,9 @@ class GeConcreteGraph(ConcreteGraphBase):
             converter = _get_converter(target)
         if converter is None:
             if self._can_autogenerate_converter(target, args):
-                self._generate_converter_code
+                self._generate_converter_file(target)
+                self._register_auto_converter(target)
+                converter = target._ge_converter
             else:
                 raise RuntimeError(f"Ascend op converter is not implemented of: {target}")
         if converter.require_meta:
@@ -1109,75 +1120,102 @@ class GeConcreteGraph(ConcreteGraphBase):
                         ge_output.desc.attr["_fx_tensor_name"].s = compat_as_bytes(f'{fx_tensor_prefix}.{i}')
         return ge_outputs
 
-    def _can_autogenerate_converter(self, target, args):
+    def _can_autogenerate_converter(self, target):
         if self._is_torch_custom(target) and self._has_no_scalar(target):
-            self._get_geir_args(target)
+            target_name = str(target).split(".")[1]
+            if target_name.split("_")[-1] == "functional":
+                target_name.pop()
+            ge_name = "".join(word.capitalize() for word in target_name.split("_")) 
+            _torchair.get_registered_ir_def(ge_name)
             return True
         return False
 
     def _is_torch_custom(self, target):
-        target_list = target.split(".")
-        if target_list[0] == "npu":
+        if isinstance(target, OpOverload) and not is_builtin_callable(target):
             return True
         else:
             return False
 
     def _has_no_scalar(self, target):
         for arg in target._schema.arguments:
-            if arg.type == Number:
+            if isinstance(arg.type, NumberType):
                 return False
         return True
 
-    def _get_geir_args(self, target):
-        target_list = target.split(".")
-        ge_name = "".join(word.capitalize() for word in target_list[1].split("_")) 
-        (ge_inputs, ge_outputs, ge_attrs) = _torchair.get_registered_ir_def(ge_name)
-        return {"ge_inputs":ge_inputs, "ge_outputs":ge_outputs, "ge_attrs":ge_attrs}
-
     def _generate_converter_code(self, target):
-            func_name = f"converter_{rule['name'].replace('.', '_')}"
-            params, param_inputs, param_outputs, param_attrs = calculate_param(rule)
-                
-            imports = textwrap.dedent('''\
-            # Auto-generated from {aten_op}, DO NOT EDIT
-            from typing import (
-            Any, Callable, ContextManager, Iterator, List, Literal, NamedTuple, Optional, Sequence, Tuple, TypeVar,
-            Union, overload,
-            )
-            import torch
-            import torchair.ge as ge
-            from torchair._ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter
-            from torchair.ge._ge_graph import Tensor, TensorSpec''').format(aten_op=rule['name'])
+        target_name = str(target).split(".")[1]
+        if target_name.split("_")[-1] == "functional":
+            target_name.pop()
+        target_args_name = [arg.name for arg in target._schema.arguments]
+        ge_name = "".join(word.capitalize() for word in target_name.split("_"))
+        (_, ge_inputs, ge_outputs, _) = _torchair.get_registered_ir_def(ge_name)
+        need_clone = False
+        clone_code = []
+        ge_inputs_dict, ge_outputs_dict = dict(ge_inputs), dict(ge_outputs)
+        for index, key in enumerate(ge_inputs_dict.keys()):
+            if key in ge_outputs_dict.keys():
+                need_clone = True
+                clone_code.append(str(target_args_name[index]) + '= torchair.ge.Clone(' + str(target_args_name[index]) + ')')
+        
 
+        imports = textwrap.dedent('''\
+        # Auto-generated from {target}, not edit
+        from torchair._ge_concrete_graph.ge_converter.converter_utils import *
+        ''').format(target=str(target))
+        if need_clone:
             function = textwrap.dedent('''\
-            @register_fx_node_ge_converter({aten_op})
+            @register_fx_node_ge_converter({op_name})
+            def {func_name}(
+                {params}
+            ):
+                {clone_arg}
+                return ge.custom_op(
+                    {ascendir},{ascend_params}
+                    )
+            ''').format(
+                op_name='torch.ops.' + str(target),
+                func_name='converter' + '_' + target_name,
+                params=',\n   '.join(target_args_name),
+                clone_arg = '\n'.join(clone_code),
+                ascendir=''.join(word.capitalize() for word in target_name.split('_')),
+                ascend_params=", ".join(target_args_name)
+            )
+        else:
+            function = textwrap.dedent('''\
+            @register_fx_node_ge_converter({op_name})
             def {func_name}(
                 {params}
             ):
                 return ge.custom_op(
-                    {ascendir},
-                    inputs={inputs},
-                    outputs=[{outputs}],
-                    attrs={attrs}
+                    {ascendir},{ascend_params}
                     )
             ''').format(
-                aten_op=rule['name'],
-                func_name=func_name,
-                params=",\n   ".join(params),
-                ascendir="'" + rule['ascendir'] + "'",
-                inputs="{" + ",\n           ".join(param_inputs) + "}",
-                outputs=",".join(param_outputs),
-                attrs="{" + ",\n           ".join(param_attrs) + "}"
+                op_name='torch.ops.' + str(target),
+                func_name='converter' + '_' + target_name,
+                params=',\n   '.join(target_args_name),
+                ascendir=''.join(word.capitalize() for word in target_name.split('_')),
+                ascend_params=", ".join(target_args_name)
             )
-            
-            code = f"{imports}\n\n{function}"
+        
+        code = f"{imports}\n\n{function}"
 
-            if preview:
-                return None
-            return code
+        return code  
 
+    def _generate_converter_file(self, target):
+        content = self._generate_converter_code(target)
+        file_path = os.path.dirname(torchair._ge_concrete_graph.ge_converter.auto_converter.__file__) + '/' + str(target).split(".")[1] + 'py'
 
-    def dump(self, path: str):  
+        with open(file_path, 'w') as file:
+            file.write(content) 
+        logger.info(f"The file '{file_path}' has been created successfully")
+
+    def _register_auto_converter(self, target):
+        target_list = str(target).split(".")
+        module_name = 'torchair._ge_concrete_graph.ge_converter.auto_converter.' + target_list[1]
+        importlib.import_module(module_name)
+        
+
+    def dump(self, path: str):
         dump_graph(path, self.graph)
 
     @property

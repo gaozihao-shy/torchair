@@ -20,3 +20,4 @@ def try_import_submodule(submodule_name):
 
 try_import_submodule("prims")
 try_import_submodule("aten")
+try_import_submodule("auto_converter")
