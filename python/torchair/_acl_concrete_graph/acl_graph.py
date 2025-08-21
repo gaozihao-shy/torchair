@@ -746,6 +746,8 @@ class AclGraph(object):
             logger.debug('Find captured AclGraph{id: %s} of fx_graph %s with graph key {%s}.',
                          id(self.graph[graph_key]), self.name, graph_key)
             if self.is_need_to_recapture(graph_key, *args):
+                logger.info('The current aclgraph needs to be recaptured with fx_graph %s and graph key {%s}.',
+                         self.name, graph_key)
                 self._graphs_meta[graph_key].acl_graph.reset()
                 del self._graphs_meta[graph_key]
             else:

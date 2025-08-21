@@ -393,14 +393,14 @@ class AclGraphSt(unittest.TestCase):
         model(x_)
 
         # inference
-        with self.assertLogs(logger, level="DEBUG") as cm:
+        with self.assertLogs(logger, level="INFO") as cm:
             for _ in range(2):
                 output = model(x)
 
-        self.assertFalse(
-            any("data_ptr is different between capture and replay." in log for log in cm.output),
-            f"Unexpected WARNING 'Mutated input[arg]'s data_ptr is different between capture and replay.' "
-            f"found in logs: {cm.output}"
+        self.assertTrue(
+            any("The current aclgraph needs to be recaptured" in log for log in cm.output),
+            f"Expected INFO 'The current aclgraph needs to be recaptured' "
+            f"not found in logs: {cm.output}"
         )
 
     def test_aclgraph_capture_and_replay_keep_inference_input_mutations_false(self):
@@ -1559,14 +1559,14 @@ class AclGraphSt(unittest.TestCase):
         self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
 
         # inference
-        with self.assertLogs(logger, level="DEBUG") as cm:
+        with self.assertLogs(logger, level="INFO") as cm:
             for _ in range(2):
                 output = model(x)
 
-        self.assertFalse(
-            any("data_ptr is different between capture and replay." in log for log in cm.output),
-            f"Unexpected WARNING 'Mutated input[arg]'s data_ptr is different between capture and replay.' "
-            f"found in logs: {cm.output}"
+        self.assertTrue(
+            any("The current aclgraph needs to be recaptured" in log for log in cm.output),
+            f"Expected INFO 'The current aclgraph needs to be recaptured' "
+            f"not found in logs: {cm.output}"
         )
 
     def test_compile_static_kernel(self):
