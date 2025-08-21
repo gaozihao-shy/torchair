@@ -392,7 +392,7 @@ class AclGraphSt(unittest.TestCase):
         model(x_)
 
         # inference
-        with self.assertLogs(logger, level="WARNING") as cm:
+        with self.assertLogs(logger, level="DEBUG") as cm:
             for _ in range(2):
                 output = model(x)
 
@@ -1558,7 +1558,7 @@ class AclGraphSt(unittest.TestCase):
         self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
 
         # inference
-        with self.assertLogs(logger, level="WARNING") as cm:
+        with self.assertLogs(logger, level="DEBUG") as cm:
             for _ in range(2):
                 output = model(x)
 
