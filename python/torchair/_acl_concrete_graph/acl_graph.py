@@ -853,7 +853,7 @@ class AclGraph(object):
     def is_need_to_recapture(self, graph_key, *args: Any):
         # When the memory addresses of mutated_inputs and parameter type inputs change
         # recapture the aclgraph to reduce copy time and improve performance
-        for inputs_name, inputs_value in self._user_inputs_mapping.items():
+        for input_name, input_value in self._user_inputs_mapping.items():
             if self.graphs_meta[graph_key].captured_inputs[inputs_value].data_ptr() != args[inputs_value].data_ptr():
                 if inputs_name in self._mutated_user_inputs or isinstance(inputs_value, torch.nn.Parameter):
                     return True

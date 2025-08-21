@@ -120,6 +120,7 @@ class StubNPUGraph:
     def replay(self):
         logger.debug('[Stub] run stub API replay with args[].')
         pass
+
     def reset(self):
         logger.debug('[Stub] run stub API reset with args[].')
         pass
