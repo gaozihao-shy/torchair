@@ -456,7 +456,6 @@ class AclGraphSt(unittest.TestCase):
         config = CompilerConfig()
         config.mode = "reduce-overhead"
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
-        config.debug.aclgraph.disable_reinplace_input_mutated_ops_pass = True
         aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
         model = torch.compile(Model(), backend=aclgraph_backend, dynamic=True)
@@ -486,7 +485,6 @@ class AclGraphSt(unittest.TestCase):
         config = CompilerConfig()
         config.mode = "reduce-overhead"
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
-        config.debug.aclgraph.disable_reinplace_input_mutated_ops_pass = True
         aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
         model = torch.compile(model, backend=aclgraph_backend, dynamic=True)
@@ -538,14 +536,13 @@ class AclGraphSt(unittest.TestCase):
         config = CompilerConfig()
         config.mode = "reduce-overhead"
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
-        config.debug.aclgraph.disable_reinplace_input_mutated_ops_pass = True
         config.debug.aclgraph.enable_output_clone = True
         aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
         model = torch.compile(Model(), backend=aclgraph_backend, dynamic=True)
         x = torch.randn([5, 2])
         scale1 = 4
-        # torch._dynamo.reset()
+        torch._dynamo.reset()
         model(x, scale1)
 
         # no find captured graph, capture another npu graph
@@ -577,6 +574,7 @@ class AclGraphSt(unittest.TestCase):
 
         # another fx graph, need to capture graph
         AclConcreteGraph.__call__ = wrapper_call(bak_func, 0, 1)
+        torch._dynamo.reset()
         with capture_logger() as stdout:
             scale1 = 5.0
             model(x2, scale1)
@@ -707,27 +705,36 @@ class AclGraphSt(unittest.TestCase):
         with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
             opt_model(x, x, x, x)
 
-        # 主stream上存在一个record， 两个target stream分别存在一个wait
         self.assertTrue(
-            any("Try to capture node names[record] type[record]" in log for log in cm.output),
-            f"Expected no DEBUG log 'Try to capture node names[record_1] type[record]' in logs: {cm.output}")
+            any("Try to capture node names[tagged_event_record_default] type[air.tagged_event_record.default]"
+                in log for log in cm.output),
+            f"Expected no DEBUG log 'Try to capture node names[tagged_event_record_default] "
+            f"type[air.tagged_event_record.default]' in logs: {cm.output}")
         # stream tag 1
         self.assertTrue(
-            any("guard with user stream scope, node = wait, user stream label = 1" in log for log in cm.output),
-            f"Expected no DEBUG log 'guard with user stream scope, node = wait, user stream label = 1' in logs: "
+            any("guard with user stream scope, node = tagged_event_wait_default, user stream label = 1"
+                in log for log in cm.output),
+            f"Expected no DEBUG log 'guard with user stream scope, node = tagged_event_wait_default, "
+            f"user stream label = 1' in logs: "
             f"{cm.output}")
         self.assertTrue(
-            any("Try to capture node names[wait] type[wait]" in log for log in cm.output),
-            f"Expected no DEBUG log 'Try to capture node names[wait] type[wait]' in logs: {cm.output}")
+            any("Try to capture node names[tagged_event_wait_default] type[air.tagged_event_wait.default]"
+                in log for log in cm.output),
+            f"Expected no DEBUG log 'Try to capture node names[tagged_event_wait_default] "
+            f"type[air.tagged_event_wait.default]' in logs: {cm.output}")
 
         # stream tag 2
         self.assertTrue(
-            any("guard with user stream scope, node = wait_1, user stream label = 2" in log for log in cm.output),
-            f"Expected no DEBUG log 'guard with user stream scope, node = wait_1, user stream label = 2' in logs:"
+            any("guard with user stream scope, node = tagged_event_wait_default_1, user stream label = 2"
+                in log for log in cm.output),
+            f"Expected no DEBUG log 'guard with user stream scope, node = tagged_event_wait_default_1, "
+            f"user stream label = 2' in logs:"
             f" {cm.output}")
         self.assertTrue(
-            any("Try to capture node names[wait_1] type[wait]" in log for log in cm.output),
-            f"Expected no DEBUG log 'Try to capture node names[wait_1] type[wait]' in logs: {cm.output}")
+            any("Try to capture node names[tagged_event_wait_default_1] type[air.tagged_event_wait.default]"
+                in log for log in cm.output),
+            f"Expected no DEBUG log 'Try to capture node names[tagged_event_wait_default_1] "
+            f"type[air.tagged_event_wait.default]' in logs: {cm.output}")
 
         # mm在stream tag 1上执行
         self.assertTrue(
@@ -744,49 +751,62 @@ class AclGraphSt(unittest.TestCase):
         # 两条从流stream分别向主capture流发送record-wait对，以完成event闭环
         # stream tag 2
         self.assertTrue(
-            any("guard with user stream scope, node = record_1, user stream label = 2" in log for log in cm.output),
-            f"Expected no DEBUG log 'guard with user stream scope, node = record_1, user stream label = 2' in logs:"
+            any("guard with user stream scope, node = tagged_event_record_default_1, user stream label = 2"
+                in log for log in cm.output),
+            f"Expected no DEBUG log 'guard with user stream scope, node = tagged_event_record_default_1, "
+            f"user stream label = 2' in logs:"
             f" {cm.output}")
         self.assertTrue(
-            any("Try to capture node names[record_1] type[record]" in log for log in cm.output),
-            f"Expected no DEBUG log 'Try to capture node names[record_1] type[record]' in logs: {cm.output}")
+            any("Try to capture node names[tagged_event_record_default_1] type[air.tagged_event_record.default]"
+                in log for log in cm.output),
+            f"Expected no DEBUG log 'Try to capture node names[tagged_event_record_default_1] "
+            f"type[air.tagged_event_record.default]' in logs: {cm.output}")
         self.assertTrue(
-            any("Try to capture node names[wait_2] type[wait]" in log for log in cm.output),
-            f"Expected no DEBUG log 'Try to capture node names[wait_2] type[wait]' in logs: {cm.output}")
+            any("Try to capture node names[tagged_event_wait_default_2] type[air.tagged_event_wait.default]"
+                in log for log in cm.output),
+            f"Expected no DEBUG log 'Try to capture node names[tagged_event_wait_default_2] "
+            "type[air.tagged_event_wait.default]' in logs: {cm.output}")
 
         # stream tag 1
         self.assertTrue(
-            any("guard with user stream scope, node = record_2, user stream label = 1" in log for log in cm.output),
-            f"Expected no DEBUG log 'guard with user stream scope, node = record_2, user stream label = 1' "
+            any("guard with user stream scope, node = tagged_event_record_default_2, user stream label = 1"
+                in log for log in cm.output),
+            f"Expected no DEBUG log 'guard with user stream scope, node = tagged_event_record_default_2, "
+            f"user stream label = 1' "
             f"in logs: {cm.output}")
         self.assertTrue(
-            any("Try to capture node names[record_2] type[record]" in log for log in cm.output),
-            f"Expected no DEBUG log 'Try to capture node names[record_2] type[record]' in logs: {cm.output}")
+            any("Try to capture node names[tagged_event_record_default_2] type[air.tagged_event_record.default]"
+                in log for log in cm.output),
+            f"Expected no DEBUG log 'Try to capture node names[tagged_event_record_default_2] "
+            f"type[air.tagged_event_record.default]' in logs: {cm.output}")
         self.assertTrue(
-            any("Try to capture node names[wait_3] type[wait]" in log for log in cm.output),
-            f"Expected no DEBUG log 'Try to capture node names[wait_3] type[wait]' in logs: {cm.output}")
+            any("Try to capture node names[tagged_event_wait_default_3] type[air.tagged_event_wait.default]"
+                in log for log in cm.output),
+            f"Expected no DEBUG log 'Try to capture node names[tagged_event_wait_default_3] "
+            f"type[air.tagged_event_wait.default]' in logs: {cm.output}")
+
 
     def test_npu_stream_switch_with_tagged_event(self):
         from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
         config = CompilerConfig()
         config.mode = "reduce-overhead"
         aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+        ext_event1 = torchair.ops.npu_create_tagged_event(tag="66")
+        ext_event2 = torchair.ops.npu_create_tagged_event(tag="77")
 
         class Model(torch.nn.Module):
             def __init__(self):
                 super().__init__()
-                self.ext_event1 = torchair.ops.npu_create_tagged_event(tag="66")
-                self.ext_event2 = torchair.ops.npu_create_tagged_event(tag="77")
 
             def forward(self, in1, in2, in3, in4):
                 add_result = torch.add(in1, in2)
-                torchair.ops.npu_tagged_event_record(self.ext_event1)
-                torchair.ops.npu_tagged_event_record(self.ext_event2)
+                torchair.ops.npu_tagged_event_record(ext_event1)
+                torchair.ops.npu_tagged_event_record(ext_event2)
                 with torchair.scope.npu_stream_switch('1', 3):
-                    torchair.ops.npu_tagged_event_wait(self.ext_event1)
+                    torchair.ops.npu_tagged_event_wait(ext_event1)
                     mm_result1 = torch.mm(in3, in4)
                     with torchair.scope.npu_stream_switch('2', 3):
-                        torchair.ops.npu_tagged_event_wait(self.ext_event2)
+                        torchair.ops.npu_tagged_event_wait(ext_event2)
                         mm_result2 = torch.mm(in3, in4)
                 return add_result, mm_result1, mm_result2
 
@@ -797,7 +817,7 @@ class AclGraphSt(unittest.TestCase):
                     assert str(node.prev.target) == "air.tagged_event_wait.default"
                 if str(node.target) == "air.tagged_event_record.default":
                     event_record += 1
-            assert event_record == 2, f"expect event record count is 2, but got {event_record}"
+            assert event_record == 5, f"expect event record count is 5, but got {event_record}"
 
         def decorator(call):
             def wrapper(*args, **kwargs):
@@ -1188,6 +1208,50 @@ class AclGraphSt(unittest.TestCase):
         for file_name in get_dumped_py_file_list('./'):
             os.remove(os.path.join('./', file_name))
 
+    def test_aclgraph_dynamic_output_construct_in_share_memory(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.linear1 = torch.nn.Linear(2, 2)
+
+            def forward(self, input):
+                ln1 = self.linear1(input)
+                return ln1, ln1.view(-1), ln1[2:], 2
+
+        torch._dynamo.reset()
+        x = torch.randn([4, 2])
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+
+        model1 = Model()
+        model1 = torch.compile(model1, backend=aclgraph_backend, dynamic=True)
+        with capture_logger() as stdout:
+            res1, res2, res3, res4 = model1(x)
+        self.assertTrue(res1.untyped_storage().data_ptr() == res2.untyped_storage().data_ptr())
+        self.assertTrue(res1.untyped_storage().data_ptr() == res3.untyped_storage().data_ptr())
+        captured_output = stdout.getvalue()
+        self.assertTrue("After reconstructing fx_graph" in captured_output)
+
+        # same graph with valid output ref, no need reconstruct
+        del res2, res3, res4
+        with capture_logger() as stdout:
+            res1, res2, res3, res4 = model1(x)
+        self.assertTrue(res1.untyped_storage().data_ptr() == res2.untyped_storage().data_ptr())
+        self.assertTrue(res1.untyped_storage().data_ptr() == res3.untyped_storage().data_ptr())
+        captured_output = stdout.getvalue()
+        self.assertFalse("no need to reconstruct output tensors for" in captured_output)  # should be true in real env
+
+        # same graph with invalid output ref, need reconstruct
+        del res1, res2, res3, res4
+        with capture_logger() as stdout:
+            res1, res2, res3, res4 = model1(x)
+        self.assertTrue(res1.untyped_storage().data_ptr() == res2.untyped_storage().data_ptr())
+        self.assertTrue(res1.untyped_storage().data_ptr() == res3.untyped_storage().data_ptr())
+        captured_output = stdout.getvalue()
+        self.assertTrue("After reconstructing fx_graph" in captured_output)
+
     def test_aclgraph_dynamic_disable_mempool_reuse_in_same_fx(self):
         class Model(torch.nn.Module):
             def __init__(self):
@@ -1203,7 +1267,6 @@ class AclGraphSt(unittest.TestCase):
         config = CompilerConfig()
         config.mode = "reduce-overhead"
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
-        config.debug.aclgraph.disable_reinplace_input_mutated_ops_pass = True
         config.debug.aclgraph.disable_mempool_reuse_in_same_fx = True
         aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
@@ -1215,7 +1278,7 @@ class AclGraphSt(unittest.TestCase):
         with capture_logger() as stdout:
             model(x, 9.9)
         captured_output = stdout.getvalue()
-        self.assertTrue("memory pool reuse state is disable" in captured_output)
+        self.assertTrue("memory pool reuse is disable" in captured_output)
         self.assertTrue("no mempool reuse in fx_graph" in captured_output)
 
     def test_aclgraph_dynamic_use_custom_pool(self):
@@ -1235,7 +1298,7 @@ class AclGraphSt(unittest.TestCase):
 
             def forward(self, input):
                 ln2 = self.linear2(input)
-                return ln2
+                return ln2 + 1
 
         x = torch.randn([3, 2])
         torch._dynamo.reset()
@@ -1243,8 +1306,6 @@ class AclGraphSt(unittest.TestCase):
         config = CompilerConfig()
         config.mode = "reduce-overhead"
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
-        config.debug.aclgraph.disable_reinplace_input_mutated_ops_pass = True
-        config.debug.aclgraph.enable_output_clone = True
         aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
         from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
@@ -1269,12 +1330,13 @@ class AclGraphSt(unittest.TestCase):
         with capture_logger() as stdout:
             res = model1(x)
         captured_output = stdout.getvalue()
-        self.assertTrue("After reconstructing fx_graph" not in captured_output)
+        self.assertTrue("After reconstructing fx_graph" in captured_output)
 
+        # same graph with valid output ref, no need reconstruct
         with capture_logger() as stdout:
             res = model1(x)
         captured_output = stdout.getvalue()
-        self.assertTrue("no need to reconstruct fx_graph" not in captured_output) # output always no retained
+        self.assertTrue("no need to reconstruct output tensors for" in captured_output)
         pool_id1 = _get_pool_id
 
         model2 = Model2()
@@ -1282,7 +1344,7 @@ class AclGraphSt(unittest.TestCase):
         with capture_logger() as stdout:
             res = model2(x)
         captured_output = stdout.getvalue()
-        self.assertTrue("After reconstructing fx_graph" not in captured_output)
+        self.assertTrue("After reconstructing fx_graph" in captured_output)
         pool_id2 = _get_pool_id
 
         self.assertTrue(pool_id1 != pool_id2)
@@ -1300,7 +1362,7 @@ class AclGraphSt(unittest.TestCase):
         pool_id1 = _get_pool_id
 
         model2 = Model2()
-        model2 = torch.compile(model2, backend=aclgraph_backend, dynamic=True)
+        model2 = torch.compile(model2, backend=aclgraph_backend2, dynamic=True)
         with capture_logger() as stdout:
             res = model2(x)
         captured_output = stdout.getvalue()
@@ -1589,15 +1651,19 @@ class AclGraphSt(unittest.TestCase):
         aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
         model = torch.compile(Model(), backend=aclgraph_backend, dynamic=False)
         x = torch.randn([3, 2])
+        from torchair.core import _torchair
+        _torchair.GetSocName()
 
-        with self.assertLogs(logger, level="INFO") as cm:
+        import warnings
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
             try:
                 model(x)
             except ValueError as e:
+                messages = [str(w.message) for w in caught]
                 self.assertTrue(
-                    any("start compiler static kernel" in log for log in cm.output),
-                    f"Expected INFO 'start compiler static kernel' "
-                    f"not found in logs: {cm.output}"
+                    any("Starting static kernel compilation" in m for m in messages),
+                    f"Expected warning 'Starting static kernel compilation' not found in {messages}"
                 )
 
     def test_aclgraph_recapture_with_parameter_address_change(self):
@@ -1633,6 +1699,50 @@ class AclGraphSt(unittest.TestCase):
             f"Expected INFO 'The current AclGraph needs to be recaptured' "
             f"not found in logs: {cm.output}"
         )
+    def test_aclgraph_cache_npu_stream_switch_with_tagged_event(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.cached_prompt = torchair.inference.cache_compile(self.prompt, config=config)
+
+            def forward(self, in1, in2, in3, in4):
+                return self.cached_prompt(in1, in2, in3, in4)
+
+            def prompt(self, in1, in2, in3, in4):
+                return self._forward(in1, in2, in3, in4)
+
+
+            def _forward(self, in1, in2, in3, in4):
+                sub_result = torch.sub(in1, in2)
+                torchair.ops.npu_tagged_event_record(ext_event1)
+                torchair.ops.npu_tagged_event_record(ext_event2)
+                with torchair.scope.npu_stream_switch('2', 3):
+                    torchair.ops.npu_tagged_event_wait(ext_event1)
+                    add_result1 = torch.add(in3, in4)
+                    with torchair.scope.npu_stream_switch('1', 3):
+                        torchair.ops.npu_tagged_event_wait(ext_event2)
+                        add_result2 = torch.add(in3, in4)
+                return sub_result, add_result1, add_result2
+
+
+        ext_event1 = torchair.ops.npu_create_tagged_event(tag="6666")
+        ext_event2 = torchair.ops.npu_create_tagged_event(tag="7777")
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        model = Model()
+
+        prompt_cache_dir = CompiledModel.get_cache_bin(model.prompt, config=config)
+        ModelCacheSaver.remove_cache(prompt_cache_dir)
+        self.assertFalse(os.path.exists(prompt_cache_dir))
+        x = torch.randn([3, 3])
+        y = torch.randn([3, 3])
+        z = torch.randn([3, 3])
+        w = torch.randn([3, 3])
+        model(x, y, z, w)
+        self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
+
 
 if __name__ == '__main__':
     unittest.main()

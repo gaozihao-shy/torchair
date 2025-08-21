@@ -1016,7 +1016,7 @@ class TorchairSt(unittest.TestCase):
                         in str(context.exception))
         with self.assertRaises(FileNotFoundError) as context:
             config_error.dump_config.dump_config_path = "./*****"
-        self.assertTrue('Please set legal file path, ./***** is not found or is not in .json format!'
+        self.assertTrue('Please set legal file path, ./***** is not found or is not \'.json\' file!'
                         in str(context.exception))
         with self.assertRaises(FileNotFoundError) as context:
             config_error.aoe_config.work_path = "./*****"
@@ -1888,7 +1888,7 @@ class TorchairSt(unittest.TestCase):
         x = torch.randn(2, 2)
         y = torch.randn(2, 2)
         test_model(x, y)
-        path = os.path.realpath(f'{test_config.debug.data_dump.path}/data_dump/1')
+        path = os.path.realpath(f'{test_config.debug.data_dump.path}/worldsize1_global_rank0/graph_9')
         self.assertTrue(os.path.isdir(path), f"directory {path} does not exist.")
         file_path = os.path.join(path, os.listdir(path)[0])
         test_files = [f for f in os.listdir(file_path) if f.endswith(".npy")]
@@ -2015,6 +2015,52 @@ class TorchairSt(unittest.TestCase):
         x = torch.randn(2, 3, dtype=torch.float32)
         y = custom_func(x)
         self.assertEqual(y.dtype, torch.float32)
+
+    def test_uncontinuous_view(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x, y):
+                z = x + y
+                z = z.permute(0, 2, 1)
+                z = z + 1
+                z = z.permute(0, 2, 1)
+                z = z.reshape(y.size(0), 4096, 4)
+                return z
+
+        model = Model()
+        model = torch.compile(model, backend=npu_backend, dynamic=True, fullgraph=True)
+        x = torch.randn([1, 64, 256])
+        y = torch.randn([4, 64, 256])
+        model(x, y)
+
+    def test_view_to_reshape(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x, y):
+                z = x + y
+                z = z + 1
+                z = z.view(y.size(0), 4096, 4)
+                return z
+
+        model = Model()
+        model = torch.compile(model, backend=npu_backend, dynamic=True, fullgraph=True)
+        x = torch.randn([1, 64, 256])
+        y = torch.randn([4, 64, 256])
+        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
+            model(x, y)
+        
+        self.assertFalse(
+            any("target: aten.view.default" in log for log in cm.output),
+            f"Expected no DEBUG log 'target: aten.view.default' in logs: {cm.output}"
+        )
+        self.assertTrue(
+            any("target: aten.reshape.default" in log for log in cm.output),
+            f"Expected DEBUG log 'target: aten.reshape.default' in logs: {cm.output}"
+        )
 
     def test_view_as_real_dynamic_sym(self):
         class Model(torch.nn.Module):

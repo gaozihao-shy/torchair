@@ -282,6 +282,8 @@ def _optimize_fx(graph_module: torch.fx.GraphModule):
     # More optimization passes here
     graph_module = _optimize_sym_input(graph_module)
     logger.debug('after sym input optimization, graph is %s', graph_module.graph)
+    _view_to_reshape(graph_module)
+    logger.debug('after view to reshape optimization, graph is %s', graph_module.graph)
     return graph_module
 
 
@@ -430,7 +432,8 @@ class _NpuFxCompiler:
             logger.warning(f'When dumping data of FX Graph, npu run will be skipped, '
                            'and FALLBACK to EAGER execution, once dump finished, please make sure to disable '
                            'the data dump config to ensure that the graph is compiled and executed.')
-            data_dumper = _NpuFxDumper(gm, config=self.config.debug.data_dump)
+            data_dumper = _NpuFxDumper(gm, config=self.config.debug.data_dump,
+                                       name="graph_" + str(_next_unique_graph_id()))
             return _GmRunner(data_dumper)
 
         return _GmRunner(self._gen_compiled_gm(gm, example_inputs))
@@ -545,6 +548,8 @@ def _get_inputs_custom_attr(example_inputs: List[torch.Tensor]):
             attr["dim_gears"] = dim_gears
         if hasattr(t, "_dynamo_static_input_type"):
             attr["_dynamo_static_input_type"] = t._dynamo_static_input_type
+        if isinstance(t, torch.nn.Parameter):
+            attr["_torchair_is_parameter"] = True
         if attr:
             inputs_attr[i - len(example_inputs)] = attr
     return inputs_attr
@@ -555,8 +560,8 @@ def _set_inputs_custom_attr(example_inputs: List[torch.Tensor], inputs_custom_at
         for k, v in attr.items():
             if k == "dim_gears":
                 set_dim_gears(example_inputs[i], v)
-            elif k == "_dynamo_static_input_type":
-                example_inputs[i]._dynamo_static_input_type = v
+            else:
+                setattr(example_inputs[i], k, v)
     guard_gears_shape(example_inputs)
 
 
