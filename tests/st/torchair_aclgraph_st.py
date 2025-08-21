@@ -396,10 +396,10 @@ class AclGraphSt(unittest.TestCase):
             for _ in range(2):
                 output = model(x)
 
-        self.assertTrue(
+        self.assertFalse(
             any("data_ptr is different between capture and replay." in log for log in cm.output),
-            f"Expected WARNING 'Mutated input[arg]'s data_ptr is different between capture and replay.' "
-            f"not found in logs: {cm.output}"
+            f"Unexpected WARNING 'Mutated input[arg]'s data_ptr is different between capture and replay.' "
+            f"found in logs: {cm.output}"
         )
 
     def test_aclgraph_capture_and_replay_keep_inference_input_mutations_false(self):
@@ -1562,10 +1562,10 @@ class AclGraphSt(unittest.TestCase):
             for _ in range(2):
                 output = model(x)
 
-        self.assertTrue(
+        self.assertFalse(
             any("data_ptr is different between capture and replay." in log for log in cm.output),
-            f"Expected WARNING 'Mutated input[arg]'s data_ptr is different between capture and replay.' "
-            f"not found in logs: {cm.output}"
+            f"Unexpected WARNING 'Mutated input[arg]'s data_ptr is different between capture and replay.' "
+            f"found in logs: {cm.output}"
         )
 
     def test_compile_static_kernel(self):
