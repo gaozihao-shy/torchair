@@ -121,6 +121,10 @@ class StubNPUGraph:
         logger.debug('[Stub] run stub API replay with args[].')
         pass
 
+    def reset(self):
+        logger.debug('[Stub] run stub API reset with args[].')
+        pass
+
 
 class graph:
     def __init__(
@@ -389,13 +393,13 @@ class AclGraphSt(unittest.TestCase):
         model(x_)
 
         # inference
-        with self.assertLogs(logger, level="WARNING") as cm:
+        with self.assertLogs(logger, level="INFO") as cm:
             for _ in range(2):
                 output = model(x)
 
         self.assertTrue(
-            any("data_ptr is different between capture and replay." in log for log in cm.output),
-            f"Expected WARNING 'Mutated input[arg]'s data_ptr is different between capture and replay.' "
+            any("The current AclGraph needs to be recaptured" in log for log in cm.output),
+            f"Expected INFO 'The current AclGraph needs to be recaptured' "
             f"not found in logs: {cm.output}"
         )
 
@@ -1617,13 +1621,13 @@ class AclGraphSt(unittest.TestCase):
         self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
 
         # inference
-        with self.assertLogs(logger, level="WARNING") as cm:
+        with self.assertLogs(logger, level="INFO") as cm:
             for _ in range(2):
                 output = model(x)
 
         self.assertTrue(
-            any("data_ptr is different between capture and replay." in log for log in cm.output),
-            f"Expected WARNING 'Mutated input[arg]'s data_ptr is different between capture and replay.' "
+            any("The current AclGraph needs to be recaptured" in log for log in cm.output),
+            f"Expected INFO 'The current AclGraph needs to be recaptured' "
             f"not found in logs: {cm.output}"
         )
 
@@ -1662,6 +1666,39 @@ class AclGraphSt(unittest.TestCase):
                     f"Expected warning 'Starting static kernel compilation' not found in {messages}"
                 )
 
+    def test_aclgraph_recapture_with_parameter_address_change(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.linear1 = torch.nn.Linear(2, 2)
+                self.linear2 = torch.nn.Linear(2, 2)
+
+            def forward(self, x):
+                ln1 = self.linear1(x)
+                ln2 = self.linear2(x)
+                return ln1 + ln2
+        
+        model = Model()        
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+        compiled_model = torch.compile(model, backend=aclgraph_backend, dynamic=True)
+        
+        x = torch.randn([3, 2])
+        output = compiled_model(x)
+        with torch.no_grad():
+            for name, param in model.named_parameters():
+                new_data = param.data.clone()
+                param.data = new_data
+    
+        with self.assertLogs(logger, level="DEBUG") as cm:
+            output = compiled_model(x)
+    
+        self.assertTrue(
+            any("The current AclGraph needs to be recaptured" in log for log in cm.output),
+            f"Expected INFO 'The current AclGraph needs to be recaptured' "
+            f"not found in logs: {cm.output}"
+        )
     def test_aclgraph_cache_npu_stream_switch_with_tagged_event(self):
         class Model(torch.nn.Module):
             def __init__(self):
