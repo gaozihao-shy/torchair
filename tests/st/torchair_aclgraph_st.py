@@ -398,8 +398,8 @@ class AclGraphSt(unittest.TestCase):
                 output = model(x)
 
         self.assertTrue(
-            any("The current aclgraph needs to be recaptured" in log for log in cm.output),
-            f"Expected INFO 'The current aclgraph needs to be recaptured' "
+            any("The current AclGraph needs to be recaptured" in log for log in cm.output),
+            f"Expected INFO 'The current AclGraph needs to be recaptured' "
             f"not found in logs: {cm.output}"
         )
 
@@ -1564,8 +1564,8 @@ class AclGraphSt(unittest.TestCase):
                 output = model(x)
 
         self.assertTrue(
-            any("The current aclgraph needs to be recaptured" in log for log in cm.output),
-            f"Expected INFO 'The current aclgraph needs to be recaptured' "
+            any("The current AclGraph needs to be recaptured" in log for log in cm.output),
+            f"Expected INFO 'The current AclGraph needs to be recaptured' "
             f"not found in logs: {cm.output}"
         )
 
