@@ -741,12 +741,30 @@ class AclGraph(object):
             # and it will be used to restore the mem state when capturing another acl graph for different shape.
             self._original_mem_state = torch_npu._C._npu_getCheckpointState(self.device, self.pool)
 
+        bool is_need_recapture = False
         # get graph key based on unupdated sym input shape or value
         graph_key = self._unupdated_input_func(*args, **kwargs)
         if graph_key in self._graphs_meta.keys():
-            logger.debug('Find captured AclGraph{id: %s} of fx_graph %s with graph key {%s}.',
-                         id(self.graph[graph_key]), self.name, graph_key)
-            return graph_key
+            for arg_name in self._mutated_user_inputs:
+                if arg_name not in self._user_inputs_mapping:
+                    raise RuntimeError(f"{arg_name} is not in input args: {self._user_inputs_mapping.keys()}")
+                idx = self._user_inputs_mapping[arg_name]
+                if self.graphs_meta[graph_key].captured_inputs[idx].data_ptr() != args[idx].data_ptr():
+                    is_need_recapture = True
+                    break
+            if is_need_recapture == False:
+                return graph_key
+        if is_need_recapture == True:
+            import torch_npu
+            self._graphs_meta[graph_key].acl_graph.reset()
+            del self._graphs_meta[graph_key]
+            self._mempool = torch.npu.graph_pool_handle()
+            s = torch_npu.npu.Steam()
+            with torch_npu.npu.stream(s):
+                g = torch_npu.npu.NPUGraph()
+                g.capture_begin(pool=self.pool)
+                g.capture_end() 
+            self._original_mem_state = torch_npu._C._npu_getCheckpointState(self.device, self.pool)
 
         # Start capture aclgraph instance when the graph key have not been compiled.
         self.compile_for_graph_key(graph_key, *args, **kwargs)
