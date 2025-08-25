@@ -746,7 +746,24 @@ class AclGraph(object):
         if graph_key in self._graphs_meta.keys():
             logger.debug('Find captured AclGraph{id: %s} of fx_graph %s with graph key {%s}.',
                          id(self.graph[graph_key]), self.name, graph_key)
-            return graph_key
+            # when the parameter or mutated input memory address changes, the aclgraph needs to be recaptured.
+            if self.is_need_to_recapture(graph_key, *args):
+                logger.debug('The current AclGraph needs to be recaptured for fx_graph %s with graph key %s.',
+                         self.name, graph_key)
+                self._graphs_meta[graph_key].acl_graph.reset()
+                del self._graphs_meta[graph_key]
+                self._mempool = torch.npu.graph_pool_handle()
+                import torch_npu
+                s = torch_npu.npu.Stream()
+                with torch_npu.npu.stream(s):
+                    g = torch_npu.npu.NPUGraph()
+                    g.capture_begin(pool=self.pool)
+                    g.capture_end()
+                # record the original memory state before capture,
+                # and it will be used to restore the mem state when capturing another acl graph for different shape.
+                self._original_mem_state = torch_npu._C._npu_getCheckpointState(self.device, self.pool)
+            else:
+                return graph_key
 
         # Start capture aclgraph instance when the graph key have not been compiled.
         self.compile_for_graph_key(graph_key, *args, **kwargs)
@@ -880,21 +897,17 @@ class AclGraph(object):
             if self.graphs_meta[graph_key].captured_inputs[idx].data_ptr() != args[idx].data_ptr():
                 self.graphs_meta[graph_key].captured_inputs[idx].copy_(args[idx])
 
+    def is_need_to_recapture(self, graph_key, *args: Any):
+        # When the memory addresses of mutated_inputs and parameter type inputs change
+        # recapture the aclgraph to reduce copy time and improve performance
+        for input_name, input_idx in self._user_inputs_mapping.items():
+            if self.graphs_meta[graph_key].captured_inputs[input_idx].data_ptr() != args[input_idx].data_ptr():
+                if input_name in self._mutated_user_inputs or isinstance(args[input_idx], torch.nn.Parameter):
+                    return True
+        return False
+    
     def run(self, graph_key, *args, **kwargs):
         self._graphs_meta[graph_key].replay_func(*args, **kwargs)
-
-    def process_inplace_inputs(self, graph_key, *args: Any):
-        # For in-place op, dynamo will transform it into a functionalized call and add copy_ node when setting
-        # keep_inference_input_mutations=True, which may need data copy from capture input to user input (when tensor
-        # address is different between capture and replay).
-        for arg_name in self._mutated_user_inputs:
-            if arg_name not in self._user_inputs_mapping:
-                raise RuntimeError(f"{arg_name} is not in input args: {self._user_inputs_mapping.keys()}")
-            idx = self._user_inputs_mapping[arg_name]
-            if self.graphs_meta[graph_key].captured_inputs[idx].data_ptr() != args[idx].data_ptr():
-                logger.warning_once(f"Mutated input[{arg_name}]'s data_ptr is different between capture and replay. "
-                                    f"This may call redundant copy. ")
-                args[idx].copy_(self.graphs_meta[graph_key].captured_inputs[idx])
 
     def reconstruct_outputs(self, graph_key: str) -> List:
         """
