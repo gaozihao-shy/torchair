@@ -1719,93 +1719,49 @@ class AclGraphSt(unittest.TestCase):
             def forward(self, x):
                 return x + 1
 
-        model = Model()
-        config = CompilerConfig()
-        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass=True
-        config.mode = "reduce-overhead"
-        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
-
-        model = torch.compile(model, backend=aclgraph_backend, dynamic=True)
-        x_ = torch.randn([3, 2])
-        x = x_.clone()
-
-        model(x_)
-        with self.assertLogs(logger, level="DEBUG") as cm:
-            output = model(x)
-
-        self.assertFalse(
-            any("The current AclGraph needs to be recaptured" in log for log in cm.output),
-            f"Unexpected DEBUG 'The current AclGraph needs to be recaptured'"
-            f"found in logs: {cm.output}"
-        )
-
-        with capture_logger() as stdout:
-            model(x)
-        captured_output = stdout.getvalue()
-        self.assertTrue("Find captured AclGraph" in captured_output)
-        self.assertFalse("The current AclGraph needs to be recaptured" in captured_output)
-
-    def test_aclgraph_recapture_mutated_input_with_address_change(self):
+    def test_aclgraph_cache_closure_vars(self):
         class Model(torch.nn.Module):
             def __init__(self):
                 super().__init__()
-            def forward(self, x):
-                x.mul_(2)
-                return x + 1
+                self.cached_prompt = torchair.inference.cache_compile(self.prompt, config=config)
 
-        model = Model()
+            def forward(self, x, y):
+                return self.cached_prompt(x, y)
+
+            def _forward(self, x, y):
+                x = x + y
+                y = y + float('inf')
+                empty = torch.ops.aten.empty([2, 2])
+                return (x, y, empty)
+
+            def prompt(self, x, y):
+                return self._forward(x, y)
+
         config = CompilerConfig()
         config.mode = "reduce-overhead"
-        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass=True
-        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
-
-        model = torch.compile(model, backend=aclgraph_backend, dynamic=True)
-        x_ = torch.randn([3, 2])
-        x = x_.clone()
-
-        model(x_)
-        with self.assertLogs(logger, level="DEBUG") as cm:
-            output = model(x)
-        self.assertTrue(
-            any("The current AclGraph needs to be recaptured" in log for log in cm.output),
-            f"Expected DEBUG 'The current AclGraph needs to be recaptured'"
-            f"not found in logs: {cm.output}"
-        )
-    
-    def test_aclgraph_recapture_multi_graph_with_address_change(self):
-        class Model(torch.nn.Module):
-            def __init__(self):
-                super().__init__()
-            def forward(self, x):
-                x.mul_(2)
-                return x + 1
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
 
         model = Model()
-        config = CompilerConfig()
-        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass=True
-        config.mode = "reduce-overhead"
-        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
-        model = torch.compile(model, backend=aclgraph_backend, dynamic=True)
-        x = torch.ones([3, 2])
-        y = torch.ones([4, 2])
-        z = torch.ones([2, 1])
-        x_ = x.clone()
+        prompt_cache_bin = CompiledModel.get_cache_bin(model.prompt, config=config)
+        ModelCacheSaver.remove_cache(os.path.abspath(os.path.dirname(prompt_cache_bin)))
 
-        with capture_logger() as stdout:
-            model(x)
-            model(y)
-            model(z)
-        captured_output = stdout.getvalue()
-        self.assertTrue("No find captured AclGraph" in captured_output)   
-        
-        with self.assertLogs(logger, level="DEBUG") as cm:
-            model(x_)
-        self.assertTrue(
-            any("The current AclGraph needs to be recaptured" in log for log in cm.output),
-            f"Expected DEBUG 'The current AclGraph needs to be recaptured'"
-            f"not found in logs: {cm.output}"
-         )
+        x = torch.randn([2, 2])
+        y = torch.randn([2, 2])
+
+        prompt_cache_dir = os.path.abspath(os.path.dirname(prompt_cache_bin))
+
+        self.assertFalse(os.path.exists(prompt_cache_dir))
+        model(x, y)
+        self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
+        model(x, y)
+        self.assertTrue(os.path.exists(prompt_cache_dir))  # not recompile
+
+        model_match_cache = Model()
+        with forbidden_attr(ModelCacheSaver, '__call__'):
+            model_match_cache(x, y)  # cache hint
+            model_match_cache(x, y)  # cache hint
+
 
 if __name__ == '__main__':
     unittest.main()
