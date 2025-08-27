@@ -48,6 +48,7 @@ def conveter_npu_quantize_default(
             ge_dtype = DataType.DT_INT8
         y = ge.AscendQuantV2(self, scales, zero_points, sqrt_mode=False, round_mode="round",
                              dst_type=ge_dtype, axis=axis)
+        y.desc.dtype = torch_dtype_value_to_ge_proto_type(dtype)
         if dtype == 16: # torch.quint4x2
             dim_num = self.rank
             bit_shape = []
@@ -82,4 +83,6 @@ def conveter_npu_quantize_default(
             raise RuntimeError("Zero points' dim should be equal to 1.")
         zero_points = ge.Unsqueeze(zero_points, axes=insert_dims)
     scales = ge.Unsqueeze(scales, axes=insert_dims)
-    return ge.Quantize(self, scales=scales, zero_points=zero_points, dtype=dtype_str, axis=axis)
+    y = ge.Quantize(self, scales=scales, zero_points=zero_points, dtype=dtype_str, axis=axis)
+    y.desc.dtype = torch_dtype_value_to_ge_proto_type(dtype)
+    return y
