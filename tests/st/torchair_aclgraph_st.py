@@ -121,6 +121,10 @@ class StubNPUGraph:
         logger.debug('[Stub] run stub API replay with args[].')
         pass
 
+    def reset(self):
+        logger.debug('[Stub] run stub API reset with args[].')
+        pass
+
 
 class graph:
     def __init__(
@@ -389,13 +393,13 @@ class AclGraphSt(unittest.TestCase):
         model(x_)
 
         # inference
-        with self.assertLogs(logger, level="WARNING") as cm:
+        with self.assertLogs(logger, level="DEBUG") as cm:
             for _ in range(2):
                 output = model(x)
 
         self.assertTrue(
-            any("data_ptr is different between capture and replay." in log for log in cm.output),
-            f"Expected WARNING 'Mutated input[arg]'s data_ptr is different between capture and replay.' "
+            any("The current AclGraph needs to be recaptured" in log for log in cm.output),
+            f"Expected DEBUG 'The current AclGraph needs to be recaptured' "
             f"not found in logs: {cm.output}"
         )
 
@@ -1617,13 +1621,13 @@ class AclGraphSt(unittest.TestCase):
         self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
 
         # inference
-        with self.assertLogs(logger, level="WARNING") as cm:
+        with self.assertLogs(logger, level="DEBUG") as cm:
             for _ in range(2):
                 output = model(x)
 
         self.assertTrue(
-            any("data_ptr is different between capture and replay." in log for log in cm.output),
-            f"Expected WARNING 'Mutated input[arg]'s data_ptr is different between capture and replay.' "
+            any("The current AclGraph needs to be recaptured" in log for log in cm.output),
+            f"Expected DEBUG 'The current AclGraph needs to be recaptured' "
             f"not found in logs: {cm.output}"
         )
 
@@ -1707,6 +1711,13 @@ class AclGraphSt(unittest.TestCase):
         w = torch.randn([3, 3])
         model(x, y, z, w)
         self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
+    
+    def test_aclgraph_recapture_non_mutated_input_with_address_change_and_input_with_no_address_change(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+            def forward(self, x):
+                return x + 1
 
     def test_aclgraph_cache_closure_vars(self):
         class Model(torch.nn.Module):
