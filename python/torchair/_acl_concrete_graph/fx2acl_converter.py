@@ -66,7 +66,8 @@ class AclConcreteGraph(ConcreteGraphBase):
             capture_error_mode=capture_error_mode,
             num_warmup_iters=num_warmup_iters,
             fx_graph_name=name,
-            user_inputs_mapping=OrderedDict()
+            user_inputs_mapping=OrderedDict(),
+            parameter_user_inputs=OrderedDict()
         )
 
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
@@ -93,11 +94,6 @@ class AclConcreteGraph(ConcreteGraphBase):
         # run/replay
         with record_function("acl_graph_replay"):
             self.graph.run(fn_key, *args, **kwargs)
-
-        # For in-place op, dynamo will transform it into a functionalized call and add copy_ node when setting
-        # keep_inference_input_mutations=True, which may need data copy from capture input to user input (when tensor
-        # address is different between capture and replay).
-        self.graph.process_inplace_inputs(fn_key, *args)
 
         return self.graph.reconstruct_outputs(fn_key)
 
@@ -322,6 +318,8 @@ class AclConcreteGraph(ConcreteGraphBase):
         if isinstance(meta_outputs, torch.Tensor):
             if not isinstance(meta_outputs, torch.nn.Parameter):
                 self._aclgraph_cache_info.user_inputs_mapping.setdefault(target, len(self._meta_inputs) - 1)
+            if isinstance(meta_outputs, torch.nn.Parameter) or hasattr(meta_outputs, "_dynamo_static_input_type"):
+                self._aclgraph_cache_info.parameter_user_inputs.setdefault(target, len(self._meta_inputs) - 1)
         # for assert_size_stride
         self._fx_input_names.append(target)
         if is_sym(meta_outputs):
@@ -442,8 +440,6 @@ class AclConcreteGraph(ConcreteGraphBase):
 
                     with record_function("acl_graph_replay"):
                         acl_graph.run(fn_key, *args)
-
-                    acl_graph.process_inplace_inputs(fn_key, *args)
 
                     return acl_graph.reconstruct_outputs(fn_key)
 
