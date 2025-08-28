@@ -1,5 +1,6 @@
 import ast
 import itertools
+import json
 from collections import defaultdict
 from typing import Any, List, Optional, Set
 
@@ -253,9 +254,6 @@ def infer_and_gen_sym_shape(target, args, kwargs, ge_outputs, ops):
 
         return result, remaining
 
-    def str_join(lst, sep=', '):
-        return '[' + sep.join(map(str, lst)) + ']'
-
     for op in ops:
         if is_builtin_ge_op(op):
             continue
@@ -277,30 +275,30 @@ def infer_and_gen_sym_shape(target, args, kwargs, ge_outputs, ops):
         codegen_inputs = []
         for i, sym_input in enumerate(minimal_sym_inputs):
             if sym_input is None:
-                codegen_inputs.append('')
+                codegen_inputs.append(None)
             elif sym_input.sym_size is not None:
-                codegen_inputs.append(str_join(sym_input.sym_size))
+                codegen_inputs.append(list(map(str, sym_input.sym_size)))
             else:
                 for i, v in enumerate(sym_input.sym_value):
                     if isinstance(v, torch.SymInt):
                         name_replacements.setdefault(str(v), f"v{str(v)[1:]}")
                         sym_input.sym_value[i] = name_replacements[str(v)]
-                codegen_inputs.append(str_join(sym_input.sym_value))
+                codegen_inputs.append(list(map(str, sym_input.sym_value)))
 
         codegen_outputs = []
         for output in output_sym_tensors:
             for i, s in enumerate(output.sym_size):
                 output.sym_size[i] = sympy_to_ge_expr(str(s), name_replacements)
-            codegen_outputs.append(str_join(output.sym_size))
+            codegen_outputs.append(list(map(str, output.sym_size)))
 
-        logger.debug(f"Shape and dtypes for {op.name}({op.type})")
-        for i, input_shape in enumerate(codegen_inputs):
-            logger.debug(f"input[{i}]: {input_shape if input_shape else 'None'}")
+        inference_rule = {}
+        inference_rule["shape"] = {}
+        inference_rule["shape"]["inputs"] = codegen_inputs
+        inference_rule["shape"]["outputs"] = codegen_outputs
+        inference_rule["dtype"] = [t.dtype for t in output_sym_tensors]
 
-        for i, output_shape in enumerate(codegen_outputs):
-            logger.debug(f"output[{i}]: {output_shape}, dtype: {output_sym_tensors[i].dtype_str}")
+        inference_rule_str = json.dumps(inference_rule, indent=2)
+        logger.debug(f"Inference rule for {op.name}({op.type}):\n{inference_rule_str}")
 
         from torchair.ge import attr
-        attr.ListStr(codegen_inputs).merge_to(op.attr["_input_symbol_shapes"])
-        attr.ListStr(codegen_outputs).merge_to(op.attr["_output_symbol_shapes"])
-        attr.ListInt([t.dtype for t in output_sym_tensors]).merge_to(op.attr["_output_dtypes"])
+        attr.Str(inference_rule_str).merge_to(op.attr["_inference_rule"])
