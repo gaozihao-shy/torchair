@@ -595,8 +595,8 @@ class AclGraphCacheInfo:
     capture_error_mode: str
     num_warmup_iters: int
     fx_graph_name: str
-    user_inputs_mapping: Dict[str, List]
-    parameter_user_inputs: Dict[str, List]
+    user_inputs_mapping: Dict[str, int]
+    parameter_user_inputs: Dict[str, int]
     unupdated_sym_input_index: List[int] = None
     updated_ops_param: Dict[str, List] = None
     ops_update_rulers: Dict[str, List] = None
@@ -788,7 +788,7 @@ class AclGraph(object):
                                                  captured_parameter={})
         # record the parameter address for subsequent comparison to determine if recapture is necessary
         for parameter_name, parameter_idx in self._parameter_user_inputs.items():
-            self.graphs_meta[graph_key].captured_parameter.setdefault(parameter_idx, str(args[parameter_idx].data_ptr()))
+            self.graphs_meta[graph_key].captured_parameter.setdefault(parameter_idx, args[parameter_idx].data_ptr())
         
         logger.debug('No find captured AclGraph{id: %s} of fx_graph %s with graph key {%s}, and start to capture it.',
                      id(self.graph[graph_key]), self.name, graph_key)
@@ -909,7 +909,7 @@ class AclGraph(object):
         
         # Check if the parameter address has changed
         for idx, ptr in self._graphs_meta[graph_key].captured_parameter.items():
-            if self._graphs_meta[graph_key].captured_parameter[idx] != str(args[idx].data_ptr()):
+            if self._graphs_meta[graph_key].captured_parameter[idx] != args[idx].data_ptr():
                 return True
         return False
 
