@@ -36,14 +36,14 @@ Status CreateNpuGraphExecutor(const std::shared_ptr<GraphData> &graph_data, std:
   TNG_ASSERT_NOTNULL(graph_data->summary);
   if (graph_data->summary->IsStatic()) {
     if (IsGearGraph(graph_data)) {
-      TNG_LOG(INFO) << "Create muti gear npu graph executor for graph " << graph_data->id;
+      TNG_LOG(INFO) << "Current npu graph " << graph_data->id<<" is muti gear, creating npu graph executor";
       executor = std::make_unique<MutiGearNpuGraphExecutor>(graph_data);
     } else {
-      TNG_LOG(INFO) << "Create static npu graph executor for graph " << graph_data->id;
+      TNG_LOG(INFO) << "Current npu graph " << graph_data->id<<" is static, creating npu graph executor";
       executor = std::make_unique<StaticNpuGraphExecutor>(graph_data);
     }
   } else {
-    TNG_LOG(INFO) << "Create dynamic npu graph executor for graph " << graph_data->id;
+    TNG_LOG(INFO) << "Current npu graph " << graph_data->id<<" is dynamic, creating npu graph executor";
     executor = std::make_unique<DynamicNpuGraphExecutor>(graph_data);
   }
   return Status::Success();
