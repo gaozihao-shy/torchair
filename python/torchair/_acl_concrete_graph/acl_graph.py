@@ -889,10 +889,13 @@ class AclGraph(object):
     def is_need_to_recapture(self, graph_key, *args: Any):
         # When the memory addresses of mutated_inputs and parameter type inputs change
         # recapture the aclgraph to reduce copy time and improve performance
-        for input_idx, input_ptr in self.graphs_meta[graph_key].captured_mutated_inputs.items():
-            if input_ptr != args[input_idx].data_ptr():
-                return True
-        return False
+        if self.graphs_meta[graph_key].captured_mutated_inputs is not None:
+            for input_idx, input_ptr in self.graphs_meta[graph_key].captured_mutated_inputs.items():
+                if input_ptr != args[input_idx].data_ptr():
+                    return True
+            return False
+        else:
+            return False
 
     def run(self, graph_key, *args, **kwargs):
         self._graphs_meta[graph_key].replay_func(*args, **kwargs)
