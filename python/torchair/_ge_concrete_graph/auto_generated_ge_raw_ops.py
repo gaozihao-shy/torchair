@@ -44227,8 +44227,8 @@ def DynamicQuant(x: Tensor, smooth_scales: Optional[Tensor], group_index: Option
 
 # This api is auto-generated from IR DynamicQuantV2
 @auto_convert_to_tensor([False, False, False], [False, True, True])
-def DynamicQuantV2(x: Tensor, smooth_scales: Optional[Tensor], group_index: Optional[Tensor], *, dst_type: int=2,
-    is_symmetrical: bool=False, quant_mode: str="pertoken", dependencies=[], node_name=None):
+def DynamicQuantV2(x: Tensor, smooth_scales: Optional[Tensor], group_index: Optional[Tensor], *, dst_type: int = 2,
+    is_symmetrical: bool = False, quant_mode: str = "pertoken", dependencies=[], node_name=None):
     """REG_OP(DynamicQuantV2)\n
 .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))\n
 .OPTIONAL_INPUT(smooth_scales, TensorType({DT_FLOAT16, DT_BF16}))\n
@@ -53970,9 +53970,9 @@ def Gelu(x: Tensor, *, dependencies=[], node_name=None):
 
 # This api is auto-generated from IR GeluQuant
 @auto_convert_to_tensor([False], [False])
-def GeluQuant(self: Tensor, *, input_scale: Optional[Tensor]=None, input_offset: Optional[Tensor]=None,
-              approximate: str="none", quant_mode: str='dynamic', 
-              dst_type: int=2, round_mode: str="rint", dependencies=[], node_name=None):
+def GeluQuant(self: Tensor, *, input_scale: Optional[Tensor] = None, input_offset: Optional[Tensor] = None,
+              approximate: str = "none", quant_mode: str = 'dynamic', 
+              dst_type: int = 2, round_mode: str = "rint", dependencies=[], node_name=None):
     """REG_OP(GeluQuant)\n
     .INPUT(x, TensorType({DT_FLOAT32, DT_FLOAT16, DT_BF16}))\n
     .OPTIONAL_INPUT(input_scale, TensorType({DT_FLOAT32, DT_FLOAT16, DT_BF16}))\n
@@ -54008,9 +54008,9 @@ def GeluQuant(self: Tensor, *, input_scale: Optional[Tensor]=None, input_offset:
 
     return ge_op(
         op_type="GeluQuant",
-        inputs = inputs,
-        attrs = attrs,
-        outputs = outputs,
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
         dependencies=dependencies,
         ir=IrDef("GeluQuant") \
          .input("x", "DT_FLOAT32, DT_FLOAT16, DT_BF16") \
@@ -56068,7 +56068,7 @@ def GLUGrad(y_grad: Tensor, x: Tensor, *, dim: int=-1, dependencies=[], node_nam
 
 # This api is auto-generated from IR GeGluV2
 @auto_convert_to_tensor([False], [False])
-def GeGluV2(x: Tensor, *, dim: int=-1, approximate: int=1, activate_left: bool=False, dependencies=[], node_name=None):
+def GeGluV2(x: Tensor, *, dim: int = -1, approximate: int = 1, activate_left: bool = False, dependencies=[], node_name=None):
     """REG_OP(GeGluV2)\n
     .INPUT(x, "T")\n
     .OUTPUT(y, "T")\n
@@ -58292,6 +58292,7 @@ def GroupQuant(x: Tensor,
 
     return y
 
+
 # This api is auto-generated from IR DynamicBlockQuant
 @auto_convert_to_tensor([False], [False])
 def DynamicBlockQuant(x: Tensor,
@@ -58344,6 +58345,7 @@ def DynamicBlockQuant(x: Tensor,
     output_index += 1
 
     return y, scale
+
 
 # This api is auto-generated from IR DynamicMxQuant
 @auto_convert_to_tensor([False], [False])
@@ -81761,7 +81763,6 @@ def GroupedMatmulSwigluQuantV2(x: Tensor,
         .output("y", "DT_INT8")\
         .output("y_scale", "DT_FLOAT")
     )
-<<<<<<< HEAD
 
 
 # This api is auto-generated from IR AddRmsNormDynamicQuant
@@ -81899,5 +81900,3 @@ def AddRmsNormCast(x1: Tensor,
         .output("rstd", "DT_FLOAT")\
         .output("x", "DT_FLOAT16, DT_BF16")
     )
-=======
->>>>>>> cfbbe3af (修复属性名称不同的问题)
