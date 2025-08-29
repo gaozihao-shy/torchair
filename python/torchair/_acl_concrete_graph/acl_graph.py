@@ -596,7 +596,6 @@ class AclGraphCacheInfo:
     num_warmup_iters: int
     fx_graph_name: str
     user_inputs_mapping: Dict[str, int]
-    parameter_user_inputs: Dict[str, int]
     unupdated_sym_input_index: List[int] = None
     updated_ops_param: Dict[str, List] = None
     ops_update_rulers: Dict[str, List] = None
@@ -647,7 +646,6 @@ class AclGraph(object):
         self._mutated_user_inputs = None
         self._updated_node_infos = []
         self._tagged_event_names = None
-        self._parameter_user_inputs = None
 
     @property
     def config(self):
@@ -701,7 +699,6 @@ class AclGraph(object):
         self._updated_ops_param = aclgraph_cache_info.updated_ops_param
         self._user_inputs_mapping = aclgraph_cache_info.user_inputs_mapping
         self._mutated_user_inputs = aclgraph_cache_info.mutated_user_inputs
-        self._parameter_user_inputs = aclgraph_cache_info.parameter_user_inputs
         self._mempool = aclgraph_cache_info.pool if aclgraph_cache_info.pool is not None else \
             torch.npu.graph_pool_handle()
         self._stream = aclgraph_cache_info.stream if aclgraph_cache_info.stream is not None else torch.npu.Stream()
@@ -758,6 +755,8 @@ class AclGraph(object):
                 saved_graph_meta = self._graphs_meta[graph_key]
                 del self._graphs_meta[graph_key]
             else:
+                logger.debug('The current AclGraph no needs to be recaptured for fx_graph %s with graph key %s.',
+                             self.name, graph_key)
                 return graph_key
 
         # Start capture aclgraph instance when the graph key have not been compiled.
