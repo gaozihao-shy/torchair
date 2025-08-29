@@ -62,8 +62,10 @@ def converter_npu_quant_scatter_default(
     if round_mode not in round_mode_support_list:
         raise RuntimeError(f"round_mode not supported for dst_type:{dst_type}, support lists are:{round_mode_support_list}")
     round_mode_str = round_mode
-    return ge.QuantUpdateScatter(copy, indices, updates, quant_scales, quant_zero_points, reduce=reduce, axis=axis,
-                                 quant_axis=quant_axis, round_mode=round_mode_str)
+    y = ge.QuantUpdateScatter(copy, indices, updates, quant_scales, quant_zero_points, reduce=reduce, axis=axis,
+                              quant_axis=quant_axis, round_mode=round_mode_str)
+    y.desc.dtype = dst_ge_proto_dtype
+    return y
 
 
 @register_fx_node_ge_converter(torch.ops.npu.npu_quant_scatter_.default)
