@@ -66,8 +66,7 @@ class AclConcreteGraph(ConcreteGraphBase):
             capture_error_mode=capture_error_mode,
             num_warmup_iters=num_warmup_iters,
             fx_graph_name=name,
-            user_inputs_mapping=OrderedDict(),
-            parameter_user_inputs=OrderedDict()
+            user_inputs_mapping=OrderedDict()
         )
 
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
@@ -395,7 +394,6 @@ class AclConcreteGraph(ConcreteGraphBase):
                 ops_update_rulers={self._aclgraph_cache_info.ops_update_rulers},
                 mutated_user_inputs={self._aclgraph_cache_info.mutated_user_inputs},
                 tagged_event_names={self._aclgraph_cache_info.tagged_event_names},
-                parameter_user_inputs={self._aclgraph_cache_info.parameter_user_inputs},
             )
             acl_graph.load(aclgraph_cache_info)
         ''')
