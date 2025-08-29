@@ -1,7 +1,6 @@
 from torchair._ge_concrete_graph.ge_converter.converter_utils import *
 from torchair.ge._ge_graph import dont_prune_me
-from torchair.ge._ge_graph import Tensor, TensorSpec, torch_dtype_value_to_ge_type, torch_dtype_value_to_ge_proto_type, DataType
-from torchair._ge_concrete_graph.ge_ir_pb2 import DataType as ProtoDataType
+
 
 ROUND_MODE_SUPPORT_MAP = {
     DataType.DT_HIFLOAT8: ["round", "hybrid"],
@@ -9,6 +8,7 @@ ROUND_MODE_SUPPORT_MAP = {
     DataType.DT_FLOAT8_E5M2: ["rint"],
     DataType.DT_INT8: ["rint"],
 }
+
 
 @declare_supported([
     Support(I8(24, 4096, 128), I32(24), BF16(24, 1, 128), BF16(1, 1, 128), BF16(1, 1, 128),
@@ -40,6 +40,7 @@ def converter_npu_quant_scatter_default(
              cann.QuantUpdateScatter. This current usage may cause the input to be changed unexpectedly, and the caller 
              needs to pay attention to this feature.
     """
+    import torch_npu
     if dst_type is not None:
         dst_ge_dtype = torch_dtype_value_to_ge_type(dst_type)
         dst_ge_proto_dtype = torch_dtype_value_to_ge_proto_type(dst_type)
@@ -62,8 +63,10 @@ def converter_npu_quant_scatter_default(
     if round_mode not in round_mode_support_list:
         raise RuntimeError(f"round_mode not supported for dst_type:{dst_type}, support lists are:{round_mode_support_list}")
     round_mode_str = round_mode
-    return ge.QuantUpdateScatter(copy, indices, updates, quant_scales, quant_zero_points, reduce=reduce, axis=axis,
-                                 quant_axis=quant_axis, round_mode=round_mode_str)
+    y = ge.QuantUpdateScatter(copy, indices, updates, quant_scales, quant_zero_points, reduce=reduce, axis=axis,
+                              quant_axis=quant_axis, round_mode=round_mode_str)
+    y.desc.dtype = dst_ge_proto_dtype
+    return y
 
 
 @register_fx_node_ge_converter(torch.ops.npu.npu_quant_scatter_.default)
