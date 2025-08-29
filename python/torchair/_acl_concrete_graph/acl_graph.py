@@ -588,7 +588,7 @@ class AclGraphCacheInfo:
     unupdated_sym_input_index: List[int] = None
     updated_ops_param: Dict[str, List] = None
     ops_update_rulers: Dict[str, List] = None
-    mutated_user_inputs: List[int] = []
+    mutated_user_inputs: List[int] = None
     tagged_event_names: List[str] = field(default_factory=list)
 
 
