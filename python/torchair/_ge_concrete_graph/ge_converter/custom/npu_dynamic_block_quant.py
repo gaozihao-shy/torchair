@@ -1,30 +1,5 @@
-from typing import (
-    Any,
-    Callable,
-    ContextManager,
-    Iterator,
-    List,
-    Literal,
-    NamedTuple,
-    Optional,
-    Sequence,
-    Tuple,
-    TypeVar,
-    Union,
-    overload,
-)
+from torchair._ge_concrete_graph.ge_converter.converter_utils import *
 
-import torch
-from torch import Generator, contiguous_format, inf, strided, SymInt
-from torch.types import Device, Number, _bool, _complex, _device, _dtype, _float, _int, _layout, _qscheme
-from torchair._ge_concrete_graph import ge_apis as ge
-from torchair._ge_concrete_graph.fx2ge_converter import declare_supported, register_fx_node_ge_converter, \
-    torch_type_to_ge_type
-from torchair.ge._ge_graph import DataType, Tensor, TensorSpec
-from torchair.ge._ge_graph import torch_dtype_value_to_ge_type
-from torchair._ge_concrete_graph.supported_declaration import _TypedTensor, F32, F16, F64, I32, I16, \
-    I64, I8, U8, BOOL, BF16, Support
-from torchair._ge_concrete_graph.utils import dtype_promote
 
 def torch_dtype_value_to_ge_type(torch_type: int) -> int:
     if torch_type == 23:
@@ -45,7 +20,7 @@ def conveter_npu_dynamic_block_quant_default(
     x: Tensor,
     min_scale: float = 0.0,
     round_mode: str = "rint",
-    dst_type: int = 23,
+    dst_type: int = 1,
     row_block_size: int = 1,
     col_block_size: int = 128,
     meta_outputs: TensorSpec = None
@@ -53,7 +28,7 @@ def conveter_npu_dynamic_block_quant_default(
     """
     NB: aten::npu_dynamic_block_quant(Tensor x, *,
                                       float min_scale=0.0, str round_mode="rint",
-                                      int dst_type=0, int row_block_size=1,
+                                      int dst_type=1, int row_block_size=1,
                                       int col_block_size=128) -> (Tensor y, Tensor scale)
     """
     if dst_type >= 256:
