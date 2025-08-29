@@ -1,9 +1,4 @@
-from typing import List
-import torch
-from torchair._ge_concrete_graph import ge_apis as ge
-from torchair._ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter
-from torchair.ge._ge_graph import Tensor, TensorSpec, DataType, torch_dtype_value_to_ge_type
-from torchair._ge_concrete_graph.ge_ir_pb2 import DataType as ProtoDataType
+from torchair._ge_concrete_graph.ge_converter.converter_utils import *
 
 
 @register_fx_node_ge_converter(torch.ops.npu.npu_grouped_dynamic_mx_quant.default)
@@ -16,7 +11,7 @@ def conveter_npu_grouped_dynamic_mx_quant_default(
     meta_outputs: List[TensorSpec] = None
 ):
     """
-    NB: aten::npu_dynamic_mx_quant(Tensor x, Tensor group_index, *, 
+    NB: aten::npu_grouped_dynamic_mx_quant(Tensor x, Tensor group_index, *, 
                                    str round_mode="rint", int dst_type=torch.float8_e5m2,
                                    int blocksize=32) -> (Tensor y, Tensor mxscale)
     """
