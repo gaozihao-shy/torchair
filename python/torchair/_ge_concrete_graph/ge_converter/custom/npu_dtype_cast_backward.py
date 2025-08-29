@@ -16,7 +16,7 @@ def converter_npu_dtype_cast_backward_default(
     input_dtype: int = None,
     meta_outputs: TensorSpec = None
 ):
-    """NB: npu::npu_dtype_cast_backward(Tensor grad, ScalarType dtype, int? grad_dtype=None, int? input_dtype=None) -> Tensor"""
+    """NB: npu::npu_dtype_cast_backward(Tensor self, ScalarType dtype, int? grad_dtype=None, int? input_dtype=None) -> Tensor"""
     if grad_dtype is not None:
         if grad_dtype == 296 or grad_dtype == 297:
             dim_num = self.rank
