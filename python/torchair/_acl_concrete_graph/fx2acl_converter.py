@@ -227,7 +227,7 @@ class AclConcreteGraph(ConcreteGraphBase):
             from torchair._acl_concrete_graph.graph_pass import _reinplace_inplaceable_ops_pass
             _reinplace_inplaceable_ops_pass(self.fx_graph, *sample_args)
 
-        from torchair._acl_concrete_graph.acl_graph import replace_dynamic_workspace_ops, _find_mutated_user_inputs
+        from torchair._acl_concrete_graph.acl_graph import replace_dynamic_workspace_ops
         replace_dynamic_workspace_ops(self.fx_graph, self._meta_inputs)
 
         # Note: this will modify mutated input ops in fx graph, should be executed LAST.
@@ -235,11 +235,6 @@ class AclConcreteGraph(ConcreteGraphBase):
             logger.debug("Start to process reinplace input mutated ops fx pass for graph: %s", self.fx_graph_name)
             from torchair._acl_concrete_graph.graph_pass import _reinplace_input_mutated_ops
             _reinplace_input_mutated_ops(self.fx_graph)
-
-        # find mutated inputs after graph optimization passes
-        self._aclgraph_cache_info.mutated_user_inputs = _find_mutated_user_inputs(self.fx_graph)
-        logger.debug('find mutated user inputs: %s', self._aclgraph_cache_info.mutated_user_inputs)
-        logger.debug('after graph optimization, graph is %s', self.fx_graph.graph)
 
         if self.config.debug.graph_dump.enabled:
             self.dump(self.config.debug.graph_dump.full_path(f"dynamo_optimized_{self.fx_graph_name}"))
@@ -317,7 +312,7 @@ class AclConcreteGraph(ConcreteGraphBase):
         # Lazy check for int/sym inputs
         if isinstance(meta_outputs, torch.Tensor):
             if isinstance(meta_outputs, torch.nn.Parameter) or hasattr(meta_outputs, "_dynamo_static_input_type"):
-                self._aclgraph_cache_info.parameter_user_inputs.setdefault(target, len(self._meta_inputs) - 1)
+                self._aclgraph_cache_info.mutated_user_inputs.append(len(self._meta_inputs) - 1)
             else:
                 self._aclgraph_cache_info.user_inputs_mapping.setdefault(target, len(self._meta_inputs) - 1)
          
