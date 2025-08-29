@@ -1776,17 +1776,17 @@ class AclGraphSt(unittest.TestCase):
         with self.assertLogs(logger, level="DEBUG") as cm:
             output = model(x)
 
-        self.assertFalse(
-            any("The current AclGraph needs to be recaptured" in log for log in cm.output),
-            f"Unexpected DEBUG 'The current AclGraph needs to be recaptured'"
-            f"found in logs: {cm.output}"
+        self.assertTrue(
+            any("The current AclGraph no needs to be recaptured" in log for log in cm.output),
+            f"Expected DEBUG 'The current AclGraph no needs to be recaptured'"
+            f"not found in logs: {cm.output}"
         )
 
         with capture_logger() as stdout:
             model(x)
         captured_output = stdout.getvalue()
         self.assertTrue("Find captured AclGraph" in captured_output)
-        self.assertFalse("The current AclGraph needs to be recaptured" in captured_output)
+        self.assertTrue("The current AclGraph no needs to be recaptured" in captured_output)
 
     def test_aclgraph_recapture_mutated_input_with_address_change(self):
         class Model(torch.nn.Module):
@@ -1879,10 +1879,10 @@ class AclGraphSt(unittest.TestCase):
         
         with self.assertLogs(logger, level="DEBUG") as cm:
             model(x)
-        self.assertFalse(
-            any("The current AclGraph needs to be recaptured" in log for log in cm.output),
-            f"Unexpected DEBUG 'The current AclGraph needs to be recaptured'"
-            f"found in logs: {cm.output}"
+        self.assertTrue(
+            any("The current AclGraph no needs to be recaptured" in log for log in cm.output),
+            f"Expected DEBUG 'The current AclGraph no needs to be recaptured'"
+            f"not found in logs: {cm.output}"
          )
 
 if __name__ == '__main__':
