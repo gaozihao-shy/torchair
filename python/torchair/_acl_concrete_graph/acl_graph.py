@@ -787,7 +787,7 @@ class AclGraph(object):
                                                  outputs_meta=[],
                                                  outputs_weakref=[],
                                                  mem_state_after_capture=None,
-                                                 captured_mutated_inputs={})
+                                                 captured_parameter={})
         # record the parameter address for subsequent comparison to determine if recapture is necessary
         for parameter_name, parameter_idx in self._parameter_user_inputs.items():
             self.graphs_meta[graph_key].captured_parameter.setdefault(parameter_idx, args[parameter_idx].data_ptr())
