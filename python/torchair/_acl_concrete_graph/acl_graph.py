@@ -596,7 +596,7 @@ class AclGraphCacheInfo:
     num_warmup_iters: int
     fx_graph_name: str
     user_inputs_mapping: Dict[str, int]
-    parameter_user_inputs: Dict[str, int]
+    parameter_user_inputs: List[int] =None
     unupdated_sym_input_index: List[int] = None
     updated_ops_param: Dict[str, List] = None
     ops_update_rulers: Dict[str, List] = None
@@ -647,7 +647,7 @@ class AclGraph(object):
         self._mutated_user_inputs = None
         self._updated_node_infos = []
         self._tagged_event_names = None
-        self._parameter_user_inputs = OrderedDict()
+        self._parameter_user_inputs = []
 
     @property
     def config(self):
@@ -789,7 +789,7 @@ class AclGraph(object):
                                                  mem_state_after_capture=None,
                                                  captured_parameter={})
         # record the parameter address for subsequent comparison to determine if recapture is necessary
-        for parameter_name, parameter_idx in self._parameter_user_inputs.items():
+        for parameter_idx in self._parameter_user_inputs:
             self.graphs_meta[graph_key].captured_parameter.setdefault(parameter_idx, args[parameter_idx].data_ptr())
         logger.debug('No find captured AclGraph{id: %s} of fx_graph %s with graph key {%s}, and start to capture it.',
                      id(self.graph[graph_key]), self.name, graph_key)

@@ -67,7 +67,7 @@ class AclConcreteGraph(ConcreteGraphBase):
             num_warmup_iters=num_warmup_iters,
             fx_graph_name=name,
             user_inputs_mapping=OrderedDict(),
-            parameter_user_inputs=OrderedDict()
+            parameter_user_inputs=[]
         )
 
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
@@ -316,7 +316,7 @@ class AclConcreteGraph(ConcreteGraphBase):
         # Lazy check for int/sym inputs
         if isinstance(meta_outputs, torch.Tensor):
             if isinstance(meta_outputs, torch.nn.Parameter) or hasattr(meta_outputs, "_dynamo_static_input_type"):
-                self._aclgraph_cache_info.parameter_user_inputs.setdefault(target, len(self._meta_inputs) - 1)
+                self._aclgraph_cache_info.parameter_user_inputs.append(len(self._meta_inputs) - 1)
             else:
                 self._aclgraph_cache_info.user_inputs_mapping.setdefault(target, len(self._meta_inputs) - 1)
          
