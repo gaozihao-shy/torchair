@@ -69,7 +69,7 @@ class GraphMeta:
     outputs_meta: List[Union[TensorMetadata, Number]]
     outputs_weakref: List[WeakRef]
     mem_state_after_capture: Any
-    captured_mutated_inputs: Dict[int, int] = None
+    captured_mutated_inputs: Dict[str, int] = None
     retained_outputs: List[torch.Tensor] = None
 
 

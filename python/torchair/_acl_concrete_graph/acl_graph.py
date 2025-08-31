@@ -564,7 +564,6 @@ def replace_dynamic_workspace_ops(graph_module: fx.GraphModule, meta_inputs: Lis
     graph_module.graph.lint()
     logger.debug("End to replace dynamic workspace ops in graph[%s].", id(graph_module))
 
-
 def _is_inplace_node(node: Node):
     # simple analysis of function schema to determine
     # if this is an inplace variant, it might not
@@ -586,6 +585,7 @@ def _find_mutated_user_inputs(gm: fx.GraphModule):
             inplace_node_args_list.append(node.args[0].name)
     return [arg for arg in inplace_node_args_list if arg in placeholder_args]
 
+
 @dataclass
 class AclGraphCacheInfo:
     pool: Any
@@ -597,7 +597,7 @@ class AclGraphCacheInfo:
     unupdated_sym_input_index: List[int] = None
     updated_ops_param: Dict[str, List] = None
     ops_update_rulers: Dict[str, List] = None
-    mutated_user_inputs: List[int] = None
+    mutated_user_inputs: List[str] = None
     tagged_event_names: List[str] = field(default_factory=list)
 
 
@@ -785,7 +785,7 @@ class AclGraph(object):
                                                  captured_mutated_inputs={})
         # record the parameter address for subsequent comparison to determine if recapture is necessary
         if self._mutated_user_inputs is not None:
-            for idx in self._mutated_user_inputs:
+            for name in self._mutated_user_inputs:
                 self.captured_mutated_inputs[idx] = args[idx].data_ptr()
         logger.debug('No find captured AclGraph{id: %s} of fx_graph %s with graph key {%s}, and start to capture it.',
                      id(self.graph[graph_key]), self.name, graph_key)
