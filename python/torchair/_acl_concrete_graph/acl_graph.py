@@ -564,6 +564,7 @@ def replace_dynamic_workspace_ops(graph_module: fx.GraphModule, meta_inputs: Lis
     graph_module.graph.lint()
     logger.debug("End to replace dynamic workspace ops in graph[%s].", id(graph_module))
 
+
 def _is_inplace_node(node: Node):
     # simple analysis of function schema to determine
     # if this is an inplace variant, it might not
@@ -574,6 +575,7 @@ def _is_inplace_node(node: Node):
         return node.target.overloadpacket.__name__.endswith("_")
     else:
         return False
+
 
 def _find_mutated_user_inputs(gm: fx.GraphModule):
     inplace_node_args_list = []
