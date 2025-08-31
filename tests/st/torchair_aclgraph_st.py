@@ -1806,7 +1806,7 @@ class AclGraphSt(unittest.TestCase):
         x_ = torch.randn([3, 2])
         x = x_.clone()
         with self.assertLogs(logger, level="DEBUG") as cm:
-        model(x_)
+            model(x_)
             output = model(x)
         self.assertTrue(
             any("The current AclGraph needs to be recaptured" in log for log in cm.output),
