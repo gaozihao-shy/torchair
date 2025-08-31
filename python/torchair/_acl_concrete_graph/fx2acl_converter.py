@@ -67,6 +67,7 @@ class AclConcreteGraph(ConcreteGraphBase):
             num_warmup_iters=num_warmup_iters,
             fx_graph_name=name,
             user_inputs_mapping=OrderedDict()
+            parameter_user_inputs=OrderedDict()
         )
 
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
