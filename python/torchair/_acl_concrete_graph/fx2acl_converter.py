@@ -66,7 +66,7 @@ class AclConcreteGraph(ConcreteGraphBase):
             capture_error_mode=capture_error_mode,
             num_warmup_iters=num_warmup_iters,
             fx_graph_name=name,
-            user_inputs_mapping=OrderedDict()
+            user_inputs_mapping=OrderedDict(),
             parameter_user_inputs=OrderedDict()
         )
 
