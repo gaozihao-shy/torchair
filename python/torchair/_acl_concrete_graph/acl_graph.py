@@ -576,6 +576,15 @@ def _is_inplace_node(node: Node):
     else:
         return False
 
+def _find_mutated_user_inputs(gm: fx.GraphModule):
+    inplace_node_args_list = []
+    placeholder_args = set()
+    for node in gm.graph.nodes:
+        if node.op == "placeholder":
+            placeholder_args.add(node.target)
+        elif _is_inplace_node(node):
+            inplace_node_args_list.append(node.args[0].name)
+    return [arg for arg in inplace_node_args_list if arg in placeholder_args]
 
 @dataclass
 class AclGraphCacheInfo:

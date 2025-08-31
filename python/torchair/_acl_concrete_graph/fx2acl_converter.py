@@ -226,7 +226,7 @@ class AclConcreteGraph(ConcreteGraphBase):
             from torchair._acl_concrete_graph.graph_pass import _reinplace_inplaceable_ops_pass
             _reinplace_inplaceable_ops_pass(self.fx_graph, *sample_args)
 
-        from torchair._acl_concrete_graph.acl_graph import replace_dynamic_workspace_ops
+        from torchair._acl_concrete_graph.acl_graph import replace_dynamic_workspace_ops, _find_mutated_user_inputs
         replace_dynamic_workspace_ops(self.fx_graph, self._meta_inputs)
 
         # Note: this will modify mutated input ops in fx graph, should be executed LAST.
@@ -234,6 +234,11 @@ class AclConcreteGraph(ConcreteGraphBase):
             logger.debug("Start to process reinplace input mutated ops fx pass for graph: %s", self.fx_graph_name)
             from torchair._acl_concrete_graph.graph_pass import _reinplace_input_mutated_ops
             _reinplace_input_mutated_ops(self.fx_graph)
+        
+        # find mutated inputs after graph optimization passes
+        self._aclgraph_cache_info.mutated_user_inputs = _find_mutated_user_inputs(self.fx_graph)
+        logger.debug('find mutated user inputs: %s', self._aclgraph_cache_info.mutated_user_inputs)
+        logger.debug('after graph optimization, graph is %s', self.fx_graph.graph)
 
         if self.config.debug.graph_dump.enabled:
             self.dump(self.config.debug.graph_dump.full_path(f"dynamo_optimized_{self.fx_graph_name}"))
@@ -396,7 +401,7 @@ class AclConcreteGraph(ConcreteGraphBase):
                 updated_ops_param={self._aclgraph_cache_info.updated_ops_param},
                 ops_update_rulers={self._aclgraph_cache_info.ops_update_rulers},
                 mutated_user_inputs={self._aclgraph_cache_info.mutated_user_inputs},
-                tagged_event_names={self._aclgraph_cache_info.tagged_event_names},
+                tagged_event_names={self._aclgraph_cache_info.tagged_event_names}
             )
             acl_graph.load(aclgraph_cache_info)
         ''')
