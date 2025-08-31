@@ -647,7 +647,7 @@ class AclGraph(object):
         self._mutated_user_inputs = None
         self._updated_node_infos = []
         self._tagged_event_names = None
-        self._parameter_user_inputs = None
+        self._parameter_user_inputs = OrderedDict()
 
     @property
     def config(self):
