@@ -307,11 +307,14 @@ class AclConcreteGraph(ConcreteGraphBase):
             Any: Processed metadata for the input operation.
         """        
         self._meta_inputs.append(meta_outputs)
-
+        logger.debug("**********************step0, outputs: %s", meta_outputs)
         # Lazy check for int/sym inputs
         if isinstance(meta_outputs, torch.Tensor):
+            logger.debug("**********************step1, outputs: %s", meta_outputs)
             if isinstance(meta_outputs, torch.nn.Parameter) or hasattr(meta_outputs, "_dynamo_static_input_type"):
+                logger.debug("**********************step2")
                 self._aclgraph_cache_info.mutated_user_inputs.append(len(self._meta_inputs) - 1)
+                logger.debug("*******************step3 :%s", elf._aclgraph_cache_info.mutated_user_inputs)
             else:
                 self._aclgraph_cache_info.user_inputs_mapping.setdefault(target, len(self._meta_inputs) - 1)
          
