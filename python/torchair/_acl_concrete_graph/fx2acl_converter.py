@@ -397,7 +397,8 @@ class AclConcreteGraph(ConcreteGraphBase):
                 updated_ops_param={self._aclgraph_cache_info.updated_ops_param},
                 ops_update_rulers={self._aclgraph_cache_info.ops_update_rulers},
                 mutated_user_inputs={self._aclgraph_cache_info.mutated_user_inputs},
-                tagged_event_names={self._aclgraph_cache_info.tagged_event_names}
+                tagged_event_names={self._aclgraph_cache_info.tagged_event_names},
+                parameter_user_inputs={self._aclgraph_cache_info.parameter_user_inputs}
             )
             acl_graph.load(aclgraph_cache_info)
         ''')

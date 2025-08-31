@@ -594,6 +594,7 @@ class AclGraphCacheInfo:
     num_warmup_iters: int
     fx_graph_name: str
     user_inputs_mapping: Dict[str, int]
+    parameter_user_inputs: Dict[str, int]
     unupdated_sym_input_index: List[int] = None
     updated_ops_param: Dict[str, List] = None
     ops_update_rulers: Dict[str, List] = None
@@ -644,6 +645,7 @@ class AclGraph(object):
         self._mutated_user_inputs = None
         self._updated_node_infos = []
         self._tagged_event_names = None
+        self._parameter_user_inputs = None
 
     @property
     def config(self):
@@ -697,6 +699,7 @@ class AclGraph(object):
         self._updated_ops_param = aclgraph_cache_info.updated_ops_param
         self._user_inputs_mapping = aclgraph_cache_info.user_inputs_mapping
         self._mutated_user_inputs = aclgraph_cache_info.mutated_user_inputs
+        self._parameter_user_inputs = aclgraph_cache_info.parameter_user_inputs
         self._mempool = aclgraph_cache_info.pool if aclgraph_cache_info.pool is not None else \
             torch.npu.graph_pool_handle()
         self._stream = aclgraph_cache_info.stream if aclgraph_cache_info.stream is not None else torch.npu.Stream()
@@ -784,9 +787,8 @@ class AclGraph(object):
                                                  mem_state_after_capture=None,
                                                  captured_mutated_inputs={})
         # record the parameter address for subsequent comparison to determine if recapture is necessary
-        if self._mutated_user_inputs is not None:
-            for name in self._mutated_user_inputs:
-                self.captured_mutated_inputs[idx] = args[idx].data_ptr()
+        for parameter_name, parameter_idx in self._parameter_user_inputs.items():
+            self.graphs_meta[graph_key].captured_parameter.setdefault(parameter_idx, args[parameter_idx].data_ptr())
         logger.debug('No find captured AclGraph{id: %s} of fx_graph %s with graph key {%s}, and start to capture it.',
                      id(self.graph[graph_key]), self.name, graph_key)
 
@@ -899,8 +901,14 @@ class AclGraph(object):
     def is_need_to_recapture(self, graph_key, *args: Any):
         # When the memory addresses of mutated_inputs and parameter type inputs change
         # recapture the aclgraph to reduce copy time and improve performance
-        for input_idx, input_ptr in self.graphs_meta[graph_key].captured_mutated_inputs.items():
-            if input_ptr != args[input_idx].data_ptr():
+        for input_name, input_idx in self._user_inputs_mapping.items():
+            if self.graphs_meta[graph_key].captured_inputs[input_idx].data_ptr() != args[input_idx].data_ptr():
+                if input_name in self._mutated_user_inputs:
+                    return True
+        
+        # Check if the parameter address has changed
+        for idx, ptr in self._graphs_meta[graph_key].captured_parameter.items():
+            if self._graphs_meta[graph_key].captured_parameter[idx] != args[idx].data_ptr():
                 return True
         return False
 
