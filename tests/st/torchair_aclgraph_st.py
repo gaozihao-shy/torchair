@@ -1906,12 +1906,13 @@ class AclGraphSt(unittest.TestCase):
         class Model(torch.nn.Module):
             def __init__(self):
                 super().__init__()
+
             def forward(self, x):
                 return x + 1
 
         model = Model()
         config = CompilerConfig()
-        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass=True
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
         config.mode = "reduce-overhead"
         aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
@@ -1939,6 +1940,7 @@ class AclGraphSt(unittest.TestCase):
         class Model(torch.nn.Module):
             def __init__(self):
                 super().__init__()
+
             def forward(self, x):
                 x.mul_(2)
                 return x + 1
@@ -1946,7 +1948,7 @@ class AclGraphSt(unittest.TestCase):
         model = Model()
         config = CompilerConfig()
         config.mode = "reduce-overhead"
-        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass=True
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
         aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
         model = torch.compile(model, backend=aclgraph_backend, dynamic=True)
@@ -1965,13 +1967,14 @@ class AclGraphSt(unittest.TestCase):
         class Model(torch.nn.Module):
             def __init__(self):
                 super().__init__()
+
             def forward(self, x):
                 x.mul_(2)
                 return x + 1
 
         model = Model()
         config = CompilerConfig()
-        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass=True
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
         config.mode = "reduce-overhead"
         aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
@@ -2001,12 +2004,13 @@ class AclGraphSt(unittest.TestCase):
             def __init__(self):
                 super().__init__()
                 self.linear = torch.nn.Linear(2, 2)
+
             def forward(self, x):
                 return self.linear(x)
 
         model = Model()
         config = CompilerConfig()
-        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass=True
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
         config.mode = "reduce-overhead"
         aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 

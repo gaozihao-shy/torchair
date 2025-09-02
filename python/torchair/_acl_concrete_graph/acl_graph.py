@@ -601,7 +601,7 @@ class AclGraphCacheInfo:
     num_warmup_iters: int
     fx_graph_name: str
     user_inputs_mapping: Dict[str, int]
-    parameter_user_inputs: List[int] =None
+    parameter_user_inputs: List[int] = None
     unupdated_sym_input_index: List[int] = None
     updated_ops_param: Dict[str, List] = None
     ops_update_rulers: Dict[str, List] = None
@@ -770,7 +770,7 @@ class AclGraph(object):
             # when falling back to eager, no need to calculate graph key
             return "fallback_to_eager"
 
-        saved_graph_meta =  None
+        saved_graph_meta = None
         # get graph key based on unupdated sym input shape or value
         graph_key = self._unupdated_input_func(*args, **kwargs)
         if graph_key in self._graphs_meta.keys():
@@ -974,8 +974,8 @@ class AclGraph(object):
                     return True
         
         # Check if the parameter address has changed
-        for idx, ptr in self._graphs_meta[graph_key].captured_parameter.items():
-            if self._graphs_meta[graph_key].captured_parameter[idx] != args[idx].data_ptr():
+        for idx, parameter_ptr in self._graphs_meta[graph_key].captured_parameter.items():
+            if parameter_ptr != args[idx].data_ptr():
                 return True
         return False
 
