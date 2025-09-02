@@ -41,7 +41,8 @@ class AclConcreteGraph(ConcreteGraphBase):
         stream (Optional[Any], optional): Execution stream for asynchronous operations. Defaults to None.
         capture_error_mode (str, optional): Error handling mode during graph capture. Defaults to "global".
         num_warmup_iters (int, optional): Number of warm-up iterations before capturing the graph. Defaults to 0.
-    """    
+    """
+
     def __init__(self, config: CompilerConfig, name="graph", pool=None, stream=None,
                  capture_error_mode: str = "global", num_warmup_iters=0):
         try:
@@ -53,7 +54,6 @@ class AclConcreteGraph(ConcreteGraphBase):
         # for AclConcreteGraph only
         self._config = config
         self._meta_inputs = []
-        self._meta_outputs = []
         self._fx_input_names = []
         self._all_sym_input_idx = {}
         self._all_meta_tensor_input = {}
@@ -84,9 +84,15 @@ class AclConcreteGraph(ConcreteGraphBase):
         
         Returns:
             Any: Output tensors from the executed graph.
-        """        
+        """
+
         # get graph_key and capture
         fn_key = self.compile(*args, **kwargs)
+
+        # fall back to eager when static_capture_size_limit is exceeded
+        if self.graph.fallback_to_eager:
+            with record_function("fx_run_eagerly"):
+                return self.graph.fx_run_eagerly(*args, **kwargs)
 
         # input process
         self.graph.process_input(fn_key, *args)
@@ -195,7 +201,7 @@ class AclConcreteGraph(ConcreteGraphBase):
             
         Returns:
             str: Unique identifier (graph key) for the captured ACL graph.
-        """        
+        """
         return self.graph.compile(*args, **kwargs)
 
     def optimize_graph_without_runtime(self, *sample_args):
@@ -262,12 +268,12 @@ class AclConcreteGraph(ConcreteGraphBase):
 
     def normalize_config(self):
         aclgraph_config_options = self.config.debug.aclgraph.as_dict()
-        kernel_aot_optimization = self.config.aclgraph_config.kernel_aot_optimization
-        if kernel_aot_optimization:
-            aclgraph_config_options['kernel_aot_optimization'] = kernel_aot_optimization
-        build_dir = self.config.aclgraph_config.kernel_aot_optimization_build_dir
+        aclnn_static_shape_kernel = self.config.experimental_config.aclgraph._aclnn_static_shape_kernel
+        if aclnn_static_shape_kernel:
+            aclgraph_config_options['_aclnn_static_shape_kernel'] = aclnn_static_shape_kernel.value
+        build_dir = self.config.experimental_config.aclgraph._aclnn_static_shape_kernel_build_dir.value
         if build_dir:
-            aclgraph_config_options['kernel_aot_optimization_build_dir'] = build_dir
+            aclgraph_config_options['_aclnn_static_shape_kernel_build_dir'] = build_dir
 
         logger.debug("aclgraph compile options:")
         for k, v in aclgraph_config_options.items():
@@ -284,7 +290,7 @@ class AclConcreteGraph(ConcreteGraphBase):
             
         Returns:
             List[int]: Parsed list of integer symbols.
-        """        
+        """
         npu_syms = []
         for sym in syms:
             if isinstance(sym, ValuePack):
@@ -311,7 +317,7 @@ class AclConcreteGraph(ConcreteGraphBase):
             
         Returns:
             Any: Processed metadata for the input operation.
-        """        
+        """
         self._meta_inputs.append(meta_outputs)
 
         # Lazy check for int/sym inputs
@@ -343,7 +349,7 @@ class AclConcreteGraph(ConcreteGraphBase):
             
         Returns:
             Any: Processed result of the parsed node.
-        """        
+        """
         # do some optimization in fx for some ops
 
         return target(*args, **kwargs)
@@ -360,15 +366,9 @@ class AclConcreteGraph(ConcreteGraphBase):
             
         Returns:
             Any: Processed metadata for the output operation.
-        """        
+        """
         if not (isinstance(args, (list, tuple)) and len(args) == 1):
             raise RuntimeError(f"Unsupported case in AclGraph: for output node with args: [{args}].")
-
-        args = args[0]
-        for arg in args:
-            if arg is None:
-                continue
-            self._meta_outputs.append(arg.meta)
 
         return meta_outputs
 
@@ -412,18 +412,18 @@ class AclConcreteGraph(ConcreteGraphBase):
         update_code = IndentedBuffer()
         update_code.splice('''
         def _update_tagged_event_dict():
-            from torchair.ops._tagged_event import _GLOBAL_TAG_TO_EVENT, _GLOBAL_LOCK
-            with _GLOBAL_LOCK:
+            from torchair._acl_concrete_graph.graph_pass import _GLOBAL_SCOPE_TAG_TO_EVENT, _GLOBAL_EVENT_LOCK
+            with _GLOBAL_EVENT_LOCK:
                 for i, tag in enumerate(aclgraph_cache_info.tagged_event_names):
                     tagged_event = torch.npu.Event()
-                    _GLOBAL_TAG_TO_EVENT[tag] = tagged_event
+                    _GLOBAL_SCOPE_TAG_TO_EVENT[tag] = tagged_event
         ''')
         return update_code.getvalue()
 
     def _codegen_kernel(self, need_update_tagged_event=False):
         from torch._inductor.utils import IndentedBuffer
         kernel_code = IndentedBuffer()
-        kernel_code.writelines(['', '_is_first_run = True', f'def kernel(*args):'])
+        kernel_code.writelines(['', '_is_first_run = True', f'def kernel(*args, **kwargs):'])
         with kernel_code.indent():
             # for assert_shape_stride in first run
             kernel_code.writelines(['', 'global _is_first_run', 'if _is_first_run:'])
@@ -437,6 +437,10 @@ class AclConcreteGraph(ConcreteGraphBase):
                 kernel_code.splice(assert_code)
             kernel_code.splice('''
                     fn_key = acl_graph.compile(*args)
+
+                    if acl_graph.fallback_to_eager:
+                        with record_function("fx_run_eagerly"):
+                            return acl_graph.fx_run_eagerly(*args, **kwargs)
 
                     acl_graph.process_input(fn_key, *args)
 

@@ -110,7 +110,7 @@ def _compile_py_code(py_code: str):
     # get closure_vars from torch._dynamo.guards
     _closure_vars = {}
     if version.parse(torch.__version__) > version.parse("2.5.1"):
-        from torch._dynamo.gurads import _get_closure_vars
+        from torch._dynamo.guards import _get_closure_vars
         closure_vars = _get_closure_vars()
         _closure_vars = {(k, v) for k, v in closure_vars.items()}
     else:
@@ -292,7 +292,8 @@ class CompiledModel:
             if not var_name.startswith("__import_") or var_name in g:
                 continue
             module_name = var_name[len("__import_"):].replace("_dot_", ".")
-            log.debug("Importing module %s for %s", module_name, var_name)
+            if log is not None:
+                log.debug("Importing module %s for %s", module_name, var_name)
             module = importlib.import_module(module_name)
             g.update({var_name: module})
         compiled_fn = types.FunctionType(self.compiled_fn, g, closure=closure)

@@ -125,6 +125,14 @@ class StubNPUGraph:
         logger.debug('[Stub] run stub API reset with args[].')
         pass
 
+    def reset(self):
+        logger.debug('[Stub] run stub API reset with args[].')
+        pass
+
+    def pool(self):
+        logger.debug('[Stub] run stub API pool with args[].')
+        return (0, 1)
+
 
 class graph:
     def __init__(
@@ -1646,8 +1654,8 @@ class AclGraphSt(unittest.TestCase):
         model = Model()
         config = CompilerConfig()
         config.mode = "reduce-overhead"
-        config.aclgraph_config.kernel_aot_optimization = True
-        config.aclgraph_config.kernel_aot_optimization_build_dir = ".."
+        config.experimental_config.aclgraph._aclnn_static_shape_kernel = True
+        config.experimental_config.aclgraph._aclnn_static_shape_kernel_build_dir = ".."
         aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
         model = torch.compile(Model(), backend=aclgraph_backend, dynamic=False)
         x = torch.randn([3, 2])
@@ -1850,6 +1858,64 @@ class AclGraphSt(unittest.TestCase):
          )
 
     def test_aclgraph_recapture_with_parameter_address_change(self):
+    def test_npu_multi_stream_with_multi_graph(self):
+        from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+        ext_event1 = torchair.ops.npu_create_tagged_event(tag="666666")
+        ext_event2 = torchair.ops.npu_create_tagged_event(tag="777777")
+
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, in1, in2, in3, in4, is_pr):
+                add_result = torch.add(in1, in2)
+                torchair.ops.npu_tagged_event_record(ext_event1)
+                torchair.ops.npu_tagged_event_record(ext_event2)
+                mm_result2 = add_result
+                with torchair.scope.npu_stream_switch('1', 3):
+                    torchair.ops.npu_tagged_event_wait(ext_event1)
+                    mm_result1 = torch.mm(in3, in4)
+                    if is_pr:
+                        with torchair.scope.npu_stream_switch('2', 3):
+                            torchair.ops.npu_tagged_event_wait(ext_event2)
+                            mm_result2 = torch.mm(in3, in4)
+                return add_result, mm_result1, mm_result2
+
+        model = Model()
+        opt_model = torch.compile(model, backend=aclgraph_backend, fullgraph=True, dynamic=False)
+        x = torch.randn([3, 3])
+        y = torch.randn([3, 3])
+        z = torch.randn([3, 3])
+        w = torch.randn([3, 3])
+        from torchair._acl_concrete_graph.graph_pass import _GLOBAL_SCOPE_TAG_TO_EVENT
+        opt_model(x, y, z, w, True)
+        len_of_tagged_event_1 = len(_GLOBAL_SCOPE_TAG_TO_EVENT)
+        opt_model(x, y, z, w, False)
+        len_of_tagged_event_2 = len(_GLOBAL_SCOPE_TAG_TO_EVENT)
+        opt_model(x, y, z, w, True)
+        len_of_tagged_event_3 = len(_GLOBAL_SCOPE_TAG_TO_EVENT)
+        assert len_of_tagged_event_2 == len_of_tagged_event_3
+
+    def test_aclgraph_unsupported_blocking_env(self):
+        class Model(torch.nn.Module):
+            def forward(self, x):
+                return x + x
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+        model = torch.compile(Model(), backend=aclgraph_backend, dynamic=False)
+        inputs = torch.randn([3, 2])
+
+        os.environ['ASCEND_LAUNCH_BLOCKING'] = '1'
+        with self.assertRaisesRegex(RuntimeError, r"Stream synchronization is unsupported"):
+            model(inputs)
+        os.environ['ASCEND_LAUNCH_BLOCKING'] = '0'
+
+    def test_aclgraph_static_capture_size_limit(self):
         class Model(torch.nn.Module):
             def __init__(self):
                 super().__init__()
@@ -1883,6 +1949,86 @@ class AclGraphSt(unittest.TestCase):
             f"Expected DEBUG 'The current AclGraph no needs to be recaptured'"
             f"not found in logs: {cm.output}"
          )
+
+            def forward(self, input):
+                return self.linear(input)
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+
+        # test use default static_capture_size_limit, and do not fall back to eager
+        torch._dynamo.reset()
+        model1 = torch.compile(Model(), backend=aclgraph_backend, dynamic=True)
+        with capture_logger() as stdout:
+            model1(torch.randn([3, 2]))
+        self.assertTrue("Success to capture fx_graph" in stdout.getvalue())
+
+        with capture_logger() as stdout:
+            model1(torch.randn([4, 2]))
+        self.assertTrue("Success to capture fx_graph" in stdout.getvalue())
+
+        with capture_logger() as stdout:
+            model1(torch.randn([5, 2]))
+        self.assertTrue("Success to capture fx_graph" in stdout.getvalue())
+
+        # test set custom static_capture_size_limit, and fall back to eager
+        config.debug.aclgraph.static_capture_size_limit = 1
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+        torch._dynamo.reset()
+        model1 = torch.compile(Model(), backend=aclgraph_backend, dynamic=True)
+        with capture_logger() as stdout:
+            model1(torch.randn([3, 2]))
+        self.assertTrue("Success to capture fx_graph" in stdout.getvalue())
+
+        with capture_logger() as stdout:
+            model1(torch.randn([4, 2]))
+        self.assertTrue("static_capture_size_limit reached" in stdout.getvalue())
+
+        with capture_logger() as stdout:
+            model1(torch.randn([3, 2]))
+        # fall back to eager no aclgraph log
+        self.assertTrue("Find captured AclGraph" not in stdout.getvalue())
+        self.assertTrue("Success to capture fx_graph" not in stdout.getvalue())
+
+    def test_aclgraph_static_capture_size_limit_cache(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.cached_prompt = torchair.inference.cache_compile(self.prompt, config=config)
+
+            def forward(self, input):
+                return self.cached_prompt(input)
+
+            def prompt(self, input):
+                return input + input
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.aclgraph.static_capture_size_limit = 1
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        model1 = Model()
+
+        prompt_cache_dir = CompiledModel.get_cache_bin(model1.prompt, config=config)
+        ModelCacheSaver.remove_cache(prompt_cache_dir)
+        self.assertFalse(os.path.exists(prompt_cache_dir))
+
+        with capture_logger() as stdout:
+            model1(torch.randn([3, 2]))
+        self.assertTrue("Success to capture fx_graph" in stdout.getvalue())
+
+        with capture_logger() as stdout:
+            model1(torch.randn([4, 2]))
+        self.assertTrue("static_capture_size_limit reached" in stdout.getvalue())
+
+        with capture_logger() as stdout:
+            model1(torch.randn([3, 2]))
+        # fall back to eager no aclgraph log
+        self.assertTrue("Find captured AclGraph" not in stdout.getvalue())
+        self.assertTrue("Success to capture fx_graph" not in stdout.getvalue())
+
+        self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
 
 if __name__ == '__main__':
     unittest.main()
