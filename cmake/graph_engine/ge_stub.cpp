@@ -223,16 +223,24 @@ Status Session::RunGraph(uint32_t id, const std::vector<ge::Tensor> &inputs, std
     return ge::SUCCESS;
   }
   auto spec = GraphSpecManager::GetSpec(id);
+  const auto &shapes = spec.netoutput_shapes_;
   for (size_t i = 0; i < spec.output_dtypes_.size(); ++i) {
     ge::Tensor output;
     ge::TensorDesc desc;
     desc.SetDataType(spec.output_dtypes_[i]);
-    desc.SetShape(ge::Shape({2, 2}));
+    const ge::Shape &shape = shapes[i];
+    std::vector<int64_t> dims = shape.GetDims();
+    for (size_t j = 0; j < dims.size(); ++j) {
+      if (dims[j] <= 0) {
+        dims[j] = 1;
+      } 
+    }
+    desc.SetShape(ge::Shape(dims));
     output.SetTensorDesc(desc);
 
-    static std::vector<float> data;
-    data.resize(1024, 1.0);
-    output.SetData(reinterpret_cast<uint8_t *>(data.data()), sizeof(float) * data.size());
+    static std::vector<double> data;
+    data.resize(1024, 3.0);
+    output.SetData(reinterpret_cast<uint8_t *>(data.data()), sizeof(double) * data.size());
     outputs.push_back(output);
   }
   return ge::SUCCESS;
