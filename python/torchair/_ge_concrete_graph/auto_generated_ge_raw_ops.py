@@ -80277,10 +80277,10 @@ def DequantSwigluQuant(x: Tensor,
                        *,
                        activate_left: bool = False,
                        quant_mode: str = "static",
-                       swiglu_mode: int=0,
-                       clamp_limit: float=7.000000,
-                       glu_alpha: float=1.702000,
-                       glu_bias: float=1.000000,
+                       swiglu_mode: int = 0,
+                       clamp_limit: float = 7.000000,
+                       glu_alpha: float = 1.702000,
+                       glu_bias: float = 1.000000,
                        dependencies=[], node_name=None):
     """REG_OP(DequantSwigluQuant)\n
     .INPUT(x, TensorType({DT_INT32}))\n
@@ -80347,8 +80347,8 @@ def DequantSwigluQuant(x: Tensor,
         .attr("clamp_limit", attr.Float(7.000000)) \
         .attr("glu_alpha", attr.Float(1.702000)) \
         .attr("glu_bias", attr.Float(1.000000)) \
-        .output("y" , "DT_INT8") \
-        .output("scale" , "DT_FLOAT")
+        .output("y", "DT_INT8") \
+        .output("scale", "DT_FLOAT")
     )
 
 @auto_convert_to_tensor([False, False, False], [False, False, True])
