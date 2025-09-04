@@ -90,7 +90,7 @@ tng::ExecutorType ParseExecutorType(int64_t executor_type) {
   return tng::ExecutorType::UNKNOWN;
 }
 
-tng::Status CheckStaticConsistency(const std::vector<std::vector<int64_t>> &input_shape, bool is_ge_static, uint32_t graph_id){
+void CheckStaticConsistency(const std::vector<std::vector<int64_t>> &input_shape, bool is_ge_static, uint32_t graph_id){
   bool is_fx_static=true;
   for(const auto& shape : input_shape){
     for(int64_t dim : shape){
@@ -106,7 +106,6 @@ tng::Status CheckStaticConsistency(const std::vector<std::vector<int64_t>> &inpu
   if(is_fx_static && !is_ge_static){
     TNG_LOG(WARNING) << "Abnormal issue occurred : static FX graph convert to dynamic Ascend GE graph ,graph id :" << graph_id;
   }
-  return tng::Status::Success();
 }
 
 tng::Status CheckNetOutputShape(const std::vector<std::vector<int64_t>> &output_shapes, std::vector<ge::Shape> &output_ge_shapes) {
@@ -249,7 +248,7 @@ Status NpuConcreteGraph::Compile() {
     }
   }
 
-  TNG_RETURN_IF_ERROR(CheckStaticConsistency(graph_data_->inputs_shape, graph_data_->summary->IsStatic(), graph_data_->id));
+  CheckStaticConsistency(graph_data_->inputs_shape, graph_data_->summary->IsStatic(), graph_data_->id);
   TNG_RETURN_IF_ERROR(Executor::Create(graph_data_, executor_));
   return Status::Success();
 }
