@@ -93,7 +93,7 @@ tng::ExecutorType ParseExecutorType(int64_t executor_type) {
 bool IsInputShapeStatic(const std::vector<std::vector<int64_t>> &input_shape){
   for (const auto& shape : input_shape) {
     for (int64_t dim : shape) {
-      if (dim < 0){
+      if (dim < 0) {
         return false;
       }
     }
