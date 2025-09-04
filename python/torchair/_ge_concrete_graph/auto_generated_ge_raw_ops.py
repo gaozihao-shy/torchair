@@ -81027,3 +81027,81 @@ def NsaSelectAttentionInfer(query: Tensor, key: Tensor, value: Tensor, topk_indi
     output_index += 1
 
     return attention_out
+
+# This api is auto-generated from IR NsaSelectAttentionInfer
+@auto_convert_to_tensor([False, False, False, False, False, False], [False, False, False, True, True, True])
+def LightningIndexer(query: Tensor, key: Tensor, weights: Tensor, actual_seq_lengths_query: Optional[Tensor],
+    actual_seq_lengths_key: Optional[Tensor], block_table: Optional[Tensor], *,
+    score_scale: float=1.000000, layout_query: str="BSND", layout_key: str="PA_BSND",
+    selected_count: int=2048, sparse_mode: int=3, dependencies=[], node_name=None):
+    """REG_OP(LightningIndexer)
+    .INPUT(query, TensorType({DT_BF16}))
+    .INPUT(key, TensorType({DT_BF16}))
+    .INPUT(weights, TensorType({DT_BF16}))
+    .OPTIONAL_INPUT(actual_seq_lengths_query, TensorType({DT_INT32}))
+    .OPTIONAL_INPUT(actual_seq_lengths_key, TensorType({DT_INT32}))
+    .OPTIONAL_INPUT(block_table, TensorType({DT_INT32}))
+    .OUTPUT(selected_indices, TensorType({DT_INT32}))
+    .ATTR(score_scale, Float, 1.0)
+    .ATTR(layout_query, String, "BSND")
+    .ATTR(layout_key, String, "PA_BSND")
+    .ATTR(selected_count, Int, 2048)
+    .ATTR(sparse_mode, Int, 3)
+"""
+    op = get_default_ge_graph().op.add()
+    op.type = "LightningIndexer"
+    op.name = next_unique_name(node_name, "LightningIndexer")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    op.input.append(query.tensor)
+    op.input_desc.add().CopyFrom(query.desc)
+    op.input_desc[-1].name = "query"
+    op.input.append(key.tensor)
+    op.input_desc.add().CopyFrom(key.desc)
+    op.input_desc[-1].name = "key"
+    op.input.append(weights.tensor)
+    op.input_desc.add().CopyFrom(weights.desc)
+    op.input_desc[-1].name = "weights"
+
+    if actual_seq_lengths_query is not None:
+        op.input.append(actual_seq_lengths_query.tensor)
+        op.input_desc.add().CopyFrom(actual_seq_lengths_query.desc)
+        op.input_desc[-1].name = "actual_seq_lengths_query"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "actual_seq_lengths_query"
+    if actual_seq_lengths_key is not None:
+        op.input.append(actual_seq_lengths_key.tensor)
+        op.input_desc.add().CopyFrom(actual_seq_lengths_key.desc)
+        op.input_desc[-1].name = "actual_seq_lengths_key"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "actual_seq_lengths_key"
+    if block_table is not None:
+        op.input.append(block_table.tensor)
+        op.input_desc.add().CopyFrom(block_table.desc)
+        op.input_desc[-1].name = "block_table"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "block_table"
+
+    # process attrs
+    op.attr["score_scale"].f = score_scale
+    op.attr["layout_query"].s = compat_as_bytes(layout_query)
+    op.attr["layout_key"].s = compat_as_bytes(layout_key)
+    op.attr["selected_count"].i = selected_count
+    op.attr["sparse_mode"].i = sparse_mode
+    # process outputs
+    output_index = 0
+    op.output_desc.add().name = "selected_indices"
+    selected_indices = Tensor(op, output_index)
+    output_index += 1
+
+    return selected_indices
