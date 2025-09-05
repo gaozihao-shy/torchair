@@ -114,5 +114,9 @@ def npu_dequant_swiglu_quant_meta(x, *, weight_scale=None, activation_scale=None
         y_size.append(x.size(i))
         scale_size.append(x.size(i))
     y_size.append(math.floor(x.size(x.dim() - 1) / 2))
-    return (torch.empty(y_size, dtype=torch.int8, device=x.device),
-            torch.empty(scale_size, dtype=torch.float32, device=x.device))
+    if quant_mode == 2:
+        return (torch.empty(y_size, dtype=x.dtype, device=x.device),
+                torch.empty(scale_size, dtype=torch.float32, device=x.device))
+    else:
+        return (torch.empty(y_size, dtype=torch.int8, device=x.device),
+                torch.empty(scale_size, dtype=torch.float32, device=x.device))
