@@ -1,6 +1,10 @@
 import torch
 
 
+def npu_nsa_select_attention_infer(*args, **kwargs):
+    from ._npu_nsa_select_attention_infer import _npu_nsa_select_attention_infer
+    return _npu_nsa_select_attention_infer(*args, **kwargs)
+
 def npu_fused_infer_attention_score(*args, **kwargs):
     from ._npu_fused_infer_attention_score import _npu_fused_infer_attention_score
     return _npu_fused_infer_attention_score(*args, **kwargs)
@@ -13,6 +17,10 @@ def npu_print(*args, summarize_size=3):
     from ._print_ops import _npu_print
     return _npu_print(*args, summarize_size=summarize_size)
 
+
+def npu_create_tagged_external_event(tag: str):
+    from ._external_event import _npu_create_tagged_external_event
+    return _npu_create_tagged_external_event(tag)
 
 def npu_create_tagged_event(tag: str):
     from ._tagged_event import _npu_create_tagged_event
