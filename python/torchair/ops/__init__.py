@@ -1,5 +1,7 @@
 import torch
-
+def npu_nsa_compress_attention_infer(*args, **kwargs):
+    from ._npu_nsa_compress_attention_infer import _npu_nsa_compress_attention_infer
+    return _npu_nsa_compress_attention_infer(*args, **kwargs)
 
 def npu_fused_infer_attention_score(*args, **kwargs):
     from ._npu_fused_infer_attention_score import _npu_fused_infer_attention_score
