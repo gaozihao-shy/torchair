@@ -966,6 +966,8 @@ class AclGraph(object):
         self._graphs_meta[graph_key].replay_func(*args, **kwargs)
     
     def is_need_to_recapture(self, graph_key, *args: Any):
+        enable_parameter_frozen = "frozen_parameters" in self.config.keys() \
+                                  and self.config["frozen_parameters"] == "1"
         # When the memory addresses of mutated_inputs and parameter type inputs change
         # recapture the aclgraph to reduce copy time and improve performance
         for input_name, input_idx in self._user_inputs_mapping.items():
@@ -974,9 +976,10 @@ class AclGraph(object):
                     return True
         
         # Check if the parameter address has changed
-        for idx, parameter_ptr in self._graphs_meta[graph_key].captured_parameter.items():
-            if parameter_ptr != args[idx].data_ptr():
-                return True
+        if not enable_parameter_frozen:
+            for idx, parameter_ptr in self._graphs_meta[graph_key].captured_parameter.items():
+                if parameter_ptr != args[idx].data_ptr():
+                    return True
         return False
 
     def reconstruct_outputs(self, graph_key: str) -> List:
