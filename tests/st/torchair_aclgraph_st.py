@@ -2062,7 +2062,7 @@ class AclGraphSt(unittest.TestCase):
         with self.assertLogs(logger, level="DEBUG") as cm:
             model(x)
         self.assertTrue(
-            any("The current AclGraph no needs to be recaptured" in log for log in cm.output),
+            any("dsfThe current AclGraph no needs to be recaptured" in log for log in cm.output),
             f"Expected DEBUG 'The current AclGraph no needs to be recaptured'"
             f"not found in logs: {cm.output}"
         )
