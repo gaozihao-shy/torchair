@@ -272,7 +272,7 @@ class AclConcreteGraph(ConcreteGraphBase):
 
     def normalize_config(self):
         aclgraph_config_options = self.config.debug.aclgraph.as_dict()
-        logger.debug("********************test: %s", self.config.experimental_config.as_dict())
+        logger.debug("********************test: %s", self.config.experimental_config.frozen_parameter)
         aclnn_static_shape_kernel = self.config.experimental_config.aclgraph._aclnn_static_shape_kernel
         if aclnn_static_shape_kernel:
             aclgraph_config_options['_aclnn_static_shape_kernel'] = aclnn_static_shape_kernel.value
