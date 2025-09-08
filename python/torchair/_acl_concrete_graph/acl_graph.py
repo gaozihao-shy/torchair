@@ -777,13 +777,13 @@ class AclGraph(object):
             logger.info('Find captured AclGraph{id: %s} of fx_graph %s with graph key {%s}.',
                         id(self.graph[graph_key]), self.name, graph_key)
             if self.is_need_to_recapture(graph_key, *args):
-                logger.debug('The current AclGraph needs to be recaptured for fx_graph %s with graph key %s.',
+                logger.debug('The current AclGraph needs to be recaptured for fx_graph %s with graph key {%s}.',
                              self.name, graph_key)
                 # save graph_meta, release resources after recapture
                 saved_graph_meta = self._graphs_meta[graph_key]
                 del self._graphs_meta[graph_key]
             else:
-                logger.debug('The current AclGraph no needs to be recaptured for fx_graph %s with graph key %s.',
+                logger.debug('The current AclGraph no needs to be recaptured for fx_graph %s with graph key {%s}.',
                              self.name, graph_key)
                 return graph_key
 

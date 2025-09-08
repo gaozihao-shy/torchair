@@ -2061,7 +2061,7 @@ class AclGraphSt(unittest.TestCase):
             model.linear.weight.data = b
             model(x)
         self.assertTrue(
-            any("dsfThe current AclGraph no needs to be recaptured" in log for log in cm.output),
+            any("The current AclGraph no needs to be recaptured" in log for log in cm.output),
             f"Expected DEBUG 'The current AclGraph no needs to be recaptured'"
             f"not found in logs: {cm.output}"
         )
