@@ -967,7 +967,7 @@ class AclGraph(object):
     
     def is_need_to_recapture(self, graph_key, *args: Any):
         enable_parameter_frozen = "frozen_parameter" in self.config.keys() \
-                                  and self.config["frozen_parameters"] == "1"
+                                  and self.config["frozen_parameter"] == "1"
         # When the memory addresses of mutated_inputs and parameter type inputs change
         # recapture the aclgraph to reduce copy time and improve performance
         for input_name, input_idx in self._user_inputs_mapping.items():
