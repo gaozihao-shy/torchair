@@ -280,6 +280,15 @@ class AclConcreteGraph(ConcreteGraphBase):
             aclgraph_config_options['_aclnn_static_shape_kernel_build_dir'] = build_dir
         frozen_parameter_enable = self.config.experimental_config.frozen_parameter
         if frozen_parameter_enable:
+            if version.parse(torch.__version__) < version.parse("2.5.1"):
+                warnings.warn('When enable frozen_parameter, Parameters will be considered static. '
+                              'Please make sure that the Parameters data address remain the same '
+                              'throughout the program runtime.')
+            else:
+                warnings.warn('When enable frozen_parameter, Parameters and input tensors with immutable data_ptr '
+                              'marked by `torch._dynamo.mark_static_address()` will be considered static. '
+                              'Please make sure that the Parameters data address remain the same '
+                              'throughout the program runtime.')
             aclgraph_config_options['frozen_parameter'] = frozen_parameter_enable.value
 
         logger.debug("aclgraph compile options:")
