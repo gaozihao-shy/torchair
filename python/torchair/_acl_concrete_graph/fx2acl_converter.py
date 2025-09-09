@@ -5,8 +5,8 @@ from typing import List, Optional, Callable, Any, Dict, Tuple, Union
 import functools
 import logging
 import sys
-import sympy
 import warnings
+import sympy
 
 import torch
 from torch import fx
