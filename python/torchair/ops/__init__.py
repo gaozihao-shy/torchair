@@ -7,10 +7,6 @@ def npu_nsa_select_attention_infer(*args, **kwargs):
     from ._npu_nsa_select_attention_infer import _npu_nsa_select_attention_infer
     return _npu_nsa_select_attention_infer(*args, **kwargs)
 
-def npu_selected_flash_attention(*args, **kwargs):
-    from ._npu_selected_flash_attention import _npu_selected_flash_attention
-    return _npu_selected_flash_attention(*args, **kwargs)
-
 def npu_fused_infer_attention_score(*args, **kwargs):
     from ._npu_fused_infer_attention_score import _npu_fused_infer_attention_score
     return _npu_fused_infer_attention_score(*args, **kwargs)
