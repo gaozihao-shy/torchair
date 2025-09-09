@@ -38,7 +38,8 @@
       "set_dim_gears"
     ],
     "torchair.llm_datadist": [
-      "create_npu_tensors"
+      "create_npu_tensors",
+      "create_schedule_context_holder"
     ],
     "torchair.ops": [
         "npu_print",
