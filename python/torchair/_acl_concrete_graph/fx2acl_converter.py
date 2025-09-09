@@ -13,6 +13,7 @@ from torch._subclasses.fake_tensor import is_fake
 from torch.fx.node import Argument, Target
 from torch.profiler import record_function
 from torch.types import Device, Number
+from packaging import version
 
 try:
     from torch._dynamo.allowed_functions import is_builtin_callable
