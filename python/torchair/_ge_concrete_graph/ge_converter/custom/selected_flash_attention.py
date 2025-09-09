@@ -32,16 +32,10 @@ def convert_npu_selected_flash_attention(
     sparse_mode: int = 3,
     atten_mask: Optional[Tensor] = None,
     block_table: Optional[Tensor] = None,
-    actual_seq_qlen: Optional[List[int]] = None,
-    actual_seq_kvlen: Optional[List[int]] = None,
+    actual_seq_qlen: Optional[Tensor] = None,
+    actual_seq_kvlen: Optional[Tensor] = None,
     meta_outputs: TensorSpec = None,
 ):
-    # 禁止单独修改此函数，请同步修改传device tensor的actual seq length接口
-    if actual_seq_qlen is not None:
-        actual_seq_qlen = dtype_promote(actual_seq_qlen, target_dtype=DataType.DT_INT64)
-    if actual_seq_kvlen is not None:
-        actual_seq_kvlen = dtype_promote(actual_seq_kvlen, target_dtype=DataType.DT_INT64)
-
     return ge.SelectedFlashAttention(query, key, value, topk_indices, atten_mask=atten_mask, block_table=block_table,
         actual_q_seq_lengths=actual_seq_qlen, actual_kv_seq_lengths=actual_seq_kvlen,
         query_rope=query_rope, key_rope=key_rope, input_layout=layout, num_heads=head_num,
