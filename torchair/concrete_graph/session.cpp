@@ -193,10 +193,10 @@ Status Session::CompileGraph(uint32_t id, std::shared_ptr<ge::CompiledGraphSumma
 
   bool version_compatibility = tng::CheckCANNVersion83RC1();
   if (version_compatibility) {
-    Session::CompileGraphImpl(uint32_t id, std::shared_ptr<ge::CompiledGraphSummary> &summary)
+    return Session::CompileGraphImpl(uint32_t id, std::shared_ptr<ge::CompiledGraphSummary> &summary)
   } else {
   std::future<Status> future = std::async(std::launch::async, [&]() {
-    Session::CompileGraphImpl(uint32_t id, std::shared_ptr<ge::CompiledGraphSummary> &summary)
+    return Session::CompileGraphImpl(uint32_t id, std::shared_ptr<ge::CompiledGraphSummary> &summary)
   });
   return future.get();
   }
