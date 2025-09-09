@@ -22,7 +22,7 @@ lib.define(
     int select_block_size, int select_block_count, int page_block_size,
     *, Tensor? query_rope=None, Tensor? key_rope=None, str layout ='BSND',
     int sparse_mode=0, Tensor? atten_mask=None, Tensor? block_table=None,
-    Tensor? actual_seq_qlen=NOne, Tensor? actual_seq_kvlen=None) -> Tensor
+    Tensor? actual_seq_qlen=None, Tensor? actual_seq_kvlen=None) -> Tensor
     """
 )
 
