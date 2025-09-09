@@ -358,6 +358,13 @@ bool CheckCANNVersion82RC1() {
   return equalOrGreater;
 }
 
+bool CheckCANNVersion83RC1() {
+  const static bool equalOrGreater = []() {
+    return CheckCANNVersion("8.3.RC1");
+  }();
+  return equalOrGreater;
+}
+
 bool IsSupportHostInput() {
     // check static shape graph supports channel-associated copy of host input
     return CheckCANNVersion82RC1();
