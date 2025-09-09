@@ -71,9 +71,16 @@ Status Session::Initialize(const std::map<std::string, std::string> &options) {
   device_index_ = static_cast<int32_t>(std::atoi(iter->second.GetString()));
   TNG_ASSERT(device_index_ >= 0, "device_index_ = %d, assert device_index_ >= 0 failed!", device_index_);
 
-  if (ge::GEInitialize(ge_options) != ge::SUCCESS) {
+  auto res = ge::GEInitialize(ge_options);
+  if (res != ge::SUCCESS) {
     status_ = Status::Error("Failed to initialize GE %s", compat::GeErrorStatus().GetErrorMessage());
   } else {
+    TNG_LOG(INFO) << "GE initialized successfully";
+    auto warning_msg = tng::LogLevelEnable(tng::LogLevel::WARNING) ? ge::GEGetWarningMsgV2().GetString() : nullptr;
+    TNG_LOG(INFO) << "During Compile Graph, a warning message occurred. Please refer to the details：" << warning_msg;
+    if (warning_msg != nullptr && strlen(warning_msg) != 0) {
+      TNG_LOG(WARNING) << "During Compile Graph, a warn message occurred. Please refer to the details：" << warning_msg;
+    }
     (void)ge_options.emplace(ge::AscendString("ge.session_device_id"), iter->second);
     global_ge_session = std::make_unique<ge::Session>(ge_options);
     if (global_ge_session == nullptr) {
