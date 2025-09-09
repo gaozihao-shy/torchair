@@ -5,7 +5,7 @@ import functools
 import threading
 import contextlib
 import inspect
-from enum import Enum
+from enum import Enum, IntEnum
 from abc import abstractmethod
 import numpy as np
 import sys
@@ -122,6 +122,13 @@ class DataType:
     __module__ = "torchair.ge"
 
 
+DataTypeEnum = IntEnum('DataTypeEnum', {
+    name: value
+    for name, value in DataType.__dict__.items()
+    if isinstance(value, int) and not isinstance(getattr(DataType, name), type)
+})
+
+
 class TensorType:
     TT_UNKNOWN = 0
     TT_ALL = 1
@@ -217,7 +224,7 @@ def ge_type_to_torch_type(dtype: DataType) -> torch.dtype:
     if dtype == DataType.DT_QINT32:
         return torch.qint32
 
-    raise RuntimeError(f"Unsupported ge type {dtype} by torch")
+    raise RuntimeError(f"Unsupported ge type {DataTypeEnum(dtype).name} by torch")
 
 
 def _ge_dtype_to_np_dtype(dtype: DataType) -> np.dtype:

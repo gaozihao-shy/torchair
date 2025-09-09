@@ -12,7 +12,8 @@ import logging
 
 from torchair.core.utils import logger
 from torchair.core._backend import TorchNpuGraph
-from torchair.ge._ge_graph import GeGraph, Const, DataType, _ValueType, _GeInputInfo, _ge_dtype_to_ge_proto_dtype
+from torchair.ge._ge_graph import GeGraph, Const, DataType, _ValueType, _GeInputInfo, \
+    _ge_dtype_to_ge_proto_dtype, ge_type_to_torch_type
 from torchair._ge_concrete_graph.fx2ge_converter import ExecutorType, Placement, _normalize_ge_graph, \
     _mapping_assign_op_to_graph_output, replace_data_to_refdata, GeConcreteGraph
 from torchair._ge_concrete_graph import ge_apis as ge
@@ -1867,6 +1868,11 @@ class TorchairSt(unittest.TestCase):
         initialize_graph_engine()
         from torchair.core import _torchair
         check_has_v2 = _torchair.CheckAclnnAvaliable("aclnnTest")
+
+    def test_ge_dtype_log(self):
+        with self.assertRaises(RuntimeError) as context:
+            ge_type_to_torch_type(DataType.DT_MAX)
+        self.assertTrue("Unsupported ge type DT_MAX by torch" in str(context.exception))  
 
     def test_data_dump_generation(self):
         import re
