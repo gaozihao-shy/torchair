@@ -2055,13 +2055,14 @@ class AclGraphSt(unittest.TestCase):
         x = torch.randn([3, 2])
         a = torch.ones(2, 2)
         model.linear.weight.data = a
-        model(x)
-        b = torch.zeros(2, 2)
-        model.linear.weight.data = b
         with self.assertLogs(logger, level="DEBUG") as cm:
             model(x)
+            b = torch.zeros(2, 2)
+            model.linear.weight.data = b
+        
+            model(x)
         self.assertTrue(
-            any("The current AclGraph no needs to be recaptured" in log for log in cm.output),
+            any("ssssThe current AclGraph no needs to be recaptured" in log for log in cm.output),
             f"Expected DEBUG 'The current AclGraph no needs to be recaptured'"
             f"not found in logs: {cm.output}"
         )
