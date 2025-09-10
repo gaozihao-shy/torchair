@@ -169,7 +169,7 @@ Status Session::AddGraph(uint32_t id, const ge::Graph &graph,
   return Status::Success();
 }
 
-Status Session::CompileGraphImpl(uint32_t id, std::shared_ptr<ge::CompiledGraphSummary> &summary){
+Status CompileGraphImpl(uint32_t id, std::shared_ptr<ge::CompiledGraphSummary> &summary){
   auto start = std::chrono::high_resolution_clock::now();
   TNG_ASSERT_GE_OK(global_ge_session->CompileGraph(id));
   auto end = std::chrono::high_resolution_clock::now();
@@ -192,10 +192,10 @@ Status Session::CompileGraph(uint32_t id, std::shared_ptr<ge::CompiledGraphSumma
 
   bool version_compatibility = Session::IsGetRegisteredIrDefSupported();
   if (version_compatibility) {
-    return Session::CompileGraphImpl(uint32_t id, std::shared_ptr<ge::CompiledGraphSummary> &summary);
+    return CompileGraphImpl(id, summary);
   } else {
   std::future<Status> future = std::async(std::launch::async, [&]() {
-    return Session::CompileGraphImpl(uint32_t id, std::shared_ptr<ge::CompiledGraphSummary> &summary);
+    return CompileGraphImpl(id, summary);
   });
   return future.get();
   }
