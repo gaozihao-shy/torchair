@@ -59,8 +59,6 @@ Status UpdateTensorData(gert::Tensor &ge_tensor, void *addr, const size_t data_s
 
 bool CheckCANNVersion82RC1();
 
-bool CheckCANNVersion83RC1();
-
 bool IsSupportHostInput();
 }  // namespace tng
 

@@ -15,7 +15,6 @@
 #include "ge/ge_api.h"
 #include "hdc_channel.h"
 #include "npu_aoe.h"
-#include "npu_utils.h"
 
 namespace {
 std::unique_ptr<ge::Session> global_ge_session = nullptr;
@@ -191,7 +190,7 @@ Status Session::CompileGraphImpl(uint32_t id, std::shared_ptr<ge::CompiledGraphS
 Status Session::CompileGraph(uint32_t id, std::shared_ptr<ge::CompiledGraphSummary> &summary) {
   TNG_RETURN_IF_ERROR(EnsureInitialized());
 
-  bool version_compatibility = tng::CheckCANNVersion83RC1();
+  bool version_compatibility = session::IsGetRegisteredIrDefSupported();
   if (version_compatibility) {
     return Session::CompileGraphImpl(uint32_t id, std::shared_ptr<ge::CompiledGraphSummary> &summary)
   } else {

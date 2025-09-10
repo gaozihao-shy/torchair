@@ -28,8 +28,6 @@ class Session {
 
   Status AddGraph(uint32_t id, const ge::Graph &graph, const std::map<ge::AscendString, ge::AscendString> &options);
 
-  Status CompileGraphImpl(uint32_t id, std::shared_ptr<ge::CompiledGraphSummary> &summary);
-
   Status CompileGraph(uint32_t id, std::shared_ptr<ge::CompiledGraphSummary> &summary);
 
   Status AutoTuneGraph(const ge::Graph &graph, const std::map<ge::AscendString, ge::AscendString> &options,
