@@ -19003,7 +19003,7 @@ query_norm_flag: bool = False, dependencies=[], node_name=None):
 .OPTIONAL_INPUT(quant_scale_ckv, TensorType({DT_FLOAT}))\n
 .OPTIONAL_INPUT(quant_scale_ckr, TensorType({DT_FLOAT}))\n
 .OPTIONAL_INPUT(smooth_scales_cq, TensorType({DT_FLOAT}))\n
-.OPTIONAL_INPUT(actual_seq_kvlen, TensorType({DT_FLOAT}))\n
+.OPTIONAL_INPUT(actual_seq_kvlen, TensorType({DT_INT64}))\n
 .OUTPUT(query, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))\n
 .OUTPUT(query_rope, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))\n
 .OUTPUT(kv_cache, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))\n
