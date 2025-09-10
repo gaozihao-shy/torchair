@@ -18974,8 +18974,8 @@ dependencies=[], node_name=None):
 
 # This api is auto-generated from IR MlaPrologV3
 @auto_convert_to_tensor([False, False, False, False, False, False, False, False, False, False,
-False, False, False, False, False, False, False, False, False], [False, False, False, False,
-False, False, False, False, False, False, False, False, True, True, True, True, True, True, True])
+False, False, False, False, False, False, False, False, False, False], [False, False, False, False,
+False, False, False, False, False, False, False, False, True, True, True, True, True, True, True, True])
 def MlaPrologV3(token_x: Tensor, weight_dq: Tensor, weight_uq_qr: Tensor, weight_uk: Tensor,
 weight_dkv_kr: Tensor, rmsnorm_gamma_cq: Tensor, rmsnorm_gamma_ckv: Tensor, rope_sin: Tensor,
 rope_cos: Tensor, cache_index: Tensor, kv_cache: Tensor, kr_cache: Tensor, dequant_scale_x: Optional[Tensor],
