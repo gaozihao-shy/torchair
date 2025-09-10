@@ -192,10 +192,10 @@ Status Session::CompileGraph(uint32_t id, std::shared_ptr<ge::CompiledGraphSumma
 
   bool version_compatibility = Session::IsGetRegisteredIrDefSupported();
   if (version_compatibility) {
-    return Session::CompileGraphImpl(uint32_t id, std::shared_ptr<ge::CompiledGraphSummary> &summary)
+    return Session::CompileGraphImpl(uint32_t id, std::shared_ptr<ge::CompiledGraphSummary> &summary);
   } else {
   std::future<Status> future = std::async(std::launch::async, [&]() {
-    return Session::CompileGraphImpl(uint32_t id, std::shared_ptr<ge::CompiledGraphSummary> &summary)
+    return Session::CompileGraphImpl(uint32_t id, std::shared_ptr<ge::CompiledGraphSummary> &summary);
   });
   return future.get();
   }
