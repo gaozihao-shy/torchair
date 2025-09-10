@@ -190,7 +190,7 @@ Status Session::CompileGraphImpl(uint32_t id, std::shared_ptr<ge::CompiledGraphS
 Status Session::CompileGraph(uint32_t id, std::shared_ptr<ge::CompiledGraphSummary> &summary) {
   TNG_RETURN_IF_ERROR(EnsureInitialized());
 
-  bool version_compatibility = session::IsGetRegisteredIrDefSupported();
+  bool version_compatibility = Session::IsGetRegisteredIrDefSupported();
   if (version_compatibility) {
     return Session::CompileGraphImpl(uint32_t id, std::shared_ptr<ge::CompiledGraphSummary> &summary)
   } else {
