@@ -18980,7 +18980,7 @@ def MlaPrologV3(token_x: Tensor, weight_dq: Tensor, weight_uq_qr: Tensor, weight
 weight_dkv_kr: Tensor, rmsnorm_gamma_cq: Tensor, rmsnorm_gamma_ckv: Tensor, rope_sin: Tensor,
 rope_cos: Tensor, cache_index: Tensor, kv_cache: Tensor, kr_cache: Tensor, dequant_scale_x: Optional[Tensor],
 dequant_scale_w_dq: Optional[Tensor], dequant_scale_w_uq_qr: Optional[Tensor], dequant_scale_w_dkv_kr: Optional[Tensor],
-quant_scale_ckv: Optional[Tensor], quant_scale_ckr: Optional[Tensor], smooth_scales_cq: Optional[Tensor], *,
+quant_scale_ckv: Optional[Tensor], quant_scale_ckr: Optional[Tensor], smooth_scales_cq: Optional[Tensor], actual_seq_lengths_kv: Optional[Tensor], *,
 rmsnorm_epsilon_cq: float = 0.000010, rmsnorm_epsilon_ckv: float = 0.000010, cache_mode: str = "PA_BSND",
 query_norm_flag: bool = False, dependencies=[], node_name=None):
     """REG_OP(MlaPrologV3)\n
@@ -19003,6 +19003,7 @@ query_norm_flag: bool = False, dependencies=[], node_name=None):
 .OPTIONAL_INPUT(quant_scale_ckv, TensorType({DT_FLOAT}))\n
 .OPTIONAL_INPUT(quant_scale_ckr, TensorType({DT_FLOAT}))\n
 .OPTIONAL_INPUT(smooth_scales_cq, TensorType({DT_FLOAT}))\n
+.OPTIONAL_INPUT(actual_seq_lengths_kv, TensorType({DT_FLOAT}))\n
 .OUTPUT(query, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))\n
 .OUTPUT(query_rope, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))\n
 .OUTPUT(kv_cache, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))\n
@@ -19135,6 +19136,14 @@ query_norm_flag: bool = False, dependencies=[], node_name=None):
         op.input.append('')
         op.input_desc.add().CopyFrom(get_invalid_desc())
         op.input_desc[-1].name = "smooth_scales_cq"
+    if actual_seq_lengths_kv is not None:
+        op.input.append(actual_seq_lengths_kv.tensor)
+        op.input_desc.add().CopyFrom(actual_seq_lengths_kv.desc)
+        op.input_desc[-1].name = "actual_seq_lengths_kv"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "actual_seq_lengths_kv"
 
     # process attrs
     op.attr["rmsnorm_epsilon_cq"].f = rmsnorm_epsilon_cq
