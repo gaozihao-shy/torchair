@@ -189,11 +189,19 @@ Status CompileGraphImpl(uint32_t id, std::shared_ptr<ge::CompiledGraphSummary> &
 
 Status Session::CompileGraph(uint32_t id, std::shared_ptr<ge::CompiledGraphSummary> &summary) {
   TNG_RETURN_IF_ERROR(EnsureInitialized());
-  // Thread executing was created to adress a historical compatibility issue:
-  // CANN vesions prior to 930 would clean up the default context(default ctx) after compilation,
-  // causing functional failures when Pytorch subsequently used the default context.
-  // Starting from CANN version 930,this cleanup operation has been removed,
-  // and we have accordingly removed the thread creation to avoid unnecessary overhead.
+  // In CANN versions < 8.3.RC1:
+  //   - GE cleaned up the default context (default ctx) after graph compilation.
+  //   - This caused functional failures when PyTorch later reused the default context.
+  //   - To work around this, an extra thread was created to manage compatibility.
+  //
+  // In CANN versions >= 8.3.RC1:
+  //   - GE no longer cleans up the default context after compilation.
+  //   - The compatibility thread is therefore removed.
+  //
+  // Implementation notes:
+  //   - This logic resides in concrete_graph (not linked by npu_graph_executor).
+  //   - PTA APIs (e.g., CheckCANNVesion82RC1()) cannot be called here.
+  //   - Instead, IsGetRegisteredIrDefSupported() is used as a version check mechanism.
   bool version_compatibility = Session::IsGetRegisteredIrDefSupported();
   if (version_compatibility) {
     return CompileGraphImpl(id, summary);
