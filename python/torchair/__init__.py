@@ -1,3 +1,14 @@
+import os, logging, importlib
+import torch_npu
+try:   
+    _utils = importlib.import_module("torchair.core.utils")
+    logger = _utils.logger
+    if os.environ.get("TORCH_COMPILE_DEBUG") == "1":
+        logger.setLevel(logging.DEBUG)
+        os.environ["TNG_LOG_LEVEL"] = "0"
+except Exception:
+    logger = None
+
 __all__ = ['get_compiler', 'get_npu_backend', 'dynamo_export', 'CompilerConfig',
            'use_internal_format_weight', 'logger', 'register_fx_node_ge_converter',
            'patch_for_hcom']
@@ -14,7 +25,6 @@ from torchair.configs.compiler_config import CompilerConfig
 from torchair._ge_concrete_graph import ge_converter
 from torchair._ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter as _register_fx_node_ge_converter
 from torchair.experimental.inference import use_internal_format_weight
-from torchair.core.utils import logger
 
 import torchair.inference
 import torchair.llm_datadist
