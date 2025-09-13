@@ -81236,29 +81236,27 @@ def NsaSelectAttentionInfer(query: Tensor, key: Tensor, value: Tensor, topk_indi
 
 
 # This api is auto-generated from IR SelectedFlashAttention
-@auto_convert_to_tensor([False, False, False, False, False, False, False, False, False, False], [False, False, False, False, True, True, True, True, True, True])
-def SelectedFlashAttention(query: Tensor, key: Tensor, value: Tensor, topk_indices: Tensor, atten_mask: Optional[Tensor],
-    block_table: Optional[Tensor], actual_q_seq_lengths: Optional[Tensor], actual_kv_seq_lengths: Optional[Tensor],
+@auto_convert_to_tensor([False, False, False, False, False, False, False, False, False], 
+                        [False, False, False, False, True, True, True, True, True])
+def SelectedFlashAttention(query: Tensor, key: Tensor, value: Tensor, selected_indices: Tensor, 
+    block_table: Optional[Tensor], actual_seq_lengths_query: Optional[Tensor], actual_seq_lengths_kv: Optional[Tensor],
     query_rope: Optional[Tensor], key_rope: Optional[Tensor], *,
-    input_layout: str="", num_heads: int=1, num_key_value_heads: int=1, selected_block_size: int=1, selected_block_count: int=1, block_size: int=1, scale_value: float=1.000000, sparse_mode: int=0, dependencies=[], node_name=None):
+    scale_value: float=1.000000, selected_block_size: int=1, layout_query: str="BSND", layout_kv: str="BSND", 
+    sparse_mode: int=3, dependencies=[], node_name=None):
     """REG_OP(SelectedFlashAttention)\n
     .INPUT(query, TensorType({DT_FLOAT16, DT_BF16}))
     .INPUT(key, TensorType({DT_FLOAT16, DT_BF16}))
     .INPUT(value, TensorType({DT_FLOAT16, DT_BF16}))
-    .INPUT(topk_indices, TensorType({DT_INT32}))
-    .OPTIONAL_INPUT(atten_mask, TensorType({DT_BOOL, DT_UINT8}))
+    .INPUT(selected_indices, TensorType({DT_INT32}))
     .OPTIONAL_INPUT(block_table, TensorType({DT_INT32}))
-    .OPTIONAL_INPUT(actual_q_seq_lengths, TensorType({DT_INT32}))
-    .OPTIONAL_INPUT(actual_kv_seq_lengths, TensorType({DT_INT32}))
+    .OPTIONAL_INPUT(actual_seq_lengths_query, TensorType({DT_INT32}))
+    .OPTIONAL_INPUT(actual_seq_lengths_kv, TensorType({DT_INT32}))
     .OPTIONAL_INPUT(query_rope, TensorType({DT_FLOAT16, DT_BF16}))
     .OPTIONAL_INPUT(key_rope, TensorType({DT_FLOAT16, DT_BF16}))
     .OUTPUT(attention_out, TensorType({DT_FLOAT16, DT_BF16}))
-    .REQUIRED_ATTR(input_layout, String, "BSND")
-    .REQUIRED_ATTR(num_heads, Int, 1)
-    .REQUIRED_ATTR(num_key_value_heads, Int, 1)
+    .REQUIRED_ATTR(layout_query, String, "BSND")
+    .REQUIRED_ATTR(layout_kv, String, "BSND")
     .REQUIRED_ATTR(selected_block_size, Int, 1)
-    .REQUIRED_ATTR(selected_block_count, Int, 1)
-    .REQUIRED_ATTR(block_size, Int, 1)
     .REQUIRED_ATTR(scale_value, Float, 1.0)
     .REQUIRED_ATTR(sparse_mode, Int, 0)
 """
@@ -81280,18 +81278,10 @@ def SelectedFlashAttention(query: Tensor, key: Tensor, value: Tensor, topk_indic
     op.input.append(value.tensor)
     op.input_desc.add().CopyFrom(value.desc)
     op.input_desc[-1].name = "value"
-    op.input.append(topk_indices.tensor)
-    op.input_desc.add().CopyFrom(topk_indices.desc)
-    op.input_desc[-1].name = "topk_indices"
+    op.input.append(selected_indices.tensor)
+    op.input_desc.add().CopyFrom(selected_indices.desc)
+    op.input_desc[-1].name = "selected_indices"
 
-    if atten_mask is not None:
-        op.input.append(atten_mask.tensor)
-        op.input_desc.add().CopyFrom(atten_mask.desc)
-        op.input_desc[-1].name = "atten_mask"
-    else:
-        op.input.append('')
-        op.input_desc.add().CopyFrom(get_invalid_desc())
-        op.input_desc[-1].name = "atten_mask"
     if block_table is not None:
         op.input.append(block_table.tensor)
         op.input_desc.add().CopyFrom(block_table.desc)
@@ -81300,22 +81290,22 @@ def SelectedFlashAttention(query: Tensor, key: Tensor, value: Tensor, topk_indic
         op.input.append('')
         op.input_desc.add().CopyFrom(get_invalid_desc())
         op.input_desc[-1].name = "block_table"
-    if actual_q_seq_lengths is not None:
-        op.input.append(actual_q_seq_lengths.tensor)
-        op.input_desc.add().CopyFrom(actual_q_seq_lengths.desc)
-        op.input_desc[-1].name = "actual_q_seq_lengths"
+    if actual_seq_lengths_query is not None:
+        op.input.append(actual_seq_lengths_query.tensor)
+        op.input_desc.add().CopyFrom(actual_seq_lengths_query.desc)
+        op.input_desc[-1].name = "actual_seq_lengths_query"
     else:
         op.input.append('')
         op.input_desc.add().CopyFrom(get_invalid_desc())
-        op.input_desc[-1].name = "actual_q_seq_lengths"
-    if actual_kv_seq_lengths is not None:
-        op.input.append(actual_kv_seq_lengths.tensor)
-        op.input_desc.add().CopyFrom(actual_kv_seq_lengths.desc)
-        op.input_desc[-1].name = "actual_kv_seq_lengths"
+        op.input_desc[-1].name = "actual_seq_lengths_query"
+    if actual_seq_lengths_kv is not None:
+        op.input.append(actual_seq_lengths_kv.tensor)
+        op.input_desc.add().CopyFrom(actual_seq_lengths_kv.desc)
+        op.input_desc[-1].name = "actual_seq_lengths_kv"
     else:
         op.input.append('')
         op.input_desc.add().CopyFrom(get_invalid_desc())
-        op.input_desc[-1].name = "actual_kv_seq_lengths"
+        op.input_desc[-1].name = "actual_seq_lengths_kv"
     if query_rope is not None:
         op.input.append(query_rope.tensor)
         op.input_desc.add().CopyFrom(query_rope.desc)
@@ -81333,12 +81323,9 @@ def SelectedFlashAttention(query: Tensor, key: Tensor, value: Tensor, topk_indic
         op.input_desc.add().CopyFrom(get_invalid_desc())
         op.input_desc[-1].name = "key_rope"
     # process attrs
-    op.attr["input_layout"].s = compat_as_bytes(input_layout)
-    op.attr["num_heads"].i = num_heads
-    op.attr["num_key_value_heads"].i = num_key_value_heads
+    op.attr["layout_query"].s = compat_as_bytes(layout_query)
+    op.attr["layout_kv"].s = compat_as_bytes(layout_kv)
     op.attr["selected_block_size"].i = selected_block_size
-    op.attr["selected_block_count"].i = selected_block_count
-    op.attr["block_size"].i = block_size
     op.attr["scale_value"].f = scale_value
     op.attr["sparse_mode"].i = sparse_mode
     # process outputs
