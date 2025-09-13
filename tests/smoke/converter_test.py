@@ -13,8 +13,13 @@ from torchair import CompilerConfig
 from torchair._ge_concrete_graph.supported_declaration import _TypedTensor
 aten = torch.ops.aten
 
+import logging
+from torchair.core.utils import logger
+logger.setLevel(logging.DEBUG)
+
 _torch_npu_module = torch_npu
 torch_npu.npu.set_device(0)
+
 
 
 @contextlib.contextmanager
@@ -75,6 +80,7 @@ def _assemble_testcase_inputs(testcase):
 
 
 def reset_rng_state():
+    torch._dynamo.reset()
     torch.manual_seed(0)
     torch.npu.manual_seed(0)
 
