@@ -3,11 +3,10 @@ __all__ = ['get_compiler', 'get_npu_backend', 'dynamo_export', 'CompilerConfig',
            'patch_for_hcom']
 
 import os
-import logging
-import importlib
 import sys
 import torch
-import torch_npu
+import logging
+import importlib
 import pkg_resources
 
 from torchair.npu_fx_compiler import get_compiler
