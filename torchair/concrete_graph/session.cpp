@@ -195,7 +195,6 @@ Status Session::CompileGraph(uint32_t id, std::shared_ptr<ge::CompiledGraphSumma
     return CompileGraphImpl(id, summary);
   });
   return future.get();
-  }
 }
 
 Status Session::AutoTuneGraph(const ge::Graph &graph, const std::map<ge::AscendString, ge::AscendString> &options,
