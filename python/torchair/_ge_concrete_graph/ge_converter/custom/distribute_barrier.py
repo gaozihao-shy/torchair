@@ -16,6 +16,6 @@ def convert_npu_distribute_barrier(
     return ge.DistributeBarrier(x_ref=x_ref,
                                 time_out=time_out,
                                 elastic_info=elastic_info,
-                                
+                                group=group,
                                 world_size=world_size,
                                 task_time_out=task_time_out)
