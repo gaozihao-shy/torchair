@@ -119,6 +119,8 @@ def convert_npu_npu_incre_flash_attention(
         num_key_value_heads=num_key_value_heads, block_size=block_size, inner_precise=inner_precise)
 
 
+@register_fx_node_ge_converter(torch.ops.npu.npu_lightning_indexer_ast.default)
+
 @register_fx_node_ge_converter(torch.ops.npu.npu_mla_prolog.default)
 def convert_npu_npu_mla_prolog(
     token_x: Tensor,
