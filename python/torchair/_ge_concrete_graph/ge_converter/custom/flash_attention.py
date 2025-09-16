@@ -120,6 +120,29 @@ def convert_npu_npu_incre_flash_attention(
 
 
 @register_fx_node_ge_converter(torch.ops.npu.npu_lightning_indexer_ast.default)
+def convert_npu_npu_lightning_indexer_ast(
+    query: Tensor,
+    key: Tensor,
+    weights: Tensor,
+    actual_seq_lengths_key: Tensor,
+    block_table: Tensor,
+    score_scale: float,
+    selected_count: int,
+    *,
+    actual_seq_lengths_query: Optional[Tensor] = None,
+    layout_query: str = "BSND",
+    layout_key: str = "PA_BSND",
+    sparse_mode: int = 3,
+    meta_outputs: TensorSpec = None
+    ):
+
+    '''NB: npu_lightning_indexer_ast(Tensor query, Tensor key, Tensor weights, Tensor actual_seq_lengths_key, float score_scale=1, *, Tensor? block_table=None, Tensor? actual_seq_lengths_query=None, str? layout_query=None, str? layout_key=None, int? selected_count=None, int? sparse_mode=None) -> Tensor'''
+
+    if actual_seq_lengths_query is None:
+        actual_seq_lengths_query = torch.tensor([-1])
+
+    input_list = [query, key, weights, actual_seq_lengths_key, block_table]
+    return ge.LightningIndexerAst(input_list, size_of_outputs=1, score_scale=score_scale, layout_query=layout_query, layout_key=layout_key, selected_count=selected_count, sparse_mode=sparse_mode)
 
 @register_fx_node_ge_converter(torch.ops.npu.npu_mla_prolog.default)
 def convert_npu_npu_mla_prolog(

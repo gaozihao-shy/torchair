@@ -120,6 +120,16 @@ REG_OP(ScanSQCodes)
     .ATTR(extreme_mode, Int, 0)
     .OP_END_FACTORY_REG(ScanSQCodes)
 
+REG_OP(LightningIndexerAst)
+    .DYNAMIC_INPUT(inputs, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT, DT_INT8, DT_INT32, DT_INT64}))
+    .DYNAMIC_OUTPUT(outputs, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT, DT_INT8, DT_INT32, DT_INT64}))
+    .REQUIRED_ATTR(score_scale, Float)
+    .REQUIRED_ATTR(selected_count, Int)
+    .ATTR(layout_query, String, "BSND")
+    .ATTR(layout_key, String, "PA_BSND")
+    .ATTR(sparse_mode, Int, 3)
+    .OP_END_FACTORY_REG(LightningIndexerAst)
+
 /**
 * @brief Multiplies matrix "a" by matrix "b", producing "a * b". \n
 * @par Inputs:
