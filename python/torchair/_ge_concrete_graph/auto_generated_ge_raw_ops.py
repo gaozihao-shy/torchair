@@ -78781,18 +78781,19 @@ def MoeDistributeCombine(expand_x: Tensor, expert_ids: Tensor, expand_idx: Tenso
 
 
 # This api is auto-generated from IR MoeDistributeCombineV2
-@auto_convert_to_tensor([False, False, False, False, False, False, False, False, False False, False, False, False, False],
+@auto_convert_to_tensor([False, False, False, False, False, False, False, False, False, False, False, False, False, False],
     [False, False, False, False, False, True, True, True, True, True, True, True, True, True])
 def MoeDistributeCombineV2(expand_x: Tensor, expert_ids: Tensor, assist_info_for_combine: Tensor, 
                            ep_send_counts: Tensor, expert_scales: Tensor, tp_send_counts: Optional[Tensor], 
                            x_active_mask: Optional[Tensor], expand_scales: Optional[Tensor], 
-                           shared_expert_x: Optional[Tensor], elastic_info: Optional[Tensor], ori_x: Optional[Tensor],
-                           const_expert_alpha_1: Optional[Tensor], const_expert_alpha_2: Optional[Tensor], const_expert_v: Optional[Tensor],
-                           *, group_ep: str, ep_world_size: int, ep_rank_id: int, 
+                           shared_expert_x: Optional[Tensor], elastic_info: Optional[Tensor], ori_x: Optional[Tensor], 
+                           const_expert_alpha_1: Optional[Tensor], const_expert_alpha_2: Optional[Tensor],  
+                           const_expert_v: Optional[Tensor], *, group_ep: str, ep_world_size: int, ep_rank_id: int, 
                            moe_expert_num: int, group_tp: str = "", tp_world_size: int = 0, tp_rank_id: int = 0, 
                            expert_shard_type: int = 0, shared_expert_num: int = 1, shared_expert_rank_num: int = 0, 
-                           global_bs: int = 0, comm_quant_mode: int = 0, zero_expert_num: int = 0,
-                           copy_expert_num: int = 0, const_expert_num: int = 0, dependencies=[], node_name=None):
+                           global_bs: int = 0, comm_quant_mode: int = 0, comm_alg: str = "", zero_expert_num: int = 0,
+                           copy_expert_num: int = 0,  const_expert_num: int = 0, 
+                           dependencies=[], node_name=None):
     """REG_OP(MoeDistributeCombineV2)\n
     .INPUT(expand_x, TensorType({DT_BF16, DT_FLOAT16}))\n
     .INPUT(expert_ids, TensorType({DT_INT32}))\n
@@ -78824,6 +78825,7 @@ def MoeDistributeCombineV2(expand_x: Tensor, expert_ids: Tensor, assist_info_for
     .ATTR(shared_expert_rank_num, Int, 0)\n
     .ATTR(global_bs, Int, 0)\n
     .ATTR(comm_quant_mode, Int, 0)\n
+    .ATTR(comm_alg, String, "")\n
     .ATTR(zero_expert_num, Int, 0)\n
     .ATTR(copy_expert_num, Int, 0)\n
     .ATTR(const_expert_num, Int, 0)\n
@@ -78947,6 +78949,7 @@ def MoeDistributeCombineV2(expand_x: Tensor, expert_ids: Tensor, assist_info_for
     op.attr["shared_expert_rank_num"].i = shared_expert_rank_num
     op.attr["global_bs"].i = global_bs
     op.attr["comm_quant_mode"].i = comm_quant_mode
+    op.attr["comm_alg"].s = compat_as_bytes(comm_alg)
     op.attr["zero_expert_num"].i = zero_expert_num
     op.attr["copy_expert_num"].i = copy_expert_num
     op.attr["const_expert_num"].i = const_expert_num
@@ -79340,8 +79343,8 @@ def MoeDistributeDispatchV2(x: Tensor, expert_ids: Tensor, scales: Optional[Tens
                             expert_scales: Optional[Tensor], elastic_info: Optional[Tensor], *, group_ep: str, ep_world_size: int, ep_rank_id: int, 
                             moe_expert_num: int, group_tp: str = "", tp_world_size: int = 0, tp_rank_id: int = 0, 
                             expert_shard_type: int = 0, shared_expert_num: int = 1, shared_expert_rank_num: int = 0, 
-                            quant_mode: int = 0, global_bs: int = 0, expert_token_nums_type: int = 1, zero_expert_num: int = 0, copy_expert_num: int = 0, const_expert_num: int = 0,
-                            dependencies=[], node_name=None):
+                            quant_mode: int = 0, global_bs: int = 0, expert_token_nums_type: int = 1, 
+                            comm_alg: str = "", zero_expert_num: int = 0, copy_expert_num: int = 0, const_expert_num: int = 0, dependencies=[], node_name=None):
     """REG_OP(MoeDistributeDispatchV2)\n
     .INPUT(x, TensorType({DT_BF16, DT_FLOAT16}))\n
     .INPUT(expert_ids, TensorType({DT_INT32}))\n
@@ -79369,6 +79372,7 @@ def MoeDistributeDispatchV2(x: Tensor, expert_ids: Tensor, scales: Optional[Tens
     .ATTR(quant_mode, Int, 0)\n
     .ATTR(global_bs, Int, 0)\n
     .ATTR(expert_token_nums_type, Int, 1)\n
+    .ATTR(comm_alg, String, "")\n
     .ATTR(zero_expert_num, Int, 0)\n
     .ATTR(copy_expert_num, Int, 0)\n
     .ATTR(const_expert_num, Int, 0)\n
@@ -79436,6 +79440,7 @@ def MoeDistributeDispatchV2(x: Tensor, expert_ids: Tensor, scales: Optional[Tens
     op.attr["quant_mode"].i = quant_mode
     op.attr["global_bs"].i = global_bs
     op.attr["expert_token_nums_type"].i = expert_token_nums_type
+    op.attr["comm_alg"].s = compat_as_bytes(comm_alg)
     op.attr["zero_expert_num"].i = zero_expert_num
     op.attr["copy_expert_num"].i = copy_expert_num
     op.attr["const_expert_num"].i = const_expert_num
@@ -79471,6 +79476,7 @@ def MoeDistributeDispatchV2(x: Tensor, expert_ids: Tensor, scales: Optional[Tens
     output_index += 1
 
     return expand_x, dynamic_scales, expand_idx, expert_token_nums, ep_recv_count, tp_recv_count, expand_scales
+
 
 # This api is auto-generated from IR Cmo
 @auto_convert_to_tensor([False], [False], inputs_tensor_type=[TensorType.TT_NUMBER])
