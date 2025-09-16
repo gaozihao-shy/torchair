@@ -43355,7 +43355,7 @@ def ApplyRotaryPosEmb(query: Tensor, key: Tensor, cos: Tensor, sin: Tensor, *, l
     key = Tensor(op, output_index)
     output_index += 1
 
-    # return outputs
+
     return query, key
 
 
@@ -79168,7 +79168,9 @@ def MoeDistributeCombineAddRmsNorm(expand_x: Tensor,
 
 # This api is auto-generated from IR DistributeBarrier
 @auto_convert_to_tensor([False, False, False], [False, True, True])
-def DistributeBarrier(x_ref: Tensor, time_out: Optional[Tensor], elastic_info: Optional[Tensor], *, group: str, world_size: int, task_time_out: int=-1, dependencies=[], node_name=None):
+def DistributeBarrier(x_ref: Tensor, time_out: Optional[Tensor], elastic_info: Optional[Tensor], *, 
+    group: str, world_size: int, task_time_out: int=-1,
+    dependencies=None, node_name=None):
     """REG_OP(DistributeBarrier)\n
     .INPUT(x_ref, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT, DT_BOOL, DT_INT8, DT_INT16, DT_INT32, DT_INT64, DT_UINT8, DT_UINT16, DT_UINT32, DT_UINT64}))\n
     .OPTIONAL_INPUT(time_out, TensorType({DT_INT32}))\n
@@ -79178,6 +79180,9 @@ def DistributeBarrier(x_ref: Tensor, time_out: Optional[Tensor], elastic_info: O
     .REQUIRED_ATTR(world_size, Int)\n
     .ATTR(task_time_out, Int, -1)\n
     """
+
+    if dependencies is None:
+        dependencies=[]
 
     # process inputs
     inputs = {
