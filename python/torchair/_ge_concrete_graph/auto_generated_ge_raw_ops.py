@@ -79169,7 +79169,7 @@ def MoeDistributeCombineAddRmsNorm(expand_x: Tensor,
 # This api is auto-generated from IR DistributeBarrier
 @auto_convert_to_tensor([False, False, False], [False, True, True])
 def DistributeBarrier(x_ref: Tensor, time_out: Optional[Tensor], elastic_info: Optional[Tensor], *, 
-    group: str, world_size: int, task_time_out: int=-1,
+    group: str, world_size: int, task_time_out: int = -1,
     dependencies=None, node_name=None):
     """REG_OP(DistributeBarrier)\n
     .INPUT(x_ref, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT, DT_BOOL, DT_INT8, DT_INT16, DT_INT32, DT_INT64, DT_UINT8, DT_UINT16, DT_UINT32, DT_UINT64}))\n
@@ -79182,7 +79182,7 @@ def DistributeBarrier(x_ref: Tensor, time_out: Optional[Tensor], elastic_info: O
     """
 
     if dependencies is None:
-        dependencies=[]
+        dependencies= []
 
     # process inputs
     inputs = {
