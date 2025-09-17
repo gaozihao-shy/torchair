@@ -16,6 +16,7 @@ from torchair.configs.compiler_config import CompilerConfig
 from torchair._ge_concrete_graph import ge_converter
 from torchair._ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter as _register_fx_node_ge_converter
 from torchair.experimental.inference import use_internal_format_weight
+from torchair.core.utils import logger
 
 import torchair.inference
 import torchair.llm_datadist
