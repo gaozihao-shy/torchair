@@ -8,6 +8,7 @@ import os
 import sys
 import pkg_resources
 import torch
+import torch_npu
 
 from torchair.npu_fx_compiler import get_compiler
 from torchair.npu_fx_compiler import get_npu_backend
@@ -23,6 +24,8 @@ import torchair.llm_datadist
 import torchair.ops
 import torchair.ge
 import torchair.scope
+
+
 
 try:   
     torchair_logger = importlib.import_module("torchair.core.utils")
