@@ -4,15 +4,17 @@ import shutil
 import sys
 import contextlib
 
-import torchair
 import torch
 import unittest
 import time
 import logging
+from torch.library import Library, impl
 
+import torchair
 from torchair.core.utils import logger
 from torchair.core._backend import TorchNpuGraph
-from torchair.ge._ge_graph import GeGraph, Const, DataType, _ValueType, _GeInputInfo, _ge_dtype_to_ge_proto_dtype
+from torchair.ge._ge_graph import GeGraph, Const, DataType, _ValueType, _GeInputInfo, _ge_dtype_to_ge_proto_dtype, \
+    torch_type_to_ge_type
 from torchair._ge_concrete_graph.fx2ge_converter import ExecutorType, Placement, _normalize_ge_graph, \
     _mapping_assign_op_to_graph_output, replace_data_to_refdata, GeConcreteGraph
 from torchair._ge_concrete_graph import ge_apis as ge
@@ -21,7 +23,6 @@ from torchair.configs.compiler_config import CompilerConfig
 from torchair.core._backend import initialize_graph_engine, finalize_graph_engine
 from torchair._ge_concrete_graph.utils import _append_real_input_shape
 from torchair_st_utils import capture_stdout, generate_faked_module
-
 os.environ['TNG_LOG_LEVEL'] = '0'
 logger.setLevel(logging.DEBUG)
 

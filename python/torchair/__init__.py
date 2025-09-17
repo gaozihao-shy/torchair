@@ -25,8 +25,6 @@ import torchair.ops
 import torchair.ge
 import torchair.scope
 
-
-
 try:   
     torchair_logger = importlib.import_module("torchair.core.utils")
     logger = torchair_logger.logger
