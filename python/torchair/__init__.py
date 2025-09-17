@@ -2,8 +2,8 @@ __all__ = ['get_compiler', 'get_npu_backend', 'dynamo_export', 'CompilerConfig',
            'use_internal_format_weight', 'logger', 'register_fx_node_ge_converter',
            'patch_for_hcom']
 
-import importlib
-import logging
+# import importlib
+# import logging
 import os
 import sys
 import pkg_resources
@@ -24,14 +24,14 @@ import torchair.ops
 import torchair.ge
 import torchair.scope
 
-try:   
-    _utils = importlib.import_module("torchair.core.utils")
-    logger = _utils.logger
-    if os.environ.get("TORCH_COMPILE_DEBUG") == "1":
-        logger.setLevel(logging.DEBUG)
-        os.environ["TNG_LOG_LEVEL"] = "0"
-except Exception:
-    logger = None
+# try:   
+#     _utils = importlib.import_module("torchair.core.utils")
+#     logger = _utils.logger
+#     if os.environ.get("TORCH_COMPILE_DEBUG") == "1":
+#         logger.setLevel(logging.DEBUG)
+#         os.environ["TNG_LOG_LEVEL"] = "0"
+# except Exception:
+#     logger = None
 
 
 # Dependency library version verification
