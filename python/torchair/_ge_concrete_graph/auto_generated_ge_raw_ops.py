@@ -73,6 +73,54 @@ def Aipp(images: Tensor, params: Optional[Tensor], *, aipp_config_path: str="./a
     return features
 
 
+# This api is auto-generated from IR LightningIndexerAst
+@auto_convert_to_tensor([True], [False])
+def LightningIndexerAst(inputs: List[Tensor], *, size_of_outputs: int, score_scale: float, selected_count: int, layout_query: str="BSND", layout_key: str="PA_BSND", sparse_mode: int=3, dependencies=[], node_name=None):
+"""REG_OP(LightningIndexerAst)\n
+    .DYNAMIC_INPUT(inputs, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT, DT_INT8, DT_INT32, DT_INT64}))\n
+    .DYNAMIC_OUTPUT(outputs, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT, DT_INT8, DT_INT32, DT_INT64}))\n
+    .REQUIRED_ATTR(score_scale, Float)\n
+    .REQUIRED_ATTR(selected_count, Int)\n
+    .ATTR(layout_query, String, "BSND")\n
+    .ATTR(layout_key, String, "PA_BSND")\n
+    .ATTR(sparse_mode, Int, 3)\n
+    """
+
+    # process inputs
+    inputs = {
+        "inputs": inputs,
+    }
+
+    # process attrs
+    attrs = {
+        "score_scale": attr.Float(score_scale),
+        "selected_count": attr.Int(selected_count),
+        "layout_query": attr.Str(layout_query),
+        "layout_key": attr.Str(layout_key),
+        "sparse_mode": attr.Int(sparse_mode),
+    }
+
+    # process outputs
+    outputs = [
+    ("outputs", size_of_outputs),
+    ]
+
+    return ge_op(
+        op_type="LightningIndexerAst",
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
+        dependencies=dependencies,
+        ir=IrDef("LightningIndexerAst") \
+        .dynamic_input("inputs", "DT_FLOAT16, DT_BF16, DT_FLOAT, DT_INT8, DT_INT32, DT_INT64") \
+        .required_attr("score_scale", attr.Float) \
+        .required_attr("selected_count", attr.Int) \
+        .attr("layout_query", attr.Str("BSND")) \
+        .attr("layout_key", attr.Str("PA_BSND")) \
+        .attr("sparse_mode", attr.Int(3)) \
+        .dynamic_output("outputs" , "DT_FLOAT16, DT_BF16, DT_FLOAT, DT_INT8, DT_INT32, DT_INT64")
+    )
+
 # This api is auto-generated from IR GeluV2
 @auto_convert_to_tensor([False], [False])
 def GeluV2(x: Tensor, *, approximate: str="none", dependencies=[], node_name=None): 
