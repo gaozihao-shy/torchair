@@ -34,10 +34,9 @@ try:
 except Exception:
     logger = None
 
-if "torch_npu" in sys.modules:
-    del sys.modules["torch_nou"]
+del sys.modules["torch_nou"]
 
-    
+
 # Dependency library version verification
 protobuf_version = pkg_resources.get_distribution("protobuf").version
 
