@@ -17,6 +17,7 @@ class ASCGraph:
     def __init__(self, *, name="graph"):
         super().__init__()
         self.name = name
+        sfa
         self._op_count: Dict[str:int] = defaultdict(lambda: 0)
         self.size_vars = set()
         self.axis_vars = dict()
