@@ -200,6 +200,5 @@ def main():
         setup_ascend_sdk(env_snapshot.get(_ASCEND_SDK_ENV))
 
 
-
 if __name__ == '__main__':
     main()
