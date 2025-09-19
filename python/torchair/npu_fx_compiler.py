@@ -280,10 +280,12 @@ def _view_to_reshape(graph_module: torch.fx.GraphModule):
 
 def _optimize_fx(graph_module: torch.fx.GraphModule):
     # More optimization passes here
+    from torchair.fx_pass import optimize_view_inplace_pattern
+    graph_module = optimize_view_inplace_pattern(graph_module)
     graph_module = _optimize_sym_input(graph_module)
-    logger.debug('after sym input optimization, graph is %s', graph_module.graph)
     _view_to_reshape(graph_module)
-    logger.debug('after view to reshape optimization, graph is %s', graph_module.graph)
+
+    logger.debug('after fx graph optimization, graph is %s', graph_module.graph)
     return graph_module
 
 
