@@ -76,7 +76,7 @@ def Aipp(images: Tensor, params: Optional[Tensor], *, aipp_config_path: str="./a
 # This api is auto-generated from IR LightningIndexerAst
 @auto_convert_to_tensor([True], [False])
 def LightningIndexerAst(inputs: List[Tensor], *, size_of_outputs: int, score_scale: float, selected_count: int, layout_query: str="BSND", layout_key: str="PA_BSND", sparse_mode: int=3, dependencies=[], node_name=None):
-"""REG_OP(LightningIndexerAst)\n
+    """REG_OP(LightningIndexerAst)\n
     .DYNAMIC_INPUT(inputs, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT, DT_INT8, DT_INT32, DT_INT64}))\n
     .DYNAMIC_OUTPUT(outputs, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT, DT_INT8, DT_INT32, DT_INT64}))\n
     .REQUIRED_ATTR(score_scale, Float)\n
