@@ -81388,7 +81388,7 @@ def SelectedFlashAttention(query: Tensor, key: Tensor, value: Tensor, selected_i
 @auto_convert_to_tensor([False, False, False, False, False, False], [False, False, False, True, True, True])
 def LightningIndexer(query: Tensor, key: Tensor, weights: Tensor, actual_seq_lengths_query: Optional[Tensor],
     actual_seq_lengths_key: Optional[Tensor], block_table: Optional[Tensor], *,
-    score_scale: float=1.000000, layout_query: str="BSND", layout_key: str="PA_BSND",
+    layout_query: str="BSND", layout_key: str="PA_BSND",
     selected_count: int=2048, sparse_mode: int=3, dependencies=[], node_name=None):
     """REG_OP(LightningIndexer)
     .INPUT(query, TensorType({DT_BF16}))
@@ -81398,7 +81398,6 @@ def LightningIndexer(query: Tensor, key: Tensor, weights: Tensor, actual_seq_len
     .OPTIONAL_INPUT(actual_seq_lengths_key, TensorType({DT_INT32}))
     .OPTIONAL_INPUT(block_table, TensorType({DT_INT32}))
     .OUTPUT(selected_indices, TensorType({DT_INT32}))
-    .ATTR(score_scale, Float, 1.0)
     .ATTR(layout_query, String, "BSND")
     .ATTR(layout_key, String, "PA_BSND")
     .ATTR(selected_count, Int, 2048)
@@ -81449,7 +81448,6 @@ def LightningIndexer(query: Tensor, key: Tensor, weights: Tensor, actual_seq_len
         op.input_desc[-1].name = "block_table"
 
     # process attrs
-    op.attr["score_scale"].f = score_scale
     op.attr["layout_query"].s = compat_as_bytes(layout_query)
     op.attr["layout_key"].s = compat_as_bytes(layout_key)
     op.attr["selected_count"].i = selected_count

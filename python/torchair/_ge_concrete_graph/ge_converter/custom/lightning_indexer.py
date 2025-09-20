@@ -18,7 +18,6 @@ def convert_npu_lightning_indexer(
     query: Tensor,
     key: Tensor,
     weights: Tensor,
-    score_scale: float,
     *,
     actual_seq_lengths_query: Optional[Tensor] = None,
     actual_seq_lengths_key: Optional[Tensor] = None,
@@ -31,7 +30,7 @@ def convert_npu_lightning_indexer(
 ):
     # 禁止单独修改此函数，请同步修改传device tensor的actual seq length接口
 
-    return ge.LightningIndexer(query, key, weights, score_scale=score_scale,
+    return ge.LightningIndexer(query, key, weights,
         actual_seq_lengths_query=actual_seq_lengths_query, actual_seq_lengths_key=actual_seq_lengths_key,
         block_table=block_table, layout_query=layout_query, layout_key=layout_key,
         selected_count=selected_count, sparse_mode=sparse_mode)
