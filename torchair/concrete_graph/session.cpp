@@ -58,7 +58,7 @@ Status Session::Initialize(const std::map<std::string, std::string> &options) {
     }
     if (option.first == "ge_dump_with_acl_config") {
       TNG_RETURN_IF_ERROR(AclDumpConfigInit(option.second));
-      aclmd_initialzed_ = true;
+      aclmd_initialized_ = true;
       continue;
     }
     ge_options[option.first.c_str()] = option.second.c_str();
@@ -119,7 +119,7 @@ Status Session::Finalize() {
     TNG_LOG(DEBUG) << "ACL synchronize device success in Finalize.";
   }
 
-  if (aclmd_initialzed_) {
+  if (aclmd_initialized_) {
     (void)AclDumpConfigFinalize();
   }
 
