@@ -136,7 +136,8 @@ def convert_print(tensors: List[Tensor],
             tensor_shape = ge.Shape(converted_tensor)
             printable_tensors.extend([converted_tensor, tensor_shape])    
     else:
-        printable_tensors = [ge.Cast(t, dst_type=DataType.DT_FLOAT) if t.dtype == DataType.DT_BF16 else t for t in tensors]
+        printable_tensors = [ge.Cast(t, dst_type=DataType.DT_FLOAT) if t.dtype == DataType.DT_BF16 
+                             else t for t in tensors]
 
     msg = ge.StringFormat(printable_tensors, template=msg_format, placeholder=placeholder, summarize=summarize_size)
     ge.PrintV2(msg)
