@@ -637,6 +637,7 @@ class GeConcreteGraph(ConcreteGraphBase):
         self._all_meta_tensor_input = {}
         self._fx_graph = None
         self._has_empty_tensor = False
+        initialize_graph_engine(self._normalize_ge_global_option())
 
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
         """
@@ -1224,17 +1225,24 @@ class GeConcreteGraph(ConcreteGraphBase):
         self.graph.auto_tune(inputs)
         self._auto_tune_times += 1
         logger.info(f"End auto tune for round {self._auto_tune_times - 1}")
-
-    def _normalize_ge_option(self):
+    
+    def _normalize_ge_global_option(self):
         # Initialize based on global options
-        local_compile_options, global_compile_options = self.config.as_dict()
+        _, global_compile_options = self.config.as_dict()
         global_compile_options["ge.exec.staticMemoryPolicy"] = "2"
         global_compile_options["ge.opSelectImplmode"] = "high_precision"
         logger.info("global compile options:")
         for k, v in global_compile_options.items():
             logger.info(f"  {k}: {v}")
+        return global_compile_options
+        
+
+    def _normalize_ge_option(self):
+        # Initialize based on global options
+        global_compile_options = self._normalize_ge_global_option()        
 
         # Update local options
+        local_compile_options, _ = self.config.as_dict()
         output_reuse_indexes = [x for x in range(len(self.outputs)) if x not in self._graph_output_ref_input.keys()]
         if len(output_reuse_indexes) != 0:
             # support output memory reuse while output is not ref to input
