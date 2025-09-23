@@ -14,7 +14,7 @@ from ._lib import lib
 
 lib.define(
     """
-    print(Tensor[] tensors, str msg_format, str placeholder, int summarize_size,bool tensor_detail) -> None
+    print(Tensor[] tensors, str msg_format, str placeholder, int summarize_size, bool tensor_detail) -> None
     """
 )
 has_side_effect(torch.ops.air.print.default)
