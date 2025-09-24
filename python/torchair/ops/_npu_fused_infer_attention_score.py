@@ -128,7 +128,7 @@ def convert_npu_npu_fused_infer_attention_score_tensor(
         value_shared_prefix_shape = ge.Mul(shape, const)
         value_shared_prefix = ge.Bitcast(value_shared_prefix, type=DataType.DT_INT4)
         value_shared_prefix = ge.Reshape(value_shared_prefix, value_shared_prefix_shape)
-
+    # 增加位置
     key_list = [key]
     value_list = [value]
     dequant_scale_query = None
