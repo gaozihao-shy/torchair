@@ -128,6 +128,22 @@ def convert_npu_npu_fused_infer_attention_score_tensor(
         value_shared_prefix_shape = ge.Mul(shape, const)
         value_shared_prefix = ge.Bitcast(value_shared_prefix, type=DataType.DT_INT4)
         value_shared_prefix = ge.Reshape(value_shared_prefix, value_shared_prefix_shape)
+    
+    query_shape = ge.Shape(query)
+    if input_layout == 'BSH' or input_layout == 'BSND':
+        s1_size = query_shape[1]
+    elif input_layout == 'BNSD':
+        s1_size = query_shape[2]
+
+    is_valid_layout = input_layout in {'BSH', 'BSND', 'BNSD'}
+    no_rope = query_rope is None and key_rope is None
+    
+    if is_valid_layout and no_rope and s1_size == 1:
+        sparse_mode = 0
+        pre_tokens = 2147483647
+        next_tokens = 2147483647
+        actual_seq_lengths = None
+        query_padding_size = None
 
     key_list = [key]
     value_list = [value]
