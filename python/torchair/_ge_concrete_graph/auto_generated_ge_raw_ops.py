@@ -80966,3 +80966,190 @@ def MoeUpdateExpert(expert_ids: Tensor,
         .output("balanced_expert_ids", "DT_INT32, DT_INT64")\
         .output("balanced_active_mask", "DT_BOOL")
     )
+
+
+# This api is auto-generated from IR MlaPreprocess
+@auto_convert_to_tensor([False, False, False, False, False, False, False, False, False, False,
+False, False, False, False, False, False, False, False, False, False, False, False, False, False],[False, False, False, False, False, False, False, False, False, False,
+False, False, False, False, False, False, False, False, False, False, False, False, False, False])
+def MlaPreprocess(input: Tensor, gamma_0: Tensor, beta_0: Tensor, quant_scale_0: Tensor, quant_offset_0: Tensor, wdqkv: Tensor, descale_0: Tensor, bias_0: Tensor, gamma_1: Tensor, beta_1: Tensor, quant_scale_1: Tensor, quant_offset_1: Tensor, wuq: Tensor, descale_1: Tensor, bias_1: Tensor, gamma_2: Tensor, cos: Tensor, sin: Tensor, wuk: Tensor, kv_cache: Tensor, kv_cache_rope: Tensor, slot_mapping: Tensor, ctkv_scale: Tensor, q_nope_scale: Tensor, *, wdq_dim: int=128, q_rope_dim: int=64, k_rope_dim: int=64, epsilon: float=1e-05, q_rotary_coeff: int=2, k_rotary_coeff: int=2, transepose_wdq: bool=True, transepose_wuq: bool=True, transepose_wuk: bool=True, cache_mode: int=0, quant_mode: int=0, do_rms_norm: bool=True, wdkv_split_count: int=1,  dependencies=[], node_name=None):
+    """REG_OP(MlaPreprocess)\n
+    .INPUT(input, ge::TensorType::ALL())\n
+    .INPUT(gamma_0, ge::TensorType::ALL())\n
+    .INPUT(beta_0, ge::TensorType::ALL())\n
+    .INPUT(quant_scale_0, ge::TensorType::ALL())\n
+    .INPUT(quant_offset_0, ge::TensorType::ALL())\n
+    .INPUT(wdqkv, ge::TensorType::ALL())\n
+    .INPUT(descale_0, ge::TensorType::ALL())\n
+    .INPUT(bias_0, ge::TensorType::ALL())\n
+    .INPUT(gamma_1, ge::TensorType::ALL())\n
+    .INPUT(beta_1, ge::TensorType::ALL())\n
+    .INPUT(quant_scale_1, ge::TensorType::ALL())\n
+    .INPUT(quant_offset_1, ge::TensorType::ALL())\n
+    .INPUT(wuq, ge::TensorType::ALL())\n
+    .INPUT(descale_1, ge::TensorType::ALL())\n
+    .INPUT(bias_1, ge::TensorType::ALL())\n
+    .INPUT(gamma_2, ge::TensorType::ALL())\n
+    .INPUT(cos, ge::TensorType::ALL())\n
+    .INPUT(sin, ge::TensorType::ALL())\n
+    .INPUT(wuk, ge::TensorType::ALL())\n
+    .INPUT(kv_cache, ge::TensorType::ALL())\n
+    .INPUT(kv_cache_rope, ge::TensorType::ALL())\n
+    .INPUT(slot_mapping, ge::TensorType::ALL())\n
+    .INPUT(ctkv_scale, ge::TensorType::ALL())\n
+    .INPUT(q_nope_scale, ge::TensorType::ALL())\n
+    .OUTPUT(q_out, ge::TensorType::ALL())\n
+    .OUTPUT(kv_cache, ge::TensorType::ALL())\n
+    .OUTPUT(q_rope_out, ge::TensorType::ALL())\n
+    .OUTPUT(kv_cache_rope, ge::TensorType::ALL())\n
+    .ATTR(wdq_dim, Int, 128)\n
+    .ATTR(q_rope_dim, Int, 64)\n
+    .ATTR(k_rope_dim, Int, 64)\n
+    .ATTR(epsilon, Float, 1e-05)\n
+    .ATTR(q_rotary_coeff, Int, 2)\n
+    .ATTR(k_rotary_coeff, Int, 2)\n
+    .ATTR(transepose_wdq, Bool, true)\n
+    .ATTR(transepose_wuq, Bool, true)\n
+    .ATTR(transepose_wuk, Bool, true)\n
+    .ATTR(cache_mode, Int, 0)\n
+    .ATTR(quant_mode, Int, 0)\n
+    .ATTR(do_rms_norm, Bool, true)\n
+    .ATTR(wdkv_split_count, Int, 1)\n
+"""
+
+    op = get_default_ge_graph().op.add()
+    op.type = "MlaPreprocess"
+    op.name = next_unique_name(node_name, "MlaPreprocess")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    op.input.append(input.tensor)
+    op.input_desc.add().CopyFrom(input.desc)
+    op.input_desc[-1].name = "input"
+
+    op.input.append(gamma_0.tensor)
+    op.input_desc.add().CopyFrom(gamma_0.desc)
+    op.input_desc[-1].name = "gamma_0"
+
+    op.input.append(beta_0.tensor)
+    op.input_desc.add().CopyFrom(beta_0.desc)
+    op.input_desc[-1].name = "beta_0"
+
+    op.input.append(quant_scale_0.tensor)
+    op.input_desc.add().CopyFrom(quant_scale_0.desc)
+    op.input_desc[-1].name = "quant_scale_0"
+
+    op.input.append(quant_offset_0.tensor)
+    op.input_desc.add().CopyFrom(quant_offset_0.desc)
+    op.input_desc[-1].name = "quant_offset_0"
+
+    op.input.append(wdqkv.tensor)
+    op.input_desc.add().CopyFrom(wdqkv.desc)
+    op.input_desc[-1].name = "wdqkv"
+
+    op.input.append(descale_0.tensor)
+    op.input_desc.add().CopyFrom(descale_0.desc)
+    op.input_desc[-1].name = "descale_0"
+
+    op.input.append(bias_0.tensor)
+    op.input_desc.add().CopyFrom(bias_0.desc)
+    op.input_desc[-1].name = "bias_0"
+
+    op.input.append(gamma_1.tensor)
+    op.input_desc.add().CopyFrom(gamma_1.desc)
+    op.input_desc[-1].name = "gamma_1"
+
+    op.input.append(beta_1.tensor)
+    op.input_desc.add().CopyFrom(beta_1.desc)
+    op.input_desc[-1].name = "beta_1"
+
+    op.input.append(quant_scale_1.tensor)
+    op.input_desc.add().CopyFrom(quant_scale_1.desc)
+    op.input_desc[-1].name = "quant_scale_1"
+
+    op.input.append(quant_offset_1.tensor)
+    op.input_desc.add().CopyFrom(quant_offset_1.desc)
+    op.input_desc[-1].name = "quant_offset_1"
+
+    op.input.append(wuq.tensor)
+    op.input_desc.add().CopyFrom(wuq.desc)
+    op.input_desc[-1].name = "wuq"
+
+    op.input.append(descale_1.tensor)
+    op.input_desc.add().CopyFrom(descale_1.desc)
+    op.input_desc[-1].name = "descale_1"
+
+    op.input.append(bias_1.tensor)
+    op.input_desc.add().CopyFrom(bias_1.desc)
+    op.input_desc[-1].name = "bias_1"
+
+    op.input.append(gamma_2.tensor)
+    op.input_desc.add().CopyFrom(gamma_2.desc)
+    op.input_desc[-1].name = "gamma_2"
+
+    op.input.append(cos.tensor)
+    op.input_desc.add().CopyFrom(cos.desc)
+    op.input_desc[-1].name = "cos"
+
+    op.input.append(sin.tensor)
+    op.input_desc.add().CopyFrom(sin.desc)
+    op.input_desc[-1].name = "sin"
+
+    op.input.append(wuk.tensor)
+    op.input_desc.add().CopyFrom(wuk.desc)
+    op.input_desc[-1].name = "wuk"
+
+    op.input.append(kv_cache.tensor)
+    op.input_desc.add().CopyFrom(kv_cache.desc)
+    op.input_desc[-1].name = "kv_cache"
+
+    op.input.append(kv_cache_rope.tensor)
+    op.input_desc.add().CopyFrom(kv_cache_rope.desc)
+    op.input_desc[-1].name = "kv_cache_rope"
+
+    op.input.append(slot_mapping.tensor)
+    op.input_desc.add().CopyFrom(slot_mapping.desc)
+    op.input_desc[-1].name = "slot_mapping"
+
+    op.input.append(ctkv_scale.tensor)
+    op.input_desc.add().CopyFrom(ctkv_scale.desc)
+    op.input_desc[-1].name = "ctkv_scale"
+
+    op.input.append(q_nope_scale.tensor)
+    op.input_desc.add().CopyFrom(q_nope_scale.desc)
+    op.input_desc[-1].name = "q_nope_scale"
+
+    # process attrs
+    op.attr["wdq_dim"].i = wdq_dim #i
+    op.attr["q_rope_dim"].i = q_rope_dim #i
+    op.attr["k_rope_dim"].i = k_rope_dim #i
+    op.attr["epsilon"].f = epsilon
+    op.attr["q_rotary_coeff"].i = q_rotary_coeff
+    op.attr["k_rotary_coeff"].i = k_rotary_coeff
+    op.attr["transepose_wdq"].b = transepose_wdq
+    op.attr["transepose_wuq"].b = transepose_wuq
+    op.attr["transepose_wuk"].b = transepose_wuk
+    op.attr["cache_mode"].i = cache_mode
+    op.attr["quant_mode"].i = quant_mode
+    op.attr["do_rms_norm"].b = do_rms_norm
+    op.attr["wdkv_split_count"].i = wdkv_split_count
+
+    # process outputs
+    output_index = 0
+    op.output_desc.add().name = "q_out"
+    q_out = Tensor(op, output_index)
+    output_index += 1
+    op.output_desc.add().name = "kv_cache"
+    kv_cache = Tensor(op, output_index)
+    output_index += 1
+    op.output_desc.add().name = "q_rope_out"
+    q_rope_out = Tensor(op, output_index)
+    output_index += 1
+    op.output_desc.add().name = "kv_cache_rope"
+    kv_cache_rope = Tensor(op, output_index)
+    output_index += 1
+
+    return q_out, kv_cache, q_rope_out, kv_cache_rope
