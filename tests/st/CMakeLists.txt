@@ -16,6 +16,7 @@ add_custom_command(OUTPUT ST_TESTCASES
         COMMAND cp ${CMAKE_BINARY_DIR}/stubs/_privateuse1_backend.so ${CMAKE_BINARY_DIR}/st
         COMMAND cp ${CMAKE_BINARY_DIR}/stubs/libaoe_tuning.so ${CMAKE_BINARY_DIR}/st
         COMMAND cp ${CMAKE_BINARY_DIR}/stubs/libopapi.so ${CMAKE_BINARY_DIR}/st
+        COMMAND cp ${CMAKE_CURRENT_LIST_DIR}/tests/st/torchair_logger_debug.py ${CMAKE_BINARY_DIR}/st
         DEPENDS _privateuse1_backend libaoe_tuning libopapi
         VERBATIM)
 
@@ -32,6 +33,7 @@ add_custom_target(run_torchair_py_cases ALL
         COMMAND ${PYTHON_BIN_PATH} -m unittest torchair_print_st
         COMMAND ${PYTHON_BIN_PATH} -m unittest torchair_explicit_order_st
         COMMAND ${PYTHON_BIN_PATH} -m unittest torchair_aclgraph_st
+        COMMAND ${PYTHON_BIN_PATH} -m unittest tests/st/torchair_logger_debug
         DEPENDS install_torchair ST_TESTCASES
         VERBATIM)
 
