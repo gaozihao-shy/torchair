@@ -230,7 +230,7 @@ def _is_unique_input_name_in_graph(graph_name_key, input_node_name):
     return False
 
 
-def replace_data_to_refdata(graph, ref_input_idx, inputs):
+def replace_data_to_refdata(graph, ref_input_idx, inputs, inputs_name):
     replaced_map = {}
     for op in graph.op:
         if op.type != "Data":
@@ -242,8 +242,9 @@ def replace_data_to_refdata(graph, ref_input_idx, inputs):
             shape_str = "_".join(str(x) for x in input_tensor.shape)
             stride_str = "_".join(str(x) for x in input_tensor.stride())
             offset_str = str(input_tensor.storage_offset())
-            new_refdata_name = "RefData_" + shape_str + "_" + stride_str + "_" + offset_str + "_" + str(
-                id(input_tensor))
+            # new_refdata_name = "RefData_" + shape_str + "_" + stride_str + "_" + offset_str + "_" + str(
+            #     id(input_tensor))
+            new_refdata_name = inputs_name[data_idx]
             if _is_unique_input_name_in_graph(graph.name, new_refdata_name):
                 logger.debug("Replace %s:RefData with %s:%s in graph %s", new_refdata_name, op.name, op.type,
                              graph.name)
