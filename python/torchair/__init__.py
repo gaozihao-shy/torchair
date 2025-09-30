@@ -1,14 +1,17 @@
+import os
+import logging
+from torchair.core.utils import logger
+if os.environ.get("TORCH_COMPILE_DEBUG") == "1":
+    os.environ["TNG_LOG_LEVEL"] = "0"
+    logger.setLevel(logging.DEBUG)
+
 __all__ = ['get_compiler', 'get_npu_backend', 'dynamo_export', 'CompilerConfig',
            'use_internal_format_weight', 'logger', 'register_fx_node_ge_converter',
            'patch_for_hcom']
 
-import importlib
-import logging
-import os
 import sys
-import pkg_resources
 import torch
-import torch_npu
+import pkg_resources
 
 from torchair.npu_fx_compiler import get_compiler
 from torchair.npu_fx_compiler import get_npu_backend
@@ -17,22 +20,12 @@ from torchair.configs.compiler_config import CompilerConfig
 from torchair._ge_concrete_graph import ge_converter
 from torchair._ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter as _register_fx_node_ge_converter
 from torchair.experimental.inference import use_internal_format_weight
-from torchair.core.utils import logger
 
 import torchair.inference
 import torchair.llm_datadist
 import torchair.ops
 import torchair.ge
 import torchair.scope
-
-try:   
-    torchair_logger = importlib.import_module("torchair.core.utils")
-    logger = torchair_logger.logger
-    if os.environ.get("TORCH_COMPILE_DEBUG") == "1":
-        logger.setLevel(logging.DEBUG)
-        os.environ["TNG_LOG_LEVEL"] = "0"
-except Exception:
-    logger = None
 
 
 # Dependency library version verification
