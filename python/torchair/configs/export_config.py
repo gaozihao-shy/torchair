@@ -27,6 +27,7 @@ class _ExportConfig(NpuBaseConfig):
 
     def as_dict(self):
         if self.export_mode:
-            export_option = {'export_path_dir': self.export_path_dir, 'export_name': self.export_name}
+            export_option = {'export_path_dir': self.export_path_dir, 'export_name': self.export_name,
+                             'inputs_name': self.inputs_name}
             return export_option, {}
         return {}, {}
