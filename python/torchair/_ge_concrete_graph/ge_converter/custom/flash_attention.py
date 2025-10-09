@@ -144,6 +144,8 @@ def convert_npu_npu_mla_prolog(
     rmsnorm_epsilon_cq: float = 1e-5,
     rmsnorm_epsilon_ckv: float = 1e-5,
     cache_mode: str = "PA_BSND",
+    qc_qr_scale: float = 1.0,
+    kc_scale: float = 1.0,
     meta_outputs: TensorSpec = None
 ):
 
@@ -154,7 +156,8 @@ def convert_npu_npu_mla_prolog(
         dequant_scale_w_dq=dequant_scale_w_dq, dequant_scale_w_uq_qr=dequant_scale_w_uq_qr,
         dequant_scale_w_dkv_kr=dequant_scale_w_dkv_kr, quant_scale_ckv=quant_scale_ckv,
         quant_scale_ckr=quant_scale_ckr, smooth_scales_cq=smooth_scales_cq,
-        rmsnorm_epsilon_cq=rmsnorm_epsilon_cq, rmsnorm_epsilon_ckv=rmsnorm_epsilon_ckv, cache_mode=cache_mode)
+        rmsnorm_epsilon_cq=rmsnorm_epsilon_cq, rmsnorm_epsilon_ckv=rmsnorm_epsilon_ckv, cache_mode=cache_mode, 
+        qc_qr_scale=qc_qr_scale, kc_scale=kc_scale)
 
 
 @register_fx_node_ge_converter(torch.ops.npu.npu_mla_prolog_v2.default)
@@ -182,6 +185,8 @@ def convert_npu_npu_mla_prolog_v2(
     rmsnorm_epsilon_cq: float = 1e-5,
     rmsnorm_epsilon_ckv: float = 1e-5,
     cache_mode: str = "PA_BSND",
+    qc_qr_scale: float = 1.0,
+    kc_scale: float = 1.0,
     meta_outputs: TensorSpec = None
 ):
 
@@ -192,4 +197,5 @@ def convert_npu_npu_mla_prolog_v2(
         dequant_scale_w_dq=dequant_scale_w_dq, dequant_scale_w_uq_qr=dequant_scale_w_uq_qr,
         dequant_scale_w_dkv_kr=dequant_scale_w_dkv_kr, quant_scale_ckv=quant_scale_ckv,
         quant_scale_ckr=quant_scale_ckr, smooth_scales_cq=smooth_scales_cq,
-        rmsnorm_epsilon_cq=rmsnorm_epsilon_cq, rmsnorm_epsilon_ckv=rmsnorm_epsilon_ckv, cache_mode=cache_mode)
+        rmsnorm_epsilon_cq=rmsnorm_epsilon_cq, rmsnorm_epsilon_ckv=rmsnorm_epsilon_ckv, cache_mode=cache_mode,
+        qc_qr_scale=qc_qr_scale, kc_scale=kc_scale)
