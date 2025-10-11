@@ -1815,8 +1815,6 @@ REG_OP(MlaProlog)
     .ATTR(rmsnorm_epsilon_cq, Float, 1e-05)
     .ATTR(rmsnorm_epsilon_ckv, Float, 1e-05)
     .ATTR(cache_mode, String, "PA_BSND")
-    .ATTR(qc_qr_scale, Float, 1.0)
-    .ATTR(kc_scale, Float, 1.0)
     .OP_END_FACTORY_REG(MlaProlog)
 
 REG_OP(MlaPrologV2)
