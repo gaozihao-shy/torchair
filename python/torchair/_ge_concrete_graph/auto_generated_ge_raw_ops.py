@@ -80966,3 +80966,67 @@ def MoeUpdateExpert(expert_ids: Tensor,
         .output("balanced_expert_ids", "DT_INT32, DT_INT64")\
         .output("balanced_active_mask", "DT_BOOL")
     )
+
+# This api is auto-generated from IR GroupedMatmulSwigluQuant
+@auto_convert_to_tensor([False, False, False, False, False, False], [False, False, False, False, True, False])
+def GroupedMatmulSwigluQuant(x: Tensor,
+                             weight: Tensor,
+                             weight_scale: Tensor,
+                             x_scale: Tensor,
+                             weight_assistance_matrix: Optional[Tensor],
+                             group_list: Tensor,
+                             *,
+                             is_enable_weight_assistance_matrix: bool=True,
+                             dequant_mode: int=0,
+                             dependencies=[],
+                             node_name=None):
+    """REG_OP(GroupedMatmulSwigluQuant)\n
+    .INPUT(x, TensorType({DT_INT8}))\n
+    .INPUT(weight, TensorType({DT_INT8, DT_INT4}))\n
+    .INPUT(weight_scale, TensorType({DT_FLOAT, DT_BF16, DT_FLOAT16, DT_UINT64}))\n
+    .INPUT(x_scale, TensorType({DT_FLOAT}))\n
+    .OPTIONAL_INPUT(weight_assistance_matrix, TensorType({DT_FLOAT}))\n
+    .INPUT(group_list, TensorType({DT_INT64}))\n
+    .ATTR(is_enable_weight_assistance_matrix, Bool, true)\n
+    .ATTR(dequant_mode, Int, 0)\n
+    .OUTPUT(y, TensorType({DT_INT8}))\n
+    .OUTPUT(y_scale, TensorType({DT_FLOAT}))\n
+    """
+
+    inputs = {
+        "x": x,
+        "weight": weight,
+        "weight_scale": weight_scale,
+        "x_scale": x_scale,
+        "weight_assistance_matrix": weight_assistance_matrix,
+        "group_list": group_list,
+    }
+
+    attrs = {
+        "is_enable_weight_assistance_matrix": attr.Bool(is_enable_weight_assistance_matrix),
+        "dequant_mode": attr.Int(dequant_mode),
+    }
+
+    outputs = [
+        "y",
+        "y_scale",
+    ]
+
+    return ge_op(
+        op_type="GroupedMatmulSwigluQuant",
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
+        dependencies=dependencies,
+        ir=IrDef("GroupedMatmulSwigluQuant")\
+        .input("x", "DT_INT8")\
+        .input("weight", "DT_INT8, DT_INT4")\
+        .input("weight_scale", "DT_FLOAT, DT_BF16, DT_FLOAT16, DT_UINT64")\
+        .input("x_scale", "DT_FLOAT")\
+        .optional_input("weight_assistance_matrix", "DT_FLOAT")\
+        .input("group_list", "DT_INT64")\
+        .attr("is_enable_weight_assistance_matrix", attr.Bool(True))\
+        .attr("dequant_mode", attr.Int(0))\
+        .output("y", "DT_INT32, DT_INT64")\
+        .output("y_scale", "DT_FLOAT")
+    )
