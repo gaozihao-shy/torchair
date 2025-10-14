@@ -178,7 +178,16 @@ def torch_type_to_ge_type(dtype, m=DataType):
     if dtype == torch.quint4x2:
         return m.DT_INT4
 
-    raise RuntimeError(f"Unsupported torch type {dtype} by ge")
+    for type_name, ge_type in [
+        ("uint16", m.DT_UINT16),
+        ("uint32", m.DT_UINT32),
+        ("uint64", m.DT_UINT64),
+        ("qint16", m.DT_QINT16),
+    ]:
+        if hasattr(torch, type_name) and dtype == getattr(torch, type_name):
+            return ge_type
+
+    raise RuntimeError(f"Unsupported convert torch type {dtype} to ge type")
 
 
 def ge_type_to_torch_type(dtype: DataType) -> torch.dtype:
@@ -1422,3 +1431,58 @@ def assert_args_checkout(arg_flag, message=None):
             raise AssertionError
         else:
             raise AssertionError(message)
+
+
+def torch_args_to_ge_args(*args, ge_support_info, op_type):
+    from torchair.ge.attr import _ATTR_TYPE_MAP
+    ge_inputs = ge_support_info.get("ge_inputs", {})
+    ge_attrs = ge_support_info.get("ge_attrs", {})
+    ge_outputs = ge_support_info.get("ge_outputs", {})
+
+    total_expected = len(ge_inputs) + len(ge_attrs)
+    if len(args) != total_expected:
+        raise IndexError(
+            f"Failed to parse AscendIR: The AscendIR {op_type} expected {total_expected} args but got {len(args)}, " 
+            f"please check converter input nums and AscendIR input nums, "
+            f"can set torchair.logger.setLevel(logging.info) to check the auto generate converter code.")
+
+    inputs = {}
+    for idx, (name, expected_type) in enumerate(ge_inputs.items()):
+        val = args[idx]
+        if isinstance(val, Tensor):
+            inputs[name] = val
+        elif isinstance(val, list):
+            if expected_type != "dynamic":
+                raise TypeError(
+                    f"Failed to parse AscendIR: The AscendIR {op_type} input '{name}' is not dynamic but got list, "
+                    f"please check converter input type, "
+                    f"can set torchair.logger.setLevel(logging.info) to check the auto generate converter code.")
+            inputs[name] = val
+        else:
+            raise TypeError(
+                f"Failed to parse AscendIR: The AscendIR {op_type} input '{name}' "
+                f"has unsupported ascend type {type(val).__name__}, "
+                f"please check converter input type can match the AscendIR register, "
+                f"can set torchair.logger.setLevel(logging.info) to check the auto generate converter code.")
+
+
+    attrs = {}
+    for j, (name, vt_tag) in enumerate(ge_attrs.items(), start=len(ge_inputs)):
+        val = args[j]
+        constructor = _ATTR_TYPE_MAP.get(vt_tag)
+        if constructor is None:
+            raise ValueError(f"Failed to parse AscendIR: The AscendIR {op_type} "
+                             f"has unsupported attr type '{vt_tag}' for '{name}', "
+                             f"please check converter attr type can match the AscendIR register, "
+                             f"can set torchair.logger.setLevel(logging.info) to "
+                             f"check the auto generate converter code.")
+
+        if isinstance(val, torch.dtype):
+            ge_type = torch_type_to_ge_type(val)
+            attrs[name] = constructor(ge_type)
+            continue
+        
+        attrs[name] = constructor(val)
+
+    outputs = list(ge_outputs.keys())
+    return {"inputs": inputs, "attrs": attrs, "outputs": outputs}

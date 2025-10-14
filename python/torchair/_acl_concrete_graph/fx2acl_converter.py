@@ -5,6 +5,7 @@ from typing import List, Optional, Callable, Any, Dict, Tuple, Union
 import functools
 import logging
 import sys
+import warnings
 import sympy
 
 import torch
@@ -13,6 +14,7 @@ from torch._subclasses.fake_tensor import is_fake
 from torch.fx.node import Argument, Target
 from torch.profiler import record_function
 from torch.types import Device, Number
+from packaging import version
 
 try:
     from torch._dynamo.allowed_functions import is_builtin_callable
@@ -41,7 +43,8 @@ class AclConcreteGraph(ConcreteGraphBase):
         stream (Optional[Any], optional): Execution stream for asynchronous operations. Defaults to None.
         capture_error_mode (str, optional): Error handling mode during graph capture. Defaults to "global".
         num_warmup_iters (int, optional): Number of warm-up iterations before capturing the graph. Defaults to 0.
-    """    
+    """
+
     def __init__(self, config: CompilerConfig, name="graph", pool=None, stream=None,
                  capture_error_mode: str = "global", num_warmup_iters=0):
         try:
@@ -53,7 +56,6 @@ class AclConcreteGraph(ConcreteGraphBase):
         # for AclConcreteGraph only
         self._config = config
         self._meta_inputs = []
-        self._meta_outputs = []
         self._fx_input_names = []
         self._all_sym_input_idx = {}
         self._all_meta_tensor_input = {}
@@ -66,8 +68,10 @@ class AclConcreteGraph(ConcreteGraphBase):
             capture_error_mode=capture_error_mode,
             num_warmup_iters=num_warmup_iters,
             fx_graph_name=name,
-            user_inputs_mapping=OrderedDict()
+            user_inputs_mapping=OrderedDict(),
+            parameter_user_inputs=[]
         )
+        self._tensor_constant_dict = {}
 
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
         """
@@ -83,9 +87,15 @@ class AclConcreteGraph(ConcreteGraphBase):
         
         Returns:
             Any: Output tensors from the executed graph.
-        """        
+        """
+
         # get graph_key and capture
         fn_key = self.compile(*args, **kwargs)
+
+        # fall back to eager when static_capture_size_limit is exceeded
+        if self.graph.fallback_to_eager:
+            with record_function("fx_run_eagerly"):
+                return self.graph.fx_run_eagerly(*args, **kwargs)
 
         # input process
         self.graph.process_input(fn_key, *args)
@@ -93,11 +103,6 @@ class AclConcreteGraph(ConcreteGraphBase):
         # run/replay
         with record_function("acl_graph_replay"):
             self.graph.run(fn_key, *args, **kwargs)
-
-        # For in-place op, dynamo will transform it into a functionalized call and add copy_ node when setting
-        # keep_inference_input_mutations=True, which may need data copy from capture input to user input (when tensor
-        # address is different between capture and replay).
-        self.graph.process_inplace_inputs(fn_key, *args)
 
         return self.graph.reconstruct_outputs(fn_key)
 
@@ -170,6 +175,9 @@ class AclConcreteGraph(ConcreteGraphBase):
 
         # There is no need to save config.for now. Maybe needed in the future.
         # Configs are set for AclConcreteGraph, not for AclGraph
+        if len(self._tensor_constant_dict) > 0:
+            tensor_const_code = self._codegen_tensor_constant()
+            head.splice(tensor_const_code)
         head.writeline('')
         forward_code = self.fx_forward
         head.splice(forward_code)
@@ -199,7 +207,7 @@ class AclConcreteGraph(ConcreteGraphBase):
             
         Returns:
             str: Unique identifier (graph key) for the captured ACL graph.
-        """        
+        """
         return self.graph.compile(*args, **kwargs)
 
     def optimize_graph_without_runtime(self, *sample_args):
@@ -266,12 +274,24 @@ class AclConcreteGraph(ConcreteGraphBase):
 
     def normalize_config(self):
         aclgraph_config_options = self.config.debug.aclgraph.as_dict()
-        kernel_aot_optimization = self.config.aclgraph_config.kernel_aot_optimization
-        if kernel_aot_optimization:
-            aclgraph_config_options['kernel_aot_optimization'] = kernel_aot_optimization
-        build_dir = self.config.aclgraph_config.kernel_aot_optimization_build_dir
+        aclnn_static_shape_kernel = self.config.experimental_config.aclgraph._aclnn_static_shape_kernel
+        if aclnn_static_shape_kernel:
+            aclgraph_config_options['_aclnn_static_shape_kernel'] = aclnn_static_shape_kernel.value
+        build_dir = self.config.experimental_config.aclgraph._aclnn_static_shape_kernel_build_dir.value
         if build_dir:
-            aclgraph_config_options['kernel_aot_optimization_build_dir'] = build_dir
+            aclgraph_config_options['_aclnn_static_shape_kernel_build_dir'] = build_dir
+        frozen_parameter_enable = self.config.experimental_config.frozen_parameter
+        if frozen_parameter_enable:
+            if version.parse(torch.__version__) < version.parse("2.5.1"):
+                warnings.warn('When enable frozen_parameter, Parameters will be considered static. '
+                              'Please make sure that the Parameters data address remain the same '
+                              'throughout the program runtime.')
+            else:
+                warnings.warn('When enable frozen_parameter, Parameters and input tensors with immutable data_ptr '
+                              'marked by `torch._dynamo.mark_static_address()` will be considered static. '
+                              'Please make sure that the Parameters data address remain the same '
+                              'throughout the program runtime.')
+            aclgraph_config_options['frozen_parameter'] = frozen_parameter_enable.value
 
         logger.debug("aclgraph compile options:")
         for k, v in aclgraph_config_options.items():
@@ -288,7 +308,7 @@ class AclConcreteGraph(ConcreteGraphBase):
             
         Returns:
             List[int]: Parsed list of integer symbols.
-        """        
+        """
         npu_syms = []
         for sym in syms:
             if isinstance(sym, ValuePack):
@@ -315,12 +335,14 @@ class AclConcreteGraph(ConcreteGraphBase):
             
         Returns:
             Any: Processed metadata for the input operation.
-        """        
+        """
         self._meta_inputs.append(meta_outputs)
 
         # Lazy check for int/sym inputs
         if isinstance(meta_outputs, torch.Tensor):
-            if not isinstance(meta_outputs, torch.nn.Parameter):
+            if isinstance(meta_outputs, torch.nn.Parameter) or hasattr(meta_outputs, "_dynamo_static_input_type"):
+                self._aclgraph_cache_info.parameter_user_inputs.append(len(self._meta_inputs) - 1)
+            else:
                 self._aclgraph_cache_info.user_inputs_mapping.setdefault(target, len(self._meta_inputs) - 1)
         # for assert_size_stride
         self._fx_input_names.append(target)
@@ -344,7 +366,7 @@ class AclConcreteGraph(ConcreteGraphBase):
             
         Returns:
             Any: Processed result of the parsed node.
-        """        
+        """
         # do some optimization in fx for some ops
 
         return target(*args, **kwargs)
@@ -361,17 +383,39 @@ class AclConcreteGraph(ConcreteGraphBase):
             
         Returns:
             Any: Processed metadata for the output operation.
-        """        
+        """
         if not (isinstance(args, (list, tuple)) and len(args) == 1):
             raise RuntimeError(f"Unsupported case in AclGraph: for output node with args: [{args}].")
 
-        args = args[0]
-        for arg in args:
-            if arg is None:
-                continue
-            self._meta_outputs.append(arg.meta)
-
         return meta_outputs
+
+    def _codegen_tensor_constant(self):
+        from torch._inductor.utils import IndentedBuffer
+        tensor_constant_code = IndentedBuffer()
+        tensor_constants_list = []
+        # We must ensure that 'self._tensor_constant_dict[k].cpu().item()' is executed
+        # outside any FakeTensorMode context.
+        with torch._C._DisableTorchDispatch():
+            for k, v in self._tensor_constant_dict.items():
+                if not isinstance(v, torch.Tensor):
+                    raise TypeError(f"When iterating self._tensor_constant_dict, "
+                                    f"Value for key '{k}' is not a tensor, got {type(v)}")
+                try:
+                    tensor_list = (v.cpu().item() if v.dim() == 0 else v.cpu().tolist())
+                    tensor_constants_list.append(f"tensor_constants['{k}'] = "
+                                                 f"torch.tensor({tensor_list}, "
+                                                 f"device='{self._tensor_constant_dict[k].device}')."
+                                                 f"reshape({self._tensor_constant_dict[k].shape})")
+                except Exception as e:
+                    raise RuntimeError(
+                        f"Failed to generate tensor constant for key '{k}'. "
+                        f"Error: {str(e)}"
+                    ) from e
+        tensor_constant_code.writelines(["", "tensor_constants = {}", "with torch._C._DisableTorchDispatch():"])
+        with tensor_constant_code.indent():
+            tensor_constant_code.writelines(tensor_constants_list)
+        tensor_constant_code.writeline("")
+        return tensor_constant_code.getvalue()
 
     def _codegen_init(self):
         from torch._inductor.utils import IndentedBuffer
@@ -400,7 +444,8 @@ class AclConcreteGraph(ConcreteGraphBase):
                 updated_ops_param={self._aclgraph_cache_info.updated_ops_param},
                 ops_update_rulers={self._aclgraph_cache_info.ops_update_rulers},
                 mutated_user_inputs={self._aclgraph_cache_info.mutated_user_inputs},
-                tagged_event_names={self._aclgraph_cache_info.tagged_event_names}
+                tagged_event_names={self._aclgraph_cache_info.tagged_event_names},
+                parameter_user_inputs={self._aclgraph_cache_info.parameter_user_inputs}
             )
             acl_graph.load(aclgraph_cache_info)
         ''')
@@ -412,18 +457,18 @@ class AclConcreteGraph(ConcreteGraphBase):
         update_code = IndentedBuffer()
         update_code.splice('''
         def _update_tagged_event_dict():
-            from torchair.ops._tagged_event import _GLOBAL_TAG_TO_EVENT, _GLOBAL_LOCK
-            with _GLOBAL_LOCK:
+            from torchair._acl_concrete_graph.graph_pass import _GLOBAL_SCOPE_TAG_TO_EVENT, _GLOBAL_EVENT_LOCK
+            with _GLOBAL_EVENT_LOCK:
                 for i, tag in enumerate(aclgraph_cache_info.tagged_event_names):
                     tagged_event = torch.npu.Event()
-                    _GLOBAL_TAG_TO_EVENT[tag] = tagged_event
+                    _GLOBAL_SCOPE_TAG_TO_EVENT[tag] = tagged_event
         ''')
         return update_code.getvalue()
 
     def _codegen_kernel(self, need_update_tagged_event=False):
         from torch._inductor.utils import IndentedBuffer
         kernel_code = IndentedBuffer()
-        kernel_code.writelines(['', '_is_first_run = True', f'def kernel(*args):'])
+        kernel_code.writelines(['', '_is_first_run = True', f'def kernel(*args, **kwargs):'])
         with kernel_code.indent():
             # for assert_shape_stride in first run
             kernel_code.writelines(['', 'global _is_first_run', 'if _is_first_run:'])
@@ -438,12 +483,14 @@ class AclConcreteGraph(ConcreteGraphBase):
             kernel_code.splice('''
                     fn_key = acl_graph.compile(*args)
 
+                    if acl_graph.fallback_to_eager:
+                        with record_function("fx_run_eagerly"):
+                            return acl_graph.fx_run_eagerly(*args, **kwargs)
+
                     acl_graph.process_input(fn_key, *args)
 
                     with record_function("acl_graph_replay"):
                         acl_graph.run(fn_key, *args)
-
-                    acl_graph.process_inplace_inputs(fn_key, *args)
 
                     return acl_graph.reconstruct_outputs(fn_key)
 
@@ -476,6 +523,10 @@ class AclConcreteGraph(ConcreteGraphBase):
         return input_code.getvalue()
 
     def _codegen_fx_forward(self, gm: torch.fx.GraphModule, code: str, need_updated_ops: Dict):
+        for node in gm.graph.nodes:
+            # Only record tensor_constants for now.
+            if node.op == "get_attr" and "tensor_constant" in node.name:
+                self._tensor_constant_dict[node.name] = getattr(gm, node.target)
         import re
         forward_def_match = re.search(r"def forward\(self[^)]*\):", code)
         if not forward_def_match:
@@ -510,6 +561,11 @@ class AclConcreteGraph(ConcreteGraphBase):
                         line_parts = line.split(';', 1)
                         mem_free_part = line_parts[1].strip() if len(line_parts) > 1 else ""
                         forward_code.writeline(mem_free_part)
+                        need_update = True
+                        break
+                for k in self._tensor_constant_dict.keys():
+                    if f"{k} = self" in line:
+                        forward_code.writeline(f"{k} = tensor_constants['{k}']")
                         need_update = True
                         break
                 if not need_update:

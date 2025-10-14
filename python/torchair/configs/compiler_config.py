@@ -47,8 +47,8 @@ class CompilerConfig(NpuBaseConfig):
 
 
 unsupport_geconfig_list = [("debug.aclgraph.disable_reinplace_input_mutated_ops_pass", [True]),
-    ("aclgraph_config.kernel_aot_optimization", [True]),
-    ("aclgraph_config.kernel_aot_optimization_build_dir", []),
+    ("experimental_config.aclgraph._aclnn_static_shape_kernel", [True]),
+    ("experimental_config.aclgraph._aclnn_static_shape_kernel_build_dir", []),
     ("debug.aclgraph.disable_reinplace_inplaceable_ops_pass", [True])]
 unsupport_aclgraphconfig_list = [("inference_config.dynamic_gears_merge_policy", ["product"]), \
     ("debug.fx_summary.type", ["csv"]), ("dump_config.enable_dump", [True]), \
@@ -57,7 +57,6 @@ unsupport_aclgraphconfig_list = [("inference_config.dynamic_gears_merge_policy",
     ("export.experimental.enable_record_nn_module_stack", [True]), \
     ("ge_config.enable_single_stream", [True]), ("ge_config.oo_level", ["O1"]), \
     ("ge_config.oo_constant_folding", [True, False]), ("ge_config.oo_dead_code_elimination", [True, False]), \
-    ("experimental_config.frozen_parameter", [True]), \
     ("experimental_config.topology_sorting_strategy", ["BFS", "RDFS", "StableRDFS"]), \
     ("experimental_config.cc_parallel_enable", [True]), \
     ("experimental_config.enable_ref_data", [True]), \
@@ -87,7 +86,7 @@ def _check_config_support(config: Any):
         additional = (
             "" 
             if mode_specific == "max-autotune" 
-            else ", cache_compile, set_dim_gears, dynamo_export, scope, npu_print"
+            else ", set_dim_gears, dynamo_export, scope, npu_print"
         )
         warnings.warn(
             f"The following torchair config or properties may not take effect or report "

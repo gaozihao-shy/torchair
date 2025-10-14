@@ -14,6 +14,7 @@
 namespace tng {
 using GeSessionLoadGraphFunc = decltype(GeSessionLoadGraph);
 using GeFastExecuteGraphFunc = decltype(GeSessionExecuteGraphWithStreamAsync);
+using GeGetRegisteredIrDefFunc = decltype(GetRegisteredIrDef);
 
 class Session {
  public:
@@ -22,6 +23,8 @@ class Session {
   Status Initialize(const std::map<std::string, std::string> &options);
 
   Status EnsureInitialized();
+
+  Status GetGeFunc();
 
   Status Finalize();
 
@@ -55,13 +58,25 @@ class Session {
     return fast_execute_graph_async_ != nullptr;
   }
 
+  bool IsGetRegisteredIrDefSupported() const {
+    return get_registered_ir_def_ != nullptr;
+  }
+
   Status FastLoadGraph(uint32_t graph_id, const std::map<ge::AscendString, ge::AscendString> &option, void *stream);
 
   Status FastExecuteGraph(uint32_t graph_id, const std::vector<gert::Tensor> &inputs,
                           std::vector<gert::Tensor> &outputs, void *stream);
 
+  Status GeGetRegisteredIrDef(const char *op_type, std::vector<std::pair<ge::AscendString, ge::AscendString>> &inputs,
+                              std::vector<std::pair<ge::AscendString, ge::AscendString>> &outputs,
+                              std::vector<std::pair<ge::AscendString, ge::AscendString>> &attrs);
+
   bool IsInitialized() const {
     return initialized_;
+  }
+
+  bool IsGetGeFunc() const {
+    return get_ge_func_;
   }
 
   Status AclDumpConfigInit(const std::string &dump_path);
@@ -72,13 +87,15 @@ class Session {
   Session() : initialized_(false), status_(Status::Success()){};
   std::mutex mu_;
   std::atomic_bool initialized_;
-  std::atomic_bool aclmd_initialzed_;
+  std::atomic_bool aclmd_initialized_ = false;
+  std::atomic_bool get_ge_func_ = false;
   std::atomic_bool run_with_torch_npu_ = false;
   Status status_;
   int32_t device_index_ = -1;
   bool auto_tune_init_ = false;
   GeSessionLoadGraphFunc *fast_load_graph_ = nullptr;
   GeFastExecuteGraphFunc *fast_execute_graph_async_ = nullptr;
+  GeGetRegisteredIrDefFunc *get_registered_ir_def_ = nullptr;
 };
 }  // namespace tng
 

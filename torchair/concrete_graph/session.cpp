@@ -58,7 +58,7 @@ Status Session::Initialize(const std::map<std::string, std::string> &options) {
     }
     if (option.first == "ge_dump_with_acl_config") {
       TNG_RETURN_IF_ERROR(AclDumpConfigInit(option.second));
-      aclmd_initialzed_ = true;
+      aclmd_initialized_ = true;
       continue;
     }
     ge_options[option.first.c_str()] = option.second.c_str();
@@ -84,14 +84,10 @@ Status Session::Initialize(const std::map<std::string, std::string> &options) {
   auto ret = aclrtSetDevice(device_index_);
   TNG_ASSERT(ret == ACL_ERROR_NONE, "ACL set device id failed, return %d", ret);
 
-  libge_runner_handle = dlopen("libge_runner.so", RTLD_NOW);
-  TNG_ASSERT_NOTNULL(libge_runner_handle, "libge_runner.so dlopen failed, %s", dlerror());
-  fast_load_graph_ = reinterpret_cast<GeSessionLoadGraphFunc *>(dlsym(libge_runner_handle, "GeSessionLoadGraph"));
-  fast_execute_graph_async_ =
-      reinterpret_cast<GeFastExecuteGraphFunc *>(dlsym(libge_runner_handle, "GeSessionExecuteGraphWithStreamAsync"));
-  TNG_LOG(DEBUG) << "In current cann version"
-                 << ", FastLoadGraph api is " << (IsFastLoadGraphSupported() ? "supported" : "unsupported")
-                 << ", FastExecuteGraph api is " << (IsFastExecuteGraphSupported() ? "supported" : "unsupported");
+  if (!get_ge_func_) {
+    TNG_RETURN_IF_ERROR(GetGeFunc());
+  }
+  
   initialized_ = true;
   return status_;
 }
@@ -101,6 +97,24 @@ Status Session::EnsureInitialized() {
     return status_;
   }
   return Status::Error("Session is not initialized");
+}
+
+Status Session::GetGeFunc() {
+  libge_runner_handle = dlopen("libge_runner.so", RTLD_NOW);
+  TNG_ASSERT_NOTNULL(libge_runner_handle, "libge_runner.so dlopen failed, %s", dlerror());
+
+  fast_load_graph_ = reinterpret_cast<GeSessionLoadGraphFunc *>(dlsym(libge_runner_handle, "GeSessionLoadGraph"));
+  fast_execute_graph_async_ =
+      reinterpret_cast<GeFastExecuteGraphFunc *>(dlsym(libge_runner_handle, "GeSessionExecuteGraphWithStreamAsync"));
+  get_registered_ir_def_ = 
+      reinterpret_cast<GeGetRegisteredIrDefFunc *>(dlsym(libge_runner_handle, "GetRegisteredIrDef"));
+  
+  TNG_LOG(DEBUG) << "In current cann version"
+                 << ", FastLoadGraph api is " << (IsFastLoadGraphSupported() ? "supported" : "unsupported")
+                 << ", FastExecuteGraph api is " << (IsFastExecuteGraphSupported() ? "supported" : "unsupported")
+                 << ", GetRegisteredIr api is " << (IsGetRegisteredIrDefSupported() ? "supported" : "unsupported");
+  get_ge_func_ = true;
+  return Status::Success();
 }
 
 Status Session::Finalize() {
@@ -116,7 +130,7 @@ Status Session::Finalize() {
     TNG_LOG(DEBUG) << "ACL synchronize device success in Finalize.";
   }
 
-  if (aclmd_initialzed_) {
+  if (aclmd_initialized_) {
     (void)AclDumpConfigFinalize();
   }
 
@@ -125,6 +139,7 @@ Status Session::Finalize() {
 
   fast_load_graph_ = nullptr;
   fast_execute_graph_async_ = nullptr;
+  get_registered_ir_def_ = nullptr;
   if (libge_runner_handle) {
     dlclose(libge_runner_handle);
     libge_runner_handle = nullptr;
@@ -144,6 +159,8 @@ Status Session::Finalize() {
   auto ctx_ptr = (ctx_ret == ACL_ERROR_NONE) ? detect_context : nullptr;
 
   initialized_ = false;
+  get_ge_func_ = false;
+  aclmd_initialized_ = false;
 
   TNG_LOG(DEBUG) << "After torchair finalize, got context pointer: " << ctx_ptr
                  << ", and the initialized flag is set to " << initialized_;
@@ -167,9 +184,23 @@ Status Session::AddGraph(uint32_t id, const ge::Graph &graph,
 
 Status Session::CompileGraph(uint32_t id, std::shared_ptr<ge::CompiledGraphSummary> &summary) {
   TNG_RETURN_IF_ERROR(EnsureInitialized());
-
+  // In CANN versions < 8.3.RC1:
+  //   - GE cleaned up the default context (default ctx) after graph compilation.
+  //   - This caused functional failures when PyTorch later reused the default context.
+  //   - To work around this, an extra thread was created to manage compatibility.
+  //
+  // In CANN versions >= 8.3.RC1:
+  //   - GE no longer cleans up the default context after compilation.
+  //   - The compatibility thread is therefore removed.
+  //
+  // Implementation notes:
+  //   - This logic resides in concrete_graph (not linked by npu_graph_executor).
+  //   - PTA APIs (e.g., CheckCANNVesion82RC1()) cannot be called here.
+  //   - Instead, IsGetRegisteredIrDefSupported() is used as a version check mechanism.
   std::future<Status> future = std::async(std::launch::async, [&]() {
     auto start = std::chrono::high_resolution_clock::now();
+    auto ret = aclrtSetDevice(device_index_);
+    TNG_ASSERT(ret == ACL_ERROR_NONE, "ACL set device id failed, return %d", ret);
     TNG_ASSERT_GE_OK(global_ge_session->CompileGraph(id));
     auto end = std::chrono::high_resolution_clock::now();
     auto warning_msg = tng::LogLevelEnable(tng::LogLevel::WARNING) ? ge::GEGetWarningMsgV2().GetString() : nullptr;
@@ -177,8 +208,8 @@ Status Session::CompileGraph(uint32_t id, std::shared_ptr<ge::CompiledGraphSumma
       TNG_LOG(WARNING) << "During Compile Graph, a warn message occurred. Please refer to the details：" << warning_msg;
     }
     TNG_LOG(EVENT) << "Compile Graph " << id << " consume: "
-                   << (std::chrono::duration_cast<std::chrono::milliseconds>(end - start)).count()
-                   << " ms.";
+                    << (std::chrono::duration_cast<std::chrono::milliseconds>(end - start)).count()
+                    << " ms.";
     if (summary == nullptr) {
       summary = global_ge_session->GetCompiledGraphSummary(id);
       TNG_ASSERT_NOTNULL(summary, "Failed get compiled summary of graph %d", id);
@@ -282,6 +313,21 @@ Status Session::FastExecuteGraph(uint32_t graph_id, const std::vector<gert::Tens
   TNG_LOG(DEBUG) << "Start to session execute graph " << graph_id;
 
   TNG_ASSERT_GE_OK(fast_execute_graph_async_(*global_ge_session, graph_id, stream, inputs, outputs));
+  return Status::Success();
+}
+
+Status Session::GeGetRegisteredIrDef(const char *op_type, 
+                              std::vector<std::pair<ge::AscendString, ge::AscendString>> &inputs,
+                              std::vector<std::pair<ge::AscendString, ge::AscendString>> &outputs,
+                              std::vector<std::pair<ge::AscendString, ge::AscendString>> &attrs) {
+  TNG_RETURN_IF_ERROR(EnsureInitialized());
+  TNG_ASSERT_NOTNULL(get_registered_ir_def_,
+                     "GetRegisteredIrDef is unsupported, please dont use it in current cann version.");
+  TNG_LOG(DEBUG) << "Start to get registeref ir " << op_type;
+  ge::Status status = get_registered_ir_def_(op_type, inputs, outputs, attrs);
+  if (status != ge::SUCCESS) {
+    return Status::Error("Can not get %c ir def", op_type);
+  }
   return Status::Success();
 }
 

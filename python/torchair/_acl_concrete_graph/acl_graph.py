@@ -178,6 +178,11 @@ def get_unupdated_sym_input_index(graph_module: torch.fx.GraphModule):
         if node.op != "placeholder":
             continue
         data_idx = data_idx + 1
+        if not hasattr(node, "meta"):
+            # int placeholder does not have 'meta' attr or symbol, skip this case
+            logger.debug('Find no meta attr placeholder node, placeholder index=%s, value=%s, type=%s',
+                         data_idx, node, type(node).__name__)
+            continue
         node_meta = node.meta['val']
         if not have_sym_in_meta(node_meta):
             continue
@@ -456,23 +461,28 @@ def construct_and_add_workspace(node: fx.Node, graph_module: fx.GraphModule, kwa
     return workspace_node
 
 
-_global_sym_expr_2_node_map = {}
+# Record the fx nodes created based on symbolic expressions in each graph module
+# data format: {graph id : {symbolic expressions : fx node}}
+_GLOBAL_SYM_EXPR_2_NODE_MAP = {}
 
 
-def construct_fx_node_shape(ori_shape: List, sym_inputs: dict):
-    global _global_sym_expr_2_node_map
+def construct_fx_node_shape(ori_shape: List, sym_inputs: dict, graph_id: int) -> List:
+    global _GLOBAL_SYM_EXPR_2_NODE_MAP
     empty_shape = []
     for dim in ori_shape:
         if is_constant(dim):
             empty_shape.append(dim)
         elif isinstance(dim.node.expr, sympy.Symbol):
             if dim.node.expr not in sym_inputs.keys():
-                raise RuntimeError(f'Unexpected sym output shape {dim} which is not in graph '
-                                   f'all sym inputs dict {sym_inputs}.')
+                raise RuntimeError(f'Unexpected sym output shape {dim} '
+                                   f'which is not in all sym inputs dict {sym_inputs} of graph[{graph_id}].')
             empty_shape.append(sym_inputs[dim.node.expr])
         else:
-            if str(dim) in _global_sym_expr_2_node_map.keys():
-                empty_shape.append(_global_sym_expr_2_node_map[str(dim)])
+            if graph_id not in _GLOBAL_SYM_EXPR_2_NODE_MAP.keys():
+                _GLOBAL_SYM_EXPR_2_NODE_MAP[graph_id] = {}  # init node map of current graph graph id
+
+            if str(dim) in _GLOBAL_SYM_EXPR_2_NODE_MAP[graph_id].keys():
+                empty_shape.append(_GLOBAL_SYM_EXPR_2_NODE_MAP[graph_id][str(dim)])
                 continue
             sym_set = dim.node.expr.free_symbols
             proxy_nodes = {}
@@ -480,8 +490,9 @@ def construct_fx_node_shape(ori_shape: List, sym_inputs: dict):
                 globals()[str(sym_i)] = Proxy(sym_inputs[sym_i])
             expr_proxy = eval(str(dim))
             empty_shape.append(expr_proxy.node)
-            _global_sym_expr_2_node_map[str(dim)] = expr_proxy.node
-            logger.debug("Record all created sym expr and fx node %s.", _global_sym_expr_2_node_map)
+            _GLOBAL_SYM_EXPR_2_NODE_MAP[graph_id][str(dim)] = expr_proxy.node
+            logger.debug("Record all created sym expr and fx node %s in graph[%s].",
+                         _GLOBAL_SYM_EXPR_2_NODE_MAP[graph_id], graph_id)
 
     logger.debug("Construct fx node shape %s from original meta shape %s .",
                  empty_shape, ori_shape)
@@ -505,7 +516,7 @@ def construct_and_add_output(node: fx.Node, graph_module: fx.GraphModule, kwargs
 
     output_nodes = []
     for i in range(registered_outputs_len):
-        empty_shape = construct_fx_node_shape(meta_outputs[i].shape, sym_inputs)
+        empty_shape = construct_fx_node_shape(meta_outputs[i].shape, sym_inputs, id(graph_module))
         logger.debug("Construct empty out sym shape %s for fx node[name: %s][type: %s].",
                      empty_shape, node.name, node.target)
         tmp_out = graph_module.graph.call_function(torch.empty,
@@ -595,12 +606,21 @@ class AclGraphCacheInfo:
     capture_error_mode: str
     num_warmup_iters: int
     fx_graph_name: str
-    user_inputs_mapping: Dict[str, List]
+    user_inputs_mapping: Dict[str, int]
+    parameter_user_inputs: List[int] = None
     unupdated_sym_input_index: List[int] = None
     updated_ops_param: Dict[str, List] = None
     ops_update_rulers: Dict[str, List] = None
     mutated_user_inputs: List[str] = None
     tagged_event_names: List[str] = field(default_factory=list)
+
+    def __post_init__(self):
+        if self.pool is not None:
+            if not (isinstance(self.pool, tuple) and len(self.pool) == 2 and
+                    isinstance(self.pool[0], int) and isinstance(self.pool[1], int) and
+                    self.pool[0] * self.pool[1] == 0):
+                raise TypeError(f"Invalid graph pool handle type, "
+                                f"got value={self.pool}, type={type(self.pool).__name__}")
 
 
 class AclGraph(object):
@@ -636,6 +656,7 @@ class AclGraph(object):
         self.stale_storages_ptr = set()
 
         # members for capture, provided by AclConcreteGraph
+        self._fallback_to_eager = False
         self._captured = False
         self._updated_ops_param = None
         self._unupdated_sym_input_index = None
@@ -646,6 +667,7 @@ class AclGraph(object):
         self._mutated_user_inputs = None
         self._updated_node_infos = []
         self._tagged_event_names = None
+        self._parameter_user_inputs = []
 
     @property
     def config(self):
@@ -692,6 +714,18 @@ class AclGraph(object):
     def fx_forward(self):
         return self._fx_forward
 
+    @property
+    def fallback_to_eager(self):
+        return self._fallback_to_eager
+
+    def fx_run_eagerly(self, *args: Any, **kwargs: Any) -> Any:
+        # No need to confirm whether it is an online case or a cached case
+        if self.fx_graph is not None:
+            callable_fx_func = self.fx_graph
+        else:
+            callable_fx_func = self.fx_forward
+        return callable_fx_func(*args, **kwargs)
+
     def load(self, aclgraph_cache_info: AclGraphCacheInfo):
         # call load before compile
         self._unupdated_sym_input_index = aclgraph_cache_info.unupdated_sym_input_index
@@ -699,9 +733,19 @@ class AclGraph(object):
         self._updated_ops_param = aclgraph_cache_info.updated_ops_param
         self._user_inputs_mapping = aclgraph_cache_info.user_inputs_mapping
         self._mutated_user_inputs = aclgraph_cache_info.mutated_user_inputs
+        self._parameter_user_inputs = aclgraph_cache_info.parameter_user_inputs
         self._mempool = aclgraph_cache_info.pool if aclgraph_cache_info.pool is not None else \
             torch.npu.graph_pool_handle()
-        self._stream = aclgraph_cache_info.stream if aclgraph_cache_info.stream is not None else torch.npu.Stream()
+
+        '''
+        NB: Do not create additional capture streams arbitrarily
+        If the user does not explicitly specify the stream to be used for capture, all graphs use the default stream.
+        The goal is to organize the memory of all captured graphs on the same stream. Based on the above premise, 
+        when users specify the same memory pool in multiple graphs,all graphs can reuse memory. 
+        Otherwise, even within the same memory pool, memory reuse may fail
+        because those memory blocks are in different streams.
+        '''
+        self._stream = aclgraph_cache_info.stream
         self._capture_error_mode = aclgraph_cache_info.capture_error_mode
         self._num_warmup_iters = aclgraph_cache_info.num_warmup_iters
         self._fx_graph_name = aclgraph_cache_info.fx_graph_name
@@ -712,18 +756,14 @@ class AclGraph(object):
             # warm up before capture
             with record_function("acl_graph_warm_up"):
                 for _ in range(self.num_warmup_iters):
-                    if self.fx_graph is not None:
-                        self.fx_graph(*args, **kwargs)
-                    else:
-                        self.fx_forward(*args, **kwargs)
+                    self.fx_run_eagerly(*args, **kwargs)
                     torch.npu.synchronize()
 
-            if self.config.get('kernel_aot_optimization', False) is True:
-                path = self.config.get('kernel_aot_optimization_build_dir', None)
-                if self.fx_graph is not None:
-                    compile_static_kernel(self.fx_graph, *args, build_dir=path, **kwargs)
-                else:
-                    compile_static_kernel(self.fx_forward, *args, build_dir=path, **kwargs)
+            # compile operator kernel based on static shape for better execution performance
+            if self.config.get('_aclnn_static_shape_kernel', False):
+                path = self.config.get('_aclnn_static_shape_kernel_build_dir', None)
+                fx_func = self.fx_graph if self.fx_graph is not None else self.fx_forward
+                compile_static_kernel(fx_func, *args, build_dir=path, **kwargs)
 
             self._unupdated_input_func = get_unupdated_input_fn(self._unupdated_sym_input_index)
             self._updated_input_func = get_updated_ops_fn(self._ops_update_rulers)
@@ -741,17 +781,65 @@ class AclGraph(object):
             # and it will be used to restore the mem state when capturing another acl graph for different shape.
             self._original_mem_state = torch_npu._C._npu_getCheckpointState(self.device, self.pool)
 
+        if self.fallback_to_eager:
+            # when falling back to eager, no need to calculate graph key
+            return "fallback_to_eager"
+
+        saved_graph_meta = None
         # get graph key based on unupdated sym input shape or value
         graph_key = self._unupdated_input_func(*args, **kwargs)
         if graph_key in self._graphs_meta.keys():
-            logger.debug('Find captured AclGraph{id: %s} of fx_graph %s with graph key {%s}.',
-                         id(self.graph[graph_key]), self.name, graph_key)
-            return graph_key
+            logger.info('Find captured AclGraph{id: %s} of fx_graph %s with graph key {%s}.',
+                        id(self.graph[graph_key]), self.name, graph_key)
+            if self.is_need_to_recapture(graph_key, *args):
+                logger.debug('The current AclGraph needs to be recaptured for fx_graph %s with graph key {%s}.',
+                             self.name, graph_key)
+                # save graph_meta, release resources after recapture
+                saved_graph_meta = self._graphs_meta[graph_key]
+                del self._graphs_meta[graph_key]
+            else:
+                logger.debug('The current AclGraph no needs to be recaptured for fx_graph %s with graph key {%s}.',
+                             self.name, graph_key)
+                return graph_key
+
+        # Before recapture a new aclgraph for another graph key, check static capture size limit.
+        # If the number of captured aclgraphs exceeds the limit, we will fall back to eager execution.
+        if len(self._graphs_meta) == int(self.config.get("static_capture_size_limit", "-1")):
+            warn_msg = f"The static_capture_size_limit reached when capturing fx_graph {self.name} " \
+                       f"with graph key {graph_key}, we will fall back to eager for all subsequent executions. " \
+                       f"Excessive recapture can degrade performance due to the each recapture overhead, " \
+                       f"and result in unexpected resources consumption, including stream, memory, etc. " \
+                       f"This may lead to program error: The resources are insufficient. " \
+                       f"The current static_capture_size_limit " \
+                       f"is {self.config.get('static_capture_size_limit', '-1')}. If recapture are expected, " \
+                       f"consider increasing debug.aclgraph.static_capture_size_limit to an appropriate value."
+            warnings.warn(warn_msg)
+            logger.warning(warn_msg)
+            self._fallback_to_eager = True
+            self.reset_captured_graph()
+            return "fallback_to_eager"
 
         # Start capture aclgraph instance when the graph key have not been compiled.
         self.compile_for_graph_key(graph_key, *args, **kwargs)
+        if saved_graph_meta is not None:
+            saved_graph_meta.acl_graph.reset()
 
         return graph_key
+
+    def reset_captured_graph(self):
+        # Do sync before we reset all captured aclgraphs, just like what was done before capture
+        torch.npu.synchronize()
+        logger.info('Current fx_graph %s memory pool is %s. Before reset, the current memory state is {%s}.',
+                    self.name, self.pool, debug_mem_state())
+
+        for _, graph_meta in self._graphs_meta.items():
+            graph_meta.acl_graph.reset()
+        self._graphs_meta = {}
+        gc.collect()
+        torch.npu.empty_cache()
+
+        logger.info('Current fx_graph %s memory pool is %s. After reset, the current memory state is {%s}.',
+                    self.name, self.pool, debug_mem_state())
 
     def compile_for_graph_key(self, graph_key, *args: Any, **kwargs: Any):
         """
@@ -770,7 +858,11 @@ class AclGraph(object):
                                                  captured_inputs=args,
                                                  outputs_meta=[],
                                                  outputs_weakref=[],
-                                                 mem_state_after_capture=None)
+                                                 mem_state_after_capture=None,
+                                                 captured_parameter={})
+        # record the parameter address for subsequent comparison to determine if recapture is necessary
+        for parameter_idx in self._parameter_user_inputs:
+            self.graphs_meta[graph_key].captured_parameter.setdefault(parameter_idx, args[parameter_idx].data_ptr())
         logger.debug('No find captured AclGraph{id: %s} of fx_graph %s with graph key {%s}, and start to capture it.',
                      id(self.graph[graph_key]), self.name, graph_key)
 
@@ -826,6 +918,11 @@ class AclGraph(object):
             *args: Input arguments for graph capture.
             **kwargs: Keyword arguments for graph capture.
         """
+        sync_launch_env = os.getenv("ASCEND_LAUNCH_BLOCKING", "0")
+        if sync_launch_env == "1":
+            raise RuntimeError(f"Stream synchronization is unsupported when capturing task for AclGraph. "
+                               f"Please unset ASCEND_LAUNCH_BLOCKING env variable before capture.")
+
         if self.fx_graph is not None:
             captured_interpreter = UpdatedNodeCaptureInterp(self.fx_graph, self._updated_ops_param)
             import torch_npu
@@ -882,19 +979,23 @@ class AclGraph(object):
 
     def run(self, graph_key, *args, **kwargs):
         self._graphs_meta[graph_key].replay_func(*args, **kwargs)
-
-    def process_inplace_inputs(self, graph_key, *args: Any):
-        # For in-place op, dynamo will transform it into a functionalized call and add copy_ node when setting
-        # keep_inference_input_mutations=True, which may need data copy from capture input to user input (when tensor
-        # address is different between capture and replay).
-        for arg_name in self._mutated_user_inputs:
-            if arg_name not in self._user_inputs_mapping:
-                raise RuntimeError(f"{arg_name} is not in input args: {self._user_inputs_mapping.keys()}")
-            idx = self._user_inputs_mapping[arg_name]
-            if self.graphs_meta[graph_key].captured_inputs[idx].data_ptr() != args[idx].data_ptr():
-                logger.warning_once(f"Mutated input[{arg_name}]'s data_ptr is different between capture and replay. "
-                                    f"This may call redundant copy. ")
-                args[idx].copy_(self.graphs_meta[graph_key].captured_inputs[idx])
+    
+    def is_need_to_recapture(self, graph_key, *args: Any):
+        enable_parameter_frozen = "frozen_parameter" in self.config.keys() \
+                                  and self.config["frozen_parameter"] == "1"
+        # When the memory addresses of mutated_inputs and parameter type inputs change
+        # recapture the aclgraph to reduce copy time and improve performance
+        for input_name, input_idx in self._user_inputs_mapping.items():
+            if self.graphs_meta[graph_key].captured_inputs[input_idx].data_ptr() != args[input_idx].data_ptr():
+                if input_name in self._mutated_user_inputs:
+                    return True
+        
+        # Check if the parameter address has changed
+        if not enable_parameter_frozen:
+            for idx, parameter_ptr in self._graphs_meta[graph_key].captured_parameter.items():
+                if parameter_ptr != args[idx].data_ptr():
+                    return True
+        return False
 
     def reconstruct_outputs(self, graph_key: str) -> List:
         """

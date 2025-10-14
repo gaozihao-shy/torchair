@@ -1,6 +1,10 @@
 #include <cstdint>
 #include <iostream>
 #include <mutex>
+#include <cstdlib>
+#include <sstream>
+#include <string>
+#include <vector>
 
 #include "exe_graph/runtime/tensor.h"
 #include "exe_graph/runtime/tensor_data.h"
@@ -216,6 +220,34 @@ Status Session::RemoveGraph(uint32_t id) {
   return ge::SUCCESS;
 }
 
+static std::vector<int64_t> ParseEnvShape(const char* s) {
+    std::vector<int64_t> dims;
+    if (s == nullptr) {
+        return dims;
+    }
+    std::string str(s);
+    for (char& c : str) {
+        if (c == 'x' || c == 'X') {
+            c = ',';
+        }
+    }
+    std::stringstream ss(str);
+    std::string item;
+    while (std::getline(ss, item, ',')) {
+        try {
+            int64_t v = std::stoll(item);
+            if (v > 0) {
+                dims.push_back(v);
+            } else {
+                return {};
+            }
+        } catch (...) {
+            return {};
+        }
+    }
+    return dims;
+}
+
 Status Session::RunGraph(uint32_t id, const std::vector<ge::Tensor> &inputs, std::vector<ge::Tensor> &outputs) {
   std::cerr << "[STUB] Session::RunGraph graph " << id << std::endl;
   if (inputs.size() < 1U) {
@@ -223,16 +255,23 @@ Status Session::RunGraph(uint32_t id, const std::vector<ge::Tensor> &inputs, std
     return ge::SUCCESS;
   }
   auto spec = GraphSpecManager::GetSpec(id);
+
+  const char* env_shape = std::getenv("ST_RUN_STUB_OUTPUTSHAPE"); // 可以通过配置环境变量来设置执行时的输出shape
+  auto custom_dims = ParseEnvShape(env_shape);
+  if (custom_dims.empty()) {
+    custom_dims = {2, 2};
+  }
+
   for (size_t i = 0; i < spec.output_dtypes_.size(); ++i) {
     ge::Tensor output;
     ge::TensorDesc desc;
     desc.SetDataType(spec.output_dtypes_[i]);
-    desc.SetShape(ge::Shape({2, 2}));
+    desc.SetShape(ge::Shape(custom_dims));
     output.SetTensorDesc(desc);
 
-    static std::vector<float> data;
-    data.resize(1024, 1.0);
-    output.SetData(reinterpret_cast<uint8_t *>(data.data()), sizeof(float) * data.size());
+    static std::vector<double> data;
+    data.resize(1024, 3.0);
+    output.SetData(reinterpret_cast<uint8_t *>(data.data()), sizeof(double) * data.size());
     outputs.push_back(output);
   }
   return ge::SUCCESS;
@@ -414,6 +453,47 @@ ge::Status GeSessionExecuteGraphWithStreamAsync(ge::Session &session, uint32_t g
     }
   }
 
+  return ge::SUCCESS;
+}
+
+ge::Status GetRegisteredIrDef(const char *op_type, std::vector<std::pair<ge::AscendString, ge::AscendString>> &inputs,
+                              std::vector<std::pair<ge::AscendString, ge::AscendString>> &outputs,
+                              std::vector<std::pair<ge::AscendString, ge::AscendString>> &attrs) {
+  if (std::string(op_type) == "MyOpTest"){
+    inputs.emplace_back(ge::AscendString("var"), ge::AscendString("required"));
+    inputs.emplace_back(ge::AscendString("indices"), ge::AscendString("required"));
+    inputs.emplace_back(ge::AscendString("updates"), ge::AscendString("required"));
+    outputs.emplace_back(ge::AscendString("y"), ge::AscendString("required"));
+  }
+  if (std::string(op_type) == "MyOpTestv1"){
+    inputs.emplace_back(ge::AscendString("var"), ge::AscendString("required"));
+    inputs.emplace_back(ge::AscendString("indices"), ge::AscendString("required"));
+    inputs.emplace_back(ge::AscendString("updates"), ge::AscendString("required"));
+    outputs.emplace_back(ge::AscendString("y"), ge::AscendString("required"));
+  }
+  if (std::string(op_type) == "MyOpTestv2"){
+    inputs.emplace_back(ge::AscendString("var"), ge::AscendString("required"));
+    inputs.emplace_back(ge::AscendString("indices"), ge::AscendString("required"));
+    inputs.emplace_back(ge::AscendString("updates"), ge::AscendString("required"));
+    attrs.emplace_back(ge::AscendString("use_indices"), ge::AscendString("VT_INT"));
+    outputs.emplace_back(ge::AscendString("y"), ge::AscendString("required"));
+  }
+  if (std::string(op_type) == "MyOpTestv3"){
+    inputs.emplace_back(ge::AscendString("var"), ge::AscendString("required"));
+    inputs.emplace_back(ge::AscendString("indices"), ge::AscendString("required"));
+    inputs.emplace_back(ge::AscendString("updates"), ge::AscendString("required"));
+    outputs.emplace_back(ge::AscendString("y"), ge::AscendString("required"));
+  }
+  if (std::string(op_type) == "MyOpTestv4"){
+    inputs.emplace_back(ge::AscendString("var"), ge::AscendString("required"));
+    inputs.emplace_back(ge::AscendString("indices"), ge::AscendString("required"));
+    inputs.emplace_back(ge::AscendString("updates"), ge::AscendString("required"));
+    attrs.emplace_back(ge::AscendString("use_indices"), ge::AscendString("VT_NAMED_ATTRS"));
+    outputs.emplace_back(ge::AscendString("y"), ge::AscendString("required"));
+  }
+  if (std::string(op_type) == "MyOpTestv5"){
+    return ge::FAILED;
+  }
   return ge::SUCCESS;
 }
 } // extern "C"

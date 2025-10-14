@@ -39,6 +39,15 @@ stub_fa = StubNpuFA()
 stub_fa.default = stub_npu_fa_func
 stub_fa.out = stub_npu_fa_func
 
+
+class StubConf:
+    def __init__(self):
+        self.allow_hf32 = 0
+        pass
+
+
+stub_conf = StubConf()
+
 _GLOBAL_POOL_ID = 0
 
 
@@ -120,6 +129,14 @@ class StubNPUGraph:
     def replay(self):
         logger.debug('[Stub] run stub API replay with args[].')
         pass
+
+    def reset(self):
+        logger.debug('[Stub] run stub API reset with args[].')
+        pass
+
+    def pool(self):
+        logger.debug('[Stub] run stub API pool with args[].')
+        return (0, 1)
 
 
 class graph:
@@ -274,6 +291,8 @@ class StubNpu:
         self.synchronize = stub_synchronize
         self.empty_cache = stub_empty_cache
         self.memory_snapshot = memory_snapshot
+        self.matmul = stub_conf
+        self.conv = stub_conf
         self._C = Stub_C
 
 
@@ -316,6 +335,51 @@ def patch_torch_npu_module(stub_module):
 
 
 _get_pool_id = None
+
+
+### register npu custom ops
+def custom_infer_meta(data, other):
+    torch._check(data.dim() == 4, lambda: "data rank must be 4")
+
+    out_dim0 = (data.size(0) + 8) // 2
+    out_dim1 = (data.size(1) * data.size(1)) // data.size(0)
+    out_dim2 = data.size(2) - 1
+    out_dim3 = data.size(3)
+    tmp_out = torch.empty([out_dim0, out_dim1, out_dim2, out_dim3], dtype=data.dtype, device=data.device)
+    return tmp_out
+
+
+def custom_infer_npu(data, other):
+    torch._check(data.dim() == 4, lambda: "data rank must be 4")
+
+    out_dim0 = (data.size(0) + 8) // 2
+    out_dim1 = (data.size(1) * data.size(1)) // data.size(0)
+    out_dim2 = data.size(2) - 1
+    out_dim3 = data.size(3)
+    tmp_out = torch.randn([out_dim0, out_dim1, out_dim2, out_dim3], dtype=data.dtype, device=data.device)
+    return tmp_out
+
+
+def custom_infer_out_meta(data, other, *, out):
+    return out
+
+
+def custom_infer_out_npu(data, other, *, out):
+    out.fill_(1)
+    return out
+
+
+lib = torch.library.Library("custom", "FRAGMENT")
+
+if not hasattr(torch.ops.custom, "custom_infer"):
+    lib.define("custom_infer(Tensor data, Tensor other) -> Tensor")
+    torch.library.impl(lib, "custom_infer", "Meta")(custom_infer_meta)
+    torch.library.impl(lib, "custom_infer", "CompositeExplicitAutograd")(custom_infer_npu)
+
+if not hasattr(torch.ops.custom, "custom_infer.out"):
+    lib.define("custom_infer.out(Tensor data, Tensor other, *, Tensor(a!) out) -> Tensor(a!)")
+    torch.library.impl(lib, "custom_infer.out", "Meta")(custom_infer_out_meta)
+    torch.library.impl(lib, "custom_infer.out", "CompositeExplicitAutograd")(custom_infer_out_npu)
 
 
 class AclGraphSt(unittest.TestCase):
@@ -389,13 +453,13 @@ class AclGraphSt(unittest.TestCase):
         model(x_)
 
         # inference
-        with self.assertLogs(logger, level="WARNING") as cm:
+        with self.assertLogs(logger, level="DEBUG") as cm:
             for _ in range(2):
                 output = model(x)
 
         self.assertTrue(
-            any("data_ptr is different between capture and replay." in log for log in cm.output),
-            f"Expected WARNING 'Mutated input[arg]'s data_ptr is different between capture and replay.' "
+            any("The current AclGraph needs to be recaptured" in log for log in cm.output),
+            f"Expected DEBUG 'The current AclGraph needs to be recaptured'"
             f"not found in logs: {cm.output}"
         )
 
@@ -463,6 +527,46 @@ class AclGraphSt(unittest.TestCase):
         torch._dynamo.mark_static(indices)
         model(output, indices, 2)
         model(output, indices, 2)
+
+    def test_aclgraph_custom_update(self):
+        from torchair._acl_concrete_graph.acl_graph import _REPLACE_FUNC_MAP, StaticWorkspaceReplaceFunc
+        _REPLACE_FUNC_MAP[torch.ops.custom.custom_infer.default] = StaticWorkspaceReplaceFunc(
+            get_workspace=None,
+            out_operator=torch.ops.custom.custom_infer.out,
+            workspace_keys=[],
+            output_keys=["out"],
+            updated_param_keys=[],
+        )
+
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x, y, dim):
+                val = torch.ops.custom.custom_infer.default(x, y)
+                x2 = x.sqrt()
+                val2 = torch.ops.custom.custom_infer.default(x2, y)
+                res = torch.cat([val, val2], dim=dim)
+                return res
+
+        model = Model()
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+
+        model = torch.compile(model, backend=aclgraph_backend, dynamic=True)
+        x = torch.randn([2, 3, 4, 5])
+        y = torch.randn([2, 3, 4, 5])
+
+        with capture_logger() as stdout:
+            model(x, y, 0)
+        self.assertTrue("Record all created sym expr and fx node" in stdout.getvalue())
+
+        with capture_logger() as stdout:
+            model(x, y, 1)
+        self.assertTrue("Record all created sym expr and fx node" in stdout.getvalue())
 
     def test_aclgraph_dynamic_sym_in_tensor(self):
         class Model(torch.nn.Module):
@@ -1505,84 +1609,87 @@ class AclGraphSt(unittest.TestCase):
         class CacheModel(torch.nn.Module):
             def __init__(self):
                 super().__init__()
-                self.linear2 = torch.nn.Linear(2, 1)
-                for param in self.parameters():
-                    torch.nn.init.ones_(param)
+                self.cached = torchair.inference.cache_compile(self._forward, config=config, dynamic=False)
 
-                self.cached_prompt = torchair.inference.cache_compile(self.prompt, config=config, dynamic=False)
+            def forward(self, t1, t2, t3, s1, s2):
+                return self.cached(t1, t2, t3, s1, s2)
 
-            def forward(self, x: InputMeta, y: List[torch.Tensor]):
-                return self.cached_prompt(x, y)
+            def _forward(self, t1, t2, t3, s1, s2):
+                return t1 + s1, t2 + 1, torch.split(t3, s2)
 
-            def _forward(self, x, y):
-                return self.linear2(x.data) + self.linear2(y[0])
-
-            def prompt(self, x, y):
-                return self._forward(x, y)
 
         config = CompilerConfig()
         config.mode = "reduce-overhead"
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
         model = CacheModel()
 
-        prompt_cache_dir = CompiledModel.get_cache_bin(model.prompt, config=config, dynamic=False)
+        prompt_cache_dir = CompiledModel.get_cache_bin(model._forward, config=config, dynamic=False)
         ModelCacheSaver.remove_cache(prompt_cache_dir)
 
-        prompt1 = InputMeta(torch.ones(3, 2), True), [torch.ones(3, 2)]
-        prompt2 = InputMeta(torch.ones(12, 12), True), [torch.ones(12, 12)]
+        t1 = torch.zeros(1, 10)
+        t2 = torch.zeros(2, 5)[:, 0:1]
+        t3 = torch.zeros(5, 2)
+        s1 = 5
+        s2 = [2, 3]
 
+        t12 = torch.zeros(1, 5)
+        t22 = torch.zeros(2, 5)[:, 0:1]
+        t32 = torch.zeros(5, 2)
+        s12 = 5
+        s22 = [2, 3]
         self.assertFalse(os.path.exists(prompt_cache_dir))
-        model(*prompt1)
+        model(t1, t2, t3, s1, s2)
         self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
 
         model_match_cache = CacheModel()
         with forbidden_attr(ModelCacheSaver, '__call__'):
             with self.assertRaises(AssertionError) as cm:
-                model_match_cache(*prompt2)  # cache hint
+                model_match_cache(t12, t22, t32, s12, s22)  # cache hint
             exception = cm.exception
-            self.assertIn("expected size 12==3, stride 12==2 at dim=0", str(exception))
+            self.assertIn("expected size 5==10, stride 1==1 at dim=1", str(exception))
 
     def test_aclgraph_cache_dynamic_assert_size_stride(self):
         class CacheModel(torch.nn.Module):
             def __init__(self):
                 super().__init__()
-                self.linear2 = torch.nn.Linear(2, 1)
-                for param in self.parameters():
-                    torch.nn.init.ones_(param)
+                self.cached = torchair.inference.cache_compile(self._forward, config=config)
 
-                self.cached_prompt = torchair.inference.cache_compile(self.prompt, config=config)
+            def forward(self, t1, t2, t3, s1, s2):
+                return self.cached(t1, t2, t3, s1, s2)
 
-            def forward(self, x: InputMeta, y: List[torch.Tensor]):
-                return self.cached_prompt(x, y)
+            def _forward(self, t1, t2, t3, s1, s2):
+                return t1 + s1, t2 + 1, torch.split(t3, s2)
 
-            def _forward(self, x, y):
-                return self.linear2(x.data) + self.linear2(y[0])
-
-            def prompt(self, x, y):
-                return self._forward(x, y)
 
         config = CompilerConfig()
         config.mode = "reduce-overhead"
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
-
         model = CacheModel()
 
-        prompt_cache_dir = CompiledModel.get_cache_bin(model.prompt, config=config)
+        prompt_cache_dir = CompiledModel.get_cache_bin(model._forward, config=config)
         ModelCacheSaver.remove_cache(prompt_cache_dir)
 
-        prompt1 = InputMeta(torch.ones(12, 2), True), [torch.ones(12, 2)]
-        prompt2 = InputMeta(torch.ones(12, 12), True), [torch.ones(12, 12)]
+        t1 = torch.zeros(1, 10)
+        t2 = torch.zeros(2, 5)[:, 0:1]
+        t3 = torch.zeros(5, 2)
+        s1 = 5
+        s2 = [2, 3]
 
+        t12 = torch.zeros(2, 5)
+        t22 = torch.zeros(2, 5)[:, 0:1]
+        t32 = torch.zeros(5, 2)
+        s12 = 5
+        s22 = [2, 3]
         self.assertFalse(os.path.exists(prompt_cache_dir))
-        model(*prompt1)
+        model(t1, t2, t3, s1, s2)
         self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
 
         model_match_cache = CacheModel()
         with forbidden_attr(ModelCacheSaver, '__call__'):
             with self.assertRaises(AssertionError) as cm:
-                model_match_cache(*prompt2)  # cache hint
+                model_match_cache(t12, t22, t32, s12, s22)  # cache hint
             exception = cm.exception
-            self.assertIn("expected size 12==12, stride 12==2 at dim=0", str(exception))
+            self.assertIn("expected size 2==1, stride 5==5 at dim=0", str(exception))
 
     def test_aclgraph_cache_capture_and_replay_keep_inference_input_mutations_true(self):
         class Model(torch.nn.Module):
@@ -1617,13 +1724,13 @@ class AclGraphSt(unittest.TestCase):
         self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
 
         # inference
-        with self.assertLogs(logger, level="WARNING") as cm:
+        with self.assertLogs(logger, level="DEBUG") as cm:
             for _ in range(2):
                 output = model(x)
 
         self.assertTrue(
-            any("data_ptr is different between capture and replay." in log for log in cm.output),
-            f"Expected WARNING 'Mutated input[arg]'s data_ptr is different between capture and replay.' "
+            any("The current AclGraph needs to be recaptured" in log for log in cm.output),
+            f"Expected DEBUG 'The current AclGraph needs to be recaptured' "
             f"not found in logs: {cm.output}"
         )
 
@@ -1642,8 +1749,8 @@ class AclGraphSt(unittest.TestCase):
         model = Model()
         config = CompilerConfig()
         config.mode = "reduce-overhead"
-        config.aclgraph_config.kernel_aot_optimization = True
-        config.aclgraph_config.kernel_aot_optimization_build_dir = ".."
+        config.experimental_config.aclgraph._aclnn_static_shape_kernel = True
+        config.experimental_config.aclgraph._aclnn_static_shape_kernel_build_dir = ".."
         aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
         model = torch.compile(Model(), backend=aclgraph_backend, dynamic=False)
         x = torch.randn([3, 2])
@@ -1722,6 +1829,357 @@ class AclGraphSt(unittest.TestCase):
                 y = y + float('inf')
                 empty = torch.ops.aten.empty([2, 2])
                 return (x, y, empty)
+
+            def prompt(self, x, y):
+                return self._forward(x, y)
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+
+        model = Model()
+
+        prompt_cache_bin = CompiledModel.get_cache_bin(model.prompt, config=config)
+        ModelCacheSaver.remove_cache(os.path.abspath(os.path.dirname(prompt_cache_bin)))
+
+        x = torch.randn([2, 2])
+        y = torch.randn([2, 2])
+
+        prompt_cache_dir = os.path.abspath(os.path.dirname(prompt_cache_bin))
+
+        self.assertFalse(os.path.exists(prompt_cache_dir))
+        model(x, y)
+        self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
+        model(x, y)
+        self.assertTrue(os.path.exists(prompt_cache_dir))  # not recompile
+
+        model_match_cache = Model()
+        with forbidden_attr(ModelCacheSaver, '__call__'):
+            model_match_cache(x, y)  # cache hint
+            model_match_cache(x, y)  # cache hint
+
+    def test_npu_multi_stream_with_multi_graph(self):
+        from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+        ext_event1 = torchair.ops.npu_create_tagged_event(tag="666666")
+        ext_event2 = torchair.ops.npu_create_tagged_event(tag="777777")
+
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, in1, in2, in3, in4, is_pr):
+                add_result = torch.add(in1, in2)
+                torchair.ops.npu_tagged_event_record(ext_event1)
+                torchair.ops.npu_tagged_event_record(ext_event2)
+                mm_result2 = add_result
+                with torchair.scope.npu_stream_switch('1', 3):
+                    torchair.ops.npu_tagged_event_wait(ext_event1)
+                    mm_result1 = torch.mm(in3, in4)
+                    if is_pr:
+                        with torchair.scope.npu_stream_switch('2', 3):
+                            torchair.ops.npu_tagged_event_wait(ext_event2)
+                            mm_result2 = torch.mm(in3, in4)
+                return add_result, mm_result1, mm_result2
+
+        model = Model()
+        opt_model = torch.compile(model, backend=aclgraph_backend, fullgraph=True, dynamic=False)
+        x = torch.randn([3, 3])
+        y = torch.randn([3, 3])
+        z = torch.randn([3, 3])
+        w = torch.randn([3, 3])
+        from torchair._acl_concrete_graph.graph_pass import _GLOBAL_SCOPE_TAG_TO_EVENT
+        opt_model(x, y, z, w, True)
+        len_of_tagged_event_1 = len(_GLOBAL_SCOPE_TAG_TO_EVENT)
+        opt_model(x, y, z, w, False)
+        len_of_tagged_event_2 = len(_GLOBAL_SCOPE_TAG_TO_EVENT)
+        opt_model(x, y, z, w, True)
+        len_of_tagged_event_3 = len(_GLOBAL_SCOPE_TAG_TO_EVENT)
+        assert len_of_tagged_event_2 == len_of_tagged_event_3
+
+    def test_aclgraph_unsupported_blocking_env(self):
+        class Model(torch.nn.Module):
+            def forward(self, x):
+                return x + x
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+        model = torch.compile(Model(), backend=aclgraph_backend, dynamic=False)
+        inputs = torch.randn([3, 2])
+
+        os.environ['ASCEND_LAUNCH_BLOCKING'] = '1'
+        with self.assertRaisesRegex(RuntimeError, r"Stream synchronization is unsupported"):
+            model(inputs)
+        os.environ['ASCEND_LAUNCH_BLOCKING'] = '0'
+
+    def test_aclgraph_static_capture_size_limit(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.linear = torch.nn.Linear(2, 2)
+
+            def forward(self, input):
+                return self.linear(input)
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+
+        # test use default static_capture_size_limit, and do not fall back to eager
+        torch._dynamo.reset()
+        model1 = torch.compile(Model(), backend=aclgraph_backend, dynamic=True)
+        with capture_logger() as stdout:
+            model1(torch.randn([3, 2]))
+        self.assertTrue("Success to capture fx_graph" in stdout.getvalue())
+
+        with capture_logger() as stdout:
+            model1(torch.randn([4, 2]))
+        self.assertTrue("Success to capture fx_graph" in stdout.getvalue())
+
+        with capture_logger() as stdout:
+            model1(torch.randn([5, 2]))
+        self.assertTrue("Success to capture fx_graph" in stdout.getvalue())
+
+        # test set custom static_capture_size_limit, and fall back to eager
+        config.debug.aclgraph.static_capture_size_limit = 1
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+        torch._dynamo.reset()
+        model1 = torch.compile(Model(), backend=aclgraph_backend, dynamic=True)
+        with capture_logger() as stdout:
+            model1(torch.randn([3, 2]))
+        self.assertTrue("Success to capture fx_graph" in stdout.getvalue())
+
+        with capture_logger() as stdout:
+            model1(torch.randn([4, 2]))
+        self.assertTrue("static_capture_size_limit reached" in stdout.getvalue())
+
+        with capture_logger() as stdout:
+            model1(torch.randn([3, 2]))
+        # fall back to eager no aclgraph log
+        self.assertTrue("Find captured AclGraph" not in stdout.getvalue())
+        self.assertTrue("Success to capture fx_graph" not in stdout.getvalue())
+
+    def test_aclgraph_static_capture_size_limit_cache(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.cached_prompt = torchair.inference.cache_compile(self.prompt, config=config)
+
+            def forward(self, input):
+                return self.cached_prompt(input)
+
+            def prompt(self, input):
+                return input + input
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.aclgraph.static_capture_size_limit = 1
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        model1 = Model()
+
+        prompt_cache_dir = CompiledModel.get_cache_bin(model1.prompt, config=config)
+        ModelCacheSaver.remove_cache(prompt_cache_dir)
+        self.assertFalse(os.path.exists(prompt_cache_dir))
+
+        with capture_logger() as stdout:
+            model1(torch.randn([3, 2]))
+        self.assertTrue("Success to capture fx_graph" in stdout.getvalue())
+
+        with capture_logger() as stdout:
+            model1(torch.randn([4, 2]))
+        self.assertTrue("static_capture_size_limit reached" in stdout.getvalue())
+
+        with capture_logger() as stdout:
+            model1(torch.randn([3, 2]))
+        # fall back to eager no aclgraph log
+        self.assertTrue("Find captured AclGraph" not in stdout.getvalue())
+        self.assertTrue("Success to capture fx_graph" not in stdout.getvalue())
+
+        self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
+    
+    def test_aclgraph_recapture_non_mutated_input_with_address_change_and_input_with_no_address_change(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x):
+                return x + 1
+
+        model = Model()
+        config = CompilerConfig()
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        config.mode = "reduce-overhead"
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+
+        model = torch.compile(model, backend=aclgraph_backend, dynamic=True)
+        x_ = torch.randn([3, 2])
+        x = x_.clone()
+
+        model(x_)
+        with self.assertLogs(logger, level="DEBUG") as cm:
+            output = model(x)
+
+        self.assertTrue(
+            any("The current AclGraph no needs to be recaptured" in log for log in cm.output),
+            f"Expected DEBUG 'The current AclGraph no needs to be recaptured'"
+            f"not found in logs: {cm.output}"
+        )
+
+        with capture_logger() as stdout:
+            model(x)
+        captured_output = stdout.getvalue()
+        self.assertTrue("Find captured AclGraph" in captured_output)
+        self.assertTrue("The current AclGraph no needs to be recaptured" in captured_output)
+
+    def test_aclgraph_recapture_mutated_input_with_address_change(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x):
+                x.mul_(2)
+                return x + 1
+
+        model = Model()
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+
+        model = torch.compile(model, backend=aclgraph_backend, dynamic=True)
+        x_ = torch.randn([3, 2])
+        x = x_.clone()
+        with self.assertLogs(logger, level="DEBUG") as cm:
+            model(x_)
+            output = model(x)
+        self.assertTrue(
+            any("The current AclGraph needs to be recaptured" in log for log in cm.output),
+            f"Expected DEBUG 'The current AclGraph needs to be recaptured'"
+            f"not found in logs: {cm.output}"
+        )
+    
+    def test_aclgraph_recapture_multi_graph_with_address_change(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x):
+                x.mul_(2)
+                return x + 1
+
+        model = Model()
+        config = CompilerConfig()
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        config.mode = "reduce-overhead"
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+
+        model = torch.compile(model, backend=aclgraph_backend, dynamic=True)
+        x = torch.ones([3, 2])
+        y = torch.ones([4, 2])
+        z = torch.ones([2, 1])
+        x_ = x.clone()
+
+        with capture_logger() as stdout:
+            model(x)
+            model(y)
+            model(z)
+        captured_output = stdout.getvalue()
+        self.assertTrue("No find captured AclGraph" in captured_output)   
+        
+        with self.assertLogs(logger, level="DEBUG") as cm:
+            model(x_)
+        self.assertTrue(
+            any("The current AclGraph needs to be recaptured" in log for log in cm.output),
+            f"Expected DEBUG 'The current AclGraph needs to be recaptured'"
+            f"not found in logs: {cm.output}"
+        )
+
+    def test_aclgraph_recapture_with_parameter_address_change(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.linear = torch.nn.Linear(2, 2)
+
+            def forward(self, x):
+                return self.linear(x)
+
+        model = Model()
+        config = CompilerConfig()
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        config.mode = "reduce-overhead"
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+
+        model = torch.compile(model, backend=aclgraph_backend, dynamic=True)
+        x = torch.randn([3, 2])
+        a = torch.ones(2, 2)
+        model.linear.weight.data = a
+        model(x)
+
+        b = torch.zeros(2, 2)
+        model.linear.weight.data = b
+        with capture_logger() as stdout:
+            model(x)
+        captured_output = stdout.getvalue()
+        self.assertTrue("The current AclGraph needs to be recaptured" in captured_output)   
+        
+        with self.assertLogs(logger, level="DEBUG") as cm:
+            model(x)
+        self.assertTrue(
+            any("The current AclGraph no needs to be recaptured" in log for log in cm.output),
+            f"Expected DEBUG 'The current AclGraph no needs to be recaptured'"
+            f"not found in logs: {cm.output}"
+        )
+    
+    def test_aclgraph_recapture_with_parameter_address_change_with_frozen_parameter(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.linear = torch.nn.Linear(2, 2)
+
+            def forward(self, x):
+                return self.linear(x)
+
+        model = Model()
+        config = CompilerConfig()
+        config.experimental_config.frozen_parameter = True
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        config.mode = "reduce-overhead"
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+
+        model = torch.compile(model, backend=aclgraph_backend, dynamic=True)
+        x = torch.randn([3, 2])
+        a = torch.ones(2, 2)
+        model.linear.weight.data = a
+        
+        model(x)
+        b = torch.zeros(2, 2)
+        model.linear.weight.data = b
+        
+        with self.assertLogs(logger, level="DEBUG") as cm:
+            model(x)
+        self.assertTrue(
+            any("The current AclGraph no needs to be recaptured" in log for log in cm.output),
+            f"Expected DEBUG 'The current AclGraph no needs to be recaptured'"
+            f"not found in logs: {cm.output}"
+        )
+
+    def test_aclgraph_cache_tensor_constant(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.cached_prompt = torchair.inference.cache_compile(self.prompt, config=config)
+
+            def forward(self, x, y):
+                return self.cached_prompt(x, y)
+
+            def _forward(self, x, y):
+                x = x + y
+                x = torch.maximum(x, torch.tensor(torch.finfo(x.dtype).min, device=x.device))
+                return x
 
             def prompt(self, x, y):
                 return self._forward(x, y)
