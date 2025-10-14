@@ -5,13 +5,6 @@ import io
 import sys
 import torch
 import torchair
-from torchair_st_utils import generate_faked_module
-
-import _privateuse1_backend
-_privateuse1_backend.register_hook()
-npu_device = _privateuse1_backend.npu_device()
-torch.utils.rename_privateuse1_backend("npu")
-torch._register_device_module('npu', generate_faked_module())
 
 class CapturedStdout:
     def __init__(self):
@@ -33,7 +26,7 @@ class CapturedStdout:
 class NpuPrintSt(unittest.TestCase):
   
 
-    def test_scalar_print(self):
+    def test_scalar_print_compile(self):
         def func(v):
             torchair.ops.npu_print(v, summarize_size=-1, tensor_detail=True)
 
@@ -41,9 +34,11 @@ class NpuPrintSt(unittest.TestCase):
 
         t = torch.tensor(2.5)
 
-        expect_lines = ["2.5"]
+        expect_lines = ["tensor(2.5, shape=[]), dtype=torch.float32)",
+                        "tensor(2.5, shape=[]), dtype=torch.float32)"]
         with CapturedStdout() as stdout:
             compiled_model(t)
+            func(t)
         lines = stdout.non_empty_lines()
         self.assertEqual(len(lines), len(expect_lines))
         for x, y in zip(lines, expect_lines):
@@ -51,7 +46,7 @@ class NpuPrintSt(unittest.TestCase):
 
         t = torch.tensor(3)
 
-        expect_lines = ["3"]
+        expect_lines = ["tensor(3, shape=[]), dtype=torch.int64)"]
         with CapturedStdout() as stdout:
             compiled_model(t)
         lines = stdout.non_empty_lines()
@@ -61,15 +56,16 @@ class NpuPrintSt(unittest.TestCase):
 
         t = torch.tensor(True)
 
-        expect_lines = ["1"]
+        expect_lines = ["tensor(1, shape=[]), dtype=torch.bool)"]
         with CapturedStdout() as stdout:
             compiled_model(t)
         lines = stdout.non_empty_lines()
         self.assertEqual(len(lines), len(expect_lines))
         for x, y in zip(lines, expect_lines):
             self.assertEqual(x, y)
+            
 
-    def test_bool_print(self):
+    def test_bool_print_compile(self):
         def func(v):
             torchair.ops.npu_print(v, summarize_size=-1, tensor_detail=True)
 
@@ -77,7 +73,23 @@ class NpuPrintSt(unittest.TestCase):
 
         t = torch.tensor([True, False])
 
-        expect_lines = ["[1 0]"]
+        expect_lines = ["tensor([1 0], shape=[2]), dtype=torch.bool)"]
+        with CapturedStdout() as stdout:
+            compiled_model(t)
+        lines = stdout.non_empty_lines()
+        self.assertEqual(len(lines), len(expect_lines))
+        for x, y in zip(lines, expect_lines):
+            self.assertEqual(x, y)
+
+    def test_empty_print_compile(self):
+        def func(v):
+            torchair.ops.npu_print(v, summarize_size=-1, tensor_detail=True)
+
+        compiled_model = torch.compile(func, backend='aot_eager')
+
+        t = torch.empty((0, 3), dtype=torch.int32)
+
+        expect_lines = ["tensor([], shape=[0, 3]), dtype=torch.int32)"]
         with CapturedStdout() as stdout:
             compiled_model(t)
         lines = stdout.non_empty_lines()
@@ -109,6 +121,7 @@ class NpuPrintSt(unittest.TestCase):
         compiled_model(t)
 
         self.assertTrue(reached)
+
 
 if __name__ == '__main__':
     unittest.main()
