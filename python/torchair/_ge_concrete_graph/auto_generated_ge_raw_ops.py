@@ -18974,14 +18974,16 @@ dependencies=[], node_name=None):
 # This api is auto-generated from IR MlaPrologV3
 @auto_convert_to_tensor([False, False, False, False, False, False, False, False, False, False,
 False, False, False, False, False, False, False, False, False, False], [False, False, False, False,
-False, False, False, False, False, False, False, False, True, True, True, True, True, True, True, True])
+False, False, False, False, False, False, False, True, True, True, True, True, True, True, True, True])
 def MlaPrologV3(token_x: Tensor, weight_dq: Tensor, weight_uq_qr: Tensor, weight_uk: Tensor,
 weight_dkv_kr: Tensor, rmsnorm_gamma_cq: Tensor, rmsnorm_gamma_ckv: Tensor, rope_sin: Tensor,
-rope_cos: Tensor, cache_index: Tensor, kv_cache: Tensor, kr_cache: Tensor, dequant_scale_x: Optional[Tensor],
+rope_cos: Tensor, kv_cache: Tensor, kr_cache: Tensor, cache_index: Tensor, dequant_scale_x: Optional[Tensor],
 dequant_scale_w_dq: Optional[Tensor], dequant_scale_w_uq_qr: Optional[Tensor], dequant_scale_w_dkv_kr: Optional[Tensor],
-quant_scale_ckv: Optional[Tensor], quant_scale_ckr: Optional[Tensor], smooth_scales_cq: Optional[Tensor], actual_seq_kvlen: Optional[Tensor], *,
+quant_scale_ckv: Optional[Tensor], quant_scale_ckr: Optional[Tensor], smooth_scales_cq: Optional[Tensor], actual_seq_len: Optional[Tensor], *,
 rmsnorm_epsilon_cq: float = 0.000010, rmsnorm_epsilon_ckv: float = 0.000010, cache_mode: str = "PA_BSND",
-query_norm_flag: bool = False, qc_qr_scale: float=1.0, kc_scale: float=1.0, dependencies=[], node_name=None):
+query_norm_flag: int = 0, weight_quant_mode: int = 0, kv_quant_mode: int = 0, query_quant_mode: int = 0, ckvkr_repo_mode: int = 0,
+quant_scale_repo_mode: int = 0, tile_size: int = 128, k_nope_clip_alpha: float = 1.0, qc_qr_scale: float = 1.0, kc_scale: float = 1.0,
+dependencies=[], node_name=None):
     """REG_OP(MlaPrologV3)\n
 .INPUT(token_x, TensorType({DT_INT8, DT_BF16}))\n
 .INPUT(weight_dq, TensorType({DT_INT8, DT_BF16}))\n
@@ -18992,9 +18994,9 @@ query_norm_flag: bool = False, qc_qr_scale: float=1.0, kc_scale: float=1.0, depe
 .INPUT(rmsnorm_gamma_ckv, TensorType({DT_FLOAT16, DT_BF16}))\n
 .INPUT(rope_sin, TensorType({DT_FLOAT16, DT_BF16}))\n
 .INPUT(rope_cos, TensorType({DT_FLOAT16, DT_BF16}))\n
-.INPUT(cache_index, TensorType({DT_INT64}))\n
 .INPUT(kv_cache, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))\n
 .INPUT(kr_cache, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))\n
+.OPTIONAL_INPUT(cache_index, TensorType({DT_INT64}))\n
 .OPTIONAL_INPUT(dequant_scale_x, TensorType({DT_FLOAT}))\n
 .OPTIONAL_INPUT(dequant_scale_w_dq, TensorType({DT_FLOAT}))\n
 .OPTIONAL_INPUT(dequant_scale_w_uq_qr, TensorType({DT_FLOAT}))\n
@@ -19002,7 +19004,7 @@ query_norm_flag: bool = False, qc_qr_scale: float=1.0, kc_scale: float=1.0, depe
 .OPTIONAL_INPUT(quant_scale_ckv, TensorType({DT_FLOAT}))\n
 .OPTIONAL_INPUT(quant_scale_ckr, TensorType({DT_FLOAT}))\n
 .OPTIONAL_INPUT(smooth_scales_cq, TensorType({DT_FLOAT}))\n
-.OPTIONAL_INPUT(actual_seq_kvlen, TensorType({DT_INT64}))\n
+.OPTIONAL_INPUT(actual_seq_len, TensorType({DT_INT64}))\n
 .OUTPUT(query, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))\n
 .OUTPUT(query_rope, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))\n
 .OUTPUT(kv_cache, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))\n
@@ -19013,7 +19015,14 @@ query_norm_flag: bool = False, qc_qr_scale: float=1.0, kc_scale: float=1.0, depe
 .ATTR(rmsnorm_epsilon_cq, Float, 1e-05)\n
 .ATTR(rmsnorm_epsilon_ckv, Float, 1e-05)\n
 .ATTR(cache_mode, String, "PA_BSND")\n
-.ATTR(query_norm_flag, Bool, False)\n
+.ATTR(query_norm_flag, Int, 0)\n
+.ATTR(weight_quant_mode, Int, 0)\n
+.ATTR(kv_quant_mode, Int, 0)\n
+.ATTR(query_quant_mode, Int, 0)\n
+.ATTR(ckvkr_repo_mode, Int, 0)\n
+.ATTR(quant_scale_repo_mode, Int, 0)\n
+.ATTR(tile_size, Int, 128)\n
+.ATTR(k_nope_clip_alpha, Float, 1.0)\n
 .ATTR(qc_qr_scale, Float, 1.0)\n
 .ATTR(kc_scale, Float, 1.0)\n
 """
@@ -19063,10 +19072,6 @@ query_norm_flag: bool = False, qc_qr_scale: float=1.0, kc_scale: float=1.0, depe
     op.input_desc.add().CopyFrom(rope_cos.desc)
     op.input_desc[-1].name = "rope_cos"
 
-    op.input.append(cache_index.tensor)
-    op.input_desc.add().CopyFrom(cache_index.desc)
-    op.input_desc[-1].name = "cache_index"
-
     op.input.append(kv_cache.tensor)
     op.input_desc.add().CopyFrom(kv_cache.desc)
     op.input_desc[-1].name = "kv_cache"
@@ -19074,6 +19079,15 @@ query_norm_flag: bool = False, qc_qr_scale: float=1.0, kc_scale: float=1.0, depe
     op.input.append(kr_cache.tensor)
     op.input_desc.add().CopyFrom(kr_cache.desc)
     op.input_desc[-1].name = "kr_cache"
+
+    if cache_index is not None:
+        op.input.append(cache_index.tensor)
+        op.input_desc.add().CopyFrom(cache_index.desc)
+        op.input_desc[-1].name = "cache_index"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "cache_index"
 
     if dequant_scale_x is not None:
         op.input.append(dequant_scale_x.tensor)
@@ -19137,20 +19151,28 @@ query_norm_flag: bool = False, qc_qr_scale: float=1.0, kc_scale: float=1.0, depe
         op.input.append('')
         op.input_desc.add().CopyFrom(get_invalid_desc())
         op.input_desc[-1].name = "smooth_scales_cq"
-    if actual_seq_kvlen is not None:
-        op.input.append(actual_seq_kvlen.tensor)
-        op.input_desc.add().CopyFrom(actual_seq_kvlen.desc)
-        op.input_desc[-1].name = "actual_seq_kvlen"
+
+    if actual_seq_len is not None:
+        op.input.append(actual_seq_len.tensor)
+        op.input_desc.add().CopyFrom(actual_seq_len.desc)
+        op.input_desc[-1].name = "actual_seq_len"
     else:
         op.input.append('')
         op.input_desc.add().CopyFrom(get_invalid_desc())
-        op.input_desc[-1].name = "actual_seq_kvlen"
+        op.input_desc[-1].name = "actual_seq_len"
 
     # process attrs
     op.attr["rmsnorm_epsilon_cq"].f = rmsnorm_epsilon_cq
     op.attr["rmsnorm_epsilon_ckv"].f = rmsnorm_epsilon_ckv
     op.attr["cache_mode"].s = compat_as_bytes(cache_mode)
-    op.attr["query_norm_flag"].b = query_norm_flag
+    op.attr["query_norm_flag"].i = query_norm_flag
+    op.attr["weight_quant_mode"].i = weight_quant_mode
+    op.attr["kv_quant_mode"].i = kv_quant_mode
+    op.attr["query_quant_mode"].i = query_quant_mode
+    op.attr["ckvkr_repo_mode"].i = ckvkr_repo_mode
+    op.attr["quant_scale_repo_mode"].i = quant_scale_repo_mode
+    op.attr["tile_size"].i = tile_size
+    op.attr["k_nope_clip_alpha"].f = k_nope_clip_alpha
     op.attr["qc_qr_scale"].f = qc_qr_scale
     op.attr["kc_scale"].f = kc_scale
 
