@@ -18974,10 +18974,10 @@ dependencies=[], node_name=None):
 # This api is auto-generated from IR MlaPrologV3
 @auto_convert_to_tensor([False, False, False, False, False, False, False, False, False, False,
 False, False, False, False, False, False, False, False, False, False], [False, False, False, False,
-False, False, False, False, False, False, False, True, True, True, True, True, True, True, True, True])
+False, False, False, False, False, False, False, False, True, True, True, True, True, True, True, True])
 def MlaPrologV3(token_x: Tensor, weight_dq: Tensor, weight_uq_qr: Tensor, weight_uk: Tensor,
 weight_dkv_kr: Tensor, rmsnorm_gamma_cq: Tensor, rmsnorm_gamma_ckv: Tensor, rope_sin: Tensor,
-rope_cos: Tensor, kv_cache: Tensor, kr_cache: Tensor, cache_index:  Optional[Tensor], dequant_scale_x: Optional[Tensor],
+rope_cos: Tensor, cache_index: Tensor, kv_cache: Tensor, kr_cache: Tensor, dequant_scale_x: Optional[Tensor],
 dequant_scale_w_dq: Optional[Tensor], dequant_scale_w_uq_qr: Optional[Tensor], dequant_scale_w_dkv_kr: Optional[Tensor],
 quant_scale_ckv: Optional[Tensor], quant_scale_ckr: Optional[Tensor], smooth_scales_cq: Optional[Tensor], actual_seq_len: Optional[Tensor], *,
 rmsnorm_epsilon_cq: float = 0.000010, rmsnorm_epsilon_ckv: float = 0.000010, cache_mode: str = "PA_BSND",
@@ -18994,9 +18994,9 @@ dependencies=[], node_name=None):
 .INPUT(rmsnorm_gamma_ckv, TensorType({DT_FLOAT16, DT_BF16}))\n
 .INPUT(rope_sin, TensorType({DT_FLOAT16, DT_BF16}))\n
 .INPUT(rope_cos, TensorType({DT_FLOAT16, DT_BF16}))\n
+.INPUT(cache_index, TensorType({DT_INT64}))\n
 .INPUT(kv_cache, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))\n
 .INPUT(kr_cache, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))\n
-.OPTIONAL_INPUT(cache_index, TensorType({DT_INT64}))\n
 .OPTIONAL_INPUT(dequant_scale_x, TensorType({DT_FLOAT}))\n
 .OPTIONAL_INPUT(dequant_scale_w_dq, TensorType({DT_FLOAT}))\n
 .OPTIONAL_INPUT(dequant_scale_w_uq_qr, TensorType({DT_FLOAT}))\n
@@ -19072,6 +19072,10 @@ dependencies=[], node_name=None):
     op.input_desc.add().CopyFrom(rope_cos.desc)
     op.input_desc[-1].name = "rope_cos"
 
+    op.input.append(cache_index.tensor)
+    op.input_desc.add().CopyFrom(cache_index.desc)
+    op.input_desc[-1].name = "cache_index"
+
     op.input.append(kv_cache.tensor)
     op.input_desc.add().CopyFrom(kv_cache.desc)
     op.input_desc[-1].name = "kv_cache"
@@ -19080,14 +19084,6 @@ dependencies=[], node_name=None):
     op.input_desc.add().CopyFrom(kr_cache.desc)
     op.input_desc[-1].name = "kr_cache"
 
-    if cache_index is not None:
-        op.input.append(cache_index.tensor)
-        op.input_desc.add().CopyFrom(cache_index.desc)
-        op.input_desc[-1].name = "cache_index"
-    else:
-        op.input.append('')
-        op.input_desc.add().CopyFrom(get_invalid_desc())
-        op.input_desc[-1].name = "cache_index"
 
     if dequant_scale_x is not None:
         op.input.append(dequant_scale_x.tensor)
