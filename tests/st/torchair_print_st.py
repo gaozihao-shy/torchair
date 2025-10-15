@@ -231,6 +231,9 @@ add(abs(x), 1) = [[2 2]
 
         class FakeTorchNpu:
 
+            def __iter__(self):
+                return iter([])
+
             def __getattr__(self, item):
                 return self
 
@@ -246,6 +249,8 @@ add(abs(x), 1) = [[2 2]
         finally:
             if origin_torch_npu:
                 sys.modules['torch_npu'] = origin_torch_npu
+            else:
+                sys.modules.pop('torch_npu', None)
 
         self.assertTrue(True)  # assert not raise
 
@@ -333,13 +338,11 @@ add(abs(x), 1) = [[2 2]
         target_op = torch.ops.air.print.default
         converter = target_op._ge_converter
         reached = False
-        # expect_line = r"x = tensor({}, shape={}), dtype=torch.bfloat16)"
+        expect_line = "x = tensor({}, shape={}), dtype=torch.bfloat16)"
 
         @functools.wraps(converter)
         def wrapper(*args, **kwargs):
-            # self.assertEqual(args[1], expect_line)
-            self.assertIn("shape=", args[1])
-            self.assertIn("dtype=", args[1])
+            self.assertEqual(args[1], expect_line)
             nonlocal reached
             reached = True
             return converter(*args, **kwargs)
