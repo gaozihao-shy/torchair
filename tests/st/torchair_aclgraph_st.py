@@ -568,6 +568,42 @@ class AclGraphSt(unittest.TestCase):
             model(x, y, 1)
         self.assertTrue("Record all created sym expr and fx node" in stdout.getvalue())
 
+    def test_aclgraph_disable_remove_noop_ops(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x, y):
+                slice_x = x[:]
+                slice_y = y[:]
+                return slice_x + slice_y
+
+        def with_slice(concrete_graph):
+            graph = concrete_graph.fx_graph.graph
+            nodes = graph.find_nodes(op = "call_function", target=torch.ops.aten.slice.Tensor)
+            assert len(nodes) == 0
+
+        def wrapper_call(call, assert_):
+            def wrapper(*args, **kwargs):
+                ret = call(*args, **kwargs)
+                assert len(args) > 0
+                assert_(args[0])
+                return ret
+            return wrapper
+
+        from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
+        AclConcreteGraph.__call__ = wrapper_call(AclConcreteGraph.__call__, with_slice)
+
+        model = Model()        
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.aclgraph.enable_remove_noop_ops_pass = False
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+        compiled_model = torch.compile(model, backend=aclgraph_backend, dynamic=True)
+
+        _ = compiled_model(torch.randn([2, 2]), torch.randn([2, 2]))
+
+
     def test_aclgraph_dynamic_sym_in_tensor(self):
         class Model(torch.nn.Module):
             def __init__(self):
