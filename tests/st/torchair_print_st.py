@@ -218,37 +218,6 @@ add(abs(x), 1) = [[2 2]
 
         self.assertTrue(reached)
 
-    def test_npu_backend_with_inplace(self):
-        from torchair.core import _npu_graph_executor
-
-        def func(v):
-            torchair.ops.npu_print(v)
-            v.add_(1)
-            return v
-
-        t = torch.ones((2, 2), device='npu')
-        t.is_npu = True
-
-        class FakeTorchNpu:
-
-            def __getattr__(self, item):
-                return self
-
-            @staticmethod
-            def get_npu_format(*args, **kwargs):
-                return 0
-
-        try:
-            origin_torch_npu = sys.modules.get('torch_npu', None)
-            sys.modules['torch_npu'] = FakeTorchNpu()
-            compiled_model = torch.compile(func, backend=torchair.get_npu_backend())
-            compiled_model(t)
-        finally:
-            if origin_torch_npu:
-                sys.modules['torch_npu'] = origin_torch_npu
-
-        self.assertTrue(True)  # assert not raise
-
     def test_scalar_print_detail(self):
         def func(v):
             torchair.ops.npu_print(v, summarize_size=-1, tensor_detail=True)
@@ -327,27 +296,52 @@ add(abs(x), 1) = [[2 2]
 
         target_op = torch.ops.air.print.default
         converter = target_op._ge_converter
-
         reached = False
+        expect_line = "x = tensor({}, shape={}), dtype=torch.bfloat16)"
 
         @functools.wraps(converter)
         def wrapper(*args, **kwargs):
-            print(args[1])
+            self.assertEqual(args[1], expect_line)
             nonlocal reached
             reached = True
             return converter(*args, **kwargs)
 
         target_op._ge_converter = wrapper
         compiled_model = torch.compile(func, backend=torchair.get_npu_backend())
-        expect_lines = ["x = tensor({}, shape={}), dtype=torch.bfloat16)"]
-        with CapturedStdout() as stdout:      
-            compiled_model(t)
-        lines = stdout.non_empty_lines()
-        self.assertEqual(len(lines), len(expect_lines))
-        for x, y in zip(lines, expect_lines):
-            self.assertEqual(x, y)
+        compiled_model(t)
 
         self.assertTrue(reached)
+
+    def test_npu_backend_with_inplace(self):
+        from torchair.core import _npu_graph_executor
+
+        def func(v):
+            torchair.ops.npu_print(v)
+            v.add_(1)
+            return v
+
+        t = torch.ones((2, 2), device='npu')
+        t.is_npu = True
+
+        class FakeTorchNpu:
+
+            def __getattr__(self, item):
+                return self
+
+            @staticmethod
+            def get_npu_format(*args, **kwargs):
+                return 0
+
+        try:
+            origin_torch_npu = sys.modules.get('torch_npu', None)
+            sys.modules['torch_npu'] = FakeTorchNpu()
+            compiled_model = torch.compile(func, backend=torchair.get_npu_backend())
+            compiled_model(t)
+        finally:
+            if origin_torch_npu:
+                sys.modules['torch_npu'] = origin_torch_npu
+
+        self.assertTrue(True)  # assert not raise
 
     def test_invalid_summarize(self):
         self.assertRaises(ValueError, torchair.ops.npu_print, "x =", torch.ones(2, 2), summarize_size=0)
