@@ -342,7 +342,7 @@ add(abs(x), 1) = [[2 2]
 
         @functools.wraps(converter)
         def wrapper(*args, **kwargs):
-            self.assertEqual(args[1], expect_line)
+            self.assertEqual(args[0], expect_line)
             nonlocal reached
             reached = True
             return converter(*args, **kwargs)
