@@ -323,5 +323,32 @@ add(abs(x), 1) = [[2 2]
         for x, y in zip(lines, expect_lines):
             self.assertEqual(x, y)
 
+    def test_npu_backend_detail(self):
+        def func(v):
+            torchair.ops.npu_print("x =", v, tensor_detail=True)
+            return torch.abs(v)
+
+        t = torch.neg(torch.ones(10, 10, dtype=torch.bfloat16))
+
+        target_op = torch.ops.air.print.default
+        converter = target_op._ge_converter
+        reached = False
+        # expect_line = r"x = tensor({}, shape={}), dtype=torch.bfloat16)"
+
+        @functools.wraps(converter)
+        def wrapper(*args, **kwargs):
+            # self.assertEqual(args[1], expect_line)
+            self.assertIn("shape=", args[1])
+            self.assertIn("dtype=", args[1])
+            nonlocal reached
+            reached = True
+            return converter(*args, **kwargs)
+
+        target_op._ge_converter = wrapper
+        compiled_model = torch.compile(func, backend=torchair.get_npu_backend())
+        compiled_model(t)
+
+        self.assertTrue(reached)
+
 if __name__ == '__main__':
     unittest.main()
