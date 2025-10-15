@@ -239,6 +239,16 @@ class AclConcreteGraph(ConcreteGraphBase):
             from torchair._acl_concrete_graph.graph_pass import _reinplace_inplaceable_ops_pass
             _reinplace_inplaceable_ops_pass(self.fx_graph, *sample_args)
 
+        # remove noop ops, call Inductor implementation
+        if (self.config.debug.aclgraph.enable_remove_noop_ops_pass):
+            try:
+                from torch._inductor.fx_passes.post_grad import remove_noop_ops
+                logger.debug("Start to process remove noop ops fx pass for graph: %s", self.fx_graph_name)
+                remove_noop_ops(self.fx_graph.graph)
+                logger.debug("After remove noop ops, graph is %s", self.fx_graph.graph)
+            except ImportError:
+                logger.warn("Skip removing noop ops; check torch version and ensure that torch._inductor.fx_passes.post_grad.remove_noop_ops exists.")
+
         from torchair._acl_concrete_graph.acl_graph import replace_dynamic_workspace_ops, _find_mutated_user_inputs
         replace_dynamic_workspace_ops(self.fx_graph, self._meta_inputs)
 
