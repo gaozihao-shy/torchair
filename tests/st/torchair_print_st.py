@@ -249,6 +249,86 @@ add(abs(x), 1) = [[2 2]
 
         self.assertTrue(True)  # assert not raise
 
+    def test_scalar_print_detail(self):
+        def func(v):
+            torchair.ops.npu_print(v, summarize_size=-1, tensor_detail=True)
+
+        compiled_model = torch.compile(func, backend='aot_eager')
+
+        t = torch.tensor(2.5)
+
+        expect_lines = ["tensor(2.5, shape=[]), dtype=torch.float32)",
+                        "tensor(2.5, shape=[]), dtype=torch.float32)"]
+        with CapturedStdout() as stdout:
+            compiled_model(t)
+            func(t)
+        lines = stdout.non_empty_lines()
+        self.assertEqual(len(lines), len(expect_lines))
+        for x, y in zip(lines, expect_lines):
+            self.assertEqual(x, y)
+
+        t = torch.tensor(3)
+
+        expect_lines = ["tensor(3, shape=[]), dtype=torch.int64)",
+                        "tensor(3, shape=[]), dtype=torch.int64)"]
+        with CapturedStdout() as stdout:
+            compiled_model(t)
+            func(t)
+        lines = stdout.non_empty_lines()
+        self.assertEqual(len(lines), len(expect_lines))
+        for x, y in zip(lines, expect_lines):
+            self.assertEqual(x, y)
+
+        t = torch.tensor(True)
+
+        expect_lines = ["tensor(1, shape=[]), dtype=torch.bool)",
+                        "tensor(1, shape=[]), dtype=torch.bool)"]
+        with CapturedStdout() as stdout:
+            compiled_model(t)
+            func(t)
+        lines = stdout.non_empty_lines()
+        self.assertEqual(len(lines), len(expect_lines))
+        for x, y in zip(lines, expect_lines):
+            self.assertEqual(x, y)
+            
+
+    def test_bool_print_detail(self):
+        def func(v):
+            torchair.ops.npu_print(v, summarize_size=-1, tensor_detail=True)
+
+        compiled_model = torch.compile(func, backend='aot_eager')
+
+        t = torch.tensor([True, False])
+
+        expect_lines = ["tensor([1 0], shape=[2]), dtype=torch.bool)",
+                        "tensor([1 0], shape=[2]), dtype=torch.bool)"]
+        with CapturedStdout() as stdout:
+            compiled_model(t)
+            func(t)
+        lines = stdout.non_empty_lines()
+        self.assertEqual(len(lines), len(expect_lines))
+        for x, y in zip(lines, expect_lines):
+            self.assertEqual(x, y)
+
+    def test_empty_print_detail(self):
+        def func(v):
+            torchair.ops.npu_print(v, summarize_size=-1, tensor_detail=True)
+
+        compiled_model = torch.compile(func, backend='aot_eager')
+
+        t = torch.empty((0, 3), dtype=torch.int32)
+
+        expect_lines = ["tensor([], shape=[0, 3]), dtype=torch.int32)",
+                        "tensor([], shape=[0, 3]), dtype=torch.int32)"]
+        with CapturedStdout() as stdout:
+            compiled_model(t)
+            func(t)
+        lines = stdout.non_empty_lines()
+        self.assertEqual(len(lines), len(expect_lines))
+        for x, y in zip(lines, expect_lines):
+            self.assertEqual(x, y)
+
+
     def test_invalid_summarize(self):
         self.assertRaises(ValueError, torchair.ops.npu_print, "x =", torch.ones(2, 2), summarize_size=0)
         self.assertRaises(ValueError, torchair.ops.npu_print, "x =", torch.ones(2, 2), summarize_size=-2)
