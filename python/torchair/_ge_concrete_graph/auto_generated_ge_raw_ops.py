@@ -18977,7 +18977,7 @@ False, False, False, False, False, False, False, False, False, False], [False, F
 False, False, False, False, False, False, False, True, True, True, True, True, True, True, True, True])
 def MlaPrologV3(token_x: Tensor, weight_dq: Tensor, weight_uq_qr: Tensor, weight_uk: Tensor,
 weight_dkv_kr: Tensor, rmsnorm_gamma_cq: Tensor, rmsnorm_gamma_ckv: Tensor, rope_sin: Tensor,
-rope_cos: Tensor, kv_cache: Tensor, kr_cache: Tensor, cache_index: Tensor, dequant_scale_x: Optional[Tensor],
+rope_cos: Tensor, kv_cache: Tensor, kr_cache: Tensor, cache_index:  Optional[Tensor], dequant_scale_x: Optional[Tensor],
 dequant_scale_w_dq: Optional[Tensor], dequant_scale_w_uq_qr: Optional[Tensor], dequant_scale_w_dkv_kr: Optional[Tensor],
 quant_scale_ckv: Optional[Tensor], quant_scale_ckr: Optional[Tensor], smooth_scales_cq: Optional[Tensor], actual_seq_len: Optional[Tensor], *,
 rmsnorm_epsilon_cq: float = 0.000010, rmsnorm_epsilon_ckv: float = 0.000010, cache_mode: str = "PA_BSND",
