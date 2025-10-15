@@ -340,7 +340,7 @@ def conveter_npu_mla_prolog_v3_functional(
         quant_scale_ckv=quant_scale_ckv,
         quant_scale_ckr=quant_scale_ckr,
         smooth_scales_cq=smooth_scales_cq,
-        actual_seq_kvlen=actual_seq_kvlen,
+        actual_seq_len=actual_seq_len,
         rmsnorm_epsilon_cq=rmsnorm_epsilon_cq,
         rmsnorm_epsilon_ckv=rmsnorm_epsilon_ckv,
         cache_mode=cache_mode,
