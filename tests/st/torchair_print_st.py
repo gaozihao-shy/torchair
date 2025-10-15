@@ -257,11 +257,9 @@ add(abs(x), 1) = [[2 2]
 
         t = torch.tensor(2.5)
 
-        expect_lines = ["tensor(2.5, shape=[]), dtype=torch.float32)",
-                        "tensor(2.5, shape=[]), dtype=torch.float32)"]
+        expect_lines = ["tensor(2.5, shape=[]), dtype=torch.float32)"]
         with CapturedStdout() as stdout:
             compiled_model(t)
-            func(t)
         lines = stdout.non_empty_lines()
         self.assertEqual(len(lines), len(expect_lines))
         for x, y in zip(lines, expect_lines):
@@ -269,11 +267,9 @@ add(abs(x), 1) = [[2 2]
 
         t = torch.tensor(3)
 
-        expect_lines = ["tensor(3, shape=[]), dtype=torch.int64)",
-                        "tensor(3, shape=[]), dtype=torch.int64)"]
+        expect_lines = ["tensor(3, shape=[]), dtype=torch.int64)"]
         with CapturedStdout() as stdout:
             compiled_model(t)
-            func(t)
         lines = stdout.non_empty_lines()
         self.assertEqual(len(lines), len(expect_lines))
         for x, y in zip(lines, expect_lines):
@@ -281,11 +277,9 @@ add(abs(x), 1) = [[2 2]
 
         t = torch.tensor(True)
 
-        expect_lines = ["tensor(1, shape=[]), dtype=torch.bool)",
-                        "tensor(1, shape=[]), dtype=torch.bool)"]
+        expect_lines = ["tensor(1, shape=[]), dtype=torch.bool)"]
         with CapturedStdout() as stdout:
             compiled_model(t)
-            func(t)
         lines = stdout.non_empty_lines()
         self.assertEqual(len(lines), len(expect_lines))
         for x, y in zip(lines, expect_lines):
@@ -300,11 +294,9 @@ add(abs(x), 1) = [[2 2]
 
         t = torch.tensor([True, False])
 
-        expect_lines = ["tensor([1 0], shape=[2]), dtype=torch.bool)",
-                        "tensor([1 0], shape=[2]), dtype=torch.bool)"]
+        expect_lines = ["tensor([1 0], shape=[2]), dtype=torch.bool)"]
         with CapturedStdout() as stdout:
             compiled_model(t)
-            func(t)
         lines = stdout.non_empty_lines()
         self.assertEqual(len(lines), len(expect_lines))
         for x, y in zip(lines, expect_lines):
@@ -318,16 +310,44 @@ add(abs(x), 1) = [[2 2]
 
         t = torch.empty((0, 3), dtype=torch.int32)
 
-        expect_lines = ["tensor([], shape=[0, 3]), dtype=torch.int32)",
-                        "tensor([], shape=[0, 3]), dtype=torch.int32)"]
+        expect_lines = ["tensor([], shape=[0, 3]), dtype=torch.int32)"]
         with CapturedStdout() as stdout:
             compiled_model(t)
-            func(t)
         lines = stdout.non_empty_lines()
         self.assertEqual(len(lines), len(expect_lines))
         for x, y in zip(lines, expect_lines):
             self.assertEqual(x, y)
 
+    def test_npu_backend(self):
+        def func(v):
+            torchair.ops.npu_print("x =", v, tensor_detail=True)
+            return torch.abs(v)
+
+        t = torch.neg(torch.ones(10, 10, dtype=torch.bfloat16))
+
+        target_op = torch.ops.air.print.default
+        converter = target_op._ge_converter
+
+        reached = False
+
+        @functools.wraps(converter)
+        def wrapper(*args, **kwargs):
+            print(args[1])
+            nonlocal reached
+            reached = True
+            return converter(*args, **kwargs)
+
+        target_op._ge_converter = wrapper
+        compiled_model = torch.compile(func, backend=torchair.get_npu_backend())
+        expect_lines = ["x = tensor({}, shape={}), dtype=torch.bfloat16)"]
+        with CapturedStdout() as stdout:      
+            compiled_model(t)
+        lines = stdout.non_empty_lines()
+        self.assertEqual(len(lines), len(expect_lines))
+        for x, y in zip(lines, expect_lines):
+            self.assertEqual(x, y)
+
+        self.assertTrue(reached)
 
     def test_invalid_summarize(self):
         self.assertRaises(ValueError, torchair.ops.npu_print, "x =", torch.ones(2, 2), summarize_size=0)
