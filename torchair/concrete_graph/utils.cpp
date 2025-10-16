@@ -1,4 +1,3 @@
-#include <securec.h>
 #include "utils.h"
 
 #include "checker.h"
@@ -13,6 +12,7 @@
 
 #include "ATen/CPUFunctions.h"
 #include "torch/torch.h"
+#include "securec.h"
 
 namespace tng {
 namespace {
@@ -495,7 +495,6 @@ Status GeTensorToAtTensor(gert::Tensor &ge_tensor, at::Tensor &tensor) {
       c10_data_ptr = c10::GetAllocator(device_type)->allocate(tensor_nbytes);
       const auto ret = memcpy_s(c10_data_ptr.get(), tensor_nbytes, addr_block, tensor_nbytes);
       if (ret != EOK) {
-        allocator->free(allocated_memory);
         return Status::Error("GeTensorToAtTensor Failed to copy memory.");
       }
     }
