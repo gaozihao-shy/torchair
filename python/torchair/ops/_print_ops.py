@@ -14,7 +14,7 @@ from ._lib import lib
 
 lib.define(
     """
-    print(Tensor[] tensors, str msg_format, str placeholder, int summarize_size, bool tensor_detail) -> None
+    print(Tensor[] tensors, str msg_format, str placeholder, int summarize_size,bool tensor_detail) -> None
     """
 )
 has_side_effect(torch.ops.air.print.default)
@@ -111,7 +111,7 @@ def _npu_print(*args, summarize_size, tensor_detail):
         
     if tensor_detail:
         msg_format = " ".join([
-            f"tensor({placeholder}, shape={placeholder}), dtype={arg.dtype})"
+            f"tensor({placeholder}, shape={placeholder}, dtype={arg.dtype})"
             if isinstance(arg, torch.Tensor) 
             else str(arg) 
             for arg in args
@@ -136,8 +136,8 @@ def convert_print(tensors: List[Tensor],
             tensor_shape = ge.Shape(converted_tensor)
             printable_tensors.extend([converted_tensor, tensor_shape])    
     else:
-        printable_tensors = [ge.Cast(t, dst_type=DataType.DT_FLOAT) if t.dtype == DataType.DT_BF16 
-                             else t for t in tensors]
+        printable_tensors = [ge.Cast(t, dst_type=DataType.DT_FLOAT) 
+                             if t.dtype == DataType.DT_BF16 else t for t in tensors]
 
     msg = ge.StringFormat(printable_tensors, template=msg_format, placeholder=placeholder, summarize=summarize_size)
     ge.PrintV2(msg)
