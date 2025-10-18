@@ -7,6 +7,7 @@ import copy
 from typing import List, Optional, Callable, Any, Dict, Tuple, Union
 import logging
 import sys
+from dataclasses import dataclass
 
 import torch
 from torch._subclasses.fake_tensor import is_fake
@@ -75,7 +76,7 @@ def _safe_str(x):
 
 
 def _is_binary_operator(target: Target):
-    return target in (operator.add, operator.sub, operator.mul, operator.truediv, \
+    return target in (operator.add, operator.sub, operator.mul, operator.truediv,
                       operator.floordiv, operator.pow, math.floor, operator.mod, math.ceil, operator.neg)
 
 
@@ -98,7 +99,7 @@ def _trace_print(f):
 class _NpuGraphConverter(Interpreter):
     """
     Interpreter for collect npu graph meta from fx graph, such as sym of output, input shape ranges, etc.
-    
+
     This class extends the Torch FX Interpreter to collect metadata necessary for constructing
     NPU computation graphs, such as symbolic shapes and input/output specifications.
     """
@@ -116,7 +117,7 @@ class _NpuGraphConverter(Interpreter):
 
         Returns:
             Any: Result of node execution.
-        """        
+        """
         with self._graph.converter_context(node=n):
             return super().run_node(n)
 
@@ -130,7 +131,7 @@ class _NpuGraphConverter(Interpreter):
 
         Returns:
             GeConcreteGraph: Constructed NPU computation graph.
-        """        
+        """
         optimized_fx = _optimize_fx(self.module)
         self._graph.save_fx_graph(optimized_fx)
 
@@ -190,7 +191,7 @@ class _NpuGraphConverter(Interpreter):
 
         Returns:
             ValuePack: Packed metadata and NPU value.
-        """        
+        """
         meta_input = super().placeholder(target, args=args, kwargs=kwargs)
         npu_input = self._graph.parse_input(target, args, kwargs, meta_input)
         return ValuePack(meta_input, npu_input)
@@ -207,7 +208,7 @@ class _NpuGraphConverter(Interpreter):
 
         Returns:
             Any: Result of the function call.
-        """        
+        """
         return self._wrap('call_function')(target, args, kwargs)
 
     @_trace_print
@@ -222,7 +223,7 @@ class _NpuGraphConverter(Interpreter):
 
         Returns:
             Any: Result of the method call.
-        """        
+        """
         return self._wrap('call_method')(target, args, kwargs)
 
     @_trace_print
@@ -237,7 +238,7 @@ class _NpuGraphConverter(Interpreter):
 
         Returns:
             Any: Result of the module call.
-        """        
+        """
         return self._wrap('call_module')(target, args, kwargs)
 
     @_trace_print
@@ -252,7 +253,7 @@ class _NpuGraphConverter(Interpreter):
 
         Returns:
             Any: Output value.
-        """        
+        """
         args_meta, kwargs_meta = _unpack_meta(args, kwargs)
         meta_output = super().placeholder(target, args=args_meta, kwargs=kwargs_meta)
         npu_output = self._graph.parse_output(
@@ -336,10 +337,21 @@ def _optimize_sym_input(graph_module: torch.fx.GraphModule):
     return graph_module
 
 
-class _GmRunner:
+@dataclass
+class _CompiledFxArtifacts:
+    """
+    Artifacts for serialized compiled graph.
+    """
+    version: str = "0.1"
+    py_code: str
+    # todo: add compiled kernel bundle (or its key) here
+
+
+class _CompiledFxGraph:
     """
     Wrapper for executing a graph module with runtime inputs.
-    """    
+    """
+
     def __init__(self, runner: Callable):
         self.runner = runner
 
@@ -361,6 +373,22 @@ class _GmRunner:
 
             return gm_result
 
+    @classmethod
+    def load_artifacts(cls, artifacts: _CompiledFxArtifacts):
+        if artifacts.version != _CompiledFxArtifacts.version:
+            raise RuntimeError(f'Unsupported artifacts version: {artifacts.version}, '
+                               f'expected: {_CompiledFxArtifacts.version}.')
+        from torchair.inference._cache_compiler import _compile_py_code
+        compiled_mod = _compile_py_code(artifacts.py_code)
+        # todo: load compiled kernel bundle here
+        return _CompiledFxGraph(getattr(compiled_mod, 'kernel'))
+
+    def dump_artifacts(self):
+        if not hasattr(self.runner, 'codegen'):
+            raise RuntimeError(f'Compiled fx type {self.runner} does not support serialize.')
+        code = self.runner.codegen(enable_cache=False)
+        return _CompiledFxArtifacts(py_code=code)
+
 
 _GLOBAL_GRAPH_ID = 0
 
@@ -374,12 +402,13 @@ def _next_unique_graph_id():
 class _NpuFxCompiler:
     """
     Main compiler class for converting FX graphs to NPU-compatible graphs.
-    """    
+    """
+
     def __init__(self, compiler_config: CompilerConfig) -> None:
         self.config = compiler_config
 
     @pretty_error_msg
-    def __call__(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor]):
+    def __call__(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor]) -> _CompiledFxGraph:
         """
         Compiles the FX graph into an NPU-compatible graph.
 
@@ -388,27 +417,37 @@ class _NpuFxCompiler:
             example_inputs (List[torch.Tensor]): Example inputs for compilation.
 
         Returns:
-            _GmRunner: Runner wrapping the compiled graph.
-        """        
-        return self._get_compiled_gm(gm, example_inputs)
+            _CompiledFxGraph: Runner wrapping the compiled graph.
+        """
+        return self.compile_fx(gm, example_inputs)
 
     @pretty_error_msg
     def codegen(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor], *,
-                extend_config: Optional[dict] = None):
-        gm_runner = self._get_compiled_gm(gm, example_inputs)
-        if not hasattr(gm_runner.runner, 'codegen'):
-            logger.warning(f'When enable FX Graph summarizing or dumping, codegen is unsupported.')
-            return gm_runner
+                extend_config: Optional[dict] = None) -> Union[_CompiledFxGraph, str]:
+        """
+        Codegen compiled fx graph to readable py code.
+        Args:
+            gm (torch.fx.GraphModule): The FX graph module.
+            example_inputs (List[torch.Tensor]): Example inputs.
+            extend_config (Optional[dict], optional): Extend config for codegen. Defaults to None.
 
-        code = gm_runner.runner.codegen(extend_config, enable_cache=True)
+        Returns:
+            readable py code for compiled fx or _CompiledFxGraph if compiled fx does not support codegen.
+        """
+        compiled_fx = self.compile_fx(gm, example_inputs)
+        if not hasattr(compiled_fx.runner, 'codegen'):
+            logger.warning(f'When enable FX Graph summarizing or dumping, codegen is unsupported.')
+            return compiled_fx
+
+        code = compiled_fx.runner.codegen(extend_config, enable_cache=True)
         if code is None:
             logger.warning(f'There are some configurations that cannot be supported by codegen, skipping codegen.')
-            return gm_runner
+            return compiled_fx
 
-        logger.debug('Codegen for %s successfully, code:\n%s.', gm_runner.runner.graph.name, code)
+        logger.debug('Codegen for %s successfully, code:\n%s.', compiled_fx.runner.graph.name, code)
         return code
 
-    def _get_compiled_gm(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor]):
+    def compile_fx(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor]) -> _CompiledFxGraph:
         """
         Internal method to generate the compiled graph module.
 
@@ -417,14 +456,14 @@ class _NpuFxCompiler:
             example_inputs (List[torch.Tensor]): Example inputs.
 
         Returns:
-            _GmRunner: Runner wrapping the compiled graph.
-        """        
+            _CompiledFxGraph: Runner wrapping the compiled graph.
+        """
         if int(self.config.export.experimental.enable_lite_export.value):
             from torchair._ge_concrete_graph.ge_converter import lite
-        
+
         if self.config.debug.fx_summary.enabled and self.config.mode.value == "reduce-overhead":
             logger.warning(f"The fx_summary csv files will not be generated in reduce-overhead mode.")
-        
+
         if self.config.debug.fx_summary.enabled and self.config.mode.value == "max-autotune":
             _summarize_fx_graph(
                 gm, example_inputs, self.config.debug.fx_summary.full_path("summary"))
@@ -433,7 +472,7 @@ class _NpuFxCompiler:
                                'and FALLBACK to EAGER execution to ensure the integrity of the analysis data. '
                                'Once the analysis is complete, please make sure to disable the summary config '
                                'to ensure that the graph is compiled and executed.')
-                return _GmRunner(gm)
+                return _CompiledFxGraph(gm)
 
         if self.config.debug.data_dump.enabled:
             logger.warning(f'When dumping data of FX Graph, npu run will be skipped, '
@@ -441,11 +480,11 @@ class _NpuFxCompiler:
                            'the data dump config to ensure that the graph is compiled and executed.')
             data_dumper = _NpuFxDumper(gm, config=self.config.debug.data_dump,
                                        name="graph_" + str(_next_unique_graph_id()))
-            return _GmRunner(data_dumper)
+            return _CompiledFxGraph(data_dumper)
 
-        return _GmRunner(self._gen_compiled_gm(gm, example_inputs))
+        return _CompiledFxGraph(self._compile_fx_inner(gm, example_inputs))
 
-    def _gen_compiled_gm(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor]):
+    def _compile_fx_inner(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor]):
         logger.info(f'compiler inputs')
         for i, inp in enumerate(example_inputs):
             logger.info('  input %s: %s', i, inp)
@@ -499,7 +538,7 @@ def get_compiler(compiler_config: CompilerConfig = None):
 
     Returns:
         _NpuFxCompiler: NPU compiler instance.
-    """    
+    """
     if compiler_config is None:
         compiler_config = CompilerConfig()
     return _NpuFxCompiler(compiler_config)
@@ -596,7 +635,7 @@ def _npu_backend(gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor],
 
     Returns:
         Any: Compiled graph runner.
-    """    
+    """
     if compiler_config is None:
         compiler_config = CompilerConfig()
     compiler = get_compiler(compiler_config)
@@ -630,7 +669,7 @@ def get_npu_backend(*, compiler_config: CompilerConfig = None, custom_decomposit
 
     Returns:
         Callable: Backend compiler function.
-    """    
+    """
     if compiler_config is None:
         compiler_config = CompilerConfig()
     _check_config_support(compiler_config)
