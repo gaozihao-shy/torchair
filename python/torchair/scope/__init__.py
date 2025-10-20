@@ -39,3 +39,8 @@ def limit_core_num(op_aicore_num: int, op_vectorcore_num: int):
         ("_op_aicore_num", str(op_aicore_num)),
         ("_op_vectorcore_num", str(op_vectorcore_num))
     ])
+
+def op_never_timeout(enable: bool = True):
+    return _Scope([
+        ("_op_never_timeout", str(enable))
+    ])
