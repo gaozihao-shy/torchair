@@ -612,6 +612,10 @@ class AclGraphSt(unittest.TestCase):
             def wrapper_call(call):
                 def wrapper(*args, **kwargs):
                     ret = call(*args, **kwargs)
+                    try:
+                        from torch._inductor.fx_passes.post_grad import remove_noop_ops
+                    except ImportError:
+                        return ret
                     assert_func(args[0])
                     return ret
                 return wrapper
