@@ -231,7 +231,7 @@ class AclConcreteGraph(ConcreteGraphBase):
                      'multi_stream_enabled is %s, graph is %s.', multi_stream_enabled, self.fx_graph.graph)
 
         # remove noop ops, call Inductor implementation
-        if (self.config.debug.aclgraph.enable_remove_noop_ops_pass):
+        if (self.config.debug.aclgraph.enable_remove_noop_ops_pass and not multi_stream_enabled):
             try:
                 from torch._inductor.fx_passes.post_grad import remove_noop_ops
                 logger.debug("Start to process remove noop ops fx pass for graph: %s", self.fx_graph_name)

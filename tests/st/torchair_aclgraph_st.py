@@ -581,7 +581,7 @@ class AclGraphSt(unittest.TestCase):
         def with_slice(concrete_graph):
             graph = concrete_graph.fx_graph.graph
             nodes = graph.nodes
-            has_slice_node = any(node.op == "call_function" and node.target.overloadpacket == torch.ops.aten.slice.Tensor for node in nodes)
+            has_slice_node = any(node.op == "call_function" and node.target.overloadpacket == torch.ops.aten.slice for node in nodes)
             assert has_slice_node
 
         def wrapper_call(call, assert_):
