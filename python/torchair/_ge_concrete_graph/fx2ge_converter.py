@@ -966,6 +966,8 @@ class GeConcreteGraph(ConcreteGraphBase):
             shape = generate_shape_from_tensor(meta_outputs)
             real_shape = generate_real_shape_from_tensor(meta_outputs)
             placement = 'CPU' if (meta_outputs.device is None or meta_outputs.device.type == 'cpu') else 'NPU'
+            inputs_name = self.config.export.inputs_name
+            target = inputs_name[data_index]
             data = ge.Data(index=data_index, dtype=dtype, shape=shape, placement=placement, node_name=target)
             value_type = _ValueType.TENSOR
             if isinstance(meta_outputs, torch.nn.Parameter) or hasattr(meta_outputs, "_torchair_is_parameter"):
