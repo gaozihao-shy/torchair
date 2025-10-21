@@ -1,3 +1,4 @@
+import logging
 import os
 import unittest
 from unittest.mock import Mock, patch
@@ -5,76 +6,64 @@ import shutil
 
 import torch
 import torch_npu
-
-import logging
-torch._logging.set_logs(dynamo=logging.INFO)
-
-torch.manual_seed(7)
-torch.npu.manual_seed_all(7)
-
 import torchair
 from torchair.configs.compiler_config import CompilerConfig
 from torchair.core.utils import logger
-import logging
+
+torch._logging.set_logs(dynamo=logging.INFO)
+torch.manual_seed(7)
+torch.npu.manual_seed_all(7)
 logger.setLevel(logging.DEBUG)
-
-static_kernel_config = CompilerConfig()
-static_kernel_config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
-static_kernel_config.debug.aclgraph.disable_reinplace_input_mutated_ops_pass = True
-# config.debug.graph_dump.type = "pbtxt"
-static_kernel_config.mode = "reduce-overhead"
-static_kernel_config.experimental_config.aclgraph._aclnn_static_shape_kernel = True
-static_kernel_config.experimental_config.aclgraph._aclnn_static_shape_kernel_build_dir = "./static_kernel"
-
-
-class CachedAclGraphModel(torch.nn.Module):
-    def __init__(self):
-        super().__init__()
-        self.cached_prompt = torchair.inference.cache_compile(self.prompt, config=static_kernel_config)
-
-    def forward(self, qp, q, k, v, scale, actual_seq_lenq, actual_seq_len, actual_seq_len2, narrow_start):
-        return self.cached_prompt(qp, q, k, v, scale, actual_seq_lenq, actual_seq_len, actual_seq_len2, narrow_start)
-
-    def prompt(self, qp, q, k, v, scale, actual_seq_lenq, actual_seq_len, actual_seq_len2, narrow_start):
-        return self._forward(qp, q, k, v, scale, actual_seq_lenq, actual_seq_len, actual_seq_len2, narrow_start)
-
-    def _forward(self, qp, q, k, v, scale, actual_seq_lenq, actual_seq_len, actual_seq_len2, narrow_start):
-        pfa0, _ = torch_npu.npu_fused_infer_attention_score(
-            qp, k, v, num_heads=32,
-            input_layout="BNSD", scale=scale, softmax_lse_flag=False,
-            actual_seq_lengths = actual_seq_lenq,
-            actual_seq_lengths_kv=actual_seq_len)
-        q = q * scale
-        ifa1, _ = torch_npu.npu_fused_infer_attention_score(
-            q, k, v, num_heads=32,
-            input_layout="BNSD", scale=scale, softmax_lse_flag=False,
-            actual_seq_lengths_kv=actual_seq_len)
-        mm1 = ifa1.view([ifa1.shape[-1], -1]).clone()
-        q = q + 0.01
-        ifa2, _ = torch_npu.npu_fused_infer_attention_score(
-            q, k, v, num_heads=32,
-            input_layout="BNSD", scale=scale, softmax_lse_flag=False,
-            actual_seq_lengths_kv=[66, 166, 266]) #actual_seq_len)
-        mm2 = ifa2.view([-1, ifa2.shape[-1]]).clone()
-        # mm2 = ifa2
-        mmm = torch.mm(mm1, mm2) + pfa0.mean()
-        k = k * 1.1
-        v = v / 1.1
-        ifa3 = torch_npu.npu_fused_infer_attention_score(
-            q, k, v, num_heads=32,
-            input_layout="BNSD", scale=scale, softmax_lse_flag=False,
-            actual_seq_lengths_kv=actual_seq_len2)
-        add3 = ifa3[0]
-        add3 = torch.narrow(add3, -1, 32, 32) # narrow_start
-        res = add3 * mmm.mean()
-        return res
 
 
 class AclgraphTest(unittest.TestCase):
 
     def test_aclgraph_cache_with_static_kernel(self):
+        class CachedAclGraphModel(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.cached_prompt = torchair.inference.cache_compile(self.prompt, config=static_kernel_config)
+
+            def forward(self, qp, q, k, v, scale, actual_seq_lenq, actual_seq_len, actual_seq_len2, narrow_start):
+                return self.cached_prompt(qp, q, k, v, scale, actual_seq_lenq, actual_seq_len, actual_seq_len2,
+                                          narrow_start)
+
+            def prompt(self, qp, q, k, v, scale, actual_seq_lenq, actual_seq_len, actual_seq_len2, narrow_start):
+                return self._forward(qp, q, k, v, scale, actual_seq_lenq, actual_seq_len, actual_seq_len2, narrow_start)
+
+            def _forward(self, qp, q, k, v, scale, actual_seq_lenq, actual_seq_len, actual_seq_len2, narrow_start):
+                pfa0, _ = torch_npu.npu_fused_infer_attention_score(qp, k, v, num_heads=32, input_layout="BNSD",
+                                                                    scale=scale, softmax_lse_flag=False,
+                                                                    actual_seq_lengths=actual_seq_lenq,
+                                                                    actual_seq_lengths_kv=actual_seq_len)
+                q = q * scale
+                ifa1, _ = torch_npu.npu_fused_infer_attention_score(q, k, v, num_heads=32, input_layout="BNSD",
+                                                                    scale=scale, softmax_lse_flag=False,
+                                                                    actual_seq_lengths_kv=actual_seq_len)
+                mm1 = ifa1.view([ifa1.shape[-1], -1]).clone()
+                q = q + 0.01
+                ifa2, _ = torch_npu.npu_fused_infer_attention_score(q, k, v, num_heads=32, input_layout="BNSD",
+                                                                    scale=scale, softmax_lse_flag=False,
+                                                                    actual_seq_lengths_kv=[66, 166, 266])
+                mm2 = ifa2.view([-1, ifa2.shape[-1]]).clone()
+                mmm = torch.mm(mm1, mm2) + pfa0.mean()
+                k = k * 1.1
+                v = v / 1.1
+                ifa3 = torch_npu.npu_fused_infer_attention_score(q, k, v, num_heads=32, input_layout="BNSD",
+                                                                 scale=scale, softmax_lse_flag=False,
+                                                                 actual_seq_lengths_kv=actual_seq_len2)
+                add3 = ifa3[0]
+                add3 = torch.narrow(add3, -1, 32, 32) # narrow_start
+                res = add3 * mmm.mean()
+                return res
 
 
+        static_kernel_config = CompilerConfig()
+        static_kernel_config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        static_kernel_config.debug.aclgraph.disable_reinplace_input_mutated_ops_pass = True
+        static_kernel_config.mode = "reduce-overhead"
+        static_kernel_config.experimental_config.aclgraph._aclnn_static_shape_kernel = True
+        static_kernel_config.experimental_config.aclgraph._aclnn_static_shape_kernel_build_dir = "./static_kernel"
         mm = CachedAclGraphModel()
 
         from torchair.core import _torchair
@@ -107,10 +96,20 @@ class AclgraphTest(unittest.TestCase):
         self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
 
         mm2 = CachedAclGraphModel().npu()
-        graph_res2 = mm2(query_prefill, query, key, value, scale, lengthq, length, length2, narrow_start)
+        with self.assertLogs(logger, level="DEBUG") as cm:
+            graph_res2 = mm2(query_prefill, query, key, value, scale, lengthq, length, length2, narrow_start)
+        self.assertTrue(
+            any("Rebasing" in log for log in cm.output),
+            f"Expected DEBUG cache_compile 'Rebasing'"
+            f"not found in logs: {cm.output}"
+        )
+        self.assertTrue(
+            any("static kernel run eager success" in log for log in cm.output),
+            f"Expected DEBUG 'static kernel run eager success'"
+            f"not found in logs: {cm.output}"
+        )
         self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
 
 
 if __name__ == '__main__':
     unittest.main()
-
