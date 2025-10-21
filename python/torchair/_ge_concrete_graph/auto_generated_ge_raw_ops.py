@@ -18795,7 +18795,7 @@ rope_cos: Tensor, cache_index: Tensor, kv_cache: Tensor, kr_cache: Tensor, dequa
 dequant_scale_w_dq: Optional[Tensor], dequant_scale_w_uq_qr: Optional[Tensor], dequant_scale_w_dkv_kr: Optional[Tensor],
 quant_scale_ckv: Optional[Tensor], quant_scale_ckr: Optional[Tensor], smooth_scales_cq: Optional[Tensor], *,
 rmsnorm_epsilon_cq: float = 0.000010, rmsnorm_epsilon_ckv: float = 0.000010, cache_mode: str = "PA_BSND",
-dependencies=[], node_name=None):
+qc_qr_scale: float=1.0, kc_scale: float=1.0, dependencies=[], node_name=None):
     """REG_OP(MlaPrologV2)\n
 .INPUT(token_x, TensorType({DT_INT8, DT_BF16}))\n
 .INPUT(weight_dq, TensorType({DT_INT8, DT_BF16}))\n
@@ -18824,6 +18824,8 @@ dependencies=[], node_name=None):
 .ATTR(rmsnorm_epsilon_cq, Float, 1e-05)\n
 .ATTR(rmsnorm_epsilon_ckv, Float, 1e-05)\n
 .ATTR(cache_mode, String, "PA_BSND")\n
+.ATTR(qc_qr_scale, Float, 1.0)\n
+.ATTR(kc_scale, Float, 1.0)\n
 """
 
     op = get_default_ge_graph().op.add()
@@ -18950,6 +18952,8 @@ dependencies=[], node_name=None):
     op.attr["rmsnorm_epsilon_cq"].f = rmsnorm_epsilon_cq
     op.attr["rmsnorm_epsilon_ckv"].f = rmsnorm_epsilon_ckv
     op.attr["cache_mode"].s = compat_as_bytes(cache_mode)
+    op.attr["qc_qr_scale"].f = qc_qr_scale
+    op.attr["kc_scale"].f = kc_scale
 
     # process outputs
     output_index = 0
