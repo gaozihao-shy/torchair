@@ -414,7 +414,6 @@ class CapturedGraphUpdateAndReplay(nn.Module):
         self._updated_input_func = updated_input_func
         self._updated_node_infos = updated_node_infos
         self._update_stream = torch.npu.Stream()
-        self._current_stream = torch.npu.current_stream()
 
     def forward(self, *args: Any, **kwargs: Any):
         self._replay_graph.replay()
@@ -424,16 +423,15 @@ class CapturedGraphUpdateAndReplay(nn.Module):
         if len(updated_kwargs) == 0:
             return
 
-        torch.npu.set_stream(self._update_stream)
-        for node_info in self._updated_node_infos:
-            torch.npu.graph_task_update_begin(self._update_stream, node_info.handle)
-            node_kwargs = dict(node_info.kwargs)
-            for key in node_info.updated_param_name:
-                node_kwargs[key] = updated_kwargs[node_info.node_name][key]
-            node_info.updated_func(*node_info.args, **node_kwargs)
-            torch.npu.graph_task_update_end(self._update_stream)
-            self._update_stream.record_event(node_info.event)
-        torch.npu.set_stream(self._current_stream)
+        with torch.npu.stream(self._update_stream):
+            for node_info in self._updated_node_infos:
+                torch.npu.graph_task_update_begin(self._update_stream, node_info.handle)
+                node_kwargs = dict(node_info.kwargs)
+                for key in node_info.updated_param_name:
+                    node_kwargs[key] = updated_kwargs[node_info.node_name][key]
+                node_info.updated_func(*node_info.args, **node_kwargs)
+                torch.npu.graph_task_update_end(self._update_stream)
+                self._update_stream.record_event(node_info.event)
 
         logger.info("Replay AclGraph and update input params successfully.")
         return
@@ -461,23 +459,28 @@ def construct_and_add_workspace(node: fx.Node, graph_module: fx.GraphModule, kwa
     return workspace_node
 
 
-_global_sym_expr_2_node_map = {}
+# Record the fx nodes created based on symbolic expressions in each graph module
+# data format: {graph id : {symbolic expressions : fx node}}
+_GLOBAL_SYM_EXPR_2_NODE_MAP = {}
 
 
-def construct_fx_node_shape(ori_shape: List, sym_inputs: dict):
-    global _global_sym_expr_2_node_map
+def construct_fx_node_shape(ori_shape: List, sym_inputs: dict, graph_id: int) -> List:
+    global _GLOBAL_SYM_EXPR_2_NODE_MAP
     empty_shape = []
     for dim in ori_shape:
         if is_constant(dim):
             empty_shape.append(dim)
         elif isinstance(dim.node.expr, sympy.Symbol):
             if dim.node.expr not in sym_inputs.keys():
-                raise RuntimeError(f'Unexpected sym output shape {dim} which is not in graph '
-                                   f'all sym inputs dict {sym_inputs}.')
+                raise RuntimeError(f'Unexpected sym output shape {dim} '
+                                   f'which is not in all sym inputs dict {sym_inputs} of graph[{graph_id}].')
             empty_shape.append(sym_inputs[dim.node.expr])
         else:
-            if str(dim) in _global_sym_expr_2_node_map.keys():
-                empty_shape.append(_global_sym_expr_2_node_map[str(dim)])
+            if graph_id not in _GLOBAL_SYM_EXPR_2_NODE_MAP.keys():
+                _GLOBAL_SYM_EXPR_2_NODE_MAP[graph_id] = {}  # init node map of current graph graph id
+
+            if str(dim) in _GLOBAL_SYM_EXPR_2_NODE_MAP[graph_id].keys():
+                empty_shape.append(_GLOBAL_SYM_EXPR_2_NODE_MAP[graph_id][str(dim)])
                 continue
             sym_set = dim.node.expr.free_symbols
             proxy_nodes = {}
@@ -485,8 +488,9 @@ def construct_fx_node_shape(ori_shape: List, sym_inputs: dict):
                 globals()[str(sym_i)] = Proxy(sym_inputs[sym_i])
             expr_proxy = eval(str(dim))
             empty_shape.append(expr_proxy.node)
-            _global_sym_expr_2_node_map[str(dim)] = expr_proxy.node
-            logger.debug("Record all created sym expr and fx node %s.", _global_sym_expr_2_node_map)
+            _GLOBAL_SYM_EXPR_2_NODE_MAP[graph_id][str(dim)] = expr_proxy.node
+            logger.debug("Record all created sym expr and fx node %s in graph[%s].",
+                         _GLOBAL_SYM_EXPR_2_NODE_MAP[graph_id], graph_id)
 
     logger.debug("Construct fx node shape %s from original meta shape %s .",
                  empty_shape, ori_shape)
@@ -510,7 +514,7 @@ def construct_and_add_output(node: fx.Node, graph_module: fx.GraphModule, kwargs
 
     output_nodes = []
     for i in range(registered_outputs_len):
-        empty_shape = construct_fx_node_shape(meta_outputs[i].shape, sym_inputs)
+        empty_shape = construct_fx_node_shape(meta_outputs[i].shape, sym_inputs, id(graph_module))
         logger.debug("Construct empty out sym shape %s for fx node[name: %s][type: %s].",
                      empty_shape, node.name, node.target)
         tmp_out = graph_module.graph.call_function(torch.empty,
@@ -730,7 +734,16 @@ class AclGraph(object):
         self._parameter_user_inputs = aclgraph_cache_info.parameter_user_inputs
         self._mempool = aclgraph_cache_info.pool if aclgraph_cache_info.pool is not None else \
             torch.npu.graph_pool_handle()
-        self._stream = aclgraph_cache_info.stream if aclgraph_cache_info.stream is not None else torch.npu.Stream()
+
+        '''
+        NB: Do not create additional capture streams arbitrarily
+        If the user does not explicitly specify the stream to be used for capture, all graphs use the default stream.
+        The goal is to organize the memory of all captured graphs on the same stream. Based on the above premise, 
+        when users specify the same memory pool in multiple graphs,all graphs can reuse memory. 
+        Otherwise, even within the same memory pool, memory reuse may fail
+        because those memory blocks are in different streams.
+        '''
+        self._stream = aclgraph_cache_info.stream
         self._capture_error_mode = aclgraph_cache_info.capture_error_mode
         self._num_warmup_iters = aclgraph_cache_info.num_warmup_iters
         self._fx_graph_name = aclgraph_cache_info.fx_graph_name

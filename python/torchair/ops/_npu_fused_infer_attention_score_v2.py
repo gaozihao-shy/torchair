@@ -145,11 +145,13 @@ def convert_npu_npu_fused_infer_attention_score_v2_tensor(
         value_antiquant_offset=dequant_offset_value, key_shared_prefix=key_shared_prefix,
         value_shared_prefix=value_shared_prefix, actual_shared_prefix_len=actual_shared_prefix_len,
         query_rope=query_rope, key_rope=key_rope, key_rope_antiquant_scale=dequant_scale_key_rope,
-        dequant_scale_query=dequant_scale_query, learnable_sink=learnable_sink, num_heads=num_query_heads, 
-        scale=softmax_scale, pre_tokens=pre_tokens, next_tokens=next_tokens, input_layout=input_layout,
+        dequant_scale_query=dequant_scale_query, learnable_sink=learnable_sink,
+        q_start_idx=None, kv_start_idx=None, num_heads=num_query_heads, scale=softmax_scale,
+        pre_tokens=pre_tokens, next_tokens=next_tokens, input_layout=input_layout,
         num_key_value_heads=num_key_value_heads, sparse_mode=sparse_mode, inner_precise=inner_precise,
         block_size=block_size, antiquant_mode=antiquant_mode, softmax_lse_flag=return_softmax_lse,
-        key_antiquant_mode=key_quant_mode, value_antiquant_mode=value_quant_mode, query_quant_mode=query_quant_mode)
+        key_antiquant_mode=key_quant_mode, value_antiquant_mode=value_quant_mode, query_quant_mode=query_quant_mode,
+        pse_type=0, out_dtype=0)
 
 
 @torch.library.impl(lib, "npu_fused_infer_attention_score_v2", "Meta")
@@ -335,7 +337,7 @@ def npu_fused_infer_attention_score_v2_meta_impl(query, key, value, *, query_rop
                 return (torch.empty_like(tmp_out, dtype=torch.int8), torch.empty([B, N, S1, 1], dtype=torch.float32, \
                         device='meta'))
         else:
-            return (torch.empty_like(tmp_out, dtype=torch.int8), torch.empty([1], dtype=torch.float32, device='meta'))
+            return (torch.empty_like(tmp_out, dtype=torch.int8), torch.empty([0], dtype=torch.float32, device='meta'))
     elif query.dtype == torch.int8:
         out_type = torch.half
         if query_rope is not None:
@@ -351,7 +353,7 @@ def npu_fused_infer_attention_score_v2_meta_impl(query, key, value, *, query_rop
                 return (torch.empty_like(tmp_out, dtype=out_type), torch.empty([B, N, S1, 1], dtype=torch.float32, \
                                                                                  device='meta'))
         else:
-            return (torch.empty_like(tmp_out, dtype=out_type), torch.empty([1], dtype=torch.float32, device='meta'))
+            return (torch.empty_like(tmp_out, dtype=out_type), torch.empty([0], dtype=torch.float32, device='meta'))
     else:
         if (return_softmax_lse):
             if input_layout == "TND":
@@ -379,4 +381,4 @@ def npu_fused_infer_attention_score_v2_meta_impl(query, key, value, *, query_rop
             else:
                 return (torch.empty_like(tmp_out), torch.empty([B, N, S1, 1], dtype=torch.float32, device='meta'))
         else:
-            return (torch.empty_like(tmp_out), torch.empty([1], dtype=torch.float32, device='meta'))
+            return (torch.empty_like(tmp_out), torch.empty([0], dtype=torch.float32, device='meta'))
