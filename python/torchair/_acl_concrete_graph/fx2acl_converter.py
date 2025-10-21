@@ -238,7 +238,8 @@ class AclConcreteGraph(ConcreteGraphBase):
                 remove_noop_ops(self.fx_graph.graph)
                 logger.debug("After remove noop ops, graph is %s", self.fx_graph.graph)
             except ImportError:
-                logger.warn("Skip removing noop ops; check torch version and ensure that torch._inductor.fx_passes.post_grad.remove_noop_ops exists.")
+                logger.warn('''Skip removing noop ops; check torch version 
+                and ensure that torch._inductor.fx_passes.post_grad.remove_noop_ops exists.''')
 
         # graph optimization passes here
         # Note: this pass need sample args to run in FakeTensor mode, any pass modifies ops without meta registration
