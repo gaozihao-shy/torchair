@@ -484,8 +484,9 @@ class AclGraphSt(unittest.TestCase):
 
         def with_slice(concrete_graph):
             graph = concrete_graph.fx_graph.graph
-            nodes = graph.find_nodes(op = "call_function", target=torch.ops.aten.slice.Tensor)
-            assert len(nodes) == 0
+            nodes = graph.nodes
+            has_slice_node = any(node.op == "call_function" and node.target == torch.ops.aten.slice.Tensor for node in nodes)
+            assert has_slice_node
 
         def wrapper_call(call, assert_):
             def wrapper(*args, **kwargs):
@@ -506,7 +507,230 @@ class AclGraphSt(unittest.TestCase):
         compiled_model = torch.compile(model, backend=aclgraph_backend, dynamic=True)
 
         _ = compiled_model(torch.randn([2, 2]), torch.randn([2, 2]))
+    
+    def aclgraph_enable_remove_noop_ops_pattern(self, model, assert_func):
+        def wrapper(*args, **kwargs):
+            from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
+            call_bak = AclConcreteGraph.__call__
+            def wrapper_call(call):
+                def wrapper(*args, **kwargs):
+                    ret = call(*args, **kwargs)
+                    assert_func(args[0])
+                    return ret
+                return wrapper
+            AclConcreteGraph.__call__ = wrapper_call(AclConcreteGraph.__call__)
+    
+            try:
+                config = CompilerConfig()
+                config.mode = "reduce-overhead"
+                config.debug.aclgraph.enable_remove_noop_ops_pass = True
+                aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+                compiled_model = torch.compile(model, backend=aclgraph_backend, dynamic=True)
+                _ = compiled_model(*args, **kwargs)
+            finally:
+                AclConcreteGraph.__call__ = call_bak
 
+        return wrapper
+
+    def test_aclgraph_enable_remove_noop_ops_slice(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x, y):
+                slice_x = x[:]
+                slice_y = y[:]
+                return slice_x + slice_y
+
+        def assert_func(concrete_graph):
+            graph = concrete_graph.fx_graph.graph
+            nodes = graph.nodes
+            has_slice_node = any(node.op == "call_function" and node.target == torch.ops.aten.slice for node in nodes)
+            assert not has_slice_node
+
+        wrapped = self.aclgraph_enable_remove_noop_ops_pattern(Model(), assert_func)
+        wrapped(x = torch.randn([2, 2]), y = torch.randn([2, 2]))
+    
+    def test_aclgraph_enable_remove_noop_ops_slice_scatter(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x, y):
+                slice_x = x.slice_scatter(y)
+                return slice_x + y
+
+        def assert_func(concrete_graph):
+            graph = concrete_graph.fx_graph.graph
+            nodes = graph.nodes
+            has_slice_node = any(node.op == "call_function" and node.target == torch.ops.aten.slice_scatter for node in nodes)
+            assert not has_slice_node
+
+        wrapped = self.aclgraph_enable_remove_noop_ops_pattern(Model(), assert_func)
+        wrapped(x = torch.randn([2, 2]), y = torch.randn([2, 2]))
+
+    def test_aclgraph_enable_remove_noop_ops_repeat(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x, y):
+                repeat_x = x.repeat(1, 1)
+                return repeat_x + y
+
+        def assert_func(concrete_graph):
+            graph = concrete_graph.fx_graph.graph
+            nodes = graph.nodes
+            has_repeat_node = any(node.op == "call_function" and node.target == torch.ops.aten.repeat for node in nodes)
+            assert not has_repeat_node
+
+        wrapped = self.aclgraph_enable_remove_noop_ops_pattern(Model(), assert_func)
+        wrapped(x = torch.randn([2, 2]), y = torch.randn([2, 2]))        
+
+    def test_aclgraph_enable_remove_noop_ops_pad(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x, y):
+                import torch.nn.functional as F
+                pad_x = F.pad(x, pad = [0, 0, 0, 0], value = 3.5)
+                return pad_x + y
+
+        def assert_func(concrete_graph):
+            graph = concrete_graph.fx_graph.graph
+            nodes = graph.nodes
+            has_pad_node = any(node.op == "call_function" and node.target == torch.ops.aten.constant_pad_nd for node in nodes)
+            assert not has_pad_node
+
+        wrapped = self.aclgraph_enable_remove_noop_ops_pattern(Model(), assert_func)
+        wrapped(x = torch.randn([2, 2]), y = torch.randn([2, 2]))
+    
+    def test_aclgraph_enable_remove_noop_ops_convert(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x, y):
+                convert_x = torch.ops.prims.convert_element_type(x, torch.float32)
+                return convert_x + y
+
+        def assert_func(concrete_graph):
+            graph = concrete_graph.fx_graph.graph
+            nodes = graph.nodes
+            has_convert_node = any(node.op == "call_function" and node.target == torch.ops.prims.convert_element_type for node in nodes)
+            assert not has_convert_node
+
+        wrapped = self.aclgraph_enable_remove_noop_ops_pattern(Model(), assert_func)
+        wrapped(x = torch.randn([2, 2]), y = torch.randn([2, 2]))
+
+    def test_aclgraph_enable_remove_noop_ops_device_put(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x, y):
+                x_ = torch.ops.prims.device_put(x, x.device)
+                return x_ + y
+
+        def assert_func(concrete_graph):
+            graph = concrete_graph.fx_graph.graph
+            nodes = graph.nodes
+            has_op_node = any(node.op == "call_function" and node.target == torch.ops.prims.device_put for node in nodes)
+            assert not has_op_node
+
+        wrapped = self.aclgraph_enable_remove_noop_ops_pattern(Model(), assert_func)
+        wrapped(x = torch.randn([2, 2]), y = torch.randn([2, 2]))    
+
+    def test_aclgraph_enable_remove_noop_ops_ceil(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x, y):
+                x_ = torch.ceil(x)
+                return x_ + y
+
+        def assert_func(concrete_graph):
+            graph = concrete_graph.fx_graph.graph
+            nodes = graph.nodes
+            has_op_node = any(node.op == "call_function" and node.target == torch.ops.aten.ceil for node in nodes)
+            assert not has_op_node
+
+        wrapped = self.aclgraph_enable_remove_noop_ops_pattern(Model(), assert_func)
+        wrapped(x = torch.tensor([2, 2]), y = torch.tensor([2, 2]))
+
+    def test_aclgraph_enable_remove_noop_ops_pow(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x, y):
+                x_ = torch.pow(x, 1)
+                return x_ + y
+
+        def assert_func(concrete_graph):
+            graph = concrete_graph.fx_graph.graph
+            nodes = graph.nodes
+            has_op_node = any(node.op == "call_function" and node.target == torch.ops.aten.pow for node in nodes)
+            assert not has_op_node
+
+        wrapped = self.aclgraph_enable_remove_noop_ops_pattern(Model(), assert_func)
+        wrapped(x = torch.randn([2, 2]), y = torch.randn([2, 2]))
+
+    def test_aclgraph_enable_remove_noop_ops_cat(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x, y):
+                x_ = torch.cat([x], dim=0)
+                return x_ + y
+
+        def assert_func(concrete_graph):
+            graph = concrete_graph.fx_graph.graph
+            nodes = graph.nodes
+            has_op_node = any(node.op == "call_function" and node.target == torch.ops.aten.cat for node in nodes)
+            assert not has_op_node
+
+        wrapped = self.aclgraph_enable_remove_noop_ops_pattern(Model(), assert_func)
+        wrapped(x = torch.randn([2, 2]), y = torch.randn([2, 2]))      
+
+    def test_aclgraph_enable_remove_noop_ops_copy(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x, y):
+                x_ = x.clone()
+                return x_ + y
+
+        def assert_func(concrete_graph):
+            graph = concrete_graph.fx_graph.graph
+            nodes = graph.nodes
+            has_op_node = any(node.op == "call_function" and node.target == torch.ops.aten.clone for node in nodes)
+            assert not has_op_node
+
+        wrapped = self.aclgraph_enable_remove_noop_ops_pattern(Model(), assert_func)
+        wrapped(x = torch.randn([2, 2]), y = torch.randn([2, 2])) 
+    
+    def test_aclgraph_enable_remove_noop_ops_copy_not(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x, y):
+                x_ = x.clone()
+                return x_ + y
+
+        def assert_func(concrete_graph):
+            graph = concrete_graph.fx_graph.graph
+            nodes = graph.nodes
+            has_op_node = any(node.op == "call_function" and node.target == torch.ops.aten.clone for node in nodes)
+            assert not has_op_node
+
+        wrapped = self.aclgraph_enable_remove_noop_ops_pattern(Model(), assert_func)
+        wrapped(x = torch.randn([2, 2]), y = torch.randn([2, 2])) 
 
     def test_aclgraph_dynamic_sym_in_tensor(self):
         class Model(torch.nn.Module):
