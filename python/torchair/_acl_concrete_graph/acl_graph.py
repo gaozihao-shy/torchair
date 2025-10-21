@@ -611,6 +611,7 @@ class AclGraphCacheInfo:
     ops_update_rulers: Dict[str, List] = None
     mutated_user_inputs: List[str] = None
     tagged_event_names: List[str] = field(default_factory=list)
+    need_updated_ops_str_dict: Dict[str, str] = None
 
     def __post_init__(self):
         if self.pool is not None:
@@ -665,7 +666,9 @@ class AclGraph(object):
         self._mutated_user_inputs = None
         self._updated_node_infos = []
         self._tagged_event_names = None
+        self._need_updated_ops_str_dict = None
         self._parameter_user_inputs = []
+        self._fx_forward_for_capture = None
 
     @property
     def config(self):
@@ -748,6 +751,7 @@ class AclGraph(object):
         self._num_warmup_iters = aclgraph_cache_info.num_warmup_iters
         self._fx_graph_name = aclgraph_cache_info.fx_graph_name
         self._tagged_event_names = aclgraph_cache_info.tagged_event_names
+        self._need_updated_ops_str_dict = aclgraph_cache_info.need_updated_ops_str_dict
 
     def compile(self, *args: Any, **kwargs: Any):
         if not self._captured:
@@ -778,6 +782,13 @@ class AclGraph(object):
             # record the original memory state before capture,
             # and it will be used to restore the mem state when capturing another acl graph for different shape.
             self._original_mem_state = torch_npu._C._npu_getCheckpointState(self.device, self.pool)
+            # if self._need_updated_ops_str_dict is not None and self.fx_graph is None
+            # Create an ops updated version of fx_forward for capture
+            if self.fx_graph is None:
+                if self._need_updated_ops_str_dict is not None:
+                    self._fx_forward_for_capture = self.update_fx_forward()
+                else:
+                    self._fx_forward_for_capture = self.fx_forward
 
         if self.fallback_to_eager:
             # when falling back to eager, no need to calculate graph key
@@ -933,7 +944,7 @@ class AclGraph(object):
             import torch_npu
             with torch_npu.npu.graph(self.graph[graph_key], pool=self.pool, stream=self.stream,
                                      capture_error_mode=self.capture_error_mode):
-                captured_outputs = self.fx_forward(*args, node_info=self._updated_node_infos, **kwargs)
+                captured_outputs = self._fx_forward_for_capture(*args, node_info=self._updated_node_infos, **kwargs)
                 for i, _ in enumerate(self._updated_node_infos):
                     logger.debug("Record the %s th updated node, node name[%s], node func[%s], node args length[%s], "
                                  "node kwargs length[%s], update param name[%s], update task handle[%s], "
@@ -1179,3 +1190,46 @@ class AclGraph(object):
         logger.debug('After reconstructing fx_graph %s outputs for graph key{%s}, '
                      'the memory state is {%s}.',
                      self.name, graph_key, debug_mem_state())
+
+    def update_fx_forward(self):
+        import inspect
+        if self.fx_forward is None:
+            raise RuntimeError("When capturing aclgraph with fx_forward, fx_forward should not be None!")
+        source_code = inspect.getsource(self.fx_worward)
+        if not isinstance(source_code, str):
+            raise RuntimeError("Can not get source code of fx_forward!")
+        from torch._inductor.utils import IndentedBuffer
+        forward_code = IndentedBuffer()
+        lines = source_code.splitlines()
+        if not lines:
+            raise RuntimeError("Source code of fx_forward is empty!")
+
+        first_line = lines[0]
+        forward_code.writeline(first_line)
+        with forward_code.indent():
+            second_line = lines[1]
+            forward_code.writeline(second_line)
+            if self._need_updated_ops_str_dict is not None:
+                forward_code.writelines(["from torchair._acl_concrete_graph.utils import reconstruct_args_kwargs",
+                                         "from torchair._acl_concrete_graph.acl_graph import UpdatedNodeInfo"])
+            for _, line in enumerate(lines[2:]):
+                need_update = False
+                for k in self._need_updated_ops_str_dict.keys():
+                    if k in line:
+                        forward_code.splice(self._need_updated_ops_str_dict[k])
+                        # Frees memory that won't be used afterward.
+                        line_parts = line.split(';', 1)
+                        mem_free_part = line_parts[1].strip() if len(line_parts) > 1 else ""
+                        forward_code.writeline(mem_free_part)
+                        need_update = True
+                        break
+                if not need_update:
+                    forward_code.writeline(line.strip())
+
+        code = forward_code.getvalue()
+        from torchair.inference._cache_compiler import _compile_py_code
+        compiled_code = _compile_py_code(code)
+        if not hasattr(compiled_code, 'forward'):
+            raise RuntimeError("Generate fx_forward for aclgraph capture failed! ")
+        return getattr(compiled_code, 'forward')
+

@@ -445,7 +445,8 @@ class AclConcreteGraph(ConcreteGraphBase):
                 ops_update_rulers={self._aclgraph_cache_info.ops_update_rulers},
                 mutated_user_inputs={self._aclgraph_cache_info.mutated_user_inputs},
                 tagged_event_names={self._aclgraph_cache_info.tagged_event_names},
-                parameter_user_inputs={self._aclgraph_cache_info.parameter_user_inputs}
+                parameter_user_inputs={self._aclgraph_cache_info.parameter_user_inputs},
+                need_updated_ops_str_dict={self._aclgraph_cache_info.need_updated_ops_str_dict}
             )
             acl_graph.load(aclgraph_cache_info)
         ''')
@@ -550,19 +551,21 @@ class AclConcreteGraph(ConcreteGraphBase):
             need_updated_ops_dict = {}
             has_need_updated_ops = self._codegen_fx_forward_updated_ops(gm, need_updated_ops, need_updated_ops_dict)
             if has_need_updated_ops:
-                forward_code.writelines(["from torchair._acl_concrete_graph.utils import reconstruct_args_kwargs",
-                                         "from torchair._acl_concrete_graph.acl_graph import UpdatedNodeInfo"])
+                # self._aclgraph_cache_info.need_updated_ops_str_dict is None if there is no ops to be updated
+                self._aclgraph_cache_info.need_updated_ops_str_dict = need_updated_ops_dict
+                # forward_code.writelines(["from torchair._acl_concrete_graph.utils import reconstruct_args_kwargs",
+                #                          "from torchair._acl_concrete_graph.acl_graph import UpdatedNodeInfo"])
             for line in body:
                 need_update = False
-                for k in need_updated_ops_dict.keys():
-                    if k in line:
-                        forward_code.splice(need_updated_ops_dict[k])
-                        # Frees memory that won't be used afterward.
-                        line_parts = line.split(';', 1)
-                        mem_free_part = line_parts[1].strip() if len(line_parts) > 1 else ""
-                        forward_code.writeline(mem_free_part)
-                        need_update = True
-                        break
+                # for k in need_updated_ops_dict.keys():
+                #     if k in line:
+                #         forward_code.splice(need_updated_ops_dict[k])
+                #         # Frees memory that won't be used afterward.
+                #         line_parts = line.split(';', 1)
+                #         mem_free_part = line_parts[1].strip() if len(line_parts) > 1 else ""
+                #         forward_code.writeline(mem_free_part)
+                #         need_update = True
+                #         break
                 for k in self._tensor_constant_dict.keys():
                     if f"{k} = self" in line:
                         forward_code.writeline(f"{k} = tensor_constants['{k}']")
