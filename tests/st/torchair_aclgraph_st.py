@@ -599,6 +599,7 @@ class AclGraphSt(unittest.TestCase):
         config = CompilerConfig()
         config.mode = "reduce-overhead"
         config.debug.aclgraph.enable_remove_noop_ops_pass = False
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
         aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
         compiled_model = torch.compile(model, backend=aclgraph_backend, dynamic=True)
 
@@ -620,6 +621,7 @@ class AclGraphSt(unittest.TestCase):
                 config = CompilerConfig()
                 config.mode = "reduce-overhead"
                 config.debug.aclgraph.enable_remove_noop_ops_pass = True
+                config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
                 aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
                 compiled_model = torch.compile(model, backend=aclgraph_backend, dynamic=True)
                 _ = compiled_model(*args, **kwargs)
