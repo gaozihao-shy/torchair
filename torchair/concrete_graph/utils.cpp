@@ -494,9 +494,7 @@ Status GeTensorToAtTensor(gert::Tensor &ge_tensor, at::Tensor &tensor) {
     } else {
       c10_data_ptr = c10::GetAllocator(device_type)->allocate(tensor_nbytes);
       const auto ret = memcpy_s(c10_data_ptr.get(), tensor_nbytes, addr_block, tensor_nbytes);
-      if (ret != EOK) {
-        return Status::Error("GeTensorToAtTensor Failed to copy memory.");
-      }
+      if (ret != EOK) return Status::Error("GeTensorToAtTensor Failed to copy memory.");
     }
   }
 
