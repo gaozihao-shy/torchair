@@ -92,7 +92,8 @@ torch.library.impl(lib, "print", "PrivateUse1")(kernel_impl)
 def _npu_print(*args, summarize_size, tensor_detail):
 
     if not isinstance(tensor_detail, bool):
-        raise TypeError(f"tensor_detail argument of npu_print() must be a boolean, but got '{type(tensor_detail).__name__}'")
+        raise TypeError(f"tensor_detail argument of npu_print() must be a boolean, "
+                        f"but got '{type(tensor_detail).__name__}'")
 
     for i, arg in enumerate(args):
         if not isinstance(arg, (torch.Tensor, str, bool, float, int)):
