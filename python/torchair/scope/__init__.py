@@ -59,6 +59,11 @@ def op_never_timeout(enable: bool = True):
         # Perform operations that will never timeout
     
     """
+    if not isinstance(enable, bool):
+        raise TypeError(
+            f"op_never_timeout() argument 'enable' must be bool, but got {type(enable).__name__}."
+        )
+
     return _Scope([
         ("_op_never_timeout", str(enable))
     ])
