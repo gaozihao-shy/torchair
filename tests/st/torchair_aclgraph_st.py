@@ -2209,6 +2209,48 @@ class AclGraphSt(unittest.TestCase):
             model_match_cache(x, y)  # cache hint
             model_match_cache(x, y)  # cache hint
 
+    def test_enable_remove_noop_ops_slice_acl(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x, y):
+                slice_x = x[:]
+                slice_y = y[:]
+                return slice_x + slice_y
+
+        def assert_func(concrete_graph):
+            graph_ = concrete_graph.fx_graph.graph
+            nodes = graph_.nodes
+            has_slice_node = any(node.op == "call_function"
+                                 and node.target.overloadpacket == torch.ops.aten.slice for node in nodes)
+            assert not has_slice_node
+
+        def wrapper_call(call):
+            def wrapper(*args, **kwargs):
+                ret = call(*args, **kwargs)
+                try:
+                    from torch._inductor.fx_passes.post_grad import remove_noop_ops
+                except ImportError:
+                    return ret
+                assert_func(args[0])
+                return ret
+
+            return wrapper
+
+        from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
+        call_bak = AclConcreteGraph.__call__
+        AclConcreteGraph.__call__ = wrapper_call(AclConcreteGraph.__call__)
+
+        try:
+            config_ = CompilerConfig()
+            config_.mode = "reduce-overhead"
+            config_.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+            backend = torchair.get_npu_backend(compiler_config=config_)
+            compiled_model = torch.compile(Model(), backend=backend, dynamic=True)
+            _ = compiled_model(x=torch.randn([2, 2]), y=torch.randn([2, 2]))
+        finally:
+            AclConcreteGraph.__call__ = call_bak
 
 if __name__ == '__main__':
     unittest.main()
