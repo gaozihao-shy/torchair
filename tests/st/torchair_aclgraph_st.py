@@ -2209,6 +2209,7 @@ class AclGraphSt(unittest.TestCase):
             model_match_cache(x, y)  # cache hint
             model_match_cache(x, y)  # cache hint
 
+    @unittest.skipIf(torch.__version__ < '2.2.0', "")
     def test_enable_remove_noop_ops_slice_acl(self):
         class Model(torch.nn.Module):
             def __init__(self):
@@ -2229,10 +2230,6 @@ class AclGraphSt(unittest.TestCase):
         def wrapper_call(call):
             def wrapper(*args, **kwargs):
                 ret = call(*args, **kwargs)
-                try:
-                    from torch._inductor.fx_passes.post_grad import remove_noop_ops
-                except ImportError:
-                    return ret
                 assert_func(args[0])
                 return ret
 

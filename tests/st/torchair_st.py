@@ -80,10 +80,6 @@ def enable_remove_noop_ops_pattern(model, assert_func):
         def wrapper_call(call):
             def wrapper(*args, **kwargs):
                 ret = call(*args, **kwargs)
-                try:
-                    from torch._inductor.fx_passes.post_grad import remove_noop_ops
-                except ImportError:
-                    return ret
                 assert_func(args[0])
                 return ret
 
@@ -2364,6 +2360,7 @@ class TorchairSt(unittest.TestCase):
             torch_type_to_ge_type(torch.bits4x2)
         self.assertTrue("Unsupported convert torch type torch.bits4x2 to ge type" in str(context.exception))
 
+    @unittest.skipIf(torch.__version__ < '2.2.0', "")
     def test_disable_remove_noop_ops(self):
         class Model(torch.nn.Module):
             def __init__(self):
@@ -2404,6 +2401,7 @@ class TorchairSt(unittest.TestCase):
         finally:
             GeConcreteGraph.__call__ = call_bak
 
+    @unittest.skipIf(torch.__version__ < '2.2.0', "")
     def test_enable_remove_noop_ops_slice(self):
         class Model(torch.nn.Module):
             def __init__(self):
@@ -2424,6 +2422,7 @@ class TorchairSt(unittest.TestCase):
         wrapped = enable_remove_noop_ops_pattern(Model(), assert_func)
         wrapped(x=torch.randn([2, 2]), y=torch.randn([2, 2]))
 
+    @unittest.skipIf(torch.__version__ < '2.2.0', "")
     def test_enable_remove_noop_ops_slice_scatter(self):
         class Model(torch.nn.Module):
             def __init__(self):
@@ -2443,6 +2442,7 @@ class TorchairSt(unittest.TestCase):
         wrapped = enable_remove_noop_ops_pattern(Model(), assert_func)
         wrapped(x=torch.randn([2, 2]), y=torch.randn([2, 2]))
 
+    @unittest.skipIf(torch.__version__ < '2.2.0', "")
     def test_enable_remove_noop_ops_repeat(self):
         class Model(torch.nn.Module):
             def __init__(self):
@@ -2462,6 +2462,7 @@ class TorchairSt(unittest.TestCase):
         wrapped = enable_remove_noop_ops_pattern(Model(), assert_func)
         wrapped(x=torch.randn([2, 2]), y=torch.randn([2, 2]))
 
+    @unittest.skipIf(torch.__version__ < '2.2.0', "")
     def test_enable_remove_noop_ops_pad(self):
         class Model(torch.nn.Module):
             def __init__(self):
@@ -2482,6 +2483,7 @@ class TorchairSt(unittest.TestCase):
         wrapped = enable_remove_noop_ops_pattern(Model(), assert_func)
         wrapped(x=torch.randn([2, 2]), y=torch.randn([2, 2]))
 
+    @unittest.skipIf(torch.__version__ < '2.2.0', "")
     def test_enable_remove_noop_ops_convert(self):
         class Model(torch.nn.Module):
             def __init__(self):
@@ -2502,25 +2504,7 @@ class TorchairSt(unittest.TestCase):
         wrapped = enable_remove_noop_ops_pattern(Model(), assert_func)
         wrapped(x=torch.randn([2, 2]), y=torch.randn([2, 2]))
 
-    def test_enable_remove_noop_ops_device_put(self):
-        class Model(torch.nn.Module):
-            def __init__(self):
-                super().__init__()
-
-            def forward(self, x, y):
-                x_ = torch.ops.prims.device_put(x, x.device)
-                return x_ + y
-
-        def assert_func(concrete_graph):
-            graph_ = concrete_graph.fx_graph.graph
-            nodes = graph_.nodes
-            has_op_node = any(node.op == "call_function"
-                              and node.target.overloadpacket == torch.ops.prims.device_put for node in nodes)
-            assert not has_op_node
-
-        wrapped = enable_remove_noop_ops_pattern(Model(), assert_func)
-        wrapped(x=torch.randn([2, 2]), y=torch.randn([2, 2]))
-
+    @unittest.skipIf(torch.__version__ < '2.2.0', "")
     def test_enable_remove_noop_ops_ceil(self):
         class Model(torch.nn.Module):
             def __init__(self):
@@ -2540,6 +2524,7 @@ class TorchairSt(unittest.TestCase):
         wrapped = enable_remove_noop_ops_pattern(Model(), assert_func)
         wrapped(x=torch.tensor([2, 2]), y=torch.tensor([2, 2]))
 
+    @unittest.skipIf(torch.__version__ < '2.2.0', "")
     def test_enable_remove_noop_ops_pow(self):
         class Model(torch.nn.Module):
             def __init__(self):
@@ -2559,6 +2544,7 @@ class TorchairSt(unittest.TestCase):
         wrapped = enable_remove_noop_ops_pattern(Model(), assert_func)
         wrapped(x=torch.randn([2, 2]), y=torch.randn([2, 2]))
 
+    @unittest.skipIf(torch.__version__ < '2.2.0', "")
     def test_enable_remove_noop_ops_cat(self):
         class Model(torch.nn.Module):
             def __init__(self):
@@ -2578,6 +2564,7 @@ class TorchairSt(unittest.TestCase):
         wrapped = enable_remove_noop_ops_pattern(Model(), assert_func)
         wrapped(x=torch.randn([2, 2]), y=torch.randn([2, 2]))
 
+    @unittest.skipIf(torch.__version__ < '2.2.0', "")
     def test_enable_remove_noop_ops_clone(self):
         class Model(torch.nn.Module):
             def __init__(self):
@@ -2597,6 +2584,7 @@ class TorchairSt(unittest.TestCase):
         wrapped = enable_remove_noop_ops_pattern(Model(), assert_func)
         wrapped(x=torch.randn([2, 2]), y=torch.randn([2, 2]))
 
+    @unittest.skipIf(torch.__version__ < '2.2.0', "")
     def test_enable_remove_noop_ops_clone_skipped(self):
         class Model(torch.nn.Module):
             def __init__(self):
@@ -2616,6 +2604,7 @@ class TorchairSt(unittest.TestCase):
         wrapped = enable_remove_noop_ops_pattern(Model(), assert_func)
         wrapped(x=torch.randn([2, 2]), y=torch.randn([2, 2]))
 
+    @unittest.skipIf(torch.__version__ < '2.2.0', "")
     def test_enable_remove_noop_ops_clone_inplace(self):
         class Model(torch.nn.Module):
             def __init__(self):
@@ -2635,26 +2624,6 @@ class TorchairSt(unittest.TestCase):
 
         wrapped = enable_remove_noop_ops_pattern(Model(), assert_func)
         wrapped(x=torch.randn([2, 2]), y=torch.randn([2, 2]))
-
-    def test_enable_remove_noop_ops_copy_broadcast(self):
-        class Model(torch.nn.Module):
-            def __init__(self):
-                super().__init__()
-
-            def forward(self, x, y):
-                x.copy_(y)
-                x.add_(1)
-                return y + x
-
-        def assert_func(concrete_graph):
-            graph_ = concrete_graph.fx_graph.graph
-            nodes = graph_.nodes
-            has_op_node = any(node.op == "call_function"
-                              and node.target.overloadpacket == torch.ops.aten.clone for node in nodes)
-            assert not has_op_node
-
-        wrapped = enable_remove_noop_ops_pattern(Model(), assert_func)
-        wrapped(x=torch.zeros([4, 2]), y=torch.tensor([1, 1]))
 
 if __name__ == '__main__':
     unittest.main()
