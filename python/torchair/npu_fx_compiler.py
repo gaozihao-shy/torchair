@@ -277,6 +277,9 @@ def _view_to_reshape(graph_module: torch.fx.GraphModule):
 
 def _optimize_fx(graph_module: torch.fx.GraphModule, config: CompilerConfig):
     # More optimization passes here
+    if config.experimental_config.enable_noop_optimize:
+        _optimize_noop_ops(graph_module)
+
     from torchair.patterns._recover_view_inplace_pattern import recover_view_inplace_pattern
     graph_module = recover_view_inplace_pattern(graph_module, config)
 
@@ -286,6 +289,15 @@ def _optimize_fx(graph_module: torch.fx.GraphModule, config: CompilerConfig):
     logger.debug('after fx graph optimization, graph is %s', graph_module.graph)
     return graph_module
 
+def _optimize_noop_ops(graph_module: torch.fx.GraphModule):
+    try:
+        from torch._inductor.fx_passes.post_grad import remove_noop_ops
+        logger.debug("Start to process remove noop ops fx pass for graph")
+        remove_noop_ops(graph_module.graph)
+        logger.debug("After remove noop ops, graph is %s", graph_module.graph)
+    except ImportError:
+        logger.warn(("Skip removing noop ops; check torch version ",
+        "and ensure that torch._inductor.fx_passes.post_grad.remove_noop_ops exists."))
 
 def _optimize_sym_input(graph_module: torch.fx.GraphModule):
     logger.debug('before sym input optimization, graph is %s', graph_module.graph)
