@@ -20,6 +20,7 @@ class _ExperimentalConfig(NpuBaseConfig):
         self.topology_sorting_strategy = OptionValue("DFS", ["BFS", "DFS", "RDFS", "StableRDFS"])
         self.enable_ref_data = OptionValue(False, [True, False])
         self.enable_view_optimize = OptionValue(True, [True, False])
+        self.enable_noop_optimize = OptionValue(True, [True, False])
         self.tiling_schedule_optimize = OptionValue(False, [True, False])
         self.aclgraph = _AclGraphExperimentalConfig()
 
