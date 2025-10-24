@@ -297,7 +297,7 @@ def _optimize_noop_ops(graph_module: torch.fx.GraphModule):
         logger.debug("After remove noop ops, graph is %s", graph_module.graph)
     except ImportError:
         logger.warn('''Skip removing noop ops; check torch version 
-        and ensure that torch._inductor.fx_passes.post_grad.remove_noop_ops exists.''') 
+        and ensure that torch._inductor.fx_passes.post_grad.remove_noop_ops exists.''')
 
 def _optimize_sym_input(graph_module: torch.fx.GraphModule):
     logger.debug('before sym input optimization, graph is %s', graph_module.graph)
