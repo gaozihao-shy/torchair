@@ -1054,6 +1054,7 @@ class AclGraphSt(unittest.TestCase):
         config = CompilerConfig()
         config.mode = "reduce-overhead"
         config.experimental_config.keep_inference_input_mutations = True
+        config.experimental_config.enable_noop_optimize = False
         backend = torchair.get_npu_backend(compiler_config=config)
 
         model = torch.compile(model, backend=backend, dynamic=False)
@@ -1147,6 +1148,7 @@ class AclGraphSt(unittest.TestCase):
         config.mode = "reduce-overhead"
         config.experimental_config.keep_inference_input_mutations = True
         config.debug.aclgraph.disable_reinplace_input_mutated_ops_pass = True
+        config.experimental_config.enable_noop_optimize = False
         backend = torchair.get_npu_backend(compiler_config=config)
 
         model = torch.compile(model, backend=backend, dynamic=False)
@@ -1226,6 +1228,7 @@ class AclGraphSt(unittest.TestCase):
         config.mode = "reduce-overhead"
         config.experimental_config.keep_inference_input_mutations = False
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = False
+        config.experimental_config.enable_noop_optimize = False
         aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
         model = torch.compile(model, backend=aclgraph_backend, dynamic=False)

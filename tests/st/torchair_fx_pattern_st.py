@@ -146,7 +146,8 @@ class TorchairFXPatternSt(unittest.TestCase):
             res = model_dynamic(data, indices, updates)
         GeConcreteGraph.__call__ = bak_call
         captured_output = stdout.getvalue()
-        self.assertTrue("In fx_graph, find 0 matched patterns" in captured_output)
+        self.assertTrue("success to replace non_inplace node scatter_update by inserting new inplace node "
+                        "scatter_update_inplace" in captured_output)
 
     def test_view_add_inplace(self):
         from torchair.patterns import _recover_view_inplace_pattern
