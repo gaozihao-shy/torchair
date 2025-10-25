@@ -136,7 +136,7 @@ class NpuPrintSt(unittest.TestCase):
         with self.assertRaises(TypeError) as cm:
             compiled_model(t)
 
-        self.assertEqual("tensor_detail argument of npu_print() must be a boolean, but got 'int'", str(cm.exception))
+        self.assertEqual("tensor_detail must be bool, got int", str(cm.exception))
 
     def test_tensor_detail_invalid_str(self):
         def func(v):
@@ -147,7 +147,7 @@ class NpuPrintSt(unittest.TestCase):
 
         with self.assertRaises(TypeError) as cm:
             compiled_model(t)
-        self.assertEqual("tensor_detail argument of npu_print() must be a boolean, but got 'str'", str(cm.exception))
+        self.assertEqual("tensor_detail must be bool, got str", str(cm.exception))
 
     def test_npu_backend_detail_invalid_str(self):
         def func(v):
@@ -170,7 +170,7 @@ class NpuPrintSt(unittest.TestCase):
         compiled_model = torch.compile(func, backend=torchair.get_npu_backend())
         with self.assertRaises(TypeError) as cm:
             compiled_model(t)
-        self.assertEqual("tensor_detail argument of npu_print() must be a boolean, but got 'str'", str(cm.exception))
+        self.assertEqual("tensor_detail must be bool, got str", str(cm.exception))
 
         self.assertFalse(reached)
 
