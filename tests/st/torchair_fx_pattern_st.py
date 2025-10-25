@@ -20,7 +20,7 @@ config.debug.graph_dump.type = "pbtxt"
 npu_backend = torchair.get_npu_backend(compiler_config=config)
 
 ### register npu device
-from torchair_st_utils import capture_logger, generate_faked_module, enable_remove_noop_ops_pattern
+from torchair_st_utils import capture_logger, generate_faked_module
 import _privateuse1_backend
 
 npu_device = _privateuse1_backend.npu_device()
