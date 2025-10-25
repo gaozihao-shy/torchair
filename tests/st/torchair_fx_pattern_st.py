@@ -12,6 +12,7 @@ import torchair
 import logging
 from torchair._ge_concrete_graph.fx2ge_converter import GeConcreteGraph
 from torchair.core.utils import logger
+from torchair_st_utils import capture_logger, generate_faked_module
 
 torchair.logger.setLevel(logging.DEBUG)
 
@@ -20,7 +21,6 @@ config.debug.graph_dump.type = "pbtxt"
 npu_backend = torchair.get_npu_backend(compiler_config=config)
 
 ### register npu device
-from torchair_st_utils import capture_logger, generate_faked_module
 import _privateuse1_backend
 
 npu_device = _privateuse1_backend.npu_device()
@@ -225,12 +225,12 @@ class TorchairFXPatternSt(unittest.TestCase):
             nodes = graph_.nodes
             has_slice_node = any(node.op == "call_function"
                                  and node.target.overloadpacket == torch.ops.aten.slice for node in nodes)
-            assert has_slice_node
+            self.assertTrue(has_slice_node)
 
         def wrapper_call(call, assert_):
             def wrapper(*args, **kwargs):
                 ret = call(*args, **kwargs)
-                assert len(args) > 0
+                self.assertTrue(len(args) > 0)
                 assert_(args[0])
                 return ret
 
@@ -265,7 +265,7 @@ class TorchairFXPatternSt(unittest.TestCase):
             nodes = graph_.nodes
             has_slice_node = any(node.op == "call_function"
                                  and node.target.overloadpacket == torch.ops.aten.slice for node in nodes)
-            assert not has_slice_node
+            self.assertFalse(has_slice_node)
 
         wrapped = enable_remove_noop_ops_pattern(Model(), assert_func)
         wrapped(x=torch.randn([2, 2]), y=torch.randn([2, 2]))
@@ -285,7 +285,7 @@ class TorchairFXPatternSt(unittest.TestCase):
             nodes = graph_.nodes
             has_slice_node = any(node.op == "call_function"
                                  and node.target.overloadpacket == torch.ops.aten.slice_scatter for node in nodes)
-            assert not has_slice_node
+            self.assertFalse(has_slice_node)
 
         wrapped = enable_remove_noop_ops_pattern(Model(), assert_func)
         wrapped(x=torch.randn([2, 2]), y=torch.randn([2, 2]))
@@ -305,7 +305,7 @@ class TorchairFXPatternSt(unittest.TestCase):
             nodes = graph_.nodes
             has_repeat_node = any(node.op == "call_function"
                                   and node.target.overloadpacket == torch.ops.aten.repeat for node in nodes)
-            assert not has_repeat_node
+            self.assertFalse(has_repeat_node)
 
         wrapped = enable_remove_noop_ops_pattern(Model(), assert_func)
         wrapped(x=torch.randn([2, 2]), y=torch.randn([2, 2]))
@@ -326,7 +326,7 @@ class TorchairFXPatternSt(unittest.TestCase):
             nodes = graph_.nodes
             has_pad_node = any(node.op == "call_function"
                                and node.target.overloadpacket == torch.ops.aten.constant_pad_nd for node in nodes)
-            assert not has_pad_node
+            self.assertFalse(has_pad_node)
 
         wrapped = enable_remove_noop_ops_pattern(Model(), assert_func)
         wrapped(x=torch.randn([2, 2]), y=torch.randn([2, 2]))
@@ -346,7 +346,7 @@ class TorchairFXPatternSt(unittest.TestCase):
             nodes = graph_.nodes
             has_convert_node = any(node.op == "call_function" and
                 node.target.overloadpacket == torch.ops.prims.convert_element_type for node in nodes)
-            assert not has_convert_node
+            self.assertFalse(has_convert_node)
 
         wrapped = enable_remove_noop_ops_pattern(Model(), assert_func)
         wrapped(x=torch.randn([2, 2]), y=torch.randn([2, 2]))
@@ -366,7 +366,7 @@ class TorchairFXPatternSt(unittest.TestCase):
             nodes = graph_.nodes
             has_op_node = any(node.op == "call_function"
                               and node.target.overloadpacket == torch.ops.aten.ceil for node in nodes)
-            assert not has_op_node
+            self.assertFalse(has_op_node)
 
         wrapped = enable_remove_noop_ops_pattern(Model(), assert_func)
         wrapped(x=torch.tensor([2, 2]), y=torch.tensor([2, 2]))
@@ -386,7 +386,7 @@ class TorchairFXPatternSt(unittest.TestCase):
             nodes = graph_.nodes
             has_op_node = any(node.op == "call_function"
                               and node.target.overloadpacket == torch.ops.aten.pow for node in nodes)
-            assert not has_op_node
+            self.assertFalse(has_op_node)
 
         wrapped = enable_remove_noop_ops_pattern(Model(), assert_func)
         wrapped(x=torch.randn([2, 2]), y=torch.randn([2, 2]))
@@ -406,7 +406,7 @@ class TorchairFXPatternSt(unittest.TestCase):
             nodes = graph_.nodes
             has_op_node = any(node.op == "call_function"
                               and node.target.overloadpacket == torch.ops.aten.cat for node in nodes)
-            assert not has_op_node
+            self.assertFalse(has_op_node)
 
         wrapped = enable_remove_noop_ops_pattern(Model(), assert_func)
         wrapped(x=torch.randn([2, 2]), y=torch.randn([2, 2]))
@@ -426,7 +426,7 @@ class TorchairFXPatternSt(unittest.TestCase):
             nodes = graph_.nodes
             has_op_node = any(node.op == "call_function"
                               and node.target.overloadpacket == torch.ops.aten.clone for node in nodes)
-            assert not has_op_node
+            self.assertFalse(has_op_node)
 
         wrapped = enable_remove_noop_ops_pattern(Model(), assert_func)
         wrapped(x=torch.randn([2, 2]), y=torch.randn([2, 2]))
@@ -446,7 +446,7 @@ class TorchairFXPatternSt(unittest.TestCase):
             nodes = graph_.nodes
             has_op_node = any(node.op == "call_function"
                               and node.target.overloadpacket == torch.ops.aten.clone for node in nodes)
-            assert has_op_node
+            self.assertTrue(has_op_node)
 
         wrapped = enable_remove_noop_ops_pattern(Model(), assert_func)
         wrapped(x=torch.randn([2, 2]), y=torch.randn([2, 2]))
@@ -467,7 +467,7 @@ class TorchairFXPatternSt(unittest.TestCase):
             nodes = graph_.nodes
             has_op_node = any(node.op == "call_function"
                               and node.target.overloadpacket == torch.ops.aten.clone for node in nodes)
-            assert not has_op_node
+            self.assertFalse(has_op_node)
 
         wrapped = enable_remove_noop_ops_pattern(Model(), assert_func)
         wrapped(x=torch.randn([2, 2]), y=torch.randn([2, 2]))
