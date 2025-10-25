@@ -74,7 +74,6 @@ def set_env_var(key, value):
 
 def enable_remove_noop_ops_pattern(model, assert_func):
     def wrapper(*args, **kwargs):
-        from torchair._ge_concrete_graph.fx2ge_converter import GeConcreteGraph
         call_bak = GeConcreteGraph.__call__
 
         def wrapper_call(call):
@@ -96,6 +95,7 @@ def enable_remove_noop_ops_pattern(model, assert_func):
             GeConcreteGraph.__call__ = call_bak
 
     return wrapper
+
 
 class TorchairSt(unittest.TestCase):
     def setUp(self) -> None:
@@ -2387,7 +2387,6 @@ class TorchairSt(unittest.TestCase):
 
             return wrapper
 
-        from torchair._ge_concrete_graph.fx2ge_converter import GeConcreteGraph
         call_bak = GeConcreteGraph.__call__
         GeConcreteGraph.__call__ = wrapper_call(GeConcreteGraph.__call__, with_slice)
         try:
