@@ -57143,6 +57143,47 @@ def PadV3Grad(x: Tensor, paddings: Tensor, *, mode: str="reflect", paddings_cont
     return y
 
 
+# This api is auto-generated from IR PadV4Grad
+@auto_convert_to_tensor([False, False], [False, False], inputs_tensor_type=[TensorType.TT_BASIC, TensorType.TT_INDEX_NUMBER])
+def PadV4Grad(x: Tensor, paddings: Tensor, *, mode: str="reflect", paddings_contiguous: bool=True, dependencies=[], node_name=None):
+    """REG_OP(PadV4Grad)\n
+.INPUT(x, TensorType::BasicType())\n
+.INPUT(paddings, TensorType::IndexNumberType())\n
+.OUTPUT(y, TensorType::BasicType())\n
+.ATTR(mode, String, "reflect")\n
+.ATTR(paddings_contiguous, Bool, true)\n
+"""
+
+    op = get_default_ge_graph().op.add()
+    op.type = "PadV4Grad"
+    op.name = next_unique_name(node_name, "PadV4Grad")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    op.input.append(x.tensor)
+    op.input_desc.add().CopyFrom(x.desc)
+    op.input_desc[-1].name = "x"
+    op.input.append(paddings.tensor)
+    op.input_desc.add().CopyFrom(paddings.desc)
+    op.input_desc[-1].name = "paddings"
+
+    # process attrs
+    op.attr["mode"].s = compat_as_bytes(mode)
+    op.attr["paddings_contiguous"].b = paddings_contiguous
+
+    # process outputs
+    output_index = 0
+    op.output_desc.add().name = "y"
+    y = Tensor(op, output_index)
+    output_index += 1
+
+    # return outputs
+    return y
+
+
 # This api is auto-generated from IR PadV3D
 @auto_convert_to_tensor([False], [False])
 def PadV3D(x: Tensor, *, paddings: List[List[int]], constant_values: int=0, mode: str="constant", paddings_contiguous: bool=True, dependencies=[], node_name=None):
