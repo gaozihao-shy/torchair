@@ -40,9 +40,10 @@ chatglm3-6b https://huggingface.co/THUDM/chatglm3-6b
         if exe_mode == "dynamo" and not compiled:
             logger.info("Start to run model in dynamo mode.")
             import torchair
-            from torchair.config.compiler_config import CompilerConfig
+            from torchair.configs.compiler_config import CompilerConfig
             config = CompilerConfig()
             config.experimental_config.frozen_parameter = True
+            config.experimental_config.tiling_schedule_optimize = True # tiling全下沉性能优化
             npu_backend = torchair.get_npu_backend(compiler_config = config)
             self._wrap_graph = torch.compile(self, dynamic=True, fullgraph=True,backend=npu_backend)
             compiled = True
@@ -109,7 +110,7 @@ chatglm3-6b https://huggingface.co/THUDM/chatglm3-6b
                                                                  atten_mask = attention_mask_pfa)
         else:
             attention_mask_ifa = attention_mask.to(torch.bool)
-            context_layer = torch_npu.npu_prompt_flash_attention(query_layer.contiguous(),
+            context_layer = torch_npu.npu_incre_flash_attention(query_layer.contiguous(),
                                                                  key_layer.contiguous(),
                                                                  value_layer.contiguous(),
                                                                  num_heads = query_layer.size(1),
@@ -212,7 +213,7 @@ class RMSNorm(torch.nn.Module):
                                                                  atten_mask = attention_mask_pfa)
         else:
             attention_mask_ifa = attention_mask.to(torch.bool)
-            context_layer = torch_npu.npu_prompt_flash_attention(query_layer.contiguous(),
+            context_layer = torch_npu.npu_incre_flash_attention(query_layer.contiguous(),
                                                                  key_layer.contiguous(),
                                                                  value_layer.contiguous(),
                                                                  num_heads = query_layer.size(2),
@@ -236,7 +237,139 @@ class RMSNorm(torch.nn.Module):
     # rope_cache = rope_cache.view(sq, -1, 1, xshaped.size(3), 2)
     rope_cache = rope_cache.view(-1, sq, 1, xshaped.size(3), 2)
 ```
+## 固定kv cache大小
+优化原因：transformers的源码中对于kv cache的处理是作为模型的输入，模型中通过cat进行拼接后，返回新的kv cache，这种更新方式存在多次申请内存及拷贝的性能损失。
 
+优化方式：根据句子最大长度申请好一块固定大小的kv cache tensor，然后通过scatter_update_算子对指定位置上的kv cache进行更新
+```python
+# 1.输入准备时构造固定长度kv cache，并将输入设置为static
+    # ChatGLMForConditionalGeneration构造函数增加固定kv最大长度：
+    self.fix_kv_cache_size = 2048
+    # prepare_inputs_for_generation中构造固定shape的kv cache
+    def prepare_inputs_for_generation(
+            self,
+            input_ids: torch.LongTensor,
+            past_key_values: Optional[torch.Tensor] = None,
+            attention_mask: Optional[torch.Tensor] = None,
+            position_ids: Optional[torch.Tensor] = None,
+            use_cache: Optional[bool] = None,
+            is_first_forward: bool = True,
+            **kwargs
+    ) -> dict:
+        # only last token for input_ids if past is not None
+        if position_ids is None:
+            position_ids = self.get_position_ids(input_ids, device=input_ids.device)
+        if not is_first_forward:
+            if past_key_values is not None:
+                position_ids = position_ids[..., -1:]
+                input_ids = input_ids[:, -1:]
+        else:
+            batch_size, seq_length = input_ids.shape
+            use_dtype = self.transformer.torch_dtype
+            if pask_key_values is None:
+                # (B * MAX_SEQ * N * D) 构造固定shape的kv cache
+                kv_shape = (batch_size, self.fix_kv_cache_size, self.transformer.multi_query_group_num,
+                            self.transformer.hidden_size_per_attention_head)
+                pask_key_value = ()
+                for i in range(self.transformer.num_layers):
+                    k_cache = torch.zeros(kv_shape, dtype=use_dtype, device=input_ids.device)
+                    v_cache = torch.zeros(kv_shape, dtype=use_dtype, device=input_ids.device)
+                    pask_key_value += ((k_cache, v_cache),)
+        batch_size, seq_length = input_ids.shape
+        if seq_length > 1:
+            # prefill 从0开始更新
+            self.prompt_length = seq_length
+            self.updated_kv_positions = torch.zeros(batch_size, dtype=position_ids.dtype, device=position_ids.device)
+        else:
+            # decoder从实际长度开始更新
+            self.prompt_length += 1
+            self.updated_kv_positions = torch.ones(position_ids.shape, dtype=position_ids.dtype,
+                                                   device=position_ids.device) * (self.prompt_length - 1)
+        kv_padding_size = torch.tensor(self.fix_kv_cache_size - self.prompt_length, device=position_ids.device)
+        actual_seq_len = (position_ids[:,-1] + 1).cpu().totlist()
+
+        model_inputs = {
+            "input_ids": input_ids,
+            "past_key_values": past_key_values,
+            "position_ids": position_ids,
+            "attention_mask": attention_mask,
+            "updated_kv_positions":self.updated_kv_positions, # 增加入参
+            "kv_padding_size":kv_padding_size, # 增加入参
+            "actual_seq_len":actual_seq_len, # 增加入参
+            "return_last_logit": True,
+            "use_cache": use_cache
+        }
+        # 调用该函数固定输入，图模式下可以走静态shape提高执行性能，注释该函数则执行动态shape
+        self._mark_model_inputs_static(model_inputs)
+        return model_inputs
+
+    def _mark_model_inputs_static(self, model_inputs):
+        for key, value in model_inputs.item():
+            if key == "past_key_values" and value is not None:
+                for i in range(len(value)):
+                    torch._dynamo_mark_static(value[i][0])
+                    torch._dynamo_mark_static(value[i][10])
+            elif isinstance(value, torch.Tensor):
+                torch._dynamo_mark_static(value)
+    
+# 2.kv cache 更新
+    # SelfAttention 中forward函数
+        # if kv_cache is not None:
+        #     cache_k, cache_v = kv_cache
+        #     key_layer = torch.cat((cache_k, key_layer), dim=0)
+        #     value_layer = torch.cat((cache_v, value_layer), dim=0)
+        cache_k, cache_v = kv_cache
+        tmp_ids = updated_kv_positions.reshape(-1)
+        torch_npu.scatter_update_(cache_k, tmp_ids, key_layer, 1)
+        torch_npu.scatter_update_(cache_v, tmp_ids, value_layer, 1)
+        if hidden_states[1] == 1: # seq == 1
+            key_layer = cache_k
+            value_layer = cache_v
+
+# 3.ifa算子增加入参
+    # CoreAttention 中forward函数
+    def forward(self, query_layer, key_layer, value_layer, attention_mask, actual_seq_len, kv_padding_size):
+    ......
+        context_layer = torch_npu.npu_incre_flash_attention(query_layer.contiguous(),
+                                                            key_layer.contiguous(),
+                                                            value_layer.contiguous(),
+                                                            num_heads = query_layer.size(2),
+                                                            input_layout = "BSND",
+                                                            scale_value = self.scale_value,
+                                                            atten_mask = attention_mask_ifa,
+                                                            actual_seq_lengths=actual_seq_len,
+                                                            kv_padding_size=kv_padding_size,)
+# 4.其他修改
+    # 模型调用栈顺序如下：
+    # 1. ChatGLMForConditionalGeneration:forward->self.transformer
+    # 2. ChatGLMModel:forward->_wrap_graph->self.encoder
+    # 3. GLMTransformer:forward->layer
+    # 4. GLMBlock:forward->self.self_attention
+    # 5. SelfAttention:forward->self.core_attention
+    # 6. CoreAttention:forward
+    根据上述调用栈将从输入构造的updated_kv_positions, kv_padding_size, actual_seq_len三个入参传递到SelfAttention的forward中更新kv cache，传递到CoreAttention进行IFA计算。
+    # ChatGLMModel:__init__
+    # 固定kv增加的参数
+        self.torch_dtype = config.torch_dtype
+        projection_size = config.kv_channels * config.num_attention_heads
+        self.hidden_size_per_attention_head = projection_size // config.num_attention_heads
+    # ChatGLMModel:forward
+    if full_attention_mask is None:
+        if (attention_mask is not None and not attention_mask.all()) or (past_key_values and seq_length != 1):
+            past_length = updated_kv_positions[0]
+            # full_attention_mask = self.get_masks(input_ids, past_key_values, padding_mask=attention_mask)
+            full_attention_mask = self.get_masks(input_ids, past_length, padding_mask=attention_mask)
+    # ChatGLMPreTrainedModel:get_masks 入参修改
+    # def get_masks(self, input_ids, past_key_values, padding_mask=None):
+    def get_masks(self, input_ids, past_length, padding_mask=None):
+        batch_size, seq_length = input_ids.shape
+        full_attention_mask = torch.ones(batch_size, seq_length, seq_length, device=input_ids.device)
+        full_attention_mask.tril_()
+        # past_length = 0
+        # if past_key_values:
+        #     past_length = past_key_values[0][0].shape[0]
+
+```
 ## 全量优化计算量
 
 **优化原因**：根据网络的计算逻辑，全量计算完logits后只取seq的最新位置的数据，所以在全量的最后线性层计算可以只对最新的seq位置做计算，降低计算量。原始模式已经存在该优化
