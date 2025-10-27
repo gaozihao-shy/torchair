@@ -77289,6 +77289,237 @@ def MatmulAllReduce(x1: Tensor,
     # return outputs
     return y
 
+# This api is auto-generated from IR MatmulAllReduceAddRmsNorm
+@auto_convert_to_tensor([False, False, False, False, False, False, False, False], [False, False, True, False, False, True, True, True])
+def MatmulAllReduceAddRmsNorm(x1: Tensor,
+                              x2: Tensor,
+                              bias: Optional[Tensor],
+                              residual: Tensor,
+                              gamma: Tensor,
+                              antiquant_scale: Optional[Tensor],
+                              antiquant_offset: Optional[Tensor],
+                              dequant_scale: Optional[Tensor],
+                              *,
+                              group: str,
+                              reduce_op: str="sum",
+                              is_trans_a: bool=False,
+                              is_trans_b: bool=False,
+                              comm_turn: int=0,
+                              antiquant_group_size: int=0,
+                              epsilon: float=0.000001,
+                              dependencies=[],
+                              node_name=None):
+    """REG_OP(MatmulAllReduceAddRmsNorm)\n
+    .INPUT(x1, TensorType({DT_FLOAT16, DT_BF16, DT_INT8, DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_BF16}))\n
+    .INPUT(x2, TensorType({DT_FLOAT16, DT_BF16, DT_INT8, DT_INT8, DT_INT8, DT_INT4, DT_INT4}))\n
+    .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT16, DT_BF16, DT_INT32, DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_BF16}))\n
+    .INPUT(residual, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_BF16}))\n
+    .INPUT(gamma, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_BF16}))\n
+    .OPTIONAL_INPUT(antiquant_scale, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_BF16}))\n
+    .OPTIONAL_INPUT(antiquant_offset, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_BF16}))\n
+    .OPTIONAL_INPUT(dequant_scale, TensorType({DT_FLOAT16, DT_BF16, DT_UINT64, DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_BF16}))\n
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_BF16}))\n
+    .OUTPUT(norm_out, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_BF16}))\n
+    .REQUIRED_ATTR(group, String)\n
+    .ATTR(reduce_op, String, "sum")\n
+    .ATTR(is_trans_a, Bool, false)\n
+    .ATTR(is_trans_b, Bool, false)\n
+    .ATTR(comm_turn, Int, 0)\n
+    .ATTR(antiquant_group_size, Int, 0)\n
+    .ATTR(epsilon, Float, 1e-6)\n
+    .OP_END_FACTORY_REG(MatmulAllReduceAddRmsNorm)
+    """
+
+    op = get_default_ge_graph().op.add()
+    op.type = "MatmulAllReduceAddRmsNorm"
+    op.name = next_unique_name(node_name, "MatmulAllReduceAddRmsNorm")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    op.input.append(x1.tensor)
+    op.input_desc.add().CopyFrom(x1.desc)
+    op.input_desc[-1].name = "x1"
+    op.input.append(x2.tensor)
+    op.input_desc.add().CopyFrom(x2.desc)
+    op.input_desc[-1].name = "x2"
+    if bias is not None:
+        op.input.append(bias.tensor)
+        op.input_desc.add().CopyFrom(bias.desc)
+        op.input_desc[-1].name = "bias"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "bias"
+    op.input.append(residual.tensor)
+    op.input_desc.add().CopyFrom(residual.desc)
+    op.input_desc[-1].name = "residual"
+    op.input.append(gamma.tensor)
+    op.input_desc.add().CopyFrom(gamma.desc)
+    op.input_desc[-1].name = "gamma"
+    if antiquant_scale is not None:
+        op.input.append(antiquant_scale.tensor)
+        op.input_desc.add().CopyFrom(antiquant_scale.desc)
+        op.input_desc[-1].name = "antiquant_scale"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "antiquant_scale"
+    if antiquant_offset is not None:
+        op.input.append(antiquant_offset.tensor)
+        op.input_desc.add().CopyFrom(antiquant_offset.desc)
+        op.input_desc[-1].name = "antiquant_offset"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "antiquant_offset"
+    if dequant_scale is not None:
+        op.input.append(dequant_scale.tensor)
+        op.input_desc.add().CopyFrom(dequant_scale.desc)
+        op.input_desc[-1].name = "dequant_scale"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "dequant_scale"
+
+    # process attrs
+    op.attr["group"].s = compat_as_bytes(group)
+    op.attr["reduce_op"].s = compat_as_bytes(reduce_op)
+    op.attr["is_trans_a"].b = is_trans_a
+    op.attr["is_trans_b"].b = is_trans_b
+    op.attr["comm_turn"].i = comm_turn
+    op.attr["antiquant_group_size"].i = antiquant_group_size
+    op.attr["epsilon"].f = epsilon
+
+    # process outputs
+    output_index = 0
+    op.output_desc.add().name = "y"
+    y = Tensor(op, output_index)
+    output_index += 1
+    op.output_desc.add().name = "norm_out"
+    norm_out = Tensor(op, output_index)
+    output_index += 1
+
+    # return outputs
+    return y, norm_out
+
+
+# This api is auto-generated from IR InplaceMatmulAllReduceAddRmsNorm
+@auto_convert_to_tensor([False, False, False, False, False, False, False, False], [False, False, True, False, False, True, True, True])
+def InplaceMatmulAllReduceAddRmsNorm(x1: Tensor,
+                                     x2: Tensor,
+                                     bias: Optional[Tensor],
+                                     residual: Tensor,
+                                     gamma: Tensor,
+                                     antiquant_scale: Optional[Tensor],
+                                     antiquant_offset: Optional[Tensor],
+                                     dequant_scale: Optional[Tensor],
+                                     *,
+                                     group: str,
+                                     reduce_op: str="sum",
+                                     is_trans_a: bool=False,
+                                     is_trans_b: bool=False,
+                                     comm_turn: int=0,
+                                     antiquant_group_size: int=0,
+                                     epsilon: float=0.000001,
+                                     dependencies=[],
+                                     node_name=None):
+    """REG_OP(InplaceMatmulAllReduceAddRmsNorm)\n
+    .INPUT(x1, TensorType({DT_FLOAT16, DT_BF16, DT_INT8, DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_BF16}))\n
+    .INPUT(x2, TensorType({DT_FLOAT16, DT_BF16, DT_INT8, DT_INT8, DT_INT8, DT_INT4, DT_INT4}))\n
+    .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT16, DT_BF16, DT_INT32, DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_BF16}))\n
+    .INPUT(residual, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_BF16}))\n
+    .INPUT(gamma, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_BF16}))\n
+    .OPTIONAL_INPUT(antiquant_scale, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_BF16}))\n
+    .OPTIONAL_INPUT(antiquant_offset, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_BF16}))\n
+    .OPTIONAL_INPUT(dequant_scale, TensorType({DT_FLOAT16, DT_BF16, DT_UINT64, DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_BF16}))\n
+    .OUTPUT(residual, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_BF16}))\n
+    .OUTPUT(norm_out, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_BF16}))\n
+    .REQUIRED_ATTR(group, String)\n
+    .ATTR(reduce_op, String, "sum")\n
+    .ATTR(is_trans_a, Bool, false)\n
+    .ATTR(is_trans_b, Bool, false)\n
+    .ATTR(comm_turn, Int, 0)\n
+    .ATTR(antiquant_group_size, Int, 0)\n
+    .ATTR(epsilon, Float, 1e-6)\n
+    """
+
+    op = get_default_ge_graph().op.add()
+    op.type = "InplaceMatmulAllReduceAddRmsNorm"
+    op.name = next_unique_name(node_name, "InplaceMatmulAllReduceAddRmsNorm")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    op.input.append(x1.tensor)
+    op.input_desc.add().CopyFrom(x1.desc)
+    op.input_desc[-1].name = "x1"
+    op.input.append(x2.tensor)
+    op.input_desc.add().CopyFrom(x2.desc)
+    op.input_desc[-1].name = "x2"
+    if bias is not None:
+        op.input.append(bias.tensor)
+        op.input_desc.add().CopyFrom(bias.desc)
+        op.input_desc[-1].name = "bias"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "bias"
+    op.input.append(residual.tensor)
+    op.input_desc.add().CopyFrom(residual.desc)
+    op.input_desc[-1].name = "residual"
+    op.input.append(gamma.tensor)
+    op.input_desc.add().CopyFrom(gamma.desc)
+    op.input_desc[-1].name = "gamma"
+    if antiquant_scale is not None:
+        op.input.append(antiquant_scale.tensor)
+        op.input_desc.add().CopyFrom(antiquant_scale.desc)
+        op.input_desc[-1].name = "antiquant_scale"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "antiquant_scale"
+    if antiquant_offset is not None:
+        op.input.append(antiquant_offset.tensor)
+        op.input_desc.add().CopyFrom(antiquant_offset.desc)
+        op.input_desc[-1].name = "antiquant_offset"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "antiquant_offset"
+    if dequant_scale is not None:
+        op.input.append(dequant_scale.tensor)
+        op.input_desc.add().CopyFrom(dequant_scale.desc)
+        op.input_desc[-1].name = "dequant_scale"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "dequant_scale"
+
+    # process attrs
+    op.attr["group"].s = compat_as_bytes(group)
+    op.attr["reduce_op"].s = compat_as_bytes(reduce_op)
+    op.attr["is_trans_a"].b = is_trans_a
+    op.attr["is_trans_b"].b = is_trans_b
+    op.attr["comm_turn"].i = comm_turn
+    op.attr["antiquant_group_size"].i = antiquant_group_size
+    op.attr["epsilon"].f = epsilon
+
+    # process outputs
+    output_index = 0
+    op.output_desc.add().name = "residual"
+    residual = Tensor(op, output_index)
+    output_index += 1
+    op.output_desc.add().name = "norm_out"
+    norm_out = Tensor(op, output_index)
+    output_index += 1
+
+    # return outputs
+    return residual, norm_out
 
 # This api is auto-generated from IR MatmulReduceScatter
 @auto_convert_to_tensor([False, False, False], [False, False, True])

@@ -77,6 +77,106 @@ REG_OP(MatmulAllReduce)
     .OP_END_FACTORY_REG(MatmulAllReduce)
 
 /**
+* @brief Function MatmulAllReduceAddRmsNorm.
+
+* @par Inputs:
+* three inputs, including:
+* @li x1: A matrix Tensor. The type support float16, bf16, int8.
+* @li x2: A matrix Tensor. The type support float16, bf16, int8, int4.
+* @li residual: A matrix Tensor. The type support float16, bf16.
+* @li gamma: A matrix Tensor. The type support float16, bf16.
+* @li bias: A matrix Tensor. The type support float16, bf16, int32.
+* @li antiquant_scale: A matrix Tensor. The type support float16, bf16, float16.
+* @li antiquant_offset: A matrix Tensor. The type support float16, bf16, float16.
+* @li dequant_scale: A matrix Tensor. The type support float16, bf16, uint64. \n
+
+* @par Attributes:
+* @li group: A required String identifying the group of ranks
+  participating in the op.
+* @li reduce_op: A required string identifying the reduction operation to
+ perform. support "sum", "min", "max" ,"prod" .
+* @li epsilon: A required float value, range from 0 to 1.
+* @li is_trans_a: A bool. If True, changes the shape of "x1" from [K, M] to
+* [M, K] before multiplication. Default: false.
+* @li is_trans_b: A bool. If True, changes the shape of "x2" from [N, K] to
+* [K, N] before multiplication. Default: false.
+* @li comm_turn: A int. Number of communications with AICPU. Default: 0.
+* @li antiquant_group_size: A int. For per-group. Default: 0. \n
+
+* @par Outputs:
+* y: A matrix Tensor. The type support float16, bf16, float16.
+*/
+REG_OP(MatmulAllReduceAddRmsNorm)
+    .INPUT(x1, TensorType({DT_FLOAT16, DT_BF16, DT_INT8, DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_BF16}))
+    .INPUT(x2, TensorType({DT_FLOAT16, DT_BF16, DT_INT8, DT_INT8, DT_INT8, DT_INT4, DT_INT4}))
+    .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT16, DT_BF16, DT_INT32, DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_BF16}))
+    .INPUT(residual, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_BF16}))
+    .INPUT(gamma, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_BF16}))
+    .OPTIONAL_INPUT(antiquant_scale, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_BF16}))
+    .OPTIONAL_INPUT(antiquant_offset, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_BF16}))
+    .OPTIONAL_INPUT(dequant_scale, TensorType({DT_FLOAT16, DT_BF16, DT_UINT64, DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_BF16}))
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_BF16}))
+    .OUTPUT(norm_out, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_BF16}))
+    .REQUIRED_ATTR(group, String)
+    .ATTR(reduce_op, String, "sum")
+    .ATTR(is_trans_a, Bool, false)
+    .ATTR(is_trans_b, Bool, false)
+    .ATTR(comm_turn, Int, 0)
+    .ATTR(antiquant_group_size, Int, 0)
+    .ATTR(epsilon, Float, 1e-6)
+    .OP_END_FACTORY_REG(MatmulAllReduceAddRmsNorm)
+
+/**
+* @brief Function InplaceMatmulAllReduceAddRmsNorm.
+
+* @par Inputs:
+* three inputs, including:
+* @li x1: A matrix Tensor. The type support float16, bf16, int8.
+* @li x2: A matrix Tensor. The type support float16, bf16, int8, int4.
+* @li residual: A matrix Tensor. The type support float16, bf16.
+* @li gamma: A matrix Tensor. The type support float16, bf16.
+* @li bias: A matrix Tensor. The type support float16, bf16, int32.
+* @li antiquant_scale: A matrix Tensor. The type support float16, bf16, float16.
+* @li antiquant_offset: A matrix Tensor. The type support float16, bf16, float16.
+* @li dequant_scale: A matrix Tensor. The type support float16, bf16, uint64. \n
+
+* @par Attributes:
+* @li group: A required String identifying the group of ranks
+  participating in the op.
+* @li reduce_op: A required string identifying the reduction operation to
+ perform. support "sum", "min", "max" ,"prod" .
+* @li epsilon: A required float value, range from 0 to 1.
+* @li is_trans_a: A bool. If True, changes the shape of "x1" from [K, M] to
+* [M, K] before multiplication. Default: false.
+* @li is_trans_b: A bool. If True, changes the shape of "x2" from [N, K] to
+* [K, N] before multiplication. Default: false.
+* @li comm_turn: A int. Number of communications with AICPU. Default: 0.
+* @li antiquant_group_size: A int. For per-group. Default: 0. \n
+
+* @par Outputs:
+* y: A matrix Tensor. The type support float16, bf16, float16.
+*/
+REG_OP(InplaceMatmulAllReduceAddRmsNorm)
+    .INPUT(x1, TensorType({DT_FLOAT16, DT_BF16, DT_INT8, DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_BF16}))
+    .INPUT(x2, TensorType({DT_FLOAT16, DT_BF16, DT_INT8, DT_INT8, DT_INT8, DT_INT4, DT_INT4}))
+    .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT16, DT_BF16, DT_INT32, DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_BF16}))
+    .INPUT(residual, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_BF16}))
+    .INPUT(gamma, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_BF16}))
+    .OPTIONAL_INPUT(antiquant_scale, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_BF16}))
+    .OPTIONAL_INPUT(antiquant_offset, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_BF16}))
+    .OPTIONAL_INPUT(dequant_scale, TensorType({DT_FLOAT16, DT_BF16, DT_UINT64, DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_BF16}))
+    .OUTPUT(residual, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_BF16}))
+    .OUTPUT(norm_out, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_FLOAT16, DT_BF16, DT_FLOAT16, DT_BF16}))
+    .REQUIRED_ATTR(group, String)
+    .ATTR(reduce_op, String, "sum")
+    .ATTR(is_trans_a, Bool, false)
+    .ATTR(is_trans_b, Bool, false)
+    .ATTR(comm_turn, Int, 0)
+    .ATTR(antiquant_group_size, Int, 0)
+    .ATTR(epsilon, Float, 1e-6)
+    .OP_END_FACTORY_REG(InplaceMatmulAllReduceAddRmsNorm)
+
+/**
 * @brief Fusion op of allgather and matmul.
 * @par Inputs:
 * three inputs, including:
