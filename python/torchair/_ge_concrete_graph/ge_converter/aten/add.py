@@ -24,7 +24,7 @@ def conveter_aten_add_Tensor(
     if not isinstance(alpha, Tensor) and alpha == 1:
         # just for better permance
         self, other = dtype_promote(self, other, target_dtype=meta_outputs.dtype)
-        return ge.Add(self, other)
+        return ge.Add([self, other])
     else:
         self, other, alpha = dtype_promote(self, other, alpha, target_dtype=meta_outputs.dtype)
         return ge.AxpyV2(self, other, alpha)
