@@ -2334,6 +2334,7 @@ class TorchairSt(unittest.TestCase):
         with self.assertRaises(RuntimeError) as context:
             torch_type_to_ge_type(torch.bits4x2)
         self.assertTrue("Unsupported convert torch type torch.bits4x2 to ge type" in str(context.exception))
-        
+
+
 if __name__ == '__main__':
     unittest.main()
