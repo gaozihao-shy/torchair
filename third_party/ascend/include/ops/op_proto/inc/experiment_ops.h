@@ -3780,6 +3780,43 @@ REG_OP(DequantSwigluQuant)
     .ATTR(glu_bias, Float, 1.0)
     .OP_END_FACTORY_REG(DequantSwigluQuant)
 
+
+/**
+ * @brief compute softmax and topk for moe input.
+ * @par Inputs:
+ * @li x: A 2D Tensor. Type is:BFloat16, Float16 or Float32. Format support ND.
+ * @li bias: A 2D Tensor. Type is:BFloat16, Float16 or Float32. Format support ND.
+ * @par Outputs:
+ * @li y: A Tensor. Type is:BFloat16, Float16 or Float32. The data type must be the same as that of x.
+     The size of the non-1 axis must be the same as that of the corresponding axis of x.
+        The size of the -1 axis must be the same as that of k. Format support ND.
+* @li expert_idx: A Tensor. Type is:Int32. The shape must be the same as that of y. Format support ND.
+* @li out: A Tensor. Type is:Float32. The shape must be the same as that of x. Format support ND.
+* @par Attributes:
+* @li k: Required parameter. Type is:Int32. The value must greater than 0 and less than or equal to the size
+        of the -1 axis of x, and k must not greater than 1024.
+* @li k_group: Optional parameter. Type is:Int32.
+* @li group_count: Optional parameter. Type is:Int32.
+* @li group_select_mode: Optional parameter. Type is:Int32.
+* @li renorm: Optional parameter. Type is:Int32.
+* @li out_flag: Optional parameter. Type is:Bool.
+* @li routed_scaling_factor: Optional parameter. Type is:Float32.
+* @li eps: Optional parameter. Type is:Float32.
+* @par Restrictions:
+* Warning: THIS FUNCTION IS EXPERIMENTAL. Please do not use.
+*/
+REG_OP(ClippedSwiglu)
+    .INPUT(x, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
+    .OPTIONAL_INPUT(group_index, TensorType({DT_INT64}))
+    .OUTPUT(y, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
+    .ATTR(dim, Int, -1)
+    .ATTR(alpha, Float, 1.702)
+    .ATTR(limit, Float, 7.0)
+    .ATTR(bias, Float, 1.0)
+    .ATTR(interleaved, Bool, true)
+    .OP_END_FACTORY_REG(ClippedSwiglu)
+
+
 /**
 * @brief Function FusedInferAttentionScore.
 
