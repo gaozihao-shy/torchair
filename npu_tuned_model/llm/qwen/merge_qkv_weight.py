@@ -32,11 +32,10 @@ def parse_args():
 
 def copy_files_with_prefix(src_dir, dst_dir, prefixes):
     for file in os.listdir(src_dir):
-        for prefix in prefixes:
-            if file.startswith(prefix):
-                src_file = os.path.join(src_dir, file)
-                dst_file = os.path.join(dst_dir, file)
-                shutil.copy2(src_file, dst_file)
+        if any(file.startswith(prefix) for prefix in prefixes):
+            src_file = os.path.join(src_dir, file)
+            dst_file = os.path.join(dst_dir, file)
+            shutil.copy2(src_file, dst_file)
 
 
 if __name__ == "__main__":
