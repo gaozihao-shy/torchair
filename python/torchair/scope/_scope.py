@@ -23,7 +23,8 @@ def kernel_meta(keys: List[str], values: List[str], need_excute=False):
 
 
 def kernel_impl(keys: List[str], values: List[str], need_excute=False):
-    scope_enter(keys, values)
+    if need_excute:
+        scope_enter(keys, values)
 
 
 torch.library.impl(lib, "scope_enter", "CPU")(kernel_impl)
