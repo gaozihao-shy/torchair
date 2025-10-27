@@ -101,7 +101,7 @@ def convert_npu_npu_fused_infer_attention_score_tensor(
     meta_outputs: TensorSpec = None,
 ):
     # 禁止单独修改此函数，请同步修改actual seq length为symint list的接口
-    if input_layout == 'BSH':
+    if input_layout == 'BSH' or key.rank == 3 or value.rank == 3:
         const = ge.Const([1, 1, 8])
     else:
         const = ge.Const([1, 1, 1, 8])
