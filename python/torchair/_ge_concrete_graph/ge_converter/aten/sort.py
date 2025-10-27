@@ -44,7 +44,23 @@ def conveter_aten_sort_stable(
     meta_outputs: List[TensorSpec] = None
 ):
     """NB: aten::sort.stable(Tensor self, *, bool? stable, int dim=-1, bool descending=False) -> (Tensor values, Tensor indices)"""
-    raise RuntimeError("torch.ops.aten.sort.stable ge_converter is not supported!")
+    if dim < 0:
+        dim += self.rank
+    last_dim = -1 + self.rank
+    if dim != last_dim:
+        perm = []
+        for i in range(self.rank):
+            perm.append(i)
+        perm[dim], perm[last_dim] = perm[last_dim], perm[dim]
+        perm = dtype_promote(perm, target_dtype=DataType.DT_INT64)
+        transpose_self = ge.Transpose(self, perm)
+        values, indices = ge.Sort(transpose_self, axis=last_dim, descending=descending, stable=stable)
+        values = ge.Transpose(values, perm)
+        indices = ge.Transpose(indices, perm)
+    else:
+        values, indices = ge.Sort(self, axis=last_dim, descending=descending, stable=stable)
+    indices = dtype_promote(indices, target_dtype=DataType.DT_INT64)
+    return values, indices
 
 
 @register_fx_node_ge_converter(torch.ops.aten.sort.values_stable)
