@@ -28,8 +28,13 @@ def conveter_aten_grid_sampler_2d_default(
         grid_cp = dtype_promote(grid, target_dtype=DataType.DT_FLOAT)
     inter_modes = ["bilinear", "nearest", "bicubic"]
     pad_modes = ["zeros", "border", "reflection"]
-    result = ge.GridSampler2D(input_cp, grid_cp, interpolation_mode=inter_modes[interpolation_mode],
-                             padding_mode=pad_modes[padding_mode], align_corners=align_corners)
+    if inter_modes[interpolation_mode] in ["bilinear", "bicubic"]:
+        result = ge.GridSample(input_cp, grid_cp, interpolation_mode=inter_modes[interpolation_mode],
+                               padding_mode=pad_modes[padding_mode], align_corners=align_corners,
+                               channel_last=0, scheduler_mode=1)
+    else:
+        result = ge.GridSampler2D(input_cp, grid_cp, interpolation_mode=inter_modes[interpolation_mode],
+                                  padding_mode=pad_modes[padding_mode], align_corners=align_corners)
     if result.desc.dtype != input.desc.dtype:
         result = dtype_promote(result, target_dtype=input.dtype)
     return result

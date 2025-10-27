@@ -27929,6 +27929,52 @@ def DenseImageWarpGrad(grad: Tensor, image: Tensor, flow: Tensor, *, dependencie
     # return outputs
     return grad_image, grad_flow
 
+# This api is auto-generated from IR GridSample
+@auto_convert_to_tensor([False, False], [False, False])
+def GridSample(x: Tensor, grid: Tensor, *, interpolation_mode: str="bilinear", padding_mode: str="zeros", align_corners: bool=False, channel_last: bool=False, scheduler_mode: int=1, dependencies=[], node_name=None):
+    """REG_OP(GridSample)
+.INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT}))\n
+.INPUT(grid, TensorType({DT_FLOAT16, DT_FLOAT}))\n
+.OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT}))\n
+.ATTR(interpolation_mode, String, "bilinear")\n
+.ATTR(padding_mode, String, "zeros")\n
+.ATTR(align_corners, Bool, false)\n
+.ATTR(channel_last, Bool, false)\n
+.ATTR(scheduler_mode, Int, 1)\n
+.OP_END_FACTORY_REG(GridSample)\n
+"""
+    op = get_default_ge_graph().op.add()
+    op.type = "GridSample"
+    op.name = next_unique_name(node_name, "GridSample")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    op.input.append(x.tensor)
+    op.input_desc.add().CopyFrom(x.desc)
+    op.input_desc[-1].name = "x"
+    op.input.append(grid.tensor)
+    op.input_desc.add().CopyFrom(grid.desc)
+    op.input_desc[-1].name = "grid"
+
+    # process attrs
+    op.attr["interpolation_mode"].s = compat_as_bytes(interpolation_mode)
+    op.attr["padding_mode"].s = compat_as_bytes(padding_mode)
+    op.attr["align_corners"].b = align_corners
+    op.attr["channel_last"].b = channel_last
+    op.attr["scheduler_mode"].i = scheduler_mode
+
+    # process outputs
+    output_index = 0
+    op.output_desc.add().name = "y"
+    y = Tensor(op, output_index)
+    output_index += 1
+
+    # return outputs
+    return y
+
 
 # This api is auto-generated from IR GridSampler2D
 @auto_convert_to_tensor([False, False], [False, False])
