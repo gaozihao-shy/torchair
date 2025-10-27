@@ -80,7 +80,13 @@ def _get_output_to_input_ref_idx(op: OpDef) -> Dict[int, int]:
     add a mapping relationship between output and references input in this function.
     """
     ref_idx_mapping: Dict[int, int] = {}
-    if op.type == "Scatter" or op.type == "QuantUpdateScatter" or op.type == "ScatterNdUpdate":
+    if (
+        op.type == "Scatter"
+        or op.type == "QuantUpdateScatter"
+        or op.type == "ScatterNdUpdate"
+        or op.type == "FfnWorkerScheduler"
+        or op.type == "AttentionWorkerScheduler"
+    ):
         ref_idx_mapping[0] = 0
     elif op.type == "ScatterList":
         for i in range(len(op.output_desc)):
@@ -358,7 +364,7 @@ def remove_dead_data_and_reorder_data_index(graph: GraphDef):
     return saved_inputs_info
 
 
-_SIDE_EFFECT_OPS = {"PrintV2"}
+_SIDE_EFFECT_OPS = {"PrintV2", "FFNToAttention", "AttentionToFFN"}
 
 
 def explict_order_for_side_effect_nodes(graph: GeGraph, graph_output_ref_input=None):
