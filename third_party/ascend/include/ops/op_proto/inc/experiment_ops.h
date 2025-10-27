@@ -2133,7 +2133,26 @@ REG_OP(MoeInitRouting)
     .REQUIRED_ATTR(active_num, Int)
     .OP_END_FACTORY_REG(MoeInitRouting)
 
-    
+
+/**
+* @brief compute index with tensor.
+* @par Inputs:
+* @li x: A Tensor. 
+* @li indice0: A Tensor. 
+* @li indice0: A Tensor. 
+* @par Outputs:
+* @li y: A Tensor. 
+*/
+REG_OP(IndexWithTensor)
+    .INPUT(x, "T1")
+    .INPUT(indices0, "T2")
+    .INPUT(indices1, "T2")
+    .OUTPUT(y, "T1")
+    .DATATYPE(T1, TensorType({DT_INT32}))
+    .DATATYPE(T2, TensorType({DT_INT64}))
+    .OP_END_FACTORY_REG(IndexWithTensor)
+
+
 /**
  * @brief compute init routing for moe.
  * @par Inputs:
