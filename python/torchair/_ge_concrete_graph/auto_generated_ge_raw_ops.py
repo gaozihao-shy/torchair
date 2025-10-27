@@ -75044,6 +75044,11 @@ def Bitcast(x: Tensor, *, type: int, keep_dim: bool=False, dependencies=[], node
 .ATTR(keep_dim, Bool, false)\n
 .REQUIRED_ATTR(type, Type)\n
 """
+    opp_ver = get_cann_opp_version()
+    second_dot_index = opp_ver.find('.', opp_ver.find('.') + 1)
+    opp_ver = float(opp_ver[:second_dot_index])
+    if (keep_dim and opp_ver < 8.5):
+        raise AssertionError("CANN version must be >= 8.5 when the 'keepdim' attribute of bitcast is set to true.")
 
     op = get_default_ge_graph().op.add()
     op.type = "Bitcast"
