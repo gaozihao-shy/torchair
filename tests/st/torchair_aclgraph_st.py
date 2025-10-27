@@ -1470,7 +1470,7 @@ class AclGraphSt(unittest.TestCase):
         mock_func1 = Mock(return_value = "test_func1")
         lazy_message = LazyMessage(mock_func1, "arg1", "arg2")
         logger.debug("Debug message : %s", lazy_message)
-        mock_func1.assert_called_onec_with("arg1", "arg2")
+        mock_func1.assert_called_once_with("arg1", "arg2")
 
         mock_func2 = Mock(return_value = "test_func2")
         logger.setLevel(logging.INFO)
