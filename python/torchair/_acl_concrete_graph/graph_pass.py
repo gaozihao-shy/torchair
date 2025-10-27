@@ -256,17 +256,26 @@ def _create_event_by_name(name: str):
 
 
 def apply_event_closure_with_multi_stream(graph_module: fx.GraphModule, graph_name: str, tagged_event_names: List[str]):
-    scope_enter_nodes = []
-    scope_exit_nodes = []
+    stream_scope_enter_nodes = []
+    stream_scope_exit_nodes = []
+    scope_enter_nodes_stack: List[fx.Node] = []
     for node in graph_module.graph.nodes:
         if str(node.target) == "air.scope_enter.default":
-            scope_enter_nodes.append(node)
+            if len(node.args) > 0 and '_user_stream_label' in node.args[0]:
+                stream_scope_enter_nodes.append(node)
+            scope_enter_nodes_stack.append(node)
         elif str(node.target) == "air.scope_exit.default":
-            scope_exit_nodes.append(node)
-    if len(scope_enter_nodes) != len(scope_exit_nodes):
+            if (len(scope_enter_nodes_stack) > 0 and len(scope_enter_nodes_stack[-1].args) > 0 and
+                    '_user_stream_label' in scope_enter_nodes_stack[-1].args[0]):
+                stream_scope_exit_nodes.append(node)
+            scope_enter_nodes_stack.pop()
+    if len(scope_enter_nodes_stack) != 0:
+        raise RuntimeError(f"scope_enter node num is not equal to scope_exit node num, "
+                           f"after match, scope enter node num is {len(scope_enter_nodes_stack)}")
+    if len(stream_scope_enter_nodes) != len(stream_scope_exit_nodes):
         raise RuntimeError(f"scope_enter node num is not equal to scope_exit node num, scope_enter node num: "
-                           f"{len(scope_enter_nodes)}, scope_exit node num: {len(scope_exit_nodes)}")
-    if len(scope_enter_nodes) == 0:
+                           f"{len(stream_scope_enter_nodes)}, scope_exit node num: {len(stream_scope_exit_nodes)}")
+    if len(stream_scope_enter_nodes) == 0:
         logger.debug("No scope_enter node found in graph[%s], no need to insert event.", id(graph_module))
         return False
 
@@ -279,14 +288,14 @@ def apply_event_closure_with_multi_stream(graph_module: fx.GraphModule, graph_na
     tagged_event_names.append(enter_tag)
     with graph_module.graph.inserting_before(first_node):
         graph_module.graph.call_function(torch.ops.air.tagged_event_record.default, args=(enter_tag, True))
-    for node in scope_enter_nodes:
+    for node in stream_scope_enter_nodes:
         with graph_module.graph.inserting_after(node):
             graph_module.graph.call_function(torch.ops.air.tagged_event_wait.default, args=(enter_tag, True))
 
     output_node = list(graph_module.graph.nodes)[-1]
     if output_node is None or output_node.op != "output":
         raise RuntimeError(f"Graph must have output node as last node, but got {output_node}")
-    for node in scope_exit_nodes:
+    for node in stream_scope_exit_nodes:
         # insert event record after scope_exit node, insert event wait before graph output
         exit_tag = graph_name + '_' + node.name
         _create_event_by_name(exit_tag)
@@ -299,6 +308,6 @@ def apply_event_closure_with_multi_stream(graph_module: fx.GraphModule, graph_na
     graph_module.graph.lint()
     logger.debug("End to insert event in graph[%s].", id(graph_module))
     logger.debug("Tagged event names are: [%s]", tagged_event_names)
-    return len(scope_enter_nodes) > 0
+    return len(stream_scope_enter_nodes) > 0
 
 
