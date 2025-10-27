@@ -41,7 +41,7 @@ def convert_npu_ffn_to_attention(
     meta_outputs: TensorSpec = None
 ):
 
-    ge.FFNToAttention(x=x,
+    return ge.FFNToAttention(x=x,
         session_ids=session_ids,
         micro_batch_ids=micro_batch_ids,
         token_ids=token_ids,
