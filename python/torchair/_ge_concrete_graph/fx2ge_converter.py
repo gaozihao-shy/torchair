@@ -424,8 +424,8 @@ def _update_internal_format_from_inputs(graph: GraphDef, runtime_inputs):
             raise RuntimeError(f"Unsupported input tensor with format {Format(npu_format).name}.")
 
         # attr "format_for_int" in proto::TensorDescriptor will be be deserialized as TensorDesc Format in ge.
-        input_index_mapping_graph_op[idx].output_desc[0].attr["format_for_int"].i = npu_format
-        input_index_mapping_graph_op[idx].input_desc[0].attr["format_for_int"].i = npu_format
+        # input_index_mapping_graph_op[idx].output_desc[0].attr["format_for_int"].i = npu_format
+        # input_index_mapping_graph_op[idx].input_desc[0].attr["format_for_int"].i = npu_format
         '''
            * **********************************************************************************
            *       ***********    ***********                  *************    *************
@@ -485,6 +485,9 @@ def _update_internal_format_from_inputs(graph: GraphDef, runtime_inputs):
             origin_format = Format.FORMAT_NCDHW.value
 
         if origin_format is not None:
+            # Only update Format when internal format has been used in Data.
+            input_index_mapping_graph_op[idx].input_desc[0].attr["format_for_int"].i = npu_format
+            input_index_mapping_graph_op[idx].output_desc[0].attr["format_for_int"].i = npu_format
             input_index_mapping_graph_op[idx].output_desc[0].attr["origin_format_for_int"].i = origin_format
 
             from torch_npu.npu.utils import _is_gte_cann_version
