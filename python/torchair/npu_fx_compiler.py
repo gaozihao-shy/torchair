@@ -498,7 +498,6 @@ class _NpuFxCompiler:
 
         return concrete_graph
 
-
 def get_compiler(compiler_config: CompilerConfig = None):
     """
     Retrieves the NPU compiler instance.
