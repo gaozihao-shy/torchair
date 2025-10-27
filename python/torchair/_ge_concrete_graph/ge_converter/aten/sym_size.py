@@ -45,6 +45,21 @@ def conveter_aten_sym_size_int(self: Tensor, dim: int, meta_outputs: TensorSpec 
     return aten_sym_size_int(self, dim, meta_outputs)
 
 
+@register_fx_node_ge_converter(torch.ops.aten.sym_size.int)
+def conveter_aten_sym_size_int(self: Tensor, dim: int, meta_outputs: TensorSpec = None):
+    """NB: aten::sym_size.int(Tensor self, int dim) -> SymInt"""
+    if isinstance(meta_outputs._meta, int):
+        return meta_outputs._meta
+    if isinstance(meta_outputs._meta, torch.SymInt):
+        try:
+            return int(str(meta_outputs._meta))
+        except:
+            pass  # Not static dim size
+    shape = ge.Shape(self, dtype=DataType.DT_INT64)
+    # force unknown shape with ge.Gather when parse symsize
+    return force_op_unknown_shape(ge.Gather(shape, dim))
+
+
 @register_fx_node_ge_converter(torch.ops.aten.sym_numel)
 def convert_aten_sym_numel(
     self,
