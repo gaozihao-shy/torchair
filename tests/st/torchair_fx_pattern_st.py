@@ -230,7 +230,7 @@ class TorchairFXPatternSt(unittest.TestCase):
         def wrapper_call(call, assert_):
             def wrapper(*args, **kwargs):
                 ret = call(*args, **kwargs)
-                self.assertTrue(len(args) > 0)
+                self.assertGreater(len(args), 0)
                 assert_(args[0])
                 return ret
 
