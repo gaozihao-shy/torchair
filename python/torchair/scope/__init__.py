@@ -46,7 +46,7 @@ def op_never_timeout(enable: bool = True):
     Adds the '_op_exec_never_timeout' attribute to an operator. This function returns a scope object 
     that configures the operator's timeout behavior.
 
-    Parameters:
+    Args:
     enable (bool): Specifies whether to enable the '_op_exec_never_timeout' attribute. Default is True, 
                    meaning the operator will never timeout.
 
