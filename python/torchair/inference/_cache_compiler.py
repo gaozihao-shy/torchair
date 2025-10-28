@@ -243,7 +243,7 @@ class CompiledModel:
 
         Only matches: L['quoted'] format
         Examples:
-        - "L['self']"            -> "value"
+        - "L['self']"            -> "self"
         - "L['attr.sub_attr']"    -> "attr.sub_attr"
         """
         if not isinstance(attr_road_str, str):
