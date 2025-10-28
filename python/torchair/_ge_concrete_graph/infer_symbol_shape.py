@@ -270,28 +270,28 @@ def infer_and_gen_sym_shape(target, args, kwargs, ge_outputs, ops):
             for meta_output, ge_output in zip(meta_outputs, ge_outputs):
                 map_ge_tensor_with_meta(ge_output, meta_output)
 
-    with FakeTensorMode(shape_env=ShapeEnv(duck_shape=False)) as mode:
-        def symbolic_int(v):
-            if isinstance(v, torch.SymInt):
-                return mode.shape_env.create_unspecified_symint_and_symbol(hint_int(v), GlobalSource("my_source"), DimDynamic.DYNAMIC)
-            return v
+    shape_env=ShapeEnv(duck_shape=False)
+    def symbolic_int(v):
+        if isinstance(v, torch.SymInt):
+            return shape_env.create_unspecified_symint_and_symbol(hint_int(v), GlobalSource("my_source"), DimDynamic.DYNAMIC)
+        return v
 
-        def map_func(tensor: ge.Tensor) -> Any:
-            meta = tensor._meta
-            if isinstance(meta, torch.Tensor):
-                sym_shape = [symbolic_int(dim) for dim in meta.size()]
-                meta = torch.empty(sym_shape, dtype=meta.dtype, device=meta.device)
-            elif isinstance(meta, torch.SymInt):
-                meta = symbolic_int(meta)
-            elif isinstance(meta, (list, tuple)):
-                meta = [symbolic_int(v) for v in meta]
-            if not tensor.tensor in syms_ctx:
-                syms_ctx[tensor.tensor] = SymTensor(meta)
-            return syms_ctx[tensor.tensor].meta
+    def map_func(tensor: ge.Tensor) -> Any:
+        meta = tensor._meta
+        if isinstance(meta, torch.Tensor):
+            sym_shape = [symbolic_int(dim) for dim in meta.size()]
+            meta = torch.empty(sym_shape, dtype=meta.dtype, device=meta.device)
+        elif isinstance(meta, torch.SymInt):
+            meta = symbolic_int(meta)
+        elif isinstance(meta, (list, tuple)):
+            meta = [symbolic_int(v) for v in meta]
+        if not tensor.tensor in syms_ctx:
+            syms_ctx[tensor.tensor] = SymTensor(meta)
+        return syms_ctx[tensor.tensor].meta
 
-        meta_args, meta_kwargs = _reconstruct_meta(args, kwargs, map_func)
-        meta_outputs = target(*meta_args, **meta_kwargs)
-        map_ge_tensor_with_meta(ge_outputs, meta_outputs)
+    meta_args, meta_kwargs = _reconstruct_meta(args, kwargs, map_func)
+    meta_outputs = target(*meta_args, **meta_kwargs)
+    map_ge_tensor_with_meta(ge_outputs, meta_outputs)
 
     infer_funcs = {
         'TensorMove': lambda op, inputs: inputs[0],
