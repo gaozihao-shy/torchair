@@ -1,19 +1,3 @@
-from typing import (
-    Any,
-    Callable,
-    ContextManager,
-    Iterator,
-    List,
-    Literal,
-    NamedTuple,
-    Optional,
-    Sequence,
-    Tuple,
-    TypeVar,
-    Union,
-    overload,
-)
-
 import torch
 from torchair._ge_concrete_graph import ge_apis as ge
 from torchair._ge_concrete_graph.fx2ge_converter import declare_supported, register_fx_node_ge_converter
@@ -39,8 +23,6 @@ def conveter_npu_ffn_worker_scheduler(
     """NB: npu::ffn_worker_scheduler(Tensor schedule_context, *, sync_group_size=1,
     execute_mode=0) -> Tensor
     """
-    # inplace op same with scatter_update.py
-    # TODO now tensor move can't be optimized, so remove it temporarily
     copy = ge.TensorMove(schedule_context)
     return ge.FfnWorkerScheduler(
         copy,
