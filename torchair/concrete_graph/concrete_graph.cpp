@@ -108,8 +108,8 @@ tng::Status CheckNetOutputShape(const std::vector<std::vector<int64_t>> &output_
   if (output_shapes.size() != output_ge_shapes.size()) {
       TNG_LOG(DEBUG) << "Ascend GE graph NetOutput shapes is1111 : " << tng::DebugString(output_ge_shapes);
       return tng::Status::Error("The number of Ascend GE graph NetOutput: %d is not equal to FX graph NetOutput: %d. "
-        "FX graph NetOutput shapes is : [%s], Ascend GE graph NetOutput shapes is : [%s]", output_ge_shapes.size(), output_shapes.size(),
-        tng::DebugString(output_shapes).c_str(), tng::DebugString(output_ge_shapes).c_str());
+          "FX graph NetOutput shapes is : [%s], Ascend GE graph NetOutput shapes is : [%s]", output_ge_shapes.size(), output_shapes.size(),
+          tng::DebugString(output_shapes).c_str(), tng::DebugString(output_ge_shapes).c_str());
   }
   for (size_t i = 0u; i < output_shapes.size(); ++i) {
     const auto& out_dim = output_shapes[i];
