@@ -362,6 +362,9 @@ class UpdatedNodeCaptureInterp(fx.Interpreter):
         logger.debug("Try to capture node names[%s] type[%s] args[%s] kwargs[%s] in graph[%s] .",
                      node.name, node.target, node.args, node.kwargs, id(self._graph_module))
 
+        if str(node.target) in ['air.scope_enter.default', 'air.scope_exit.default']:
+            node.kwargs = {**node.kwargs, 'need_excute': True}
+
         if node.name not in self._need_updated_ops.keys():
             return super().run_node(node)
 
