@@ -72,6 +72,8 @@ class AclConcreteGraph(ConcreteGraphBase):
             parameter_user_inputs=[]
         )
         self._tensor_constant_dict = {}
+        self._stream_scope_enter_nodes_dict = {}
+        self._stream_scope_exit_nodes_list = []
 
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
         """
@@ -233,7 +235,9 @@ class AclConcreteGraph(ConcreteGraphBase):
         multi_stream_enabled = apply_event_closure_with_multi_stream(self.fx_graph,
                                                                      self.fx_graph_name,
                                                                      self._aclgraph_cache_info.tagged_event_names,
-                                                                     self._aclgraph_cache_info.user_stream_label)
+                                                                     self._aclgraph_cache_info.user_stream_label,
+                                                                     self._stream_scope_enter_nodes_dict,
+                                                                     self._stream_scope_exit_nodes_list)
         logger.debug('after apply_stream_event_closure optimization, '
                      'multi_stream_enabled is %s, graph is %s.', multi_stream_enabled, self.fx_graph.graph)
 
@@ -576,10 +580,7 @@ class AclConcreteGraph(ConcreteGraphBase):
             if has_need_updated_ops:
                 forward_code.writelines(["from torchair._acl_concrete_graph.utils import reconstruct_args_kwargs",
                                          "from torchair._acl_concrete_graph.acl_graph import UpdatedNodeInfo"])
-            stream_scope_enter_nodes = {}
-            stream_scope_exit_nodes = []
             if len(self._aclgraph_cache_info.user_stream_label) > 0:
-                self._codegen_user_stream_label(gm, stream_scope_enter_nodes, stream_scope_exit_nodes)
                 forward_code.writeline("global _GLOBAL_USER_TAG_TO_STREAM")
             for line in body:
                 need_update = False
@@ -597,19 +598,21 @@ class AclConcreteGraph(ConcreteGraphBase):
                         forward_code.writeline(f"{k} = tensor_constants['{k}']")
                         need_update = True
                         break
-                for k, v in stream_scope_enter_nodes.items():
+                for k, v in self._stream_scope_enter_nodes_dict.items():
                     if k in line:
                         forward_code.writeline(line.strip())
                         forward_code.writeline(f"with torch.npu.stream(_GLOBAL_USER_TAG_TO_STREAM['{v}']):")
+                        # To make forward_code indent
                         forward_code._indent += 1
-                        stream_scope_enter_nodes.pop(k)
+                        self._stream_scope_enter_nodes_dict.pop(k)
                         need_update = True
                         break
-                for k in stream_scope_exit_nodes:
+                for k in self._stream_scope_exit_nodes_list:
                     if k in line:
                         forward_code.writeline(line.strip())
+                        # To make forward_code dedent
                         forward_code._indent -= 1
-                        stream_scope_exit_nodes.remove(k)
+                        self._stream_scope_exit_nodes_list.remove(k)
                         need_update = True
                         break
                 if not need_update:
@@ -617,24 +620,7 @@ class AclConcreteGraph(ConcreteGraphBase):
 
         return forward_code.getvalue()
 
-    def _codegen_user_stream_label(self, gm: torch.fx.GraphModule, stream_scope_enter_nodes: Dict,
-                                   stream_scope_exit_nodes: List):
-        scope_enter_nodes_stack: List[fx.Node] = []
-        for node in gm.graph.nodes:
-            if str(node.target) == "air.scope_enter.default":
-                if len(node.args) > 0 and '_user_stream_label' in node.args[0]:
-                    stream_scope_enter_nodes[node.name] = node.args[1][0]
-                scope_enter_nodes_stack.append(node)
-            elif str(node.target) == "air.scope_exit.default":
-                if (len(scope_enter_nodes_stack) > 0 and len(scope_enter_nodes_stack[-1].args) > 0 and
-                        '_user_stream_label' in scope_enter_nodes_stack[-1].args[0]):
-                    stream_scope_exit_nodes.append(node.name)
-                scope_enter_nodes_stack.pop()
-        if len(stream_scope_enter_nodes) != len(stream_scope_exit_nodes):
-            raise RuntimeError(f"scope_enter node num is not equal to scope_exit node num, scope_enter node num: "
-                            f"{len(stream_scope_enter_nodes)}, scope_exit node num: {len(stream_scope_exit_nodes)}")
-
-def _codegen_fx_forward_updated_ops(self, gm: torch.fx.GraphModule, need_updated_ops: Dict,
+    def _codegen_fx_forward_updated_ops(self, gm: torch.fx.GraphModule, need_updated_ops: Dict,
                                         need_updated_ops_dict: Dict):
         has_need_updated_ops = False
         from torch._inductor.utils import IndentedBuffer
