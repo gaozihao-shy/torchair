@@ -337,10 +337,10 @@ class TorchairSt(unittest.TestCase):
                         mm_op = op
                     if 'Add' in op.name:
                         add_op = op
-                mm_attr = mm_op.attr["_op_exec_never_timeout"].s
-                self.assertEqual(mm_attr, b'True')
-                add_attr = add_op.attr["_op_exec_never_timeout"].s
-                self.assertEqual(add_attr, b'False')
+                mm_attr = mm_op.attr["_op_exec_never_timeout"].b
+                self.assertEqual(mm_attr, True)
+                add_attr = add_op.attr["_op_exec_never_timeout"].b
+                self.assertEqual(add_attr, False)
                 ret = func(*args, **kwargs)
                 return ret
             return wrapper
