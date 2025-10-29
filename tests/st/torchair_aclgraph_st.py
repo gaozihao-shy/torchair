@@ -2269,6 +2269,49 @@ class AclGraphSt(unittest.TestCase):
         self.assertEqual(prompt3_cache_dir, prompt_cache_dir,
                             "Cache bin dir with same config and same model should be the same.")
 
-
+    def test_npu_stream_record_wait(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+            
+            def forward(self, x):
+                mm = torch.mm(x,x)
+                with torchair.scope.npu_stream_switch('1',3):
+                    torchair.ops.wait([mm])
+                    abs = torch.abs(mm)
+                    add = torch.add(abs, 1)
+                with torchair.scope.npu_stream_switch('2',3):
+                    torchair.ops.wait([mm, abs])
+                    sub = torch.sub(add, mm)
+                return sub
+            config = torchair.CompilerConfig()
+            config.mode = "reduce-overhead"
+            npu_backend = torchair.get_npu_backend(compiler_config = config)
+            model = Model()
+            opt_model = torch.compile(model, backend=npu_backend, dynamic=False)
+            x = torch.randn([3,3])
+            with self.assertLogs(logger, level="DEBUG") as cm:
+                opt_model(x)
+        
+            self.assertTrue(
+                any("record_default = torch.ops.air.record.default()"
+                     in log for log in cm.output),
+            f"Expected DEBUG log 'record_default = torch.ops.air.record.default()' in logs: {cm.output}")
+            self.assertTrue(
+                any("wait = torch.ops.air.wait.default([recrod_default])"
+                     in log for log in cm.output),
+            f"Expected DEBUG log 'wait = torch.ops.air.wait.default([recrod_default])' in logs: {cm.output}")
+            self.assertTrue(
+                any("End insert recrod node in graph"
+                     in log for log in cm.output),
+            f"Expected DEBUG log 'End insert recrod node in graph' in logs: {cm.output}")
+            self.assertTrue(
+                any("Record successfully,stream:"
+                     in log for log in cm.output),
+            f"Expected DEBUG log 'Record successfully,stream:' in logs: {cm.output}")
+            self.assertTrue(
+                any("Wait successfully,stream:"
+                     in log for log in cm.output),
+            f"Expected DEBUG log 'Wait successfully,stream:' in logs: {cm.output}")
 if __name__ == '__main__':
     unittest.main()

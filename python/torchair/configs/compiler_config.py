@@ -34,9 +34,12 @@ class CompilerConfig(NpuBaseConfig):
         self.ge_config = _GEConfig()
         self.aclgraph_config = _AclGraphConfig()
         self.mode = OptionValue("max-autotune", ["max-autotune", "reduce-overhead"])
+        self.post_grad_custom_pre_pass = None
+        self.post_grad_custom_post_pass = None
 
         super(CompilerConfig, self).__init__()
-
+        self._fixed_attrs.append("post_grad_custom_pre_pass")
+        self._fixed_attrs.append("post_grad_custom_post_pass")
 
     def __eq__(self, other):
         if not isinstance(other, CompilerConfig):
