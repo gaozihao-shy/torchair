@@ -2284,14 +2284,14 @@ class AclGraphSt(unittest.TestCase):
                     torchair.ops.wait([mm, abs1])
                     sub = torch.sub(add, mm)
                 return sub
-                
+
         config = torchair.CompilerConfig()
         config.mode = "reduce-overhead"
-        npu_backend = torchair.get_npu_backend(compiler_config = config)
+        npu_backend = torchair.get_npu_backend(compiler_config=config)
         model = Model()
-        opt_model = torch.compile(model, backend = npu_backend, dynamic = False)
+        opt_model = torch.compile(model, backend=npu_backend, dynamic=False)
         x = torch.randn([3, 3])
-        with self.assertLogs(logger, level = "DEBUG") as cm:
+        with self.assertLogs(logger, level="DEBUG") as cm:
             opt_model(x)
     
         self.assertTrue(

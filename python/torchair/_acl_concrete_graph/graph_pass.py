@@ -312,7 +312,7 @@ def apply_event_record(graph_module: fx.GraphModule):
     logger.debug("End insert record node in graph:[%s]", id(graph_module))
 
 
-def _insert_record_nodes(graph_module, wait_record_dic):
+def _insert_record_nodes(graph_module, node, wait_record_dic):
     new_args = []
     for wait_node in node.args[0]:
         if str(wait_node.target) == "air.record.default":
