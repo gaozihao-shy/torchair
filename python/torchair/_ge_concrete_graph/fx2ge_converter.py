@@ -154,6 +154,7 @@ _SUPPORT_FORMAT_SET = {
 _DONT_EMPTY_TENSOR_OPT_OPS = {
     'npu_define.reduce_scatter_tensor_uneven.default',
     'npu_define.all_to_all_single_npu.default',
+    'air.record.default',    
 }
 
 
@@ -731,6 +732,7 @@ class GeConcreteGraph(ConcreteGraphBase):
         from torchair._ge_concrete_graph.graph_pass import remove_dead_data_and_reorder_data_index
         from torchair._ge_concrete_graph.graph_pass import explict_order_for_side_effect_nodes
         from torchair._ge_concrete_graph.graph_pass import explict_order_for_cmo
+        from torchair._ge_concrete_graph.graph_pass import add_control_to_record_and_wait
         from torchair._ge_concrete_graph.utils import get_graph_input_placements
 
         optimize_sym_pack(self.graph)
@@ -753,6 +755,7 @@ class GeConcreteGraph(ConcreteGraphBase):
         explict_order_for_side_effect_nodes(self.graph, self._graph_output_ref_input)
         explict_order_for_cmo(self.graph)
         _normalize_ge_graph(self.graph)
+        add_control_to_record_and_wait(self.graph)
 
     def update_graph_with_runtime(self, inputs, fx_inputs):
         if self._is_compiled:

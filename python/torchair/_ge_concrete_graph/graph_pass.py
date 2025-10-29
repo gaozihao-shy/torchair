@@ -473,3 +473,82 @@ def explict_order_for_cmo(graph: GeGraph):
     sink_controller = ControlTensor(ordered_nodes[-1]).controller
     if ordered_nodes[-1].name not in [v.split(":")[0] for v in net_output.input]:
         net_output.input.append(sink_controller)
+
+
+def add_control_to_record_and_wait(graph):
+    op_name_set = set(op.name for op in graph.op)
+
+    def _is_exsit_op_in_graph(op_name):
+        return op_name in op_name_set    
+   
+    def _find_last_or_next_op(index: int, op_list: list, find_next: bool):
+        if index < 0 or index >= len(op_list):
+            return None
+        if _is_exsit_op_in_graph(op_list[index].name):
+            return op_list[index]
+        return _find_last_or_next_op(index + 1 if find_next else index - 1, op_list, True)
+   
+    def _find_last_or_next_op_in_given_stream(current_op: OpDef, stream: str, original_op_list: List, find_next: bool) -> OpDef:
+        for i, original_op in enumerate(original_op_list):
+            if original_op.name == current_op.name:
+                return _find_last_or_next_op(i + 1 if find_next else i - 1, original_op_list, True)
+ 
+        return None    
+   
+    def _is_a_record_node(wait_input: str, _record_ops: dict[str, tuple[str, OpDef]]):
+        record_op_name = wait_input.split(":")[0]
+        return record_op_name in _record_ops
+
+    def _get_record_last_op(wait_input: str, graph: GeGraph):
+        record_op_name = wait_input.split(":")[0]
+        record_stream = graph._record_ops[record_op_name][0]
+        record_op = graph._record_ops[record_op_name][1]
+
+        op_list_in_record_stream = graph._muti_stream_op_order[record_stream]
+        last_op_before_record = _find_last_or_next_op_in_given_stream(record_op, record_stream, op_list_in_record_stream, False)
+        if last_op_before_record is None:
+            logger.warning(f"There are no nodes before 'record' node: {record_op_name} in stream: {record_stream}, so it is an invalid wait node. " \
+                "Please check your code to ensure the 'torchair.ops.record' is placed in the correct position.")
+       
+        return last_op_before_record    
+
+    def _add_control_edge(wait_op, next_op_after_wait: OpDef, graph: GeGraph):
+        for wait_input in wait_op.input:
+            if _is_a_record_node(wait_input, graph._record_ops):
+                last_op_before_record = _get_record_last_op(wait_input, graph)
+                if last_op_before_record is not None:
+                    control = ControlTensor(last_op_before_record).controller
+                    next_op_after_wait.input.append(control)
+                    logger.info(f"add control edge between record and wait of {next_op_after_wait.name} to {last_op_before_record.name}")
+            else:                
+                next_op_after_wait.input.append(wait_input)
+                wait_input_node_name = wait_input.split(":")[0]
+                logger.info(f"add control edge between wait and it's input node of {next_op_after_wait.name} to {wait_input_node_name}")
+
+    def _delete_record_and_wait_nodes(graph: GeGraph):
+
+        def _delete_op_by_name(op_name_list, graph):
+            op_to_delete_set = []
+            for op in graph.op:
+                if op.name in op_name_list:
+                    op_to_delete_set.append(op)
+
+            for op in op_to_delete_set:
+                if op in graph.op:
+                    graph.op.remove(op)  
+
+        for op_list in graph._wait_ops.values():
+           _delete_op_by_name(set(op.name for op in op_list), graph)
+        _delete_op_by_name(set(record_tuple[1].name for record_tuple in graph._record_ops.values()), graph)    
+                 
+                       
+    for stream, op_list in graph._wait_ops.items():
+        for wait_op in op_list:
+            op_list_in_wait_stream = graph._muti_stream_op_order[stream]
+            next_op_after_wait = _find_last_or_next_op_in_given_stream(wait_op, stream, op_list_in_wait_stream, True)
+            if next_op_after_wait is None:
+                logger.warning(f"There are no nodes after 'wait' node: {wait_op.name} in stream: {stream}, so it is an invalid wait node. " \
+                "Please check your code to ensure the 'torchair.ops.wait' is placed in the correct position.")  
+                continue
+            _add_control_edge(wait_op, next_op_after_wait, graph)
+    _delete_record_and_wait_nodes(graph)  

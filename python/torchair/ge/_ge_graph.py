@@ -626,6 +626,9 @@ class GeGraph(object):
         self._dont_prune_me_ops = []
         self.op_name_idx_dict = {}
         self.op_name_list = []
+        self._muti_stream_op_order = defaultdict(list)
+        self._record_ops = {}
+        self._wait_ops = defaultdict(list)        
 
 
     def _python_code_init(self):

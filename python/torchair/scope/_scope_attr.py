@@ -34,6 +34,12 @@ class ScopeAttrs:
                 op.attr[key].s = compat_as_bytes(str(value))
                 logger.debug(f"Set attribute {key}: {value} on op: {op.name}")
 
+    def get_current_stream(self):
+        for dict in self._attribute_stack:
+            if "_user_stream_label" in dict:
+                return dict["_user_stream_label"]
+        return None                     
+
 
 def scope_enter(keys: List[str], values: List[str]):
     if not hasattr(local, 'scope_attr'):
@@ -58,6 +64,7 @@ def guard_scope_attr(func):
         num_ops = len(graph.op)
         ge_outputs = func(self, target, args, kwargs, meta_outputs)
         apply_scope_attr(graph.op[num_ops:])
+        record_wait_op_order(self, graph.op[num_ops:], target)        
         return ge_outputs
 
     return wrapper
@@ -94,3 +101,15 @@ def guard_with_user_stream_scope(func):
         with torch.npu.stream(target_stream):
             return func(self, node)
     return wrapper
+
+
+def record_wait_op_order(concreteGraph, ops, target):
+    stream = None
+    if hasattr(local, 'scope_attr'):
+        stream = local.scope_attr.get_current_stream()
+    concreteGraph._graph._muti_stream_op_order[stream].extend(ops)
+    for op in ops:
+        if str(target) == "air.record.default":
+            concreteGraph._graph._record_ops[op.name] = (stream, op)
+        if str(target) == "air.wait.default":
+            concreteGraph._graph._wait_ops[stream].append(op)
