@@ -206,7 +206,10 @@ class SymTensor:
     def dtype_str(self):
         if self.ge_dtype is None:
             return "Undefined"
-        return str(ge_type_to_torch_type(self.ge_dtype)).split(".")[-1]
+        try:
+            return str(ge_type_to_torch_type(self.ge_dtype)).split(".")[-1]
+        except Exception as e:
+            return self.ge_dtype
 
     def is_defined_sym_tensor(self):
         if self.sym_size is None or self.ge_dtype is None:
