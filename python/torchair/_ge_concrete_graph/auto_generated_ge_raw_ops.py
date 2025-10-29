@@ -81272,3 +81272,97 @@ def GroupedMatmulSwigluQuantV2(x: Tensor,
         .output("y", "DT_INT8")\
         .output("y_scale", "DT_FLOAT")
     )
+
+
+# This api is auto-generated from IR SparseFlashAttention
+@auto_convert_to_tensor([False, False, False, False, False, False, False, False, False],
+                        [False, False, False, False, True, True, True, True, True])
+def SparseFlashAttention(query: Tensor, key: Tensor, value: Tensor, sparse_indices: Tensor,
+    key_dequant_scale: Optional[Tensor], value_dequant_scale: Optional[Tensor], block_table: Optional[Tensor],
+    actual_seq_lengths_query: Optional[Tensor], actual_seq_lengths_kv: Optional[Tensor], *,
+    scale_value: float=1.000000, sparse_block_size: int=1, key_quant_mode: int=1, value_quant_mode: int=1,
+    layout_query: str="BSND", layout_kv: str="BSND", sparse_mode: int=3, attention_mode: int=0,
+    quant_scale_repo_mode: int=0, tile_size: int=0, rope_head_dim: int=0, dependencies=[], node_name=None):
+    """REG_OP(SparseFlashAttentionAntiquant)\n
+    .INPUT(query, TensorType({DT_FLOAT16, DT_BF16}))
+    .INPUT(key, TensorType({DT_INT8}))
+    .INPUT(value, TensorType({DT_INT8}))
+    .INPUT(sparse_indices, TensorType({DT_INT32}))
+    .OPTIONAL_INPUT(key_dequant_scale, TensorType({DT_FLOAT}))
+    .OPTIONAL_INPUT(value_dequant_scale, TensorType({DT_FLOAT}))
+    .OPTIONAL_INPUT(block_table, TensorType({DT_INT32}))
+    .OPTIONAL_INPUT(actual_seq_lengths_query, TensorType({DT_INT32}))
+    .OPTIONAL_INPUT(actual_seq_lengths_kv, TensorType({DT_INT32}))
+    .OUTPUT(attention_out, TensorType({DT_FLOAT16, DT_BF16}))
+    .REQUIRED_ATTR(scale_value, Float, 1.0)
+    .REQUIRED_ATTR(sparse_block_size, Int, 1)
+    .REQUIRED_ATTR(key_quant_mode, Int, 1)
+    .REQUIRED_ATTR(value_quant_mode, Int, 1)
+    .ATTR(layout_query, String, "BSND")
+    .ATTR(layout_kv, String, "BSND")
+    .ATTR(sparse_mode, Int, 3)
+    .ATTR(attention_mode, Int, 0)
+    .ATTR(quant_scale_repo_mode, Int, 0)
+    .ATTR(tile_size, Int, 0)
+    .ATTR(rope_head_dim, Int, 0)
+"""
+
+    inputs = {
+        "query": query,
+        "key": key,
+        "value": value,
+        "sparse_indices": sparse_indices,
+        "key_dequant_scale": key_dequant_scale,
+        "value_dequant_scale": value_dequant_scale,
+        "block_table": block_table,
+        "actual_seq_lengths_query": actual_seq_lengths_query,
+        "actual_seq_lengths_kv": actual_seq_lengths_kv,
+    }
+
+    attrs = {
+        "scale_value": attr.Float(scale_value),
+        "sparse_block_size": attr.Int(sparse_block_size),
+        "key_quant_mode": attr.Int(key_quant_mode),
+        "value_quant_mode": attr.Int(value_quant_mode),
+        "layout_query": attr.Str(layout_query),
+        "layout_kv": attr.Str(layout_kv),
+        "sparse_mode": attr.Int(sparse_mode),
+        "attention_mode": attr.Int(attention_mode),
+        "quant_scale_repo_mode": attr.Int(quant_scale_repo_mode),
+        "tile_size": attr.Int(tile_size),
+        "rope_head_dim": attr.Int(rope_head_dim),
+    }
+
+    outputs = [
+        'attention_out'
+    ]
+
+    return ge_op(
+        op_type="SparseFlashAttention",
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
+        dependencies=dependencies,
+        ir=IrDef("SparseFlashAttention")\
+        .input("query", "DT_BF16, DT_FLOAT16")\
+        .input("key", "DT_INT8")\
+        .input("value", "DT_INT8")\
+        .input("sparse_indices", "DT_INT32")\
+        .optional_input("key_dequant_scale", "DT_FLOAT")\
+        .optional_input("value_dequant_scale", "DT_FLOAT")\
+        .optional_input("block_table", "DT_INT32")\
+        .optional_input("actual_seq_lengths_query", "DT_INT32")\
+        .optional_input("actual_seq_lengths_kv", "DT_INT32")\
+        .attr("scale_value", attr.Float(1.0))\
+        .attr("sparse_block_size", attr.Int(1))\
+        .attr("key_quant_mode", attr.Int(1))\
+        .attr("value_quant_mode", attr.Int(1))\
+        .attr("layout_query", attr.Str("BSND"))\
+        .attr("layout_kv", attr.Str("BSND"))\
+        .attr("sparse_mode", attr.Int(3))\
+        .attr("attention_mode", attr.Int(0))\
+        .attr("quant_scale_repo_mode", attr.Int(0))\
+        .attr("tile_size", attr.Int(0))\
+        .attr("rope_head_dim", attr.Int(0))\
+        .output("attention_out", "DT_BF16, DT_FLOAT16")
+    )
