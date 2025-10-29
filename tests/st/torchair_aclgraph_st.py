@@ -17,7 +17,6 @@ from torchair.core.utils import logger
 from torchair.inference._cache_compiler import CompiledModel, ModelCacheSaver
 from torchair._acl_concrete_graph.utils import reconstruct_args_kwargs, WeakRef, LazyMessage
 from torchair_st_utils import capture_stdout, capture_logger
-import torchair.ops._tagged_event
 
 logger.setLevel(logging.DEBUG)
 
@@ -2368,6 +2367,7 @@ class AclGraphSt(unittest.TestCase):
         f"Expected DEBUG log 'Wait successfully,stream:' in logs: {cm.output}")
     
     def test_npu_stream_record_wait_with_fx(self):
+        import torchair.ops._tagged_event
         class Model(torch.nn.Module):
             def __init__(self):
                 super().__init__()
