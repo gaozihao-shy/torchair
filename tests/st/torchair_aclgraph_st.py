@@ -2284,34 +2284,35 @@ class AclGraphSt(unittest.TestCase):
                     torchair.ops.wait([mm, abs1])
                     sub = torch.sub(add, mm)
                 return sub
-            config = torchair.CompilerConfig()
-            config.mode = "reduce-overhead"
-            npu_backend = torchair.get_npu_backend(compiler_config = config)
-            model = Model()
-            opt_model = torch.compile(model, backend = npu_backend, dynamic = False)
-            x = torch.randn([3, 3])
-            with self.assertLogs(logger, level = "DEBUG") as cm:
-                opt_model(x)
-        
-            self.assertTrue(
-                any("record_default = torch.ops.air.record.default()"
-                     in log for log in cm.output),
-            f"Expected DEBUG log 'record_default = torch.ops.air.record.default()' in logs: {cm.output}")
-            self.assertTrue(
-                any("wait = torch.ops.air.wait.default([recrod_default])"
-                     in log for log in cm.output),
-            f"Expected DEBUG log 'wait = torch.ops.air.wait.default([recrod_default])' in logs: {cm.output}")
-            self.assertTrue(
-                any("End insert recrod node in graph"
-                     in log for log in cm.output),
-            f"Expected DEBUG log 'End insert recrod node in graph' in logs: {cm.output}")
-            self.assertTrue(
-                any("Record successfully,stream:"
-                     in log for log in cm.output),
-            f"Expected DEBUG log 'Record successfully,stream:' in logs: {cm.output}")
-            self.assertTrue(
-                any("Wait successfully,stream:"
-                     in log for log in cm.output),
-            f"Expected DEBUG log 'Wait successfully,stream:' in logs: {cm.output}")
+                
+        config = torchair.CompilerConfig()
+        config.mode = "reduce-overhead"
+        npu_backend = torchair.get_npu_backend(compiler_config = config)
+        model = Model()
+        opt_model = torch.compile(model, backend = npu_backend, dynamic = False)
+        x = torch.randn([3, 3])
+        with self.assertLogs(logger, level = "DEBUG") as cm:
+            opt_model(x)
+    
+        self.assertTrue(
+            any("record_default = torch.ops.air.record.default()"
+                    in log for log in cm.output),
+        f"Expected DEBUG log 'record_default = torch.ops.air.record.default()' in logs: {cm.output}")
+        self.assertTrue(
+            any("wait = torch.ops.air.wait.default([recrod_default])"
+                    in log for log in cm.output),
+        f"Expected DEBUG log 'wait = torch.ops.air.wait.default([recrod_default])' in logs: {cm.output}")
+        self.assertTrue(
+            any("End insert recrod node in graph"
+                    in log for log in cm.output),
+        f"Expected DEBUG log 'End insert recrod node in graph' in logs: {cm.output}")
+        self.assertTrue(
+            any("Record successfully,stream:"
+                    in log for log in cm.output),
+        f"Expected DEBUG log 'Record successfully,stream:' in logs: {cm.output}")
+        self.assertTrue(
+            any("Wait successfully,stream:"
+                    in log for log in cm.output),
+        f"Expected DEBUG log 'Wait successfully,stream:' in logs: {cm.output}")
 if __name__ == '__main__':
     unittest.main()
