@@ -611,6 +611,7 @@ class AclGraphCacheInfo:
     ops_update_rulers: Dict[str, List] = None
     mutated_user_inputs: List[str] = None
     tagged_event_names: List[str] = field(default_factory=list)
+    # To ensure that npu_stream_switch obtains the correct stream in a cache_compile scenario
     user_stream_label: Set[str] = field(default_factory=set)
 
     def __post_init__(self):
