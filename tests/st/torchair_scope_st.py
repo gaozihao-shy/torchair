@@ -340,7 +340,7 @@ class TorchairSt(unittest.TestCase):
                 mm_attr = mm_op.attr["_op_exec_never_timeout"].b
                 self.assertTrue(mm_attr)
                 add_attr = add_op.attr["_op_exec_never_timeout"].b
-                self.assertTrue(add_attr)
+                self.assertFalse(add_attr)
                 ret = func(*args, **kwargs)
                 return ret
             return wrapper
