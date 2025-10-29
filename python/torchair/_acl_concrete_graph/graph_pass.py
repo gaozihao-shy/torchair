@@ -256,7 +256,8 @@ def _create_event_by_name(name: str):
 
 
 def apply_event_closure_with_multi_stream(graph_module: fx.GraphModule, graph_name: str, tagged_event_names: List[str],
-                                          user_stream_label: Set[str]):
+                                          user_stream_label: Set[str], stream_scope_enter_nodes_dict: Dict[str, str],
+                                          stream_scope_exit_nodes_list: List[str]):
     stream_scope_enter_nodes = []
     stream_scope_exit_nodes = []
     scope_enter_nodes_stack: List[fx.Node] = []
@@ -265,13 +266,19 @@ def apply_event_closure_with_multi_stream(graph_module: fx.GraphModule, graph_na
             node.kwargs = {**node.kwargs, 'need_excute': True}
             if len(node.args) > 0 and '_user_stream_label' in node.args[0]:
                 stream_scope_enter_nodes.append(node)
+                # When args[0] of air.scope_enter.default includes the string '_user_stream_label',
+                # there must be an args[1] to store value associated with that key.
+                # We store that value for later stream switch.
+                # Use a set for storage to eliminate duplicate values.
                 user_stream_label.add(node.args[1][0])
+                stream_scope_enter_nodes_dict[node.name] = node.args[1][0]
             scope_enter_nodes_stack.append(node)
         elif str(node.target) == "air.scope_exit.default":
             node.kwargs = {**node.kwargs, 'need_excute': True}
             if (len(scope_enter_nodes_stack) > 0 and len(scope_enter_nodes_stack[-1].args) > 0 and
                     '_user_stream_label' in scope_enter_nodes_stack[-1].args[0]):
                 stream_scope_exit_nodes.append(node)
+                stream_scope_exit_nodes_list.append(node.name)
             scope_enter_nodes_stack.pop()
     if len(scope_enter_nodes_stack) != 0:
         raise RuntimeError(f"scope_enter node num is not equal to scope_exit node num, "
@@ -283,13 +290,14 @@ def apply_event_closure_with_multi_stream(graph_module: fx.GraphModule, graph_na
         logger.debug("No scope_enter node found in graph[%s], no need to insert event.", id(graph_module))
         return False
 
-    # insert event record before graph input, inset event wait after scope_enter node
+    # These imports are needed for torch.ops.air.tagged_event_record/wait.default to work.
     import torchair
     from torchair.ops._tagged_event import _npu_create_tagged_event
     first_node = next(iter(graph_module.graph.nodes))
     enter_tag = graph_name + '_' + first_node.name
     _create_event_by_name(enter_tag)
     tagged_event_names.append(enter_tag)
+    # Insert event record before graph input, insert event wait after scope_enter node
     with graph_module.graph.inserting_before(first_node):
         graph_module.graph.call_function(torch.ops.air.tagged_event_record.default, args=(enter_tag, True))
     for node in stream_scope_enter_nodes:
@@ -314,5 +322,3 @@ def apply_event_closure_with_multi_stream(graph_module: fx.GraphModule, graph_na
     logger.debug("Tagged event names are: [%s]", tagged_event_names)
     logger.debug("user_stream_label names are: [%s]", user_stream_label)
     return len(stream_scope_enter_nodes) > 0
-
-
