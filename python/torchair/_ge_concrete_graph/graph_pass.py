@@ -495,7 +495,7 @@ def add_control_to_record_and_wait(graph):
  
         return None    
    
-    def _is_a_record_node(wait_input: str, _record_ops: dict[str, tuple[str, OpDef]]):
+    def _is_a_record_node(wait_input: str, _record_ops: dict):
         record_op_name = wait_input.split(":")[0]
         return record_op_name in _record_ops
 
