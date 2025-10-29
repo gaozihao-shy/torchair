@@ -80533,31 +80533,33 @@ def KvRmsNormRopeCache(kv: Tensor,
                        c_kv_scale: Optional[Tensor] = None,
                        k_rope_offset: Optional[Tensor] = None,
                        c_kv_offset: Optional[Tensor] = None,
+                       v: Optional[Tensor] = None,
                        epsilon: float = 1e-5,
                        cache_mode: str = 'Norm',
                        is_output_kv: bool = False,
                        dependencies=[],
                        node_name=None):
-    """REG_OP(KvRmsNormRopeCache)\n
-    .INPUT(kv, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
-    .INPUT(gamma, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
-    .INPUT(cos, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
-    .INPUT(sin, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
-    .INPUT(index, TensorType({DT_INT64}))\n
-    .INPUT(k_cache, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16, DT_INT8}))\n
-    .INPUT(ckv_cache, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16, DT_INT8}))\n
-    .OPTIONAL_INPUT(k_rope_scale, TensorType({DT_FLOAT}))\n
-    .OPTIONAL_INPUT(c_kv_scale, TensorType({DT_FLOAT}))\n
-    .OPTIONAL_INPUT(k_rope_offset, TensorType({DT_FLOAT}))\n
-    .OPTIONAL_INPUT(c_kv_offset, TensorType({DT_FLOAT}))\n
-    .OUTPUT(k_cache, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16, DT_INT8}))\n
-    .OUTPUT(ckv_cache, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16, DT_INT8}))\n
-    .OUTPUT(k_rope, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
-    .OUTPUT(c_kv, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
-    .ATTR(epsilon, Float, 1e-5)\n
-    .ATTR(cache_mode, String, 'Norm')\n
-    .ATTR(is_output_kv, Bool, false)\n
-    .OP_END_FACTORY_REG(KvRmsNormRopeCache)\n
+    """REG_OP(KvRmsNormRopeCache)
+    .INPUT(kv, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .INPUT(gamma, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .INPUT(cos, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .INPUT(sin, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .INPUT(index, TensorType({DT_INT64}))
+    .INPUT(k_cache, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16, DT_INT8}))
+    .INPUT(ckv_cache, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16, DT_INT8}))
+    .OPTIONAL_INPUT(k_rope_scale, TensorType({DT_FLOAT}))
+    .OPTIONAL_INPUT(c_kv_scale, TensorType({DT_FLOAT}))
+    .OPTIONAL_INPUT(k_rope_offset, TensorType({DT_FLOAT}))
+    .OPTIONAL_INPUT(c_kv_offset, TensorType({DT_FLOAT}))
+    .OPTIONAL_INPUT(v, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .OUTPUT(k_cache, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16, DT_INT8}))
+    .OUTPUT(ckv_cache, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16, DT_INT8}))
+    .OUTPUT(k_rope, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .OUTPUT(c_kv, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .ATTR(epsilon, Float, 1e-5)
+    .ATTR(cache_mode, String, "Norm")
+    .ATTR(is_output_kv, Bool, false)
+    .OP_END_FACTORY_REG(KvRmsNormRopeCache)
     """
 
     op = get_default_ge_graph().op.add()
@@ -80569,6 +80571,7 @@ def KvRmsNormRopeCache(kv: Tensor,
         op.input.append(dependency.controller)
 
     # process inputs
+    # REQUIRED 
     op.input.append(kv.tensor)
     op.input_desc.add().CopyFrom(kv.desc)
     op.input_desc[-1].name = "kv"
@@ -80597,6 +80600,7 @@ def KvRmsNormRopeCache(kv: Tensor,
     op.input_desc.add().CopyFrom(ckv_cache.desc)
     op.input_desc[-1].name = "ckv_cache"
 
+    # OPTIONAL
     if k_rope_scale is not None:
         op.input.append(k_rope_scale.tensor)
         op.input_desc.add().CopyFrom(k_rope_scale.desc)
@@ -80632,6 +80636,15 @@ def KvRmsNormRopeCache(kv: Tensor,
         op.input.append('')
         op.input_desc.add().CopyFrom(get_invalid_desc())
         op.input_desc[-1].name = "c_kv_offset"
+
+    if v is not None:
+        op.input.append(v.tensor)
+        op.input_desc.add().CopyFrom(v.desc)
+        op.input_desc[-1].name = "v"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "v"
 
     # process attrs
     op.attr["epsilon"].f = epsilon
