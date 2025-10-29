@@ -938,7 +938,7 @@ class AclGraphSt(unittest.TestCase):
         opt_model(x, y, z, w)
 
     def test_npu_stream_switch_with_super_kernel_scope(self):
-            from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
+        from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
         config = CompilerConfig()
         config.mode = "reduce-overhead"
         aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
