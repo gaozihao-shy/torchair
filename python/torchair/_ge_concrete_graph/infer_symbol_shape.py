@@ -273,7 +273,8 @@ def infer_and_gen_sym_shape(target, args, kwargs, ge_outputs, ops):
             for meta_output, ge_output in zip(meta_outputs, ge_outputs):
                 map_ge_tensor_with_meta(ge_output, meta_output)
 
-    shape_env=ShapeEnv(duck_shape=False)
+    shape_env = ShapeEnv(duck_shape=False)
+
     def symbolic_int(v):
         if isinstance(v, torch.SymInt):
             return shape_env.create_unspecified_symint_and_symbol(hint_int(v), GlobalSource("my_source"), DimDynamic.DYNAMIC)
@@ -288,7 +289,7 @@ def infer_and_gen_sym_shape(target, args, kwargs, ge_outputs, ops):
             meta = symbolic_int(meta)
         elif isinstance(meta, (list, tuple)):
             meta = [symbolic_int(v) for v in meta]
-        if not tensor.tensor in syms_ctx:
+        if tensor.tensor not in syms_ctx:
             syms_ctx[tensor.tensor] = SymTensor(meta)
         return syms_ctx[tensor.tensor].meta
 
@@ -303,7 +304,6 @@ def infer_and_gen_sym_shape(target, args, kwargs, ge_outputs, ops):
     }
 
     def is_builtin_ge_op(op):
-        from torchair._ge_concrete_graph import ge_apis as ge
         return hasattr(ge, op.type)
 
     def infer_sym_shape(op, ctx):

@@ -2337,7 +2337,6 @@ class TorchairSt(unittest.TestCase):
 
 
     def test_infer_symbol(self):
-        from torch.library import Library, impl
         m = Library("npu", "FRAGMENT")
         m.define("my_op_infer(Tensor input1, Tensor input2) -> (Tensor, Tensor)")
 
@@ -2351,14 +2350,12 @@ class TorchairSt(unittest.TestCase):
             out2 = torch.empty((size_y_0, size_y_1), dtype=y.dtype, device=y.device)
             return out1, out2
 
-        from torchair._ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter, GeConcreteGraph
-        from torchair.ge._ge_graph import Tensor, GeGraph
-        from torchair._ge_concrete_graph import ge_apis as ge
         from typing import Any
-        @register_fx_node_ge_converter(torch.ops.npu.my_op_infer.default)
+        
+        @torchair.register_fx_node_ge_converter(torch.ops.npu.my_op_infer.default)
         def conveter_custom_demo_add_out(
-                x: Tensor,
-                y: Tensor,
+                x,
+                y,
                 meta_outputs: Any = None):
             return torchair.ge.custom_op(  # 根据算子定义设置变量名，顺序保持一致
                 "MyOpInfer", # 使用原地算子的Ascend IR
@@ -2410,8 +2407,8 @@ class TorchairSt(unittest.TestCase):
 
         warp_concrete_graph()
         compile_func = torch.compile(cus_func, backend=npu_backend, fullgraph=True, dynamic=True)  
-        input1 = torch.ones((4, 4), dtype = torch.int32)
-        input2 = torch.ones((4, 4), dtype = torch.float)
+        input1 = torch.ones((4, 4), dtype=torch.int32)
+        input2 = torch.ones((4, 4), dtype=torch.float)
 
         out = compile_func(input1, input2)        
         
