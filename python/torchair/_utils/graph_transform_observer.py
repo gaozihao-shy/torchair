@@ -1,5 +1,3 @@
-from typing import Callable
-
 from torch.fx.graph_module import GraphModule
 
 
@@ -29,5 +27,5 @@ class GraphTransformObserver:
     def get_current_pass_count(cls):
         return cls.__pass_count
     
-    def apply_gm_pass(self, pass_fn: Callable, example_inputs, config):
+    def apply_gm_pass(self, pass_fn, example_inputs, config):
         pass_fn(self._gm, example_inputs, config)

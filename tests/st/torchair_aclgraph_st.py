@@ -17,6 +17,7 @@ from torchair.core.utils import logger
 from torchair.inference._cache_compiler import CompiledModel, ModelCacheSaver
 from torchair._acl_concrete_graph.utils import reconstruct_args_kwargs, WeakRef, LazyMessage
 from torchair_st_utils import capture_stdout, capture_logger
+import torchair.ops._tagged_event
 
 logger.setLevel(logging.DEBUG)
 
@@ -2379,7 +2380,6 @@ class AclGraphSt(unittest.TestCase):
                 return sub
 
         def _custom_pre_fx(gm, example_inputs, config):
-            import torchair.ops._tagged_event
             fx_graph = gm.graph
             for node in fx_graph.nodes:
                 if node.op == "call_function" and node.target == torch.ops.aten.mm.default:
