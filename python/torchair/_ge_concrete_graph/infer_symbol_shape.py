@@ -361,7 +361,7 @@ def infer_and_gen_sym_shape(target, args, kwargs, ge_outputs, ops):
 
         name_replacements = {}
         codegen_inputs = []
-        for i, sym_input in enumerate(minimal_sym_inputs):
+        for _, sym_input in enumerate(minimal_sym_inputs):
             if sym_input is None:
                 codegen_inputs.append(None)
             elif sym_input.sym_size is not None:
