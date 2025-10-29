@@ -12,9 +12,9 @@ local = threading.local()
 class ScopeAttrs:
     def __init__(self):
         logger.debug(f"ScopeAttrs init")
-        self._attribute_stack: List[Dict[str, str]] = []
+        self._attribute_stack: List[Dict[str, Any]] = []
 
-    def push(self, attributes: Dict[str, str]):
+    def push(self, attributes: Dict[str, Any]):
         logger.debug(f"ScopeAttrs push attrs: {attributes}")
         self._attribute_stack.append(attributes)
 
@@ -31,11 +31,14 @@ class ScopeAttrs:
     def apply(self, op):
         for attrs in self._attribute_stack:
             for key, value in attrs.items():
-                op.attr[key].s = compat_as_bytes(str(value))
+                if isinstance(value, bool):
+                    op.attr[key].b = value
+                else:
+                    op.attr[key].s = compat_as_bytes(str(value))
                 logger.debug(f"Set attribute {key}: {value} on op: {op.name}")
 
 
-def scope_enter(keys: List[str], values: List[str]):
+def scope_enter(keys: List[str], values: List[Any]):
     if not hasattr(local, 'scope_attr'):
         local.scope_attr = ScopeAttrs()
     local.scope_attr.push(dict(zip(keys, values)))
