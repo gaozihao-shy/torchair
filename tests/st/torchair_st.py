@@ -2342,14 +2342,14 @@ class TorchairSt(unittest.TestCase):
 
             def forward(self, x):
                 mm = torch.mm(x, x)
-                abs = torch.abs(x)
+                abs1 = torch.abs(x)
                 add = torch.add(x, 1)
-                sub = torch.sub(abs, add)
+                sub = torch.sub(abs1, add)
                 return torch.add(mm, sub)
         model = Model()
-        opt_model = torch.compile(model, backend=npu_backend, dynamic=True)
-        x = torch.randn(2,2)
-        with self.assertLogs(logger, level="DEBUG") as cm:
+        opt_model = torch.compile(model, backend = npu_backend, dynamic = True)
+        x = torch.randn(2, 2)
+        with self.assertLogs(logger, level = "DEBUG") as cm:
             opt_model(x)
         
         self.assertFalse(
@@ -2367,25 +2367,25 @@ class TorchairSt(unittest.TestCase):
 
             def forward(self, x):
                 mm = torch.mm(x, x)
-                abs = torch.abs(x)
+                abs1 = torch.abs(x)
                 add = torch.add(x, 1)
-                sub = torch.sub(abs, add)
+                sub = torch.sub(abs1, add)
                 return torch.add(mm, sub)
 
-        def _custom_pre_pass(gm, example_inputs, config: torchair.CompilerConfig):
+        def _custom_pre_pass(gm, example_inputs, compile_config: torchair.CompilerConfig):
             pass
         
-        def _custom_post_pass(gm, example_inputs, config: torchair.CompilerConfig):
+        def _custom_post_pass(gm, example_inputs, compile_config: torchair.CompilerConfig):
             pass
         
         pass_config = CompilerConfig()
         pass_config.post_grad_custom_pre_pass = _custom_pre_pass
         pass_config.post_grad_custom_post_pass = _custom_post_pass
-        npu_backend = torchair.get_npu_backend(compiler_config = pass_config)
+        npu_custom_backend = torchair.get_npu_backend(compiler_config = pass_config)
         model = Model()
-        opt_model = torch.compile(model, backend=npu_backend, dynamic=True)
-        x = torch.randn(2,2)
-        with self.assertLogs(logger, level="DEBUG") as cm:
+        opt_model = torch.compile(model, backend = npu_custom_backend, dynamic = True)
+        x = torch.randn(2, 2)
+        with self.assertLogs(logger, level = "DEBUG") as cm:
             opt_model(x)
         
         self.assertTrue(

@@ -403,7 +403,7 @@ class UpdatedNodeCaptureInterp(fx.Interpreter):
 
         return result
 
-    def call_function(self, target : 'Target', args : Tuple[Argument, ...], kwargs : Dict[str, Any]) -> Any:
+    def call_function(self, target : 'Target', args : Tuple[Argument, ...], kwargs : Dict[str, Any]) -> Any :
         if str(target) == "air.record.default":
             event = torch.npu.Event()
             stream = torch.npu.current_stream()
@@ -418,6 +418,7 @@ class UpdatedNodeCaptureInterp(fx.Interpreter):
             return None
         else:
             return super().call_function(target, args, kwargs)
+            
 
 class CapturedGraphUpdateAndReplay(nn.Module):
     """

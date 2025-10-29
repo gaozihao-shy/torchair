@@ -279,9 +279,9 @@ def _view_to_reshape(graph_module: torch.fx.GraphModule):
 def _optimize_fx(graph_module: torch.fx.GraphModule, config: CompilerConfig, example_inputs):
     # More optimization passes here
     Observer = functools.partial(GraphTransformObserver, phase="post_grad_passes")
-    if post_grad_custom_pre_pass := config.post_grad_custom_pre_pass:
-        with Observer(graph_module, post_grad_custom_pre_pass.__name__) as graph_observe:
-            graph_observe.apply_gm_pass(post_grad_custom_pre_pass, example_inputs, config)
+    if config.post_grad_custom_pre_pass:
+        with Observer(graph_module, config.post_grad_custom_pre_pass.__name__) as graph_observe:
+            graph_observe.apply_gm_pass(config.post_grad_custom_pre_pass, example_inputs, config)
 
     from torchair.patterns._recover_view_inplace_pattern import recover_view_inplace_pattern
     graph_module = recover_view_inplace_pattern(graph_module, config)
@@ -289,9 +289,9 @@ def _optimize_fx(graph_module: torch.fx.GraphModule, config: CompilerConfig, exa
     graph_module = _optimize_sym_input(graph_module)
     _view_to_reshape(graph_module)
 
-    if post_grad_custom_post_pass := config.post_grad_custom_post_pass:
-        with Observer(graph_module, post_grad_custom_post_pass.__name__) as graph_observe:
-            graph_observe.apply_gm_pass(post_grad_custom_post_pass, example_inputs, config)
+    if config.post_grad_custom_post_pass:
+        with Observer(graph_module, config.post_grad_custom_post_pass.__name__) as graph_observe:
+            graph_observe.apply_gm_pass(config.post_grad_custom_post_pass, example_inputs, config)
     logger.debug('after fx graph optimization, graph is %s', graph_module.graph)
     return graph_module
 
