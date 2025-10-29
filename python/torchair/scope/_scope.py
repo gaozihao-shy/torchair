@@ -1,4 +1,4 @@
-from typing import List, Any
+from typing import Any, List
 
 import torch
 from torch.fx.node import has_side_effect
