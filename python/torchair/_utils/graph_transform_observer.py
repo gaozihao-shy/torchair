@@ -2,6 +2,7 @@ from typing import Callable
 
 from torch.fx.graph_module import GraphModule
 
+
 class GraphTransformObserver:
     '''
     Custom FX Pass observer to print debug information before and after FX Pass execution.

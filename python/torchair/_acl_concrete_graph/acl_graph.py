@@ -418,7 +418,7 @@ class UpdatedNodeCaptureInterp(fx.Interpreter):
             return None
         else:
             return super().call_function(target, args, kwargs)
-            
+
 
 class CapturedGraphUpdateAndReplay(nn.Module):
     """
