@@ -2335,7 +2335,7 @@ class TorchairSt(unittest.TestCase):
             torch_type_to_ge_type(torch.bits4x2)
         self.assertTrue("Unsupported convert torch type torch.bits4x2 to ge type" in str(context.exception))
         
-    def test_post_grad_no_custom_pass(self):
+    def test_post_grad_no_custom_fn(self):
         class Model(torch.nn.Module):
             def __init__(self):
                 super().__init__()
@@ -2360,7 +2360,7 @@ class TorchairSt(unittest.TestCase):
             any("[post_grad_passes] after" in log for log in cm.output),
             f"Expected no DEBUG log '[post_grad_passes] after' in logs: {cm.output}")
 
-    def test_post_grad_custom_pass(self):
+    def test_post_grad_custom_fn(self):
         class Model(torch.nn.Module):
             def __init__(self):
                 super().__init__()
@@ -2372,16 +2372,16 @@ class TorchairSt(unittest.TestCase):
                 sub = torch.sub(abs1, add)
                 return torch.add(mm, sub)
 
-        def _custom_pre_pass(gm, example_inputs, compile_config: torchair.CompilerConfig):
-            pass
+        def _custom_pre_fn(gm, example_inputs, compile_config: torchair.CompilerConfig):
+            return None
         
-        def _custom_post_pass(gm, example_inputs, compile_config: torchair.CompilerConfig):
-            pass
+        def _custom_post_fn(gm, example_inputs, compile_config: torchair.CompilerConfig):
+            return None
         
-        pass_config = CompilerConfig()
-        pass_config.post_grad_custom_pre_pass = _custom_pre_pass
-        pass_config.post_grad_custom_post_pass = _custom_post_pass
-        npu_custom_backend = torchair.get_npu_backend(compiler_config=pass_config)
+        custom_config = CompilerConfig()
+        custom_config.post_grad_custom_pre_pass = _custom_pre_fn
+        custom_config.post_grad_custom_post_pass = _custom_post_fn
+        npu_custom_backend = torchair.get_npu_backend(compiler_config=custom_config)
         model = Model()
         opt_model = torch.compile(model, backend=npu_custom_backend, dynamic=True)
         x = torch.randn(2, 2)
@@ -2389,24 +2389,24 @@ class TorchairSt(unittest.TestCase):
             opt_model(x)
         
         self.assertTrue(
-            any("[post_grad_passes] before [_custom_pre_pass] execution" 
+            any("[post_grad_passes] before [_custom_pre_fn] execution" 
                 in log for log in cm.output),
-            f"Expected DEBUG log '[post_grad_passes] before [_custom_pre_pass] execution' in logs: {cm.output}")
+            f"Expected DEBUG log '[post_grad_passes] before [_custom_pre_fn] execution' in logs: {cm.output}")
         
         self.assertTrue(
-            any("[post_grad_passes] after [_custom_pre_pass] execution" 
+            any("[post_grad_passes] after [_custom_pre_fn] execution" 
                 in log for log in cm.output),
-            f"Expected DEBUG log '[post_grad_passes] after [_custom_pre_pass] execution' in logs: {cm.output}")
+            f"Expected DEBUG log '[post_grad_passes] after [_custom_pre_fn] execution' in logs: {cm.output}")
 
         self.assertTrue(
-            any("[post_grad_passes] before [_custom_post_pass] execution" 
+            any("[post_grad_passes] before [_custom_post_fn] execution" 
                 in log for log in cm.output),
-            f"Expected DEBUG log '[post_grad_passes] before [_custom_post_pass] execution' in logs: {cm.output}")
+            f"Expected DEBUG log '[post_grad_passes] before [_custom_post_fn] execution' in logs: {cm.output}")
         
         self.assertTrue(
-            any("[post_grad_passes] after [_custom_post_pass] execution" 
+            any("[post_grad_passes] after [_custom_post_fn] execution" 
                 in log for log in cm.output),
-            f"Expected DEBUG log '[post_grad_passes] after [_custom_post_pass] execution' in logs: {cm.output}")
+            f"Expected DEBUG log '[post_grad_passes] after [_custom_post_fn] execution' in logs: {cm.output}")
 
 
 if __name__ == '__main__':

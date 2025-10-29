@@ -192,7 +192,7 @@ has_side_effect(torch.ops.air.wait.default)
 
 
 def wait_impl(tensors):
-    pass
+    return None
 
 torch.library.impl(lib, "wait", "CPU")(wait_impl)
 torch.library.impl(lib, "wait", "PrivateUse1")(wait_impl)
@@ -201,7 +201,7 @@ torch.library.impl(lib, "wait", "BackendSelect")(wait_impl)
 
 @torch.library.impl(lib, "wait", "Meta")
 def wait_meta(tensors):
-    pass
+    return None
 
 
 def _wait(tensors):
