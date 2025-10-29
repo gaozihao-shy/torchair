@@ -164,6 +164,7 @@ class AclConcreteGraph(ConcreteGraphBase):
         # which is "from torchair._acl_concrete_graph.acl_graph import"
         head.splice('''
             from collections import OrderedDict
+            import threading
             from typing import List, Optional, Callable, Any, Dict, Tuple, Union
             import torch
             from torch.profiler import record_function
@@ -184,13 +185,18 @@ class AclConcreteGraph(ConcreteGraphBase):
         head.writeline('')
         init_code = self._codegen_init()
         head.splice(init_code)
+        need_update_user_stream_label = (len(self._aclgraph_cache_info.user_stream_label) > 0)
+        if need_update_user_stream_label:
+            head.writeline('')
+            update_code_stream = self._codegen_user_stream_label_dict()
+            head.splice(update_code_stream)
         need_update_tagged_event = (len(self._aclgraph_cache_info.tagged_event_names) > 0)
         if need_update_tagged_event:
             head.writeline('')
             update_code = self._codegen_update_tagged_event()
             head.splice(update_code)
         head.writeline('')
-        kernel_code = self._codegen_kernel(need_update_tagged_event)
+        kernel_code = self._codegen_kernel(need_update_tagged_event, need_update_user_stream_label)
         head.splice(kernel_code)
 
         return head.getvalue()
@@ -226,7 +232,8 @@ class AclConcreteGraph(ConcreteGraphBase):
 
         multi_stream_enabled = apply_event_closure_with_multi_stream(self.fx_graph,
                                                                      self.fx_graph_name,
-                                                                     self._aclgraph_cache_info.tagged_event_names)
+                                                                     self._aclgraph_cache_info.tagged_event_names,
+                                                                     self._aclgraph_cache_info.user_stream_label)
         logger.debug('after apply_stream_event_closure optimization, '
                      'multi_stream_enabled is %s, graph is %s.', multi_stream_enabled, self.fx_graph.graph)
 
@@ -445,12 +452,27 @@ class AclConcreteGraph(ConcreteGraphBase):
                 ops_update_rulers={self._aclgraph_cache_info.ops_update_rulers},
                 mutated_user_inputs={self._aclgraph_cache_info.mutated_user_inputs},
                 tagged_event_names={self._aclgraph_cache_info.tagged_event_names},
-                parameter_user_inputs={self._aclgraph_cache_info.parameter_user_inputs}
+                parameter_user_inputs={self._aclgraph_cache_info.parameter_user_inputs},
+                user_stream_label={self._aclgraph_cache_info.user_stream_label}
             )
             acl_graph.load(aclgraph_cache_info)
         ''')
 
         return init_code.getvalue()
+
+    def _codegen_user_stream_label_dict(self):
+        from torch._inductor.utils import IndentedBuffer
+        update_code = IndentedBuffer()
+        update_code.writelines(["_GLOBAL_USER_TAG_TO_STREAM = {}", "_GLOBAL_USER_TAGGED_STREAM_LOCK = threading.Lock()"])
+        update_code.writeline("")
+        update_code.splice('''
+        def _update_user_stream_label_dict():
+            with _GLOBAL_USER_TAGGED_STREAM_LOCK:
+                for i, tag in enumerate(aclgraph_cache_info.user_stream_label):
+                    stream = torch_npu.npu.Stream()
+                    _GLOBAL_USER_TAG_TO_STREAM[tag] = stream
+        ''')
+        return update_code.getvalue()
 
     def _codegen_update_tagged_event(self):
         from torch._inductor.utils import IndentedBuffer
@@ -465,7 +487,7 @@ class AclConcreteGraph(ConcreteGraphBase):
         ''')
         return update_code.getvalue()
 
-    def _codegen_kernel(self, need_update_tagged_event=False):
+    def _codegen_kernel(self, need_update_tagged_event=False, need_update_user_stream_label=False):
         from torch._inductor.utils import IndentedBuffer
         kernel_code = IndentedBuffer()
         kernel_code.writelines(['', '_is_first_run = True', f'def kernel(*args, **kwargs):'])
@@ -476,6 +498,8 @@ class AclConcreteGraph(ConcreteGraphBase):
                 kernel_code.writelines(['_is_first_run = False', ''])
                 if need_update_tagged_event:
                     kernel_code.writelines(['_update_tagged_event_dict()', ''])
+                if need_update_user_stream_label:
+                    kernel_code.writelines(['_update_user_stream_label_dict()', ''])
                 input_code = self._codegen_input()
                 kernel_code.splice(input_code)
                 assert_code = self._codegen_assert_size_stride()
@@ -552,6 +576,11 @@ class AclConcreteGraph(ConcreteGraphBase):
             if has_need_updated_ops:
                 forward_code.writelines(["from torchair._acl_concrete_graph.utils import reconstruct_args_kwargs",
                                          "from torchair._acl_concrete_graph.acl_graph import UpdatedNodeInfo"])
+            stream_scope_enter_nodes = {}
+            stream_scope_exit_nodes = []
+            if len(self._aclgraph_cache_info.user_stream_label) > 0:
+                self._codegen_user_stream_label(gm, stream_scope_enter_nodes, stream_scope_exit_nodes)
+                forward_code.writeline("global _GLOBAL_USER_TAG_TO_STREAM")
             for line in body:
                 need_update = False
                 for k in need_updated_ops_dict.keys():
@@ -568,12 +597,44 @@ class AclConcreteGraph(ConcreteGraphBase):
                         forward_code.writeline(f"{k} = tensor_constants['{k}']")
                         need_update = True
                         break
+                for k, v in stream_scope_enter_nodes.items():
+                    if k in line:
+                        forward_code.writeline(line.strip())
+                        forward_code.writeline(f"with torch.npu.stream(_GLOBAL_USER_TAG_TO_STREAM['{v}']):")
+                        forward_code._indent += 1
+                        stream_scope_enter_nodes.pop(k)
+                        need_update = True
+                        break
+                for k in stream_scope_exit_nodes:
+                    if k in line:
+                        forward_code.writeline(line.strip())
+                        forward_code._indent -= 1
+                        stream_scope_exit_nodes.remove(k)
+                        need_update = True
+                        break
                 if not need_update:
                     forward_code.writeline(line.strip())
 
         return forward_code.getvalue()
 
-    def _codegen_fx_forward_updated_ops(self, gm: torch.fx.GraphModule, need_updated_ops: Dict,
+    def _codegen_user_stream_label(self, gm: torch.fx.GraphModule, stream_scope_enter_nodes: Dict,
+                                   stream_scope_exit_nodes: List):
+        scope_enter_nodes_stack: List[fx.Node] = []
+        for node in gm.graph.nodes:
+            if str(node.target) == "air.scope_enter.default":
+                if len(node.args) > 0 and '_user_stream_label' in node.args[0]:
+                    stream_scope_enter_nodes[node.name] = node.args[1][0]
+                scope_enter_nodes_stack.append(node)
+            elif str(node.target) == "air.scope_exit.default":
+                if (len(scope_enter_nodes_stack) > 0 and len(scope_enter_nodes_stack[-1].args) > 0 and
+                        '_user_stream_label' in scope_enter_nodes_stack[-1].args[0]):
+                    stream_scope_exit_nodes.append(node.name)
+                scope_enter_nodes_stack.pop()
+        if len(stream_scope_enter_nodes) != len(stream_scope_exit_nodes):
+            raise RuntimeError(f"scope_enter node num is not equal to scope_exit node num, scope_enter node num: "
+                            f"{len(stream_scope_enter_nodes)}, scope_exit node num: {len(stream_scope_exit_nodes)}")
+
+def _codegen_fx_forward_updated_ops(self, gm: torch.fx.GraphModule, need_updated_ops: Dict,
                                         need_updated_ops_dict: Dict):
         has_need_updated_ops = False
         from torch._inductor.utils import IndentedBuffer
