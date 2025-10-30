@@ -1325,6 +1325,7 @@ class AclGraphSt(unittest.TestCase):
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
         aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
+        # when only one graph, no need reconstruct
         model1 = Model()
         model1 = torch.compile(model1, backend=aclgraph_backend, dynamic=True)
         with capture_logger() as stdout:
@@ -1332,16 +1333,26 @@ class AclGraphSt(unittest.TestCase):
         self.assertTrue(res1.untyped_storage().data_ptr() == res2.untyped_storage().data_ptr())
         self.assertTrue(res1.untyped_storage().data_ptr() == res3.untyped_storage().data_ptr())
         captured_output = stdout.getvalue()
-        self.assertTrue("After reconstructing fx_graph" in captured_output)
-
-        # same graph with valid output ref, no need reconstruct
-        del res2, res3, res4
+        self.assertTrue("When mempool reuse is enabled in fx_graph" in captured_output)
+        
+        # second graph with valid output ref, need reconstruct
+        x = torch.randn([4, 4])
         with capture_logger() as stdout:
             res1, res2, res3, res4 = model1(x)
         self.assertTrue(res1.untyped_storage().data_ptr() == res2.untyped_storage().data_ptr())
         self.assertTrue(res1.untyped_storage().data_ptr() == res3.untyped_storage().data_ptr())
         captured_output = stdout.getvalue()
-        self.assertFalse("no need to reconstruct output tensors for" in captured_output)  # should be true in real env
+        self.assertTrue("After reconstructing fx_graph" in captured_output)  # should be true in real env
+
+        # same graph with valid output ref, no need reconstruct
+        x = torch.randn([4, 4])
+        with capture_logger() as stdout:
+            res1, res2, res3, res4 = model1(x)
+        self.assertTrue(res1.untyped_storage().data_ptr() == res2.untyped_storage().data_ptr())
+        self.assertTrue(res1.untyped_storage().data_ptr() == res3.untyped_storage().data_ptr())
+        captured_output = stdout.getvalue()
+        self.assertTrue("no need to reconstruct output tensors for" in captured_output)  # should be true in real env
+        
 
         # same graph with invalid output ref, need reconstruct
         del res1, res2, res3, res4
@@ -1430,21 +1441,14 @@ class AclGraphSt(unittest.TestCase):
         with capture_logger() as stdout:
             res = model1(x)
         captured_output = stdout.getvalue()
-        self.assertTrue("After reconstructing fx_graph" in captured_output)
-
-        # same graph with valid output ref, no need reconstruct
-        with capture_logger() as stdout:
-            res = model1(x)
-        captured_output = stdout.getvalue()
-        self.assertTrue("no need to reconstruct output tensors for" in captured_output)
-        pool_id1 = _get_pool_id
+        self.assertTrue("When mempool reuse is enabled in" in captured_output)
 
         model2 = Model2()
         model2 = torch.compile(model2, backend=aclgraph_backend, dynamic=True)
         with capture_logger() as stdout:
             res = model2(x)
         captured_output = stdout.getvalue()
-        self.assertTrue("After reconstructing fx_graph" in captured_output)
+        self.assertTrue("When mempool reuse is enabled in" in captured_output)
         pool_id2 = _get_pool_id
 
         self.assertTrue(pool_id1 != pool_id2)
