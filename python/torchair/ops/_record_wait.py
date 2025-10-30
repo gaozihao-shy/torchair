@@ -54,7 +54,7 @@ def convert_record(*, device: torch.device = None):
 
 
 @register_fx_node_ge_converter(torch.ops.air.wait.default)
-def convert_record(tensors: List[torch.tensor]):
+def convert_record(tensors: List[torch.Tensor]):
     wait = ge.Const(0, DataType.DT_INT32)
     for tensor in tensors:
         control = ControlTensor(tensor.node).controller
