@@ -1,5 +1,5 @@
 from collections import defaultdict
-from typing import Any, Optional, List, Set
+from typing import Any, Optional, List, Set, Dict
 import threading
 
 import torch
@@ -266,8 +266,8 @@ def apply_event_closure_with_multi_stream(graph_module: fx.GraphModule, graph_na
             node.kwargs = {**node.kwargs, 'need_excute': True}
             if len(node.args) > 0 and '_user_stream_label' in node.args[0]:
                 stream_scope_enter_nodes.append(node)
-                # When args[0] of air.scope_enter.default includes the string '_user_stream_label',
-                # there must be an args[1] to store value associated with that key.
+                # When 'args[0]' of air.scope_enter.default includes the string '_user_stream_label',
+                # there must be an 'args[1]' to store value associated with that key.
                 # We store that value for later stream switch.
                 # Use a set for storage to eliminate duplicate values.
                 user_stream_label.add(node.args[1][0])

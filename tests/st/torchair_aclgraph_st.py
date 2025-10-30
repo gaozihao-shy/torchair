@@ -1928,8 +1928,21 @@ class AclGraphSt(unittest.TestCase):
         y = torch.randn([3, 3])
         z = torch.randn([3, 3])
         w = torch.randn([3, 3])
-        model(x, y, z, w)
+
+        model = Model()
+        with self.assertLogs(logger, level="DEBUG") as cm:
+            model(x, y, z, w)
         self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
+        self.assertTrue(
+            any("with torch.npu.stream" in log for log in cm.output),
+            f"Expected fx_forward DEBUG log 'with torch.npu.stream'"
+            f"not found in logs: {cm.output}"
+        )
+        model2 = Model()
+        model2(x, y, z, w)
+        self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
+
+
 
     def test_aclgraph_cache_closure_vars(self):
         class Model(torch.nn.Module):
@@ -2007,13 +2020,18 @@ class AclGraphSt(unittest.TestCase):
         z = torch.randn([3, 3])
         w = torch.randn([3, 3])
         from torchair._acl_concrete_graph.graph_pass import _GLOBAL_SCOPE_TAG_TO_EVENT
+        from torchair.scope._scope_attr import _GLOBAL_TAG_TO_STREAM
         opt_model(x, y, z, w, True)
         len_of_tagged_event_1 = len(_GLOBAL_SCOPE_TAG_TO_EVENT)
+        len_of_stream_1 = len(_GLOBAL_TAG_TO_STREAM)
         opt_model(x, y, z, w, False)
         len_of_tagged_event_2 = len(_GLOBAL_SCOPE_TAG_TO_EVENT)
+        len_of_stream_2 = len(_GLOBAL_TAG_TO_STREAM)
         opt_model(x, y, z, w, True)
         len_of_tagged_event_3 = len(_GLOBAL_SCOPE_TAG_TO_EVENT)
+        len_of_stream_3 = len(_GLOBAL_TAG_TO_STREAM)
         assert len_of_tagged_event_2 == len_of_tagged_event_3
+        assert len_of_stream_2 == len_of_stream_3
 
     def test_aclgraph_unsupported_blocking_env(self):
         class Model(torch.nn.Module):
