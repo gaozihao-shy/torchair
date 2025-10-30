@@ -7,7 +7,7 @@ from ._lib import lib
 lib.define("record(*, Device? device=None) -> Tensor")
 
 
-def record_impl(*, device=None) -> Tensor:
+def record_impl(*, device=None) -> torch.Tensor:
     return torch.empty(0, device=device)
 
 torch.library.impl(lib, "record", "CPU")(record_impl)
@@ -22,6 +22,8 @@ def record_meta(*, device=None):
 
 lib.define("wait(Tensor[] x) -> ()")
 has_side_effect(torch.ops.air.wait.default)
+
+
 def wait_impl(tensors):
     return None
 
@@ -36,7 +38,7 @@ def wait_meta(tensors):
     return None
 
 
-def _wait(tensors: list):
+def _wait(tensors: List[torch.Tensor]):
     return torch.ops.air.wait(tensors)
 
 

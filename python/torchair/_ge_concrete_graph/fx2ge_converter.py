@@ -1267,7 +1267,8 @@ class GeConcreteGraph(ConcreteGraphBase):
                             f"There are no nodes before 'record' node: {record_op_name} in stream: {record_stream}, so it is an invalid record node. "
                             "Please check your code to ensure the 'torchair.ops.record' is placed in the correct position.")
                        
-                    return last_normal_op    
+                    return last_normal_op
+            return None        
 
         def _add_control_to_current_op(wait_op, current_op):
             for wait_input in wait_op.input:
@@ -1290,8 +1291,9 @@ class GeConcreteGraph(ConcreteGraphBase):
             self._muti_stream_op_order[stream].append(output.node)
             return
         if str(target) == "air.wait.default":
-            self._wait_ops.append(output.name)
-            self._muti_stream_op_order[stream].append(output)            
+            if output is not None:
+                self._wait_ops.append(output.name)
+                self._muti_stream_op_order[stream].append(output)            
             return          
         for op in ops:
             if self._muti_stream_op_order[stream]:
@@ -1555,6 +1557,7 @@ class GeConcreteGraph(ConcreteGraphBase):
             for input_tensor in args[0]:
                 control = ControlTensor(input_tensor.node).controller
                 op.input.append(control)
-            return op     
+            return op
+        return None     
 
 

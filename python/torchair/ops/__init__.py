@@ -42,6 +42,7 @@ def wait(tensors: list):
     from ._record_wait import _wait
     return _wait(tensors)
 
+
 def record():
     from ._record_wait import _record
     return _record()
