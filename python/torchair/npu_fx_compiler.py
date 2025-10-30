@@ -283,6 +283,9 @@ def _optimize_fx(graph_module: torch.fx.GraphModule, config: CompilerConfig, exa
         with Observer(graph_module, post_grad_custom_pre_pass.__name__) as graph_observe:
             graph_observe.apply_gm_pass(post_grad_custom_pre_pass, example_inputs, config)
 
+    if config.experimental_config.remove_noop_ops:
+        _optimize_noop_ops(graph_module)
+        
     from torchair.patterns._recover_view_inplace_pattern import recover_view_inplace_pattern
     graph_module = recover_view_inplace_pattern(graph_module, config)
 
