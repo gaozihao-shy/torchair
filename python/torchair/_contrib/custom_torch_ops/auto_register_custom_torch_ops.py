@@ -89,16 +89,25 @@ def npu_kv_rmsnorm_rope_cache_meta(kv, gamma, cos, sin, index, k_cache, ckv_cach
         raise RuntimeError("1D tensor expected for input gamma")
     if cos.dim() != 4:
         raise RuntimeError("4D tensor expected for input cos")
-    k_rope_size = []
-    c_kv_size = []
+    k_cache_prec_size = []    # intermediate result write to K_cache (k_rope_size for V1)
+    v_cache_prec_size = []      # intermediate result write to V_cache  (c_kv_size for V1)
     for i in range(kv.dim() - 1):
-        k_rope_size.append(kv.size(i))
-        c_kv_size.append(kv.size(i))
-    k_rope_size.append(cos.size(3))
-    c_kv_size.append(gamma.size(0))
+        # Precursors share same token(B, S) and head indices(N)  
+        k_cache_prec_size.append(kv.size(i))
+        v_cache_prec_size.append(kv.size(i))
+
+    if v==None:
+        # V1: RmsNorm(Dv=512) -> v_cache, Rope(Dk=64) -> k_cache
+        k_cache_prec_size.append(cos.size(3))
+        v_cache_prec_size.append(gamma.size(0))
+    else:
+        # V2: Dv(128) -> v_cache, Concat(Rope(RmsNorm(Dk=192)(-63:)), RmsNorm(Dk=192)(:-63)) -> k_cache
+        k_cache_prec_size.append(kv.size(0))    # Kv seperation -> K
+        v_cache_prec_size.append(v.size(3))
+        
     return (torch.empty_like(k_cache), torch.empty_like(ckv_cache),
-            torch.empty(k_rope_size, dtype=kv.dtype, device=kv.device),
-            torch.empty(c_kv_size, dtype=kv.dtype, device=kv.device))
+            torch.empty(k_cache_prec_size, dtype=kv.dtype, device=kv.device),
+            torch.empty(v_cache_prec_size, dtype=kv.dtype, device=kv.device))
 
 
 @impl(m, "npu_interleave_rope", "Meta")
