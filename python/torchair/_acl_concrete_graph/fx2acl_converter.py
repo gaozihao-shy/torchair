@@ -603,7 +603,8 @@ class AclConcreteGraph(ConcreteGraphBase):
                         forward_code.writeline(line.strip())
                         forward_code.writeline(f"with torch.npu.stream(_GLOBAL_USER_TAG_TO_STREAM['{v}']):")
                         # To make forward_code indent
-                        forward_code._indent += 1
+                        forward_code.do_indent() if hasattr(forward_code, "do_indent") else \
+                            forward_code._indent += 1
                         self._stream_scope_enter_nodes_dict.pop(k)
                         need_update = True
                         break
@@ -611,7 +612,8 @@ class AclConcreteGraph(ConcreteGraphBase):
                     if k in line:
                         forward_code.writeline(line.strip())
                         # To make forward_code dedent
-                        forward_code._indent -= 1
+                        forward_code.do_unindent() if hasattr(forward_code, "do_unindent") else \
+                            forward_code._indent -= 1
                         self._stream_scope_exit_nodes_list.remove(k)
                         need_update = True
                         break
