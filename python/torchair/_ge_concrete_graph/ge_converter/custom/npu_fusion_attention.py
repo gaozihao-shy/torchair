@@ -20,6 +20,7 @@ def conveter_npu_fusion_attention_default(
     actual_seq_qlen: Optional[List[int]] = None, 
     actual_seq_kvlen: Optional[List[int]] = None, 
     sparse_mode: int = 0, 
+    sink_num: int = 0, 
     gen_mask_parallel: bool = True, 
     sync: bool = False,
     meta_outputs: TensorSpec = None
@@ -28,7 +29,7 @@ def conveter_npu_fusion_attention_default(
     NB: npu::npu_fusion_attention(Tensor query, Tensor key, Tensor value, int head_num, str input_layout, 
     Tensor? pse=None, Tensor? padding_mask=None, Tensor? atten_mask=None, float scale=1., float keep_prob=1., 
     int pre_tockens=2147483647, int next_tockens=2147483647, int inner_precise=0, int[]? prefix=None, 
-    int[]? actual_seq_qlen=None, int[]? actual_seq_kvlen=None, int sparse_mode=0, 
+    int[]? actual_seq_qlen=None, int[]? actual_seq_kvlen=None, int sparse_mode=0, int sink_num=0,
     bool gen_mask_parallel=True, bool sync=False) -> (Tensor, Tensor, Tensor, Tensor, int, int, int)
     """
     is_bsh_available = True if input_layout == "BSH" and math.isclose(keep_prob, 1.0, rel_tol=1e-9) else False

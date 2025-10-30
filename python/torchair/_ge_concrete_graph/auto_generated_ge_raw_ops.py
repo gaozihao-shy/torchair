@@ -17897,7 +17897,7 @@ def RGB2YUV422(rgb: Tensor, *, dependencies=[], node_name=None):
 
 # This api is auto-generated from IR FlashAttentionScore
 @auto_convert_to_tensor([False, False, False, False, False, False, False, False, False, False, False, False], [False, False, False, True, True, True, True, True, True, True, True, True])
-def FlashAttentionScore(query: Tensor, key: Tensor, value: Tensor, real_shift: Optional[Tensor], drop_mask: Optional[Tensor], padding_mask: Optional[Tensor], atten_mask: Optional[Tensor], prefix: Optional[Tensor], actual_seq_qlen: Optional[Tensor], actual_seq_kvlen: Optional[Tensor], q_start_idx: Optional[Tensor], kv_start_idx: Optional[Tensor], *, head_num: int, input_layout: str, scale_value: float=1.000000, keep_prob: float=1.000000, pre_tockens: int=2147483647, next_tockens: int=2147483647, inner_precise: int=1, sparse_mode: int=0, dependencies=[], node_name=None):
+def FlashAttentionScore(query: Tensor, key: Tensor, value: Tensor, real_shift: Optional[Tensor], drop_mask: Optional[Tensor], padding_mask: Optional[Tensor], atten_mask: Optional[Tensor], prefix: Optional[Tensor], actual_seq_qlen: Optional[Tensor], actual_seq_kvlen: Optional[Tensor], q_start_idx: Optional[Tensor], kv_start_idx: Optional[Tensor], *, head_num: int, input_layout: str, scale_value: float=1.000000, keep_prob: float=1.000000, pre_tockens: int=2147483647, next_tockens: int=2147483647, inner_precise: int=1, sparse_mode: int=0, sink_num: int=0, dependencies=[], node_name=None):
     """REG_OP(FlashAttentionScore)\n
 .INPUT(query, TensorType({DT_FLOAT16, DT_BF16}))\n
 .INPUT(key, TensorType({DT_FLOAT16, DT_BF16}))\n
@@ -17923,6 +17923,7 @@ def FlashAttentionScore(query: Tensor, key: Tensor, value: Tensor, real_shift: O
 .REQUIRED_ATTR(input_layout, String)\n
 .ATTR(inner_precise, Int, 1)\n
 .ATTR(sparse_mode, Int, 0)\n
+.ATTR(sink_num, Int, 0)\n
 """
 
     op = get_default_ge_graph().op.add()
@@ -18025,6 +18026,7 @@ def FlashAttentionScore(query: Tensor, key: Tensor, value: Tensor, real_shift: O
     op.attr["next_tockens"].i = next_tockens
     op.attr["inner_precise"].i = inner_precise
     op.attr["sparse_mode"].i = sparse_mode
+    op.attr["sink_num"].i = sink_num
 
     # process outputs
     output_index = 0
