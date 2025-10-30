@@ -2160,7 +2160,7 @@ class TorchairSt(unittest.TestCase):
                     geGraph: GeGraph = args[0]._graph
                     for op in geGraph.op:
                         if op.name == "Add_1":
-                            self.assertTrue("Add:-1" in op.input)
+                            self.assertIn("Add:-1", op.input)
 
                     ret = func(*args, **kwargs)
                     return ret
@@ -2192,7 +2192,7 @@ class TorchairSt(unittest.TestCase):
                     geGraph: GeGraph = args[0]._graph
                     for op in geGraph.op:
                         if op.name == "Add_1":
-                            self.assertTrue("MatMul:-1" in op.input)
+                            self.assertIn("MatMul:-1", op.input)
 
                     ret = func(*args, **kwargs)
                     return ret
@@ -2229,8 +2229,8 @@ class TorchairSt(unittest.TestCase):
                     geGraph: GeGraph = args[0]._graph
                     for op in geGraph.op:
                         if op.name == "MatMul_1":
-                            self.assertTrue("Cast:-1" in op.input)
-                            self.assertTrue("Add:-1" in op.input)
+                            self.assertIn("Cast:-1", op.input)
+                            self.assertIn("Add:-1", op.input)
 
                     ret = func(*args, **kwargs)
                     return ret

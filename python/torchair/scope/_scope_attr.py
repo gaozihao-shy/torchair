@@ -35,9 +35,9 @@ class ScopeAttrs:
                 logger.debug(f"Set attribute {key}: {value} on op: {op.name}")
 
     def get_current_stream(self):
-        for dict in self._attribute_stack:
-            if "_user_stream_label" in dict:
-                return dict["_user_stream_label"]
+        for attr_dict in self._attribute_stack:
+            if "_user_stream_label" in attr_dict:
+                return attr_dict["_user_stream_label"]
         return None                     
 
 

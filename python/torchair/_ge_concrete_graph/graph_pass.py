@@ -538,7 +538,7 @@ def add_control_to_record_and_wait(graph):
                     graph.op.remove(op)  
 
         for op_list in graph._wait_ops.values():
-           _delete_op_by_name(set(op.name for op in op_list), graph)
+            _delete_op_by_name(set(op.name for op in op_list), graph)
         _delete_op_by_name(set(record_tuple[1].name for record_tuple in graph._record_ops.values()), graph)    
                  
                        
