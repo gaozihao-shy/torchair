@@ -21,12 +21,11 @@ class GraphTransformObserver:
         return self
     
     def __exit__(self, exc_type, exc_val, exc_tb):
-        if exc_type == None:
+        if exc_type is None:
             self._logger.debug('PASS_%s [%s] after [%s] execution, graph is %s', GraphTransformObserver.__pass_count, self._phase, self._pass_name, self._gm.graph)
             return True
         else:
             raise exc_val.with_traceback(exc_tb)
-            return False
     
     @classmethod
     def get_current_pass_count(cls):

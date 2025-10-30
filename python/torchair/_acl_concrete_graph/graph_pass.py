@@ -341,6 +341,7 @@ def apply_event_closure_with_multi_stream(graph_module: fx.GraphModule, graph_na
     logger.debug("Tagged event names are: [%s]", tagged_event_names)
     return len(scope_enter_nodes) > 0
 
+
 def apply_event_record(graph_module: fx.GraphModule):
     wait_record_dic = {}
     for node in graph_module.graph.nodes:
@@ -350,7 +351,8 @@ def apply_event_record(graph_module: fx.GraphModule):
     graph_module.graph.lint()
     logger.debug("End insert record node in graph:[%s]", id(graph_module))
 
-def _insert_record_nodes(graph_module, wait_record_dic):
+
+def _insert_record_nodes(graph_module, node, wait_record_dic):
     new_args = []
     for wait_node in node.args[0]:
         if str(wait_node.target) == "air.record.default":

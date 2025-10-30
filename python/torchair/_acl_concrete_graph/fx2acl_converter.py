@@ -572,9 +572,9 @@ class AclConcreteGraph(ConcreteGraphBase):
                         forward_code.writeline(f"{k} = tensor_constants['{k}']")
                         need_update = True
                         break
-                for k in record_wait_ops_dic.keys():
-                    if k in line:
-                        forward_code.splice(record_wait_ops_dic[k])
+                for k_ops in record_wait_ops_dic.keys():
+                    if k_ops in line:
+                        forward_code.splice(record_wait_ops_dic[k_ops])
                         need_update = True
                         break
                 if not need_update:
