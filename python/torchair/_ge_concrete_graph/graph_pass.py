@@ -83,9 +83,7 @@ def _get_output_to_input_ref_idx(op: OpDef) -> Dict[int, int]:
     op_set = {
         "Scatter",
         "QuantUpdateScatter",
-        "ScatterNdUpdate",
-        "FfnWorkerScheduler",
-        "AttentionWorkerScheduler"
+        "ScatterNdUpdate"
     }
     if op.type in op_set:
         ref_idx_mapping[0] = 0
