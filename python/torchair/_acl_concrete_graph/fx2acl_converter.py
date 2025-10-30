@@ -630,8 +630,8 @@ class AclConcreteGraph(ConcreteGraphBase):
             if str(node.target) == "air.record.default":
                 record_ops_code = IndentedBuffer()
                 record_ops_code.splice(f'''
-                    event_{wait_node.name} = torch.npu.Event()
-                    event_{wait_node.name}.record(torch.npu.current_stream())
+                    event_{node.name} = torch.npu.Event()
+                    event_{node.name}.record(torch.npu.current_stream())
                 ''')
                 ops_code_dic[f'{node.name} = torch.ops.{node.target}'] = record_ops_code.getvalue()
             if str(node.target) == "air.wait.default":
