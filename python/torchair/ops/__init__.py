@@ -1,3 +1,4 @@
+from typing import List
 import torch
 
 
@@ -38,11 +39,11 @@ def npu_record_tagged_stream(input: torch.Tensor, tagged_stream: str):
     return _npu_record_tagged_stream(input, tagged_stream)
 
 
-def wait(tensors):
-    from ._tagged_event import _wait
+def wait(tensors: List[torch.Tensor]):
+    from ._record_wait import _wait
     return _wait(tensors)
 
 
 def record():
-    from ._tagged_event import _record
+    from ._record_wait import _record
     return _record()
