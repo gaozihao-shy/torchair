@@ -1096,7 +1096,7 @@ class GeConcreteGraph(ConcreteGraphBase):
             Any: Processed result of the parsed node.
         """
         if str(target) in ['air.scope_enter.default', 'air.scope_exit.default']:
-            return target(*args, **kwargs, need_excute=True)
+            return target(*args, **kwargs, need_execute=True)
         if str(target) == 'air.record.default':
             return self._build_record_tensor()
         if str(target) == 'air.wait.default':
