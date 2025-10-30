@@ -24,6 +24,8 @@ def record_meta(*, device=None):
 
 lib.define("wait(Tensor[] x) -> ()")
 has_side_effect(torch.ops.air.wait.default)
+
+
 def wait_impl(tensors):
     return None
 

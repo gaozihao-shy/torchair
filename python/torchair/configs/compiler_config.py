@@ -48,6 +48,22 @@ class CompilerConfig(NpuBaseConfig):
         other_dict = dict(_get_all_leaf_properties(other))
         return self_dict == other_dict
 
+    def as_dict(self):
+        local_options, global_options = super().as_dict()
+        if self.post_grad_custom_pre_pass:
+            local_options["post_grad_custom_pre_pass"] = self._get_func_code_md5(self.post_grad_custom_pre_pass)
+        if self.post_grad_custom_post_pass:
+            local_options["post_grad_custom_post_pass"] = self._get_func_code_md5(self.post_grad_custom_post_pass)
+        return local_options, global_options
+        
+    def _get_func_code_md5(self, func):
+        import dis
+        import io
+        import hashlib
+        output = io.StringIO()
+        dis.dis(func, file=output)
+        return hashlib.md5(output.getvalue().encode()).hexdigest()
+
 
 unsupport_geconfig_list = [("debug.aclgraph.disable_reinplace_input_mutated_ops_pass", [True]),
     ("experimental_config.aclgraph._aclnn_static_shape_kernel", [True]),
