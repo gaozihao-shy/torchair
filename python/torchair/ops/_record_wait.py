@@ -10,8 +10,7 @@ lib.define("record(*, Device? device=None) -> Tensor")
 def record_impl(*, device=None) -> torch.Tensor:
     return torch.empty(0, device=device)
 
-torch.library.impl(lib, "record", "CPU")(record_impl)
-torch.library.impl(lib, "record", "PrivateUse1")(record_impl)
+
 torch.library.impl(lib, "record", "BackendSelect")(record_impl)
 
 
@@ -28,8 +27,7 @@ def wait_impl(tensors):
     return None
 
 
-torch.library.impl(lib, "wait", "CPU")(wait_impl)
-torch.library.impl(lib, "wait", "PrivateUse1")(wait_impl)
+
 torch.library.impl(lib, "wait", "BackendSelect")(wait_impl)
 
 
