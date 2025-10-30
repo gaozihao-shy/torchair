@@ -775,9 +775,6 @@ class AclGraph(object):
                 g = torch_npu.npu.NPUGraph()
                 g.capture_begin(pool=self.pool)
                 g.capture_end()
-            # record the original memory state before capture,
-            # and it will be used to restore the mem state when capturing another acl graph for different shape.
-            self._original_mem_state = torch_npu._C._npu_getCheckpointState(self.device, self.pool)
 
         if self.fallback_to_eager:
             # when falling back to eager, no need to calculate graph key
@@ -786,6 +783,14 @@ class AclGraph(object):
         saved_graph_meta = None
         # get graph key based on unupdated sym input shape or value
         graph_key = self._unupdated_input_func(*args, **kwargs)
+        # record the original memory state before capture,
+        # and it will be used to restore the mem state when capturing another acl graph for different shape.
+        enable_mempool_reuse = not ("disable_mempool_reuse_in_same_fx" in self.config.keys() and self.config[
+            "disable_mempool_reuse_in_same_fx"] == "1")
+        if enable_mempool_reuse and len(self._graphs_meta.keys()) >= 1:
+            if len(self._graphs_meta.keys()) != 1 or graph_key not in self._graphs_meta.keys():
+                import torch_npu
+                self._original_mem_state = torch_npu._C._npu_getCheckpointState(self.device, self.pool)
         if graph_key in self._graphs_meta.keys():
             logger.info('Find captured AclGraph{id: %s} of fx_graph %s with graph key {%s}.',
                         id(self.graph[graph_key]), self.name, graph_key)
@@ -798,6 +803,14 @@ class AclGraph(object):
                 logger.debug('The current AclGraph no needs to be recaptured for fx_graph %s with graph key {%s}.',
                              self.name, graph_key)
                 return graph_key
+            
+        # output from previous key will no longer be held when only one graph key and mempool reuse enabled
+        if enable_mempool_reuse and len(self._graphs_meta.keys()) == 1:
+            (last_graph_meta,) = self._graphs_meta.values()
+            retained_tensors = [i for i in last_graph_meta.retained_outputs if isinstance(i, torch.Tensor)]
+            for retained_tensor in retained_tensors:
+                del retained_tensor
+            last_graph_meta.retained_outputs = None
 
         # Before recapture a new aclgraph for another graph key, check static capture size limit.
         # If the number of captured aclgraphs exceeds the limit, we will fall back to eager execution.
@@ -878,7 +891,7 @@ class AclGraph(object):
         # set to common original memory state before capture
         enable_mempool_reuse = not ("disable_mempool_reuse_in_same_fx" in self.config.keys() and self.config[
             "disable_mempool_reuse_in_same_fx"] == "1")
-        if enable_mempool_reuse:
+        if enable_mempool_reuse and len(self._graphs_meta.keys()) > 1:
             logger.debug('Start setting to original memory state for fx_graph %s with graph key{%s}. '
                          'The stale storage is %s, and the current memory state is {%s}.',
                          self.name, graph_key, stale_storages, LazyMessage(debug_mem_state))
@@ -893,15 +906,15 @@ class AclGraph(object):
         with record_function("acl_graph_capture"):
             captured_outputs = self.capture(graph_key, *args, **kwargs)
 
-        # The captured output tensors will not be held indefinitely and its will be terminated after this capture.
-        self._graphs_meta[graph_key].mem_state_after_capture = torch_npu._C._npu_getCheckpointState(self.device,
-                                                                                                    self.pool)
         logger.debug('After capturing fx_graph %s for graph key{%s} to AclGraph{id: %s}, '
                      'memory pool reuse is %s, the memory state is {%s}.',
                      self.name, graph_key, id(self.graph[graph_key]),
                      "enable" if enable_mempool_reuse else "disable", LazyMessage(debug_mem_state))
 
-        if enable_mempool_reuse:
+        if enable_mempool_reuse and len(self._graphs_meta.keys()) > 1:
+            # The captured output tensors will not be held indefinitely and its will be terminated after this capture.
+            self._graphs_meta[graph_key].mem_state_after_capture = torch_npu._C._npu_getCheckpointState(self.device,
+                                                                                                        self.pool)
             del captured_outputs
         else:
             self._graphs_meta[graph_key].retained_outputs = captured_outputs
@@ -1012,6 +1025,9 @@ class AclGraph(object):
             logger.debug('When config.debug.aclgraph.disable_mempool_reuse_in_same_fx is True, '
                          'no mempool reuse in fx_graph %s for graph key{%s}, all the outputs are retained.',
                          self.name, graph_key)
+            return self._graphs_meta[graph_key].retained_outputs
+
+        if len(self.graphs_meta.keys()) == 1:
             return self._graphs_meta[graph_key].retained_outputs
 
         if len(self._graphs_meta[graph_key].outputs_meta) != len(self._graphs_meta[graph_key].outputs_weakref):
