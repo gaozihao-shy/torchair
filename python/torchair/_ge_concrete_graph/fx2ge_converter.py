@@ -36,7 +36,7 @@ from torchair._ge_concrete_graph.ge_ir_pb2 import GraphDef, TensorDescriptor, Te
 from torchair._ge_concrete_graph.ge_ir_pb2 import DataType as ProtoDataType
 from torchair.ge import Clone
 from torchair.ge.ge_custom import custom_op
-from torchair.ge._ge_graph import Tensor as GeTensor
+from torchair.ge._ge_graph import ControlTensor, Tensor as GeTensor
 from torchair.ge._ge_graph import _ValueInput, _TensorInput, _DiscontiguousTensorInput, _RngStatusInput, \
     _ValueType, _GeInputInfo, _SymPackInput
 from torchair.ge._ge_graph import torch_type_to_ge_type, torch_type_to_ge_proto_type, default_ge_graph, \
@@ -154,7 +154,6 @@ _SUPPORT_FORMAT_SET = {
 _DONT_EMPTY_TENSOR_OPT_OPS = {
     'npu_define.reduce_scatter_tensor_uneven.default',
     'npu_define.all_to_all_single_npu.default',
-    'air.record.default',    
 }
 
 
@@ -638,6 +637,9 @@ class GeConcreteGraph(ConcreteGraphBase):
         self._all_meta_tensor_input = {}
         self._fx_graph = None
         self._has_empty_tensor = False
+        self._muti_stream_op_order = defaultdict(list)
+        self._record_ops = {}
+        self._wait_ops = []        
         _, global_compile_options = self._normalize_ge_option()
         initialize_graph_engine(global_compile_options)
 
@@ -732,7 +734,6 @@ class GeConcreteGraph(ConcreteGraphBase):
         from torchair._ge_concrete_graph.graph_pass import remove_dead_data_and_reorder_data_index
         from torchair._ge_concrete_graph.graph_pass import explict_order_for_side_effect_nodes
         from torchair._ge_concrete_graph.graph_pass import explict_order_for_cmo
-        from torchair._ge_concrete_graph.graph_pass import add_control_to_record_and_wait
         from torchair._ge_concrete_graph.utils import get_graph_input_placements
 
         optimize_sym_pack(self.graph)
@@ -755,7 +756,6 @@ class GeConcreteGraph(ConcreteGraphBase):
         explict_order_for_side_effect_nodes(self.graph, self._graph_output_ref_input)
         explict_order_for_cmo(self.graph)
         _normalize_ge_graph(self.graph)
-        add_control_to_record_and_wait(self.graph)
 
     def update_graph_with_runtime(self, inputs, fx_inputs):
         if self._is_compiled:
@@ -1095,6 +1095,11 @@ class GeConcreteGraph(ConcreteGraphBase):
         """
         if str(target) in ['air.scope_enter.default', 'air.scope_exit.default']:
             return target(*args, **kwargs, need_excute=True)
+        if str(target) == 'air.record.default':
+            return self._build_record_tensor()
+        if str(target) == 'air.wait.default':
+            return self._build_wait_op(args)
+                
         all_zero_and_nosym = all([is_zero_element_tensor(t) and not get_used_syms_in_meta(t)
             for t in flatten_meta_outputs(meta_outputs)])
         if all_zero_and_nosym and (str(target) not in _DONT_EMPTY_TENSOR_OPT_OPS):
@@ -1231,6 +1236,64 @@ class GeConcreteGraph(ConcreteGraphBase):
         self.graph.auto_tune(inputs)
         self._auto_tune_times += 1
         logger.info(f"End auto tune for round {self._auto_tune_times - 1}")
+
+    def add_control_to_record_wait(self, ops, stream, target, output):
+
+        def _is_a_record_node(record_op_name: str):
+            return record_op_name in self._record_ops
+
+        def _find_last_normal_op(index, ops_in_record_stream):
+            if index < 0:
+                return None
+            if _is_a_record_node(ops_in_record_stream[index].name):
+                return _find_last_normal_op(index - 1, ops_in_record_stream)
+           
+            return ops_in_record_stream[index]
+           
+        def _get_record_last_op(record_op_name: str):
+            record_stream = self._record_ops[record_op_name]
+            ops_in_record_stream = self._muti_stream_op_order[record_stream]
+            for i, op_in_record_stream in enumerate(ops_in_record_stream):
+                if op_in_record_stream.name == record_op_name:
+                    last_normal_op = _find_last_normal_op(i - 1, ops_in_record_stream)
+                    if last_normal_op is None:
+                        logger.warning(
+                            f"There are no nodes before 'record' node: {record_op_name} in stream: {record_stream}, so it is an invalid record node. "
+                            "Please check your code to ensure the 'torchair.ops.record' is placed in the correct position.")
+                       
+                    return last_normal_op    
+
+        def _add_control_to_current_op(wait_op, current_op):
+            for wait_input in wait_op.input:
+                if _is_a_record_node(wait_input.split(":")[0]):
+                    last_op_before_record = _get_record_last_op(wait_input.split(":")[0])
+                    if last_op_before_record is not None:
+                        control = ControlTensor(last_op_before_record).controller
+                        current_op.input.append(control)
+                        logger.info(
+                            f"add control edge between record and wait of {current_op.name} to {last_op_before_record.name}")
+                else:
+                    current_op.input.append(wait_input)
+                    wait_input_node_name = wait_input.split(":")[0]
+                    logger.info(
+                        f"add control edge between wait and it's input node of {current_op.name} to {wait_input_node_name}")
+            return
+
+        if str(target) == "air.record.default":
+            self._record_ops[output.node.name] = stream
+            self._muti_stream_op_order[stream].append(output.node)
+            return
+        if str(target) == "air.wait.default":
+            self._wait_ops.append(output.name)
+            self._muti_stream_op_order[stream].append(output)            
+            return          
+        for op in ops:
+            if self._muti_stream_op_order[stream]:
+                last_op = self._muti_stream_op_order[stream][-1]
+                if last_op.name in self._wait_ops:
+                    _add_control_to_current_op(last_op, op)
+
+            self._muti_stream_op_order[stream].append(op)        
 
     def _normalize_ge_option(self):
         # Initialize based on global options
@@ -1468,4 +1531,24 @@ class GeConcreteGraph(ConcreteGraphBase):
         
         code = f"{imports}\n{function}"
         return code
+    
+
+    def _build_record_tensor(self):
+        op = OpDef()
+        op.type = "air.record"
+        op.name = self._graph.next_unique_name(None, "air.record")
+        value = op.attr["value"].t
+        op.output_desc.extend([value.desc])
+        return GeTensor(op)
+    
+    def _build_wait_op(self, args):
+        op = OpDef()
+        op.type = "air.wait"
+        op.name = self._graph.next_unique_name(None, "air.wait")
+        if args[0]:
+            for input_tensor in args[0]:
+                control = ControlTensor(input_tensor.node).controller
+                op.input.append(control)
+            return op     
+
 
