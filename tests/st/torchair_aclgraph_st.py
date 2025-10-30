@@ -2424,6 +2424,7 @@ class AclGraphSt(unittest.TestCase):
             any("call_function[target=torch.ops.custom.sin_cos_inplace.default]" in log for log in cm.output),
             f"Expected DEBUG log 'call_function[target=torch.ops.custom.sin_cos_inplace.default]' in logs: {cm.output}"
         )
+
     @unittest.skipIf(torch.__version__ < '2.2.0', "")
     def test_enable_remove_noop_ops_slice_acl(self):
         class Model(torch.nn.Module):
