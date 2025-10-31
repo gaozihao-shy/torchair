@@ -479,4 +479,4 @@ def explict_order_for_cmo(graph: GeGraph):
     # Keep the last node connected to the net output to prevent side effect nodes pruned by ge
     sink_controller = ControlTensor(ordered_nodes[-1]).controller
     if ordered_nodes[-1].name not in [v.split(":")[0] for v in net_output.input]:
-        net_output.input.append(sink_controller) 
+        net_output.input.append(sink_controller)
