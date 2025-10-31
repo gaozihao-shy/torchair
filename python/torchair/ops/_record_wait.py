@@ -27,7 +27,6 @@ def wait_impl(tensors):
     return None
 
 
-
 torch.library.impl(lib, "wait", "BackendSelect")(wait_impl)
 
 
