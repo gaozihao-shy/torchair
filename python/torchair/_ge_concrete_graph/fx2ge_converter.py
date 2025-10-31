@@ -38,6 +38,7 @@ from torchair.ge import Clone
 from torchair.ge.ge_custom import custom_op
 from torchair.ge._ge_graph import ControlTensor, Tensor as GeTensor
 from torchair.ge._ge_graph import get_default_ge_graph
+from torchair.ge._ge_graph import get_default_ge_graph
 from torchair.ge._ge_graph import _ValueInput, _TensorInput, _DiscontiguousTensorInput, _RngStatusInput, \
     _ValueType, _GeInputInfo, _SymPackInput
 from torchair.ge._ge_graph import torch_type_to_ge_type, torch_type_to_ge_proto_type, default_ge_graph, \
