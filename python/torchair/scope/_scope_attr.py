@@ -49,7 +49,7 @@ class ScopeAttrs:
                     op.attr[key].s = compat_as_bytes(str(value))
                 logger.debug(f"Set attribute {key}: {value} on op: {op.name}")
 
-    def get_current_stream(self):
+    def get_user_stream(self):
         for attr_dict in self._attribute_stack:
             if "_user_stream_label" in attr_dict:
                 return attr_dict["_user_stream_label"]
@@ -153,9 +153,11 @@ def _process_on_pop(pop_attribute_stack):
 def _handle_wait_control_edge(concrete_graph, ops):
     concrete_graph.add_wait_control_edge_to_op(ops, _get_current_stream())
 
+
 def _add_stream_to_kwargs(target, kwargs):
     if str(target) in ['air.record.default', 'air.wait.default']:
         kwargs['current_stream'] = _get_current_stream()
+
 
 def _get_current_stream():
     if hasattr(local, 'scope_attr'):
