@@ -49,11 +49,8 @@ class ScopeAttrs:
                     op.attr[key].s = compat_as_bytes(str(value))
                 logger.debug(f"Set attribute {key}: {value} on op: {op.name}")
 
-    def get_user_stream(self):
-        for attr_dict in self._attribute_stack:
-            if "_user_stream_label" in attr_dict:
-                return attr_dict["_user_stream_label"]
-        return None                     
+    def scope_attr_info(self):
+        return self._attribute_stack                   
 
 
 def scope_enter(keys: List[str], values: List[str]):
@@ -77,10 +74,9 @@ def guard_scope_attr(func):
     def wrapper(self, target: 'Target', args: Tuple[Argument, ...], kwargs: Dict[str, Any], meta_outputs: Any):
         graph = get_default_ge_graph()
         num_ops = len(graph.op)
-        _add_stream_to_kwargs(target, kwargs)        
-        ge_outputs = func(self, target, args, kwargs, meta_outputs)
-        apply_scope_attr(graph.op[num_ops:])
-        _handle_wait_control_edge(self, graph.op[num_ops:])        
+        with self.scope_attr_ctx(local.scope_attr.scope_attr_info() if hasattr(local, 'scope_attr') else []):        
+            ge_outputs = func(self, target, args, kwargs, meta_outputs)
+        apply_scope_attr(graph.op[num_ops:])      
         return ge_outputs
 
     return wrapper
@@ -148,18 +144,3 @@ def _process_on_pop(pop_attribute_stack):
         target_op = last_op if not single else first_op
         target_op.attr["_profiler_trace_index"].s = compat_as_bytes(idx)
         target_op.attr["_profiler_trace_pos"].s = compat_as_bytes("end")
-
-
-def _handle_wait_control_edge(concrete_graph, ops):
-    concrete_graph.add_wait_control_edge_to_op(ops, _get_current_stream())
-
-
-def _add_stream_to_kwargs(target, kwargs):
-    if str(target) in ['air.record.default', 'air.wait.default']:
-        kwargs['current_stream'] = _get_current_stream()
-
-
-def _get_current_stream():
-    if hasattr(local, 'scope_attr'):
-        return local.scope_attr.get_user_stream()
-    return None
