@@ -1210,15 +1210,7 @@ class GeConcreteGraph(ConcreteGraphBase):
                 node_shape = stringify_shape(meta_val.shape)
                 return f'{node.name}: {node_dtype}{node_shape}'
             else:
-                return node.name
-            
-    @contextmanager
-    def scope_attr_ctx(self, scope_attr_info):        
-        try:
-            self._scope_attr_ctx.scope_attr = scope_attr_info
-            yield
-        finally:
-            self._scope_attr_ctx.scope_attr = None             
+                return node.name           
 
         if node.stack_trace is not None:
             file_line = node.stack_trace.split(' File ')[-1].replace('\n', '')
@@ -1247,6 +1239,14 @@ class GeConcreteGraph(ConcreteGraphBase):
                 yield
         finally:
             self._converter_ctx.node = None
+
+    @contextmanager
+    def scope_attr_ctx(self, scope_attr_info):        
+        try:
+            self._scope_attr_ctx.scope_attr = scope_attr_info
+            yield
+        finally:
+            self._scope_attr_ctx.scope_attr = None              
 
     def auto_tune(self, inputs: List[Tensor]) -> Any:
         logger.info(f"Start auto tune for round {self._auto_tune_times}")
