@@ -1,6 +1,7 @@
 import torch
 from ._scope import _npu_scope_enter, _npu_scope_exit
 
+
 def npu_wait_tensor(self: torch.Tensor,
                     dependency: torch.Tensor):
     from ._wait_tensor import _npu_wait_tensor

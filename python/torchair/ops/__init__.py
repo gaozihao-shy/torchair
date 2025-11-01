@@ -1,6 +1,7 @@
 import torch
 from ._record_wait import _wait, _record
 
+
 def npu_fused_infer_attention_score(*args, **kwargs):
     from ._npu_fused_infer_attention_score import _npu_fused_infer_attention_score
     return _npu_fused_infer_attention_score(*args, **kwargs)
