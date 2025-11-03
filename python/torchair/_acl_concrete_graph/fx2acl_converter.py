@@ -25,6 +25,7 @@ from torchair.configs.compiler_config import CompilerConfig
 from torchair.core._concrete_graph import ConcreteGraphBase, ValuePack
 from torchair.core.utils import logger
 from torchair._utils.path_manager import PathManager
+from torchair._utils.debug_utils import compiler_status, pass_execution_acl
 from torchair._acl_concrete_graph.acl_graph import AclGraph, AclGraphCacheInfo, is_sym
 from torchair._acl_concrete_graph.graph_pass import apply_event_closure_with_multi_stream
 from torchair._acl_concrete_graph.graph_pass import apply_event_record
@@ -228,6 +229,10 @@ class AclConcreteGraph(ConcreteGraphBase):
         multi_stream_enabled = apply_event_closure_with_multi_stream(self.fx_graph,
                                                                      self.fx_graph_name,
                                                                      self._aclgraph_cache_info.tagged_event_names)
+        pass_execution_acl(apply_event_closure_with_multi_stream, self.fx_graph,
+                           self.fx_graph_name,
+                           self._aclgraph_cache_info.tagged_event_names)
+        
         logger.debug('after apply_stream_event_closure optimization, '
                      'multi_stream_enabled is %s, graph is %s.', multi_stream_enabled, self.fx_graph.graph)
 

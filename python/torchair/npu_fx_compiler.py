@@ -7,6 +7,7 @@ import copy
 from typing import List, Optional, Callable, Any, Dict, Tuple, Union
 import logging
 import sys
+import os
 
 import torch
 from torch._subclasses.fake_tensor import is_fake
@@ -35,6 +36,7 @@ from torchair._utils.custom_aot_functions import aot_module_simplified_joint
 from torchair._utils import add_npu_patch, get_npu_default_decompositions
 from torchair._utils.error_code import pretty_error_msg
 from torchair._utils.graph_transform_observer import GraphTransformObserver
+from torchair._utils.debug_utils import compiler_status, wrap_compiler_type, dump_fx2txt, autotune_dump
 from torchair.inference._gear_utils import get_dim_gears, set_dim_gears, guard_gears_shape
 
 aten = torch.ops.aten
@@ -449,6 +451,9 @@ class _NpuFxCompiler:
         if self.config.debug.fx_summary.enabled and self.config.mode.value == "reduce-overhead":
             logger.warning(f"The fx_summary csv files will not be generated in reduce-overhead mode.")
 
+        if compiler_status.ctx._compiler_type is not "joint":
+            compiler_status.ctx.dump_fx_graph(gm, "graph")
+
         if self.config.debug.fx_summary.enabled and self.config.mode.value == "max-autotune":
             _summarize_fx_graph(
                 gm, example_inputs, self.config.debug.fx_summary.full_path("summary"))
@@ -507,8 +512,9 @@ class _NpuFxCompiler:
         if self.config.debug.graph_dump.enabled and not self.config.export.export_mode:
             concrete_graph.dump(self.config.debug.graph_dump.full_path(f"dynamo_original_graph_{_GLOBAL_GRAPH_ID}"))
 
-        # optimize different concrete graph for ge or acl.
-        concrete_graph.optimize_graph_without_runtime(*example_inputs)
+        # # optimize different concrete graph for ge or acl.
+        with autotune_dump(concrete_graph, self.config.mode.value):
+            concrete_graph.optimize_graph_without_runtime(*example_inputs)
 
         if self.config.debug.run_eagerly:
             logger.warning(f'When using debug.run_eagerly=True, npu compiler will be skipped, '
@@ -638,6 +644,19 @@ def _npu_backend(gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor],
     inference_compiler = _set_inputs_custom_attr_to_compiler(inference_compiler, inputs_custom_attr)
 
     partition_fn = _get_partition_fn(compiler_config)
+
+    if os.getenv("TORCH_COMPILE_DEBUG") == "1":
+        from torch._dynamo.utils import get_debug_dir
+        from torch._functorch.aot_autograd import get_aot_graph_name
+        folder_path =  os.path.join(get_debug_dir(), "torchair", get_aot_graph_name())  
+
+        dump_fx2txt(gm, "dynamo_out_graph.txt", folder_path, check_exists=True)
+
+        fw_compiler = wrap_compiler_type(fw_compiler, "forward",folder_path)
+        compiler = wrap_compiler_type(compiler, "backward",folder_path)
+        inference_compiler = wrap_compiler_type(inference_compiler, "inference",folder_path)
+        joint_compiler = wrap_compiler_type(joint_compiler, "joint",folder_path)
+
     if compiler_config.experimental_config.aot_config_enable_joint_graph:
         output_loss_index = int(compiler_config.experimental_config.aot_config_output_loss_index.value)
         return aot_module_simplified_joint(gm, example_inputs,
