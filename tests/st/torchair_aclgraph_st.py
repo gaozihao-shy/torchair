@@ -195,7 +195,7 @@ class StubStreams:
 
 def current_stream(device=None):
     logger.debug('[Stub] run stub API current_stream.')
-    return "current_stream"
+    return StubStream()
 
 
 def set_stream(stream):
