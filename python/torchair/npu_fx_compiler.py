@@ -36,7 +36,7 @@ from torchair._utils.custom_aot_functions import aot_module_simplified_joint
 from torchair._utils import add_npu_patch, get_npu_default_decompositions
 from torchair._utils.error_code import pretty_error_msg
 from torchair._utils.graph_transform_observer import GraphTransformObserver
-from torchair._utils.debug_utils import compiler_status, wrap_compiler_type, dump_fx2txt, autotune_dump
+from torchair._utils.debug_utils import compiler_status, wrap_compiler_type, dump_fx2txt, autotune_dump, pass_execution_fx
 from torchair.inference._gear_utils import get_dim_gears, set_dim_gears, guard_gears_shape
 
 aten = torch.ops.aten
@@ -285,11 +285,15 @@ def _optimize_fx(graph_module: torch.fx.GraphModule, config: CompilerConfig, exa
         with Observer(graph_module, config.post_grad_custom_pre_pass.__name__) as graph_observe:
             graph_observe.apply_gm_pass(config.post_grad_custom_pre_pass, example_inputs, config)
 
+    fx_observer = functools.partial(GraphTransformObserver, phase="fx_passes")
     if config.experimental_config.remove_noop_ops:
         _optimize_noop_ops(graph_module)
         
     from torchair.patterns._recover_view_inplace_pattern import recover_view_inplace_pattern
-    graph_module = recover_view_inplace_pattern(graph_module, config)
+    # graph_module = recover_view_inplace_pattern(graph_module, config)
+    with fx_observer(graph_module, "recover_view_inplace_pattern") as graph_observe:
+        graph_observe.apply_gm_pass(recover_view_inplace_pattern, graph_module, config)
+    
 
     graph_module = _optimize_sym_input(graph_module)
     _view_to_reshape(graph_module)
@@ -513,7 +517,7 @@ class _NpuFxCompiler:
             concrete_graph.dump(self.config.debug.graph_dump.full_path(f"dynamo_original_graph_{_GLOBAL_GRAPH_ID}"))
 
         # # optimize different concrete graph for ge or acl.
-        with autotune_dump(concrete_graph, self.config.mode.value):
+        with autotune_dump(concrete_graph.graph, self.config.mode.value):
             concrete_graph.optimize_graph_without_runtime(*example_inputs)
 
         if self.config.debug.run_eagerly:

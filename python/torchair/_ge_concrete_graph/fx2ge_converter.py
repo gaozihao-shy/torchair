@@ -55,6 +55,7 @@ from torchair._ge_concrete_graph.supported_declaration import Support
 from torchair._ge_concrete_graph.continguous_utils import guard_view_input
 from torchair._ge_concrete_graph.export_config_generete import generate_config
 from torchair._ge_concrete_graph.infer_symbol_shape import infer_and_gen_sym_shape
+from torchair._utils.graph_transform_observer import GraphTransformObserver
 from torchair._utils.export_utils import make_export_graph, get_export_file_name
 from torchair._utils.debug_utils import pass_execution_ge
 from torchair.inference._gear_utils import generate_dynamic_dims_option, get_dim_gears
@@ -744,7 +745,10 @@ class GeConcreteGraph(ConcreteGraphBase):
 
         # Note:
         # Please do not take any actions to add or delete data nodes, or change the index of data nodes after this.
-        self._input_info_list = pass_execution_ge(remove_dead_data_and_reorder_data_index, self, self.graph)
+        # self._input_info_list = pass_execution_ge(remove_dead_data_and_reorder_data_index, self.graph)
+        Observer = functools.partial(GraphTransformObserver, phase="ge_passes")
+        with Observer(self.graph, "pass_execution_ge") as graph_observe:
+            graph_observe.apply_gegraph_pass(pass_execution_ge, self.graph)
 
         self.graph.attr["_input_placements"].list.i.extend(get_graph_input_placements(self.graph))
         self.graph.attr["_output_dtypes"].list.i.extend([output.dtype for output in self.outputs])
@@ -756,8 +760,8 @@ class GeConcreteGraph(ConcreteGraphBase):
                 self._cloned_ge_input_mapping[ge_index] = input_info.func.fx_input_idx
 
         # Note: The following two passes must be executed after the above pass.
-        pass_execution_ge(explict_order_for_side_effect_nodes, self, self.graph, self._graph_output_ref_input)
-        pass_execution_ge(explict_order_for_cmo, self, self.graph)
+        pass_execution_ge(explict_order_for_side_effect_nodes, self.graph, self._graph_output_ref_input)
+        pass_execution_ge(explict_order_for_cmo, self.graph)
 
         _normalize_ge_graph(self.graph)
 

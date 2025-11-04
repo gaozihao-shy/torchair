@@ -7,6 +7,8 @@ import threading
 compiler_status = threading.local()
 from torchair.core.utils import logger 
 from torch.fx.graph_module import GraphModule
+from torchair._ge_concrete_graph.utils import dump_graph
+from torchair.ge._ge_graph import GeGraph
 
 def check_debug_dir(dir_path: str):
     """
@@ -61,10 +63,10 @@ class DebugCompilerContext:
         dump_fx2txt(gm, file_name, self._path)
         self._counter += 1
 
-    def dump_concrete_graph(self, concrete_graph, pass_name):
+    def dump_ge_graph(self, graph, pass_name):
         output_file_path = self._path
         file_name = f"{self._counter:03d}_aot_{self._compiler_type}_{pass_name}.pbtxt"
-        concrete_graph.dump(os.path.join(output_file_path, file_name))
+        dump_graph(os.path.join(output_file_path, file_name), graph)
         self._counter += 1
 
     def __exit__(self, exc_type, exc_val, exc_tb) -> None:
@@ -84,27 +86,32 @@ def wrap_compiler_type(compiler, compiler_type, folder_path: str):
     return wrapped
 
 @contextmanager
-def autotune_dump(concrete_graph, mode_value):
+def autotune_dump(graph, mode_value):
     """
     A context manager to dump concrete graph before and after optimize_graph_without_runtime execution
     """
     if mode_value == "max-autotune":
-        compiler_status.ctx.dump_concrete_graph(concrete_graph, "ge_graph")
+        compiler_status.ctx.dump_ge_graph(graph, "ge_graph")
     yield
     if mode_value == "max-autotune":
-        compiler_status.ctx.dump_concrete_graph(concrete_graph, "after_allpass")
+        compiler_status.ctx.dump_ge_graph(graph, "after_allpass")
 
-def pass_execution_ge(pass_func, concrete_graph, *args, **kwargs):
+def pass_execution_ge(pass_func, *args, **kwargs):
     """
     executing Pass functions and saving the concrete graph after execution
     """
+    graph = args[0]
+    if not isinstance(graph, GeGraph):
+        raise TypeError(
+            f"Expected GeGraph, got {type(graph).__name__}"
+        )
     result = pass_func(*args, **kwargs)
     if os.getenv("TORCH_COMPILE_DEBUG") == "1":
         pass_name = pass_func.__name__ if pass_func is not None else ""
-        compiler_status.ctx.dump_concrete_graph(concrete_graph, f"after_{pass_name}")
+        compiler_status.ctx.dump_ge_graph(graph, f"after_{pass_name}")
     return result
 
-def pass_execution_acl(pass_func, *args, **kwargs):
+def pass_execution_fx(pass_func, *args, **kwargs):
     """
     executing Pass functions and saving the concrete graph after execution
     """
@@ -128,8 +135,8 @@ class DebugPassContext:
     with DebugPassContext(concrete_graph, pass_name):
         pass_func()  # Execute the Pass function within this context; debugging logic triggers on exit
     """
-    def __init__(self, concrete_graph, pass_name):
-        self.concrete_graph = concrete_graph
+    def __init__(self, graph, pass_name):
+        self.graph = graph
         self.pass_name = pass_name
 
     def __enter__(self):
@@ -137,7 +144,7 @@ class DebugPassContext:
 
     def __exit__(self, exc_type, exc_val, exc_tb):
         if os.getenv("TORCH_COMPILE_DEBUG") == "1":
-            compiler_status.ctx.dump_concrete_graph(self.concrete_graph, self.pass_name)
+            compiler_status.ctx.dump_ge_graph(self.graph, self.pass_name)
 
 # class CompilerContext():
 
