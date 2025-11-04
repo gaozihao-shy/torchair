@@ -79222,22 +79222,21 @@ def MoeGatingTopKSoftmax(x: Tensor,
 
 # This api is auto-generated from IR MoeGatingTopKSoftmaxV2
 @auto_convert_to_tensor([False, False], [False, True])
-def MoeGatingTopKSoftmaxV2(x: Tensor, *, k: int, finished: Optional[Tensor], renorm: int = 0, output_softmax: bool = False, dependencies = [], node_name = None):
-    """REG_OP(MoeGatingTopKSoftmaxV2)\n
-    .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
-    .OPTIONAL_INPUT(finished, TensorType({DT_BOOL}))\n
-    .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
-    .OUTPUT(expert_idx, TensorType({DT_INT32}))\n
-    .OUTPUT(softmax_result, TensorType({DT_FLOAT}))\n
-    .REQUIRED_ATTR(k, Int)\n
-    .ATTR(renorm, Int)\n
-    .ATTR(output_softmax, Bool)\n
-    .OP_END_FACTORY_REG(MoeGatingTopKSoftmaxV2)\n
-    """
-
+def MoeGatingTopKSoftmaxV2(x: Tensor, *, k: int, finished: Optional[Tensor], renorm: int=0, ouput_softmax: bool=False, dependencies=[], node_name=None):
+    """  REG_OP(MoeGatingTopKSoftmaxV2)\n
+.INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
+.OPTIONAL_INPUT(finished, TensorType({DT_BOOL}))\n
+.OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
+.OUTPUT(expert_idx, TensorType({DT_INT32}))\n
+.OUTPUT(softmax_result, TensorType({DT_FLOAT}))\n
+.REQUIRED_ATTR(k, Int)\n
+.ATTR(renorm, Int)\n
+.ATTR(output_softmax, Bool)\n
+.OP_END_FACTORY_REG(MoeGatingTopKSoftmaxV2)\n
+"""
     # process inputs
     inputs = {
-        "x": x,
+        "x" : x,
         "finished": finished,
     }
 
