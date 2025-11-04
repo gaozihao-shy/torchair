@@ -48,12 +48,11 @@ class GraphTransformObserver:
         The Custom FX Pass input parameter is :
             apply_gm_pass(self, pass_fn, example_inputs, config):
         """
-        pass_fn(self._graph, *args, **kwargs)
+        return pass_fn(self._graph, *args, **kwargs)
 
     def apply_gegraph_pass(self, pass_fn, *args, **kwargs):
         """
         The Custom FX Pass input parameter is :
             apply_gegraph_pass(self, pass_fn, example_inputs, config):
         """
-        result = pass_fn(*args, **kwargs)
-        return result
+        return pass_fn(*args, **kwargs)
