@@ -81176,7 +81176,7 @@ def AlltoAllvGroupedMatMul(gmm_x: Tensor, gmm_weight: Tensor,
     op.attr["send_counts"].list.i.extend(send_counts)
     op.attr["recv_counts"].list.val_type = 2
     op.attr["recv_counts"].list.i.extend(recv_counts)
-    op.attr["trans_gmm_weight"].b = trans_gmm_weight
+    op.attr["trans_gmm_weight"].b = trans_gmm_weightlight
     op.attr["trans_mm_weight"].b = trans_mm_weight
     op.attr["permute_out_flag"].b = permute_out_flag
 
@@ -81361,7 +81361,7 @@ def LightningIndexerQuant(query: Tensor, key: Tensor, weights: Tensor, query_deq
     key_dequant_scale: Tensor, actual_seq_lengths_query: Optional[Tensor], actual_seq_lengths_key: Optional[Tensor],
     block_table: Optional[Tensor], *,
     query_quant_mode: int=0, key_quant_mode: int=0, layout_query: str="BSND", layout_key: str="PA_BSND,
-    sparse_count: int=2048, sparse_mode: int=3, dependencies=[], node_name=None):
+    sparse_count: int=2048, sparse_mode: int=3, pre_tokens: int=9223372036854775807, next_tokens: int=9223372036854775807, dependencies=[], node_name=None):
     """REG_OP(LightningIndexerQuant)\n
     .INPUT(query, TensorType({DT_INT8}))\n
     .INPUT(key, TensorType({DT_INT8}))\n
@@ -81378,6 +81378,8 @@ def LightningIndexerQuant(query: Tensor, key: Tensor, weights: Tensor, query_deq
     .ATTR(layout_key, String, "PA_BSND")\n
     .ATTR(sparse_count, Int, 2048)\n
     .ATTR(sparse_mode, Int, 3)\n
+    .ATTR(pre_tokens, Int, 9223372036854775807)\n
+    .ATTR(next_tokens, Int, 9223372036854775807)\n
 """
 
     inputs = {
@@ -81392,12 +81394,14 @@ def LightningIndexerQuant(query: Tensor, key: Tensor, weights: Tensor, query_deq
     }
 
     attrs = {
-        "query_quant_mode": attr.Float(query_quant_mode),
+        "query_quant_mode": attr.Int(query_quant_mode),
         "key_quant_mode": attr.Int(key_quant_mode),
-        "layout_query": attr.Int(layout_query),
+        "layout_query": attr.Str(layout_query),
         "layout_key": attr.Str(layout_key),
-        "sparse_count": attr.Str(sparse_count),
+        "sparse_count": attr.Int(sparse_count),
         "sparse_mode": attr.Int(sparse_mode),
+        "pre_tokens": attr.Int(pre_tokens),
+        "next_tokens": attr.Int(next_tokens),
     }
 
     outputs = [
@@ -81425,5 +81429,7 @@ def LightningIndexerQuant(query: Tensor, key: Tensor, weights: Tensor, query_deq
         .attr("layout_key", attr.Str("PA_BSND"))\
         .attr("sparse_count", attr.Int(2048))\
         .attr("sparse_mode", attr.Int(3))\
+        .attr("pre_tokens", attr.Int(9223372036854775807))\
+        .attr("next_tokens", attr.Int(9223372036854775807))\
         .output("sparse_indices", "DT_INT32")
     )

@@ -3907,7 +3907,7 @@ REG_OP(ScatterPaKvCache)
                              DT_INT16, DT_UINT16, DT_FLOAT16, DT_BF16, DT_INT32, DT_UINT32, DT_FLOAT}))
     .OP_END_FACTORY_REG(ScatterPaKvCache)
 
-    REG_OP(LightningIndexerQuant)
+REG_OP(LightningIndexerQuant)
     .INPUT(query, TensorType({DT_INT8}))
     .INPUT(key, TensorType({DT_INT8}))
     .INPUT(weights, TensorType({DT_FLOAT16}))
@@ -3923,6 +3923,8 @@ REG_OP(ScatterPaKvCache)
     .ATTR(layout_key, String, "PA_BSND")
     .ATTR(sparse_count, Int, 2048)
     .ATTR(sparse_mode, Int, 3)
+    .ATTR(pre_tokens, Int, 9223372036854775807)
+    .ATTR(next_tokens, Int, 9223372036854775807)
     .OP_END_FACTORY_REG(LightningIndexerQuant)
 }  // namespace ge
 #endif  // OPS_BUILT_IN_OP_PROTO_INC_EXPERIMENT_OPS_H_
