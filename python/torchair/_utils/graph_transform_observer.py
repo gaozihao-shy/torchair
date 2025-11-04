@@ -1,6 +1,6 @@
 from torch.fx.graph_module import GraphModule
 from torchair._utils.debug_utils import compiler_status
-from types import Union
+from typing import Union
 import os
 from torchair.ge._ge_graph import GeGraph
 

@@ -292,7 +292,7 @@ def _optimize_fx(graph_module: torch.fx.GraphModule, config: CompilerConfig, exa
     from torchair.patterns._recover_view_inplace_pattern import recover_view_inplace_pattern
     # graph_module = recover_view_inplace_pattern(graph_module, config)
     with fx_observer(graph_module, "recover_view_inplace_pattern") as graph_observe:
-        graph_observe.apply_gm_pass(recover_view_inplace_pattern, graph_module, config)
+        graph_module = graph_observe.apply_gm_pass(recover_view_inplace_pattern, config)
     
 
     graph_module = _optimize_sym_input(graph_module)
