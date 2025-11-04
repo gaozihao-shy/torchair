@@ -3907,7 +3907,7 @@ REG_OP(ScatterPaKvCache)
                              DT_INT16, DT_UINT16, DT_FLOAT16, DT_BF16, DT_INT32, DT_UINT32, DT_FLOAT}))
     .OP_END_FACTORY_REG(ScatterPaKvCache)
 
-    REG_OP(LightningIndexerQuant)
+REG_OP(LightningIndexerQuant)
     .INPUT(query, TensorType({DT_INT8}))
     .INPUT(key, TensorType({DT_INT8}))
     .INPUT(weights, TensorType({DT_FLOAT16}))

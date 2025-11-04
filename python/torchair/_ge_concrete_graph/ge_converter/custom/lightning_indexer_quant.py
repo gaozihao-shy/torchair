@@ -16,7 +16,7 @@ def convert_npu_lightning_indexer_quant(
     actual_seq_lengths_key: Optional[Tensor] = None,
     block_table: Optional[Tensor] = None,
     layout_query: str = "BSND",
-    layout_key: str = "BSND",
+    layout_key: str = "PA_BSND",
     sparse_count: int = 1024,
     sparse_mode: int = 3,
     meta_outputs: TensorSpec = None,
