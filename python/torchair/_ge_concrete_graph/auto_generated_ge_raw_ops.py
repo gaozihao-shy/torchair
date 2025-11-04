@@ -81353,3 +81353,77 @@ def GroupedMatmulSwigluQuantV2(x: Tensor,
         .output("y", "DT_INT8")\
         .output("y_scale", "DT_FLOAT")
     )
+
+# This api is auto-generated from IR LightningIndexerQuant
+@auto_convert_to_tensor([False, False, False, False, False, False, False, False],
+                        [False, False, False, False, False, True, True, True])
+def LightningIndexerQuant(query: Tensor, key: Tensor, weights: Tensor, query_dequant_scale: Tensor,
+    key_dequant_scale: Tensor, actual_seq_lengths_query: Optional[Tensor], actual_seq_lengths_key: Optional[Tensor],
+    block_table: Optional[Tensor], *,
+    query_quant_mode: int=0, key_quant_mode: int=0, layout_query: str="BSND", layout_key: str="PA_BSND,
+    sparse_count: int=2048, sparse_mode: int=3, dependencies=[], node_name=None):
+    """REG_OP(LightningIndexerQuant)\n
+    .INPUT(query, TensorType({DT_INT8}))\n
+    .INPUT(key, TensorType({DT_INT8}))\n
+    .INPUT(weights, TensorType({DT_FLOAT16}))\n
+    .INPUT(query_dequant_scale, TensorType({DT_FLOAT16}))\n
+    .INPUT(key_dequant_scale, TensorType({DT_FLOAT16}))\n
+    .OPTIONAL_INPUT(actual_seq_lengths_query, TensorType({DT_INT32}))\n
+    .OPTIONAL_INPUT(actual_seq_lengths_key, TensorType({DT_INT32}))\n
+    .OPTIONAL_INPUT(block_table, TensorType({DT_INT32}))\n
+    .OUTPUT(sparse_indices, TensorType({DT_INT32}))\n
+    .REQUIRED_ATTR(query_quant_mode, Int, 0)\n
+    .REQUIRED_ATTR(key_quant_mode, Int, 0)\n
+    .ATTR(layout_query, String, "BSND")\n
+    .ATTR(layout_key, String, "PA_BSND")\n
+    .ATTR(sparse_count, Int, 2048)\n
+    .ATTR(sparse_mode, Int, 3)\n
+"""
+
+    inputs = {
+        "query": query,
+        "key": key,
+        "weights": weights,
+        "query_dequant_scale": query_dequant_scale,
+        "key_dequant_scale": key_dequant_scale,
+        "actual_seq_lengths_query": actual_seq_lengths_query,
+        "actual_seq_lengths_key": actual_seq_lengths_key,
+        "block_table": block_table,
+    }
+
+    attrs = {
+        "query_quant_mode": attr.Float(query_quant_mode),
+        "key_quant_mode": attr.Int(key_quant_mode),
+        "layout_query": attr.Int(layout_query),
+        "layout_key": attr.Str(layout_key),
+        "sparse_count": attr.Str(sparse_count),
+        "sparse_mode": attr.Int(sparse_mode),
+    }
+
+    outputs = [
+        'sparse_indices'
+    ]
+
+    return ge_op(
+        op_type="LightningIndexerQuant",
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
+        dependencies=dependencies,
+        ir=IrDef("LightningIndexerQuant")\
+        .input("query", "DT_INT8")\
+        .input("key", "DT_INT8")\
+        .input("weights", "DT_FLOAT16")\
+        .input("query_dequant_scale", "DT_FLOAT16")\
+        .input("key_dequant_scale", "DT_FLOAT16")\
+        .optional_input("actual_seq_lengths_query", "DT_INT32")\
+        .optional_input("actual_seq_lengths_key", "DT_INT32")\
+        .optional_input("block_table", "DT_INT32")\
+        .required_attr("query_quant_mode", attr.Int(0))\
+        .required_attr("key_quant_mode", attr.Int(0))\
+        .attr("layout_query", attr.Str("BSND"))\
+        .attr("layout_key", attr.Str("PA_BSND"))\
+        .attr("sparse_count", attr.Int(2048))\
+        .attr("sparse_mode", attr.Int(3))\
+        .output("sparse_indices", "DT_INT32")
+    )

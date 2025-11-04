@@ -3906,5 +3906,23 @@ REG_OP(ScatterPaKvCache)
     .DATATYPE(T, TensorType({DT_INT8, DT_UINT8, DT_HIFLOAT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN,
                              DT_INT16, DT_UINT16, DT_FLOAT16, DT_BF16, DT_INT32, DT_UINT32, DT_FLOAT}))
     .OP_END_FACTORY_REG(ScatterPaKvCache)
+
+    REG_OP(LightningIndexerQuant)
+    .INPUT(query, TensorType({DT_INT8}))
+    .INPUT(key, TensorType({DT_INT8}))
+    .INPUT(weights, TensorType({DT_FLOAT16}))
+    .INPUT(query_dequant_scale, TensorType({DT_FLOAT16}))
+    .INPUT(key_dequant_scale, TensorType({DT_FLOAT16}))
+    .OPTIONAL_INPUT(actual_seq_lengths_query, TensorType({DT_INT32}))
+    .OPTIONAL_INPUT(actual_seq_lengths_key, TensorType({DT_INT32}))
+    .OPTIONAL_INPUT(block_table, TensorType({DT_INT32}))
+    .OUTPUT(sparse_indices, TensorType({DT_INT32}))
+    .REQUIRED_ATTR(query_quant_mode, Int, 0)
+    .REQUIRED_ATTR(key_quant_mode, Int, 0)
+    .ATTR(layout_query, String, "BSND")
+    .ATTR(layout_key, String, "PA_BSND")
+    .ATTR(sparse_count, Int, 2048)
+    .ATTR(sparse_mode, Int, 3)
+    .OP_END_FACTORY_REG(LightningIndexerQuant)
 }  // namespace ge
 #endif  // OPS_BUILT_IN_OP_PROTO_INC_EXPERIMENT_OPS_H_
