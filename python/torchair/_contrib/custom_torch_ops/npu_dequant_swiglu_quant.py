@@ -25,11 +25,26 @@ def conveter_npu_dequant_swiglu_quant_default(
         group_index: Tensor = None,
         activate_left: bool = False,
         quant_mode: int = 0,
+        dst_type: int = 2,
+        round_mode: int = 0,
+        activate_dim: int = -1,
         meta_outputs: TensorSpec = None):
     quant_mode_str = 'static'
     if quant_mode == 1:
         quant_mode_str = 'dynamic'
+    
+    round_mode_str = "rint"
+    if round_mode == 1:
+        round_mode_str = "round"
+    elif round_mode == 2:
+        round_mode_str = "floor"
+    elif round_mode == 3:
+        round_mode_str = "ceil"
+    elif round_mode == 4:
+        round_mode_str = "trunc"
 
     return ge.DequantSwigluQuant(x, weight_scale, activation_scale, bias, quant_scale=quant_scale,
                                  quant_offset=quant_offset, group_index=group_index,
-                                 activate_left=activate_left, quant_mode=quant_mode_str)
+                                 activate_left=activate_left, quant_mode=quant_mode_str,
+                                 dst_type=dst_type, round_mode=round_mode_str,
+                                 activate_dim=activate_dim)
