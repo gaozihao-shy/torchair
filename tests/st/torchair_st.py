@@ -2144,6 +2144,107 @@ class TorchairSt(unittest.TestCase):
                          "./test_acl.json")
         initialize_graph_engine(global_compile_options)
 
+    def test_ge_wait_pass(self):
+        def cus_func(x, y):
+            add = torch.add(x, y)
+            mm = torch.mm(add, x)
+            with torchair.scope.npu_stream_switch('1'):
+                torchair.ops.wait([add])
+                add1 = torch.add(x, y)
+            return mm, add1
+
+        def warp_concrete_graph():
+            def wrapper_call(func):
+                def wrapper(*args, **kwargs):
+                    assert len(args) > 0
+                    geGraph: GeGraph = args[0]._graph
+                    for op in geGraph.op:
+                        if op.name == "Add_1":
+                            self.assertIn("Add:-1", op.input)
+
+                    ret = func(*args, **kwargs)
+                    return ret
+               
+                return wrapper      
+            GeConcreteGraph.__call__ = wrapper_call(GeConcreteGraph.__call__)
+
+        warp_concrete_graph()
+        torch.npu.Event = None  
+        compile_func = torch.compile(cus_func, backend=npu_backend, fullgraph=True)
+        input1 = torch.ones((4, 4))
+        input2 = torch.ones((4, 4))
+        out = compile_func(input1, input2)
+
+    def test_ge_wait_and_record_pass(self):
+        def cus_func(x, y):
+            add = torch.add(x, y)
+            mm = torch.mm(add, x)
+            record = torchair.ops.record()
+            with torchair.scope.npu_stream_switch('1'):
+                torchair.ops.wait([record])
+                add1 = torch.add(x, y)
+            return mm, add1
+
+        def warp_concrete_graph():
+            def wrapper_call(func):
+                def wrapper(*args, **kwargs):
+                    assert len(args) > 0
+                    geGraph: GeGraph = args[0]._graph
+                    for op in geGraph.op:
+                        if op.name == "Add_1":
+                            self.assertIn("MatMul:-1", op.input)
+
+                    ret = func(*args, **kwargs)
+                    return ret
+               
+                return wrapper      
+            GeConcreteGraph.__call__ = wrapper_call(GeConcreteGraph.__call__)
+
+        warp_concrete_graph()
+        torch.npu.Event = None  
+        compile_func = torch.compile(cus_func, backend=npu_backend, fullgraph=True)
+        input1 = torch.ones((4, 4))
+        input2 = torch.ones((4, 4))
+        out = compile_func(input1, input2)  
+
+    def test_ge_wait_and_record_pass_muti_pass(self):
+        def cus_func(x, y):
+            with torchair.scope.npu_stream_switch('1'):
+                add = torch.add(x, y)
+                record = torchair.ops.record()
+                mm1 = torch.mm(x, y)
+                mul = torch.mul(x, add)
+            with torchair.scope.npu_stream_switch('2'):            
+                add2 = torch.add(x, mul)
+                torchair.ops.wait([record, mul])
+            add3 = torch.add(x, mul)
+            with torchair.scope.npu_stream_switch('2'):
+                mm2 = torch.mm(x, add2)    
+            return add3, mm2, mm1
+
+        def warp_concrete_graph():
+            def wrapper_call(func):
+                def wrapper(*args, **kwargs):
+                    assert len(args) > 0
+                    geGraph: GeGraph = args[0]._graph
+                    for op in geGraph.op:
+                        if op.name == "MatMul_1":
+                            self.assertIn("Cast:-1", op.input)
+                            self.assertIn("Add:-1", op.input)
+
+                    ret = func(*args, **kwargs)
+                    return ret
+               
+                return wrapper      
+            GeConcreteGraph.__call__ = wrapper_call(GeConcreteGraph.__call__)
+
+        warp_concrete_graph()
+        torch.npu.Event = None  
+        compile_func = torch.compile(cus_func, backend=npu_backend, fullgraph=True)
+        input1 = torch.ones((4, 4))
+        input2 = torch.ones((4, 4))
+        out = compile_func(input1, input2)        
+
     def test_auto_converter(self):
         m = Library("custom_define", "DEF")
         m.define("my_op_test(Tensor self, Tensor indices, Tensor updates) -> Tensor")
@@ -2411,6 +2512,82 @@ class TorchairSt(unittest.TestCase):
         input2 = torch.ones((4, 4), dtype=torch.float)
 
         out = compile_func(input1, input2)        
+
+    def test_post_grad_no_custom_fn(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x):
+                mm = torch.mm(x, x)
+                abs1 = torch.abs(x)
+                add = torch.add(x, 1)
+                sub = torch.sub(abs1, add)
+                return torch.add(mm, sub)
+        model = Model()
+        opt_model = torch.compile(model, backend=npu_backend, dynamic=True)
+        x = torch.randn(2, 2)
+        with self.assertLogs(logger, level="DEBUG") as cm:
+            opt_model(x)
         
+        self.assertFalse(
+            any("[post_grad_passes] before" in log for log in cm.output),
+            f"Expected no DEBUG log '[post_grad_passes] before' in logs: {cm.output}")
+        
+        self.assertFalse(
+            any("[post_grad_passes] after" in log for log in cm.output),
+            f"Expected no DEBUG log '[post_grad_passes] after' in logs: {cm.output}")
+
+    def test_post_grad_custom_fn(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x):
+                mm = torch.mm(x, x)
+                abs1 = torch.abs(x)
+                add = torch.add(x, 1)
+                sub = torch.sub(abs1, add)
+                return torch.add(mm, sub)
+
+
+        def _custom_pre_fn(gm, example_inputs, compile_config: torchair.CompilerConfig):
+            return None
+
+        
+        def _custom_post_fn(gm, example_inputs, compile_config: torchair.CompilerConfig):
+            return None
+        
+        custom_config = CompilerConfig()
+        custom_config.post_grad_custom_pre_pass = _custom_pre_fn
+        custom_config.post_grad_custom_post_pass = _custom_post_fn
+        npu_custom_backend = torchair.get_npu_backend(compiler_config=custom_config)
+        model = Model()
+        opt_model = torch.compile(model, backend=npu_custom_backend, dynamic=True)
+        x = torch.randn(2, 2)
+        with self.assertLogs(logger, level="DEBUG") as cm:
+            opt_model(x)
+        
+        self.assertTrue(
+            any("[post_grad_passes] before [_custom_pre_fn] execution" 
+                in log for log in cm.output),
+            f"Expected DEBUG log '[post_grad_passes] before [_custom_pre_fn] execution' in logs: {cm.output}")
+        
+        self.assertTrue(
+            any("[post_grad_passes] after [_custom_pre_fn] execution" 
+                in log for log in cm.output),
+            f"Expected DEBUG log '[post_grad_passes] after [_custom_pre_fn] execution' in logs: {cm.output}")
+
+        self.assertTrue(
+            any("[post_grad_passes] before [_custom_post_fn] execution" 
+                in log for log in cm.output),
+            f"Expected DEBUG log '[post_grad_passes] before [_custom_post_fn] execution' in logs: {cm.output}")
+        
+        self.assertTrue(
+            any("[post_grad_passes] after [_custom_post_fn] execution" 
+                in log for log in cm.output),
+            f"Expected DEBUG log '[post_grad_passes] after [_custom_post_fn] execution' in logs: {cm.output}")
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -1,4 +1,5 @@
 import torch
+from ._record_wait import _wait, _record
 
 
 def npu_fused_infer_attention_score(*args, **kwargs):
@@ -36,3 +37,11 @@ def npu_tagged_event_wait(event):
 def npu_record_tagged_stream(input: torch.Tensor, tagged_stream: str):
     from ._tagged_event import _npu_record_tagged_stream
     return _npu_record_tagged_stream(input, tagged_stream)
+
+
+def wait(tensors: list):
+    return _wait(tensors)
+
+
+def record():
+    return _record()
