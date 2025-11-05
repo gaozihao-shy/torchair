@@ -80790,9 +80790,9 @@ def ClippedSwiglu(  x: Tensor,
                     group_index: Optional[Tensor],
                     *, 
                     dim: int=-1, 
-                    alpha: float = 1.702, 
-                    limit: float = 7.0, 
-                    bias: float = 1.0, 
+                    alpha: float = 1.702000, 
+                    limit: float = 7.000000, 
+                    bias: float = 1.000000, 
                     interleaved: bool = True, 
                     dependencies=[], 
                     node_name=None):
@@ -80807,41 +80807,42 @@ def ClippedSwiglu(  x: Tensor,
     .ATTR(interleaved, Bool, true)\n
     """
 
-    op = get_default_ge_graph().op.add()
-    op.type = "ClippedSwiglu"
-    op.name = next_unique_name(node_name, "ClippedSwiglu")
-
-    # process dependices
-    for dependency in dependencies:
-        op.input.append(dependency.controller)
-
     # process inputs
-    op.input.append(x.tensor)
-    op.input_desc.add().CopyFrom(x.desc)
-    op.input_desc[-1].name = "x"
-    if group_index is not None:
-        op.input.append(group_index.tensor)
-        op.input_desc.add().CopyFrom(group_index.desc)
-        op.input_desc[-1].name = "group_index"
-    else:
-        op.input.append('')
-        op.input_desc.add().CopyFrom(get_invalid_desc())
-        op.input_desc[-1].name = "group_index"
+    inputs = {
+        "x": x,
+        "group_index": group_index,
+    }
 
     # process attrs
-    op.attr["dim"].i = dim
-    op.attr["alpha"].f = float(alpha)      
-    op.attr["limit"].f = float(limit)  
-    op.attr["bias"].f = float(bias)
-    op.attr["interleaved"].b = interleaved
+    attrs = {
+        "dim": attr.Int(dim),
+        "alpha": attr.Float(clamp_limit),
+        "limit": attr.Float(glu_alpha),
+        "bias": attr.Float(glu_bias),
+        "interleaved": attr.Bool(interleaved),
+    }
 
     # process outputs
-    output_index = 0
-    op.output_desc.add().name = "y"
-    y = Tensor(op, output_index)
-    output_index += 1
+    outputs = [
+    "y",
+    ]
 
-    return y
+    return ge_op(
+        op_type="ClippedSwiglu",
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
+        dependencies=dependencies,
+        ir=IrDef("ClippedSwiglu") \
+        .input("x", "DT_FLOAT") \
+        .optional_input("group_index", "DT_INT32, DT_INT64") \
+        .attr("dim", attr.Int(-1)) \
+        .attr("alpha", attr.Float(1.702000)) \
+        .attr("limit", attr.Float(7.000000)) \
+        .attr("bias", attr.Float(1.000000)) \
+        .attr("interleaved", attr.Bool(True)) \
+        .output("y", "DT_FLOAT")
+    )
 
 @auto_convert_to_tensor([False], [False], inputs_tensor_type=[TensorType.TT_ALL])
 def FfnWorkerScheduler(schedule_context: Tensor,
