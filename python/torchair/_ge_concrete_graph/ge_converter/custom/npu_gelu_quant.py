@@ -1,15 +1,5 @@
-from typing import (
-    Any, Callable, ContextManager, Iterator, List, Literal, NamedTuple, Optional, Sequence, Tuple, TypeVar,
-    Union, overload,
-)
-
-import torch
-from torch import Generator, contiguous_format, inf, strided, SymInt
-from torch.types import Device, Number, _bool, _complex, _device, _dtype, _float, _int, _layout, _qscheme, _size
-from torchair._ge_concrete_graph import ge_apis as ge
-from torchair._ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter, declare_supported
-from torchair.ge._ge_graph import Tensor, TensorSpec, torch_dtype_value_to_ge_type, torch_dtype_value_to_ge_proto_type, DataType
-from torchair._ge_concrete_graph.utils import dtype_promote
+from torchair._ge_concrete_graph.ge_converter.converter_utils import *
+from torchair.ge._ge_graph import torch_dtype_value_to_ge_type, torch_dtype_value_to_ge_proto_type
 
 
 ROUND_MODE_SUPPORT_MAP = {
@@ -19,12 +9,13 @@ ROUND_MODE_SUPPORT_MAP = {
     DataType.DT_INT8: ["rint"],
 }
 
+
 @register_fx_node_ge_converter(torch.ops.npu.npu_gelu_quant.default)
 def conveter_npu_gelu_quant_default(
         self: Tensor,
         *,
-        input_scale: Optional[Tensor]=None,
-        input_offset: Optional[Tensor]=None,
+        input_scale: Optional[Tensor] = None,
+        input_offset: Optional[Tensor] = None,
         approximate: str = "none",
         quant_mode: str = "dynamic",
         dst_type: Optional[int] = None,
