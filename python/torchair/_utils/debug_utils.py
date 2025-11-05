@@ -14,15 +14,28 @@ from torchair._utils.path_manager import PathManager
 from functools import partial
 
 
+class DebugContext:
+    """
+    A context manager class for creating and managing debug directories during compiler execution
+    """
+
+    def __init__(self, folder_path, phase) -> None:
+        self._phase = phase
+        self._path = os.path.join(folder_path, f"{self._phase}")
+
 class GraphObserver:
     '''
     Custom FX Pass observer to print debug information before and after FX Pass execution.
     '''
-    def __init__(self, folder_path: str, phase: str) -> None:
-        self._counter = 0
+    _counter = 0
+    def __init__(self, folder_path: str, phase: str, gm: GraphModule, example_inputs, config) -> None:
+
         self._phase = phase
         self._path = os.path.join(folder_path, f"{self._phase}")
-        os.makedirs(self._path, exist_ok=True)
+
+        self.gm = gm
+        self.example_inputs = example_inputs
+        self.config = config
 
     def __enter__(self):
         return self
@@ -33,7 +46,7 @@ class GraphObserver:
         else:
             raise exc_val.with_traceback(exc_tb)
 
-    def apply_gm_pass_and_save(self, pass_fn, gm: GraphModule, example_inputs, config, msg: str):
+    def apply_gm_pass_and_save(self, pass_fn, msg: str):
         """
         The Custom FX Pass input parameter is :
         pass_fn(gm):
@@ -44,20 +57,22 @@ class GraphObserver:
         
         """
        
-        pass_fn(gm, example_inputs, config)
-        self.dump_gm(gm, msg)
-        return
+        res = pass_fn(self.gm, self.example_inputs, self.config)
+        self.dump_gm(self.gm, msg)
+        return res
 
-    def apply_gegraph_pass_and_save(self, pass_fn, graph: GeGraph, example_inputs, config, msg: str):
+    def apply_gegraph_pass_and_save(self, pass_fn, msg: str):
         """
         The Custom FX Pass input parameter is :
             apply_gegraph_pass(self, pass_fn, example_inputs, config):
         """
-        res = pass_fn(graph, example_inputs, config)
+        res = pass_fn(self.graph, self.example_inputs, self.config)
         self.dump_pbtxt(res, msg)
         return res
     
     def dump_pbtxt(self, graph: GeGraph, msg: str):
+        if self._counter == 0:
+            os.makedirs(self._path, exist_ok=True)
         file_name = f"{self._counter:03d}_aot_{self._phase}_{msg}.pbtxt"
         dump_graph(os.path.join(self._path, file_name), graph)
         self._counter += 1
@@ -73,23 +88,18 @@ def wrap_compiler_type(compiler, folder_path: str, phase: str):
     a decorator to wrap compiler functions with DebugCompilerContext
     """
     def wrapped(*args, **kwargs):
-        with GraphObserver(folder_path, phase) as observer:
-            wrapped_compiler = partial(compiler, *args, **kwargs, observer=observer)
+        with DebugContext(folder_path, phase) as ctx:
+            wrapped_compiler = partial(compiler, *args, **kwargs, ctx=ctx)
             return wrapped_compiler()
     return wrapped
 
-def dump_fx_safety(gm, file_path: str = None, check_exists: bool = False):
+def dump_fx_safety(gm, file_path: str = None):
     """
     Save the FX graph  txt.
     """
-    if not isinstance(check_exists, bool):
-        raise TypeError(
-            f"check_exists must be a bool, got {type(check_exists).__name__}"
-        )
-    if check_exists:
-        dir_path = os.path.dirname(file_path)
-        if not os.path.exists(dir_path):
-            os.makedirs(dir_path) 
+    dir_path = os.path.dirname(file_path)
+    if not os.path.exists(dir_path):
+        os.makedirs(dir_path) 
 
     graph_str = gm.print_readable(
         print_output=False,

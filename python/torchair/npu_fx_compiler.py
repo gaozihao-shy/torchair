@@ -36,7 +36,7 @@ from torchair._utils.custom_aot_functions import aot_module_simplified_joint
 from torchair._utils import add_npu_patch, get_npu_default_decompositions
 from torchair._utils.error_code import pretty_error_msg
 from torchair._utils.graph_transform_observer import GraphTransformObserver
-from torchair._utils.debug_utils import compiler_status, wrap_compiler_type, dump_fx_safety, GraphObserver
+from torchair._utils.debug_utils import compiler_status, wrap_compiler_type, dump_fx_safety, GraphObserver, DebugContext
 from torchair.inference._gear_utils import get_dim_gears, set_dim_gears, guard_gears_shape
 
 aten = torch.ops.aten
@@ -278,32 +278,31 @@ def _view_to_reshape(graph_module: torch.fx.GraphModule):
             node.target = torch.ops.aten.reshape.default
 
 
-def _optimize_fx(graph_module: torch.fx.GraphModule, config: CompilerConfig, example_inputs, observer: GraphObserver):
+def _optimize_fx(graph_module: torch.fx.GraphModule, config: CompilerConfig, example_inputs, ctx: DebugContext):
     # More optimization passes here
-    Observer = functools.partial(GraphTransformObserver, phase="post_grad_passes")
+    observer = GraphObserver(ctx._path, ctx._phase, graph_module, example_inputs, config)
     if config.post_grad_custom_pre_pass:
-        with Observer(graph_module, config.post_grad_custom_pre_pass.__name__) as graph_observe:
-            graph_observe.apply_gm_pass(config.post_grad_custom_pre_pass, example_inputs, config)
+       observer.apply_gm_pass_and_save(config.post_grad_custom_pre_pass, "pre_grad_passes")
 
     if config.experimental_config.remove_noop_ops:
         _optimize_noop_ops(graph_module)
         
     from torchair.patterns._recover_view_inplace_pattern import recover_view_inplace_pattern
     # graph_module = recover_view_inplace_pattern(graph_module, config)
-    recover_view_inplace_pattern = lambda gm, example_inputs, config: recover_view_inplace_pattern(gm, config)
     observer.apply_gm_pass_and_save(
-        recover_view_inplace_pattern, 
-        graph_module, 
-        example_inputs, 
-        config, 
+        lambda gm, example_inputs, config: recover_view_inplace_pattern(gm, example_inputs, config=config),
         "recover_view_inplace_pattern")
 
-    graph_module = _optimize_sym_input(graph_module)
-    _view_to_reshape(graph_module)
+    graph_module = observer.apply_gm_pass_and_save(
+        lambda gm, example_inputs, config: _optimize_sym_input(gm), 
+        "optimize_sym_input")
+
+    observer.apply_gm_pass_and_save(
+        lambda gm, example_inputs, config: _view_to_reshape(gm), 
+        "view_to_reshape")
 
     if config.post_grad_custom_post_pass:
-        with Observer(graph_module, config.post_grad_custom_post_pass.__name__) as graph_observe:
-            graph_observe.apply_gm_pass(config.post_grad_custom_post_pass, example_inputs, config)
+        observer.apply_gm_pass_and_save(config.post_grad_custom_post_pass, "post_grad_passes")
     logger.debug('after fx graph optimization, graph is %s', graph_module.graph)
     return graph_module
 
@@ -412,7 +411,7 @@ class _NpuFxCompiler:
         self.config = compiler_config
 
     @pretty_error_msg
-    def __call__(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor], observer: GraphObserver):
+    def __call__(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor], ctx: DebugContext):
         """
         Compiles the FX graph into an NPU-compatible graph.
 
@@ -423,7 +422,7 @@ class _NpuFxCompiler:
         Returns:
             _GmRunner: Runner wrapping the compiled graph.
         """
-        return self._get_compiled_gm(gm, example_inputs, observer)
+        return self._get_compiled_gm(gm, example_inputs, ctx)
 
     @pretty_error_msg
     def codegen(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor], *,
@@ -441,7 +440,7 @@ class _NpuFxCompiler:
         logger.debug('Codegen for %s successfully, code:\n%s.', gm_runner.runner.graph.name, code)
         return code
 
-    def _get_compiled_gm(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor], observer: GraphObserver):
+    def _get_compiled_gm(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor], ctx: DebugContext):
         """
         Internal method to generate the compiled graph module.
 
@@ -452,6 +451,8 @@ class _NpuFxCompiler:
         Returns:
             _GmRunner: Runner wrapping the compiled graph.
         """
+        observer = GraphObserver(ctx._path, ctx._phase, gm, example_inputs, self.config)
+
         if int(self.config.export.experimental.enable_lite_export.value):
             from torchair._ge_concrete_graph.ge_converter import lite
 
@@ -479,9 +480,9 @@ class _NpuFxCompiler:
                                        name="graph_" + str(_next_unique_graph_id()))
             return _GmRunner(data_dumper)
 
-        return _GmRunner(self._gen_compiled_gm(gm, example_inputs, observer))
+        return _GmRunner(self._gen_compiled_gm(gm, example_inputs, ctx))
 
-    def _gen_compiled_gm(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor], observer: GraphObserver):
+    def _gen_compiled_gm(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor], ctx: DebugContext):
         logger.info(f'compiler inputs')
         for i, inp in enumerate(example_inputs):
             logger.info('  input %s: %s', i, inp)
@@ -510,7 +511,7 @@ class _NpuFxCompiler:
             raise ValueError(f"Unsupported npu backend mode: {self.config.mode.value}.")
 
         # do common optimization for fx graph based on config
-        optimized_gm = _optimize_fx(mutable_gm, self.config, example_inputs, observer)
+        optimized_gm = _optimize_fx(mutable_gm, self.config, example_inputs, ctx)
         graph.save_fx_graph(optimized_gm)
 
         concrete_graph: ConcreteGraphBase = _NpuGraphConverter(
@@ -569,29 +570,29 @@ def _wrap_compiler(compiler: Callable, compiler_config: CompilerConfig, folder_p
             gm: torch.fx.GraphModule,
             example_inputs: List[torch.Tensor],
             is_inference: bool,
-            observer: GraphObserver
+            ctx: DebugContext
     ):
         if is_inference and compiler_config.experimental_config.npu_fx_pass:
             _npu_joint_graph_passes(gm)
-        return compiler(gm, example_inputs, observer=observer)
+        return compiler(gm, example_inputs, ctx=ctx)
 
     @functools.wraps(compiler)
     def joint_compiler(
             gm: torch.fx.GraphModule,
             example_inputs: List[torch.Tensor],
-            observer: GraphObserver,
+            ctx: DebugContext
     ):
         if compiler_config.experimental_config.npu_fx_pass:
             _npu_joint_graph_passes(gm)
-        return compiler(gm, example_inputs, observer=observer)
+        return compiler(gm, example_inputs, ctx=ctx)
 
-    fw_observer = GraphObserver(folder_path, "forward")
-    inference_observer = GraphObserver(folder_path, "inference")
-    joint_compiler_observer = GraphObserver(folder_path, "joint")
+    fw_ctx = DebugContext(folder_path, "forward")
+    inference_ctx = DebugContext(folder_path, "inference")
+    joint_compiler_ctx = DebugContext(folder_path, "joint")
 
-    fw_compiler = functools.partial(wrapped_compiler, is_inference=False, observer=fw_observer)
-    inference_compiler = functools.partial(wrapped_compiler, is_inference=True, observer=inference_observer)
-    joint_compiler = functools.partial(wrapped_compiler, observer=joint_compiler_observer)
+    fw_compiler = functools.partial(wrapped_compiler, is_inference=False, ctx=fw_ctx)
+    inference_compiler = functools.partial(wrapped_compiler, is_inference=True, ctx=inference_ctx)
+    joint_compiler = functools.partial(wrapped_compiler, ctx=joint_compiler_ctx)
     return fw_compiler, inference_compiler, joint_compiler
 
 
@@ -654,7 +655,7 @@ def _npu_backend(gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor],
     from torch._dynamo.utils import get_debug_dir
     from torch._functorch.aot_autograd import get_aot_graph_name
     folder_path =  os.path.join(get_debug_dir(), "torchair", get_aot_graph_name())  
-    dump_fx_safety(gm, os.path.join(folder_path, "dynamo_out_graph.txt"), check_exists=True)
+    dump_fx_safety(gm, os.path.join(folder_path, "dynamo_out_graph.txt"))
 
     fw_compiler, inference_compiler, joint_compiler = _wrap_compiler(compiler, compiler_config, folder_path)
     compiler = wrap_compiler_type(compiler, folder_path, "backward")
