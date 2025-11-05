@@ -10,6 +10,7 @@ ROUND_MODE_SUPPORT_MAP = {
     DataType.DT_INT8: ["rint"],
 }
 
+
 @declare_supported([
     Support(I8(24, 4096, 128), I32(24), BF16(24, 1, 128), BF16(1, 1, 128), BF16(1, 1, 128),
             axis=-2, quant_axis=-1, reduce="update", dst_type=1, round_mode="rint"),
