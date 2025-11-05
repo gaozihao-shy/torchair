@@ -43,8 +43,8 @@ class GraphTransformObserver:
     )
         """
         pass_fn(gm, example_inputs, config)
-        dump_fx_safety(gm, f"{self._counter:03d}_aot_{self._phase}_{msg}.txt", self._path)
-        return 
+        dump_fx_safety(gm, os.path.join(self._path, f"{self._counter:03d}_aot_{self._phase}_{msg}.txt"))
+        return
 
     def apply_gegraph_pass_and_save(self, pass_fn, graph: GeGraph, example_inputs, config, msg: str):
         """
@@ -67,7 +67,7 @@ def wrap_compiler_type(compiler, folder_path: str, phase: str):
     return wrapped
 
 
-def dump_fx_safety(gm, file_name, folder_path: str = None, check_exists: bool = False):
+def dump_fx_safety(gm, file_path: str = None, check_exists: bool = False):
     """
     Save the FX graph.
     """
@@ -76,11 +76,11 @@ def dump_fx_safety(gm, file_name, folder_path: str = None, check_exists: bool = 
             f"check_exists must be a bool, got {type(check_exists).__name__}"
         )
     if check_exists:
-        PathManager.check_path_writeable_and_safety(folder_path)
+        PathManager.check_path_writeable_and_safety(file_path)
     graph_str = gm.print_readable(
         print_output=False,
         include_stride=True,
         include_device=True
     )
-    with open(os.path.join(folder_path, file_name), "w", encoding="utf-8") as f:
+    with open(file_path, "w", encoding="utf-8") as f:
         f.write(graph_str)

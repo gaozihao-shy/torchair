@@ -36,7 +36,7 @@ from torchair._utils.custom_aot_functions import aot_module_simplified_joint
 from torchair._utils import add_npu_patch, get_npu_default_decompositions
 from torchair._utils.error_code import pretty_error_msg
 from torchair._utils.graph_transform_observer import GraphTransformObserver
-from torchair._utils.debug_utils import compiler_status, wrap_compiler_type, dump_fx_safety, autotune_dump, pass_execution_fx
+from torchair._utils.debug_utils import compiler_status, wrap_compiler_type, dump_fx_safety
 from torchair.inference._gear_utils import get_dim_gears, set_dim_gears, guard_gears_shape
 
 aten = torch.ops.aten
@@ -455,8 +455,8 @@ class _NpuFxCompiler:
         if self.config.debug.fx_summary.enabled and self.config.mode.value == "reduce-overhead":
             logger.warning(f"The fx_summary csv files will not be generated in reduce-overhead mode.")
 
-        if compiler_status.ctx._compiler_type is not "joint":
-            dump_fx_safety(gm, "graph", observer._path)
+        if observer._phase is not "joint":
+            dump_fx_safety(gm, os.path.join(observer._path, "graph.txt"), check_exists=True)
 
         if self.config.debug.fx_summary.enabled and self.config.mode.value == "max-autotune":
             _summarize_fx_graph(
@@ -653,7 +653,7 @@ def _npu_backend(gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor],
         from torch._functorch.aot_autograd import get_aot_graph_name
         folder_path =  os.path.join(get_debug_dir(), "torchair", get_aot_graph_name())  
 
-        dump_fx_safety(gm, "dynamo_out_graph.txt", folder_path, check_exists=True)
+        dump_fx_safety(gm, os.path.join(folder_path, "dynamo_out_graph.txt"), check_exists=True)
 
         fw_compiler = wrap_compiler_type(fw_compiler, "forward",folder_path)
         compiler = wrap_compiler_type(compiler, "backward",folder_path)
