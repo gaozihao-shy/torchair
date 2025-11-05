@@ -80785,7 +80785,7 @@ def DequantSwigluQuant(x: Tensor,
         .output("scale", "DT_FLOAT")
     )
 
-@auto_convert_to_tensor([False, False], [False, True])
+@auto_convert_to_tensor([False, False], [False, True], inputs_tensor_type=[TensorType.TT_UNKNOWN,TensorType.TT_INDEX_NUMBER])
 def ClippedSwiglu(  x: Tensor,
                     group_index: Optional[Tensor],
                     *, 
@@ -80824,7 +80824,7 @@ def ClippedSwiglu(  x: Tensor,
 
     # process outputs
     outputs = [
-    "y",
+        "y",
     ]
 
     return ge_op(
