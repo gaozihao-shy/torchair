@@ -168,6 +168,7 @@ class CallableValue(OptionValue):
             raise TypeError(f"value must be Callable or None, got {type(v)}")
         self._value = v    
 
+
 class NpuBaseConfig:
     """NPU basic configurations"""
 
