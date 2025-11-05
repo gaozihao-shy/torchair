@@ -675,6 +675,7 @@ class AclConcreteGraph(ConcreteGraphBase):
                     need_updated_ops_code.getvalue()
 
         return has_need_updated_ops
+        
     def _codegen_fx_forward_record_wait(self, gm: torch.fx.GraphModule):
         from torch._inductor.utils import IndentedBuffer
         ops_code_dic = {}
