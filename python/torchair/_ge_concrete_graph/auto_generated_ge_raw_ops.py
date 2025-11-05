@@ -80816,9 +80816,9 @@ def ClippedSwiglu(  x: Tensor,
     # process attrs
     attrs = {
         "dim": attr.Int(dim),
-        "alpha": attr.Float(clamp_limit),
-        "limit": attr.Float(glu_alpha),
-        "bias": attr.Float(glu_bias),
+        "alpha": attr.Float(alpha),
+        "limit": attr.Float(limit),
+        "bias": attr.Float(bias),
         "interleaved": attr.Bool(interleaved),
     }
 
