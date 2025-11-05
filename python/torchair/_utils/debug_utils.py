@@ -14,7 +14,7 @@ from torchair._utils.path_manager import PathManager
 from functools import partial
 
 
-class GraphTransformObserver:
+class GraphObserver:
     '''
     Custom FX Pass observer to print debug information before and after FX Pass execution.
     '''
@@ -37,14 +37,15 @@ class GraphTransformObserver:
         """
         The Custom FX Pass input parameter is :
         pass_fn(gm):
+        
+        """
         wrapped_recover = partial(
-        lambda fn, gm, *args: fn(gm),  # 匿名函数忽略多余的 args（即 example_inputs）
+        lambda fn, gm, example_inputs, config: fn(gm),  # 匿名函数忽略多余的 args（即 example_inputs）
         recover_view_inplace_pattern  # 第一个参数固定为原函数
     )
-        """
         pass_fn(gm, example_inputs, config)
-        dump_fx_safety(gm, f"{self._counter:03d}_aot_{self._phase}_{msg}.txt", self._path)
-        return 
+        self.dump_gm(gm, msg)
+        return
 
     def apply_gegraph_pass_and_save(self, pass_fn, graph: GeGraph, example_inputs, config, msg: str):
         """
@@ -52,35 +53,44 @@ class GraphTransformObserver:
             apply_gegraph_pass(self, pass_fn, example_inputs, config):
         """
         res = pass_fn(graph, example_inputs, config)
+        self.dump_pbtxt(res, msg)
+        return res
+    
+    def dump_pbtxt(self, graph: GeGraph, msg: str):
         file_name = f"{self._counter:03d}_aot_{self._phase}_{msg}.pbtxt"
         dump_graph(os.path.join(self._path, file_name), graph)
-        return res
+        self._counter += 1
+        return
+
+    def dump_gm(self, gm: GraphModule, msg: str):
+        dump_fx_safety(gm, os.path.join(self._path, f"{self._counter:03d}_aot_{self._phase}_{msg}.txt"))
+        self._counter += 1
+        return
 
 def wrap_compiler_type(compiler, folder_path: str, phase: str):
     """
     a decorator to wrap compiler functions with DebugCompilerContext
     """
     def wrapped(*args, **kwargs):
-        with GraphTransformObserver(folder_path, phase) as observer:
+        with GraphObserver(folder_path, phase) as observer:
             wrapped_compiler = partial(compiler, *args, **kwargs, observer=observer)
             return wrapped_compiler()
     return wrapped
 
-
-def dump_fx_safety(gm, file_name, folder_path: str = None, check_exists: bool = False):
+def dump_fx_safety(gm, file_path: str = None, check_exists: bool = False):
     """
-    Save the FX graph.
+    Save the FX graph  txt.
     """
     if not isinstance(check_exists, bool):
         raise TypeError(
             f"check_exists must be a bool, got {type(check_exists).__name__}"
         )
     if check_exists:
-        PathManager.check_path_writeable_and_safety(folder_path)
+        PathManager.check_path_writeable_and_safety(file_path)
     graph_str = gm.print_readable(
         print_output=False,
         include_stride=True,
         include_device=True
     )
-    with open(os.path.join(folder_path, file_name), "w", encoding="utf-8") as f:
+    with open(file_path, "w", encoding="utf-8") as f:
         f.write(graph_str)

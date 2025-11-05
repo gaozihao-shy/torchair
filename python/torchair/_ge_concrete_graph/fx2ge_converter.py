@@ -55,7 +55,7 @@ from torchair._ge_concrete_graph.supported_declaration import Support
 from torchair._ge_concrete_graph.continguous_utils import guard_view_input
 from torchair._ge_concrete_graph.export_config_generete import generate_config
 from torchair._ge_concrete_graph.infer_symbol_shape import infer_and_gen_sym_shape
-from torchair._utils.graph_transform_observer import GraphTransformObserver
+from torchair._utils.debug_utils import GraphObserver
 from torchair._utils.export_utils import make_export_graph, get_export_file_name
 from torchair.inference._gear_utils import generate_dynamic_dims_option, get_dim_gears
 from torchair.ge._ge_graph import compat_as_bytes, _ge_proto_dtype_to_ge_dtype, is_sym
@@ -745,7 +745,7 @@ class GeConcreteGraph(ConcreteGraphBase):
         # Note:
         # Please do not take any actions to add or delete data nodes, or change the index of data nodes after this.
         # self._input_info_list = pass_execution_ge(remove_dead_data_and_reorder_data_index, self.graph)
-        Observer = functools.partial(GraphTransformObserver, phase="ge_passes")
+        Observer = functools.partial(GraphObserver, phase="ge_passes")
         self._input_info_list = remove_dead_data_and_reorder_data_index(self.graph)
 
         self.graph.attr["_input_placements"].list.i.extend(get_graph_input_placements(self.graph))
