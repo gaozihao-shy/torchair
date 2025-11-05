@@ -1,8 +1,9 @@
 """NPU basic configurations"""
 import os
 import re
-from typing import cc
+
 from typing import Callable
+
 from torchair._utils.error_code import pretty_error_msg
 
 
