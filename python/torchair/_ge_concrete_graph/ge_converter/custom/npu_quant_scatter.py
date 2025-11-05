@@ -1,7 +1,9 @@
+import torch_npu
 from torchair._ge_concrete_graph.ge_converter.converter_utils import *
 from torchair.ge._ge_graph import dont_prune_me
 from torchair.ge._ge_graph import Tensor, TensorSpec, torch_dtype_value_to_ge_type, torch_dtype_value_to_ge_proto_type, DataType
 from torchair._ge_concrete_graph.ge_ir_pb2 import DataType as ProtoDataType
+
 
 ROUND_MODE_SUPPORT_MAP = {
     DataType.DT_HIFLOAT8: ["round", "hybrid"],
@@ -9,6 +11,7 @@ ROUND_MODE_SUPPORT_MAP = {
     DataType.DT_FLOAT8_E5M2: ["rint"],
     DataType.DT_INT8: ["rint"],
 }
+
 
 @declare_supported([
     Support(I8(24, 4096, 128), I32(24), BF16(24, 1, 128), BF16(1, 1, 128), BF16(1, 1, 128),
