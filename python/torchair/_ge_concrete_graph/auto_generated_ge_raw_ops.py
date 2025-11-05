@@ -80785,6 +80785,64 @@ def DequantSwigluQuant(x: Tensor,
         .output("scale", "DT_FLOAT")
     )
 
+@auto_convert_to_tensor([False, False], [False, True])
+def ClippedSwiglu(  x: Tensor,
+                    group_index: Optional[Tensor],
+                    *, 
+                    dim: int=-1, 
+                    alpha: float = 1.702000, 
+                    limit: float = 7.000000, 
+                    bias: float = 1.000000, 
+                    interleaved: bool = True, 
+                    dependencies=[], 
+                    node_name=None):
+    """REG_OP(ClippedSwiglu)\n
+    .INPUT(x, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))\n
+    .OPTIONAL_INPUT(group_index, TensorType({DT_INT64}))\n
+    .OUTPUT(y, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))\n
+    .ATTR(dim, Int, -1)\n
+    .ATTR(alpha, Float, 1.702)\n
+    .ATTR(limit, Float, 7.0)\n
+    .ATTR(bias, Float, 1.0)\n
+    .ATTR(interleaved, Bool, true)\n
+    """
+
+    # process inputs
+    inputs = {
+        "x": x,
+        "group_index": group_index,
+    }
+
+    # process attrs
+    attrs = {
+        "dim": attr.Int(dim),
+        "alpha": attr.Float(alpha),
+        "limit": attr.Float(limit),
+        "bias": attr.Float(bias),
+        "interleaved": attr.Bool(interleaved),
+    }
+
+    # process outputs
+    outputs = [
+    "y",
+    ]
+
+    return ge_op(
+        op_type="ClippedSwiglu",
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
+        dependencies=dependencies,
+        ir=IrDef("ClippedSwiglu") \
+        .input("x", "DT_FLOAT") \
+        .optional_input("group_index", "DT_INT64") \
+        .attr("dim", attr.Int(-1)) \
+        .attr("alpha", attr.Float(1.702000)) \
+        .attr("limit", attr.Float(7.000000)) \
+        .attr("bias", attr.Float(1.000000)) \
+        .attr("interleaved", attr.Bool(True)) \
+        .output("y", "DT_FLOAT")
+    )
 
 @auto_convert_to_tensor([False], [False], inputs_tensor_type=[TensorType.TT_ALL])
 def FfnWorkerScheduler(schedule_context: Tensor,
