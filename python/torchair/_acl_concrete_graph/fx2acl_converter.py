@@ -25,7 +25,7 @@ from torchair.configs.compiler_config import CompilerConfig
 from torchair.core._concrete_graph import ConcreteGraphBase, ValuePack
 from torchair.core.utils import logger
 from torchair._utils.path_manager import PathManager
-from torchair._utils.debug_utils import compiler_status, pass_execution_fx
+from torchair._utils.debug_utils import compiler_status
 from torchair._acl_concrete_graph.acl_graph import AclGraph, AclGraphCacheInfo, is_sym
 from torchair._acl_concrete_graph.graph_pass import apply_event_closure_with_multi_stream
 from torchair._acl_concrete_graph.graph_pass import apply_event_record
@@ -229,9 +229,6 @@ class AclConcreteGraph(ConcreteGraphBase):
         multi_stream_enabled = apply_event_closure_with_multi_stream(self.fx_graph,
                                                                      self.fx_graph_name,
                                                                      self._aclgraph_cache_info.tagged_event_names)
-        pass_execution_fx(apply_event_closure_with_multi_stream, self.fx_graph,
-                           self.fx_graph_name,
-                           self._aclgraph_cache_info.tagged_event_names)
         
         logger.debug('after apply_stream_event_closure optimization, '
                      'multi_stream_enabled is %s, graph is %s.', multi_stream_enabled, self.fx_graph.graph)
@@ -245,16 +242,16 @@ class AclConcreteGraph(ConcreteGraphBase):
         if not (multi_stream_enabled or self.config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass):
             logger.debug("Start to process reinplace inplaceable ops fx pass for graph: %s", self.fx_graph_name)
             from torchair._acl_concrete_graph.graph_pass import _reinplace_inplaceable_ops_pass
-            pass_execution_fx(_reinplace_inplaceable_ops_pass, self.fx_graph, *sample_args)
+            _reinplace_inplaceable_ops_pass(self.fx_graph, *sample_args)
 
         from torchair._acl_concrete_graph.acl_graph import replace_dynamic_workspace_ops, _find_mutated_user_inputs
-        pass_execution_fx(replace_dynamic_workspace_ops, self.fx_graph, self._meta_inputs)
+        replace_dynamic_workspace_ops(self.fx_graph, self._meta_inputs)
 
         # Note: this will modify mutated input ops in fx graph, should be executed LAST.
         if not (multi_stream_enabled or self.config.debug.aclgraph.disable_reinplace_input_mutated_ops_pass):
             logger.debug("Start to process reinplace input mutated ops fx pass for graph: %s", self.fx_graph_name)
             from torchair._acl_concrete_graph.graph_pass import _reinplace_input_mutated_ops
-            pass_execution_fx(_reinplace_input_mutated_ops, self.fx_graph)
+            _reinplace_input_mutated_ops(self.fx_graph)
 
         # find mutated inputs after graph optimization passes
         self._aclgraph_cache_info.mutated_user_inputs = _find_mutated_user_inputs(self.fx_graph)
