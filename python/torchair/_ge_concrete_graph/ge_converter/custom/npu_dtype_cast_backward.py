@@ -1,4 +1,5 @@
 from torchair._ge_concrete_graph.ge_converter.converter_utils import *
+from torchair.ge._ge_graph import torch_dtype_value_to_ge_type, torch_dtype_value_to_ge_proto_type
 
 
 @declare_supported([
