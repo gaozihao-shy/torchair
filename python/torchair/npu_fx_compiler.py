@@ -458,7 +458,7 @@ class _NpuFxCompiler:
         if self.config.debug.fx_summary.enabled and self.config.mode.value == "reduce-overhead":
             logger.warning(f"The fx_summary csv files will not be generated in reduce-overhead mode.")
 
-        if observer._phase is not "joint":
+        if observer._phase != "joint":
             observer.dump_gm(gm, "graph")
 
         if self.config.debug.fx_summary.enabled and self.config.mode.value == "max-autotune":
@@ -563,28 +563,35 @@ def _get_partition_fn(compiler_config: CompilerConfig):
     return default_partition
 
 
-def _wrap_compiler(compiler: Callable, compiler_config: CompilerConfig):
+def _wrap_compiler(compiler: Callable, compiler_config: CompilerConfig, folder_path: str):
     @functools.wraps(compiler)
     def wrapped_compiler(
             gm: torch.fx.GraphModule,
             example_inputs: List[torch.Tensor],
-            is_inference: bool
+            is_inference: bool,
+            observer: GraphObserver
     ):
         if is_inference and compiler_config.experimental_config.npu_fx_pass:
             _npu_joint_graph_passes(gm)
-        return compiler(gm, example_inputs)
+        return compiler(gm, example_inputs, observer=observer)
 
     @functools.wraps(compiler)
     def joint_compiler(
             gm: torch.fx.GraphModule,
-            example_inputs: List[torch.Tensor]
+            example_inputs: List[torch.Tensor],
+            observer: GraphObserver,
     ):
         if compiler_config.experimental_config.npu_fx_pass:
             _npu_joint_graph_passes(gm)
-        return compiler(gm, example_inputs)
+        return compiler(gm, example_inputs, observer=observer)
 
-    fw_compiler = functools.partial(wrapped_compiler, is_inference=False)
-    inference_compiler = functools.partial(wrapped_compiler, is_inference=True)
+    fw_observer = GraphObserver(folder_path, "forward")
+    inference_observer = GraphObserver(folder_path, "inference")
+    joint_compiler_observer = GraphObserver(folder_path, "joint")
+
+    fw_compiler = functools.partial(wrapped_compiler, is_inference=False, observer=fw_observer)
+    inference_compiler = functools.partial(wrapped_compiler, is_inference=True, observer=inference_observer)
+    joint_compiler = functools.partial(wrapped_compiler, observer=joint_compiler_observer)
     return fw_compiler, inference_compiler, joint_compiler
 
 
@@ -643,25 +650,20 @@ def _npu_backend(gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor],
     if compiler_config is None:
         compiler_config = CompilerConfig()
     compiler = get_compiler(compiler_config)
-    fw_compiler, inference_compiler, joint_compiler = _wrap_compiler(compiler, compiler_config)
+
+    from torch._dynamo.utils import get_debug_dir
+    from torch._functorch.aot_autograd import get_aot_graph_name
+    folder_path =  os.path.join(get_debug_dir(), "torchair", get_aot_graph_name())  
+    dump_fx_safety(gm, os.path.join(folder_path, "dynamo_out_graph.txt"), check_exists=True)
+
+    fw_compiler, inference_compiler, joint_compiler = _wrap_compiler(compiler, compiler_config, folder_path)
+    compiler = wrap_compiler_type(compiler, folder_path, "backward")
 
     inputs_custom_attr = _get_inputs_custom_attr(example_inputs)
     fw_compiler = _set_inputs_custom_attr_to_compiler(fw_compiler, inputs_custom_attr)
     inference_compiler = _set_inputs_custom_attr_to_compiler(inference_compiler, inputs_custom_attr)
 
     partition_fn = _get_partition_fn(compiler_config)
-
-    if os.getenv("TORCH_COMPILE_DEBUG") == "1":
-        from torch._dynamo.utils import get_debug_dir
-        from torch._functorch.aot_autograd import get_aot_graph_name
-        folder_path =  os.path.join(get_debug_dir(), "torchair", get_aot_graph_name())  
-
-        dump_fx_safety(gm, os.path.join(folder_path, "dynamo_out_graph.txt"), check_exists=True)
-
-        fw_compiler = wrap_compiler_type(fw_compiler, "forward",folder_path)
-        compiler = wrap_compiler_type(compiler, "backward",folder_path)
-        inference_compiler = wrap_compiler_type(inference_compiler, "inference",folder_path)
-        joint_compiler = wrap_compiler_type(joint_compiler, "joint",folder_path)
 
     if compiler_config.experimental_config.aot_config_enable_joint_graph:
         output_loss_index = int(compiler_config.experimental_config.aot_config_output_loss_index.value)

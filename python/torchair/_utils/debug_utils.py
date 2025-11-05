@@ -22,9 +22,9 @@ class GraphObserver:
         self._counter = 0
         self._phase = phase
         self._path = os.path.join(folder_path, f"{self._phase}")
+        os.makedirs(self._path, exist_ok=True)
 
     def __enter__(self):
-        PathManager.check_path_writeable_and_safety(self._path)
         return self
     
     def __exit__(self, exc_type, exc_val, exc_tb):
@@ -37,12 +37,13 @@ class GraphObserver:
         """
         The Custom FX Pass input parameter is :
         pass_fn(gm):
+         wrapped_recover = partial(
+        lambda fn, gm, example_inputs, config: fn(gm),  # 匿名函数忽略多余的 args
+        recover_view_inplace_pattern  # 第一个参数固定为原函数
+        )
         
         """
-        wrapped_recover = partial(
-        lambda fn, gm, example_inputs, config: fn(gm),  # 匿名函数忽略多余的 args（即 example_inputs）
-        recover_view_inplace_pattern  # 第一个参数固定为原函数
-    )
+       
         pass_fn(gm, example_inputs, config)
         self.dump_gm(gm, msg)
         return
@@ -86,7 +87,10 @@ def dump_fx_safety(gm, file_path: str = None, check_exists: bool = False):
             f"check_exists must be a bool, got {type(check_exists).__name__}"
         )
     if check_exists:
-        PathManager.check_path_writeable_and_safety(file_path)
+        dir_path = os.path.dirname(file_path)
+        if not os.path.exists(dir_path):
+            os.makedirs(dir_path) 
+
     graph_str = gm.print_readable(
         print_output=False,
         include_stride=True,
