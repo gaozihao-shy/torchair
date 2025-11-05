@@ -16,7 +16,7 @@ from torchair._ge_concrete_graph.supported_declaration import F32, Support, I32,
 
 @declare_supported(
     [
-        Support(F32(3, 4), k = 1, BOOL(3), renorm = 0, output_softmax=False),
+        Support(x = F32(3, 4), k = 1, finished = BOOL(3), renorm = 0, output_softmax=False),
     ]
 )
 @register_fx_node_ge_converter(torch.ops.npu.npu_moe_gating_top_k_softmax_v2.default)
