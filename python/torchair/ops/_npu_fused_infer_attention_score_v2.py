@@ -174,7 +174,8 @@ def get_query_and_attention_out_layout(query, input_layout):
         "BSH_NBSD": ParserLayout("BSH", "NBSD", 3),
         "BSND_NBSD": ParserLayout("BSND", "NBSD", 4),
         "BNSD_NBSD": ParserLayout("BNSD", "NBSD", 4),
-        "TND_NTD": ParserLayout("TND", "NTD", 3)
+        "TND_NTD": ParserLayout("TND", "NTD", 3),
+        "NSD": ParserLayout("NSD", "NSD", 3)
     }
 
     if input_layout in LAYOUT_MAP:
@@ -212,6 +213,10 @@ def get_query_b_n_s(query, query_layout, num_heads):
         b = query.size(0)
         s1 = query.size(2)
         n1 = query.size(1)
+    elif query_layout == "NSD":
+        b = 1
+        s1 = query.size(1)
+        n1 = query.size(0)
     else:
         torch._check(
             False,
@@ -263,7 +268,7 @@ def get_value_d(block_table, value, query, query_layout, num_key_value_heads):
             value_d = value.size(2) // num_key_value_heads
         if query_layout == "BNSD" or query_layout == "BSND":
             value_d = value.size(3)
-        if query_layout == "TND" or query_layout == "NTD":
+        if query_layout == "TND" or query_layout == "NTD" or query_layout == "NSD":
             value_d = value.size(2)
     return value_d
 
@@ -287,6 +292,9 @@ def infer_attention_out_shape(attention_out_layout, query, query_layout, num_hea
     elif attention_out_layout == "NTD":
         t, n1 = get_query_t_n(query, query_layout)
         attention_out = torch.empty([n1, t, value_d], dtype=query.dtype, device='meta')
+    elif attention_out_layout == "NSD":
+        b, s1, n1 = get_query_b_n_s(query, query_layout, num_heads)
+        attention_out = torch.empty([n1, s1, value_d], dtype=query.dtype, device='meta')
     return attention_out
 
 def infer_lse_out_shape(query, input_layout, query_layout, num_heads):
