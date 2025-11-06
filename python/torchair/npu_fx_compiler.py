@@ -366,7 +366,6 @@ class _CompiledFxArtifacts:
     """
     version: str = "0.1"
     py_code: str = None
-    # TODO: add compiled kernel bundle (or its key) here
 
 
 class _CompiledFxGraph:
@@ -396,13 +395,12 @@ class _CompiledFxGraph:
             return gm_result
 
     @classmethod
-    def load_artifacts(self, artifacts: _CompiledFxArtifacts):
+    def load_artifacts(cls, artifacts: _CompiledFxArtifacts):
         if artifacts.version != _CompiledFxArtifacts.version:
             raise RuntimeError(f'Unsupported artifacts version: {artifacts.version}, '
                                f'expected: {_CompiledFxArtifacts.version}.')
         from torchair.inference._cache_compiler import _compile_py_code
         compiled_mod = _compile_py_code(artifacts.py_code)
-        # TODO: load compiled kernel bundle here
         return _CompiledFxGraph(getattr(compiled_mod, 'kernel'))
 
     def dump_artifacts(self):

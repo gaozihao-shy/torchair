@@ -216,8 +216,8 @@ class CacheCompileTest(unittest.TestCase):
                 z = x + y
                 return z
 
-        config = CompilerConfig()
-        npu_backend = torchair.get_npu_backend(compiler_config=config)
+        compiler_config = CompilerConfig()
+        npu_backend = torchair.get_npu_backend(compiler_config=compiler_config)
         model = torch.compile(Model().npu(), backend=npu_backend, dynamic=False, fullgraph=True)
 
         x = torch.tensor([1.0]).npu()
