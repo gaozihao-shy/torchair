@@ -30,6 +30,29 @@ def convert_tensorlist_to_int4(input_data: List[Tensor]):
         w_list = input_data
     return w_list
 
+def convert_weight_to_int4(input_data: List[Tensor], trans: bool):
+    input_dtype = input_data[0].dtype
+    w_list = []
+    opp_ver = get_cann_opp_version()
+    second_dot_index = opp_ver.find('.', opp_ver.find('.') + 1)
+    opp_ver = float(opp_ver[:second_dot_index])
+    if input_dtype == DataType.DT_INT32:
+        for w_item in input_data:
+            const_w = ge.Const([1] * (w_item.rank - 1) + [8])
+            perm = [i for i in range(w_item.rank)]
+            perm[-1], perm[-2] = perm[-2], perm[-1]
+            if trans:
+                w_item = ge.Transpose(w_item, perm)
+            shape_w = ge.Shape(w_item)
+            shape_w = ge.Mul(shape_w, const_w)
+            new_w = ge.Bitcast(w_item, type=DataType.DT_INT4)
+            new_w = ge.Reshape(new_w, shape_w)
+            if trans:
+                new_w = ge.Transpose(new_w, perm)
+            w_list.append(new_w)
+    else:
+        w_list = input_data
+    return w_list
 
 def convert_scale_tensorlist(scales: List[Tensor]):
     scale_type = scales[0].dtype
@@ -133,8 +156,12 @@ def conveter_npu_npu_grouped_matmul(
     if group_list is not None and not isinstance(group_list, Tensor):
         group_list = dtype_promote(group_list, target_dtype=torch.int64)
 
-    w_list = convert_tensorlist_to_int4(weight)
-    x_list = convert_tensorlist_to_int4(x)
+    if (x_dtype== DataType.DT_FLOAT16 or x_dtype == DataType.DT_BF16) and w_dtype == DataType.DT_INT32:
+        trans_w = x[0].symsize[-1] == weight[0].symsize[-2] * 8 and weight[0].dtype == DataType.DT_INT32
+        w_list = convert_weight_to_int4(weight, trans_w)
+    else:
+        w_list = convert_tensorlist_to_int4(weight)
+        x_list = convert_tensorlist_to_int4(x)
 
     return ge.GroupedMatmul(x_list, w_list, bias, scale, offset, antiquant_scale, antiquant_offset, group_list,
                             per_token_scale, split_item=split_item, dtype=y_dtype, transpose_weight=False,
