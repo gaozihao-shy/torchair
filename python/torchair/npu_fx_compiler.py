@@ -38,7 +38,6 @@ from torchair._utils.error_code import pretty_error_msg
 from torchair._utils.graph_transform_observer import GraphTransformObserver
 from torchair._utils.debug_utils import compiler_status, wrap_compiler_type, dump_fx_safety, GraphObserver, DebugContext
 from torchair.inference._gear_utils import get_dim_gears, set_dim_gears, guard_gears_shape
-
 aten = torch.ops.aten
 
 
@@ -278,9 +277,10 @@ def _view_to_reshape(graph_module: torch.fx.GraphModule):
             node.target = torch.ops.aten.reshape.default
 
 
-def _optimize_fx(graph_module: torch.fx.GraphModule, config: CompilerConfig, example_inputs, ctx: DebugContext):
+def _optimize_fx(graph_module: torch.fx.GraphModule, config: CompilerConfig, example_inputs, observer: GraphObserver):
     # More optimization passes here
-    observer = GraphObserver(ctx._path, ctx._phase, graph_module, example_inputs, config)
+    observer.gm = graph_module
+    
     if config.post_grad_custom_pre_pass:
        observer.apply_gm_pass_and_save(config.post_grad_custom_pre_pass, "pre_grad_passes")
 
@@ -411,7 +411,7 @@ class _NpuFxCompiler:
         self.config = compiler_config
 
     @pretty_error_msg
-    def __call__(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor], ctx: DebugContext):
+    def __call__(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor]):
         """
         Compiles the FX graph into an NPU-compatible graph.
 
@@ -422,7 +422,7 @@ class _NpuFxCompiler:
         Returns:
             _GmRunner: Runner wrapping the compiled graph.
         """
-        return self._get_compiled_gm(gm, example_inputs, ctx)
+        return self._get_compiled_gm(gm, example_inputs)
 
     @pretty_error_msg
     def codegen(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor], *,
@@ -440,7 +440,7 @@ class _NpuFxCompiler:
         logger.debug('Codegen for %s successfully, code:\n%s.', gm_runner.runner.graph.name, code)
         return code
 
-    def _get_compiled_gm(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor], ctx: DebugContext):
+    def _get_compiled_gm(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor]):
         """
         Internal method to generate the compiled graph module.
 
@@ -451,7 +451,8 @@ class _NpuFxCompiler:
         Returns:
             _GmRunner: Runner wrapping the compiled graph.
         """
-        observer = GraphObserver(ctx._path, ctx._phase, gm, example_inputs, self.config)
+
+        observer = GraphObserver(gm, example_inputs, self.config)
 
         if int(self.config.export.experimental.enable_lite_export.value):
             from torchair._ge_concrete_graph.ge_converter import lite
@@ -480,9 +481,9 @@ class _NpuFxCompiler:
                                        name="graph_" + str(_next_unique_graph_id()))
             return _GmRunner(data_dumper)
 
-        return _GmRunner(self._gen_compiled_gm(gm, example_inputs, ctx))
+        return _GmRunner(self._gen_compiled_gm(gm, example_inputs, observer))
 
-    def _gen_compiled_gm(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor], ctx: DebugContext):
+    def _gen_compiled_gm(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor], observer: GraphObserver):
         logger.info(f'compiler inputs')
         for i, inp in enumerate(example_inputs):
             logger.info('  input %s: %s', i, inp)
@@ -511,7 +512,7 @@ class _NpuFxCompiler:
             raise ValueError(f"Unsupported npu backend mode: {self.config.mode.value}.")
 
         # do common optimization for fx graph based on config
-        optimized_gm = _optimize_fx(mutable_gm, self.config, example_inputs, ctx)
+        optimized_gm = _optimize_fx(mutable_gm, self.config, example_inputs, observer)
         graph.save_fx_graph(optimized_gm)
 
         concrete_graph: ConcreteGraphBase = _NpuGraphConverter(
@@ -564,35 +565,28 @@ def _get_partition_fn(compiler_config: CompilerConfig):
     return default_partition
 
 
-def _wrap_compiler(compiler: Callable, compiler_config: CompilerConfig, folder_path: str):
+def _wrap_compiler(compiler: Callable, compiler_config: CompilerConfig):
     @functools.wraps(compiler)
     def wrapped_compiler(
             gm: torch.fx.GraphModule,
             example_inputs: List[torch.Tensor],
-            is_inference: bool,
-            ctx: DebugContext
+            is_inference: bool
     ):
         if is_inference and compiler_config.experimental_config.npu_fx_pass:
             _npu_joint_graph_passes(gm)
-        return compiler(gm, example_inputs, ctx=ctx)
+        return compiler(gm, example_inputs)
 
     @functools.wraps(compiler)
     def joint_compiler(
             gm: torch.fx.GraphModule,
-            example_inputs: List[torch.Tensor],
-            ctx: DebugContext
+            example_inputs: List[torch.Tensor]
     ):
         if compiler_config.experimental_config.npu_fx_pass:
             _npu_joint_graph_passes(gm)
-        return compiler(gm, example_inputs, ctx=ctx)
+        return compiler(gm, example_inputs)
 
-    fw_ctx = DebugContext(folder_path, "forward")
-    inference_ctx = DebugContext(folder_path, "inference")
-    joint_compiler_ctx = DebugContext(folder_path, "joint")
-
-    fw_compiler = functools.partial(wrapped_compiler, is_inference=False, ctx=fw_ctx)
-    inference_compiler = functools.partial(wrapped_compiler, is_inference=True, ctx=inference_ctx)
-    joint_compiler = functools.partial(wrapped_compiler, ctx=joint_compiler_ctx)
+    fw_compiler = functools.partial(wrapped_compiler, is_inference=False)
+    inference_compiler = functools.partial(wrapped_compiler, is_inference=True)
     return fw_compiler, inference_compiler, joint_compiler
 
 
@@ -648,17 +642,16 @@ def _npu_backend(gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor],
     Returns:
         Any: Compiled graph runner.
     """
+    
     if compiler_config is None:
         compiler_config = CompilerConfig()
     compiler = get_compiler(compiler_config)
 
-    from torch._dynamo.utils import get_debug_dir
-    from torch._functorch.aot_autograd import get_aot_graph_name
-    folder_path =  os.path.join(get_debug_dir(), "torchair", get_aot_graph_name())  
+    
+    folder_path =  os.path.join(DebugContext.next_path())  
     dump_fx_safety(gm, os.path.join(folder_path, "dynamo_out_graph.txt"))
 
-    fw_compiler, inference_compiler, joint_compiler = _wrap_compiler(compiler, compiler_config, folder_path)
-    compiler = wrap_compiler_type(compiler, folder_path, "backward")
+    fw_compiler, inference_compiler, joint_compiler = _wrap_compiler(compiler, compiler_config)
 
     inputs_custom_attr = _get_inputs_custom_attr(example_inputs)
     fw_compiler = _set_inputs_custom_attr_to_compiler(fw_compiler, inputs_custom_attr)
