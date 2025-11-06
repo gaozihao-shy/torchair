@@ -1,8 +1,7 @@
 from contextlib import contextmanager
 import os
 from torch._dynamo.utils import get_debug_dir
-from torch._functorch.aot_autograd import get_aot_graph_name
-
+from torch._functorch.aot_autograd import get_aot_graph_name,get_aot_compilation_context
 import threading
 compiler_status = threading.local()
 from torchair.core.utils import logger 
@@ -10,29 +9,44 @@ from torch.fx.graph_module import GraphModule
 from torchair._ge_concrete_graph.utils import dump_graph
 from torchair.ge._ge_graph import GeGraph
 from typing import Union
-from torchair._utils.path_manager import PathManager
 from functools import partial
+import itertools
 
-
-class DebugContext:
+class DebugContext():
     """
-    A context manager class for creating and managing debug directories during compiler execution
+    Generate a model name from the GraphModule.
     """
+    COUNT = -1
+    @classmethod
+    def current_path(cls) -> str:
+        return os.path.join(get_debug_dir(), "torchair", f"model_{cls.COUNT:03d}")
+    
+    @classmethod
+    def next_path(cls) -> str:
+        get_aot_graph_name()
+        cls.COUNT += 1
+        folder_path =  os.path.join(get_debug_dir(), "torchair", f"model_{cls.COUNT:03d}")  
+        return folder_path  
+    
 
-    def __init__(self, folder_path, phase) -> None:
-        self._phase = phase
-        self._path = os.path.join(folder_path, f"{self._phase}")
+def get_phase(graph_being_compiled):
+    phase = "other"
+    if len(graph_being_compiled) > 0:
+        parts = graph_being_compiled[0].rsplit('_', 1)[-1]
+        if len(parts) >= 1:
+            phase = parts
+    return phase
 
 class GraphObserver:
     '''
     Custom FX Pass observer to print debug information before and after FX Pass execution.
     '''
     _counter = 0
-    def __init__(self, folder_path: str, phase: str, gm: GraphModule, example_inputs, config) -> None:
+    def __init__(self, gm: GraphModule, example_inputs, config) -> None:
 
-        self._phase = phase
-        self._path = os.path.join(folder_path, f"{self._phase}")
-
+        graph_being_compiled, _, nth_graph = get_aot_compilation_context()
+        self._phase = get_phase(graph_being_compiled)
+        self._path = os.path.join(DebugContext.current_path(), f"{self._phase}_{nth_graph}")
         self.gm = gm
         self.example_inputs = example_inputs
         self.config = config
@@ -47,16 +61,6 @@ class GraphObserver:
             raise exc_val.with_traceback(exc_tb)
 
     def apply_gm_pass_and_save(self, pass_fn, msg: str):
-        """
-        The Custom FX Pass input parameter is :
-        pass_fn(gm):
-         wrapped_recover = partial(
-        lambda fn, gm, example_inputs, config: fn(gm),  # 匿名函数忽略多余的 args
-        recover_view_inplace_pattern  # 第一个参数固定为原函数
-        )
-        
-        """
-       
         res = pass_fn(self.gm, self.example_inputs, self.config)
         self.dump_gm(self.gm, msg)
         return res
@@ -67,18 +71,17 @@ class GraphObserver:
             apply_gegraph_pass(self, pass_fn, example_inputs, config):
         """
         res = pass_fn(self.graph, self.example_inputs, self.config)
-        self.dump_pbtxt(res, msg)
+        
+        os.makedirs(self._path, exist_ok=True)
+        file_name = f"{self._counter:03d}_aot_{self._phase}_{msg}.pbtxt"
+        dump_graph(os.path.join(self._path, file_name), self.graph)
+        self._counter += 1
         return res
     
-    def dump_pbtxt(self, graph: GeGraph, msg: str):
-        if self._counter == 0:
-            os.makedirs(self._path, exist_ok=True)
-        file_name = f"{self._counter:03d}_aot_{self._phase}_{msg}.pbtxt"
-        dump_graph(os.path.join(self._path, file_name), graph)
-        self._counter += 1
-        return
-
     def dump_gm(self, gm: GraphModule, msg: str):
+        """
+        非pass函数且需要序号调用
+        """
         dump_fx_safety(gm, os.path.join(self._path, f"{self._counter:03d}_aot_{self._phase}_{msg}.txt"))
         self._counter += 1
         return
@@ -88,9 +91,9 @@ def wrap_compiler_type(compiler, folder_path: str, phase: str):
     a decorator to wrap compiler functions with DebugCompilerContext
     """
     def wrapped(*args, **kwargs):
-        with DebugContext(folder_path, phase) as ctx:
-            wrapped_compiler = partial(compiler, *args, **kwargs, ctx=ctx)
-            return wrapped_compiler()
+        ctx = DebugContext(folder_path, phase)
+        wrapped_compiler = partial(compiler, *args, **kwargs, ctx=ctx)
+        return wrapped_compiler()
     return wrapped
 
 def dump_fx_safety(gm, file_path: str = None):
