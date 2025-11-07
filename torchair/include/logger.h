@@ -11,7 +11,7 @@
 #include <iomanip>
 #include <chrono>
 #include <ctime>
-#include "core/npu_wrapper.h"
+#include "tng_status.h"
 
 namespace tng {
 constexpr int32_t time_width = 3;
@@ -73,7 +73,7 @@ class Logger : public std::basic_ostringstream<char> {
     size_t cur_pos = 0U;
     size_t original_str_len = str().length();
 
-    std::string log_path = cpp_tng::GetDebugLogPath();
+    std::string log_path = tng::GetDebugLogPath();
     const bool write_to_file = !log_path.empty();
     while ((cur_pos = str().find('\n', cur_pos)) != std::string::npos) {
       const std::string line = str().substr(prev_pos, cur_pos - prev_pos);

@@ -14,6 +14,14 @@
 namespace tng {
 static const std::set<char> valid_log_levels = {'0', '1', '2', '3', '4'};
 
+static std::string torchair_debug_log_path = "";
+void SetDebugLogPath(const std::string& path) {
+  torchair_debug_log_path = path;
+}
+const std::string& GetDebugLogPath() {
+  return torchair_debug_log_path;
+}
+
 int32_t Logger::kLogLevel = []() -> int32_t {
   auto env_val = std::getenv("TNG_LOG_LEVEL");
   if (env_val) {
