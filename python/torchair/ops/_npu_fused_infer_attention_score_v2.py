@@ -298,7 +298,7 @@ def infer_attention_out_shape(attention_out_layout, query, query_layout, num_hea
     return attention_out
 
 def infer_lse_out_shape(query, input_layout, query_layout, num_heads):
-    lse_out = torch.empty_like(query, dtype=query.dtype, device='meta')
+    lse_out = torch.empty([0], dtype=torch.float32, device='meta')
     if input_layout == "TND" or input_layout == "NTD" or input_layout == "TND_NTD" or input_layout == "NTD_TND":
         t, n1 = get_query_t_n(query, query_layout)
         lse_out = torch.empty([t, n1, 1], dtype=torch.float32, device='meta')
@@ -322,12 +322,23 @@ def npu_fused_infer_attention_score_v2_meta_impl(query, key, value, *, query_rop
 
     value_d = get_value_d(block_table, value, query, query_layout, num_key_value_heads)
 
-    attention_out = infer_attention_out_shape(attention_out_layout, query, query_layout, num_query_heads, value_d)
+    tmp_out = infer_attention_out_shape(attention_out_layout, query, query_layout, num_query_heads, value_d)
 
-    lse_out = infer_lse_out_shape(query, input_layout, query_layout, num_query_heads)
-    lse_out_null = torch.empty([0], dtype=torch.float32, device='meta')
+    if quant_scale_out is not None:
+        attention_out = torch.empty_like(tmp_out, dtype=torch.int8)
+    elif query.dtype == torch.int8:
+        if query_rope is not None:
+            attention_out = torch.empty_like(tmp_out, dtype=query_rope.dtype)
+        else:
+            attention_out = torch.empty_like(tmp_out, dtype=torch.half)
+    else:
+        attention_out = torch.empty_like(tmp_out, dtype=query.dtype)
+
+    tmp_lse_out = infer_lse_out_shape(query, input_layout, query_layout, num_query_heads)
 
     if return_softmax_lse:
-        return attention_out, lse_out
+        lse_out = torch.empty_like(tmp_lse_out, dtype=torch.float32)
     else:
-        return attention_out, lse_out_null
+        lse_out = torch.empty([0], dtype=torch.float32, device='meta')
+
+    return attention_out, lse_out
