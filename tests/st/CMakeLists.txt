@@ -23,7 +23,6 @@ add_custom_command(OUTPUT ST_TESTCASES
         VERBATIM)
 
 add_custom_target(run_torchair_py_cases ALL
-        COMMAND ${PYTHON_BIN_PATH} -m unittest torchair_debug_log_st
         # COMMAND ${PYTHON_BIN_PATH} -m unittest torchair_st
         # COMMAND ${PYTHON_BIN_PATH} -m unittest torchair_scope_st
         # COMMAND ${PYTHON_BIN_PATH} -m unittest torchair_export_st
@@ -38,6 +37,7 @@ add_custom_target(run_torchair_py_cases ALL
         # COMMAND ${PYTHON_BIN_PATH} -m unittest torchair_fx_pattern_st
         # COMMAND ${PYTHON_BIN_PATH} -m unittest torchair_aclgraph_st
         # COMMAND ${PYTHON_BIN_PATH} -m unittest torchair_print_detail_st
+        COMMAND ${PYTHON_BIN_PATH} -m unittest torchair_debug_log_st
         DEPENDS install_torchair ST_TESTCASES
         VERBATIM)
 

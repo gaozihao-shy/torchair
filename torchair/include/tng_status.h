@@ -1,6 +1,13 @@
 #ifndef TORCH_AIR_TORCH_AIR_CONCRETE_GRAPH_TNG_STATUS_H_
 #define TORCH_AIR_TORCH_AIR_CONCRETE_GRAPH_TNG_STATUS_H_
 
+#include <string>
+
+namespace cpp_tng {
+    void SetDebugLogPath(const std::string& path);
+    const std::string& GetDebugLogPath();
+}
+
 namespace tng {
 class Status {
  public:

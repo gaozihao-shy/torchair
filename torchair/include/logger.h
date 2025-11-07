@@ -11,7 +11,7 @@
 #include <iomanip>
 #include <chrono>
 #include <ctime>
-#include "core/npu_wrapper.h"
+#include "tng_status.h"
 
 namespace tng {
 constexpr int32_t time_width = 3;
