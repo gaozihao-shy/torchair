@@ -21,18 +21,34 @@ TORCHAIR_CPP_PATTERNS = [
     r"(?i)executor.cpp"
 ]
 
+
 def check_logs(pattern_list: list, logs: str) -> bool:
     for pattern in pattern_list:
         if re.search(pattern, logs):
             return True
     return False
 
+
+def _safe_remove(path: str):
+    """使用 os.remove 安全删除文件（不存在/权限/是目录等情况均忽略）。"""
+    try:
+        os.remove(path)
+    except FileNotFoundError:
+        pass
+    except IsADirectoryError:
+        pass
+    except PermissionError:
+        pass
+    except OSError:
+        pass
+
+
 def add_sample():
-    import torch
     import torchair
     from torch._dynamo.utils import get_debug_dir
     config = torchair.CompilerConfig()
     npu_backend = torchair.get_npu_backend(compiler_config=config)
+
     class Model(torch.nn.Module):
         def forward(self, x, y):
             return torch.add(x, y)
@@ -42,6 +58,7 @@ def add_sample():
     x = torch.randn(2, 2)
     y = torch.randn(2, 2)
     model(x, y)
+
 
 class TestLogDebug(unittest.TestCase):
     _exit_stack: contextlib.ExitStack
@@ -87,6 +104,9 @@ class TestLogDebug(unittest.TestCase):
             log_content = log_file.read()
         self.assertTrue(check_logs(TORCHAIR_PY_PATTERNS, log_content))
         self.assertTrue(check_logs(TORCHAIR_CPP_PATTERNS, log_content))
+
+        self.addCleanup(_safe_remove, torch_compile_debug_pid_torchair_debuglog_path)
+        _safe_remove(torch_compile_debug_pid_torchair_debuglog_path)
 
     def test_no_input(self):
         launcher = (
