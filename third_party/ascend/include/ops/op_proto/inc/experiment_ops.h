@@ -3781,28 +3781,27 @@ REG_OP(DequantSwigluQuant)
     .OP_END_FACTORY_REG(DequantSwigluQuant)
 
 /**
- * @brief compute softmax and topk for moe input.
- * @par Inputs:
- * @li x: A 2D Tensor. Type is:BFloat16, Float16 or Float32. Format support ND.
- * @li bias: A 2D Tensor. Type is:BFloat16, Float16 or Float32. Format support ND.
- * @par Outputs:
- * @li y: A Tensor. Type is:BFloat16, Float16 or Float32. The data type must be the same as that of x.
-     The size of the non-1 axis must be the same as that of the corresponding axis of x.
-        The size of the -1 axis must be the same as that of k. Format support ND.
-* @li expert_idx: A Tensor. Type is:Int32. The shape must be the same as that of y. Format support ND.
-* @li out: A Tensor. Type is:Float32. The shape must be the same as that of x. Format support ND.
+* @brief Activation function of SwiGlu with clipping.
+
+* @par Inputs:
+* Two inputs, including:
+* @li x: A tensor. Type is bfloat16, float16, float32.
+* @li group_index: An optional tensor. Shape is (N,). Type is int64. 
+
+* @par Outputs:
+* one output, including:
+* y: A tensor. Type is bfloat16, float16, float32.
+
 * @par Attributes:
-* @li k: Required parameter. Type is:Int32. The value must greater than 0 and less than or equal to the size
-        of the -1 axis of x, and k must not greater than 1024.
-* @li k_group: Optional parameter. Type is:Int32.
-* @li group_count: Optional parameter. Type is:Int32.
-* @li group_select_mode: Optional parameter. Type is:Int32.
-* @li renorm: Optional parameter. Type is:Int32.
-* @li out_flag: Optional parameter. Type is:Bool.
-* @li routed_scaling_factor: Optional parameter. Type is:Float32.
-* @li eps: Optional parameter. Type is:Float32.
-* @par Restrictions:
-* Warning: THIS FUNCTION IS EXPERIMENTAL. Please do not use.
+* Five attributes, including:
+* @li dim: An optional int. The dimension to be split, value in [-xDim, xDim-1], default is -1.
+* @li alpha: An optional float. The activation coefficient for the GLU activation function, default is 1.702.
+* @li limit: An optional float. The threshold limit for SWIGLU input, default is 7.0.
+* @li bias: An optional float. The bias applied during SWIGLU linear computation, default is 1.0.
+* @li interleaved: An optional bool. The way of splitting x: true for interleaved splitting, false for front-back splitting, default is true.
+
+* @attention Constraints:
+* The dim dimension of x must be divisible by 2, and the dim dimension of y must be equal to the dim dimension of x divided by 2.
 */
 REG_OP(ClippedSwiglu)
     .INPUT(x, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
