@@ -22,15 +22,6 @@
 #include "llm_datadist/llm_datadist.h"
 #include "cann_ir_ability.h"
 
-namespace cpp_tng {
-  static std::string torchair_debug_log_path = "";
-  void SetDebugLogPath(const std::string& path) {
-    torchair_debug_log_path = path;
-  }
-  const std::string& GetDebugLogPath() {
-    return torchair_debug_log_path;
-  }
-}
 namespace py = pybind11;
 namespace npu {
 PYBIND11_MODULE(_torchair, m) {
@@ -56,7 +47,7 @@ PYBIND11_MODULE(_torchair, m) {
 
   (void)m.def("AclopStopDumpArgs", &tng::AclopStopDumpArgs);
 
-  (void)m.def("SetDebugLogPath", &cpp_tng::SetDebugLogPath);
+  (void)m.def("SetDebugLogPath", &tng::SetDebugLogPath);
 
   py::class_<tng::TorchNpuGraphBase>(m, "TorchNpuGraphBase")
     .def(py::init<const std::string &>())
