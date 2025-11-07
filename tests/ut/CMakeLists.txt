@@ -18,6 +18,15 @@ target_link_options(torchair_ut_main PRIVATE -Wl,--copy-dt-needed-entries)
 
 #todo: Add ${NPU_EXECUTOR_SOURCES} once it's stub ready
 add_library(torchair_ut_lib SHARED ${LIB_SOURCES})
+target_include_directories(torchair_ut_lib PRIVATE
+    ${TORCHAIR_SRC_DIR}/torchair          
+    ${TORCHAIR_SRC_DIR}/torchair/include  
+)
+
+target_include_directories(torchair_ut_main PRIVATE
+    ${TORCHAIR_SRC_DIR}/torchair
+    ${TORCHAIR_SRC_DIR}/torchair/include
+)
 file(STRINGS "${CMAKE_CURRENT_LIST_DIR}/../../tools/COMPILE_FLAGS" CUSTOM_COMPILE_FLAGS)
 foreach (COMPILE_FLAG ${CUSTOM_COMPILE_FLAGS})
     target_compile_options(torchair_ut_lib PRIVATE ${COMPILE_FLAG})
