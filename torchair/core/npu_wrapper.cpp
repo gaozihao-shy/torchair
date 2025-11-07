@@ -21,6 +21,7 @@
 #include "torchair.h"
 #include "llm_datadist/llm_datadist.h"
 #include "cann_ir_ability.h"
+#include "core/npu_wrapper.h"
 
 namespace cpp_tng {
   static std::string torchair_debug_log_path = "";
