@@ -6,7 +6,17 @@ import sys
 import os
 import threading
 from datetime import datetime
+from torch._dynamo.utils import get_debug_dir
 
+
+def _create_debug_info_path() -> str:
+    if os.getenv("TORCH_COMPILE_DEBUG") != "1":
+        return
+    base_dir = os.path.join(get_debug_dir(), "torchair")
+    os.makedirs(base_dir, exist_ok=True)
+    return base_dir
+
+create_debug_info_path = _create_debug_info_path()
 
 EVENT_LEVEL = 35
 logging.addLevelName(EVENT_LEVEL, 'EVENT')
@@ -44,7 +54,7 @@ def _get_logger(*, level=logging.ERROR, output=sys.stdout, file=None, name=None)
         torchair_logger.addHandler(console_handler)
 
     if file:
-        file_handler = logging.FileHandler(file)
+        file_handler = logging.FileHandler(file, encoding='utf-8', delay=False)
         file_handler.setFormatter(formatter)
         torchair_logger.addHandler(file_handler)
 
@@ -56,5 +66,13 @@ def _get_logger(*, level=logging.ERROR, output=sys.stdout, file=None, name=None)
 
     return torchair_logger
 
+debug_log_path = os.path.join(create_debug_info_path, "debug.log") if create_debug_info_path else None
+if debug_log_path:
+    from torchair.core import _torchair
+    _torchair.SetDebugLogPath(debug_log_path)
 
-logger = _get_logger(name="torchair")
+logger = _get_logger(
+    name="torchair",
+    file=debug_log_path,
+    level=logging.DEBUG if os.getenv("TORCH_COMPILE_DEBUG") == "1" else logging.ERROR
+)
