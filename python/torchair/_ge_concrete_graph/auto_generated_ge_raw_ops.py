@@ -81274,17 +81274,17 @@ def GroupedMatmulSwigluQuantV2(x: Tensor,
     )
 
 
-# This api is auto-generated from IR SparseFlashAttentionAntiquant
+# This api is auto-generated from IR KvQuantSparseFlashAttention
 @auto_convert_to_tensor([False, False, False, False, False, False, False, False, False],
                         [False, False, False, False, True, True, True, True, True])
-def SparseFlashAttentionAntiquant(query: Tensor, key: Tensor, value: Tensor, sparse_indices: Tensor,
+def KvQuantSparseFlashAttention(query: Tensor, key: Tensor, value: Tensor, sparse_indices: Tensor,
     key_dequant_scale: Optional[Tensor], value_dequant_scale: Optional[Tensor], block_table: Optional[Tensor],
     actual_seq_lengths_query: Optional[Tensor], actual_seq_lengths_kv: Optional[Tensor], *,
     scale_value: float=1.000000, key_quant_mode: int=1, value_quant_mode: int=1, sparse_block_size: int=1,
     layout_query: str="BSND", layout_kv: str="BSND", sparse_mode: int=3, pre_tokens: int=2147483647,
     next_tokens: int=2147483647, attention_mode: int=0, quant_scale_repo_mode: int=0, tile_size: int=0,
     rope_head_dim: int=0, dependencies=[], node_name=None):
-    """REG_OP(SparseFlashAttentionAntiquant)\n
+    """REG_OP(KvQuantSparseFlashAttention)\n
     .INPUT(query, TensorType({DT_FLOAT16, DT_BF16}))
     .INPUT(key, TensorType({DT_INT8}))
     .INPUT(value, TensorType({DT_INT8}))
@@ -81343,12 +81343,12 @@ def SparseFlashAttentionAntiquant(query: Tensor, key: Tensor, value: Tensor, spa
     ]
 
     return ge_op(
-        op_type="SparseFlashAttentionAntiquant",
+        op_type="KvQuantSparseFlashAttention",
         inputs=inputs,
         attrs=attrs,
         outputs=outputs,
         dependencies=dependencies,
-        ir=IrDef("SparseFlashAttentionAntiquant")\
+        ir=IrDef("KvQuantSparseFlashAttention")\
         .input("query", "DT_BF16, DT_FLOAT16")\
         .input("key", "DT_INT8")\
         .input("value", "DT_INT8")\

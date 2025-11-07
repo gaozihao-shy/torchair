@@ -2,8 +2,8 @@ from torchair._ge_concrete_graph.ge_converter.converter_utils import *
 
 
 
-@register_fx_node_ge_converter(torch.ops.npu.npu_sparse_flash_attention_antiquant.default)
-def convert_npu_sparse_flash_attention_antiquant(
+@register_fx_node_ge_converter(torch.ops.npu.npu_kv_quant_sparse_flash_attention.default)
+def convert_npu_kv_quant_sparse_flash_attention(
     query: Tensor,
     key: Tensor,
     value: Tensor,
@@ -29,7 +29,7 @@ def convert_npu_sparse_flash_attention_antiquant(
     rope_head_dim: int = 64,
     meta_outputs: TensorSpec = None,
 ):
-    return ge.SparseFlashAttentionAntiquant(query, key, value, sparse_indices, key_dequant_scale=key_dequant_scale,
+    return ge.KvQuantSparseFlashAttention(query, key, value, sparse_indices, key_dequant_scale=key_dequant_scale,
         value_dequant_scale=value_dequant_scale, block_table=block_table,
         actual_seq_lengths_query=actual_seq_lengths_query, actual_seq_lengths_kv=actual_seq_lengths_kv,
         scale_value=scale_value, key_quant_mode=key_quant_mode, value_quant_mode=value_quant_mode,
