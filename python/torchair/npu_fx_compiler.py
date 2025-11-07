@@ -37,7 +37,7 @@ from torchair._utils.custom_aot_functions import aot_module_simplified_joint
 from torchair._utils import add_npu_patch, get_npu_default_decompositions
 from torchair._utils.error_code import pretty_error_msg
 from torchair._utils.graph_transform_observer import GraphTransformObserver
-from torchair._utils.debug_utils import compiler_status, wrap_compiler_type, dump_fx_safety, GraphObserver, DebugContext, cur_model_name
+from torchair._utils.debug_utils import dump_fx_safety, GraphObserver, DebugContext, wrap_debug_compilers
 from torchair.inference._gear_utils import get_dim_gears, set_dim_gears, guard_gears_shape
 aten = torch.ops.aten
 
@@ -430,7 +430,7 @@ class _NpuFxCompiler:
         self.config = compiler_config
 
     @pretty_error_msg
-    def __call__(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor], ctx: DebugContext):
+    def __call__(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor]):
         """
         Compiles the FX graph into an NPU-compatible graph.
 
@@ -441,7 +441,7 @@ class _NpuFxCompiler:
         Returns:
             _CompiledFxGraph: Runner wrapping the compiled graph.
         """
-        return self._get_compiled_gm(gm, example_inputs, ctx)
+        return self._get_compiled_gm(gm, example_inputs)
 
     @pretty_error_msg
     def codegen(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor], *,
@@ -459,7 +459,7 @@ class _NpuFxCompiler:
         logger.debug('Codegen for %s successfully, code:\n%s.', gm_runner.runner.graph.name, code)
         return code
 
-    def _get_compiled_gm(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor], ctx: DebugContext):
+    def _get_compiled_gm(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor]):
         """
         Internal method to generate the compiled graph module.
 
@@ -470,17 +470,14 @@ class _NpuFxCompiler:
         Returns:
             _CompiledFxGraph: Runner wrapping the compiled graph.
         """
-
-        observer = GraphObserver(ctx, gm, example_inputs, self.config)
-
         if int(self.config.export.experimental.enable_lite_export.value):
             from torchair._ge_concrete_graph.ge_converter import lite
 
         if self.config.debug.fx_summary.enabled and self.config.mode.value == "reduce-overhead":
             logger.warning(f"The fx_summary csv files will not be generated in reduce-overhead mode.")
 
-        if observer._phase != "joint":
-            observer.dump_gm(gm, "graph")
+        observer = GraphObserver(gm, example_inputs, self.config)
+        observer.dump_gm(gm, "graph")
 
         if self.config.debug.fx_summary.enabled and self.config.mode.value == "max-autotune":
             _summarize_fx_graph(
@@ -500,7 +497,7 @@ class _NpuFxCompiler:
                                        name="graph_" + str(_next_unique_graph_id()))
             return _CompiledFxGraph(data_dumper)
 
-        return _CompiledFxGraph(self._gen_compiled_gm(gm, example_inputs))
+        return _CompiledFxGraph(self._gen_compiled_gm(gm, example_inputs, observer))
 
     def _gen_compiled_gm(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor], observer: GraphObserver):
         logger.info(f'compiler inputs')
@@ -584,35 +581,28 @@ def _get_partition_fn(compiler_config: CompilerConfig):
     return default_partition
 
 
-def _wrap_compiler(compiler: Callable, compiler_config: CompilerConfig, folder_path: str):
+def _wrap_compiler(compiler: Callable, compiler_config: CompilerConfig):
     @functools.wraps(compiler)
     def wrapped_compiler(
             gm: torch.fx.GraphModule,
             example_inputs: List[torch.Tensor],
-            is_inference: bool,
-            ctx: DebugContext
+            is_inference: bool
     ):
         if is_inference and compiler_config.experimental_config.npu_fx_pass:
             _npu_joint_graph_passes(gm)
-        return compiler(gm, example_inputs, ctx=ctx)
+        return compiler(gm, example_inputs)
 
     @functools.wraps(compiler)
     def joint_compiler(
             gm: torch.fx.GraphModule,
-            example_inputs: List[torch.Tensor],
-            ctx: DebugContext,
+            example_inputs: List[torch.Tensor]
     ):
         if compiler_config.experimental_config.npu_fx_pass:
             _npu_joint_graph_passes(gm)
-        return compiler(gm, example_inputs, ctx=ctx)
+        return compiler(gm, example_inputs)
 
-    fw_ctx = DebugContext(folder_path, "forward")
-    inference_ctx = DebugContext(folder_path, "inference")
-    joint_compiler_ctx = DebugContext(folder_path, "joint")
-
-    fw_compiler = functools.partial(wrapped_compiler, is_inference=False, ctx=fw_ctx)
-    inference_compiler = functools.partial(wrapped_compiler, is_inference=True, ctx=inference_ctx)
-    joint_compiler = functools.partial(wrapped_compiler, ctx=joint_compiler_ctx)
+    fw_compiler = functools.partial(wrapped_compiler, is_inference=False)
+    inference_compiler = functools.partial(wrapped_compiler, is_inference=True)
     return fw_compiler, inference_compiler, joint_compiler
 
 
@@ -673,18 +663,20 @@ def _npu_backend(gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor],
         compiler_config = CompilerConfig()
     compiler = get_compiler(compiler_config)
 
-    
-    folder_path =  cur_model_name()
+
+    folder_path =  DebugContext.cur_dump_path()
     dump_fx_safety(gm, os.path.join(folder_path, "dynamo_out_graph.txt"))
 
-    fw_compiler, inference_compiler, joint_compiler = _wrap_compiler(compiler, compiler_config, folder_path)
-    compiler = wrap_compiler_type(compiler, "backward", folder_path)
+    fw_compiler, inference_compiler, joint_compiler = _wrap_compiler(compiler, compiler_config)
 
     inputs_custom_attr = _get_inputs_custom_attr(example_inputs)
     fw_compiler = _set_inputs_custom_attr_to_compiler(fw_compiler, inputs_custom_attr)
     inference_compiler = _set_inputs_custom_attr_to_compiler(inference_compiler, inputs_custom_attr)
 
     partition_fn = _get_partition_fn(compiler_config)
+
+    fw_compiler, compiler, inference_compiler, joint_compiler = wrap_debug_compilers(
+        folder_path, fw_compiler, compiler, inference_compiler, joint_compiler)
 
     if compiler_config.experimental_config.aot_config_enable_joint_graph:
         output_loss_index = int(compiler_config.experimental_config.aot_config_output_loss_index.value)
