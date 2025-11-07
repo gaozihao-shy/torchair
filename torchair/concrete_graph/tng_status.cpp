@@ -11,6 +11,16 @@
 #include "external/graph/types.h"
 #include "external/graph/ascend_string.h"
 
+namespace cpp_tng {
+  static std::string torchair_debug_log_path = "";
+  void SetDebugLogPath(const std::string& path) {
+    torchair_debug_log_path = path;
+  }
+  const std::string& GetDebugLogPath() {
+    return torchair_debug_log_path;
+  }
+}
+
 namespace tng {
 static const std::set<char> valid_log_levels = {'0', '1', '2', '3', '4'};
 
