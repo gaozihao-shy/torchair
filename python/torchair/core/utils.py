@@ -11,7 +11,7 @@ from torch._dynamo.utils import get_debug_dir
 
 def _create_debug_info_path() -> str:
     if os.getenv("TORCH_COMPILE_DEBUG") != "1":
-        return
+        return None
     base_dir = os.path.join(get_debug_dir(), "torchair")
     os.makedirs(base_dir, exist_ok=True)
     return base_dir
