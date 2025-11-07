@@ -81437,7 +81437,7 @@ def SparseFlashAttention(query: Tensor, key: Tensor, value: Tensor,
                          sparse_block_size: int=1,
                          layout_query: str="BSND",
                          layout_kv: str="BSND",
-                         sparse_mode: int=0,
+                         sparse_mode: int=3,
                          attention_mode: int=0,
                          return_softmax_lse: bool=False,
                          dependencies=[], 
@@ -81452,16 +81452,16 @@ def SparseFlashAttention(query: Tensor, key: Tensor, value: Tensor,
     .OPTIONAL_INPUT(actual_seq_lengths_kv, TensorType({DT_INT32}))\n
     .OPTIONAL_INPUT(query_rope, TensorType({DT_FLOAT16, DT_BF16}))\n
     .OPTIONAL_INPUT(key_rope, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .OUTPUT(attention_out, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .OUTPUT(softmax_max, TensorType({DT_FP32}))\n
+    .OUTPUT(softmax_sum, TensorType({DT_FP32}))\n
     .REQUIRED_ATTR(scale_value, Float)\n
     .ATTR(sparse_block_size, Int, 1)\n
     .ATTR(layout_query, String, "BSND")\n
     .ATTR(layout_kv, String, "BSND")\n
-    .ATTR(sparse_mode, Int, 0)\n
+    .ATTR(sparse_mode, Int, 3)\n
     .ATTR(attention_mode, Int, 0)\n
     .ATTR(return_softmax_lse, Bool, false)\n
-    .OUTPUT(attention_out, TensorType({DT_FLOAT16, DT_BF16}))\n
-    .OUTPUT(softmax_max, TensorType({DT_FP32}))\n
-    .OUTPUT(softmax_sum, TensorType({DT_FP32}))\n
     """
 
     #process inputs
@@ -81515,7 +81515,7 @@ def SparseFlashAttention(query: Tensor, key: Tensor, value: Tensor,
         .attr("sparse_block_size", attr.Int(1)) \
         .attr("layout_query", attr.Str("BSND")) \
         .attr("layout_kv", attr.Str("BSND")) \
-        .attr("sparse_mode", attr.Int(0)) \
+        .attr("sparse_mode", attr.Int(3)) \
         .attr("attention_mode", attr.Int(0)) \
         .attr("return_softmax_lse", attr.Bool(False)) \
         .output("attention_out", "DT_FLOAT16, DT_BF16") \
