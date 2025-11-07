@@ -11,11 +11,12 @@
 #include <iomanip>
 #include <chrono>
 #include <ctime>
-#include "core/npu_wrapper.h"
 
 namespace tng {
 constexpr int32_t time_width = 3;
 
+void SetDebugLogPath(const std::string& path);
+const std::string& GetDebugLogPath();
 inline std::string GetCurrentTimeStamp() {
   auto now = std::chrono::high_resolution_clock::now();
   auto time_now = std::chrono::system_clock::to_time_t(now);
@@ -68,42 +69,10 @@ class Logger : public std::basic_ostringstream<char> {
           << GetCurrentTimeStamp() << " [" << f << ":" << line << "]" << syscall(SYS_gettid) << " ";
     prefix_len = str().length();
   }
-  ~Logger() override {
-    size_t prev_pos = 0U;
-    size_t cur_pos = 0U;
-    size_t original_str_len = str().length();
+  ~Logger() override; 
 
-    std::string log_path = cpp_tng::GetDebugLogPath();
-    const bool write_to_file = !log_path.empty();
-    while ((cur_pos = str().find('\n', cur_pos)) != std::string::npos) {
-      const std::string line = str().substr(prev_pos, cur_pos - prev_pos);
-      std::cerr << line << std::endl;
-      if (write_to_file) {
-        std::ofstream log_file(log_path, std::ios::app);
-        if (log_file.is_open()) {
-          log_file << line << std::endl;
-          log_file.close();
-        }
-      }
-      if (cur_pos == original_str_len - 1U) {
-        break;
-      }
-      std::cerr << str().substr(0U, prefix_len);
-      cur_pos++;
-      prev_pos = cur_pos;
-    }
-    if (cur_pos != original_str_len - 1U) {
-      const std::string line = str().substr(prev_pos, original_str_len - prev_pos);
-      std::cerr << line << std::endl;
-      if (write_to_file) {
-        std::ofstream log_file(log_path, std::ios::app);
-        if (log_file.is_open()) {
-          log_file << line << std::endl;
-          log_file.close();
-        }
-      }
-    }
-  }
+private:
+    oid WriteLine(const std::string& line, const std::string& log_path) const;
 };
 
 enum class LogLevel {
