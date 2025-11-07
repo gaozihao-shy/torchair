@@ -32,10 +32,9 @@ int32_t Logger::kLogLevel = []() -> int32_t {
   }
   auto torch_env_val = std::getenv("TORCH_COMPILE_DEBUG");
   if (torch_env_val != nullptr && std::string(torch_env_val) == "1") {
-    return static_cast<int32_t>(tng::LogLevel::DEBUG);
-  }
-  else {
-    return static_cast<int32_t>(tng::LogLevel::ERROR);
+      return static_cast<int32_t>(tng::LogLevel::DEBUG);
+  } else {
+      return static_cast<int32_t>(tng::LogLevel::ERROR);
   }
 }();
 
