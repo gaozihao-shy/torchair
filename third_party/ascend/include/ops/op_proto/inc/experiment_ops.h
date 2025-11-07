@@ -3908,7 +3908,7 @@ REG_OP(ScatterPaKvCache)
     .OP_END_FACTORY_REG(ScatterPaKvCache)
 
 
-REG_OP(SparseFlashAttentionAntiquant)
+REG_OP(KvQuantSparseFlashAttention)
     .INPUT(query, TensorType({DT_FLOAT16, DT_BF16}))
     .INPUT(key, TensorType({DT_INT8}))
     .INPUT(value, TensorType({DT_INT8}))
@@ -3928,10 +3928,10 @@ REG_OP(SparseFlashAttentionAntiquant)
     .ATTR(sparse_mode, Int, 3)
     .ATTR(pre_tokens, Int, 9223372036854775807)
     .ATTR(next_tokens, Int, 9223372036854775807)
-    .ATTR(attention_mode, Int, 2)
+    .ATTR(attention_mode, Int, 0)
     .ATTR(quant_scale_repo_mode, Int, 1)
     .ATTR(tile_size, Int, 128)
     .ATTR(rope_head_dim, Int, 64)
-    .OP_END_FACTORY_REG(SparseFlashAttentionAntiquant)
+    .OP_END_FACTORY_REG(KvQuantSparseFlashAttention)
 }  // namespace ge
 #endif  // OPS_BUILT_IN_OP_PROTO_INC_EXPERIMENT_OPS_H_
