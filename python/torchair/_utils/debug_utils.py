@@ -1,7 +1,8 @@
 from contextlib import contextmanager
 import os
+import copy
 from torch._dynamo.utils import get_debug_dir
-from torch._functorch.aot_autograd import get_aot_graph_name,get_aot_compilation_context
+from torch._functorch.aot_autograd import get_aot_graph_name, get_aot_compilation_context, AOT_COUNTER
 import threading
 compiler_status = threading.local()
 from torchair.core.utils import logger 
@@ -12,22 +13,21 @@ from typing import Union
 from functools import partial
 import itertools
 
+def cur_model_name() -> str:
+    """
+    Generate a model name from the GraphModule.
+    """
+    cp = copy.deepcopy(AOT_COUNTER)
+    folder_path =  os.path.join(get_debug_dir(), "torchair", f"model_{next(cp)}")
+    return folder_path
+
 class DebugContext():
     """
     Generate a model name from the GraphModule.
     """
-    COUNT = -1
-    @classmethod
-    def current_path(cls) -> str:
-        return os.path.join(get_debug_dir(), "torchair", f"model_{cls.COUNT:03d}")
-    
-    @classmethod
-    def next_path(cls) -> str:
-        get_aot_graph_name()
-        cls.COUNT += 1
-        folder_path =  os.path.join(get_debug_dir(), "torchair", f"model_{cls.COUNT:03d}")  
-        return folder_path  
-    
+    def __init__(self, folder_path: str, phase: str) -> None:
+        self.folder_path = folder_path
+        self.phase = phase
 
 def get_phase(graph_being_compiled):
     phase = "other"
@@ -42,28 +42,21 @@ class GraphObserver:
     Custom FX Pass observer to print debug information before and after FX Pass execution.
     '''
     _counter = 0
-    def __init__(self, gm: GraphModule, example_inputs, config) -> None:
-
+    def __init__(self, ctx: DebugContext, gm: GraphModule, example_inputs, config) -> None:
+        
         graph_being_compiled, _, nth_graph = get_aot_compilation_context()
-        self._phase = get_phase(graph_being_compiled)
-        self._path = os.path.join(DebugContext.current_path(), f"{self._phase}_{nth_graph}")
+        self._phase = ctx.phase
+        self._path = os.path.join(ctx.folder_path, f"{self._phase}_{nth_graph}")
         self.gm = gm
         self.example_inputs = example_inputs
         self.config = config
 
-    def __enter__(self):
-        return self
-    
-    def __exit__(self, exc_type, exc_val, exc_tb):
-        if exc_type is None:
-            return True
-        else:
-            raise exc_val.with_traceback(exc_tb)
 
     def apply_gm_pass_and_save(self, pass_fn, msg: str):
         res = pass_fn(self.gm, self.example_inputs, self.config)
         self.dump_gm(self.gm, msg)
         return res
+
 
     def apply_gegraph_pass_and_save(self, pass_fn, msg: str):
         """
@@ -78,6 +71,7 @@ class GraphObserver:
         self._counter += 1
         return res
     
+
     def dump_gm(self, gm: GraphModule, msg: str):
         """
         非pass函数且需要序号调用
@@ -85,6 +79,7 @@ class GraphObserver:
         dump_fx_safety(gm, os.path.join(self._path, f"{self._counter:03d}_aot_{self._phase}_{msg}.txt"))
         self._counter += 1
         return
+
 
 def wrap_compiler_type(compiler, folder_path: str, phase: str):
     """
@@ -95,6 +90,7 @@ def wrap_compiler_type(compiler, folder_path: str, phase: str):
         wrapped_compiler = partial(compiler, *args, **kwargs, ctx=ctx)
         return wrapped_compiler()
     return wrapped
+
 
 def dump_fx_safety(gm, file_path: str = None):
     """
