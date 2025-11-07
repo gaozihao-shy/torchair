@@ -1977,8 +1977,7 @@ class TorchairSt(unittest.TestCase):
         os.environ[key] = "DT_HIFLOAT8"
         initialize_graph_engine()
         from torchair.core import _npu_graph_executor
-        import _privateuse1_backend
-        npu_device = _privateuse1_backend.npu_device()
+        
         torch.utils.rename_privateuse1_backend("npu")
 
         with GeGraph() as graph:
@@ -1999,8 +1998,7 @@ class TorchairSt(unittest.TestCase):
         os.environ[key] = "DT_FLOAT8_E8M0"
         initialize_graph_engine()
         from torchair.core import _npu_graph_executor
-        import _privateuse1_backend
-        npu_device = _privateuse1_backend.npu_device()
+        
         torch.utils.rename_privateuse1_backend("npu")
 
         with GeGraph() as graph:
@@ -2021,8 +2019,7 @@ class TorchairSt(unittest.TestCase):
         os.environ[key] = "DT_FLOAT4_E2M1"
         initialize_graph_engine()
         from torchair.core import _npu_graph_executor
-        import _privateuse1_backend
-        npu_device = _privateuse1_backend.npu_device()
+        
         torch.utils.rename_privateuse1_backend("npu")
 
         with GeGraph() as graph:
@@ -2043,8 +2040,7 @@ class TorchairSt(unittest.TestCase):
         os.environ[key] = "DT_FLOAT4_E1M2"
         initialize_graph_engine()
         from torchair.core import _npu_graph_executor
-        import _privateuse1_backend
-        npu_device = _privateuse1_backend.npu_device()
+        
         torch.utils.rename_privateuse1_backend("npu")
 
         with GeGraph() as graph:
