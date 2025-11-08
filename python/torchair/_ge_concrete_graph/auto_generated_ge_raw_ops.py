@@ -77170,26 +77170,32 @@ def MatmulAllReduce(x1: Tensor,
                     is_trans_b: bool=False,
                     comm_turn: int=0,
                     antiquant_group_size: int=0,
+                    group_size: int = 0,
+                    y_dtype: int = 28, 
+                    comm_quant_mode: int = 0,
                     dependencies=[],
                     node_name=None):
     """REG_OP(MatmulAllReduce)
-    .INPUT(x1, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))\n
-    .INPUT(x2, TensorType({DT_FLOAT16, DT_BF16, DT_INT8, DT_INT4}))\n
-    .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT16, DT_BF16, DT_INT32}))\n
-    .OPTIONAL_INPUT(x3, TensorType({DT_FLOAT16, DT_BF16}))\n
-    .OPTIONAL_INPUT(antiquant_scale, TensorType({DT_FLOAT16, DT_BF16}))\n
-    .OPTIONAL_INPUT(antiquant_offset, TensorType({DT_FLOAT16, DT_BF16}))\n
-    .OPTIONAL_INPUT(dequant_scale, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16, DT_UINT64, DT_INT64}))\n
-    .OPTIONAL_INPUT(pertoken_scale, TensorType({DT_FLOAT}))\n
-    .OPTIONAL_INPUT(comm_quant_scale_1, TensorType({DT_FLOAT16, DT_BF16}))\n
-    .OPTIONAL_INPUT(comm_quant_scale_2, TensorType({DT_FLOAT16, DT_BF16}))\n
-    .OUTPUT(y, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .INPUT(x1, TensorType({DT_FLOAT16, DT_BF16, DT_INT8, DT_HIFLOAT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_FLOAT4_E2M1, DT_FLOAT4_E1M2}))\n
+    .INPUT(x2, TensorType({DT_FLOAT16, DT_BF16, DT_INT8, DT_INT4, DT_HIFLOAT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_FLOAT4_E2M1, DT_FLOAT4_E1M2}))\n
+    .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT16, DT_BF16, DT_INT32, DT_FLOAT}))\n
+    .OPTIONAL_INPUT(x3, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))\n
+    .OPTIONAL_INPUT(antiquant_scale, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))\n
+    .OPTIONAL_INPUT(antiquant_offset, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))\n
+    .OPTIONAL_INPUT(dequant_scale, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16, DT_UINT64, DT_INT64, DT_FLOAT8_E8M0}))\n
+    .OPTIONAL_INPUT(pertoken_scale, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16, DT_FLOAT}))\n
+    .OPTIONAL_INPUT(comm_quant_scale_1, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))\n
+    .OPTIONAL_INPUT(comm_quant_scale_2, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))\n
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))\n
     .REQUIRED_ATTR(group, String)\n
     .ATTR(reduce_op, String, "sum")\n
     .ATTR(is_trans_a, Bool, false)\n
     .ATTR(is_trans_b, Bool, false)\n
     .ATTR(comm_turn, Int, 0)\n
     .ATTR(antiquant_group_size, Int, 0)\n
+    .ATTR(group_size, Int, 0)\n
+    .ATTR(y_dtype, Int, 28)\n
+    .ATTR(comm_quant_mode, Int, 0)\n
     """
 
     op = get_default_ge_graph().op.add()
@@ -77279,6 +77285,9 @@ def MatmulAllReduce(x1: Tensor,
     op.attr["is_trans_b"].b = is_trans_b
     op.attr["comm_turn"].i = comm_turn
     op.attr["antiquant_group_size"].i = antiquant_group_size
+    op.attr["group_size"].i = group_size
+    op.attr["y_dtype"].i = y_dtype
+    op.attr["comm_quant_mode"].i = comm_quant_mode
 
     # process outputs
     output_index = 0
