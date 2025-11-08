@@ -5,6 +5,7 @@ torch_dtype_value_to_ge_proto_type, _ge_dtype_to_ge_proto_dtype
 DTYPE_SUPPORT_LIST_QUANT_FP4 = {DataType.DT_FLOAT4_E1M2, DataType.DT_FLOAT4_E2M1}
 DTYPE_SUPPORT_LIST_QUANT_FP8 = {DataType.DT_FLOAT8_E4M3FN, DataType.DT_FLOAT8_E5M2, DataType.DT_HIFLOAT8}
 
+
 @declare_supported(
     [
         Support(F16(1024, 1024), F16(1024, 1024), "group", reduce_op="sum", bias=F16(1024), comm_turn=0),

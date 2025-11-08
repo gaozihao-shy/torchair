@@ -26,6 +26,7 @@ FP8_TYPES = {
     DataType.DT_FLOAT8_E5M2
 }
 
+
 @declare_supported([
         Support(F16(1024, 1024),
                 F16(1024, 1024),
@@ -79,7 +80,7 @@ def convert_npu_all_gather_quant_mm(
        int group_size=0, bool amax_output=False, int? y_dtype=None,
        int? x1_dtype=None, int? x2_dtype=None, int? x1_scale_dtype=None,
        int? x2_scale_dtype=None) -> (Tensor, Tensor, Tensor)'''
-    check_dtype(self, x2, y_dtype = y_dtype)
+    check_dtype(self, x2, y_dtype=y_dtype)
     group_max = 65535 # 65535是指group_size中的值最大不能超过16位可表示的范围
     group_size = 0
     if group_sizes is not None and isinstance(group_sizes, List):
@@ -131,8 +132,9 @@ def convert_npu_all_gather_quant_mm(
     gather_out.desc.dtype = _ge_dtype_to_ge_proto_dtype(gather_out_dtype)
     return (out, gather_out, amax_out)
 
+
 def check_dtype(x1: Tensor, x2: Tensor, y_dtype: int = None):
     if (x1.dtype != x2.dtype) and x1.dtype in X1_X2_SAME_TYPES:
         raise AssertionError(f"Type of x1:{x1.dtype} and x2:{x2.dtype} must be same.")
-    if  x1.dtype in FP8_TYPES and y_dtype is None:
+    if x1.dtype in FP8_TYPES and y_dtype is None:
         raise AssertionError(f"When type of x1 is {x1.dtype} should input y_dtype.")
