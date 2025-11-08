@@ -126,7 +126,8 @@ def convert_npu_all_gather_quant_mm(
                                                        y_dtype=output_dtype)
     # 对于非原生的torch数据类型需要做类型标注
     out.desc.dtype = torch_dtype_value_to_ge_proto_type(y_dtype)
-    gather_out.desc.dtype = _ge_dtype_to_ge_proto_dtype(self.dtype)
+    gather_out_dtype = DataType.DT_HIFLOAT8 if x1_dtype == torch_npu.hifloat8 else self.dtype
+    gather_out.desc.dtype = _ge_dtype_to_ge_proto_dtype(gather_out_dtype)
     return (out, gather_out, amax_out)
 
 def check_dtype(x1: Tensor, x2: Tensor, y_dtype: int = None):
