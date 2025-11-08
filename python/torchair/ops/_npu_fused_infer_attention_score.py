@@ -243,10 +243,10 @@ def get_query_t_n(query, query_layout):
     return t, n1
 
 
-def get_value_d(block_table, value, query, query_layout, num_key_value_heads):
+def get_value_d(block_table, value, query, query_layout, num_kv_heads):
     if block_table is not None:
         if value.dim() == 3:
-            value_d = value.size(2) // num_key_value_heads
+            value_d = value.size(2) // num_kv_heads
         elif value.dim() == 4:
             value_d = value.size(3)
         elif value.dim() == 5:
@@ -266,7 +266,7 @@ def get_value_d(block_table, value, query, query_layout, num_key_value_heads):
             ),
         )
         if query_layout == "BSH":
-            value_d = value.size(2) // num_key_value_heads
+            value_d = value.size(2) // num_kv_heads
         if query_layout == "BNSD" or query_layout == "BSND":
             value_d = value.size(3)
         if query_layout == "TND" or query_layout == "NTD" or query_layout == "NSD":
