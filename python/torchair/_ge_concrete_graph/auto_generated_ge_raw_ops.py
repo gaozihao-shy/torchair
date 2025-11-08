@@ -77310,6 +77310,7 @@ def MatmulReduceScatter(x1: Tensor,
                         is_trans_a: bool=False,
                         is_trans_b: bool=False,
                         comm_turn: int=0,
+                        rank_size: int=0,
                         dependencies=[],
                         node_name=None):
     """
@@ -77323,6 +77324,7 @@ def MatmulReduceScatter(x1: Tensor,
     .ATTR(is_trans_a, Bool, false)\n
     .ATTR(is_trans_b, Bool, false)\n
     .ATTR(comm_turn, Int, 0)\n
+    .ATTR(rank_size, Int, 0)\n
     """
     op = get_default_ge_graph().op.add()
     op.type = "MatmulReduceScatter"
@@ -77354,6 +77356,7 @@ def MatmulReduceScatter(x1: Tensor,
     op.attr["is_trans_a"].b = is_trans_a
     op.attr["is_trans_b"].b = is_trans_b
     op.attr["comm_turn"].i = comm_turn
+    op.attr["rank_size"].i = rank_size
 
     # process outputs
     output_index = 0
@@ -77480,6 +77483,7 @@ def AllGatherMatmul(x1: Tensor,
                     is_trans_b: bool = False,
                     gather_index: int = 0,
                     comm_turn: int = 0,
+                    rank_size: int = 0,
                     is_gather_out: bool = True,
                     dependencies=[],
                     node_name=None):
@@ -77495,6 +77499,7 @@ def AllGatherMatmul(x1: Tensor,
     .ATTR(is_trans_b, Bool, false)\n
     .ATTR(gather_index, Int, 0)\n
     .ATTR(comm_turn, Int, 0)\n
+    .ATTR(rank_size, Int, 0)\n
     .ATTR(is_gather_out, Bool, true)\n
     """
     op = get_default_ge_graph().op.add()
@@ -77527,6 +77532,7 @@ def AllGatherMatmul(x1: Tensor,
     op.attr["is_trans_b"].b = is_trans_b
     op.attr["gather_index"].i = gather_index
     op.attr["comm_turn"].i = comm_turn
+    op.attr["rank_size"].i = rank_size
     op.attr["is_gather_out"].b = is_gather_out
 
     # process outputs
