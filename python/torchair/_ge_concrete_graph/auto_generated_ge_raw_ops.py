@@ -81353,3 +81353,112 @@ def GroupedMatmulSwigluQuantV2(x: Tensor,
         .output("y", "DT_INT8")\
         .output("y_scale", "DT_FLOAT")
     )
+
+# This api is auto-generated from IR SparseFlashAttention
+@auto_convert_to_tensor([False, False, False, False, False, False, False, False, False], 
+                        [False, False, False, False, True, True, True, True, True])
+def SparseFlashAttention(query: Tensor, key: Tensor, value: Tensor,
+                         sparse_indices: Tensor,
+                         block_table: Optional[Tensor],
+                         actual_seq_lengths_query: Optional[Tensor],
+                         actual_seq_lengths_kv: Optional[Tensor],
+                         query_rope: Optional[Tensor],
+                         key_rope: Optional[Tensor],
+                         *,
+                         scale_value: float,
+                         sparse_block_size: int=1,
+                         layout_query: str="BSND",
+                         layout_kv: str="BSND",
+                         sparse_mode: int=3,
+                         pre_tokens: int=9223372036854775807,
+                         next_tokens: int=9223372036854775807,
+                         attention_mode: int=0,
+                         return_softmax_lse: bool=False,
+                         dependencies=[], 
+                         node_name=None):
+    """REG_OP(SparseFlashAttention)\n
+    .INPUT(query, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .INPUT(key, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .INPUT(value, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .INPUT(sparse_indices, TensorType({DT_INT32}))\n
+    .OPTIONAL_INPUT(block_table, TensorType({DT_INT32}))\n
+    .OPTIONAL_INPUT(actual_seq_lengths_query, TensorType({DT_INT32}))\n
+    .OPTIONAL_INPUT(actual_seq_lengths_kv, TensorType({DT_INT32}))\n
+    .OPTIONAL_INPUT(query_rope, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .OPTIONAL_INPUT(key_rope, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .OUTPUT(attention_out, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .OUTPUT(softmax_max, TensorType({DT_FP32}))\n
+    .OUTPUT(softmax_sum, TensorType({DT_FP32}))\n
+    .REQUIRED_ATTR(scale_value, Float)\n
+    .ATTR(sparse_block_size, Int, 1)\n
+    .ATTR(layout_query, String, "BSND")\n
+    .ATTR(layout_kv, String, "BSND")\n
+    .ATTR(sparse_mode, Int, 3)\n
+    .ATTR(pre_tokens, Int, 9223372036854775807)\n
+    .ATTR(next_tokens, Int, 9223372036854775807)\n
+    .ATTR(attention_mode, Int, 0)\n
+    .ATTR(return_softmax_lse, Bool, false)\n
+    """
+
+    #process inputs
+    inputs = {
+        "query": query,
+        "key": key,
+        "value": value,
+        "sparse_indices": sparse_indices,
+        "block_table": block_table,
+        "actual_seq_lengths_query": actual_seq_lengths_query,
+        "actual_seq_lengths_kv": actual_seq_lengths_kv,
+        "query_rope": query_rope,
+        "key_rope": key_rope,
+    }
+
+    #process attrs
+    attrs = {
+        "scale_value": attr.Float(scale_value),
+        "sparse_block_size": attr.Int(sparse_block_size),
+        "layout_query": attr.Str(layout_query),
+        "layout_kv": attr.Str(layout_kv),
+        "sparse_mode": attr.Int(sparse_mode),
+        "pre_tokens": attr.Int(pre_tokens),
+        "next_tokens": attr.Int(next_tokens),
+        "attention_mode": attr.Int(attention_mode),
+        "return_softmax_lse": attr.Bool(return_softmax_lse),
+    }
+
+    #process outputs
+    outputs = [
+        "attention_out",
+        "softmax_max",
+        "softmax_sum",
+    ]
+
+    return ge_op(
+        op_type="SparseFlashAttention",
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
+        dependencies=dependencies,
+        ir=IrDef("SparseFlashAttention")\
+        .input("query", "DT_FLOAT16, DT_BF16") \
+        .input("key", "DT_FLOAT16, DT_BF16") \
+        .input("value", "DT_FLOAT16, DT_BF16") \
+        .input("sparse_indices", "DT_INT32") \
+        .optional_input("block_table", "DT_INT32") \
+        .optional_input("actual_seq_lengths_query", "DT_INT32") \
+        .optional_input("actual_seq_lengths_kv", "DT_INT32") \
+        .optional_input("query_rope", "DT_FLOAT16, DT_BF16") \
+        .optional_input("key_rope", "DT_FLOAT16, DT_BF16") \
+        .required_attr("scale_value", attr.Float) \
+        .attr("sparse_block_size", attr.Int(1)) \
+        .attr("layout_query", attr.Str("BSND")) \
+        .attr("layout_kv", attr.Str("BSND")) \
+        .attr("sparse_mode", attr.Int(3)) \
+        .attr("pre_tokens", attr.Int(9223372036854775807)) \
+        .attr("next_tokens", attr.Int(9223372036854775807)) \
+        .attr("attention_mode", attr.Int(0)) \
+        .attr("return_softmax_lse", attr.Bool(False)) \
+        .output("attention_out", "DT_FLOAT16, DT_BF16") \
+        .output("softmax_max", "DT_FP32") \
+        .output("softmax_sum", "DT_FP32") 
+    )
