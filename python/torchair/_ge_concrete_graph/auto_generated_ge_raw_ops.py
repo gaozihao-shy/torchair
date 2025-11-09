@@ -81370,6 +81370,8 @@ def SparseFlashAttention(query: Tensor, key: Tensor, value: Tensor,
                          layout_query: str="BSND",
                          layout_kv: str="BSND",
                          sparse_mode: int=3,
+                         pre_tokens: int=9223372036854775807,
+                         next_tokens: int=9223372036854775807,
                          attention_mode: int=0,
                          return_softmax_lse: bool=False,
                          dependencies=[], 
@@ -81392,6 +81394,8 @@ def SparseFlashAttention(query: Tensor, key: Tensor, value: Tensor,
     .ATTR(layout_query, String, "BSND")\n
     .ATTR(layout_kv, String, "BSND")\n
     .ATTR(sparse_mode, Int, 3)\n
+    .ATTR(pre_tokens, Int, 9223372036854775807)\n
+    .ATTR(next_tokens, Int, 9223372036854775807)\n
     .ATTR(attention_mode, Int, 0)\n
     .ATTR(return_softmax_lse, Bool, false)\n
     """
@@ -81416,6 +81420,8 @@ def SparseFlashAttention(query: Tensor, key: Tensor, value: Tensor,
         "layout_query": attr.Str(layout_query),
         "layout_kv": attr.Str(layout_kv),
         "sparse_mode": attr.Int(sparse_mode),
+        "pre_tokens": attr.Int(pre_tokens),
+        "next_tokens": attr.Int(next_tokens),
         "attention_mode": attr.Int(attention_mode),
         "return_softmax_lse": attr.Bool(return_softmax_lse),
     }
@@ -81448,6 +81454,8 @@ def SparseFlashAttention(query: Tensor, key: Tensor, value: Tensor,
         .attr("layout_query", attr.Str("BSND")) \
         .attr("layout_kv", attr.Str("BSND")) \
         .attr("sparse_mode", attr.Int(3)) \
+        .attr("pre_tokens", attr.Int(9223372036854775807)) \
+        .attr("next_tokens", attr.Int(9223372036854775807)) \
         .attr("attention_mode", attr.Int(0)) \
         .attr("return_softmax_lse", attr.Bool(False)) \
         .output("attention_out", "DT_FLOAT16, DT_BF16") \

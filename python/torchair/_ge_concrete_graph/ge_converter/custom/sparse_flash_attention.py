@@ -30,6 +30,8 @@ def convert_npu_sparse_flash_attention(
     layout_query: str = "BSND",
     layout_kv: str = "BSND",
     sparse_mode: int = 3,
+    pre_tokens: int=9223372036854775807,
+    next_tokens: int=9223372036854775807,
     attention_mode: int = 0,
     return_softmax_lse: bool = False,
     meta_outputs: TensorSpec = None,
@@ -37,5 +39,5 @@ def convert_npu_sparse_flash_attention(
     return ge.SparseFlashAttention(query, key, value, sparse_indices, block_table=block_table,
         actual_seq_lengths_query=actual_seq_lengths_query, actual_seq_lengths_kv=actual_seq_lengths_kv,
         query_rope=query_rope, key_rope=key_rope, scale_value=scale_value, sparse_block_size=sparse_block_size, 
-        layout_query=layout_query, layout_kv=layout_kv, sparse_mode=sparse_mode, attention_mode = attention_mode,
-        return_softmax_lse = return_softmax_lse)
+        layout_query=layout_query, layout_kv=layout_kv, sparse_mode=sparse_mode, pre_tokens = pre_tokens, 
+        next_tokens = next_tokens, attention_mode = attention_mode, return_softmax_lse = return_softmax_lse)
