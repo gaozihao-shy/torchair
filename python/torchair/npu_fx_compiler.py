@@ -37,7 +37,8 @@ from torchair._utils.custom_aot_functions import aot_module_simplified_joint
 from torchair._utils import add_npu_patch, get_npu_default_decompositions
 from torchair._utils.error_code import pretty_error_msg
 from torchair._utils.graph_transform_observer import GraphTransformObserver
-from torchair._utils.debug_utils import dump_fx_safety, GraphObserver, next_dump_path, wrap_debug_compilers
+from torchair._utils.debug_utils import dump_fx_safety, GraphObserver
+from torchair._utils.debug_utils import next_dump_path, wrap_debug_compilers, DebugContext
 from torchair.inference._gear_utils import get_dim_gears, set_dim_gears, guard_gears_shape
 aten = torch.ops.aten
 
@@ -283,21 +284,21 @@ def _optimize_fx(graph_module: torch.fx.GraphModule, config: CompilerConfig, exa
     observer.gm = graph_module
 
     if config.post_grad_custom_pre_pass:
-       observer.apply_gm_pass_and_save(config.post_grad_custom_pre_pass, "pre_grad_passes")
+       observer.apply_gm_pass(config.post_grad_custom_pre_pass, "pre_grad_passes")
 
     if config.experimental_config.remove_noop_ops:
         _optimize_noop_ops(graph_module)
         
     from torchair.patterns._recover_view_inplace_pattern import recover_view_inplace_pattern
     # graph_module = recover_view_inplace_pattern(graph_module, config)
-    observer.apply_gm_pass_and_save(recover_view_inplace_pattern, "recover_view_inplace_pattern")
+    observer.apply_gm_pass(recover_view_inplace_pattern, "recover_view_inplace_pattern")
 
-    graph_module = observer.apply_gm_pass_and_save(_optimize_sym_input, "optimize_sym_input")
+    graph_module = observer.apply_gm_pass(_optimize_sym_input, "optimize_sym_input")
 
-    observer.apply_gm_pass_and_save(_view_to_reshape, "view_to_reshape")
+    observer.apply_gm_pass(_view_to_reshape, "view_to_reshape")
 
     if config.post_grad_custom_post_pass:
-        observer.apply_gm_pass_and_save(config.post_grad_custom_post_pass, "post_grad_passes")
+        observer.apply_gm_pass(config.post_grad_custom_post_pass, "post_grad_passes")
     logger.debug('after fx graph optimization, graph is %s', graph_module.graph)
     return graph_module
 

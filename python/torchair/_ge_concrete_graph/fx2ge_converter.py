@@ -763,6 +763,8 @@ class GeConcreteGraph(ConcreteGraphBase):
                 self._cloned_ge_input_mapping[ge_index] = input_info.func.fx_input_idx
 
         # Note: The following two passes must be executed after the above pass.
+        explict_order_for_side_effect_nodes =  functools.partial(
+            explict_order_for_side_effect_nodes, graph_output_ref_input=self._graph_output_ref_input)
         observer.apply_ge_pass(
             explict_order_for_side_effect_nodes, self.graph,"explict_order_for_side_effect_nodes")
         observer.apply_ge_pass(

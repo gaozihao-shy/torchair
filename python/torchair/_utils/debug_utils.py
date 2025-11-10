@@ -40,10 +40,13 @@ class GraphObserver:
         self.gm = gm
         self.example_inputs = example_inputs
         self.config = config
+        self.dump_enabled = os.getenv["TORCHAIR_COMPILE_DEBUG"] == "1"
         
 
     def apply_gm_pass(self, pass_fn, msg: str):
         res = pass_fn(self.gm, self.example_inputs, self.config)
+        if not self.dump_enabled:
+            return res
         self.dump_gm(self.gm, msg)
         return res
 
@@ -54,7 +57,8 @@ class GraphObserver:
             apply_gegraph_pass(self, pass_fn, example_inputs, config):
         """
         res = pass_fn(ge)
-        
+        if not self.dump_enabled:
+            return res
         os.makedirs(self._path, exist_ok=True)
         file_name = f"{GraphObserver.__pass_count:03d}_aot_{self._phase}_{msg}.pbtxt"
         dump_graph(os.path.join(self._path, file_name), ge)
@@ -66,6 +70,8 @@ class GraphObserver:
         """
         非pass函数且需要序号调用
         """
+        if not self.dump_enabled:
+            return
         dump_fx_safety(gm, os.path.join(
             self._path, f"{GraphObserver.__pass_count:03d}_aot_{self._phase}_{msg}.txt"))
         GraphObserver.__pass_count += 1
