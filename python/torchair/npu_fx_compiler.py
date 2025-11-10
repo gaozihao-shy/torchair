@@ -720,7 +720,7 @@ def process_options_kwarg(config, kwargs):
     KEY_TO_ATTR_MAP = {
         "static_kernel_compile": "experimental_config.aclgraph._aclnn_static_shape_kernel",
         "static_kernel_compile_build_dir": "experimental_config.aclgraph._aclnn_static_shape_kernel_build_dir",
-        "disable_reinplace_inplaceable_ops_pass": "config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass"
+        "disable_reinplace_inplaceable_ops_pass": "config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass",
         "disable_reinplace_input_mutated_ops_pass": "config.debug.aclgraph.disable_reinplace_input_mutated_ops_pass"
         # Other mappings can be extended here
     }
