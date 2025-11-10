@@ -1979,7 +1979,7 @@ class AclGraphSt(unittest.TestCase):
                 return ln1 + ln2
 
         model = Model()
-        model = torch.compile(Model(), backend="npugraph_ex", dynamic=False, options={"static_shape_kernel": True, "static_shape_kernel_build_dir": ".."})
+        model = torch.compile(Model(), backend="npugraph_ex", dynamic=False, options={"static_kernel_compile": True, "static_kernel_compile_build_dir": ".."})
         x = torch.randn([3, 2])
         from torchair.core import _torchair
         _torchair.GetSocName()
