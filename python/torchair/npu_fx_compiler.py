@@ -299,6 +299,8 @@ def _optimize_fx(graph_module: torch.fx.GraphModule, config: CompilerConfig, exa
         with Observer(graph_module, post_func.__name__) as graph_observe:
             graph_observe.apply_gm_pass(post_func, example_inputs, config)
     logger.debug('after fx graph optimization, graph is %s', graph_module.graph)
+
+    _check_graph_module_after_pass(graph_module)
     return graph_module
 
 
@@ -359,6 +361,27 @@ def _optimize_sym_input(graph_module: torch.fx.GraphModule):
     graph_module.graph.lint()
     graph_module.recompile()
     return graph_module
+
+
+def _check_graph_module_after_pass(graph_module):
+    """
+    After enabling users custom pass, it is necessary to perform checks here 
+    to prevent users from introducing illegal graph modifications through these custom passes.
+    """
+    def _check_scope_enter_exit_num(graph_module):
+        scope_enter_num = 0
+        scope_exit_num = 0
+        for node in graph_module.graph.nodes:
+            if str(node.target) == "air.scope_enter.default":
+                scope_enter_num += 1
+            elif str(node.target) == "air.scope_exit.default":
+                scope_exit_num += 1
+        if scope_enter_num != scope_exit_num:
+            raise AssertionError(f"The num of torch.ops.air.scope_enter is not equal to torch.ops.air.scope_exit! torch.ops.air.scope_enter num: "
+                               f"{scope_enter_num}, torch.ops.air.scope_exit num: {scope_exit_num}, please check your code or"
+                               f"your post_grad_custom_pre_pass post_grad_custom_post_pass!")
+
+    _check_scope_enter_exit_num(graph_module)
 
 
 @dataclasses.dataclass
