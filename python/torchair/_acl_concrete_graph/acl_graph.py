@@ -15,6 +15,7 @@ from torch import nn
 from torch.fx import Node, Proxy
 from torch.fx.node import Argument, Target
 from torch.profiler import record_function
+from torch._dynamo.utils import clone_input
 
 from torchair.core.utils import logger
 from torchair.scope._scope_attr import guard_with_user_stream_scope
@@ -885,16 +886,44 @@ class AclGraph(object):
         self._graphs_meta[graph_key] = GraphMeta(graph_key=graph_key,
                                                  acl_graph=torch_npu.npu.NPUGraph(),
                                                  replay_func=None,
-                                                 captured_inputs=args,
+                                                 inputs_meta=[],
+                                                 inputs_weakref=[],
                                                  outputs_meta=[],
                                                  outputs_weakref=[],
                                                  mem_state_after_capture=None,
-                                                 captured_parameter={})
+                                                 captured_parameter={},
+                                                 captured_mutated_inputs={},
+                                                 )
         # record the parameter address for subsequent comparison to determine if recapture is necessary
         for parameter_idx in self._parameter_user_inputs:
             self.graphs_meta[graph_key].captured_parameter.setdefault(parameter_idx, args[parameter_idx].data_ptr())
+            
+        for input_name, input_idx in self._user_inputs_mapping.items():
+            # record the mutated_inputs address for subsequent comparison to determine if recapture is necessary
+            if input_name in self._mutated_user_inputs:
+                self.graphs_meta[graph_key].captured_mutated_inputs.setdefault(input_idx, args[input_idx].data_ptr())
+                continue
+             # save inputs meta info and weakref
+            if isinstance(args[input_idx], torch.Tensor):
+                weak_ref = WeakRef(None)
+                with torch.npu.use_mem_pool(self.pool):
+                    # TODO may not work, tensor which is cloned from args may not be allocated from self.pool
+                    # 原因是，如果想要通过对args.clone()将对clone对象的内存在pool中申请，这样可能不行，只有通过with torch_npu.npu.graph才能真正被捕获。
+                    # 但是既然capture流程可以捕获inputs并且pool中也能有内存痕迹，为啥需要在这里刻意clone？为了capture的data_ptr不受真实args的影响？
+                    self.graphs_meta[graph_key].retained_inputs.append(args[input_idx].clone())
+            else:
+                weak_ref = WeakRef(args[input_idx])
+            self._graphs_meta[graph_key].inputs_weakref.append(weak_ref)
+            self._graphs_meta[graph_key].inputs_meta.append(get_tensor_metadata(args[input_idx]))
+                
         logger.debug('No find captured AclGraph{id: %s} of fx_graph %s with graph key {%s}, and start to capture it.',
                      id(self.graph[graph_key]), self.name, graph_key)
+        logger.debug('AclGraph{id: %s} of fx_graph %s with graph key {%s}, has {%s} parameters and {%s} mutated_inputs,'
+                     'all the input meta info are %s.',
+                     id(self.graph[graph_key]), self.name, graph_key,
+                     len(self.graphs_meta[graph_key].captured_parameter.keys()),
+                     len(self.graphs_meta[graph_key].captured_mutated_inputs.keys()),
+                     self._graphs_meta[graph_key].inputs_meta)
 
         # set to common original memory state before capture
         enable_mempool_reuse = not ("disable_mempool_reuse_in_same_fx" in self.config.keys() and self.config[
