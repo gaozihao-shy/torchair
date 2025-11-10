@@ -985,8 +985,7 @@ class AclGraph(object):
                 src_tensors.append(replay_arg)
         if len(dst_tensors) > 1:
             torch._foreach_copy_(dst_tensors, src_tensors, non_blocking=True)
-
-        if len(dst_tensors) == 1:
+        elif len(dst_tensors) == 1:
             dst_tensors[0].copy_(src_tensors[0])
 
 
