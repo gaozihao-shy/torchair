@@ -581,28 +581,35 @@ def _get_partition_fn(compiler_config: CompilerConfig):
     return default_partition
 
 
-def _wrap_compiler(compiler: Callable, compiler_config: CompilerConfig):
+def _wrap_compiler(compiler: Callable, compiler_config: CompilerConfig, folder_path: str):
     @functools.wraps(compiler)
     def wrapped_compiler(
             gm: torch.fx.GraphModule,
             example_inputs: List[torch.Tensor],
-            is_inference: bool
+            is_inference: bool,
+            ctx: DebugContext
     ):
         if is_inference and compiler_config.experimental_config.npu_fx_pass:
             _npu_joint_graph_passes(gm)
-        return compiler(gm, example_inputs)
+        return compiler(gm, example_inputs, ctx=ctx)
 
     @functools.wraps(compiler)
     def joint_compiler(
             gm: torch.fx.GraphModule,
-            example_inputs: List[torch.Tensor]
+            example_inputs: List[torch.Tensor],
+            ctx: DebugContext,
     ):
         if compiler_config.experimental_config.npu_fx_pass:
             _npu_joint_graph_passes(gm)
-        return compiler(gm, example_inputs)
+        return compiler(gm, example_inputs, ctx=ctx)
 
-    fw_compiler = functools.partial(wrapped_compiler, is_inference=False)
-    inference_compiler = functools.partial(wrapped_compiler, is_inference=True)
+    fw_ctx = DebugContext(folder_path, "forward")
+    inference_ctx = DebugContext(folder_path, "inference")
+    joint_compiler_ctx = DebugContext(folder_path, "joint")
+
+    fw_compiler = functools.partial(wrapped_compiler, is_inference=False, ctx=fw_ctx)
+    inference_compiler = functools.partial(wrapped_compiler, is_inference=True, ctx=inference_ctx)
+    joint_compiler = functools.partial(wrapped_compiler, ctx=joint_compiler_ctx)
     return fw_compiler, inference_compiler, joint_compiler
 
 

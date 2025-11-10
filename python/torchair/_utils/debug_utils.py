@@ -1,4 +1,5 @@
 import os
+import copy
 from torch._dynamo.utils import get_debug_dir
 import threading
 from torchair.core.utils import logger 
