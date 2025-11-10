@@ -1966,6 +1966,38 @@ class AclGraphSt(unittest.TestCase):
                     f"Expected warning 'Starting static kernel compilation' not found in {messages}"
                 )
 
+    def test_compile_static_kernel_npugraph_ex(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.linear1 = torch.nn.Linear(2, 2)
+                self.linear2 = torch.nn.Linear(2, 2)
+
+            def forward(self, x):
+                ln1 = self.linear1(x)
+                ln2 = self.linear2(x)
+                return ln1 + ln2
+
+        model = Model()
+        model = torch.compile(Model(), backend="npugraph_ex", dynamic=False, options={"static_shape_kernel": True, "static_shape_kernel_build_dir": ".."})
+        x = torch.randn([3, 2])
+        from torchair.core import _torchair
+        _torchair.GetSocName()
+        _torchair.AclopStartDumpArgs(1, "..")
+        _torchair.AclopStopDumpArgs(1)
+
+        import warnings
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            try:
+                model(x)
+            except ValueError as e:
+                messages = [str(w.message) for w in caught]
+                self.assertTrue(
+                    any("Starting static kernel compilation" in m for m in messages),
+                    f"Expected warning 'Starting static kernel compilation' not found in {messages}"
+                )
+
     def test_aclgraph_cache_npu_stream_switch_with_tagged_event(self):
         class Model(torch.nn.Module):
             def __init__(self):
