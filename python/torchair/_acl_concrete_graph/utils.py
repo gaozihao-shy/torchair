@@ -79,11 +79,14 @@ class GraphMeta:
     graph_key: str
     acl_graph: Any
     replay_func: Callable
-    captured_inputs: List[torch.Tensor]
+    inputs_meta: List[Union[TensorMetadata, Number]]
+    inputs_weakref: List[WeakRef]
     outputs_meta: List[Union[TensorMetadata, Number]]
     outputs_weakref: List[WeakRef]
     mem_state_after_capture: Any
     captured_parameter: Dict[int, int] = field(default_factory=dict)
+    captured_mutated_inputs: Dict[int, int] = field(default_factory=dict)
+    retained_inputs: List[torch.Tensor] = None
     retained_outputs: List[torch.Tensor] = None
 
 
