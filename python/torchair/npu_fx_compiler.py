@@ -539,7 +539,7 @@ class _NpuFxCompiler:
             concrete_graph.dump(self.config.debug.graph_dump.full_path(f"dynamo_original_graph_{_GLOBAL_GRAPH_ID}"))
 
         # # optimize different concrete graph for ge or acl.
-        concrete_graph.optimize_graph_without_runtime(*example_inputs)
+        concrete_graph.optimize_graph_without_runtime(*example_inputs, observer)
 
         if self.config.debug.run_eagerly:
             logger.warning(f'When using debug.run_eagerly=True, npu compiler will be skipped, '
@@ -582,35 +582,29 @@ def _get_partition_fn(compiler_config: CompilerConfig):
     return default_partition
 
 
-def _wrap_compiler(compiler: Callable, compiler_config: CompilerConfig, folder_path: str):
+def _wrap_compiler(compiler: Callable, compiler_config: CompilerConfig):
     @functools.wraps(compiler)
     def wrapped_compiler(
             gm: torch.fx.GraphModule,
             example_inputs: List[torch.Tensor],
             is_inference: bool,
-            ctx: DebugContext
     ):
         if is_inference and compiler_config.experimental_config.npu_fx_pass:
             _npu_joint_graph_passes(gm)
-        return compiler(gm, example_inputs, ctx=ctx)
+        return compiler(gm, example_inputs)
 
     @functools.wraps(compiler)
     def joint_compiler(
             gm: torch.fx.GraphModule,
             example_inputs: List[torch.Tensor],
-            ctx: DebugContext,
     ):
         if compiler_config.experimental_config.npu_fx_pass:
             _npu_joint_graph_passes(gm)
-        return compiler(gm, example_inputs, ctx=ctx)
+        return compiler(gm, example_inputs)
 
-    fw_ctx = DebugContext(folder_path, "forward")
-    inference_ctx = DebugContext(folder_path, "inference")
-    joint_compiler_ctx = DebugContext(folder_path, "joint")
-
-    fw_compiler = functools.partial(wrapped_compiler, is_inference=False, ctx=fw_ctx)
-    inference_compiler = functools.partial(wrapped_compiler, is_inference=True, ctx=inference_ctx)
-    joint_compiler = functools.partial(wrapped_compiler, ctx=joint_compiler_ctx)
+    fw_compiler = functools.partial(wrapped_compiler, is_inference=False)
+    inference_compiler = functools.partial(wrapped_compiler, is_inference=True)
+    joint_compiler = functools.partial(wrapped_compiler)
     return fw_compiler, inference_compiler, joint_compiler
 
 

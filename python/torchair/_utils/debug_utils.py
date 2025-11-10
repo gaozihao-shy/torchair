@@ -11,23 +11,26 @@ from functools import partial
 import itertools
 
 debug_ctx = threading.local()
-debug_ctx.model_id = 0
-
-def cur_dump_path() -> str:
-    return os.path.join(get_debug_dir(), "torchair", f"model_{debug_ctx.model_id}")
-
-def next_dump_path() -> str:
-    debug_ctx.model_id += 1
-    return cur_dump_path()
+debug_ctx.phase = "default"
 
 class DebugContext():
     """
     Generate a model name from the GraphModule.
     """
+    COUNT = -1
+
     def __init__(self, phase: str) -> None:
         debug_ctx.phase = phase
-
-
+    
+    @classmethod
+    def current_path(cls) -> str:
+        return os.path.join(get_debug_dir(), "torchair", f"model_{cls.COUNT:03d}")
+    
+    @classmethod
+    def next_path(cls) -> str:
+        cls.COUNT += 1
+        return cls.current_path()
+    
 class GraphObserver:
     '''
     Custom FX Pass observer to print debug information before and after FX Pass execution.
@@ -36,12 +39,11 @@ class GraphObserver:
     
     def __init__(self, gm: GraphModule = None, example_inputs=None, config=None) -> None:
         self._phase = debug_ctx.phase
-        self._path = os.path.join(cur_dump_path(), f"{self._phase}")
+        self._path = os.path.join(DebugContext.current_path(), f"{self._phase}")
         self.gm = gm
         self.example_inputs = example_inputs
         self.config = config
-        self.dump_enabled = os.getenv["TORCHAIR_COMPILE_DEBUG"] == "1"
-        
+        self.dump_enabled = os.getenv("TORCHAIR_COMPILE_DEBUG") == "1"
 
     def apply_gm_pass(self, pass_fn, msg: str):
         res = pass_fn(self.gm, self.example_inputs, self.config)
@@ -87,8 +89,8 @@ def wrap_debug_compilers(
 
     def wrap_compiler_phase(compiler: Callable, phase: str) -> Callable:
         def wrapped(*args, **kwargs):
-            with DebugContext(phase):
-                return compiler(*args, **kwargs)
+            DebugContext(phase)
+            return compiler(*args, **kwargs)
         return wrapped
 
     fw_compiler = wrap_compiler_phase(fw_compiler, "forward")
