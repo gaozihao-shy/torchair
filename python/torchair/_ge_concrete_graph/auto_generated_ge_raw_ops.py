@@ -81354,15 +81354,15 @@ def GroupedMatmulSwigluQuantV2(x: Tensor,
         .output("y_scale", "DT_FLOAT")
     )
 
-# This api is auto-generated from IR LightningIndexerQuant
+# This api is auto-generated from IR QuantLightningIndexer
 @auto_convert_to_tensor([False, False, False, False, False, False, False, False],
                         [False, False, False, False, False, True, True, True])
-def LightningIndexerQuant(query: Tensor, key: Tensor, weights: Tensor, query_dequant_scale: Tensor,
+def QuantLightningIndexer(query: Tensor, key: Tensor, weights: Tensor, query_dequant_scale: Tensor,
     key_dequant_scale: Tensor, actual_seq_lengths_query: Optional[Tensor], actual_seq_lengths_key: Optional[Tensor],
     block_table: Optional[Tensor], *,
     query_quant_mode: int=0, key_quant_mode: int=0, layout_query: str="BSND", layout_key: str="BSND",
     sparse_count: int=2048, sparse_mode: int=3, pre_tokens: int=9223372036854775807, next_tokens: int=9223372036854775807, dependencies=[], node_name=None):
-    """REG_OP(LightningIndexerQuant)\n
+    """REG_OP(QuantLightningIndexer)\n
     .INPUT(query, TensorType({DT_INT8}))\n
     .INPUT(key, TensorType({DT_INT8}))\n
     .INPUT(weights, TensorType({DT_FLOAT16}))\n
@@ -81409,12 +81409,12 @@ def LightningIndexerQuant(query: Tensor, key: Tensor, weights: Tensor, query_deq
     ]
 
     return ge_op(
-        op_type="LightningIndexerQuant",
+        op_type="QuantLightningIndexer",
         inputs=inputs,
         attrs=attrs,
         outputs=outputs,
         dependencies=dependencies,
-        ir=IrDef("LightningIndexerQuant")\
+        ir=IrDef("QuantLightningIndexer")\
         .input("query", "DT_INT8")\
         .input("key", "DT_INT8")\
         .input("weights", "DT_FLOAT16")\
