@@ -642,7 +642,7 @@ def _set_inputs_custom_attr_to_compiler(compiler: Callable, inputs_custom_attr: 
 
 
 def _npu_backend(gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor],
-                 compiler_config: CompilerConfig = None, decompositions: Dict = {}):
+                 compiler_config: CompilerConfig = None, decompositions: Dict = {}, **kwargs):
     """
     Backend entry point for NPU compilation.
 
@@ -657,6 +657,7 @@ def _npu_backend(gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor],
     """
     if compiler_config is None:
         compiler_config = CompilerConfig()
+    process_options_kwarg(compiler_config, kwargs)
     compiler = get_compiler(compiler_config)
     fw_compiler, inference_compiler, joint_compiler = _wrap_compiler(compiler, compiler_config)
 
@@ -698,3 +699,40 @@ def get_npu_backend(*, compiler_config: CompilerConfig = None, custom_decomposit
     add_npu_patch(decompositions, compiler_config)
 
     return functools.partial(_npu_backend, compiler_config=compiler_config, decompositions=decompositions)
+
+def process_options_kwarg(config, kwargs):
+    """
+    Processes the "options" parameter in kwargs, dynamically associates parameter keys with configuration attributes through mapping relationships, and raises an error for keys not in the whitelist.
+
+    Fixed configurations:
+        - TARGET_KWARG: "options"
+        - KEY_TO_ATTR_MAP: Correspondence between options parameter keys and config attributes (extensible)
+        - ALLOWED_KEYS: Automatically generated from the keys of KEY_TO_ATTR_MAP, the whitelist for "options" parameters. Parameters not in the whitelist will trigger an error.
+    
+    Args:
+        config: Configuration object to be updated
+        kwargs: Parameter dictionary to be processed
+    
+    Raises:
+        ValueError: Raised when "options" contains keys not in the mapping
+    """
+    TARGET_KWARG = "options"
+    KEY_TO_ATTR_MAP = {
+        "static_kernel_compile": "experimental_config.aclgraph._aclnn_static_shape_kernel",
+        "static_kernel_compile_build_dir": "experimental_config.aclgraph._aclnn_static_shape_kernel_build_dir"
+        # Other mappings can be extended here
+    }
+    ALLOWED_KEYS = set(KEY_TO_ATTR_MAP.keys())
+    
+    # Process target parameter
+    if TARGET_KWARG in kwargs:
+        options = kwargs[TARGET_KWARG]
+        for key in options:
+            if key not in ALLOWED_KEYS:
+                raise ValueError(f"Invalid key '{key}', allowed keys: {sorted(ALLOWED_KEYS)}")
+            # Parse attribute path and assign value
+            current = config
+            parts = KEY_TO_ATTR_MAP[key].split(".")
+            for part in parts[:-1]:
+                current = getattr(current, part)
+            setattr(current, parts[-1], options[key])
