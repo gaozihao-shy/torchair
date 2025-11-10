@@ -692,7 +692,7 @@ def get_npu_backend(*, compiler_config: CompilerConfig = None, custom_decomposit
     if compiler_config is None:
         compiler_config = CompilerConfig()
     _check_config_support(compiler_config)
-    decompositions = get_npu_default_decompositions()
+    decompositions = get_npu_default_decompositions(compiler_config)
     decompositions.update(custom_decompositions)
 
     add_npu_patch(decompositions, compiler_config)

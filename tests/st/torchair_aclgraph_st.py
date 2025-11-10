@@ -1347,6 +1347,37 @@ class AclGraphSt(unittest.TestCase):
             f"not found in logs: {cm.output}"
         )
 
+    def test_aclgraph_capture_and_replay_keep_inference_input_mutations_true_enable_replace_zeros_like_pass(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x, y):
+                a = torch.zeros_like(x)
+                b = a.add(1)
+                y.mul(4)
+                return b, y
+
+        model = Model()
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.experimental_config.keep_inference_input_mutations = True
+        config.debug.aclgraph.enable_replace_zeros_like_pass = True
+        backend = torchair.get_npu_backend(compiler_config=config)
+
+        model = torch.compile(model, backend=backend, dynamic=False)
+        x = torch.randn([8, 8])
+        y = torch.randn([8, 8])
+        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
+            model(x, y)
+
+        self.assertFalse(
+            any("call_function[target=torch.ops.aten.full.default]" in log for log in cm.output),
+            f"Expected no DEBUG log 'call_function[target=torch.ops.aten.full.default]' "
+            f"not found in logs: {cm.output}"
+        )
+
     def test_aclgraph_capture_and_replay_keep_inference_input_mutations_true_disable_reinplace_inplaceable_ops(self):
         class Model(torch.nn.Module):
             def __init__(self):

@@ -455,10 +455,20 @@ def add_npu_patch(decompositions, compiler_config):
         npu_patch_fx_pass(decompositions)
 
 
-def get_npu_default_decompositions():
+def get_npu_default_decompositions(compiler_config):
     default_decompositions = {}
     from torchair._ge_concrete_graph.ge_converter.experimental.hcom_allgather import allgather_decomposition
     default_decompositions.update({torch.ops.npu_define.allgather.default: allgather_decomposition})
+
+    if (
+        compiler_config.mode.value == "reduce-overhead"
+        and compiler_config.debug.aclgraph.enable_replace_zeros_like_pass
+    ):
+        from torch._refs import zeros_like
+        default_decompositions.update({torch.ops.aten.zeros_like.default: zeros_like})
+        from torch._inductor.decomposition import full_like
+        default_decompositions.update({torch.ops.aten.full_like.default: full_like})
+
     if torch.__version__ >= "2.3.1":
         from torchair._ge_concrete_graph.ge_converter.c10d_functional.c10d_functional import \
             decomp_c10d_functional_all_to_all_single

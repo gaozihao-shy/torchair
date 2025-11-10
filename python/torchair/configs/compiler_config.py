@@ -59,6 +59,7 @@ class CompilerConfig(NpuBaseConfig):
 
 
 unsupport_geconfig_list = [("debug.aclgraph.disable_reinplace_input_mutated_ops_pass", [True]),
+    ("debug.aclgraph.enable_replace_zeros_like_pass", [True]),
     ("experimental_config.aclgraph._aclnn_static_shape_kernel", [True]),
     ("experimental_config.aclgraph._aclnn_static_shape_kernel_build_dir", []),
     ("debug.aclgraph.disable_reinplace_inplaceable_ops_pass", [True])]

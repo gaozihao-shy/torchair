@@ -399,7 +399,7 @@ class CacheBackend:
         from torchair.npu_fx_compiler import _get_inputs_custom_attr
         self.inputs_custom_attr = _get_inputs_custom_attr(inputs)
 
-        decompositions = get_npu_default_decompositions()
+        decompositions = get_npu_default_decompositions(self.config)
         decompositions.update(self.custom_decompositions)
         add_npu_patch(decompositions, self.config)
         return aot_module_simplified(gm, inputs, self.fw_compiler, self.bw_compiler,

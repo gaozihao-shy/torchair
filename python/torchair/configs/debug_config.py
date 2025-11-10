@@ -80,6 +80,7 @@ class _AclGraphDebugConfig(NpuBaseConfig):
     def __init__(self) -> None:
         self.disable_reinplace_inplaceable_ops_pass = OptionValue(False, [True, False])
         self.disable_reinplace_input_mutated_ops_pass = OptionValue(False, [True, False])
+        self.enable_replace_zeros_like_pass = OptionValue(False, [True, False])
         self.disable_mempool_reuse_in_same_fx = OptionValue(False, [True, False])
         self.enable_output_clone = OptionValue(False, [True, False])
         self.static_capture_size_limit = IntRangeValue(64, 1, INT64_MAX)
