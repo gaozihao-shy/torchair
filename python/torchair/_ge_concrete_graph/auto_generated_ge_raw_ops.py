@@ -77306,11 +77306,11 @@ def MatmulReduceScatter(x1: Tensor,
                         bias: Optional[Tensor],
                         *,
                         group: str,
-                        reduce_op: str="sum",
-                        is_trans_a: bool=False,
-                        is_trans_b: bool=False,
-                        comm_turn: int=0,
-                        rank_size: int=0,
+                        reduce_op: str = "sum",
+                        is_trans_a: bool = False,
+                        is_trans_b: bool = False,
+                        comm_turn: int = 0,
+                        rank_size: int = 0,
                         dependencies=[],
                         node_name=None):
     """
@@ -77371,9 +77371,9 @@ def MatmulReduceScatter(x1: Tensor,
 # This api is auto-generated from IR MatmulReduceScatterV2
 @auto_convert_to_tensor([False, False, False, False, False, False], [False, False, True, True, True, True])
 def MatmulReduceScatterV2(x1: Tensor, x2: Tensor, bias: Optional[Tensor], x1_scale: Optional[Tensor], 
-    x2_scale: Optional[Tensor], quant_scale: Optional[Tensor], *, group: str, reduce_op: str="sum", 
-    is_trans_a: bool=False, is_trans_b: bool=False, comm_turn: int=0, rank_size: int=0, block_size: int=0, 
-    group_size: int=0, is_amax_out: bool=False, y_dtype: int=0, dependencies=[], node_name=None):
+    x2_scale: Optional[Tensor], quant_scale: Optional[Tensor], *, group: str, reduce_op: str = "sum", 
+    is_trans_a: bool = False, is_trans_b: bool = False, comm_turn: int = 0, rank_size: int = 0, block_size: int = 0, 
+    group_size: int = 0, is_amax_out: bool = False, y_dtype: int = 0, dependencies=[], node_name=None):
     """
     REG_OP(MatmulReduceScatterV2)\n
     .INPUT(x1, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2, DT_HIFLOAT8}))\n
@@ -77551,9 +77551,9 @@ def AllGatherMatmul(x1: Tensor,
 # This api is auto-generated from IR AllGatherMatmulV2
 @auto_convert_to_tensor([False, False, False, False, False, False], [False, False, True, True, True, True])
 def AllGatherMatmulV2(x1: Tensor, x2: Tensor, bias: Optional[Tensor], x1_scale: Optional[Tensor],
-    x2_scale: Optional[Tensor], quant_scale: Optional[Tensor], *, group: str, is_trans_a: bool=False,
-    is_trans_b: bool=False, gather_index: int=0, comm_turn: int=0, rank_size: int=0, block_size: int=0,
-    group_size: int=0, is_gather_out: bool=True, is_amax_out: bool=False, y_dtype: int=0, 
+    x2_scale: Optional[Tensor], quant_scale: Optional[Tensor], *, group: str, is_trans_a: bool = False,
+    is_trans_b: bool = False, gather_index: int = 0, comm_turn: int = 0, rank_size: int = 0, block_size: int = 0,
+    group_size: int = 0, is_gather_out: bool = True, is_amax_out: bool = False, y_dtype: int = 0, 
     dependencies=[], node_name=None):
     """
     REG_OP(AllGatherMatmulV2)\n
