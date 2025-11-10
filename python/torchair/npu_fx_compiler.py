@@ -378,7 +378,7 @@ def _check_graph_module_after_pass(graph_module):
                 scope_exit_num += 1
         if scope_enter_num != scope_exit_num:
             raise AssertionError(f"The num of torch.ops.air.scope_enter is not equal to torch.ops.air.scope_exit! torch.ops.air.scope_enter num: "
-                               f"{scope_enter_num}, torch.ops.air.scope_exit num: {scope_exit_num}, please check your code or"
+                               f"{scope_enter_num}, torch.ops.air.scope_exit num: {scope_exit_num}, please check your code or "
                                f"your post_grad_custom_pre_pass post_grad_custom_post_pass!")
 
     _check_scope_enter_exit_num(graph_module)
