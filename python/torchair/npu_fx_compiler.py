@@ -37,7 +37,7 @@ from torchair._utils.custom_aot_functions import aot_module_simplified_joint
 from torchair._utils import add_npu_patch, get_npu_default_decompositions
 from torchair._utils.error_code import pretty_error_msg
 from torchair._utils.graph_transform_observer import GraphTransformObserver
-from torchair._utils.debug_utils import dump_fx_safety, GraphObserver, DebugContext, wrap_debug_compilers
+from torchair._utils.debug_utils import dump_fx_safety, GraphObserver, next_dump_path, wrap_debug_compilers
 from torchair.inference._gear_utils import get_dim_gears, set_dim_gears, guard_gears_shape
 aten = torch.ops.aten
 
@@ -663,8 +663,7 @@ def _npu_backend(gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor],
         compiler_config = CompilerConfig()
     compiler = get_compiler(compiler_config)
 
-
-    folder_path =  DebugContext.cur_dump_path()
+    folder_path = next_dump_path()
     dump_fx_safety(gm, os.path.join(folder_path, "dynamo_out_graph.txt"))
 
     fw_compiler, inference_compiler, joint_compiler = _wrap_compiler(compiler, compiler_config)
@@ -676,7 +675,7 @@ def _npu_backend(gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor],
     partition_fn = _get_partition_fn(compiler_config)
 
     fw_compiler, compiler, inference_compiler, joint_compiler = wrap_debug_compilers(
-        folder_path, fw_compiler, compiler, inference_compiler, joint_compiler)
+        fw_compiler, compiler, inference_compiler, joint_compiler)
 
     if compiler_config.experimental_config.aot_config_enable_joint_graph:
         output_loss_index = int(compiler_config.experimental_config.aot_config_output_loss_index.value)
