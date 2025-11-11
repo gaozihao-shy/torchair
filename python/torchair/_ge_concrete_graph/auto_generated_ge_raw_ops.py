@@ -81353,3 +81353,65 @@ def GroupedMatmulSwigluQuantV2(x: Tensor,
         .output("y", "DT_INT8")\
         .output("y_scale", "DT_FLOAT")
     )
+
+# This api is auto-generated from IR RecurrentGatedDeltaRule
+@auto_convert_to_tensor([False, False, False, False], [False, False, False, False])
+def RecurrentGatedDeltaRule(
+    query: Tensor,
+    key: Tensor,
+    value: Tensor,
+    state: Tensor,
+    *,
+    beta: Optional[Tensor] = None,
+    scale: Optional[float] = 1.0,
+    actual_seq_lengths: Optional[Tensor] = None,
+    ssm_state_indices: Optional[Tensor] = None,
+    num_accepted_tokens: Optional[Tensor] = None,
+    g: Optional[Tensor] = None,
+    gk: Optional[Tensor] = None,
+    dependencies=[],
+    node_name=None):
+
+    op = get_default_ge_graph().op.add()
+    op.type = "RecurrentGatedDeltaRule"
+    op.name = next_unique_name(node_name, "RecurrentGatedDeltaRule")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    input_list = [
+        (query, "query"),
+        (key, "key"),
+        (value, "value"),
+        (state, "state"),
+        (beta, "beta"),
+        (actual_seq_lengths, "actual_seq_lengths"),
+        (ssm_state_indices, "ssm_state_indices"),
+        (num_accepted_tokens, "num_accepted_tokens"),
+        (g, "g"),
+        (gk, "gk")
+        ]
+
+    for item in input_list:
+        if item[0] is not None:
+            op.input.append(item[0].tensor)
+            op.input_desc.add().CopyFrom(item[0].desc)
+            op.input_desc[-1].name = item[1]
+        else:
+            op.input.append('')
+            op.input_desc.add().CopyFrom(get_invalid_desc())
+            op.input_desc[-1].name = item[1]
+
+    op.attr["scale_value"].f = scale
+    # process outputs
+    output_index = 0
+    op.output_desc.add().name = "out"
+    out = Tensor(op, output_index)
+    output_index += 1
+    op.output_desc.add().name = "state"
+    stateOut = Tensor(op, output_index)
+    output_index += 1
+
+    return out, stateOut
