@@ -349,7 +349,7 @@ def UniqueWithCounts(x: Tensor, *, out_idx: int, dependencies=[], node_name=None
 
 # This api is auto - generated from IR FusedMatMul
 @auto_convert_to_tensor([False, False, False, False], [False, False, True, True])
-def FusedMatMul(x1: Tensor, x2: Tensor, bias: Optional[Tensor], x3: Optional[Tensor], *, transpose_x1: bool = False, transpose_x2: bool = False, enable_hf32: bool = False, fused_op_type: str = "", dependencies=None, node_name=None):
+def FusedMatMul(x1: Tensor, x2: Tensor, bias: Optional[Tensor], x3: Optional[Tensor], *, transpose_x1: bool = False, transpose_x2: bool = False, enable_hf32: bool = False, fused_op_type: str = "", dependencies=[], node_name=None):
     """REG_OP(FusedMatMul)\n
     .INPUT(x1, TensorType({ DT_FLOAT, DT_FLOAT16, DT_BF16 }))\n
     .INPUT(x2, TensorType({ DT_FLOAT, DT_FLOAT16, DT_BF16 }))\n
@@ -388,7 +388,7 @@ def FusedMatMul(x1: Tensor, x2: Tensor, bias: Optional[Tensor], x3: Optional[Ten
         inputs=inputs,
         attrs=attrs,
         outputs=outputs,
-        dependencies=dependencies or [],
+        dependencies=dependencies,
         ir=IrDef("FusedMatMul") \
         .input("x1", "DT_FLOAT, DT_FLOAT16, DT_BF16") \
         .input("x2", "DT_FLOAT, DT_FLOAT16, DT_BF16") \
