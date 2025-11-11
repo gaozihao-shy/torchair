@@ -38,5 +38,5 @@ def conveter_npu_npu_fused_matmul(
     """
     if not is_arch35():
         return
-    return ge.FusedMatMul(x, x2, bias=bias, x3=x3, transpose_x1 = False, transpose_x2 = False, 
+    return ge.FusedMatMul(x, x2, bias=bias, x3=x3, transpose_x1=False, transpose_x2=False, 
                           enable_hf32=torch.npu.matmul.allow_hf32, fused_op_type=fused_op_type)
