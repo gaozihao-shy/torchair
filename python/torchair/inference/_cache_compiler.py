@@ -27,6 +27,7 @@ from torchair.configs.compiler_config import CompilerConfig, _check_config_suppo
 from torchair.core.utils import logger
 from torchair.inference._gear_utils import get_dim_gears, set_dim_gears, guard_gears_shape
 from torchair._utils import add_npu_patch, get_npu_default_decompositions
+from torchair._utils.debug_utils import wrap_compiler_phase
 
 
 @dataclass
@@ -393,6 +394,8 @@ class CacheBackend:
             self.compiler = get_compiler(config)
         else:
             self.compiler = fw_compiler
+
+        self.compiler = wrap_compiler_phase(self.compiler, "forward")
 
     def __call__(self, gm: torch.fx.GraphModule, inputs: List[torch.Tensor], *args):
         self.saver.save_reserved_params(gm)
