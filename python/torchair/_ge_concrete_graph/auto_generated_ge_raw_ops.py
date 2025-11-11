@@ -393,7 +393,7 @@ def FusedMatMul(x1: Tensor, x2: Tensor, bias: Optional[Tensor], x3: Optional[Ten
         .input("x1", "DT_FLOAT, DT_FLOAT16, DT_BF16") \
         .input("x2", "DT_FLOAT, DT_FLOAT16, DT_BF16") \
         .optional_input("bias", "DT_FLOAT, DT_FLOAT16, DT_BF16") \
-        .optional_inpuat("x3", "DT_FLOAT, DT_FLOAT16, DT_BF16") \
+        .optional_input("x3", "DT_FLOAT, DT_FLOAT16, DT_BF16") \
         .attr("transpose_x1", attr.Bool(False)) \
         .attr("transpose_x2", attr.Bool(False)) \
         .attr("enable_hf32", attr.Bool(False)) \
