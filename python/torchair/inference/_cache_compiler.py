@@ -395,8 +395,6 @@ class CacheBackend:
         else:
             self.compiler = fw_compiler
 
-        self.compiler = wrap_compiler_phase(self.compiler, "forward")
-
     def __call__(self, gm: torch.fx.GraphModule, inputs: List[torch.Tensor], *args):
         self.saver.save_reserved_params(gm)
         from torchair.npu_fx_compiler import _get_inputs_custom_attr
@@ -405,6 +403,7 @@ class CacheBackend:
         decompositions = get_npu_default_decompositions()
         decompositions.update(self.custom_decompositions)
         add_npu_patch(decompositions, self.config)
+        self.fw_compiler = wrap_compiler_phase(self.fw_compiler, "forward")
         return aot_module_simplified(gm, inputs, self.fw_compiler, self.bw_compiler,
                                      decompositions=decompositions, keep_inference_input_mutations=True)
 
