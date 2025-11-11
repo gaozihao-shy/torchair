@@ -292,7 +292,7 @@ def _optimize_fx(graph_module: torch.fx.GraphModule, config: CompilerConfig, obs
     from torchair.patterns._recover_view_inplace_pattern import recover_view_inplace_pattern
     observer.apply_gm_pass(recover_view_inplace_pattern, "recover_view_inplace_pattern")
 
-    graph_module = observer.apply_gm_pass(_optimize_sym_input, "optimize_sym_input")
+    observer.apply_gm_pass(_optimize_sym_input, "optimize_sym_input")
 
     observer.apply_gm_pass(_view_to_reshape, "view_to_reshape")
 
@@ -540,6 +540,7 @@ class _NpuFxCompiler:
 
         # optimize different concrete graph for ge or acl.
         concrete_graph.optimize_graph_without_runtime(*example_inputs, observer=observer)
+        observer.__pass_count = 0  # reset pass count for post optimization passes
 
         if self.config.debug.run_eagerly:
             logger.warning(f'When using debug.run_eagerly=True, npu compiler will be skipped, '
