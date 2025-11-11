@@ -744,8 +744,6 @@ class GeConcreteGraph(ConcreteGraphBase):
 
         # Note:
         # Please do not take any actions to add or delete data nodes, or change the index of data nodes after this.
-        # self._input_info_list = pass_execution_ge(remove_dead_data_and_reorder_data_index, self.graph)
-
         self._input_info_list = observer.apply_gegraph_pass(
             remove_dead_data_and_reorder_data_index, self.graph,"remove_dead_data_and_reorder_data_index")
 

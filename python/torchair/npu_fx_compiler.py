@@ -38,7 +38,7 @@ from torchair._utils import add_npu_patch, get_npu_default_decompositions
 from torchair._utils.error_code import pretty_error_msg
 from torchair._utils.graph_transform_observer import GraphTransformObserver
 from torchair._utils.debug_utils import dump_fx_safety, GraphObserver
-from torchair._utils.debug_utils import next_dump_path, wrap_debug_compilers, DebugContext
+from torchair._utils.debug_utils import wrap_debug_compilers, DebugContext
 from torchair.inference._gear_utils import get_dim_gears, set_dim_gears, guard_gears_shape
 aten = torch.ops.aten
 
@@ -290,7 +290,6 @@ def _optimize_fx(graph_module: torch.fx.GraphModule, config: CompilerConfig, exa
         _optimize_noop_ops(graph_module)
         
     from torchair.patterns._recover_view_inplace_pattern import recover_view_inplace_pattern
-    # graph_module = recover_view_inplace_pattern(graph_module, config)
     observer.apply_gm_pass(recover_view_inplace_pattern, "recover_view_inplace_pattern")
 
     graph_module = observer.apply_gm_pass(_optimize_sym_input, "optimize_sym_input")
@@ -538,8 +537,8 @@ class _NpuFxCompiler:
         if self.config.debug.graph_dump.enabled and not self.config.export.export_mode:
             concrete_graph.dump(self.config.debug.graph_dump.full_path(f"dynamo_original_graph_{_GLOBAL_GRAPH_ID}"))
 
-        # # optimize different concrete graph for ge or acl.
-        concrete_graph.optimize_graph_without_runtime(*example_inputs, observer)
+        # optimize different concrete graph for ge or acl.
+        concrete_graph.optimize_graph_without_runtime(*example_inputs, observer=observer)
 
         if self.config.debug.run_eagerly:
             logger.warning(f'When using debug.run_eagerly=True, npu compiler will be skipped, '
@@ -587,7 +586,7 @@ def _wrap_compiler(compiler: Callable, compiler_config: CompilerConfig):
     def wrapped_compiler(
             gm: torch.fx.GraphModule,
             example_inputs: List[torch.Tensor],
-            is_inference: bool,
+            is_inference: bool
     ):
         if is_inference and compiler_config.experimental_config.npu_fx_pass:
             _npu_joint_graph_passes(gm)
@@ -596,7 +595,7 @@ def _wrap_compiler(compiler: Callable, compiler_config: CompilerConfig):
     @functools.wraps(compiler)
     def joint_compiler(
             gm: torch.fx.GraphModule,
-            example_inputs: List[torch.Tensor],
+            example_inputs: List[torch.Tensor]
     ):
         if compiler_config.experimental_config.npu_fx_pass:
             _npu_joint_graph_passes(gm)
@@ -604,7 +603,6 @@ def _wrap_compiler(compiler: Callable, compiler_config: CompilerConfig):
 
     fw_compiler = functools.partial(wrapped_compiler, is_inference=False)
     inference_compiler = functools.partial(wrapped_compiler, is_inference=True)
-    joint_compiler = functools.partial(wrapped_compiler)
     return fw_compiler, inference_compiler, joint_compiler
 
 
@@ -665,7 +663,7 @@ def _npu_backend(gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor],
         compiler_config = CompilerConfig()
     compiler = get_compiler(compiler_config)
 
-    folder_path = next_dump_path()
+    folder_path = DebugContext.next_path()
     dump_fx_safety(gm, os.path.join(folder_path, "dynamo_out_graph.txt"))
 
     fw_compiler, inference_compiler, joint_compiler = _wrap_compiler(compiler, compiler_config)
