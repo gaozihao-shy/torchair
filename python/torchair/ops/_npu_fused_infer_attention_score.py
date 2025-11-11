@@ -101,7 +101,7 @@ def convert_npu_npu_fused_infer_attention_score_tensor(
     meta_outputs: TensorSpec = None,
 ):
     # 禁止单独修改此函数，请同步修改actual seq length为symint list的接口
-    if input_layout == 'BSH':
+    if input_layout == 'BSH' or key.rank == 3 or value.rank == 3:
         const = ge.Const([1, 1, 8])
     else:
         const = ge.Const([1, 1, 1, 8])
@@ -168,6 +168,10 @@ def npu_fused_infer_attention_score_meta_impl(query, key, value, *, pse_shift=No
     N = 1
     S1 = 1
     change_d_scale = 1
+    output_d = 0
+    output_h = 0
+    # KV_N除零保护，当KV_N为零时KV_N = Q_N
+    num_key_value_heads = num_heads if num_key_value_heads == 0 else num_key_value_heads
     # int4伪装int32
     if value is not None and value.dtype == DataType.DT_INT32:
         change_d_scale = 8
@@ -178,8 +182,17 @@ def npu_fused_infer_attention_score_meta_impl(query, key, value, *, pse_shift=No
             lambda: "Layout BNSD_BSND, queryDims must be 4! but the actual value is "\
              + str(token_x_dim) + ops_error(ErrCode.VALUE),
         )
-        tmp_out = torch.empty([query.size(0), query.size(2), query.size(1), query.size(3)], dtype=query.dtype, \
-                              device='meta')
+        if block_table is not None and value.dim() == 3:
+            if not isinstance(value.size(2), int):
+                output_d = query.size(3)
+            else:
+                output_d = value.size(2) // num_key_value_heads * change_d_scale if value.size(2) != 0 else query.size(3)
+        else:
+            if not isinstance(value.size(3), int):
+                output_d = query.size(3)
+            else:
+                output_d = value.size(3) * change_d_scale if value.size(3) != 0 else query.size(3)
+        tmp_out = torch.empty([query.size(0), query.size(2), query.size(1), output_d], dtype=query.dtype, device='meta')
         B = query.size(0)
         N = query.size(1)
         S1 = query.size(2)
@@ -226,12 +239,17 @@ def npu_fused_infer_attention_score_meta_impl(query, key, value, *, pse_shift=No
             lambda: "Layout BNSD, queryDims must be 4! but the actual value is "\
              + str(token_x_dim) + ops_error(ErrCode.VALUE),
         )
-        if block_table is not None: # PA场景
-            tmp_out = torch.empty([query.size(0), query.size(1), query.size(2), query.size(3)],
-                dtype=query.dtype, device='meta')
-        else:
-            tmp_out = torch.empty([query.size(0), query.size(1), query.size(2), value.size(3) * change_d_scale],
-                dtype=query.dtype, device='meta')
+        if block_table is not None and value.dim() == 3:
+            if not isinstance(value.size(2), int):
+                output_d = query.size(3)
+            else:
+                output_d = value.size(2) // num_key_value_heads * change_d_scale if value.size(2) != 0 else query.size(3)
+        else: # PA场景 value BNBD格式 与非PA场景
+            if not isinstance(value.size(3), int):
+                output_d = query.size(3)
+            else:
+                output_d = value.size(3) * change_d_scale if value.size(3) != 0 else query.size(3)
+        tmp_out = torch.empty([query.size(0), query.size(1), query.size(2), output_d], dtype=query.dtype, device='meta')
         B = query.size(0)
         N = query.size(1)
         S1 = query.size(2)
@@ -242,7 +260,12 @@ def npu_fused_infer_attention_score_meta_impl(query, key, value, *, pse_shift=No
             lambda: "Layout BSH, queryDims must be 3! but the actual value is "\
              + str(token_x_dim) + ops_error(ErrCode.VALUE),
         )
-        tmp_out = torch.empty([query.size(0), query.size(1), query.size(2)], dtype=query.dtype, device='meta')
+        if not isinstance(value.size(2), int):
+            output_h = query.size(2)
+        else:
+            output_h = value.size(2) // num_key_value_heads * num_heads * change_d_scale if value.size(2) != 0 else query.size(2)
+
+        tmp_out = torch.empty([query.size(0), query.size(1), output_h], dtype=query.dtype, device='meta')
         B = query.size(0)
         N = num_heads
         S1 = query.size(1)
@@ -253,8 +276,17 @@ def npu_fused_infer_attention_score_meta_impl(query, key, value, *, pse_shift=No
             lambda: "Layout BSND, queryDims must be 4! but the actual value is "\
              + str(token_x_dim) + ops_error(ErrCode.VALUE),
         )
-        tmp_out = torch.empty([query.size(0), query.size(1), query.size(2), query.size(3)], dtype=query.dtype, \
-                              device='meta')
+        if block_table is not None and value.dim() == 3:
+            if not isinstance(value.size(2), int):
+                output_d = query.size(3)
+            else:
+                output_d = value.size(2) // num_key_value_heads * change_d_scale if value.size(2) != 0 else query.size(3)
+        else:
+            if not isinstance(value.size(3), int):
+                output_d = query.size(3)
+            else:
+                output_d = value.size(3) * change_d_scale if value.size(3) != 0 else query.size(3)
+        tmp_out = torch.empty([query.size(0), query.size(1), query.size(2), output_d], dtype=query.dtype, device='meta')
         B = query.size(0)
         N = num_heads
         S1 = query.size(1)
@@ -276,10 +308,19 @@ def npu_fused_infer_attention_score_meta_impl(query, key, value, *, pse_shift=No
             lambda: "Layout TND, queryDims must be 3! but the actual value is "\
              + str(token_x_dim) + ops_error(ErrCode.VALUE),
         )
-        if block_table is not None: # IFA目前TND只支持PA场景，PFA目前TND只支持非PA场景
-            tmp_out = torch.empty([query.size(0), query.size(1), query.size(2)], dtype=query.dtype, device='meta')
-        else:
-            tmp_out = torch.empty([query.size(0), query.size(1), value.size(2)], dtype=query.dtype, device='meta')
+        if block_table is not None and value.dim() == 3: # PA场景 value BBH格式
+            if not isinstance(value.size(2), int):
+                output_d = query.size(2)
+            else:
+                output_d = int(value.size(2) / num_key_value_heads * change_d_scale)
+        elif block_table is not None and value.dim() == 4: # PA场景 value BNBD格式
+            if not isinstance(value.size(3), int):
+                output_d = query.size(2)
+            else:
+                output_d = int(value.size(3) * change_d_scale)
+        else: # 非PA场景
+            output_d = value.size(2) * change_d_scale
+        tmp_out = torch.empty([query.size(0), query.size(1), output_d], dtype=query.dtype, device='meta')
     if input_layout == "TND_NTD":
         token_x_dim = query.dim()
         torch._check(

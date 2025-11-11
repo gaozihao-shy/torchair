@@ -4,9 +4,10 @@ from typing import (
 )
 
 import torch
+import torch_npu
 from torchair._ge_concrete_graph import ge_apis as ge
 from torchair._ge_concrete_graph.fx2ge_converter import declare_supported, register_fx_node_ge_converter
-from torchair.ge._ge_graph import Tensor, TensorSpec, DataType
+from torchair.ge._ge_graph import Tensor, TensorSpec, DataType, torch_dtype_value_to_ge_type
 from torchair._ge_concrete_graph.supported_declaration import _TypedTensor, F32, F16, F64, I32, I16, I64, I8, U8, \
     BOOL, Support
 
@@ -105,21 +106,44 @@ def convert_npu_npu_fused_infer_attention_score_v2_tensor(
     meta_outputs: TensorSpec = None,
 ):
     # 禁止单独修改此函数，请同步修改actual seq length为symint list的接口
-    if input_layout == 'BSH':
-        const = ge.Const([1, 1, 8])
-    else:
-        const = ge.Const([1, 1, 1, 8])
-    if key is not None and key.dtype == DataType.DT_INT32:
-        shape = ge.Shape(key)
-        key_shape = ge.Mul(shape, const)
-        key = ge.Bitcast(key, type=DataType.DT_INT4)
-        key = ge.Reshape(key, key_shape)
+     if (key is not None and key.dtype == DataType.DT_INT32) or (value is not None and value.dtype == DataType.DT_INT32) or key_dtype == torch_npu.float4_e2m1 or value_dtype == torch_npu.float4_e2m1 or key_dtype == torch_npu.float4_e1m2 or value_dtype == torch_npu.float4_e1m2:
+        shape_multiples = 1
+        key_ge_dtype = 0
+        value_ge_dtype = 0
+        if (key is not None and key.dtype == DataType.DT_INT32) or (value is not None and value.dtype == DataType.DT_INT32):
+            shape_multiples = 8
+            key_ge_dtype = DataType.DT_INT4
+            value_ge_dtype = DataType.DT_INT4
+        elif key_dtype == torch_npu.float4_e2m1 or value_dtype == torch_npu.float4_e2m1 or key_dtype == torch_npu.float4_e1m2 or value_dtype == torch_npu.float4_e1m2:
+            shape_multiples = 2
+            key_ge_dtype = torch_dtype_value_to_ge_type(key_dtype)
+            value_ge_dtype = torch_dtype_value_to_ge_type(value_dtype)
+        if input_layout == 'BSH' or key.rank == 3 or value.rank ==3:
+            const = ge.Const([1, 1, shape_multiples])
+        else:
+            const = ge.Const([1, 1, 1, shape_multiples])
+        if key is not None:
+            shape = ge.Shape(key)
+            key_shape = ge.Mul(shape, const)
+            key = ge.Bitcast(key, type=key_ge_dtype)
+            key = ge.Reshape(key, key_shape)
+        if value is not None:
+            shape = ge.Shape(value)
+            value_shape = ge.Mul(shape, const)
+            value = ge.Bitcast(value, type=value_ge_dtype)
+            value = ge.Reshape(value, value_shape)
 
-    if value is not None and value.dtype == DataType.DT_INT32:
-        shape = ge.Shape(value)
-        value_shape = ge.Mul(shape, const)
-        value = ge.Bitcast(value, type=DataType.DT_INT4)
-        value = ge.Reshape(value, value_shape)
+        if dequant_scale_key is not None and dequant_scale_key_dtype == torch_npu.float8_e8m0:
+            dequant_scale_key_ge_dtype = torch_dtype_value_to_ge_type(dequant_scale_key_dtype)
+            dequant_scale_key = ge.Bitcast(dequant_scale_key, type=dequant_scale_key_ge_dtype)
+        if dequant_scale_value is not None and dequant_scale_value_dtype == torch_npu.float8_e8m0:
+            dequant_scale_value_ge_dtype = torch_dtype_value_to_ge_type(dequant_scale_value_dtype)
+            dequant_scale_value = ge.Bitcast(dequant_scale_value, type=dequant_scale_value_ge_dtype)
+
+    if key is not None and key_dtype == torch_npu.hifloat8:
+        key = ge.Bitcast(key, type=DataType.DT_HIFLOAT8)
+    if value is not None and value_dtype == torch_npu.hifloat8:
+        value = ge.Bitcast(value, type=DataType.DT_HIFLOAT8)
 
     key_list = [key]
     value_list = [value]
@@ -169,6 +193,14 @@ def npu_fused_infer_attention_score_v2_meta_impl(query, key, value, *, query_rop
     B = 1
     N = 1
     S1 = 1
+    change_d_scale = 1
+    output_d = 0
+    output_h = 0
+    # KV_N除零保护，当KV_N为零时KV_N = Q_N
+    num_key_value_heads = num_query_heads if num_key_value_heads == 0 else num_key_value_heads
+    # int4伪装int32
+    if value is not None and value.dtype == torch.int32:
+        change_d_scale = 8
     if input_layout == "BNSD_BSND":
         token_x_dim = query.dim()
         torch._check(
@@ -176,8 +208,17 @@ def npu_fused_infer_attention_score_v2_meta_impl(query, key, value, *, query_rop
             lambda: "Layout BNSD_BSND, queryDims must be 4!, but the actual value is "\
              + str(token_x_dim) + ops_error(ErrCode.VALUE),
         )
-        tmp_out = torch.empty([query.size(0), query.size(2), query.size(1), query.size(3)], dtype=query.dtype, \
-                              device='meta')
+        if block_table is not None and value.dim() == 3:
+            if not isinstance(value.size(2), int):
+                output_d = query.size(3)
+            else:
+                output_d = value.size(2) // num_key_value_heads * change_d_scale if value.size(2) != 0 else query.size(3)
+        else:
+            if not isinstance(value.size(3), int):
+                output_d = query.size(3)
+            else:
+                output_d = value.size(3) * change_d_scale if value.size(3) != 0 else query.size(3)
+        tmp_out = torch.empty([query.size(0), query.size(2), query.size(1), output_d], dtype=query.dtype, device='meta')
         B = query.size(0)
         N = query.size(1)
         S1 = query.size(2)
@@ -224,8 +265,17 @@ def npu_fused_infer_attention_score_v2_meta_impl(query, key, value, *, query_rop
             lambda: "Layout BNSD, queryDims must be 4!, but the actual value is "\
              + str(token_x_dim) + ops_error(ErrCode.VALUE),
         )
-        tmp_out = torch.empty([query.size(0), query.size(1), query.size(2), query.size(3)], dtype=query.dtype, \
-                              device='meta')
+        if block_table is not None and value.dim() == 3:
+            if not isinstance(value.size(2), int):
+                output_d = query.size(3)
+            else:
+                output_d = value.size(2) // num_key_value_heads * change_d_scale if value.size(2) != 0 else query.size(3)
+        else: # PA场景 value BNBD格式 与非PA场景
+            if not isinstance(value.size(3), int):
+                output_d = query.size(3)
+            else:
+                output_d = value.size(3) * change_d_scale if value.size(3) != 0 else query.size(3)
+        tmp_out = torch.empty([query.size(0), query.size(1), query.size(2), output_d], dtype=query.dtype, device='meta')
         B = query.size(0)
         N = query.size(1)
         S1 = query.size(2)
@@ -236,7 +286,12 @@ def npu_fused_infer_attention_score_v2_meta_impl(query, key, value, *, query_rop
             lambda: "Layout BSH, queryDims must be 3!, but the actual value is "\
              + str(token_x_dim) + ops_error(ErrCode.VALUE),
         )
-        tmp_out = torch.empty([query.size(0), query.size(1), query.size(2)], dtype=query.dtype, device='meta')
+        if not isinstance(value.size(2), int):
+            output_h = query.size(2)
+        else:
+            output_h = value.size(2) // num_key_value_heads * num_query_heads * change_d_scale if value.size(2) != 0 else query.size(2)
+
+        tmp_out = torch.empty([query.size(0), query.size(1), output_h], dtype=query.dtype, device='meta')
         B = query.size(0)
         N = num_query_heads
         S1 = query.size(1)
@@ -247,8 +302,17 @@ def npu_fused_infer_attention_score_v2_meta_impl(query, key, value, *, query_rop
             lambda: "Layout BSND, queryDims must be 4!, but the actual value is "\
              + str(token_x_dim) + ops_error(ErrCode.VALUE),
         )
-        tmp_out = torch.empty([query.size(0), query.size(1), query.size(2), query.size(3)], dtype=query.dtype, \
-                              device='meta')
+        if block_table is not None and value.dim() == 3:
+            if not isinstance(value.size(2), int):
+                output_d = query.size(3)
+            else:
+                output_d = value.size(2) // num_key_value_heads * change_d_scale if value.size(2) != 0 else query.size(3)
+        else:
+            if not isinstance(value.size(3), int):
+                output_d = query.size(3)
+            else:
+                output_d = value.size(3) * change_d_scale if value.size(3) != 0 else query.size(3)
+        tmp_out = torch.empty([query.size(0), query.size(1), query.size(2), output_d], dtype=query.dtype, device='meta')
         B = query.size(0)
         N = num_query_heads
         S1 = query.size(1)
@@ -276,20 +340,25 @@ def npu_fused_infer_attention_score_v2_meta_impl(query, key, value, *, query_rop
         )
         if enable_pa: # IFA目前TND只支持PA场景，PFA目前TND只支持非PA场景
             torch._check(
-                token_kv_dim == 3 or token_kv_dim == 4 or token_kv_dim == 5,
-                lambda: "Layout NTD_TND, token_kv_dim must be 3/4/5!, but the actual value is "\
-                 + str(token_kv_dim) + ops_error(ErrCode.VALUE),
-            )
-            if token_kv_dim == 3:
-                tmp_out = torch.empty([query.size(0), query.size(1), value.size(2) // num_key_value_heads], \
-                                    dtype=query.dtype, device='meta')
-            elif token_kv_dim == 4:
-                tmp_out = torch.empty([query.size(0), query.size(1), value.size(3)], dtype=query.dtype, device='meta')
+                    token_kv_dim == 3 or token_kv_dim == 4 or token_kv_dim == 5,
+                    lambda: "Layout NTD_TND, token_kv_dim must be 3/4/5!, but the actual value is "
+                    + str(token_kv_dim) + ops_error(ErrCode.VALUE),
+                )
+            if value.dim() == 3:
+                if not isinstance(value.size(2), int):
+                    output_d = query.size(2)
+                else:
+                    output_d = int(value.size(2) / num_key_value_heads * change_d_scale)
+            elif value.dim() == 4:
+                if not isinstance(value.size(3), int):
+                    output_d = query.size(2)
+                else:
+                    output_d = int(value.size(3) * change_d_scale)
             else:
-                tmp_out = torch.empty([query.size(0), query.size(1), value.size(4) * value.size(2)], \
-                                    dtype=query.dtype, device='meta')
+                output_d = int(value.size(2) * valude.size(4) * change_d_scale)
         else:
-            tmp_out = torch.empty([query.size(0), query.size(1), value.size(2)], dtype=query.dtype, device='meta')
+            output_d = value.size(2) * change_d_scale
+        tmp_out = torch.empty([query.size(0), query.size(1), output_d], dtype=query.dtype, device='meta')
     if input_layout == "TND_NTD":
         token_x_dim = query.dim()
         torch._check(
