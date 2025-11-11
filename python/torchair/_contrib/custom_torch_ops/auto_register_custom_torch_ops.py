@@ -78,7 +78,7 @@ def npu_kv_rmsnorm_rope_cache_meta(kv, gamma, cos, sin, index, k_cache, ckv_cach
                                    cache_mode='Norm', is_output_kv=False):
     if kv.dim() != 4:
         raise RuntimeError("4D tensor expected for input kv")
-    if v!=None:
+    if v is not None:
         if v.dtype != kv.dtype:
             raise RuntimeError("v MUST have same data type as kv!")
         if v.dim() != 4:
