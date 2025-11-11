@@ -13,6 +13,6 @@ def conveter_aten_clipped_swiglu_default(
         meta_outputs: TensorSpec = None):
     """
     NB: func: npu_clipped_swiglu(Tensor self, *, Tensor? group_index=None, int dim=-1,
-    					float alpha=1.702, float limit=7.0, float bias=1.0, bool interleaved=True) -> Tensor
+    float alpha=1.702, float limit=7.0, float bias=1.0, bool interleaved=True) -> Tensor
     """
     return ge.ClippedSwiglu(x, group_index=group_index, dim=dim, alpha=alpha, limit=limit, bias=bias, interleaved=interleaved)

@@ -3780,6 +3780,7 @@ REG_OP(DequantSwigluQuant)
     .ATTR(glu_bias, Float, 1.0)
     .OP_END_FACTORY_REG(DequantSwigluQuant)
 
+
 /**
 * @brief Activation function of SwiGlu with clipping.
 
@@ -3813,6 +3814,7 @@ REG_OP(ClippedSwiglu)
     .ATTR(bias, Float, 1.0)
     .ATTR(interleaved, Bool, true)
     .OP_END_FACTORY_REG(ClippedSwiglu)
+
 
 /**
 * @brief Function FusedInferAttentionScore.

@@ -80785,17 +80785,18 @@ def DequantSwigluQuant(x: Tensor,
         .output("scale", "DT_FLOAT")
     )
 
+
 @auto_convert_to_tensor([False, False], [False, True])
-def ClippedSwiglu(  x: Tensor,
-                    group_index: Optional[Tensor],
-                    *, 
-                    dim: int=-1, 
-                    alpha: float = 1.702, 
-                    limit: float = 7.0, 
-                    bias: float = 1.0, 
-                    interleaved: bool = True, 
-                    dependencies=[], 
-                    node_name=None):
+def ClippedSwiglu( x: Tensor,
+                group_index: Optional[Tensor],
+                *, 
+                dim: int = -1, 
+                alpha: float = 1.702, 
+                limit: float = 7.0, 
+                bias: float = 1.0, 
+                interleaved: bool = True, 
+                dependencies=[], 
+                node_name=None):
     """REG_OP(ClippedSwiglu)\n
     .INPUT(x, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))\n
     .OPTIONAL_INPUT(group_index, TensorType({DT_INT64}))\n
@@ -80842,6 +80843,7 @@ def ClippedSwiglu(  x: Tensor,
     output_index += 1
 
     return y
+
 
 @auto_convert_to_tensor([False], [False], inputs_tensor_type=[TensorType.TT_ALL])
 def FfnWorkerScheduler(schedule_context: Tensor,
