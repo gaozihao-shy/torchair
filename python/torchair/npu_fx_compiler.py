@@ -36,9 +36,10 @@ from torchair.fx_dumper import _NpuFxDumper
 from torchair._utils.custom_aot_functions import aot_module_simplified_joint
 from torchair._utils import add_npu_patch, get_npu_default_decompositions
 from torchair._utils.error_code import pretty_error_msg
-from torchair._utils.graph_transform_observer import  GraphTransformObserver, dump_fx_safety
+from torchair._utils.graph_transform_observer import GraphTransformObserver, dump_fx_safety
 from torchair._utils.graph_transform_observer import wrap_debug_compilers, DebugContext
 from torchair.inference._gear_utils import get_dim_gears, set_dim_gears, guard_gears_shape
+
 aten = torch.ops.aten
 
 
@@ -278,12 +279,12 @@ def _view_to_reshape(graph_module: torch.fx.GraphModule, example_inputs = None, 
             node.target = torch.ops.aten.reshape.default
 
 
-def _optimize_fx(graph_module: torch.fx.GraphModule, config: CompilerConfig, example_inputs, observer: GraphTransformObserver):
+def _optimize_fx(graph_module: torch.fx.GraphModule, config: CompilerConfig, observer: GraphTransformObserver):
     # More optimization passes here
     observer.gm = graph_module
-
-    if config.post_grad_custom_pre_pass:
-       observer.apply_gm_pass(config.post_grad_custom_pre_pass, "pre_grad_passes")
+    pre_func = config.post_grad_custom_pre_pass.value
+    if pre_func is not None:
+       observer.apply_gm_pass(pre_func, "post_grad_custom_pre_pass")
 
     if config.experimental_config.remove_noop_ops:
         _optimize_noop_ops(graph_module)
@@ -295,8 +296,9 @@ def _optimize_fx(graph_module: torch.fx.GraphModule, config: CompilerConfig, exa
 
     observer.apply_gm_pass(_view_to_reshape, "view_to_reshape")
 
-    if config.post_grad_custom_post_pass:
-        observer.apply_gm_pass(config.post_grad_custom_post_pass, "post_grad_passes")
+    post_func = config.post_grad_custom_post_pass.value
+    if post_func is not None:
+        observer.apply_gm_pass(post_func, "post_grad_custom_post_pass")
     logger.debug('after fx graph optimization, graph is %s', graph_module.graph)
     return graph_module
 
@@ -527,7 +529,7 @@ class _NpuFxCompiler:
             raise ValueError(f"Unsupported npu backend mode: {self.config.mode.value}.")
 
         # do common optimization for fx graph based on config
-        optimized_gm = _optimize_fx(mutable_gm, self.config, example_inputs, observer)
+        optimized_gm = _optimize_fx(mutable_gm, self.config, observer)
         graph.save_fx_graph(optimized_gm)
 
         concrete_graph: ConcreteGraphBase = _NpuGraphConverter(
@@ -662,8 +664,9 @@ def _npu_backend(gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor],
         compiler_config = CompilerConfig()
     compiler = get_compiler(compiler_config)
 
-    folder_path = DebugContext.next_path()
-    dump_fx_safety(gm, os.path.join(folder_path, "dynamo_out_graph.txt"))
+    if os.getenv("TORCH_COMPILE_DEBUG") == "1":
+        folder_path = DebugContext.next_path()
+        dump_fx_safety(gm, os.path.join(folder_path, "dynamo_out_graph.txt"))
 
     fw_compiler, inference_compiler, joint_compiler = _wrap_compiler(compiler, compiler_config)
 

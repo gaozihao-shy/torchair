@@ -14,7 +14,7 @@ class GraphTransformObserver:
     '''
     __pass_count = 0
 
-    def __init__(self, gm: GraphModule = None, example_inputs=None, config=None) -> None:
+    def __init__(self, gm: GraphModule, example_inputs, config) -> None:
         self._gm = gm
         self.example_inputs = example_inputs
         self.config = config
@@ -76,7 +76,7 @@ class DebugContext():
     
     @classmethod
     def current_path(cls) -> str:
-        return os.path.join(get_debug_dir(), "torchair", f"model_{cls.COUNT:03d}")
+        return os.path.join(get_debug_dir(), "torchair", f"model_{cls.COUNT}")
     
     @classmethod
     def next_path(cls) -> str:
