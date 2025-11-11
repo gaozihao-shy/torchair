@@ -2125,11 +2125,11 @@ class AclGraphSt(unittest.TestCase):
         os.environ['ASCEND_LAUNCH_BLOCKING'] = '1'
         with capture_logger() as stdout:
             model(torch.randn([4, 2]))
-        self.assertTrue("Success to capture fx_graph" in stdout.getvalue())
+        self.assertIn("Success to capture fx_graph", stdout.getvalue())
 
         with capture_logger() as stdout:
             model(torch.randn([5, 2]))
-        self.assertTrue("Success to capture fx_graph" in stdout.getvalue())
+        self.assertIn("Success to capture fx_graph", stdout.getvalue())
         os.environ['ASCEND_LAUNCH_BLOCKING'] = '0'
 
     def test_aclgraph_static_capture_size_limit(self):
