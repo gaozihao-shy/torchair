@@ -272,7 +272,7 @@ def _summary(v):
     return f'{type(v)}({v})'
 
 
-def _view_to_reshape(graph_module: torch.fx.GraphModule, example_inputs = None, config = None):
+def _view_to_reshape(graph_module: torch.fx.GraphModule, example_inputs=None, config=None):
     # Replace view ops in the GraphModule to reshape ops.
     for node in graph_module.graph.nodes:
         if node.target == torch.ops.aten.view.default:
@@ -284,7 +284,7 @@ def _optimize_fx(graph_module: torch.fx.GraphModule, config: CompilerConfig, obs
     observer.gm = graph_module
     pre_func = config.post_grad_custom_pre_pass.value
     if pre_func is not None:
-       observer.apply_gm_pass(pre_func, "post_grad_custom_pre_pass")
+        observer.apply_gm_pass(pre_func, "post_grad_custom_pre_pass")
 
     if config.experimental_config.remove_noop_ops:
         _optimize_noop_ops(graph_module)

@@ -1,12 +1,13 @@
 import os
 import threading
-from typing import  Callable
+from typing import Callable
 from torch._dynamo.utils import get_debug_dir
 from torch.fx.graph_module import GraphModule
 from torchair._ge_concrete_graph.utils import dump_graph
 from torchair.ge._ge_graph import GeGraph
 
 debug_ctx = threading.local()
+
 
 class GraphTransformObserver:
     '''
@@ -56,7 +57,7 @@ class GraphTransformObserver:
 
     def dump_gm(self, gm: GraphModule, pass_name: str):
         """
-        非pass函数且需要序号调用
+        Non-pass function that requires sequential invocation with an ordinal number.
         """
         if not self.dump_enabled:
             return
@@ -64,6 +65,7 @@ class GraphTransformObserver:
             self._path, f"{GraphTransformObserver.__pass_count:03d}_aot_{self._phase}_{pass_name}.txt"))
         GraphTransformObserver.__pass_count += 1
         return
+
 
 class DebugContext():
     """
@@ -107,7 +109,7 @@ def wrap_debug_compilers(
 
 def dump_fx_safety(gm, file_path: str = None):
     """
-    Save the FX graph  txt.
+    Save the FX graph txt.
     """
     dir_path = os.path.dirname(file_path)
     if not os.path.exists(dir_path):
