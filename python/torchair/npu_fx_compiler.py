@@ -287,8 +287,8 @@ def _optimize_fx(graph_module: torch.fx.GraphModule, config: CompilerConfig, obs
         observer.apply_gm_pass(pre_func, "post_grad_custom_pre_pass")
 
     if config.experimental_config.remove_noop_ops:
-        _optimize_noop_ops(graph_module)
-        
+        observer.apply_gm_pass(_optimize_noop_ops, "optimize_noop_ops")
+
     from torchair.patterns._recover_view_inplace_pattern import recover_view_inplace_pattern
     observer.apply_gm_pass(recover_view_inplace_pattern, "recover_view_inplace_pattern")
 
@@ -303,7 +303,7 @@ def _optimize_fx(graph_module: torch.fx.GraphModule, config: CompilerConfig, obs
     return graph_module
 
 
-def _optimize_noop_ops(graph_module: torch.fx.GraphModule):
+def _optimize_noop_ops(graph_module: torch.fx.GraphModule, example_inputs, config):
     try:
         from torch._inductor.fx_passes.post_grad import remove_noop_ops
         remove_noop_ops(graph_module.graph)
@@ -537,7 +537,7 @@ class _NpuFxCompiler:
 
         if self.config.debug.graph_dump.enabled and not self.config.export.export_mode:
             concrete_graph.dump(self.config.debug.graph_dump.full_path(f"dynamo_original_graph_{_GLOBAL_GRAPH_ID}"))
-
+        
         # optimize different concrete graph for ge or acl.
         concrete_graph.optimize_graph_without_runtime(*example_inputs, observer=observer)
 

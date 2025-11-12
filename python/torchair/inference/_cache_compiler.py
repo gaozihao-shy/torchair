@@ -27,7 +27,7 @@ from torchair.configs.compiler_config import CompilerConfig, _check_config_suppo
 from torchair.core.utils import logger
 from torchair.inference._gear_utils import get_dim_gears, set_dim_gears, guard_gears_shape
 from torchair._utils import add_npu_patch, get_npu_default_decompositions
-from torchair._utils.graph_transform_observer import wrap_compiler_phase
+from torchair._utils.graph_transform_observer import wrap_compiler_phase, DebugContext
 
 
 @dataclass
@@ -403,6 +403,7 @@ class CacheBackend:
         decompositions = get_npu_default_decompositions()
         decompositions.update(self.custom_decompositions)
         add_npu_patch(decompositions, self.config)
+        DebugContext.next_path()
         self.fw_compiler = wrap_compiler_phase(self.fw_compiler, "forward")
         return aot_module_simplified(gm, inputs, self.fw_compiler, self.bw_compiler,
                                      decompositions=decompositions, keep_inference_input_mutations=True)
