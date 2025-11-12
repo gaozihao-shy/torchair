@@ -1,5 +1,12 @@
+import os
+import threading
+from typing import Callable
+from torch._dynamo.utils import get_debug_dir
 from torch.fx.graph_module import GraphModule
+from torchair._ge_concrete_graph.utils import dump_graph
+from torchair.ge._ge_graph import GeGraph
 
+debug_ctx = threading.local()
 
 class GraphTransformObserver:
     '''
@@ -33,3 +40,32 @@ class GraphTransformObserver:
     
     def apply_gm_pass(self, pass_fn, example_inputs, config):
         pass_fn(self._gm, example_inputs, config)
+
+
+class DebugContext():
+    """
+    Debug context manager. Tracks debug phase and generates unique model debug paths.
+    """
+    COUNT = -1
+
+    def __init__(self, phase: str) -> None:
+        debug_ctx.phase = phase
+    
+    def __enter__(self):
+        return self
+    
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        GraphTransformObserver.reset_pass_count()
+        if exc_type is None:
+            return True
+        else:
+            raise exc_val.with_traceback(exc_tb)
+
+    @classmethod
+    def current_path(cls) -> str:
+        return os.path.join(get_debug_dir(), "torchair", f"model_{cls.COUNT}")
+    
+    @classmethod
+    def next_path(cls) -> str:
+        cls.COUNT += 1
+        return cls.current_path()
