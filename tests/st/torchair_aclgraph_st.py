@@ -1966,38 +1966,6 @@ class AclGraphSt(unittest.TestCase):
                     f"Expected warning 'Starting static kernel compilation' not found in {messages}"
                 )
 
-    def test_compile_static_kernel_npugraph_ex(self):
-        class Model(torch.nn.Module):
-            def __init__(self):
-                super().__init__()
-                self.linear1 = torch.nn.Linear(2, 2)
-                self.linear2 = torch.nn.Linear(2, 2)
-
-            def forward(self, x):
-                ln1 = self.linear1(x)
-                ln2 = self.linear2(x)
-                return ln1 + ln2
-
-        model = Model()
-        model = torch.compile(Model(), backend="npugraph_ex", dynamic=False, options={"static_kernel_compile": True, "static_kernel_compile_build_dir": ".."})
-        x = torch.randn([3, 2])
-        from torchair.core import _torchair
-        _torchair.GetSocName()
-        _torchair.AclopStartDumpArgs(1, "..")
-        _torchair.AclopStopDumpArgs(1)
-
-        import warnings
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter("always")
-            try:
-                model(x)
-            except ValueError as e:
-                messages = [str(w.message) for w in caught]
-                self.assertTrue(
-                    any("Starting static kernel compilation" in m for m in messages),
-                    f"Expected warning 'Starting static kernel compilation' not found in {messages}"
-                )
-
     def test_aclgraph_cache_npu_stream_switch_with_tagged_event(self):
         class Model(torch.nn.Module):
             def __init__(self):
@@ -2799,6 +2767,66 @@ class AclGraphSt(unittest.TestCase):
             _ = compiled_model(x=torch.randn([2, 2]), y=torch.randn([2, 2]))
         finally:
             AclConcreteGraph.__call__ = call_bak
+
+    def test_npugraph_ex_compile_static_kernel(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.linear1 = torch.nn.Linear(2, 2)
+                self.linear2 = torch.nn.Linear(2, 2)
+
+            def forward(self, x):
+                ln1 = self.linear1(x)
+                ln2 = self.linear2(x)
+                return ln1 + ln2
+
+        model = Model()
+        model = torch.compile(Model(), backend="npugraph_ex", dynamic=False, options={"static_kernel_compile": True, "static_kernel_compile_build_dir": ".."})
+        x = torch.randn([3, 2])
+        from torchair.core import _torchair
+        _torchair.GetSocName()
+        _torchair.AclopStartDumpArgs(1, "..")
+        _torchair.AclopStopDumpArgs(1)
+
+        import warnings
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            try:
+                model(x)
+            except ValueError as e:
+                messages = [str(w.message) for w in caught]
+                self.assertTrue(
+                    any("Starting static kernel compilation" in m for m in messages),
+                    f"Expected warning 'Starting static kernel compilation' not found in {messages}"
+                )
+
+    def test_npugraph_ex_keep_inference_input_mutations_true_default_enable_reinplace_pass(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x, y):
+                a = x.clone()
+                b = a.add(1)
+                y.mul_(2)
+                return b, y
+
+        model = Model()
+        model = torch.compile(Model(), backend="npugraph_ex", dynamic=False, options={"keep_inference_input_mutations": True, "disable_reinplace_inplaceable_ops_pass": False, "disable_reinplace_input_mutated_ops_pass": False, "remove_noop_ops": False})
+        x = torch.randn([8, 8])
+        y = torch.randn([8, 8])
+        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
+            model(x, y)
+
+        self.assertTrue(
+            any("call_function[target=torch.ops.aten.add_.Tensor]" in log for log in cm.output),
+            f"Expected DEBUG log 'call_function[target=torch.ops.aten.add_.Tensor]' in logs: {cm.output}"
+        )
+
+        self.assertTrue(
+            any("call_function[target=torch.ops.aten.mul_.Tensor]" in log for log in cm.output),
+            f"Expected DEBUG log 'call_function[target=torch.ops.aten.mul_.Tensor]' in logs: {cm.output}"
+        )
 
 if __name__ == '__main__':
     unittest.main()

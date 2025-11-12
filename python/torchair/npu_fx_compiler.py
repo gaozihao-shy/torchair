@@ -30,6 +30,7 @@ from torchair.core._concrete_graph import ConcreteGraphBase, ValuePack, _is_syml
 from torchair.core.utils import logger
 from torchair.ge._ge_graph import is_sym, _torch_tensor_to_ge_const
 from torchair.configs.compiler_config import CompilerConfig, _check_config_support
+from torchair.configs.npugraphex_config import _NpuGraphExConfig
 from torchair.fx_summary import _summarize_fx_graph
 from torchair.fx_dumper import _NpuFxDumper
 from torchair._utils.custom_aot_functions import aot_module_simplified_joint
@@ -716,25 +717,16 @@ def process_options_kwarg(config, kwargs):
     Raises:
         ValueError: Raised when "options" contains keys not in the mapping
     """
-    TARGET_KWARG = "options"
-    KEY_TO_ATTR_MAP = {
-        "static_kernel_compile": "experimental_config.aclgraph._aclnn_static_shape_kernel",
-        "static_kernel_compile_build_dir": "experimental_config.aclgraph._aclnn_static_shape_kernel_build_dir",
-        "disable_reinplace_inplaceable_ops_pass": "config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass",
-        "disable_reinplace_input_mutated_ops_pass": "config.debug.aclgraph.disable_reinplace_input_mutated_ops_pass"
-        # Other mappings can be extended here
-    }
-    ALLOWED_KEYS = set(KEY_TO_ATTR_MAP.keys())
     
     # Process target parameter
-    if TARGET_KWARG in kwargs:
-        options = kwargs[TARGET_KWARG]
+    if _NpuGraphExConfig.TARGET_KWARG in kwargs:
+        options = kwargs[_NpuGraphExConfig.TARGET_KWARG]
         for key in options:
-            if key not in ALLOWED_KEYS:
-                raise ValueError(f"Invalid key '{key}', allowed keys: {sorted(ALLOWED_KEYS)}")
+            if key not in _NpuGraphExConfig.ALLOWED_KEYS:
+                raise ValueError(f"Invalid key '{key}', allowed keys: {sorted(_NpuGraphExConfig.ALLOWED_KEYS)}")
             # Parse attribute path and assign value
             current = config
-            parts = KEY_TO_ATTR_MAP[key].split(".")
+            parts = _NpuGraphExConfig.KEY_TO_ATTR_MAP[key].split(".")
             for part in parts[:-1]:
                 current = getattr(current, part)
             setattr(current, parts[-1], options[key])
