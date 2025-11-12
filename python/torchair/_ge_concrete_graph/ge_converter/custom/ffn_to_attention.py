@@ -1,4 +1,7 @@
-from typing import List, Optional
+from typing import (
+    List, Optional
+)
+
 import torch
 from torchair._ge_concrete_graph import ge_apis as ge
 from torchair._ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter
