@@ -81357,7 +81357,13 @@ def GroupedMatmulSwigluQuantV2(x: Tensor,
 
 # This api is auto-generated from IR AttentionToFFN
 @auto_convert_to_tensor([False, False, False, False, False, False, False, False], [False, False, False, False, False, False, True, True])
-def AttentionToFFN(x: Tensor, session_id: Tensor, micro_batch_id: Tensor, layer_id: Tensor, expert_ids: Tensor, expert_rank_table: Tensor, scales: Optional[Tensor], active_mask: Optional[Tensor],*, group: str, world_size: int, ffn_token_info_table_shape: List[int], ffn_token_data_shape: List[int], attn_token_info_table_shape: List[int], moe_expert_num: int, quant_mode: int=0, sync_flag: int=0, ffn_start_rank_id: int=0, dependencies=[], node_name=None):
+def AttentionToFFN(x: Tensor, session_id: Tensor, micro_batch_id: Tensor, layer_id: Tensor,
+                   expert_ids: Tensor, expert_rank_table: Tensor, scales: Optional[Tensor], active_mask: Optional[Tensor],
+                   *,
+                   group: str, world_size: int, ffn_token_info_table_shape: List[int], ffn_token_data_shape: List[int],
+                   attn_token_info_table_shape: List[int], moe_expert_num: int, quant_mode: int = 0,
+                   sync_flag: int = 0, ffn_start_rank_id: int = 0,
+                   dependencies = [], node_name = None):
     """REG_OP(AttentionToFFN)\n
     .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))\n
     .INPUT(session_id, TensorType({DT_INT32}))\n
@@ -81436,7 +81442,11 @@ def AttentionToFFN(x: Tensor, session_id: Tensor, micro_batch_id: Tensor, layer_
 
 # This api is auto-generated from IR FFNToAttention
 @auto_convert_to_tensor([False, False, False, False, False, False, False], [False, False, False, False, False, False, True])
-def FFNToAttention(x: Tensor, session_ids: Tensor, micro_batch_ids: Tensor, token_ids: Tensor, expert_offsets: Tensor, actual_token_num: Tensor, attn_rank_table: Optional[Tensor], *, group: str, world_size: int, token_info_table_shape: List[int], token_data_shape: List[int], dependencies=[], node_name=None):
+def FFNToAttention(x: Tensor, session_ids: Tensor, micro_batch_ids: Tensor, token_ids: Tensor,
+                   expert_offsets: Tensor, actual_token_num: Tensor, attn_rank_table: Optional[Tensor],
+                   *,
+                   group: str, world_size: int, token_info_table_shape: List[int], token_data_shape: List[int],
+                   dependencies=[], node_name=None):
     """REG_OP(FFNToAttention)\n
     .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))\n
     .INPUT(session_ids, TensorType({DT_INT32}))\n

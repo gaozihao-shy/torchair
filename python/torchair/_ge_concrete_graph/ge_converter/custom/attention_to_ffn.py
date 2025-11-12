@@ -1,29 +1,5 @@
-from typing import (
-    Any,
-    Callable,
-    ContextManager,
-    Iterator,
-    List,
-    Literal,
-    NamedTuple,
-    Optional,
-    Sequence,
-    Tuple,
-    TypeVar,
-    Union,
-    overload,
-)
+from torchair._ge_concrete_graph.ge_converter.converter_utils import *
 
-import torch
-from torchair.ge import attr
-from torch.fx.node import has_side_effect
-from torch import Generator, contiguous_format, inf, strided, SymInt
-from torch.types import Device, Number, _bool, _complex, _device, _dtype, _float, _int, _layout, _qscheme, _size
-from torchair._ge_concrete_graph import ge_apis as ge
-from torchair._ge_concrete_graph.fx2ge_converter import declare_supported, register_fx_node_ge_converter
-from torchair.ge._ge_graph import Tensor, TensorSpec, DataType
-from torchair._ge_concrete_graph.supported_declaration import _TypedTensor, F32, F16, F64, I32, I16, I64, I8, U8, \
-    BOOL, Support
 
 @register_fx_node_ge_converter(torch.ops.npu.npu_attention_to_ffn.default)
 def convert_npu_attention_to_ffn(
@@ -44,7 +20,7 @@ def convert_npu_attention_to_ffn(
     active_mask: Tensor = None,
     quant_mode: int = 0,
     sync_flag: int = 0,
-    ffn_start_rank_id: int=0,
+    ffn_start_rank_id: int = 0,
     meta_outputs: TensorSpec = None
 ):
 
