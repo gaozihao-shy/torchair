@@ -738,6 +738,7 @@ class GeConcreteGraph(ConcreteGraphBase):
         from torchair._ge_concrete_graph.graph_pass import explict_order_for_side_effect_nodes
         from torchair._ge_concrete_graph.graph_pass import explict_order_for_cmo
         from torchair._ge_concrete_graph.utils import get_graph_input_placements
+        observer.dump_gegraph(self.graph, "original_ge_graph")
 
         optimize_sym_pack(self.graph)
         record_pg_to_graph(self.graph)
@@ -769,6 +770,7 @@ class GeConcreteGraph(ConcreteGraphBase):
             explict_order_for_cmo, self.graph, "explict_order_for_cmo")
         
         _normalize_ge_graph(self.graph)
+        observer.dump_gegraph(self.graph, "optimized_ge_graph")
 
     def update_graph_with_runtime(self, inputs, fx_inputs):
         if self._is_compiled:
