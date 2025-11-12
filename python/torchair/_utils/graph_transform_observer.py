@@ -40,7 +40,7 @@ class GraphTransformObserver:
         self._logger.debug('PASS_%s [%s] after [%s] execution, graph is %s', GraphTransformObserver.__pass_count, self._phase, pass_name, self._gm.graph)
         if not self.dump_enabled:
             return res
-        self.dump_gm(self.gm, pass_name)
+        self.dump_gm(self.gm, "graph_after_" + pass_name)
         return res
 
 
@@ -52,21 +52,29 @@ class GraphTransformObserver:
         res = pass_fn(ge)
         if not self.dump_enabled:
             return res
-        os.makedirs(self._path, exist_ok=True)
-        file_name = f"{GraphTransformObserver.__pass_count:03d}_aot_{self._phase}_{pass_name}.pbtxt"
-        dump_graph(os.path.join(self._path, file_name), ge)
-        GraphTransformObserver.__pass_count += 1
+        self.dump_gegraph(ge, "graph_after_" + pass_name)
         return res
     
+    def dump_gegraph(self, ge: GeGraph, file_name: str):
+        """
+        Non-pass function that requires sequential invocation with an ordinal number.
+        """
+        if not self.dump_enabled:
+            return
+        os.makedirs(self._path, exist_ok=True)
+        file_name = f"{GraphTransformObserver.__pass_count:03d}_aot_{self._phase}_{file_name}.pbtxt"
+        dump_graph(os.path.join(self._path, file_name), ge)
+        GraphTransformObserver.__pass_count += 1
+        return
 
-    def dump_gm(self, gm: GraphModule, pass_name: str):
+    def dump_gm(self, gm: GraphModule, file_name: str):
         """
         Non-pass function that requires sequential invocation with an ordinal number.
         """
         if not self.dump_enabled:
             return
         dump_fx_safety(gm, os.path.join(
-            self._path, f"{GraphTransformObserver.__pass_count:03d}_aot_{self._phase}_{pass_name}.txt"))
+            self._path, f"{GraphTransformObserver.__pass_count:03d}_aot_{self._phase}_{file_name}.txt"))
         GraphTransformObserver.__pass_count += 1
         return
 
