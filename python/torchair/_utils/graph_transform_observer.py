@@ -1,12 +1,13 @@
 import os
 import threading
-from typing import  Callable
+from typing import Callable
 from torch._dynamo.utils import get_debug_dir
 from torch.fx.graph_module import GraphModule
 from torchair._ge_concrete_graph.utils import dump_graph
 from torchair.ge._ge_graph import GeGraph
 
 debug_ctx = threading.local()
+
 
 class GraphTransformObserver:
     '''
@@ -28,6 +29,7 @@ class GraphTransformObserver:
     @classmethod
     def get_current_pass_count(cls):
         return cls.__pass_count
+
     
     def apply_gm_pass(self, pass_fn, pass_name: str):
         self._logger.debug('PASS_%s [%s] before [%s] execution, graph is %s', GraphTransformObserver.__pass_count, self._phase, pass_name, self._gm.graph)
@@ -56,7 +58,7 @@ class GraphTransformObserver:
 
     def dump_gm(self, gm: GraphModule, pass_name: str):
         """
-        非pass函数且需要序号调用
+        Non-pass function that requires sequential invocation with an ordinal number.
         """
         if not self.dump_enabled:
             return
@@ -64,6 +66,7 @@ class GraphTransformObserver:
             self._path, f"{GraphTransformObserver.__pass_count:03d}_aot_{self._phase}_{pass_name}.txt"))
         GraphTransformObserver.__pass_count += 1
         return
+
 
 class DebugContext():
     """
@@ -74,6 +77,16 @@ class DebugContext():
     def __init__(self, phase: str) -> None:
         debug_ctx.phase = phase
     
+    def __enter__(self):
+        return self
+    
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        GraphTransformObserver.__pass_count = 0
+        if exc_type is None:
+            return True
+        else:
+            raise exc_val.with_traceback(exc_tb)
+
     @classmethod
     def current_path(cls) -> str:
         return os.path.join(get_debug_dir(), "torchair", f"model_{cls.COUNT}")
@@ -86,8 +99,8 @@ class DebugContext():
 
 def wrap_compiler_phase(compiler: Callable, phase: str) -> Callable:
         def wrapped(*args, **kwargs):
-            DebugContext(phase)
-            return compiler(*args, **kwargs)
+            with DebugContext(phase):
+                return compiler(*args, **kwargs)
         return wrapped
 
 
@@ -107,7 +120,7 @@ def wrap_debug_compilers(
 
 def dump_fx_safety(gm, file_path: str = None):
     """
-    Save the FX graph  txt.
+    Save the FX graph txt.
     """
     dir_path = os.path.dirname(file_path)
     if not os.path.exists(dir_path):
