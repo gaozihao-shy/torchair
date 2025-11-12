@@ -36,6 +36,7 @@ from torchair._utils.custom_aot_functions import aot_module_simplified_joint
 from torchair._utils import add_npu_patch, get_npu_default_decompositions
 from torchair._utils.error_code import pretty_error_msg
 from torchair._utils.graph_transform_observer import GraphTransformObserver
+from torchair._utils.graph_transform_observer import DebugContext
 from torchair.inference._gear_utils import get_dim_gears, set_dim_gears, guard_gears_shape
 
 aten = torch.ops.aten
@@ -658,6 +659,9 @@ def _npu_backend(gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor],
     if compiler_config is None:
         compiler_config = CompilerConfig()
     compiler = get_compiler(compiler_config)
+
+    folder_path = DebugContext.next_path()
+
     fw_compiler, inference_compiler, joint_compiler = _wrap_compiler(compiler, compiler_config)
 
     inputs_custom_attr = _get_inputs_custom_attr(example_inputs)
