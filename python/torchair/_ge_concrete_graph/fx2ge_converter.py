@@ -745,28 +745,28 @@ class GeConcreteGraph(ConcreteGraphBase):
         # Note:
         # Please do not take any actions to add or delete data nodes, or change the index of data nodes after this.
         self._input_info_list = observer.apply_gegraph_pass(
-            remove_dead_data_and_reorder_data_index, self.graph,"remove_dead_data_and_reorder_data_index")
+            remove_dead_data_and_reorder_data_index, self.graph, "remove_dead_data_and_reorder_data_index")
 
         self.graph.attr["_input_placements"].list.i.extend(get_graph_input_placements(self.graph))
         self.graph.attr["_output_dtypes"].list.i.extend([output.dtype for output in self.outputs])
         self.graph.attr["_executor_type"].i = _get_executor_type()
 
         self._ref_data_idx = observer.apply_gegraph_pass(
-            optimize_reference_op_redundant_copy, self.graph,"optimize_reference_op_redundant_copy")
+            optimize_reference_op_redundant_copy, self.graph, "optimize_reference_op_redundant_copy")
         self._graph_output_ref_input = observer.apply_gegraph_pass(
-            _mapping_assign_op_to_graph_output, self.graph,"_mapping_assign_op_to_graph_output")
-        
+            _mapping_assign_op_to_graph_output, self.graph, "_mapping_assign_op_to_graph_output")
+
         for ge_index, input_info in enumerate(self._input_info_list):
             if isinstance(input_info.func, _DiscontiguousTensorInput):
                 self._cloned_ge_input_mapping[ge_index] = input_info.func.fx_input_idx
 
         # Note: The following two passes must be executed after the above pass.
-        explict_order_for_side_effect_nodes =  functools.partial(
+        explict_order_for_side_effect_nodes = functools.partial(
             explict_order_for_side_effect_nodes, graph_output_ref_input=self._graph_output_ref_input)
         observer.apply_gegraph_pass(
-            explict_order_for_side_effect_nodes, self.graph,"explict_order_for_side_effect_nodes")
+            explict_order_for_side_effect_nodes, self.graph, "explict_order_for_side_effect_nodes")
         observer.apply_gegraph_pass(
-            explict_order_for_cmo, self.graph,"explict_order_for_cmo")
+            explict_order_for_cmo, self.graph, "explict_order_for_cmo")
         
         _normalize_ge_graph(self.graph)
 
