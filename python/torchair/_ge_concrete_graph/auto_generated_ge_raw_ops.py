@@ -81363,7 +81363,7 @@ def AttentionToFFN(x: Tensor, session_id: Tensor, micro_batch_id: Tensor, layer_
                    group: str, world_size: int, ffn_token_info_table_shape: List[int], ffn_token_data_shape: List[int],
                    attn_token_info_table_shape: List[int], moe_expert_num: int, quant_mode: int = 0,
                    sync_flag: int = 0, ffn_start_rank_id: int = 0,
-                   dependencies = [], node_name = None):
+                   dependencies=[], node_name=None):
     """REG_OP(AttentionToFFN)\n
     .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))\n
     .INPUT(session_id, TensorType({DT_INT32}))\n
