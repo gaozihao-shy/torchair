@@ -129,10 +129,6 @@ def dump_fx_safety(gm, file_path: str = None):
     if not os.path.exists(dir_path):
         os.makedirs(dir_path) 
 
-    graph_str = gm.print_readable(
-        print_output=False,
-        include_stride=True,
-        include_device=True
-    )
+    graph_str = gm.print_readable(False)
     with open(file_path, "w", encoding="utf-8") as f:
         f.write(graph_str)
