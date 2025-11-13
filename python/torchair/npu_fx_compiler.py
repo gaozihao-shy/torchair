@@ -7,7 +7,13 @@ import copy
 from typing import List, Optional, Callable, Any, Dict, Tuple, Union
 import logging
 import sys
+import os
+import fcntl
 import dataclasses
+import types
+from types import ModuleType
+from packaging import version
+
 
 import torch
 from torch._subclasses.fake_tensor import is_fake
@@ -401,7 +407,6 @@ class _CompiledFxGraph:
         if artifacts.version != _CompiledFxArtifacts.version:
             raise RuntimeError(f'Unsupported artifacts version: {artifacts.version}, '
                                f'expected: {_CompiledFxArtifacts.version}.')
-        from torchair.inference._cache_compiler import _compile_py_code
         compiled_mod = _compile_py_code(artifacts.py_code)
         return _CompiledFxGraph(getattr(compiled_mod, 'kernel'))
 
@@ -441,6 +446,15 @@ class _NpuFxCompiler:
         Returns:
             _CompiledFxGraph: Runner wrapping the compiled graph.
         """
+        if self.config.mode.value == "reduce-overhead":
+            py_code = self.codegen(gm, example_inputs)
+
+            # When using debug.run_eagerly=True, npu compiler will be skipped,return not str
+            if not isinstance(py_code, str):
+                return py_code
+            _dump_run_codegen(py_code)
+            ge_mod = _compile_py_code(py_code)
+            return getattr(ge_mod, 'kernel')
         return self._get_compiled_gm(gm, example_inputs)
 
     @pretty_error_msg
@@ -696,5 +710,32 @@ def get_npu_backend(*, compiler_config: CompilerConfig = None, custom_decomposit
     decompositions.update(custom_decompositions)
 
     add_npu_patch(decompositions, compiler_config)
-
     return functools.partial(_npu_backend, compiler_config=compiler_config, decompositions=decompositions)
+
+
+def _dump_run_codegen(py_code: str):
+    if os.getenv("TORCH_COMPILE_DEBUG") == "1":
+
+        # 生成main方法，调用codegen生成的run_main
+        from torch._inductor.utils import IndentedBuffer
+        input_code = IndentedBuffer()
+        input_code.writelines(["", "", 'if __name__ == "__main__":'])
+        with input_code.indent():
+            input_code.writeline("main()")
+            py_codegen_dump = py_code + input_code.getvalue()
+
+        # 进行生成dump文件，保存codegen内容
+        file_name = "output_code.py"
+        output_code_path = os.path.realpath(file_name)
+        os.makedirs(os.path.dirname(output_code_path), exist_ok=True)
+        with open(output_code_path, "w") as f:
+            from torchair.inference._cache_compiler import file_lock
+            with file_lock(f, fcntl.LOCK_EX):
+                f.write(py_codegen_dump)
+                os.chmod(f.fileno(), 0o600)
+
+
+def _compile_py_code(py_code: str):
+    ge_mod = ModuleType('ge_mod')
+    exec(compile(py_code, '<string>', 'exec'), ge_mod.__dict__, ge_mod.__dict__)
+    return ge_mod
