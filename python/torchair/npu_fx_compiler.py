@@ -557,7 +557,6 @@ class _NpuFxCompiler:
 
         # do common optimization for fx graph based on config
         optimized_gm = _optimize_fx(mutable_gm, self.config, observer)
-        _valid_graph(optimized_gm)
         graph.save_fx_graph(optimized_gm)
 
         concrete_graph: ConcreteGraphBase = _NpuGraphConverter(
