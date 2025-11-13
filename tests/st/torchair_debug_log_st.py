@@ -385,7 +385,11 @@ class TestLogDebug(unittest.TestCase):
         self.assertTrue(os.path.exists(torchair_root), msg=f"torchair directory does not exist: {torchair_root}")
 
         # 2. Verify all expected files exist
-        missing_files = check_torchair_directory_structure(torchair_root, EXPECTED_FILE_PATTERNS_CACHE)
+        expected_files = []
+        for template in EXPECTED_FILE_PATTERNS_ACL:
+            rel_path = template.format(id=0)
+            expected_files.append(rel_path)
+        missing_files = check_torchair_directory_structure(torchair_root, expected_files)
         self.assertEqual(len(missing_files), 0,
                          msg=f"The following expected files are missing:\n{chr(10).join(missing_files)}")
 
