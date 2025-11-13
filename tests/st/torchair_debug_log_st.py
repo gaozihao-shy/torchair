@@ -13,71 +13,91 @@ import dataclasses
 from torchair.inference._cache_compiler import CompiledModel, ModelCacheSaver
 
 EXPECTED_FILE_PATTERNS_GE = [
-    # model__0 相关文件
-    "model__0/dynamo_out_graph.txt",
+    # model__{id} 相关文件
+    "model__{id}/dynamo_out_graph.txt",
     # forward相关文件
-    "model__0/forward/000_aot_forward_graph.txt",
-    "model__0/forward/001_aot_forward_graph_after_post_grad_custom_pre_pass.txt",
-    "model__0/forward/002_aot_forward_graph_after_optimize_noop_ops.txt",
-    "model__0/forward/003_aot_forward_graph_after_recover_view_inplace_pattern.txt",
-    "model__0/forward/004_aot_forward_graph_after_optimize_sym_input.txt",
-    "model__0/forward/005_aot_forward_graph_after_view_to_reshape.txt",
-    "model__0/forward/006_aot_forward_graph_after_post_grad_custom_post_pass.txt",
-    "model__0/forward/007_aot_forward_original_ge_graph.pbtxt",
-    "model__0/forward/008_aot_forward_graph_after_optimize_sym_pack.pbtxt",
-    "model__0/forward/009_aot_forward_graph_after_remove_dead_data_and_reorder_data_index.pbtxt",
-    "model__0/forward/010_aot_forward_graph_after_optimize_reference_op_redundant_copy.pbtxt",
-    "model__0/forward/011_aot_forward_graph_after_mapping_assign_op_to_graph_output.pbtxt",
-    "model__0/forward/012_aot_forward_graph_after_explicit_order_for_side_effect_nodes.pbtxt",
-    "model__0/forward/013_aot_forward_graph_after_explicit_order_for_cmo.pbtxt",
+    "model__{id}/forward/000_aot_forward_graph.txt",
+    "model__{id}/forward/001_aot_forward_graph_after_post_grad_custom_pre_pass.txt",
+    "model__{id}/forward/002_aot_forward_graph_after_optimize_noop_ops.txt",
+    "model__{id}/forward/003_aot_forward_graph_after_recover_view_inplace_pattern.txt",
+    "model__{id}/forward/004_aot_forward_graph_after_optimize_sym_input.txt",
+    "model__{id}/forward/005_aot_forward_graph_after_view_to_reshape.txt",
+    "model__{id}/forward/006_aot_forward_graph_after_post_grad_custom_post_pass.txt",
+    "model__{id}/forward/007_aot_forward_original_ge_graph.pbtxt",
+    "model__{id}/forward/008_aot_forward_graph_after_optimize_sym_pack.pbtxt",
+    "model__{id}/forward/009_aot_forward_graph_after_remove_dead_data_and_reorder_data_index.pbtxt",
+    "model__{id}/forward/010_aot_forward_graph_after_optimize_reference_op_redundant_copy.pbtxt",
+    "model__{id}/forward/011_aot_forward_graph_after_mapping_assign_op_to_graph_output.pbtxt",
+    "model__{id}/forward/012_aot_forward_graph_after_explicit_order_for_side_effect_nodes.pbtxt",
+    "model__{id}/forward/013_aot_forward_graph_after_explicit_order_for_cmo.pbtxt",
     # backward相关文件
-    "model__0/backward/000_aot_backward_graph.txt",
-    "model__0/backward/001_aot_backward_graph_after_post_grad_custom_pre_pass.txt",
-    "model__0/backward/002_aot_backward_graph_after_optimize_noop_ops.txt",
-    "model__0/backward/003_aot_backward_graph_after_recover_view_inplace_pattern.txt",
-    "model__0/backward/004_aot_backward_graph_after_optimize_sym_input.txt",
-    "model__0/backward/005_aot_backward_graph_after_view_to_reshape.txt",
-    "model__0/backward/006_aot_backward_graph_after_post_grad_custom_post_pass.txt",
-    "model__0/backward/007_aot_backward_original_ge_graph.pbtxt",
-    "model__0/backward/008_aot_backward_graph_after_optimize_sym_pack.pbtxt",
-    "model__0/backward/009_aot_backward_graph_after_remove_dead_data_and_reorder_data_index.pbtxt",
-    "model__0/backward/010_aot_backward_graph_after_optimize_reference_op_redundant_copy.pbtxt",
-    "model__0/backward/011_aot_backward_graph_after_mapping_assign_op_to_graph_output.pbtxt",
-    "model__0/backward/012_aot_backward_graph_after_explicit_order_for_side_effect_nodes.pbtxt",
-    "model__0/backward/013_aot_backward_graph_after_explicit_order_for_cmo.pbtxt",
+    "model__{id}/backward/000_aot_backward_graph.txt",
+    "model__{id}/backward/001_aot_backward_graph_after_post_grad_custom_pre_pass.txt",
+    "model__{id}/backward/002_aot_backward_graph_after_optimize_noop_ops.txt",
+    "model__{id}/backward/003_aot_backward_graph_after_recover_view_inplace_pattern.txt",
+    "model__{id}/backward/004_aot_backward_graph_after_optimize_sym_input.txt",
+    "model__{id}/backward/005_aot_backward_graph_after_view_to_reshape.txt",
+    "model__{id}/backward/006_aot_backward_graph_after_post_grad_custom_post_pass.txt",
+    "model__{id}/backward/007_aot_backward_original_ge_graph.pbtxt",
+    "model__{id}/backward/008_aot_backward_graph_after_optimize_sym_pack.pbtxt",
+    "model__{id}/backward/009_aot_backward_graph_after_remove_dead_data_and_reorder_data_index.pbtxt",
+    "model__{id}/backward/010_aot_backward_graph_after_optimize_reference_op_redundant_copy.pbtxt",
+    "model__{id}/backward/011_aot_backward_graph_after_mapping_assign_op_to_graph_output.pbtxt",
+    "model__{id}/backward/012_aot_backward_graph_after_explicit_order_for_side_effect_nodes.pbtxt",
+    "model__{id}/backward/013_aot_backward_graph_after_explicit_order_for_cmo.pbtxt",
     # 根目录日志
     # "debug.log"
 ]
 
 EXPECTED_FILE_PATTERNS_ACL = [
-    # model__0 相关文件
-    "model__0/dynamo_out_graph.txt",
+    # model__{id} 相关文件
+    "model__{id}/dynamo_out_graph.txt",
     # forward相关文件
-    "model__0/forward/000_aot_forward_graph.txt",
-    "model__0/forward/001_aot_forward_graph_after_post_grad_custom_pre_pass.txt",
-    "model__0/forward/002_aot_forward_graph_after_optimize_noop_ops.txt",
-    "model__0/forward/003_aot_forward_graph_after_recover_view_inplace_pattern.txt",
-    "model__0/forward/004_aot_forward_graph_after_optimize_sym_input.txt",
-    "model__0/forward/005_aot_forward_graph_after_view_to_reshape.txt",
-    "model__0/forward/006_aot_forward_graph_after_post_grad_custom_post_pass.txt",
-    "model__0/forward/007_aot_forward_graph_after_apply_event_closure_with_multi_stream.txt",
-    "model__0/forward/008_aot_forward_graph_after_apply_event_record.txt",
-    "model__0/forward/009_aot_forward_graph_after_reinplace_inplaceable_ops_pass.txt",
-    "model__0/forward/010_aot_forward_graph_after_replace_dynamic_workspace_ops.txt",
-    "model__0/forward/011_aot_forward_graph_after_reinplace_input_mutated_ops.txt",
+    "model__{id}/forward/000_aot_forward_graph.txt",
+    "model__{id}/forward/001_aot_forward_graph_after_post_grad_custom_pre_pass.txt",
+    "model__{id}/forward/002_aot_forward_graph_after_optimize_noop_ops.txt",
+    "model__{id}/forward/003_aot_forward_graph_after_recover_view_inplace_pattern.txt",
+    "model__{id}/forward/004_aot_forward_graph_after_optimize_sym_input.txt",
+    "model__{id}/forward/005_aot_forward_graph_after_view_to_reshape.txt",
+    "model__{id}/forward/006_aot_forward_graph_after_post_grad_custom_post_pass.txt",
+    "model__{id}/forward/007_aot_forward_graph_after_apply_event_closure_with_multi_stream.txt",
+    "model__{id}/forward/008_aot_forward_graph_after_apply_event_record.txt",
+    "model__{id}/forward/009_aot_forward_graph_after_reinplace_inplaceable_ops_pass.txt",
+    "model__{id}/forward/010_aot_forward_graph_after_replace_dynamic_workspace_ops.txt",
+    "model__{id}/forward/011_aot_forward_graph_after_reinplace_input_mutated_ops.txt",
     # backward相关文件
-    "model__0/backward/000_aot_backward_graph.txt",
-    "model__0/backward/001_aot_backward_graph_after_post_grad_custom_pre_pass.txt",
-    "model__0/backward/002_aot_backward_graph_after_optimize_noop_ops.txt",
-    "model__0/backward/003_aot_backward_graph_after_recover_view_inplace_pattern.txt",
-    "model__0/backward/004_aot_backward_graph_after_optimize_sym_input.txt",
-    "model__0/backward/005_aot_backward_graph_after_view_to_reshape.txt",
-    "model__0/backward/006_aot_backward_graph_after_post_grad_custom_post_pass.txt",
-    "model__0/backward/007_aot_backward_graph_after_apply_event_closure_with_multi_stream.txt",
-    "model__0/backward/008_aot_backward_graph_after_apply_event_record.txt",
-    "model__0/backward/009_aot_backward_graph_after_reinplace_inplaceable_ops_pass.txt",
-    "model__0/backward/010_aot_backward_graph_after_replace_dynamic_workspace_ops.txt",
-    "model__0/backward/011_aot_backward_graph_after_reinplace_input_mutated_ops.txt",
+    "model__{id}/backward/000_aot_backward_graph.txt",
+    "model__{id}/backward/001_aot_backward_graph_after_post_grad_custom_pre_pass.txt",
+    "model__{id}/backward/002_aot_backward_graph_after_optimize_noop_ops.txt",
+    "model__{id}/backward/003_aot_backward_graph_after_recover_view_inplace_pattern.txt",
+    "model__{id}/backward/004_aot_backward_graph_after_optimize_sym_input.txt",
+    "model__{id}/backward/005_aot_backward_graph_after_view_to_reshape.txt",
+    "model__{id}/backward/006_aot_backward_graph_after_post_grad_custom_post_pass.txt",
+    "model__{id}/backward/007_aot_backward_graph_after_apply_event_closure_with_multi_stream.txt",
+    "model__{id}/backward/008_aot_backward_graph_after_apply_event_record.txt",
+    "model__{id}/backward/009_aot_backward_graph_after_reinplace_inplaceable_ops_pass.txt",
+    "model__{id}/backward/010_aot_backward_graph_after_replace_dynamic_workspace_ops.txt",
+    "model__{id}/backward/011_aot_backward_graph_after_reinplace_input_mutated_ops.txt",
+    # 根目录日志
+    # "debug.log"
+]
+
+EXPECTED_FILE_PATTERNS_CACHE = [
+    # model__{id} 相关文件
+    "model__{id}/dynamo_out_graph.txt",
+    # forward相关文件
+    "model__{id}/forward/000_aot_forward_graph.txt",
+    "model__{id}/forward/001_aot_forward_graph_after_post_grad_custom_pre_pass.txt",
+    "model__{id}/forward/002_aot_forward_graph_after_optimize_noop_ops.txt",
+    "model__{id}/forward/003_aot_forward_graph_after_recover_view_inplace_pattern.txt",
+    "model__{id}/forward/004_aot_forward_graph_after_optimize_sym_input.txt",
+    "model__{id}/forward/005_aot_forward_graph_after_view_to_reshape.txt",
+    "model__{id}/forward/006_aot_forward_graph_after_post_grad_custom_post_pass.txt",
+    "model__{id}/forward/007_aot_forward_graph_after_apply_event_closure_with_multi_stream.txt",
+    "model__{id}/forward/008_aot_forward_graph_after_apply_event_record.txt",
+    "model__{id}/forward/009_aot_forward_graph_after_reinplace_inplaceable_ops_pass.txt",
+    "model__{id}/forward/010_aot_forward_graph_after_replace_dynamic_workspace_ops.txt",
+    "model__{id}/forward/011_aot_forward_graph_after_reinplace_input_mutated_ops.txt",
     # 根目录日志
     # "debug.log"
 ]
@@ -160,6 +180,13 @@ def add_sample_with_backward_and_post_grad_custom(mode="max-autotune"):
     loss = loss_fn(out, target)
     loss.backward()
 
+    x = torch.randn(3, 3, requires_grad=True, device="npu:0")
+    y = torch.randn(3, 3, requires_grad=True, device="npu:0")
+    out = model(x, y)
+    target = torch.randn(3, 3, requires_grad=True, device="npu:0")
+    loss = loss_fn(out, target)
+    loss.backward()
+
 @dataclasses.dataclass
 class InputMeta:
     data: torch.Tensor
@@ -218,11 +245,7 @@ def add_sample_cache(mode="max-autotune"):
     y_data = torch.ones(3, 2, requires_grad=True, device="npu:0")
     prompt1 = InputMeta(prompt_data, True), [y_data]
     
-    out = model(*prompt1)  # first enter CacheBackend
-    loss_fn = nn.MSELoss()
-    target = torch.randn_like(out, requires_grad=True, device="npu:0")
-    loss = loss_fn(out, target)
-    loss.backward()
+    model(*prompt1)  # first enter CacheBackend
 
 class TestLogDebug(unittest.TestCase):
     _exit_stack: contextlib.ExitStack
@@ -271,7 +294,12 @@ class TestLogDebug(unittest.TestCase):
         self.assertTrue(os.path.exists(torchair_root), msg=f"torchair directory does not exist: {torchair_root}")
 
         # 2. Verify all expected files exist
-        missing_files = check_torchair_directory_structure(torchair_root, EXPECTED_FILE_PATTERNS_GE)
+        expected_files = []
+        for id in [0, 1]:
+            for template in EXPECTED_FILE_PATTERNS_GE:
+                rel_path = template.format(id=id)
+                expected_files.append(rel_path)
+        missing_files = check_torchair_directory_structure(torchair_root, expected_files)
         self.assertEqual(len(missing_files), 0,
                          msg=f"The following expected files are missing:\n{chr(10).join(missing_files)}")
 
@@ -312,7 +340,12 @@ class TestLogDebug(unittest.TestCase):
         self.assertTrue(os.path.exists(torchair_root), msg=f"torchair directory does not exist: {torchair_root}")
 
         # 2. Verify all expected files exist
-        missing_files = check_torchair_directory_structure(torchair_root, EXPECTED_FILE_PATTERNS_ACL)
+        expected_files = []
+        for id in [0, 1]:
+            for template in EXPECTED_FILE_PATTERNS_ACL:
+                rel_path = template.format(id=id)
+                expected_files.append(rel_path)
+        missing_files = check_torchair_directory_structure(torchair_root, expected_files)
         self.assertEqual(len(missing_files), 0,
                          msg=f"The following expected files are missing:\n{chr(10).join(missing_files)}")
 
@@ -354,7 +387,7 @@ class TestLogDebug(unittest.TestCase):
         self.assertTrue(os.path.exists(torchair_root), msg=f"torchair directory does not exist: {torchair_root}")
 
         # 2. Verify all expected files exist
-        missing_files = check_torchair_directory_structure(torchair_root, EXPECTED_FILE_PATTERNS_GE)
+        missing_files = check_torchair_directory_structure(torchair_root, EXPECTED_FILE_PATTERNS_CACHE)
         self.assertEqual(len(missing_files), 0,
                          msg=f"The following expected files are missing:\n{chr(10).join(missing_files)}")
 
