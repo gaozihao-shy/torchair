@@ -109,10 +109,10 @@ class DebugContext():
     
 
 def wrap_compiler_phase(compiler: Callable, phase: str) -> Callable:
-        def wrapped(*args, **kwargs):
-            with DebugContext(phase):
-                return compiler(*args, **kwargs)
-        return wrapped
+    def wrapped(*args, **kwargs):
+        with DebugContext(phase):
+            return compiler(*args, **kwargs)
+    return wrapped
 
 
 def wrap_debug_compilers(
