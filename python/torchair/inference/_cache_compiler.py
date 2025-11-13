@@ -105,22 +105,6 @@ def timer(prefix: str):
     logger.info("%s took %.3f [s]", prefix, time.time() - start_time)
 
 
-def _compile_py_code(py_code: str):
-    ge_mod = ModuleType('ge_mod')
-    # get closure_vars from torch._dynamo.guards
-    _closure_vars = {}
-    if version.parse(torch.__version__) > version.parse("2.5.1"):
-        from torch._dynamo.guards import _get_closure_vars
-        closure_vars = _get_closure_vars()
-        _closure_vars = {k: v for k, v in closure_vars.items()}
-    else:
-        from torch._dynamo.guards import CLOSURE_VARS
-        _closure_vars = {k: v for k, v in CLOSURE_VARS.items()}
-    ge_mod.__dict__.update(_closure_vars)
-    exec(compile(py_code, '<string>', 'exec'), ge_mod.__dict__, ge_mod.__dict__)
-    return ge_mod
-
-
 def _patch_user_const(code: types.CodeType):
     consts = tuple(f'<user_class>{c.__module__}|{c.__name__}' if isinstance(c, type) else c for c in code.co_consts)
     return code.replace(co_consts=consts)
@@ -292,7 +276,10 @@ class CompiledModel:
         if len(fn_names) != 1:
             raise ValueError(f"Expected 1 compiled function, found {fn_names}")
 
+        from torchair.npu_fx_compiler import _dump_run_codegen
+        _dump_run_codegen(self.compiled_fx.py_code)
         with timer(f"{self.name} compile graph"):
+            from torchair.npu_fx_compiler import _compile_py_code
             ge_mod = _compile_py_code(self.compiled_fx.py_code)
             ge_kernel = getattr(ge_mod, 'kernel')
             if hasattr(ge_mod, '_update_ge_cache_dir'):
@@ -421,11 +408,15 @@ class CacheBackend:
             logger.warning(f"Skip cache as compiler {type(self.compiler)} codegen return non-str {type(py_code)}")
             return py_code
 
+        from torchair.npu_fx_compiler import _dump_run_codegen
+        _dump_run_codegen(py_code)
+
         # need to create ge cache dir
         ge_cache_dir = os.path.dirname(os.path.realpath(self.saver.cache_bin))
         os.makedirs(ge_cache_dir, exist_ok=True)
         self.saver.save_compiled_fx(gm, example_inputs, self.config, py_code)
         with timer(f"{self.saver.name} compile graph"):
+            from torchair.npu_fx_compiler import _compile_py_code
             ge_mod = _compile_py_code(py_code)
             if hasattr(ge_mod, '_update_ge_cache_dir'):
                 ge_update_cache_dir = getattr(ge_mod, '_update_ge_cache_dir')
@@ -603,11 +594,18 @@ def cache_compile(func, *, config: Optional[CompilerConfig] = None, backend: Opt
                   cache_dir: Optional[str] = None, global_rank: Optional[int] = None, tp_rank: Optional[int] = None,
                   pp_rank: Optional[int] = None, custom_decompositions: Optional[dict] = None, ge_cache: bool = False,
                   **kwargs) -> Callable:
-    if config is not None and backend is not None:
-        if backend.keywords.get("compiler_config") != config:
-            raise ValueError("config in current backend is different from the config during cache generation.")
-    elif config is None and backend is not None:
-        config = backend.keywords.get("compiler_config")
+    if backend is not None:
+        backend_config = None
+        from torchair.npu_fx_compiler import _NpuBackend
+        if isinstance(backend, _NpuBackend):
+            backend_config = backend.config
+        else:
+            backend_config = backend.keywords.get("compiler_config")
+        if config is not None:
+            if backend_config != config:
+                raise ValueError("config in current backend is different from the config during cache generation.")
+        elif config is None:
+            config = backend_config
 
     if not isinstance(func, types.MethodType):
         raise ValueError(f"Only method can be cached now, got {func}")
