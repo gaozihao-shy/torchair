@@ -7,7 +7,11 @@ import copy
 from typing import List, Optional, Callable, Any, Dict, Tuple, Union
 import logging
 import sys
+import os
 import dataclasses
+import types
+from types import ModuleType
+from packaging import version
 
 import torch
 from torch._subclasses.fake_tensor import is_fake
@@ -697,4 +701,66 @@ def get_npu_backend(*, compiler_config: CompilerConfig = None, custom_decomposit
 
     add_npu_patch(decompositions, compiler_config)
 
-    return functools.partial(_npu_backend, compiler_config=compiler_config, decompositions=decompositions)
+    npu_backend = NpuBackend(compiler_config, decompositions=decompositions)
+    return npu_backend
+
+
+class NpuBackend:
+    def __init__(self, config: Optional[CompilerConfig], *, fw_compiler: Callable = None, decompositions: dict = None):
+        # check validity of config
+        if config:
+            _check_config_support(config)
+        self.config = config or CompilerConfig()
+        self.custom_decompositions = decompositions or {}
+        self.inputs_custom_attr: Dict[int, Dict] = dict()
+        if fw_compiler is None:
+            from torchair.npu_fx_compiler import get_compiler
+            self.compiler = get_compiler(config)
+        else:
+            self.compiler = fw_compiler
+
+    def __call__(self, gm: torch.fx.GraphModule, inputs: List[torch.Tensor], *args):
+        # self.saver.save_reserved_params(gm)
+        self.inputs_custom_attr = _get_inputs_custom_attr(inputs)
+
+        decompositions = get_npu_default_decompositions()
+        decompositions.update(self.custom_decompositions)
+        add_npu_patch(decompositions, self.config)
+        return aot_module_simplified(gm, inputs, self.fw_compiler, self.compiler,
+                                     decompositions=decompositions, keep_inference_input_mutations=True)
+
+    def fw_compiler(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor]):
+        _set_inputs_custom_attr(example_inputs, self.inputs_custom_attr)
+        py_code = getattr(self.compiler, 'codegen')(gm, example_inputs)
+        dump_run_codegen(py_code)
+        ge_mod = _compile_py_code(py_code)
+        return getattr(ge_mod, 'kernel')
+
+
+def dump_run_codegen(py_code: str):
+    if os.getenv("TORCH_COMPILE_DEBUG"):
+        from torch._inductor.utils import IndentedBuffer
+        input_code = IndentedBuffer()
+        input_code.writelines(["", "", 'if __name__ == "__main__":'])
+        with input_code.indent():
+            input_code.writeline("run_main()")
+            py_codegen_dump = py_code + input_code.getvalue()
+        file_path = "output_code.py"
+        with open(file_path, "w") as file:
+            file.write(py_codegen_dump)
+
+
+def _compile_py_code(py_code: str):
+    ge_mod = ModuleType('ge_mod')
+    # get closure_vars from torch._dynamo.guards
+    _closure_vars = {}
+    if version.parse(torch.__version__) > version.parse("2.5.1"):
+        from torch._dynamo.guards import _get_closure_vars
+        closure_vars = _get_closure_vars()
+        _closure_vars = {k: v for k, v in closure_vars.items()}
+    else:
+        from torch._dynamo.guards import CLOSURE_VARS
+        _closure_vars = {k: v for k, v in CLOSURE_VARS.items()}
+    ge_mod.__dict__.update(_closure_vars)
+    exec(compile(py_code, '<string>', 'exec'), ge_mod.__dict__, ge_mod.__dict__)
+    return ge_mod
