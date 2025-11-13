@@ -750,7 +750,7 @@ class AclConcreteGraph(ConcreteGraphBase):
         input_code = IndentedBuffer()
         if version.parse(torch.__version__) > version.parse("2.5.1"):
             input_code.writelines(["", 'from torch._dynamo.guards import _get_closure_vars'])
-            input_code.writeline('globals().update(_get_closure_vars)')
+            input_code.writeline('globals().update(_get_closure_vars())')
         else:
             input_code.writelines(["", 'from torch._dynamo.guards import CLOSURE_VARS'])
             input_code.writeline('globals().update(CLOSURE_VARS)')

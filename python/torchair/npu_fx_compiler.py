@@ -754,7 +754,7 @@ def get_npu_backend(*, compiler_config: CompilerConfig = None, custom_decomposit
 
 
 def _dump_run_codegen(py_code: str):
-    if os.getenv("TORCH_COMPILE_DEBUG") == "1":
+    if os.getenv("TORCH_COMPILE_DEBUG", "0") == "1":
 
         # 生成main方法，调用codegen生成的run_main
         from torch._inductor.utils import IndentedBuffer
