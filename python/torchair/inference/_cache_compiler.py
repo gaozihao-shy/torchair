@@ -277,8 +277,6 @@ class CompiledModel:
         if len(fn_names) != 1:
             raise ValueError(f"Expected 1 compiled function, found {fn_names}")
 
-        from torchair.npu_fx_compiler import _dump_run_codegen
-        _dump_run_codegen(self.compiled_fx.py_code)
         with timer(f"{self.name} compile graph"):
             from torchair.npu_fx_compiler import _compile_py_code
             ge_mod = _compile_py_code(self.compiled_fx.py_code)

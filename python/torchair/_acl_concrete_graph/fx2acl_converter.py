@@ -175,6 +175,7 @@ class AclConcreteGraph(ConcreteGraphBase):
             import torch_npu
             from torchair._acl_concrete_graph.acl_graph import AclGraph, AclGraphCacheInfo
             from torchair.configs.compiler_config import CompilerConfig
+            from torchair.ops._tagged_event import _npu_create_tagged_event
             assert_size_stride = torch._C._dynamo.guards.assert_size_stride
             ''')
 
@@ -283,7 +284,6 @@ class AclConcreteGraph(ConcreteGraphBase):
 
         if self.config.debug.graph_dump.enabled:
             self.dump(self.config.debug.graph_dump.full_path(f"dynamo_optimized_{self.fx_graph_name}"))
-
         # get info for get_unupdated_input_fn and get_updated_ops_fn from fx_graph
         from torchair._acl_concrete_graph.acl_graph import get_unupdated_sym_input_index, get_updated_ops_rulers_param
         self._aclgraph_cache_info.unupdated_sym_input_index = get_unupdated_sym_input_index(self.fx_graph)
@@ -299,7 +299,9 @@ class AclConcreteGraph(ConcreteGraphBase):
                                                     _stream_scope_enter_nodes_dict,
                                                     _stream_scope_exit_nodes_list)
         logger.debug('Original fx_forward is: %s', self.fx_graph.code)
-        self._aclgraph_manager = AclGraph(fx_graph=self.fx_graph, config=configs)
+        from torchair.npu_fx_compiler import _compile_py_code
+        ge_mod = _compile_py_code(self._fx_forward)
+        self._aclgraph_manager = AclGraph(fx_forward=getattr(ge_mod, 'forward'), config=configs)
         self.graph.load(self._aclgraph_cache_info)
 
     def normalize_config(self):
@@ -533,8 +535,9 @@ class AclConcreteGraph(ConcreteGraphBase):
                     if acl_graph.fallback_to_eager:
                         with record_function("fx_run_eagerly"):
                             return acl_graph.fx_run_eagerly(*args, **kwargs)
-
-                    acl_graph.process_input(fn_key, *args)
+                            
+                    with record_function("process_input"):
+                        acl_graph.process_input(fn_key, *args)
 
                     with record_function("acl_graph_replay"):
                         acl_graph.run(fn_key, *args)
@@ -729,10 +732,12 @@ class AclConcreteGraph(ConcreteGraphBase):
                 # 动态符号指范围[2,intMax],我们使用2+符号index来赋值给这个符号,构造一个泛化后的真值
                 rand_int_sym = 2
                 for name, idx in self._all_sym_input_idx.items():
-                    if str(name).isdigit() or not isinstance(name, sympy.Symbol):
-                        continue
-                    input_code.writeline(f'{self._fx_input_names[idx]} = {rand_int_sym + idx}')
-                    input_code.writeline(f'{str(name)} = {self._fx_input_names[idx]}')
+                    if isinstance(name, sympy.Symbol):
+                        input_code.writeline(f'{self._fx_input_names[idx]} = {rand_int_sym + idx}')
+                        input_code.writeline(f'{str(name)} = {self._fx_input_names[idx]}')
+                    else:
+                        # 符号表达式
+                        input_code.writeline(f'{self._fx_input_names[idx]} = {str(name)}')
 
             # tensor对象的构建(包含parameter和用户入参)
             for idx, meta in self._all_meta_tensor_input.items():
@@ -750,7 +755,7 @@ class AclConcreteGraph(ConcreteGraphBase):
         input_code = IndentedBuffer()
         if version.parse(torch.__version__) > version.parse("2.5.1"):
             input_code.writelines(["", 'from torch._dynamo.guards import _get_closure_vars'])
-            input_code.writeline('globals().update(_get_closure_vars)')
+            input_code.writeline('globals().update(_get_closure_vars())')
         else:
             input_code.writelines(["", 'from torch._dynamo.guards import CLOSURE_VARS'])
             input_code.writeline('globals().update(CLOSURE_VARS)')
