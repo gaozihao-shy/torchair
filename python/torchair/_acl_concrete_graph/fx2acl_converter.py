@@ -169,6 +169,7 @@ class AclConcreteGraph(ConcreteGraphBase):
             import threading
             from typing import List, Optional, Callable, Any, Dict, Tuple, Union
             import torch
+            import torch._dynamo.testing import rand_strided
             from torch.profiler import record_function
             import torch_npu
             from torchair._acl_concrete_graph.acl_graph import AclGraph, AclGraphCacheInfo
@@ -200,6 +201,8 @@ class AclConcreteGraph(ConcreteGraphBase):
         head.writeline('')
         kernel_code = self._codegen_kernel(need_update_tagged_event, need_update_user_stream_label)
         head.splice(kernel_code)
+        example_inputs_code = self._codegen_example_input_run()
+        head.splice(example_inputs_code)
 
         return head.getvalue()
 
@@ -698,3 +701,27 @@ class AclConcreteGraph(ConcreteGraphBase):
                     ''')
                 ops_code_dic[f'{node.name} = torch.ops.{node.target}'] = wait_ops_code.getvalue()
         return ops_code_dic
+
+    def _codegen_example_input_run(self):
+        from torch._inductor.utils import IndentedBuffer
+        input_code = IndentedBuffer()
+        input_code.writelines(["", 'def run_main():'])
+        with input_code.indent():
+            all_input_str = ', '.join(self._fx_input_names)
+            if self._all_sym_input_idx:
+                rand_int_sym = 2
+                for name, idx in self._all_sym_input_idx.items():
+                    if str(name).isdigit() or not isinstance(name, sympy.Symbol):
+                        continue
+                input_code.writeline(f'{self._fx_input_names[idx]} = {rand_int_sym + idx}')
+                input_code.writeline(f'{str(name)} = {self._fx_input_names[idx]}')
+            for input_name, input_idx in self._aclgraph_cache_info.user_inputs_mapping.items():
+                meta = self._all_meta_tensor_input[input_idx]
+                input_code.writeline(
+                    f"{input_name} = rand_strided("
+                    f"{tuple(meta.shape)},"
+                    f"{meta.stride()},"
+                    f"device'{meta.device}',dtype={meta.dtype}"
+                )
+            input_code.writeline(f"return kernel({all_input_str})")
+        return input_code.getvalue()
