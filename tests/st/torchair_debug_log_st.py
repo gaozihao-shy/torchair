@@ -12,6 +12,12 @@ import torch._dynamo.config
 import dataclasses
 from torchair.inference._cache_compiler import CompiledModel, ModelCacheSaver
 
+import _privateuse1_backend
+_privateuse1_backend.register_hook()
+npu_device = _privateuse1_backend.npu_device()
+torch.utils.rename_privateuse1_backend("npu")
+torch._register_device_module('npu', generate_faked_module())
+
 EXPECTED_FILE_PATTERNS_GE = [
     # model__{id} 相关文件
     "model__{id}/dynamo_out_graph.txt",
@@ -152,6 +158,12 @@ def add_sample():
 def add_sample_with_backward_and_post_grad_custom(mode="max-autotune"):
     import torchair
     from torch._dynamo.utils import get_debug_dir
+    import _privateuse1_backend
+    _privateuse1_backend.register_hook()
+    npu_device = _privateuse1_backend.npu_device()
+    torch.utils.rename_privateuse1_backend("npu")
+    torch._register_device_module('npu', generate_faked_module())
+    
     config = torchair.CompilerConfig()
     config.experimental_config.remove_noop_ops = True
     config.mode.value = mode
@@ -385,7 +397,11 @@ class TestLogDebug(unittest.TestCase):
         self.assertTrue(os.path.exists(torchair_root), msg=f"torchair directory does not exist: {torchair_root}")
 
         # 2. Verify all expected files exist
-        missing_files = check_torchair_directory_structure(torchair_root, EXPECTED_FILE_PATTERNS_CACHE)
+        expected_files = []
+        for template in EXPECTED_FILE_PATTERNS_ACL:
+            rel_path = template.format(id=0)
+            expected_files.append(rel_path)
+        missing_files = check_torchair_directory_structure(torchair_root, expected_files)
         self.assertEqual(len(missing_files), 0,
                          msg=f"The following expected files are missing:\n{chr(10).join(missing_files)}")
 
