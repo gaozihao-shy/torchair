@@ -147,7 +147,7 @@ def conveter_npu_npu_quant_matmul(
                                     offset=offset,
                                     bias=bias,
                                     pertoken_scale=pertoken_scale,
-                                    dtype=dtype
+                                    dtype=dtype,
                                     transpose_x1=False,
                                     transpose_x2=False)
     return out
