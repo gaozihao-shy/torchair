@@ -12,6 +12,7 @@ import torch._dynamo.config
 import dataclasses
 from torchair.inference._cache_compiler import CompiledModel, ModelCacheSaver
 
+
 EXPECTED_FILE_PATTERNS_GE = [
     # model__{id} 相关文件
     "model__{id}/dynamo_out_graph.txt",
@@ -152,6 +153,7 @@ def add_sample():
 def add_sample_with_backward_and_post_grad_custom(mode="max-autotune"):
     import torchair
     from torch._dynamo.utils import get_debug_dir
+  
     config = torchair.CompilerConfig()
     config.experimental_config.remove_noop_ops = True
     config.mode.value = mode
@@ -166,25 +168,28 @@ def add_sample_with_backward_and_post_grad_custom(mode="max-autotune"):
     npu_backend = torchair.get_npu_backend(compiler_config=config)
 
     class Model(torch.nn.Module):
-        def forward(self, x, y):
-            return torch.add(x, y)
+        def forward(self, x):
+            return 2 * x
+
+    device = "cpu"
     model = Model()
+    model.to(device)
     model = torch.compile(model, backend=npu_backend, dynamic=False)
     print(f"get_debug_dir(): {get_debug_dir()}")
-    x = torch.randn(2, 2, requires_grad=True)
-    y = torch.randn(2, 2, requires_grad=True)
-    out = model(x, y)
+    x = torch.randn(10, 10, requires_grad=True, device=device)
+    out = model(x)
+
     loss_fn = nn.MSELoss()
-    target = torch.randn(2, 2, requires_grad=True)
+    target = torch.randn(10, 10, device=device)
     loss = loss_fn(out, target)
     loss.backward()
 
-    x = torch.randn(3, 3, requires_grad=True)
-    y = torch.randn(3, 3, requires_grad=True)
-    out = model(x, y)
-    target = torch.randn(3, 3, requires_grad=True)
+    x = torch.randn(20, 20, requires_grad=True, device=device)
+    out = model(x)
+    target = torch.randn(20, 20, device=device)
     loss = loss_fn(out, target)
     loss.backward()
+
 
 @dataclasses.dataclass
 class InputMeta:
@@ -385,7 +390,11 @@ class TestLogDebug(unittest.TestCase):
         self.assertTrue(os.path.exists(torchair_root), msg=f"torchair directory does not exist: {torchair_root}")
 
         # 2. Verify all expected files exist
-        missing_files = check_torchair_directory_structure(torchair_root, EXPECTED_FILE_PATTERNS_CACHE)
+        expected_files = []
+        for template in EXPECTED_FILE_PATTERNS_CACHE:
+            rel_path = template.format(id=0)
+            expected_files.append(rel_path)
+        missing_files = check_torchair_directory_structure(torchair_root, expected_files)
         self.assertEqual(len(missing_files), 0,
                          msg=f"The following expected files are missing:\n{chr(10).join(missing_files)}")
 
