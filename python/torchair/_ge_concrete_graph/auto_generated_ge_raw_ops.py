@@ -81368,7 +81368,7 @@ def RecurrentGatedDeltaRule(
     g: Optional[Tensor] = None,
     gk: Optional[Tensor] = None,
     num_accepted_tokens: Optional[Tensor] = None,
-    scale: float = 1.0,
+    scale: float = None,
     dependencies=[],
     node_name=None):
 
