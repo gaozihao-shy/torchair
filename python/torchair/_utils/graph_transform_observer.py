@@ -100,7 +100,7 @@ class DebugContext():
 
     @classmethod
     def current_path(cls) -> str:
-        return os.path.join(get_debug_dir(), "torchair", f"model_{cls.COUNT}")
+        return os.path.join(get_debug_dir(), "torchair", f"model__{cls.COUNT}")
     
     @classmethod
     def next_path(cls) -> str:
