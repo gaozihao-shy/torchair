@@ -40,7 +40,7 @@ from torchair.fx_dumper import _NpuFxDumper
 from torchair._utils.custom_aot_functions import aot_module_simplified_joint
 from torchair._utils import add_npu_patch, get_npu_default_decompositions
 from torchair._utils.error_code import pretty_error_msg
-from torchair._utils.graph_transform_observer import GraphTransformObserver, dump_fx_safety
+from torchair._utils.graph_transform_observer import GraphTransformObserver, dump_fx_safety, get_phase_path
 from torchair._utils.graph_transform_observer import wrap_debug_compilers, DebugContext
 from torchair.inference._gear_utils import get_dim_gears, set_dim_gears, guard_gears_shape
 
@@ -472,10 +472,8 @@ class _NpuFxCompiler:
         Returns:
             _CompiledFxGraph: Runner wrapping the compiled graph.
         """
-        if self.config.mode.value == "reduce-overhead":
+        if self.config.mode.value == "reduce-overhead" and not self.config.debug.run_eagerly:
             py_code = self.codegen(gm, example_inputs)
-
-            # When using debug.run_eagerly=True, npu compiler will be skipped,return not str
             if not isinstance(py_code, str):
                 return py_code
             _dump_run_codegen(py_code)
@@ -754,7 +752,7 @@ def get_npu_backend(*, compiler_config: CompilerConfig = None, custom_decomposit
 
 
 def _dump_run_codegen(py_code: str):
-    if os.getenv("TORCH_COMPILE_DEBUG") == "1":
+    if os.getenv("TORCH_COMPILE_DEBUG", "0") == "1":
 
         # 生成main方法，调用codegen生成的run_main
         from torch._inductor.utils import IndentedBuffer
@@ -765,7 +763,7 @@ def _dump_run_codegen(py_code: str):
             py_codegen_dump = py_code + input_code.getvalue()
 
         # 进行生成dump文件，保存codegen内容
-        file_name = "output_code.py"
+        file_name = os.path.join(get_phase_path(), "output_code.py")
         output_code_path = os.path.realpath(file_name)
         os.makedirs(os.path.dirname(output_code_path), exist_ok=True)
         with open(output_code_path, "w") as f:
