@@ -7,7 +7,12 @@ import copy
 from typing import List, Optional, Callable, Any, Dict, Tuple, Union
 import logging
 import sys
+import os
 import dataclasses
+import types
+from types import ModuleType
+from packaging import version
+import fcntl
 
 import torch
 from torch._subclasses.fake_tensor import is_fake
@@ -401,7 +406,6 @@ class _CompiledFxGraph:
         if artifacts.version != _CompiledFxArtifacts.version:
             raise RuntimeError(f'Unsupported artifacts version: {artifacts.version}, '
                                f'expected: {_CompiledFxArtifacts.version}.')
-        from torchair.inference._cache_compiler import _compile_py_code
         compiled_mod = _compile_py_code(artifacts.py_code)
         return _CompiledFxGraph(getattr(compiled_mod, 'kernel'))
 
@@ -441,7 +445,12 @@ class _NpuFxCompiler:
         Returns:
             _CompiledFxGraph: Runner wrapping the compiled graph.
         """
-        return self._get_compiled_gm(gm, example_inputs)
+        if self.config.mode.value == "reduce-overhead":
+            py_code = self.codegen(gm, example_inputs)
+            _dump_run_codegen(py_code)
+            ge_mod = _compile_py_code(py_code)
+            return getattr(ge_mod, 'kernel')
+        return self._gen_compiled_gm(gm, example_inputs)
 
     @pretty_error_msg
     def codegen(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor], *,
@@ -696,5 +705,42 @@ def get_npu_backend(*, compiler_config: CompilerConfig = None, custom_decomposit
     decompositions.update(custom_decompositions)
 
     add_npu_patch(decompositions, compiler_config)
-
     return functools.partial(_npu_backend, compiler_config=compiler_config, decompositions=decompositions)
+
+
+def _dump_run_codegen(py_code: str):
+    if os.getenv("TORCH_COMPILE_DEBUG") == "1":
+
+        # 生成main方法，调用codegen生成的run_main
+        from torch._inductor.utils import IndentedBuffer
+        input_code = IndentedBuffer()
+        input_code.writelines(["", "", 'if __name__ == "__main__":'])
+        with input_code.indent():
+            input_code.writeline("run_main()")
+            py_codegen_dump = py_code + input_code.getvalue()
+
+        # 进行生成dump文件，保存codegen内容
+        file_name = "output_code.py"
+        output_code_path = os.path.realpath(file_name)
+        os.makedirs(os.path.dirname(output_code_path), exist_ok=True)
+        with open(output_code_path, "w") as f:
+            from torchair.inference._cache_compiler import file_lock
+            with file_lock(f, fcntl.LOCK_EX):
+                f.write(py_codegen_dump)
+                os.chmod(f.fileno(), 0o600)
+
+横
+def _compile_py_code(py_code: str):
+    ge_mod = ModuleType('ge_mod')
+    # get closure_vars from torch._dynamo.guards
+    _closure_vars = {}
+    if version.parse(torch.__version__) > version.parse("2.5.1"):
+        from torch._dynamo.guards import _get_closure_vars
+        closure_vars = _get_closure_vars()
+        _closure_vars = {k: v for k, v in closure_vars.items()}
+    else:
+        from torch._dynamo.guards import CLOSURE_VARS
+        _closure_vars = {k: v for k, v in CLOSURE_VARS.items()}
+    ge_mod.__dict__.update(_closure_vars)
+    exec(compile(py_code, '<string>', 'exec'), ge_mod.__dict__, ge_mod.__dict__)
+    return ge_mod
