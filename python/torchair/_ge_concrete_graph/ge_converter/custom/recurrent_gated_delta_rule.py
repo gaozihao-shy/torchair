@@ -1,5 +1,3 @@
-# from torchair._ge_concrete_graph.ge_converter.converter_utils import *
-
 from typing import (
     Any,
     Callable,
@@ -25,9 +23,6 @@ from torchair._ge_concrete_graph.fx2ge_converter import register_fx_node_ge_conv
 from torchair.ge._ge_graph import Tensor, TensorSpec, torch_type_to_ge_type
 from torchair._ge_concrete_graph.utils import dtype_promote
 
-@declare_supported([
-])
-
 @register_fx_node_ge_converter(torch.ops.npu.npu_recurrent_gated_delta_rule.default)
 def conveter_npu_recurrent_gated_delta_rule(
     query: Tensor,
@@ -44,18 +39,19 @@ def conveter_npu_recurrent_gated_delta_rule(
     gk: Optional[Tensor] = None,
     meta_outputs: TensorSpec = None
 ):
+
     return ge.RecurrentGatedDeltaRule(
         query,
         key,
         value,
+        beta,
         state,
-        beta=beta,
-        scale=scale,
-        actual_seq_lengths=actual_seq_lengths,
-        ssm_state_indices=ssm_state_indices,
-        num_accepted_tokens=num_accepted_tokens,
+        actual_seq_lengths,
+        ssm_state_indices,
         g=g,
-        gk=gk)
+        gk=gk,
+        num_accepted_tokens=num_accepted_tokens,
+        scale=scale)
 
 @register_fx_node_ge_converter(torch.ops.npu.npu_recurrent_gated_delta_rule_functional.default)
 def conveter_npu_recurrent_gated_delta_rule_functional(
@@ -78,12 +74,11 @@ def conveter_npu_recurrent_gated_delta_rule_functional(
         query,
         key,
         value,
+        beta,
         state_cpoy,
-        beta=beta,
-        scale=scale,
-        actual_seq_lengths=actual_seq_lengths,
-        ssm_state_indices=ssm_state_indices,
-        num_accepted_tokens=num_accepted_tokens,
+        actual_seq_lengths,
+        ssm_state_indices,
         g=g,
-        gk=gk
-    )
+        gk=gk,
+        num_accepted_tokens=num_accepted_tokens,
+        scale=scale)

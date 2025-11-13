@@ -81355,20 +81355,20 @@ def GroupedMatmulSwigluQuantV2(x: Tensor,
     )
 
 # This api is auto-generated from IR RecurrentGatedDeltaRule
-@auto_convert_to_tensor([False, False, False, False], [False, False, False, False])
+@auto_convert_to_tensor([False, False, False, False, False, False, False], [False, False, False, False, False, False, False])
 def RecurrentGatedDeltaRule(
     query: Tensor,
     key: Tensor,
     value: Tensor,
+    beta: Tensor,
     state: Tensor,
+    actual_seq_lengths: Tensor,
+    ssm_state_indices: Tensor,
     *,
-    beta: Optional[Tensor] = None,
-    scale: Optional[float] = 1.0,
-    actual_seq_lengths: Optional[Tensor] = None,
-    ssm_state_indices: Optional[Tensor] = None,
-    num_accepted_tokens: Optional[Tensor] = None,
     g: Optional[Tensor] = None,
     gk: Optional[Tensor] = None,
+    num_accepted_tokens: Optional[Tensor] = None,
+    scale: float = 1.0,
     dependencies=[],
     node_name=None):
 
@@ -81385,13 +81385,13 @@ def RecurrentGatedDeltaRule(
         (query, "query"),
         (key, "key"),
         (value, "value"),
-        (state, "state"),
         (beta, "beta"),
+        (state, "state"),
         (actual_seq_lengths, "actual_seq_lengths"),
         (ssm_state_indices, "ssm_state_indices"),
-        (num_accepted_tokens, "num_accepted_tokens"),
         (g, "g"),
-        (gk, "gk")
+        (gk, "gk"),
+        (num_accepted_tokens, "num_accepted_tokens")
         ]
 
     for item in input_list:
