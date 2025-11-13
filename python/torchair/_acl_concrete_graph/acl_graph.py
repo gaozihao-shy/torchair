@@ -902,28 +902,9 @@ class AclGraph(object):
             # record the mutated_inputs address for subsequent comparison to determine if recapture is necessary
             if input_name in self._mutated_user_inputs:
                 self.graphs_meta[graph_key].captured_mutated_inputs.setdefault(input_idx, args[input_idx].data_ptr())
-                continue
-             # save inputs meta info and weakref
-            if isinstance(args[input_idx], torch.Tensor):
-                weak_ref = WeakRef(None)
-                with torch.npu.use_mem_pool(self.pool):
-                    # TODO may not work, tensor which is cloned from args may not be allocated from self.pool
-                    # 原因是，如果想要通过对args.clone()将对clone对象的内存在pool中申请，这样可能不行，只有通过with torch_npu.npu.graph才能真正被捕获。
-                    # 但是既然capture流程可以捕获inputs并且pool中也能有内存痕迹，为啥需要在这里刻意clone？为了capture的data_ptr不受真实args的影响？
-                    self.graphs_meta[graph_key].retained_inputs.append(args[input_idx].clone())
-            else:
-                weak_ref = WeakRef(args[input_idx])
-            self._graphs_meta[graph_key].inputs_weakref.append(weak_ref)
-            self._graphs_meta[graph_key].inputs_meta.append(get_tensor_metadata(args[input_idx]))
                 
         logger.debug('No find captured AclGraph{id: %s} of fx_graph %s with graph key {%s}, and start to capture it.',
                      id(self.graph[graph_key]), self.name, graph_key)
-        logger.debug('AclGraph{id: %s} of fx_graph %s with graph key {%s}, has {%s} parameters and {%s} mutated_inputs,'
-                     'all the input meta info are %s.',
-                     id(self.graph[graph_key]), self.name, graph_key,
-                     len(self.graphs_meta[graph_key].captured_parameter.keys()),
-                     len(self.graphs_meta[graph_key].captured_mutated_inputs.keys()),
-                     self._graphs_meta[graph_key].inputs_meta)
 
         # set to common original memory state before capture
         enable_mempool_reuse = not ("disable_mempool_reuse_in_same_fx" in self.config.keys() and self.config[
@@ -952,6 +933,9 @@ class AclGraph(object):
                      "enable" if enable_mempool_reuse else "disable", LazyMessage(debug_mem_state))
 
         if enable_mempool_reuse:
+            for input_index, input_tensor in self._graphs_meta[graph_key].retained_inputs.items():
+                args[input_index].copy_(input_tensor)
+            self._graphs_meta[graph_key].retained_inputs.clear()
             del captured_outputs
         else:
             self._graphs_meta[graph_key].retained_outputs = captured_outputs
@@ -975,6 +959,18 @@ class AclGraph(object):
             import torch_npu
             with torch_npu.npu.graph(self.graph[graph_key], pool=self.pool, stream=self.stream,
                                      capture_error_mode=self.capture_error_mode):
+                for input_name, input_idx in self._user_inputs_mapping.items():
+                    # save inputs meta info and weakref
+                    if isinstance(args[input_idx], torch.Tensor):
+                        weak_ref = WeakRef(None)
+                        # swap data_ptr in args[input_idx] to data_ptr generated from torch.empty_like for capture, thus
+                        # aclgraph will record data_ptr for newly created userinputs, for later reuse.
+                        self._graphs_meta[graph_key].retained_inputs[input_idx].setdefault(input_idx, args[input_idx])
+                        args[input_idx] = torch.empty_like(args[input_idx])
+                    else:
+                        weak_ref = WeakRef(args[input_idx])
+                    self._graphs_meta[graph_key].inputs_weakref.append(weak_ref)
+                    self._graphs_meta[graph_key].inputs_meta.append(get_tensor_metadata(args[input_idx]))
                 captured_outputs = captured_interpreter.run(*args, **kwargs)
                 self._updated_node_infos = captured_interpreter.captured_node_infos
 
@@ -986,6 +982,7 @@ class AclGraph(object):
             self._updated_node_infos.clear()
             with torch_npu.npu.graph(self.graph[graph_key], pool=self.pool, stream=self.stream,
                                      capture_error_mode=self.capture_error_mode):
+                # TODO same work should be done here
                 captured_outputs = self.fx_forward(*args, node_info=self._updated_node_infos, is_capturing=True,
                                                    **kwargs)
                 for i, _ in enumerate(self._updated_node_infos):
@@ -1002,6 +999,12 @@ class AclGraph(object):
                                  self._updated_node_infos[i].event
                                  )
 
+        logger.debug('AclGraph{id: %s} of fx_graph %s with graph key {%s}, has {%s} parameters and {%s} mutated_inputs,'
+                     'all the input meta info are %s.',
+                     id(self.graph[graph_key]), self.name, graph_key,
+                     len(self.graphs_meta[graph_key].captured_parameter.keys()),
+                     len(self.graphs_meta[graph_key].captured_mutated_inputs.keys()),
+                     self._graphs_meta[graph_key].inputs_meta)
         logger.info('Success to capture fx_graph %s for graph key{%s}. '
                     'Start to run AclGraph{id: %s} with the updated node num {%s}.',
                     self.name, graph_key, id(self.graph[graph_key]), len(self._updated_node_infos))

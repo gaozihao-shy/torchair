@@ -86,7 +86,7 @@ class GraphMeta:
     mem_state_after_capture: Any
     captured_parameter: Dict[int, int] = field(default_factory=dict)
     captured_mutated_inputs: Dict[int, int] = field(default_factory=dict)
-    retained_inputs: List[torch.Tensor] = None
+    retained_inputs: Dict[int, torch.Tensor] = field(default_factory=dict)
     retained_outputs: List[torch.Tensor] = None
 
 
