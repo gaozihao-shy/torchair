@@ -38,6 +38,13 @@ except ImportError:
     logger.debug("function[decompose_auto_functionalized] is not support on torch < 2.6")
 
 
+try:
+    from torch._inductor.fx_passes.post_grad import decompose_auto_functionalized
+except ImportError:
+    decompose_auto_functionalized = None
+    logger.debug("function[decompose_auto_functionalized] is not support on torch < 2.6")
+
+
 aten = torch.ops.aten
 
 
