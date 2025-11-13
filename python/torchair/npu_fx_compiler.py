@@ -734,21 +734,25 @@ class NpuBackend:
         # Codegen return compiled fx directly if not support codegen
         py_code = getattr(self.compiler, 'codegen')(gm, example_inputs, extend_config=self.extend_config)
         if os.getenv("TORCH_COMPILE_DEBUG"):
-            py_codegen_dump = py_code + self.dump_run_codegen()
+            py_codegen_dump = py_code + self.dump_run_codegen(py_code)
             file_path = "output.py"
             with open(file_path, "w") as file:
                 file.write(py_codegen_dump)
         ge_mod = _compile_py_code(py_code)
         return getattr(ge_mod, 'kernel')
 
-    @staticmethod
-    def dump_run_codegen(self):
+
+def dump_run_codegen(py_code):
+    if os.getenv("TORCH_COMPILE_DEBUG"):
         from torch._inductor.utils import IndentedBuffer
         input_code = IndentedBuffer()
         input_code.writelines(["", "", 'if __name__=="__main__"'])
         with input_code.indent():
             input_code.writelines("run_main()")
-        return input_code.getvalue()
+            py_codegen_dump = py_code + input_code.getvalue()
+        file_path = "output.py"
+        with open(file_path, "w") as file:
+            file.write(py_codegen_dump)
 
 
 def _compile_py_code(py_code: str):
