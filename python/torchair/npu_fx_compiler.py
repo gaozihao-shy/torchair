@@ -37,6 +37,7 @@ from torchair._utils import add_npu_patch, get_npu_default_decompositions
 from torchair._utils.error_code import pretty_error_msg
 from torchair._utils.graph_transform_observer import GraphTransformObserver
 from torchair.inference._gear_utils import get_dim_gears, set_dim_gears, guard_gears_shape
+from torchair.patterns.pattern_pass_manager import _apply_pattern_passes
 
 aten = torch.ops.aten
 
@@ -287,11 +288,20 @@ def _optimize_fx(graph_module: torch.fx.GraphModule, config: CompilerConfig, exa
 
     if config.experimental_config.remove_noop_ops:
         _optimize_noop_ops(graph_module)
-        
+
     from torchair.patterns._recover_view_inplace_pattern import recover_view_inplace_pattern
     graph_module = recover_view_inplace_pattern(graph_module, config)
 
     graph_module = _optimize_sym_input(graph_module)
+
+    if config.experimental_config.enable_pattern_pass:
+        if 'torch_npu' in sys.modules:
+            _add_stream_label_to_node_meta(graph_module)
+            _apply_pattern_passes(graph_module)
+        else:
+            logger.info(f'The pattern pass will only be enabled in a torch npu env.'
+                        'When there is no torch_npu in the env, skip pattern pass.')      
+
     _view_to_reshape(graph_module)
 
     post_func = config.post_grad_custom_post_pass.value
@@ -386,6 +396,34 @@ def _valid_graph(graph_module):
                                  f"Please check your code or your post_grad_custom_pre_pass post_grad_custom_post_pass!")
 
     _check_scope_enter_exit(graph_module) 
+
+
+def _add_stream_label_to_node_meta(graph_module: torch.fx.GraphModule):
+    """
+    Add stream labels to nodes in the FX graph based on their scope.
+    - Nodes within a stream scope: meta["stream_label"] = corresponding stream label
+    - Nodes outside a stream scope: meta["stream_label"] = None (default stream)
+    """
+    scope_enter_nodes_stack = []
+    current_stream = None
+
+    for node in graph_module.graph.nodes:
+        if str(node.target) == "air.scope_enter.default":
+            is_user_stream = len(node.args) > 0 and '_user_stream_label' in node.args[0]
+            current_stream = node.args[1][0] if is_user_stream and len(node.args) > 1 else None
+            node.meta["stream_label"] = current_stream
+            scope_enter_nodes_stack.append(node)
+        
+        elif str(node.target) == "air.scope_exit.default":
+            node.meta["stream_label"] = current_stream
+            if scope_enter_nodes_stack:
+                scope_enter_nodes_stack.pop()
+                current_stream = scope_enter_nodes_stack[-1].args[1][0] if scope_enter_nodes_stack and len(scope_enter_nodes_stack[-1].args) > 1 else None
+
+        else:
+            node.meta["stream_label"] = current_stream
+
+    graph_module.graph.lint()
 
 
 @dataclasses.dataclass
