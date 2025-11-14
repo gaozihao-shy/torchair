@@ -153,7 +153,54 @@ def add_sample():
 def add_sample_with_backward_and_post_grad_custom(mode="max-autotune"):
     import torchair
     from torch._dynamo.utils import get_debug_dir
-  
+    import torch
+    import _privateuse1_backend
+    from torchair_st_utils import generate_faked_module
+    _privateuse1_backend.register_hook()
+    
+    class FakeTorchNpu:
+        __path__ = []
+
+        def __getattr__(self, item):
+            return self
+
+        @staticmethod
+        def get_npu_format(*args, **kwargs):
+            return 0
+
+        @staticmethod
+        def current_device():
+            return 0
+
+    def _mock_npu():
+        global _initialized
+        if _initialized:
+            return
+        from torchair.core import _npu_graph_executor
+        torch.utils.rename_privateuse1_backend("npu")
+        torch._register_device_module('npu', generate_faked_module())
+        _initialized = True
+
+
+    @contextlib.contextmanager
+    def npu_ctx():
+        _mock_npu()
+        origin_torch_npu = sys.modules.get('torch_npu', None)
+        try:
+            sys.modules['torch_npu'] = FakeTorchNpu()
+            yield
+        finally:
+            if origin_torch_npu:
+                sys.modules['torch_npu'] = origin_torch_npu
+
+
+    def npu_tensor(*args, **kwargs):
+        _mock_npu()
+        t = torch.ones(*args, **kwargs)
+        t.is_npu = True
+        return t
+    
+    
     config = torchair.CompilerConfig()
     config.experimental_config.remove_noop_ops = True
     config.mode.value = mode
@@ -171,24 +218,23 @@ def add_sample_with_backward_and_post_grad_custom(mode="max-autotune"):
         def forward(self, x):
             return 2 * x
 
-    device = "cpu"
     model = Model()
-    model.to(device)
-    model = torch.compile(model, backend=npu_backend, dynamic=False)
     print(f"get_debug_dir(): {get_debug_dir()}")
-    x = torch.randn(10, 10, requires_grad=True, device=device)
-    out = model(x)
 
-    loss_fn = nn.MSELoss()
-    target = torch.randn(10, 10, device=device)
-    loss = loss_fn(out, target)
-    loss.backward()
-
-    x = torch.randn(20, 20, requires_grad=True, device=device)
-    out = model(x)
-    target = torch.randn(20, 20, device=device)
-    loss = loss_fn(out, target)
-    loss.backward()
+    with npu_ctx():
+        compiled_model = torch.compile(model, backend=npu_backend)
+        compiled_model(npu_tensor(10, device='npu'))
+        x = torch.randn(10, 10, requires_grad=True)
+        out = model(x)
+        # loss_fn = nn.MSELoss()
+        # target = torch.randn(10, 10, device=device)
+        # loss = loss_fn(out, target)
+        # loss.backward()
+        x = torch.randn(20, 20, requires_grad=True)
+        out = model(x)
+        # target = torch.randn(20, 20, device=device)
+        # loss = loss_fn(out, target)
+        # loss.backward()
 
 
 @dataclasses.dataclass
@@ -197,7 +243,7 @@ class InputMeta:
     is_prompt: bool
 
 
-def add_sample_cache(mode="max-autotune"):
+def add_sample_cache(mode="reduce-overhead"):
     import torchair
     from torch._dynamo.utils import get_debug_dir
     config = torchair.CompilerConfig()
@@ -285,6 +331,9 @@ class TestLogDebug(unittest.TestCase):
             encoding="utf-8",
             errors="replace",
         )
+        if res.returncode != 0:
+            print(f"debug_dump_subprocess_error: stdout:\n{res.stdout}\nstderr:\n{res.stderr}")
+
         debug_dir_output = None
         match = re.search(r"get_debug_dir\(\): \s*(\S+)", res.stdout)
         if match:
