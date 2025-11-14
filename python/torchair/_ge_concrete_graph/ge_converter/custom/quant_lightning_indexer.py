@@ -15,9 +15,9 @@ from typing import (
 )
 
 import torch
-import torchair
 from torch import Generator, contiguous_format, inf, strided, SymInt
 from torch.types import Device, Number, _bool, _complex, _device, _dtype, _float, _int, _layout, _qscheme, _size
+import torchair
 from torchair._ge_concrete_graph import ge_apis as ge
 from torchair._ge_concrete_graph.fx2ge_converter import declare_supported, register_fx_node_ge_converter
 from torchair.ge._ge_graph import Tensor, TensorSpec
@@ -49,27 +49,23 @@ def convert_npu_quant_lightning_indexer(
 ):
     return torchair.ge.custom_op(
         "QuantLightningIndexer",
-        inputs = {
-        "query": query,
-        "key": key,
-        "weights": weights,
-        "query_dequant_scale": query_dequant_scale,
-        "key_dequant_scale": key_dequant_scale,
-        "actual_seq_lengths_query": actual_seq_lengths_query,
-        "actual_seq_lengths_key": actual_seq_lengths_key,
-        "block_table": block_table,
+        inputs={"query": query,
+                "key": key,
+                "weights": weights,
+                "query_dequant_scale": query_dequant_scale,
+                "key_dequant_scale": key_dequant_scale,
+                "actual_seq_lengths_query": actual_seq_lengths_query,
+                "actual_seq_lengths_key": actual_seq_lengths_key,
+                "block_table": block_table,
         },
-
-        attrs = {
-            "query_quant_mode": attr.Int(query_quant_mode),
-            "key_quant_mode": attr.Int(key_quant_mode),
-            "layout_query": attr.Str(layout_query),
-            "layout_key": attr.Str(layout_key),
-            "sparse_count": attr.Int(sparse_count),
-            "sparse_mode": attr.Int(sparse_mode),
-            "pre_tokens": attr.Int(pre_tokens),
-            "next_tokens": attr.Int(next_tokens),
+        attrs={"query_quant_mode": attr.Int(query_quant_mode),
+                "key_quant_mode": attr.Int(key_quant_mode),
+                "layout_query": attr.Str(layout_query),
+                "layout_key": attr.Str(layout_key),
+                "sparse_count": attr.Int(sparse_count),
+                "sparse_mode": attr.Int(sparse_mode),
+                "pre_tokens": attr.Int(pre_tokens),
+                "next_tokens": attr.Int(next_tokens),
         },
-
-        outputs = ['sparse_indices']
+        outputs=['sparse_indices']
     )
