@@ -85,15 +85,21 @@ def _pattern_extra_check(match: Match) -> bool:
     """
     Checks if all nodes in the same stream.
     """
-    reference_stream = None
+    non_default_streams = set()
+    has_default = False
 
     for node in match.nodes:
         if node.op == "call_function":
             current_stream = node.meta.get("stream_label")
-            if reference_stream is None:
-                reference_stream = current_stream
-            elif reference_stream != current_stream:
-                return False
+            if current_stream is None:
+                has_default = True
+            else:
+                non_default_streams.add(current_stream)
+                if len(non_default_streams) > 1:
+                    return False
+
+    if has_default and len(non_default_streams) > 0:
+        return False
 
     return True
 
