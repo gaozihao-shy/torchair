@@ -49,27 +49,23 @@ def convert_npu_quant_lightning_indexer(
 ):
     return torchair.ge.custom_op(
         "QuantLightningIndexer",
-        inputs = {
-        "query": query,
-        "key": key,
-        "weights": weights,
-        "query_dequant_scale": query_dequant_scale,
-        "key_dequant_scale": key_dequant_scale,
-        "actual_seq_lengths_query": actual_seq_lengths_query,
-        "actual_seq_lengths_key": actual_seq_lengths_key,
-        "block_table": block_table,
+        inputs={"query": query,
+                "key": key,
+                "weights": weights,
+                "query_dequant_scale": query_dequant_scale,
+                "key_dequant_scale": key_dequant_scale,
+                "actual_seq_lengths_query": actual_seq_lengths_query,
+                "actual_seq_lengths_key": actual_seq_lengths_key,
+                "block_table": block_table,
         },
-
-        attrs = {
-            "query_quant_mode": attr.Int(query_quant_mode),
-            "key_quant_mode": attr.Int(key_quant_mode),
-            "layout_query": attr.Str(layout_query),
-            "layout_key": attr.Str(layout_key),
-            "sparse_count": attr.Int(sparse_count),
-            "sparse_mode": attr.Int(sparse_mode),
-            "pre_tokens": attr.Int(pre_tokens),
-            "next_tokens": attr.Int(next_tokens),
+        attrs={"query_quant_mode": attr.Int(query_quant_mode),
+                "key_quant_mode": attr.Int(key_quant_mode),
+                "layout_query": attr.Str(layout_query),
+                "layout_key": attr.Str(layout_key),
+                "sparse_count": attr.Int(sparse_count),
+                "sparse_mode": attr.Int(sparse_mode),
+                "pre_tokens": attr.Int(pre_tokens),
+                "next_tokens": attr.Int(next_tokens),
         },
-
-        outputs = ['sparse_indices']
+        outputs=['sparse_indices']
     )
