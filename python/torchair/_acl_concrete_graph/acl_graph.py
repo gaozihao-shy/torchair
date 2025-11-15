@@ -886,8 +886,8 @@ class AclGraph(object):
         self._graphs_meta[graph_key] = GraphMeta(graph_key=graph_key,
                                                  acl_graph=torch_npu.npu.NPUGraph(),
                                                  replay_func=None,
-                                                 userinputs_meta=[],
-                                                 userinputs_weakref=[],
+                                                 userinputs_meta={},
+                                                 userinputs_weakref={},
                                                  outputs_meta=[],
                                                  outputs_weakref=[],
                                                  mem_state_after_capture=None,
@@ -977,8 +977,8 @@ class AclGraph(object):
                             args_list[input_idx] = torch.empty_like(args_list[input_idx])
                     else:
                         weak_ref = WeakRef(args_list[input_idx])
-                    self._graphs_meta[graph_key].userinputs_weakref.append(weak_ref)
-                    self._graphs_meta[graph_key].userinputs_meta.append(get_tensor_metadata(args_list[input_idx]))
+                    self._graphs_meta[graph_key].userinputs_weakref.setdefault(input_idx, weak_ref)
+                    self._graphs_meta[graph_key].userinputs_meta.setdefault(input_idx, get_tensor_metadata(args_list[input_idx]))
                 captured_outputs = captured_interpreter.run(*args_list, **kwargs)
                 self._updated_node_infos = captured_interpreter.captured_node_infos
 
@@ -1040,9 +1040,6 @@ class AclGraph(object):
         enable_mempool_reuse = not ("disable_mempool_reuse_in_same_fx" in self.config.keys() and self.config[
             "disable_mempool_reuse_in_same_fx"] == "1")
         if enable_mempool_reuse:
-            # Reset other graph live tensors to stale storages
-            torch_npu._C._npu_setCheckpointPoolState(self.device, self._original_mem_state,
-                                                     other_graph_stale_storages, [])
             reconstruct_inputs = self.reconstructed_inputs(graph_key)
 
         # foreach copy
@@ -1055,7 +1052,7 @@ class AclGraph(object):
                 capture_input = reconstruct_inputs[input_idx]
             else:
                 capture_input = self.graphs_meta[graph_key].retained_userinputs[input_idx]
-            replay_arg = args[idx]
+            replay_arg = args[input_idx]
             if capture_input.data_ptr() != replay_arg.data_ptr():
                 dst_tensors.append(capture_input)
                 src_tensors.append(replay_arg)
@@ -1197,7 +1194,7 @@ class AclGraph(object):
         Args:
             graph_key (str): Unique identifier for the captured ACL graph.
         """
-
+        # Graph inputs should be freed immediately after replay, thus there will be no alive inputs.
         # Graph outputs may be freed by user, we just get tensor that still alive after last execution.
         stale_storage_set = set()
         for key, _ in self._graphs_meta.items():
@@ -1256,6 +1253,7 @@ class AclGraph(object):
                      'the storages to add deleter are %s, the memory state is {%s}.',
                      self.name, graph_key, reconstructed_outputs_to_add_deleter, LazyMessage(debug_mem_state))
         # Set reconstructed outputs deleter fn
+        # TODO need to add reconstruct inputs to deleter
         torch_npu._C._npu_setCheckpointPoolState(self.device, self._graphs_meta[graph_key].mem_state_after_capture,
                                                  stale_storages, reconstructed_outputs_to_add_deleter)
 
@@ -1273,4 +1271,18 @@ class AclGraph(object):
 
     def reconstructed_inputs(self, graph_key):
         reconstruct_inputs = {}
+        self.set_to_original_state_bofore_reconstruct(graph_key)
+        # reconstruct input tensor based on tensor meta info.
+        for idx, input_meta in self._graphs_meta[graph_key].userinputs_meta.items():
+            input_ref = self._graphs_meta[graph_key].userinputs_weakref[idx]()
+            if input_ref is None or isinstance(input_ref, torch.Tensor):
+                # Reconstruct inputs for the following case:
+                # 1. Invalid tensor ref.
+                # 2. Valid tensor ref that have been set to stale storage.
+                input_i = reconstruct_from_tensor_metadata(input_meta)
+                self._graphs_meta[graph_key].userinputs_weakref[idx].swap_weakref(input_i)
+                reconstruct_inputs[idx] = input_i
+            else:
+                # other non tensor obj can be returned directly.
+                reconstruct_inputs[idx] = input_ref
         return reconstruct_inputs

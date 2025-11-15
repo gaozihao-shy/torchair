@@ -79,8 +79,8 @@ class GraphMeta:
     graph_key: str
     acl_graph: Any
     replay_func: Callable
-    userinputs_meta: List[Union[TensorMetadata, Number]]
-    userinputs_weakref: List[WeakRef]
+    userinputs_meta: Dict[int, Union[TensorMetadata, Number]] = field(default_factory=dict)
+    userinputs_weakref: Dict[int, WeakRef] = field(default_factory=dict)
     outputs_meta: List[Union[TensorMetadata, Number]]
     outputs_weakref: List[WeakRef]
     mem_state_after_capture: Any
