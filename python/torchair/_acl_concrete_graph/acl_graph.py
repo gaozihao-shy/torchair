@@ -759,8 +759,8 @@ class AclGraph(object):
         '''
         NB: Do not create additional capture streams arbitrarily
         If the user does not explicitly specify the stream to be used for capture, all graphs use the default stream.
-        The goal is to organize the memory of all captured graphs on the same stream. Based on the above premise, 
-        when users specify the same memory pool in multiple graphs,all graphs can reuse memory. 
+        The goal is to organize the memory of all captured graphs on the same stream. Based on the above premise,
+        when users specify the same memory pool in multiple graphs,all graphs can reuse memory.
         Otherwise, even within the same memory pool, memory reuse may fail
         because those memory blocks are in different streams.
         '''
@@ -897,12 +897,12 @@ class AclGraph(object):
         # record the parameter address for subsequent comparison to determine if recapture is necessary
         for parameter_idx in self._parameter_user_inputs:
             self.graphs_meta[graph_key].captured_parameter.setdefault(parameter_idx, args[parameter_idx].data_ptr())
-            
+
         for input_name, input_idx in self._user_inputs_mapping.items():
             # record the mutated_inputs address for subsequent comparison to determine if recapture is necessary
             if input_name in self._mutated_user_inputs:
                 self.graphs_meta[graph_key].captured_mutated_inputs.setdefault(input_idx, args[input_idx].data_ptr())
-                
+
         logger.debug('No find captured AclGraph{id: %s} of fx_graph %s with graph key {%s}, and start to capture it.',
                      id(self.graph[graph_key]), self.name, graph_key)
 
@@ -933,9 +933,7 @@ class AclGraph(object):
                      "enable" if enable_mempool_reuse else "disable", LazyMessage(debug_mem_state))
 
         if enable_mempool_reuse:
-            for input_index, input_tensor in self._graphs_meta[graph_key].retained_inputs.items():
-                args[input_index].copy_(input_tensor)
-            self._graphs_meta[graph_key].retained_inputs.clear()
+            self._graphs_meta[graph_key].retained_userinputs.clear()
             del captured_outputs
         else:
             self._graphs_meta[graph_key].retained_outputs = captured_outputs
@@ -943,7 +941,7 @@ class AclGraph(object):
     def capture(self, graph_key, *args: Any, **kwargs: Any):
         """
         Captures the execution of the FX graph into an ACL graph instance.
-        
+
         Args:
             graph_key (str): Unique identifier for the captured graph.
             *args: Input arguments for graph capture.
@@ -953,6 +951,14 @@ class AclGraph(object):
         if sync_launch_env == "1":
             raise RuntimeError(f"Stream synchronization is unsupported when capturing task for AclGraph. "
                                f"Please unset ASCEND_LAUNCH_BLOCKING env variable before capture.")
+        args_list = list(args)
+        enable_mempool_reuse = not ("disable_mempool_reuse_in_same_fx" in self.config.keys() and self.config[
+            "disable_mempool_reuse_in_same_fx"] == "1")
+        if not enable_mempool_reuse:
+            for input_name, input_idx in self._user_inputs_mapping.items():
+                if input_name in self._mutated_user_inputs:
+                    continue
+                self._graphs_meta[graph_key].retained_userinputs.setdefault(input_idx, args_list[input_idx])
 
         if self.fx_graph is not None:
             captured_interpreter = UpdatedNodeCaptureInterp(self.fx_graph, self._updated_ops_param)
@@ -960,18 +966,21 @@ class AclGraph(object):
             with torch_npu.npu.graph(self.graph[graph_key], pool=self.pool, stream=self.stream,
                                      capture_error_mode=self.capture_error_mode):
                 for input_name, input_idx in self._user_inputs_mapping.items():
-                    # save inputs meta info and weakref
-                    if isinstance(args[input_idx], torch.Tensor):
+                    if input_name in self._mutated_user_inputs:
+                        continue
+                    # save userinputs meta info and weakref
+                    if isinstance(args_list[input_idx], torch.Tensor):
                         weak_ref = WeakRef(None)
-                        # swap data_ptr in args[input_idx] to data_ptr generated from torch.empty_like for capture, thus
-                        # aclgraph will record data_ptr for newly created userinputs, for later reuse.
-                        self._graphs_meta[graph_key].retained_inputs[input_idx].setdefault(input_idx, args[input_idx])
-                        args[input_idx] = torch.empty_like(args[input_idx])
+                        if enable_mempool_reuse:
+                            # TODO inputs which share same data_ptr
+                            # swap data_ptr in args_list[input_idx] to data_ptr generated from torch.empty_like for capture, thus
+                            # aclgraph will record data_ptr for newly created userinputs, for later reuse.
+                            args_list[input_idx] = torch.empty_like(args_list[input_idx])
                     else:
-                        weak_ref = WeakRef(args[input_idx])
+                        weak_ref = WeakRef(args_list[input_idx])
                     self._graphs_meta[graph_key].inputs_weakref.append(weak_ref)
-                    self._graphs_meta[graph_key].inputs_meta.append(get_tensor_metadata(args[input_idx]))
-                captured_outputs = captured_interpreter.run(*args, **kwargs)
+                    self._graphs_meta[graph_key].inputs_meta.append(get_tensor_metadata(args_list[input_idx]))
+                captured_outputs = captured_interpreter.run(*args_list, **kwargs)
                 self._updated_node_infos = captured_interpreter.captured_node_infos
 
         else:
@@ -1028,6 +1037,16 @@ class AclGraph(object):
         return captured_outputs
 
     def process_input(self, graph_key, *args: Any):
+        # reconstruct inputs
+        enable_mempool_reuse = not ("disable_mempool_reuse_in_same_fx" in self.config.keys() and self.config[
+            "disable_mempool_reuse_in_same_fx"] == "1")
+        if enable_mempool_reuse:
+            # Reset other graph live tensors to stale storages
+            torch_npu._C._npu_setCheckpointPoolState(self.device, self._original_mem_state,
+                                                     other_graph_stale_storages, [])
+            reconstruct_inputs()
+
+        # foreach copy
         dst_tensors = []
         src_tensors = []
         for idx in self._user_inputs_mapping.values():
@@ -1044,7 +1063,7 @@ class AclGraph(object):
 
     def run(self, graph_key, *args, **kwargs):
         self._graphs_meta[graph_key].replay_func(*args, **kwargs)
-    
+
     def is_need_to_recapture(self, graph_key, *args: Any):
         enable_parameter_frozen = "frozen_parameter" in self.config.keys() \
                                   and self.config["frozen_parameter"] == "1"
@@ -1054,7 +1073,7 @@ class AclGraph(object):
             if self.graphs_meta[graph_key].captured_inputs[input_idx].data_ptr() != args[input_idx].data_ptr():
                 if input_name in self._mutated_user_inputs:
                     return True
-        
+
         # Check if the parameter address has changed
         if not enable_parameter_frozen:
             for idx, parameter_ptr in self._graphs_meta[graph_key].captured_parameter.items():
@@ -1189,7 +1208,7 @@ class AclGraph(object):
         if len(other_graph_stale_storages) > 0:
             logger.debug('Before reset fx_graph %s outputs stale storages cdata %s to original memory state '
                          'for AclGraph{id: %s} with the current graph key{%s}, and the current memory state is {%s}.',
-                         self.name, other_graph_stale_storages, id(self.graph[graph_key]), graph_key, 
+                         self.name, other_graph_stale_storages, id(self.graph[graph_key]), graph_key,
                          LazyMessage(debug_mem_state))
             # Reset other graph live tensors to stale storages
             torch_npu._C._npu_setCheckpointPoolState(self.device, self._original_mem_state,
