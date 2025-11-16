@@ -6,10 +6,11 @@ import subprocess
 import tempfile
 import shutil
 import contextlib
+import dataclasses
 import torch
 import torch.nn as nn
 import torch._dynamo.config
-import dataclasses
+
 from torchair.inference._cache_compiler import CompiledModel, ModelCacheSaver
 
 
@@ -122,10 +123,10 @@ def add_sample():
 def add_sample_with_backward_and_post_grad_custom():
     import torchair
     from torch._dynamo.utils import get_debug_dir
-    import torch
     
     config = torchair.CompilerConfig()
     config.experimental_config.remove_noop_ops = True
+
     def _custom_pre_fn(gm, example_inputs, compile_config: torchair.CompilerConfig):
         return None
 
@@ -145,10 +146,8 @@ def add_sample_with_backward_and_post_grad_custom():
     device = 'cpu'
     compiled_model = torch.compile(model, backend=npu_backend)
     compiled_model.to(device)
-    # compiled_model(npu_tensor(10, device=device))
     x = torch.randn(2, 2, requires_grad=True, device=device)
     out = compiled_model(x)
-    print(x , out)
     loss_fn = nn.MSELoss()
     target = torch.randn(2, 2, device=device)
     loss = loss_fn(out, target)
@@ -171,6 +170,7 @@ def add_sample_cache():
     from torch._dynamo.utils import get_debug_dir
     config = torchair.CompilerConfig()
     config.experimental_config.remove_noop_ops = True
+    
     def _custom_pre_fn(gm, example_inputs, compile_config: torchair.CompilerConfig):
         return None
 
@@ -217,6 +217,7 @@ def add_sample_cache():
     prompt1 = InputMeta(prompt_data, True), [y_data]
     
     model(*prompt1)  # first enter CacheBackend
+
 
 class TestLogDebug(unittest.TestCase):
     _exit_stack: contextlib.ExitStack
@@ -269,9 +270,9 @@ class TestLogDebug(unittest.TestCase):
 
         # 2. Verify all expected files exist
         expected_files = []
-        for id in [0, 1]:
+        for model_id in [0, 1]:
             for template in EXPECTED_FILE_PATTERNS_GE:
-                rel_path = template.format(id=id)
+                rel_path = template.format(id=model_id)
                 expected_files.append(rel_path)
         missing_files = check_torchair_directory_structure(torchair_root, expected_files)
        
