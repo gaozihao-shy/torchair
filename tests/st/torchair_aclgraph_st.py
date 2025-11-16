@@ -2885,6 +2885,7 @@ class AclGraphSt(unittest.TestCase):
             config = torchair.CompilerConfig()
             config.experimental_config.remove_noop_ops = True
             config.mode.value = "reduce-overhead"
+            
             def _custom_pre_fn(gm, example_inputs, compile_config: torchair.CompilerConfig):
                 return None
 
@@ -2915,9 +2916,9 @@ class AclGraphSt(unittest.TestCase):
 
             # 2. Verify all expected files exist
             expected_files = []
-            for id in [0]:
+            for model_id in [0]:
                 for template in EXPECTED_FILE_PATTERNS_ACL:
-                    rel_path = template.format(id=id)
+                    rel_path = template.format(id=model_id)
                     expected_files.append(rel_path)
 
             def check_torchair_directory_structure(base_dir: str, file_list: list) -> list:
