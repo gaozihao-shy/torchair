@@ -1134,7 +1134,11 @@ class AclGraph(object):
         if enable_output_clone:
             outputs = [out.clone() if isinstance(out, torch.Tensor) else out for out in outputs]
         else:
-            self.set_reconstructed_outputs_deleter(graph_key, outputs)
+            # add reconstruct inputs to deleter
+            inputs = []
+            for idx, input_ref in self._graphs_meta[graph_key].userinputs_weakref.items():
+                inputs.append(input_ref())
+            self.set_reconstructed_outputs_deleter(graph_key, outputs, inputs)
             warn_msg = "Because acl graph fixes memory addresses, acl graphs do not have a great way of " \
                        "handling live tensors from a previous invocation. " \
                        "The retained memory of acl graph output tensors will be overwritten by " \
@@ -1220,7 +1224,8 @@ class AclGraph(object):
                      'for AclGraph{id: %s} with the current graph key{%s}, and the current memory state is {%s}.',
                      self.name, id(self.graph[graph_key]), graph_key, LazyMessage(debug_mem_state))
 
-    def set_reconstructed_outputs_deleter(self, graph_key: str, reconstructed_outputs: List[torch.Tensor]) -> None:
+    def set_reconstructed_outputs_deleter(self, graph_key: str, reconstructed_outputs: List[torch.Tensor],
+                                          reconstructed_inputs: List[torch.Tensor]) -> None:
         """
         The output tensor is reconstructed based on tensor meta info.
         This tensor data_ptr is only a bare pointer and is not associated with memory blocks.
@@ -1245,7 +1250,10 @@ class AclGraph(object):
                     all_reconstructed_storages_ptr[output_i.untyped_storage().data_ptr()] = [output_i]
                 else:
                     all_reconstructed_storages_ptr[output_i.untyped_storage().data_ptr()].append(output_i)
-
+        for input_i in reconstructed_inputs:
+            if isinstance(input_i, torch.Tensor):
+                reconstructed_outputs_to_add_deleter.append(input_i.untyped_storage()._cdata)
+        
         # Currently we deallocate on instead of allowing stale recordings
         stale_storages: List[int] = []
         import torch_npu
@@ -1280,6 +1288,8 @@ class AclGraph(object):
                 # 1. Invalid tensor ref.
                 # 2. Valid tensor ref that have been set to stale storage.
                 input_i = reconstruct_from_tensor_metadata(input_meta)
+                # weakref of input_i will be None once replay is finished. 
+                # No inputs will be alive cause no one will keep them.
                 self._graphs_meta[graph_key].userinputs_weakref[idx].swap_weakref(input_i)
                 reconstruct_inputs[idx] = input_i
             else:
