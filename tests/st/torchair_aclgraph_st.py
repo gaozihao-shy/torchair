@@ -2769,12 +2769,10 @@ class AclGraphSt(unittest.TestCase):
             AclConcreteGraph.__call__ = call_bak
 
     def test_torch_compile_acl_debug_dump(self):
-        from torch._dynamo.utils import get_debug_dir
-        import tempfile
+
         EXPECTED_FILE_PATTERNS_ACL = [
-            # model__{id} 相关文件
             "model__{id}/dynamo_out_graph.txt",
-            # forward相关文件
+            # forward
             "model__{id}/forward/000_aot_forward_graph.txt",
             "model__{id}/forward/001_aot_forward_graph_after_post_grad_custom_pre_pass.txt",
             "model__{id}/forward/002_aot_forward_graph_after_optimize_noop_ops.txt",
@@ -2787,7 +2785,7 @@ class AclGraphSt(unittest.TestCase):
             "model__{id}/forward/009_aot_forward_graph_after_reinplace_inplaceable_ops_pass.txt",
             "model__{id}/forward/010_aot_forward_graph_after_replace_dynamic_workspace_ops.txt",
             "model__{id}/forward/011_aot_forward_graph_after_reinplace_input_mutated_ops.txt",
-            # backward相关文件
+            # backward
             "model__{id}/backward/000_aot_backward_graph.txt",
             "model__{id}/backward/001_aot_backward_graph_after_post_grad_custom_pre_pass.txt",
             "model__{id}/backward/002_aot_backward_graph_after_optimize_noop_ops.txt",
@@ -2800,9 +2798,11 @@ class AclGraphSt(unittest.TestCase):
             "model__{id}/backward/009_aot_backward_graph_after_reinplace_inplaceable_ops_pass.txt",
             "model__{id}/backward/010_aot_backward_graph_after_replace_dynamic_workspace_ops.txt",
             "model__{id}/backward/011_aot_backward_graph_after_reinplace_input_mutated_ops.txt",
-            # 根目录日志
-            # "debug.log"
         ]
+       
+        from torch._dynamo.utils import get_debug_dir
+        import tempfile
+
         with tempfile.TemporaryDirectory(prefix="torchair_debug_") as tmpdir:
             DEBUG_DIR = tmpdir  
             torch._dynamo.config.patch(debug_dir_root=DEBUG_DIR)
@@ -2843,10 +2843,9 @@ class AclGraphSt(unittest.TestCase):
 
             # 2. Verify all expected files exist
             expected_files = []
-            for model_id in [0]:
-                for template in EXPECTED_FILE_PATTERNS_ACL:
-                    rel_path = template.format(id=model_id)
-                    expected_files.append(rel_path)
+            for template in EXPECTED_FILE_PATTERNS_ACL:
+                rel_path = template.format(id=0)
+                expected_files.append(rel_path)
 
             def check_torchair_directory_structure(base_dir: str, file_list: list) -> list:
                 missing_files = []
@@ -2856,20 +2855,19 @@ class AclGraphSt(unittest.TestCase):
                         missing_files.append(abs_path)
                 return missing_files
             missing_files = check_torchair_directory_structure(torchair_root, expected_files)
+            self.assertFalse(missing_files, msg=f"Missing files: {', '.join(missing_files)}")
 
-            if missing_files:
-                error_msg = ["missing_files:"]
-                error_msg.append("real_files:")
-                if os.path.exists(torchair_root):
-                    for root, dirs, files in os.walk(torchair_root):
-                        level = root.replace(torchair_root, '').count(os.sep)
-                        indent = ' ' * 2 * level
-                        error_msg.append(f"{indent}{os.path.basename(root)}/")
-                        subindent = ' ' * 2 * (level + 1)
-                        for file in files:
-                            error_msg.append(f"{subindent}{file}")
-                self.fail('\n'.join(error_msg))
-
+            # Check file count to ensure no extra files
+            expected_count = len(EXPECTED_FILE_PATTERNS_ACL)
+            actual_count = 0
+            for root, _, files in os.walk(torchair_root):
+                actual_count += len(files)
+            self.assertEqual(
+                actual_count,
+                expected_count,
+                msg=f"File count mismatch: expected {expected_count} files, got {actual_count} files"
+            )
+      
 
 if __name__ == '__main__':
     unittest.main()

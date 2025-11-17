@@ -219,7 +219,7 @@ class AclConcreteGraph(ConcreteGraphBase):
         """
         return self.graph.compile(*args, **kwargs)
 
-    def optimize_graph_without_runtime(self, *sample_args, observer):
+    def optimize_graph_without_runtime(self, *sample_args, observer=None):
         """
         Optimizes the computation graph without relying on runtime information.
         This includes passes like re-inplacing in-place operations and dynamic workspace handling.
