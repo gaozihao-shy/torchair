@@ -4,7 +4,6 @@ import sys
 import unittest
 import subprocess
 import tempfile
-import shutil
 import contextlib
 import dataclasses
 import torch
@@ -15,9 +14,8 @@ from torchair.inference._cache_compiler import CompiledModel, ModelCacheSaver
 
 
 EXPECTED_FILE_PATTERNS_GE = [
-    # model__{id} 相关文件
     "model__{id}/dynamo_out_graph.txt",
-    # forward相关文件
+    # forward
     "model__{id}/forward/000_aot_forward_graph.txt",
     "model__{id}/forward/001_aot_forward_graph_after_post_grad_custom_pre_pass.txt",
     "model__{id}/forward/002_aot_forward_graph_after_optimize_noop_ops.txt",
@@ -32,7 +30,7 @@ EXPECTED_FILE_PATTERNS_GE = [
     "model__{id}/forward/011_aot_forward_graph_after_mapping_assign_op_to_graph_output.pbtxt",
     "model__{id}/forward/012_aot_forward_graph_after_explicit_order_for_side_effect_nodes.pbtxt",
     "model__{id}/forward/013_aot_forward_graph_after_explicit_order_for_cmo.pbtxt",
-    # backward相关文件
+    # backward
     "model__{id}/backward/000_aot_backward_graph.txt",
     "model__{id}/backward/001_aot_backward_graph_after_post_grad_custom_pre_pass.txt",
     "model__{id}/backward/002_aot_backward_graph_after_optimize_noop_ops.txt",
@@ -47,14 +45,11 @@ EXPECTED_FILE_PATTERNS_GE = [
     "model__{id}/backward/011_aot_backward_graph_after_mapping_assign_op_to_graph_output.pbtxt",
     "model__{id}/backward/012_aot_backward_graph_after_explicit_order_for_side_effect_nodes.pbtxt",
     "model__{id}/backward/013_aot_backward_graph_after_explicit_order_for_cmo.pbtxt",
-    # 根目录日志
-    # "debug.log"
 ]
 
 EXPECTED_FILE_PATTERNS_CACHE = [
-    # model__{id} 相关文件
     "model__{id}/dynamo_out_graph.txt",
-    # forward相关文件
+    # forward
     "model__{id}/forward/000_aot_forward_graph.txt",
     "model__{id}/forward/001_aot_forward_graph_after_post_grad_custom_pre_pass.txt",
     "model__{id}/forward/002_aot_forward_graph_after_optimize_noop_ops.txt",
@@ -69,8 +64,6 @@ EXPECTED_FILE_PATTERNS_CACHE = [
     "model__{id}/forward/011_aot_forward_graph_after_mapping_assign_op_to_graph_output.pbtxt",
     "model__{id}/forward/012_aot_forward_graph_after_explicit_order_for_side_effect_nodes.pbtxt",
     "model__{id}/forward/013_aot_forward_graph_after_explicit_order_for_cmo.pbtxt",
-    # 根目录日志
-    # "debug.log"
 ]
 
 
@@ -125,6 +118,7 @@ def add_sample_with_backward_and_post_grad_custom():
     from torch._dynamo.utils import get_debug_dir
     
     config = torchair.CompilerConfig()
+    config.debug.graph_dump.type = "pbtxt"
     config.experimental_config.remove_noop_ops = True
 
     def _custom_pre_fn(gm, example_inputs, compile_config: torchair.CompilerConfig):
@@ -275,19 +269,19 @@ class TestLogDebug(unittest.TestCase):
                 rel_path = template.format(id=model_id)
                 expected_files.append(rel_path)
         missing_files = check_torchair_directory_structure(torchair_root, expected_files)
-       
-        if missing_files:
-            error_msg = ["missing_files:"]
-            error_msg.append("real_files:")
-            if os.path.exists(torchair_root):
-                for root, dirs, files in os.walk(torchair_root):
-                    level = root.replace(torchair_root, '').count(os.sep)
-                    indent = ' ' * 2 * level
-                    error_msg.append(f"{indent}{os.path.basename(root)}/")
-                    subindent = ' ' * 2 * (level + 1)
-                    for file in files:
-                        error_msg.append(f"{subindent}{file}")
-            self.fail('\n'.join(error_msg))
+
+        self.assertFalse(missing_files, msg=f"Missing files: {', '.join(missing_files)}")
+            
+        # Check file count to ensure no extra files
+        expected_count = len(EXPECTED_FILE_PATTERNS_GE) * 2
+        actual_count = 0
+        for root, _, files in os.walk(torchair_root):
+            actual_count += len(files)
+        self.assertEqual(
+            actual_count,
+            expected_count,
+            msg=f"File count mismatch: expected {expected_count} files, got {actual_count} files"
+        )
 
     def test_torch_cache_compile_debug_is_1(self):
         self.assertIsNotNone(self.DEBUG_DIR)
@@ -320,19 +314,16 @@ class TestLogDebug(unittest.TestCase):
             rel_path = template.format(id=0)
             expected_files.append(rel_path)
         missing_files = check_torchair_directory_structure(torchair_root, expected_files)
-       
-        if missing_files:
-            error_msg = ["missing_files:"]
-            error_msg.append("real_files:")
-            if os.path.exists(torchair_root):
-                for root, dirs, files in os.walk(torchair_root):
-                    level = root.replace(torchair_root, '').count(os.sep)
-                    indent = ' ' * 2 * level
-                    error_msg.append(f"{indent}{os.path.basename(root)}/")
-                    subindent = ' ' * 2 * (level + 1)
-                    for file in files:
-                        error_msg.append(f"{subindent}{file}")
-            self.fail('\n'.join(error_msg))
+        self.assertFalse(missing_files, msg=f"Missing files: {', '.join(missing_files)}")
+        expected_count = len(EXPECTED_FILE_PATTERNS_CACHE)
+        actual_count = 0
+        for root, _, files in os.walk(torchair_root):
+            actual_count += len(files)
+        self.assertEqual(
+            actual_count,
+            expected_count,
+            msg=f"File count mismatch: expected {expected_count} files, got {actual_count} files"
+        )
 
 
     def test_no_input_torch_compile_debug(self):

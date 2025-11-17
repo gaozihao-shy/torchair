@@ -303,7 +303,7 @@ def _optimize_fx(graph_module: torch.fx.GraphModule, config: CompilerConfig, obs
     return graph_module
 
 
-def _optimize_noop_ops(graph_module: torch.fx.GraphModule, example_inputs, config):
+def _optimize_noop_ops(graph_module: torch.fx.GraphModule, example_inputs=None, config=None):
     try:
         from torch._inductor.fx_passes.post_grad import remove_noop_ops
         remove_noop_ops(graph_module.graph)
@@ -313,7 +313,7 @@ def _optimize_noop_ops(graph_module: torch.fx.GraphModule, example_inputs, confi
                         " the module torch._inductor.fx_passes.post_grad.remove_noop_ops exists"))
 
 
-def _optimize_sym_input(graph_module: torch.fx.GraphModule, example_inputs, config):
+def _optimize_sym_input(graph_module: torch.fx.GraphModule, example_inputs=None, config=None):
     logger.debug('before sym input optimization, graph is %s', graph_module.graph)
     sym_input_list = []
     tensor_input_list = []
@@ -692,7 +692,7 @@ def _npu_backend(gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor],
         compiler_config = CompilerConfig()
     compiler = get_compiler(compiler_config)
 
-    if os.getenv("TORCH_COMPILE_DEBUG") == "1":
+    if os.getenv("TORCH_COMPILE_DEBUG", "0") == "1":
         folder_path = DebugContext.next_path()
         dump_fx_safety(gm, os.path.join(folder_path, "dynamo_out_graph.txt"))
 
