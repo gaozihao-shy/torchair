@@ -73,7 +73,8 @@ def set_env_var(key, value):
 
 
 class TorchairSt(unittest.TestCase):
-    def __init__(self):
+    def __init__(self, methodName='runTest'):
+        super().__init__(methodName)
         self.original_torch_npu_module = None
 
     def setUp(self) -> None:
