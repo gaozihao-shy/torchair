@@ -80224,11 +80224,11 @@ def KvRmsNormRopeCache(kv: Tensor,
     .OPTIONAL_INPUT(c_kv_scale, TensorType({DT_FLOAT}))\n
     .OPTIONAL_INPUT(k_rope_offset, TensorType({DT_FLOAT}))\n
     .OPTIONAL_INPUT(c_kv_offset, TensorType({DT_FLOAT}))\n
+    .OPTIONAL_INPUT(v, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
     .OUTPUT(k_cache, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16, DT_INT8}))\n
     .OUTPUT(ckv_cache, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16, DT_INT8}))\n
     .OUTPUT(k_rope, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
     .OUTPUT(c_kv, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
-    .OPTIONAL_INPUT(v, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
     .ATTR(epsilon, Float, 1e-5)\n
     .ATTR(cache_mode, String, 'Norm')\n
     .ATTR(is_output_kv, Bool, false)\n
