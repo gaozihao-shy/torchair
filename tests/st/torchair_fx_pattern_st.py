@@ -20,7 +20,7 @@ config.debug.graph_dump.type = "pbtxt"
 npu_backend = torchair.get_npu_backend(compiler_config=config)
 
 ### register npu device
-from torchair_st_utils import capture_logger, generate_faked_module
+from torchair_st_utils import capture_logger, generate_faked_module, patch_torch_npu_module
 import _privateuse1_backend
 
 npu_device = _privateuse1_backend.npu_device()
@@ -60,12 +60,6 @@ def conveter_aten_add_Tensor(self, other, *, alpha=1, meta_outputs=None):
                                  outputs=['y'])
 
 
-# define stub func
-def stub_is_gte_cann_version(version, module="CANN"):
-    logger.debug('[Stub] run stub func _is_gte_cann_version, and return True.')
-    return True
-
-
 def enable_remove_noop_ops_pattern(model, assert_func):
     def wrapper(*args, **kwargs):
         def wrapper_call(call):
@@ -86,34 +80,6 @@ def enable_remove_noop_ops_pattern(model, assert_func):
     return wrapper
 
 
-# define stub utils submodule
-class StubUtils:
-    def __init__(self):
-        logger.debug('[Stub] new stub module utils.')
-        self._is_gte_cann_version = stub_is_gte_cann_version
-
-
-# define stub npu submodule
-class StubNpu:
-    def __init__(self):
-        logger.debug('[Stub] new stub module npu.')
-        self.utils = StubUtils
-
-
-def patch_torch_npu_module():
-    original_module = None
-    if 'torch_npu' in sys.modules:
-        original_module = sys.modules['torch_npu']
-
-    module = types.ModuleType('torch_npu_stub')
-    module.npu = StubNpu
-    module.__all__ = ['npu']
-
-    sys.modules['torch_npu'] = module
-    logger.debug('[Stub] Original torch_npu module is replaced by stub implementation: %s', sys.modules['torch_npu'])
-    return original_module
-
-
 def stub_is_supported_cann_version(target_version):
     logger.debug('[Stub] run stub cann version check of %s.', target_version)
     return True
@@ -126,10 +92,12 @@ class TorchairFXPatternSt(unittest.TestCase):
         self.original_torch_npu_module = None
 
     def setUp(self) -> None:
+        self.original_torch_npu_module = patch_torch_npu_module()
         self.call_bak = GeConcreteGraph.__call__
         return super().setUp()
 
     def tearDown(self) -> None:
+        sys.modules['torch_npu'] = self.original_torch_npu_module
         GeConcreteGraph.__call__ = self.call_bak
         return super().tearDown()
 

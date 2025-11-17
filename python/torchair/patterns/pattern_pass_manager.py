@@ -3,6 +3,11 @@ __all__ = []
 import functools
 import torch
 
+try:
+    import torch_npu
+except ImportError:
+    pass
+
 from torch._inductor.pattern_matcher import register_replacement, PatternMatcherPass, Match
 try:
     from torch._inductor.pattern_matcher import fwd_only
@@ -101,12 +106,12 @@ def _pattern_extra_check(match: Match) -> bool:
 @functools.lru_cache(None)
 def _register_addrmsnormdynamicquant_pattern():
     def search_fn(x1, x2, gamma, smooth_scales):
-        y, _, xOut = torch.ops.npu.npu_add_rms_norm.default(x1, x2, gamma)
-        yOut, scale1Out = torch.ops.npu.npu_dynamic_quant.default(y, smooth_scales=smooth_scales)
+        y, _, xOut = torch_npu.npu_add_rms_norm(x1, x2, gamma)
+        yOut, scale1Out = torch_npu.npu_dynamic_quant(y, smooth_scales=smooth_scales)
         return yOut, xOut, scale1Out
     
     def replace_fn(x1, x2, gamma, smooth_scales):
-        yOut, _, xOut, scale1Out, _ = torch.ops.npu.npu_add_rms_norm_dynamic_quant.default(
+        yOut, _, xOut, scale1Out, _ = torch_npu.npu_add_rms_norm_dynamic_quant(
             x1, x2, gamma,
             smooth_scale1=smooth_scales,
             output_mask=[True, True],
@@ -130,13 +135,13 @@ def _register_addrmsnormdynamicquant_pattern():
 @functools.lru_cache(None)
 def _register_addrmsnormdynamicquant_pattern2():
     def search_fn(x1, x2, gamma):
-        y, _, xOut = torch.ops.npu.npu_add_rms_norm.default(x1, x2, gamma)
-        yOut, scale1Out = torch.ops.npu.npu_dynamic_quant.default(y.flatten(0, 1))
+        y, _, xOut = torch_npu.npu_add_rms_norm(x1, x2, gamma)
+        yOut, scale1Out = torch_npu.npu_dynamic_quant(y.flatten(0, 1))
         scale1Out_view = scale1Out.view(-1, 1)
         return yOut, xOut, scale1Out_view
     
     def replace_fn(x1, x2, gamma):
-        yOut, _, xOut, scale1Out, _ = torch.ops.npu.npu_add_rms_norm_dynamic_quant.default(
+        yOut, _, xOut, scale1Out, _ = torch_npu.npu_add_rms_norm_dynamic_quant(
             x1, x2, gamma,
             output_mask=[True, True],
         )
@@ -161,13 +166,13 @@ def _register_addrmsnormdynamicquant_pattern2():
 @functools.lru_cache(None)
 def _register_addrmsnormcast_pattern():
     def search_fn(x1, x2, gamma):
-        y, _, xOut = torch.ops.npu.npu_add_rms_norm.default(x1, x2, gamma)
+        y, _, xOut = torch_npu.npu_add_rms_norm(x1, x2, gamma)
         h = y.size(-1)
         y_cast = y.view(-1, h).to(torch.float32)
         return y, xOut, y_cast
     
     def replace_fn(x1, x2, gamma):
-        y_cast, y, _, xOut = torch.ops.npu.npu_add_rms_norm_cast.default(
+        y_cast, y, _, xOut = torch_npu.npu_add_rms_norm_cast(
             x1, x2, gamma
         )
         h = y.size(-1)

@@ -22,7 +22,7 @@ from torchair._ge_concrete_graph.graph_pass import optimize_reference_op_redunda
 from torchair.configs.compiler_config import CompilerConfig
 from torchair.core._backend import initialize_graph_engine, finalize_graph_engine
 from torchair._ge_concrete_graph.utils import _append_real_input_shape
-from torchair_st_utils import capture_stdout, generate_faked_module
+from torchair_st_utils import capture_stdout, generate_faked_module, patch_torch_npu_module
 
 os.environ['TNG_LOG_LEVEL'] = '0'
 logger.setLevel(logging.DEBUG)
@@ -73,13 +73,18 @@ def set_env_var(key, value):
 
 
 class TorchairSt(unittest.TestCase):
+    def __init__(self):
+        self.original_torch_npu_module = None
+
     def setUp(self) -> None:
+        self.original_torch_npu_module = patch_torch_npu_module()
         self.call_bak = GeConcreteGraph.__call__
         self.optimize_bak = GeConcreteGraph.optimize_graph_without_runtime
         torchair.core._backend._GLOBAL_COMPILE_OPTION = None
         return super().setUp()
 
     def tearDown(self) -> None:
+        sys.modules['torch_npu'] = self.original_torch_npu_module
         GeConcreteGraph.__call__ = self.call_bak
         GeConcreteGraph.optimize_graph_without_runtime = self.optimize_bak
         return super().tearDown()
