@@ -1,3 +1,4 @@
+# 用于判断是否为Ascend910_95后，在执行对应特性
 def is_arch35():
     try:
         import torch_npu
