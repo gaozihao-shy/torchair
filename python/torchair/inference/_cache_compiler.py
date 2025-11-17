@@ -403,7 +403,7 @@ class CacheBackend:
         decompositions = get_npu_default_decompositions()
         decompositions.update(self.custom_decompositions)
         add_npu_patch(decompositions, self.config)
-        if os.getenv("TORCH_COMPILE_DEBUG") == "1":
+        if os.getenv("TORCH_COMPILE_DEBUG", "0") == "1":
             folder_path = DebugContext.next_path()
             dump_fx_safety(gm, os.path.join(folder_path, "dynamo_out_graph.txt"))
         self.fw_compiler = wrap_compiler_phase(self.fw_compiler, "forward")

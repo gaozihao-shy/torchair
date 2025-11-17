@@ -21,7 +21,7 @@ class GraphTransformObserver:
         self.config = config
         self._phase = getattr(debug_ctx, 'phase', 'default')
         self._path = os.path.join(DebugContext.current_path(), f"{self._phase}")
-        self.dump_enabled = os.getenv("TORCH_COMPILE_DEBUG") == "1"
+        self.dump_enabled = os.getenv("TORCH_COMPILE_DEBUG", "0") == "1"
     
         from torchair import logger
         self._logger = logger
@@ -34,17 +34,19 @@ class GraphTransformObserver:
     def reset_pass_count(cls):
         cls.__pass_count = 0
     
-    def apply_gm_pass(self, pass_fn, pass_name: str):
-        self._logger.debug('PASS_%s [%s] before [%s] execution, graph is %s', GraphTransformObserver.__pass_count, self._phase, pass_name, self._gm.graph)
+    def apply_gm_pass(self, pass_fn: Callable, pass_name: str):
+        self._logger.debug('PASS_%s [%s] before [%s] execution, graph is %s',
+                            GraphTransformObserver.__pass_count, self._phase, pass_name, self._gm.graph)
         res = pass_fn(self.gm, self.example_inputs, self.config)
-        self._logger.debug('PASS_%s [%s] after [%s] execution, graph is %s', GraphTransformObserver.__pass_count, self._phase, pass_name, self._gm.graph)
+        self._logger.debug('PASS_%s [%s] after [%s] execution, graph is %s', 
+                           GraphTransformObserver.__pass_count, self._phase, pass_name, self._gm.graph)
         if not self.dump_enabled:
             return res
         self.dump_gm(self.gm, "graph_after_" + pass_name)
         return res
 
 
-    def apply_gegraph_pass(self, pass_fn, ge: GeGraph, pass_name: str):
+    def apply_gegraph_pass(self, pass_fn: Callable, ge: GeGraph, pass_name: str):
         """
         The Custom FX Pass input parameter is :
             apply_gegraph_pass(self, pass_fn, example_inputs, config):
@@ -62,7 +64,10 @@ class GraphTransformObserver:
         if not self.dump_enabled:
             return
         os.makedirs(self._path, exist_ok=True)
-        file_name = f"{GraphTransformObserver.__pass_count:03d}_aot_{self._phase}_{file_name}.pbtxt"
+        file_name = (
+        f"{GraphTransformObserver.__pass_count:03d}_aot_"
+        f"{self._phase}_{file_name}.{self.config.debug.graph_dump.type.value}"
+        )   
         dump_graph(os.path.join(self._path, file_name), ge)
         GraphTransformObserver.__pass_count += 1
         return
