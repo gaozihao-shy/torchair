@@ -295,12 +295,8 @@ def _optimize_fx(graph_module: torch.fx.GraphModule, config: CompilerConfig, exa
     graph_module = _optimize_sym_input(graph_module)
 
     if config.experimental_config.enable_pattern_pass:
-        if 'torch_npu' in sys.modules:
-            _add_stream_label_to_node_meta(graph_module)
-            _apply_pattern_passes(graph_module)
-        else:
-            logger.info(f'The pattern pass will only be enabled in a torch npu env.'
-                        'When there is no torch_npu in the env, skip pattern pass.')      
+        _add_stream_label_to_node_meta(graph_module)
+        _apply_pattern_passes(graph_module)   
 
     _view_to_reshape(graph_module)
 

@@ -100,12 +100,32 @@ class StubNpu:
         self.utils = StubUtils
 
 
+class ModuleNpu:
+    def __init__(self):
+        logger.debug('[ModuleNpu] new module npu.')
+        
+    def npu_add_rms_norm(self, x1, x2, gamma):
+        return torch.ops.npu.npu_add_rms_norm.default(x1, x2, gamma)
+
+    def npu_dynamic_quant(self, y, smooth_scales):
+        return torch.ops.npu.npu_dynamic_quant.default(y, smooth_scales=smooth_scales)
+
+    def npu_add_rms_norm_dynamic_quant(self, x1, x2, gamma, smooth_scale1, output_mask):
+        return torch.ops.npu.npu_add_rms_norm_dynamic_quant.default(x1, x2, gamma, smooth_scale1=smooth_scale1, output_mask=output_mask)
+
+    def npu_add_rms_norm_dynamic_quant(self, x1, x2, gamma, output_mask):
+        return torch.ops.npu.npu_add_rms_norm_dynamic_quant.default(x1, x2, gamma, output_mask=output_mask)
+
+    def npu_add_rms_norm_cast(self, x1, x2, gamma):
+        return torch.ops.npu.npu_add_rms_norm_cast.default(x1, x2, gamma)
+
+
 def patch_torch_npu_module():
     original_module = None
     if 'torch_npu' in sys.modules:
         original_module = sys.modules['torch_npu']
 
-    module = types.ModuleType('torch_npu_stub')
+    module = ModuleNpu
     module.npu = StubNpu
     module.__all__ = ['npu']
 
@@ -126,10 +146,12 @@ class TorchairFXPatternSt(unittest.TestCase):
         self.original_torch_npu_module = None
 
     def setUp(self) -> None:
+        self.original_torch_npu_module = patch_torch_npu_module()
         self.call_bak = GeConcreteGraph.__call__
         return super().setUp()
 
     def tearDown(self) -> None:
+        sys.modules['torch_npu'] = self.original_torch_npu_module
         GeConcreteGraph.__call__ = self.call_bak
         return super().tearDown()
 
@@ -471,6 +493,302 @@ class TorchairFXPatternSt(unittest.TestCase):
 
         wrapped = enable_remove_noop_ops_pattern(Model(), assert_func)
         wrapped(x=torch.randn([2, 2]), y=torch.randn([2, 2]))
+
+    def test_pattern_pass_for_aclgraph(self):
+        class DsModel(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x1, x2, weight, smooth_scales):
+                y, _, xOut = torch.ops.npu.npu_add_rms_norm.default(x1, x2, weight)
+                yOut, scale1Out = torch.ops.npu.npu_dynamic_quant.default(y, smooth_scales=smooth_scales)
+
+                y1, _, xOut1 = torch.ops.npu.npu_add_rms_norm.default(x1, x2, weight)
+                h1 = y1.size(-1)
+                y2 = y1.view(-1, h1)
+                yOut2, scale1Out2 = torch.ops.npu.npu_dynamic_quant.default(y2, smooth_scales=smooth_scales)
+
+                _, _, h2 = y1.shape
+                y1 = y1.view(-1, h2).to(torch.float32)
+
+                y3, _, xOut3 = torch.ops.npu.npu_add_rms_norm.default(x1, x2, weight)
+                yOut3, scale1Out3 = torch.ops.npu.npu_dynamic_quant.default(y3.flatten(0, 1))
+                scale1Out3_view = scale1Out3.view(-1, 1)
+                return yOut, xOut, scale1Out, y1, xOut1, yOut2, scale1Out2, xOut3, yOut3, scale1Out3_view
+
+
+        npu_config = torchair.CompilerConfig()
+        npu_config.mode = "reduce-overhead"
+        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
+        model = DsModel()
+        model_compile = torch.compile(model, backend=npu_backend)
+
+        x1 = torch.randn(1, 2, 3, dtype=torch.float16, device='npu')
+        x2 = torch.randn(1, 2, 3, dtype=torch.float16, device='npu')
+        gamma = torch.ones(3, dtype=torch.float16, device='npu')
+        smooth_scale1 = torch.ones(3, dtype=torch.float16, device='npu')
+
+        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
+            model_compile(x1, x2, gamma, smooth_scale1)
+
+        self.assertTrue(
+            any("target: npu.npu_add_rms_norm_dynamic_quant.default" in log for log in cm.output),
+            f"Expected DEBUG log 'target: npu.npu_add_rms_norm_dynamic_quant.default' in logs: {cm.output}"
+        )
+        self.assertTrue(
+            any("target: npu.npu_add_rms_norm_cast.default" in log for log in cm.output),
+            f"Expected DEBUG log 'target: npu.npu_add_rms_norm_cast.default' in logs: {cm.output}"
+        )
+
+    def test_pattern_pass_for_ge(self):
+        class DsModel(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x1, x2, weight, smooth_scales):
+                y, _, xOut = torch.ops.npu.npu_add_rms_norm.default(x1, x2, weight)
+                yOut, scale1Out = torch.ops.npu.npu_dynamic_quant.default(y, smooth_scales=smooth_scales)
+
+                y1, _, xOut1 = torch.ops.npu.npu_add_rms_norm.default(x1, x2, weight)
+                h1 = y1.size(-1)
+                y2 = y1.view(-1, h1)
+                yOut2, scale1Out2 = torch.ops.npu.npu_dynamic_quant.default(y2, smooth_scales=smooth_scales)
+
+                _, _, h2 = y1.shape
+                y1 = y1.view(-1, h2).to(torch.float32)
+
+                y3, _, xOut3 = torch.ops.npu.npu_add_rms_norm.default(x1, x2, weight)
+                yOut3, scale1Out3 = torch.ops.npu.npu_dynamic_quant.default(y3.flatten(0, 1))
+                scale1Out3_view = scale1Out3.view(-1, 1)
+                return yOut, xOut, scale1Out, y1, xOut1, yOut2, scale1Out2, xOut3, yOut3, scale1Out3_view
+
+
+        npu_config = torchair.CompilerConfig()
+        npu_config.mode = "max-autotune"
+        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
+        model = DsModel()
+        model_compile = torch.compile(model, backend=npu_backend)
+
+        x1 = torch.randn(1, 2, 3, dtype=torch.float16, device='npu')
+        x2 = torch.randn(1, 2, 3, dtype=torch.float16, device='npu')
+        gamma = torch.ones(3, dtype=torch.float16, device='npu')
+        smooth_scale1 = torch.ones(3, dtype=torch.float16, device='npu')
+
+        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
+            model_compile(x1, x2, gamma, smooth_scale1)
+
+        self.assertTrue(
+            any("target: npu.npu_add_rms_norm_dynamic_quant.default" in log for log in cm.output),
+            f"Expected DEBUG log 'target: npu.npu_add_rms_norm_dynamic_quant.default' in logs: {cm.output}"
+        )
+        self.assertTrue(
+            any("target: npu.npu_add_rms_norm_cast.default" in log for log in cm.output),
+            f"Expected DEBUG log 'target: npu.npu_add_rms_norm_cast.default' in logs: {cm.output}"
+        )
+
+    def test_close_pattern_pass_for_aclgraph(self):
+        class DsModel(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x1, x2, weight, smooth_scales):
+                y, _, xOut = torch.ops.npu.npu_add_rms_norm.default(x1, x2, weight)
+                yOut, scale1Out = torch.ops.npu.npu_dynamic_quant.default(y, smooth_scales=smooth_scales)
+
+                y1, _, xOut1 = torch.ops.npu.npu_add_rms_norm.default(x1, x2, weight)
+                h1 = y1.size(-1)
+                y2 = y1.view(-1, h1)
+                yOut2, scale1Out2 = torch.ops.npu.npu_dynamic_quant.default(y2, smooth_scales=smooth_scales)
+
+                _, _, h2 = y1.shape
+                y1 = y1.view(-1, h2).to(torch.float32)
+
+                y3, _, xOut3 = torch.ops.npu.npu_add_rms_norm.default(x1, x2, weight)
+                yOut3, scale1Out3 = torch.ops.npu.npu_dynamic_quant.default(y3.flatten(0, 1))
+                scale1Out3_view = scale1Out3.view(-1, 1)
+                return yOut, xOut, scale1Out, y1, xOut1, yOut2, scale1Out2, xOut3, yOut3, scale1Out3_view
+
+
+        npu_config = torchair.CompilerConfig()
+        npu_config.mode = "reduce-overhead"
+        npu_config.experimental_config.enable_pattern_pass = False
+        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
+        model = DsModel()
+        model_compile = torch.compile(model, backend=npu_backend)
+
+        x1 = torch.randn(1, 2, 3, dtype=torch.float16, device='npu')
+        x2 = torch.randn(1, 2, 3, dtype=torch.float16, device='npu')
+        gamma = torch.ones(3, dtype=torch.float16, device='npu')
+        smooth_scale1 = torch.ones(3, dtype=torch.float16, device='npu')
+
+        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
+            model_compile(x1, x2, gamma, smooth_scale1)
+
+        self.assertFalse(
+            any("target: npu.npu_add_rms_norm_dynamic_quant.default" in log for log in cm.output),
+            f"Expected no DEBUG log 'target: npu.npu_add_rms_norm_dynamic_quant.default' in logs: {cm.output}"
+        )
+        self.assertFalse(
+            any("target: npu.npu_add_rms_norm_cast.default" in log for log in cm.output),
+            f"Expected no DEBUG log 'target: npu.npu_add_rms_norm_cast.default' in logs: {cm.output}"
+        )
+
+    def test_close_pattern_pass_for_ge(self):
+        class DsModel(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x1, x2, weight, smooth_scales):
+                y, _, xOut = torch.ops.npu.npu_add_rms_norm.default(x1, x2, weight)
+                yOut, scale1Out = torch.ops.npu.npu_dynamic_quant.default(y, smooth_scales=smooth_scales)
+
+                y1, _, xOut1 = torch.ops.npu.npu_add_rms_norm.default(x1, x2, weight)
+                h1 = y1.size(-1)
+                y2 = y1.view(-1, h1)
+                yOut2, scale1Out2 = torch.ops.npu.npu_dynamic_quant.default(y2, smooth_scales=smooth_scales)
+
+                _, _, h2 = y1.shape
+                y1 = y1.view(-1, h2).to(torch.float32)
+
+                y3, _, xOut3 = torch.ops.npu.npu_add_rms_norm.default(x1, x2, weight)
+                yOut3, scale1Out3 = torch.ops.npu.npu_dynamic_quant.default(y3.flatten(0, 1))
+                scale1Out3_view = scale1Out3.view(-1, 1)
+                return yOut, xOut, scale1Out, y1, xOut1, yOut2, scale1Out2, xOut3, yOut3, scale1Out3_view
+
+
+        npu_config = torchair.CompilerConfig()
+        npu_config.mode = "max-autotune"
+        npu_config.experimental_config.enable_pattern_pass = False
+        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
+        model = DsModel()
+        model_compile = torch.compile(model, backend=npu_backend)
+
+        x1 = torch.randn(1, 2, 3, dtype=torch.float16, device='npu')
+        x2 = torch.randn(1, 2, 3, dtype=torch.float16, device='npu')
+        gamma = torch.ones(3, dtype=torch.float16, device='npu')
+        smooth_scale1 = torch.ones(3, dtype=torch.float16, device='npu')
+
+        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
+            model_compile(x1, x2, gamma, smooth_scale1)
+
+        self.assertFalse(
+            any("target: npu.npu_add_rms_norm_dynamic_quant.default" in log for log in cm.output),
+            f"Expected no DEBUG log 'target: npu.npu_add_rms_norm_dynamic_quant.default' in logs: {cm.output}"
+        )
+        self.assertFalse(
+            any("target: npu.npu_add_rms_norm_cast.default" in log for log in cm.output),
+            f"Expected no DEBUG log 'target: npu.npu_add_rms_norm_cast.default' in logs: {cm.output}"
+        )
+
+    def test_pattern_pass_for_aclgraph_with_multistream(self):
+        class DsModel2(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x1, x2, weight, smooth_scales):
+                y, _, xOut = torch.ops.npu.npu_add_rms_norm.default(x1, x2, weight)
+                with torchair.scope.npu_stream_switch('2', 3):
+                    y1, _, xOut1 = torch.ops.npu.npu_add_rms_norm.default(x1, x2, weight)
+                    _, _, h2 = y1.shape
+                    y1 = y1.view(-1, h2).to(torch.float32)
+
+                yOut2, scale1Out2 = torch.ops.npu.npu_dynamic_quant.default(y, smooth_scales=smooth_scales)
+
+                return xOut, yOut2, scale1Out2, y1, xOut1
+
+
+        npu_config = torchair.CompilerConfig()
+        npu_config.mode = "reduce-overhead"
+        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
+        model = DsModel2()
+        model_compile = torch.compile(model, backend=npu_backend)
+
+        x1 = torch.randn(1, 2, 3, dtype=torch.float16, device='npu')
+        x2 = torch.randn(1, 2, 3, dtype=torch.float16, device='npu')
+        gamma = torch.ones(3, dtype=torch.float16, device='npu')
+        smooth_scale1 = torch.ones(3, dtype=torch.float16, device='npu')
+
+        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
+            model_compile(x1, x2, gamma, smooth_scale1)
+
+        self.assertTrue(
+            any("target: npu.npu_add_rms_norm_dynamic_quant.default" in log for log in cm.output),
+            f"Expected DEBUG log 'target: npu.npu_add_rms_norm_dynamic_quant.default' in logs: {cm.output}"
+        )
+        self.assertTrue(
+            any("target: npu.npu_add_rms_norm_cast.default" in log for log in cm.output),
+            f"Expected DEBUG log 'target: npu.npu_add_rms_norm_cast.default' in logs: {cm.output}"
+        )
+
+    def test_pattern_pass_for_cast_with_subgraph_in_diff_stream(self):
+        class DsModel2(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x1, x2, weight, smooth_scales):
+                y, _, xOut = torch.ops.npu.npu_add_rms_norm.default(x1, x2, weight)
+                
+                with torchair.scope.npu_stream_switch('2', 3):
+                    torchair.ops.wait([y])
+                    _, _, h2 = y.shape
+                    y = y.view(-1, h2).to(torch.float32)
+
+                return y, xOut
+
+
+        npu_config = torchair.CompilerConfig()
+        npu_config.mode = "reduce-overhead"
+        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
+        model = DsModel2()
+        model_compile = torch.compile(model, backend=npu_backend)
+
+        x1 = torch.randn(1, 2, 3, dtype=torch.float16, device='npu')
+        x2 = torch.randn(1, 2, 3, dtype=torch.float16, device='npu')
+        gamma = torch.ones(3, dtype=torch.float16, device='npu')
+        smooth_scale1 = torch.ones(3, dtype=torch.float16, device='npu')
+
+        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
+            model_compile(x1, x2, gamma, smooth_scale1)
+
+        self.assertFalse(
+            any("target: npu.npu_add_rms_norm_cast.default" in log for log in cm.output),
+            f"Expected no DEBUG log 'target: npu.npu_add_rms_norm_cast.default' in logs: {cm.output}"
+        )
+
+    def test_pattern_pass_for_dynamicquant_with_subgraph_in_diff_stream(self):
+        class DsModel2(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x1, x2, weight, smooth_scales):
+                y, _, xOut = torch.ops.npu.npu_add_rms_norm.default(x1, x2, weight)
+                
+                with torchair.scope.npu_stream_switch('2', 3):
+                    torchair.ops.wait([y])
+                    yOut2, scale1Out2 = torch.ops.npu.npu_dynamic_quant.default(y, smooth_scales=smooth_scales)
+
+                return yOut2, xOut, scale1Out2
+
+
+        npu_config = torchair.CompilerConfig()
+        npu_config.mode = "reduce-overhead"
+        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
+        model = DsModel2()
+        model_compile = torch.compile(model, backend=npu_backend)
+
+        x1 = torch.randn(1, 2, 3, dtype=torch.float16, device='npu')
+        x2 = torch.randn(1, 2, 3, dtype=torch.float16, device='npu')
+        gamma = torch.ones(3, dtype=torch.float16, device='npu')
+        smooth_scale1 = torch.ones(3, dtype=torch.float16, device='npu')
+
+        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
+            model_compile(x1, x2, gamma, smooth_scale1)
+
+        self.assertFalse(
+            any("target: npu.npu_add_rms_norm_dynamic_quant.default" in log for log in cm.output),
+            f"Expected no DEBUG log 'target: npu.npu_add_rms_norm_dynamic_quant.default' in logs: {cm.output}"
+        )
+
 
 if __name__ == '__main__':
     unittest.main()
