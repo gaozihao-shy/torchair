@@ -4,7 +4,6 @@ import sys
 import unittest
 import subprocess
 import tempfile
-import shutil
 import contextlib
 import dataclasses
 import torch
@@ -15,9 +14,8 @@ from torchair.inference._cache_compiler import CompiledModel, ModelCacheSaver
 
 
 EXPECTED_FILE_PATTERNS_GE = [
-    # model__{id} 相关文件
     "model__{id}/dynamo_out_graph.txt",
-    # forward相关文件
+    # forward
     "model__{id}/forward/000_aot_forward_graph.txt",
     "model__{id}/forward/001_aot_forward_graph_after_post_grad_custom_pre_pass.txt",
     "model__{id}/forward/002_aot_forward_graph_after_optimize_noop_ops.txt",
@@ -32,7 +30,7 @@ EXPECTED_FILE_PATTERNS_GE = [
     "model__{id}/forward/011_aot_forward_graph_after_mapping_assign_op_to_graph_output.pbtxt",
     "model__{id}/forward/012_aot_forward_graph_after_explicit_order_for_side_effect_nodes.pbtxt",
     "model__{id}/forward/013_aot_forward_graph_after_explicit_order_for_cmo.pbtxt",
-    # backward相关文件
+    # backward
     "model__{id}/backward/000_aot_backward_graph.txt",
     "model__{id}/backward/001_aot_backward_graph_after_post_grad_custom_pre_pass.txt",
     "model__{id}/backward/002_aot_backward_graph_after_optimize_noop_ops.txt",
@@ -47,14 +45,13 @@ EXPECTED_FILE_PATTERNS_GE = [
     "model__{id}/backward/011_aot_backward_graph_after_mapping_assign_op_to_graph_output.pbtxt",
     "model__{id}/backward/012_aot_backward_graph_after_explicit_order_for_side_effect_nodes.pbtxt",
     "model__{id}/backward/013_aot_backward_graph_after_explicit_order_for_cmo.pbtxt",
-    # 根目录日志
-    # "debug.log"
+    # log file
+    "debug.log"
 ]
 
 EXPECTED_FILE_PATTERNS_CACHE = [
-    # model__{id} 相关文件
     "model__{id}/dynamo_out_graph.txt",
-    # forward相关文件
+    # forward
     "model__{id}/forward/000_aot_forward_graph.txt",
     "model__{id}/forward/001_aot_forward_graph_after_post_grad_custom_pre_pass.txt",
     "model__{id}/forward/002_aot_forward_graph_after_optimize_noop_ops.txt",
@@ -69,8 +66,8 @@ EXPECTED_FILE_PATTERNS_CACHE = [
     "model__{id}/forward/011_aot_forward_graph_after_mapping_assign_op_to_graph_output.pbtxt",
     "model__{id}/forward/012_aot_forward_graph_after_explicit_order_for_side_effect_nodes.pbtxt",
     "model__{id}/forward/013_aot_forward_graph_after_explicit_order_for_cmo.pbtxt",
-    # 根目录日志
-    # "debug.log"
+    # log file
+    "debug.log"
 ]
 
 
