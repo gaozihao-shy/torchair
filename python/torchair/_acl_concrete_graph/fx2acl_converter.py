@@ -27,7 +27,7 @@ from torchair.core.utils import logger
 from torchair._utils.path_manager import PathManager
 from torchair._acl_concrete_graph.acl_graph import AclGraph, AclGraphCacheInfo, is_sym
 from torchair._acl_concrete_graph.graph_pass import apply_event_closure_with_multi_stream
-from torchair._acl_concrete_graph.graph_pass import apply_event_record
+from torchair._acl_concrete_graph.graph_pass import apply_event_record, replace_core_limit_nodes
 
 aten = torch.ops.aten
 
@@ -269,6 +269,10 @@ class AclConcreteGraph(ConcreteGraphBase):
         logger.debug('find mutated user inputs: %s', self._aclgraph_cache_info.mutated_user_inputs)
         logger.debug('after graph optimization, graph is %s', self.fx_graph.graph)
 
+        # replace core limit call function nodes with torch_npu api
+        replace_core_limit_nodes(self.fx_graph)
+        logger.debug(f'after replacing core limit nodes, graph is: {self.fx_graph.graph}')
+
         if self.config.debug.graph_dump.enabled:
             self.dump(self.config.debug.graph_dump.full_path(f"dynamo_optimized_{self.fx_graph_name}"))
 
@@ -287,6 +291,7 @@ class AclConcreteGraph(ConcreteGraphBase):
                                                     _stream_scope_enter_nodes_dict,
                                                     _stream_scope_exit_nodes_list)
         logger.debug('Original fx_forward is: %s', self.fx_graph.code)
+        logger.error(f'Original fx forward is: {self._fx_forward}')
         self._aclgraph_manager = AclGraph(fx_graph=self.fx_graph, config=configs)
         self.graph.load(self._aclgraph_cache_info)
 
@@ -590,6 +595,7 @@ class AclConcreteGraph(ConcreteGraphBase):
                 forward_code.writelines(["from torchair._acl_concrete_graph.utils import reconstruct_args_kwargs",
                                          "from torchair._acl_concrete_graph.acl_graph import UpdatedNodeInfo"])
             record_wait_ops_dic = self._codegen_fx_forward_record_wait(gm)
+            core_limit_func_dic = self._codegen_fx_forward_core_limit(gm)
             if len(self._aclgraph_cache_info.user_stream_label) > 0:
                 forward_code.writeline("global _GLOBAL_USER_TAG_TO_STREAM")
             for line in body:
@@ -634,6 +640,11 @@ class AclConcreteGraph(ConcreteGraphBase):
                         else:
                             forward_code._indent -= 1
                         stream_scope_exit_nodes_list.remove(k)
+                        need_update = True
+                        break
+                for k in core_limit_func_dic.keys():
+                    if k in line:
+                        forward_code.splice(core_limit_func_dic[k])
                         need_update = True
                         break
                 if not need_update:
@@ -701,3 +712,23 @@ class AclConcreteGraph(ConcreteGraphBase):
                     ''')
                 ops_code_dic[f'{node.name} = torch.ops.{node.target}'] = wait_ops_code.getvalue()
         return ops_code_dic
+    
+    def _codegen_fx_forward_core_limit(self, gm: torch.fx.GraphModule):
+        from torch._inductor.utils import IndentedBuffer
+        npu_func_code_dic = {}
+        for node in gm.graph.nodes:
+            if node.op != "call_function":
+                continue
+            if "function current_stream" in str(node.target):
+                cur_stream_code = IndentedBuffer()
+                cur_stream_code.splice(f'{node.name} = torch.npu.current_stream()')
+                npu_func_code_dic[f'{node.name} = torch_npu_npu_utils_current_stream'] = cur_stream_code.getvalue()
+            if "function get_stream_limit" in str(node.target):
+                get_stream_code = IndentedBuffer()
+                get_stream_code.splice(f'{node.name} = torch.npu.get_stream_limit({node.args[0]})')
+                npu_func_code_dic[f'{node.name} = torch_npu_npu_npu_config_get_stream_limit'] = get_stream_code.getvalue()
+            if "function set_stream_limit" in str(node.target):
+                set_stream_code = IndentedBuffer()
+                set_stream_code.splice(f'{node.name} = torch.npu.set_stream_limit({node.args[0]}, {node.args[1]}, {node.args[2]})')
+                npu_func_code_dic[f'{node.name} = torch_npu_npu_npu_config_set_stream_limit'] = set_stream_code.getvalue()
+        return npu_func_code_dic
