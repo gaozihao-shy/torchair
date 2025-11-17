@@ -975,6 +975,7 @@ class AclGraph(object):
                             # swap data_ptr in args_list[input_idx] to data_ptr generated from torch.empty_like for capture, thus
                             # aclgraph will record data_ptr for newly created userinputs, for later reuse.
                             args_list[input_idx] = torch.empty_like(args_list[input_idx])
+                            self._graphs_meta[graph_key].retained_userinputs.setdefault(input_idx, args_list[input_idx])
                     else:
                         weak_ref = WeakRef(args_list[input_idx])
                     self._graphs_meta[graph_key].userinputs_weakref.setdefault(input_idx, weak_ref)
@@ -1070,10 +1071,9 @@ class AclGraph(object):
                                   and self.config["frozen_parameter"] == "1"
         # When the memory addresses of mutated_inputs and parameter type inputs change
         # recapture the aclgraph to reduce copy time and improve performance
-        for input_name, input_idx in self._user_inputs_mapping.items():
-            if self.graphs_meta[graph_key].captured_inputs[input_idx].data_ptr() != args[input_idx].data_ptr():
-                if input_name in self._mutated_user_inputs:
-                    return True
+        for idx, mutated_ptr in self._graphs_meta[graph_key].captured_mutated_inputs.items():
+            if mutated_ptr != args[idx].data_ptr():
+                return True
 
         # Check if the parameter address has changed
         if not enable_parameter_frozen:
