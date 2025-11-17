@@ -15,6 +15,7 @@ from torchair._ge_concrete_graph.supported_declaration import _TypedTensor, F32,
 from torchair._ge_concrete_graph.utils import dtype_promote
 from torchair.ge import attr
 
+
 @register_fx_node_ge_converter(torch.ops.npu.npu_sparse_flash_attention.default)
 def convert_npu_sparse_flash_attention(
     query: Tensor,
@@ -32,15 +33,15 @@ def convert_npu_sparse_flash_attention(
     layout_query: str = "BSND",
     layout_kv: str = "BSND",
     sparse_mode: int = 3,
-    pre_tokens: int = (1<<63) - 1,
-    next_tokens: int = (1<<63) - 1,
+    pre_tokens: int = (1 << 63) - 1,
+    next_tokens: int = (1 << 63) - 1,
     attention_mode: int = 0,
     return_softmax_lse: bool = False,
     meta_outputs: TensorSpec = None,
 ):
     return torchair.ge.custom_op(
         "SparseFlashAttention",
-        inputs = {
+        inputs={
             "query": query,
             "key": key,
             "value": value,
@@ -51,7 +52,7 @@ def convert_npu_sparse_flash_attention(
             "query_rope": query_rope,
             "key_rope": key_rope,
         },
-        attrs = {
+        attrs={
             "scale_value": attr.Float(scale_value),
             "sparse_block_size": attr.Int(sparse_block_size),
             "layout_query": attr.Str(layout_query),
@@ -62,7 +63,7 @@ def convert_npu_sparse_flash_attention(
             "attention_mode": attr.Int(attention_mode),
             "return_softmax_lse": attr.Bool(return_softmax_lse),
         },
-        outputs = [
+        outputs=[
             "attention_out",
             "softmax_max",
             "softmax_sum",
