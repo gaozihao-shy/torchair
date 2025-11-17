@@ -100,32 +100,12 @@ class StubNpu:
         self.utils = StubUtils
 
 
-class ModuleNpu:
-    def __init__(self):
-        logger.debug('[ModuleNpu] new module npu.')
-        
-    def npu_add_rms_norm(self, x1, x2, gamma):
-        return torch.ops.npu.npu_add_rms_norm.default(x1, x2, gamma)
-
-    def npu_dynamic_quant(self, y, smooth_scales):
-        return torch.ops.npu.npu_dynamic_quant.default(y, smooth_scales=smooth_scales)
-
-    def npu_add_rms_norm_dynamic_quant(self, x1, x2, gamma, smooth_scale1, output_mask):
-        return torch.ops.npu.npu_add_rms_norm_dynamic_quant.default(x1, x2, gamma, smooth_scale1=smooth_scale1, output_mask=output_mask)
-
-    def npu_add_rms_norm_dynamic_quant(self, x1, x2, gamma, output_mask):
-        return torch.ops.npu.npu_add_rms_norm_dynamic_quant.default(x1, x2, gamma, output_mask=output_mask)
-
-    def npu_add_rms_norm_cast(self, x1, x2, gamma):
-        return torch.ops.npu.npu_add_rms_norm_cast.default(x1, x2, gamma)
-
-
 def patch_torch_npu_module():
     original_module = None
     if 'torch_npu' in sys.modules:
         original_module = sys.modules['torch_npu']
 
-    module = ModuleNpu
+    module = types.ModuleType('torch_npu_stub')
     module.npu = StubNpu
     module.__all__ = ['npu']
 
@@ -146,12 +126,10 @@ class TorchairFXPatternSt(unittest.TestCase):
         self.original_torch_npu_module = None
 
     def setUp(self) -> None:
-        self.original_torch_npu_module = patch_torch_npu_module()
         self.call_bak = GeConcreteGraph.__call__
         return super().setUp()
 
     def tearDown(self) -> None:
-        sys.modules['torch_npu'] = self.original_torch_npu_module
         GeConcreteGraph.__call__ = self.call_bak
         return super().tearDown()
 
