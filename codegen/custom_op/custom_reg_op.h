@@ -3,7 +3,6 @@
 #include "graph/operator_reg.h"
 
 namespace ge {
-REG_OP(SparseFlashAttention)
 // REG_OP(Add)	
 //    .INPUT(x1, TensorType({DT_FLOAT, DT_INT32, DT_INT64, DT_FLOAT16, DT_BF16, DT_INT16,	
 //                           DT_INT8, DT_UINT8, DT_DOUBLE, DT_COMPLEX128,	
