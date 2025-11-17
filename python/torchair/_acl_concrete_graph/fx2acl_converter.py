@@ -27,7 +27,7 @@ from torchair.core.utils import logger
 from torchair._utils.path_manager import PathManager
 from torchair._acl_concrete_graph.acl_graph import AclGraph, AclGraphCacheInfo, is_sym
 from torchair._acl_concrete_graph.graph_pass import apply_event_closure_with_multi_stream
-from torchair._acl_concrete_graph.graph_pass import apply_event_record
+from torchair._acl_concrete_graph.graph_pass import apply_event_record, replace_core_limit_nodes
 
 aten = torch.ops.aten
 
@@ -269,6 +269,10 @@ class AclConcreteGraph(ConcreteGraphBase):
         logger.debug('find mutated user inputs: %s', self._aclgraph_cache_info.mutated_user_inputs)
         logger.debug('after graph optimization, graph is %s', self.fx_graph.graph)
 
+        # replace core limit call function nodes with torch_npu api
+        replace_core_limit_nodes(self.fx_graph)
+        logger.debug(f'after replacing core limit nodes, graph is: {self.fx_graph.graph}')
+
         if self.config.debug.graph_dump.enabled:
             self.dump(self.config.debug.graph_dump.full_path(f"dynamo_optimized_{self.fx_graph_name}"))
 
@@ -277,7 +281,7 @@ class AclConcreteGraph(ConcreteGraphBase):
         self._aclgraph_cache_info.unupdated_sym_input_index = get_unupdated_sym_input_index(self.fx_graph)
         self._aclgraph_cache_info.ops_update_rulers, self._aclgraph_cache_info.updated_ops_param = \
             get_updated_ops_rulers_param(self.fx_graph, self._meta_inputs)
-
+        
         # Must not optimize fx_graph after this. Initialize aclgraph.
         configs = self.normalize_config()
         # It is necessary to recompile GraphModule to make sure that changes to graph take effect.
