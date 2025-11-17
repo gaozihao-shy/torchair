@@ -1284,7 +1284,7 @@ class AclGraph(object):
                     all_reconstructed_storages_ptr[output_i.untyped_storage().data_ptr()] = [output_i]
                 else:
                     all_reconstructed_storages_ptr[output_i.untyped_storage().data_ptr()].append(output_i)
-        for input_i in reconstructed_inputs:
+        for input_i in self._graphs_meta[graph_key].retained_userinputs.values():
             if isinstance(input_i, torch.Tensor):
                 reconstructed_outputs_to_add_deleter.append(input_i.untyped_storage()._cdata)
         
@@ -1307,6 +1307,7 @@ class AclGraph(object):
                 tensor_i.set_(tensor_list[0].untyped_storage())
 
         self.stale_storages_ptr.update(reconstructed_outputs_to_add_deleter)
+        self._graphs_meta[graph_key].retained_userinputs.clear()
         logger.debug('After reconstructing fx_graph %s outputs for graph key{%s}, '
                      'the memory state is {%s}.',
                      self.name, graph_key, LazyMessage(debug_mem_state))
