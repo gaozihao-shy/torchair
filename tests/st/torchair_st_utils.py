@@ -7,7 +7,7 @@ import types
 from contextlib import contextmanager
 from torchair.core.utils import logger
 
-torchair.logger,setLevel(logging.DEBUG)
+torchair.logger.setLevel(logging.DEBUG)
 
 
 @contextmanager
