@@ -94,8 +94,12 @@ def npu_kv_rmsnorm_rope_cache_meta(kv, gamma, cos, sin, index, k_cache, ckv_cach
     for i in range(kv.dim() - 1):
         k_rope_size.append(kv.size(i))
         c_kv_size.append(kv.size(i))
-    k_rope_size.append(cos.size(3))
-    c_kv_size.append(gamma.size(0))
+    if v is None:
+        k_rope_size.append(cos.size(3))
+        c_kv_size.append(gamma.size(0))
+    else :
+        k_rope_size.append(kv.size(3))
+        c_kv_size.append(v.size(3))
     return (torch.empty_like(k_cache), torch.empty_like(ckv_cache),
             torch.empty(k_rope_size, dtype=kv.dtype, device=kv.device),
             torch.empty(c_kv_size, dtype=kv.dtype, device=kv.device))
