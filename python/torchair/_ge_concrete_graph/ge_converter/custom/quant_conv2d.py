@@ -1,5 +1,4 @@
 import torch
-import torch_npu
 from torchair._ge_concrete_graph.ge_converter.converter_utils import *
 from torchair.ge._ge_graph import Tensor, TensorSpec, torch_type_to_ge_type, torch_dtype_value_to_ge_type, torch_dtype_value_to_ge_proto_type
 from torchair._ge_concrete_graph.supported_declaration import _TypedTensor, BF16, F32, F16, F64, I32, I16, I64, I8, U8, BOOL, Support
@@ -46,6 +45,7 @@ def conveter_npu_npu_quant_conv2d(
     if offset is not None:
         raise NotImplementedError("torch.ops.npu.npu_quant_conv2d.default ge converter \
                                   is not implement while offset is not None!")
+    import torch_npu
     valid_dtypes = {
         TORCH_DTYPE_MAP[torch.float16],
         TORCH_DTYPE_MAP[torch.float32],
