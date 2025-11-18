@@ -24,7 +24,7 @@ except ModuleNotFoundError:
 
 try:
     from torch._inductor.fx_passes.post_grad import remove_noop_ops
-except (ImportError, ModuleNotFoundError):
+except ImportError:
     remove_noop_ops = None
 
 from torch.profiler import record_function
