@@ -105,44 +105,8 @@ class DebugContext():
             raise exc_val.with_traceback(exc_tb)
 
     @classmethod
-    def current_path(cls) -> str:
-        return os.path.join(get_debug_dir(), "torchair", f"model__{cls.COUNT}")
+    def get_current_pass_count(cls):
+        return cls.__pass_count
     
-    @classmethod
-    def next_path(cls) -> str:
-        cls.COUNT += 1
-        return cls.current_path()
-    
-
-def wrap_compiler_phase(compiler: Callable, phase: str) -> Callable:
-    def wrapped(*args, **kwargs):
-        with DebugContext(phase):
-            return compiler(*args, **kwargs)
-    return wrapped
-
-
-def wrap_debug_compilers(
-    fw_compiler: Callable,
-    backward_compiler: Callable,
-    inference_compiler: Callable,
-    joint_compiler: Callable
-):
-    fw_compiler = wrap_compiler_phase(fw_compiler, "forward")
-    backward_compiler = wrap_compiler_phase(backward_compiler, "backward")
-    inference_compiler = wrap_compiler_phase(inference_compiler, "inference")
-    joint_compiler = wrap_compiler_phase(joint_compiler, "joint")
-    
-    return fw_compiler, backward_compiler, inference_compiler, joint_compiler
-
-
-def dump_fx_safety(gm, file_path: str = None):
-    """
-    Save the FX graph txt.
-    """
-    dir_path = os.path.dirname(file_path)
-    if not os.path.exists(dir_path):
-        os.makedirs(dir_path) 
-
-    graph_str = gm.print_readable(False)
-    with open(file_path, "w", encoding="utf-8") as f:
-        f.write(graph_str)
+    def apply_gm_pass(self, pass_fn, example_inputs, config):
+        pass_fn(self._gm, example_inputs, config)
