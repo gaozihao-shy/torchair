@@ -9,7 +9,10 @@ except ImportError:
     pass
 
 from torch._inductor.pattern_matcher import register_replacement, PatternMatcherPass, Match
-from torch._inductor.pattern_matcher import fwd_only
+try:
+    from torch._inductor.pattern_matcher import fwd_only
+except ImportError:
+    from torch._inductor.pattern_matcher import inference_graph as fwd_only
 from torch._subclasses.fake_tensor import FakeTensorMode
 
 
