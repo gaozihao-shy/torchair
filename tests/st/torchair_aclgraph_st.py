@@ -2865,6 +2865,7 @@ class AclGraphSt(unittest.TestCase):
 
         compiler_config = CompilerConfig()
         compiler_config.mode = "reduce-overhead"
+        compiler_config.experimental_config.enable_pattern_pass = False
         backend = torchair.get_npu_backend(compiler_config=compiler_config)
         compiled_model = torch.compile(Model(), backend=backend, dynamic=True)
         compiled_model(x=torch.randn([2, 2]))
@@ -2901,6 +2902,7 @@ class AclGraphSt(unittest.TestCase):
 
         compiler_config = CompilerConfig()
         compiler_config.mode = "reduce-overhead"
+        compiler_config.experimental_config.enable_pattern_pass = False
         compiler_config.experimental_config.remove_noop_ops = False
         backend = torchair.get_npu_backend(compiler_config=compiler_config)
         compiled_model = torch.compile(Model(), backend=backend, dynamic=True)
@@ -2948,6 +2950,7 @@ class AclGraphSt(unittest.TestCase):
             os.environ['TORCH_COMPILE_DEBUG'] = '1'
 
             config = torchair.CompilerConfig()
+            config.experimental_config.enable_pattern_pass = False
             config.experimental_config.remove_noop_ops = True
             config.mode.value = "reduce-overhead"
             
