@@ -295,8 +295,6 @@ def _optimize_fx(graph_module: torch.fx.GraphModule, config: CompilerConfig, obs
 
     observer.apply_gm_pass(_optimize_sym_input, "optimize_sym_input")
 
-    graph_module = _optimize_sym_input(graph_module)
-
     if config.experimental_config.enable_pattern_pass:
         if 'torch_npu' in sys.modules:
             _add_stream_label_to_node_meta(graph_module)
