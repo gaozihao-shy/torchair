@@ -15,32 +15,74 @@ class GraphTransformObserver:
     '''
     __pass_count = 0
 
-    def __init__(self, gm: GraphModule, pass_name: str, phase: str):
+    def __init__(self, gm: GraphModule, example_inputs, config) -> None:
         self._gm = gm
-        self._pass_name = pass_name
-        self._phase = phase
-
+        self.example_inputs = example_inputs
+        self.config = config
+        self._phase = getattr(debug_ctx, 'phase', 'default')
+        self._path = os.path.join(DebugContext.current_path(), f"{self._phase}")
+        self.dump_enabled = os.getenv("TORCH_COMPILE_DEBUG", "0") == "1"
+    
         from torchair import logger
         self._logger = logger
-        GraphTransformObserver.__pass_count += 1
-    
-    def __enter__(self):
-        self._logger.debug('PASS_%s [%s] before [%s] execution, graph is %s', GraphTransformObserver.__pass_count, self._phase, self._pass_name, self._gm.graph)
-        return self
-    
-    def __exit__(self, exc_type, exc_val, exc_tb):
-        if exc_type is None:
-            self._logger.debug('PASS_%s [%s] after [%s] execution, graph is %s', GraphTransformObserver.__pass_count, self._phase, self._pass_name, self._gm.graph)
-            return True
-        else:
-            raise exc_val.with_traceback(exc_tb)
-    
+       
     @classmethod
     def get_current_pass_count(cls):
         return cls.__pass_count
+
+    @classmethod
+    def reset_pass_count(cls):
+        cls.__pass_count = 0
     
-    def apply_gm_pass(self, pass_fn, example_inputs, config):
-        pass_fn(self._gm, example_inputs, config)
+    def apply_gm_pass(self, pass_fn: Callable, pass_name: str):
+        self._logger.debug('PASS_%s [%s] before [%s] execution, graph is %s',
+                            GraphTransformObserver.__pass_count, self._phase, pass_name, self._gm.graph)
+        res = pass_fn(self.gm, self.example_inputs, self.config)
+        self._logger.debug('PASS_%s [%s] after [%s] execution, graph is %s', 
+                           GraphTransformObserver.__pass_count, self._phase, pass_name, self._gm.graph)
+        if not self.dump_enabled:
+            return res
+        self.dump_gm(self.gm, "graph_after_" + pass_name)
+        return res
+
+
+    def apply_gegraph_pass(self, pass_fn: Callable, ge: GeGraph, pass_name: str):
+        """
+        The Custom FX Pass input parameter is :
+            apply_gegraph_pass(self, pass_fn, example_inputs, config):
+        """
+        res = pass_fn(ge)
+        if not self.dump_enabled:
+            return res
+        self.dump_gegraph(ge, "graph_after_" + pass_name)
+        return res
+    
+    def dump_gegraph(self, ge: GeGraph, file_name: str):
+        """
+        Non-pass function that requires sequential invocation with an ordinal number.
+        """
+        if not self.dump_enabled:
+            return
+        os.makedirs(self._path, exist_ok=True)
+        file_type = self.config.debug.graph_dump.type.value or "pbtxt"
+        file_name = (
+        f"{GraphTransformObserver.__pass_count:03d}_aot_"
+        f"{self._phase}_{file_name}.{file_type}"
+        )   
+        dump_graph(os.path.join(self._path, file_name), ge)
+        GraphTransformObserver.__pass_count += 1
+        return
+
+    def dump_gm(self, gm: GraphModule, file_name: str):
+        """
+        Non-pass function that requires sequential invocation with an ordinal number.
+        """
+        if not self.dump_enabled:
+            return
+        dump_fx_safety(gm, os.path.join(
+            self._path, f"{GraphTransformObserver.__pass_count:03d}_aot_{self._phase}_{file_name}.txt"))
+        GraphTransformObserver.__pass_count += 1
+        return
 
 
 class DebugContext():
@@ -63,10 +105,8 @@ class DebugContext():
             raise exc_val.with_traceback(exc_tb)
 
     @classmethod
-    def current_path(cls) -> str:
-        return os.path.join(get_debug_dir(), "torchair", f"model_{cls.COUNT}")
+    def get_current_pass_count(cls):
+        return cls.__pass_count
     
-    @classmethod
-    def next_path(cls) -> str:
-        cls.COUNT += 1
-        return cls.current_path()
+    def apply_gm_pass(self, pass_fn, example_inputs, config):
+        pass_fn(self._gm, example_inputs, config)
