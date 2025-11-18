@@ -288,15 +288,19 @@ def _optimize_fx(graph_module: torch.fx.GraphModule, config: CompilerConfig, exa
 
     if config.experimental_config.remove_noop_ops:
         _optimize_noop_ops(graph_module)
-
+        
     from torchair.patterns._recover_view_inplace_pattern import recover_view_inplace_pattern
     graph_module = recover_view_inplace_pattern(graph_module, config)
 
     graph_module = _optimize_sym_input(graph_module)
 
     if config.experimental_config.enable_pattern_pass:
-        _add_stream_label_to_node_meta(graph_module)
-        _apply_pattern_passes(graph_module) 
+        if 'torch_npu' in sys.modules:
+            _add_stream_label_to_node_meta(graph_module)
+            _apply_pattern_passes(graph_module)
+        else:
+            logger.info(f'The pattern pass will only be enabled in a torch npu env.'
+                        'When there is no torch_npu in the env, skip pattern pass.')      
 
     _view_to_reshape(graph_module)
 
@@ -367,33 +371,6 @@ def _optimize_sym_input(graph_module: torch.fx.GraphModule):
     return graph_module
 
 
-def _valid_graph(graph_module):
-    """
-    After enabling users custom pass, it is necessary to perform checks here 
-    to prevent users from introducing illegal graph modifications through these custom passes.
-    """
-    def _check_scope_enter_exit(graph_module):
-        scope_enter_stack = []
-        for node in graph_module.graph.nodes:
-            if str(node.target) == "air.scope_enter.default":
-                scope_enter_stack.append(node)
-            elif str(node.target) == "air.scope_exit.default":
-                if not scope_enter_stack:
-                    raise RuntimeError(f"When you call the torch.ops.air.scope_exit operator: {node.name}, "
-                                         f"you must first call the torch.ops.air.scope_enter operator, as they must be called in pairs. "
-                                         f"Please check your code or your post_grad_custom_pre_pass post_grad_custom_post_pass!")
-                scope_enter_stack.pop()
-
-        if scope_enter_stack:
-            args_list = [node.args for node in scope_enter_stack]
-            raise RuntimeError(f"After you call the torch.ops.air.scope_enter operator, "
-                                 f"there is no paired call to the torch.ops.air.scope_exit operator. "
-                                 f"The parameters for these torch.ops.air.scope_enter calls are:{args_list}. "
-                                 f"Please check your code or your post_grad_custom_pre_pass post_grad_custom_post_pass!")
-
-    _check_scope_enter_exit(graph_module) 
-
-
 def _add_stream_label_to_node_meta(graph_module: torch.fx.GraphModule):
     """
     Add stream labels to nodes in the FX graph based on their scope.
@@ -420,6 +397,33 @@ def _add_stream_label_to_node_meta(graph_module: torch.fx.GraphModule):
             node.meta["stream_label"] = current_stream
 
     graph_module.graph.lint()
+
+
+def _valid_graph(graph_module):
+    """
+    After enabling users custom pass, it is necessary to perform checks here 
+    to prevent users from introducing illegal graph modifications through these custom passes.
+    """
+    def _check_scope_enter_exit(graph_module):
+        scope_enter_stack = []
+        for node in graph_module.graph.nodes:
+            if str(node.target) == "air.scope_enter.default":
+                scope_enter_stack.append(node)
+            elif str(node.target) == "air.scope_exit.default":
+                if not scope_enter_stack:
+                    raise RuntimeError(f"When you call the torch.ops.air.scope_exit operator: {node.name}, "
+                                         f"you must first call the torch.ops.air.scope_enter operator, as they must be called in pairs. "
+                                         f"Please check your code or your post_grad_custom_pre_pass post_grad_custom_post_pass!")
+                scope_enter_stack.pop()
+
+        if scope_enter_stack:
+            args_list = [node.args for node in scope_enter_stack]
+            raise RuntimeError(f"After you call the torch.ops.air.scope_enter operator, "
+                                 f"there is no paired call to the torch.ops.air.scope_exit operator. "
+                                 f"The parameters for these torch.ops.air.scope_enter calls are:{args_list}. "
+                                 f"Please check your code or your post_grad_custom_pre_pass post_grad_custom_post_pass!")
+
+    _check_scope_enter_exit(graph_module) 
 
 
 @dataclasses.dataclass
