@@ -80854,6 +80854,57 @@ def ClippedSwiglu(x: Tensor,
     return y
 
 
+@auto_convert_to_tensor([True, True, False], [False, False, True])
+def AttentionUpdate(lse: List[Tensor],
+                localOut: List[Tensor],
+                *, 
+                updateType: int = 0, 
+                dependencies=[], 
+                node_name=None):
+    """REG_OP(AttentionUpdate)\n
+    .DYNAMIC_INPUT(lse, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
+    .DYNAMIC_INPUT(localOut, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
+    .OUTPUT(out, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
+    .ATTR(updateType, Int, 0))\n
+    """
+
+    op = get_default_ge_graph().op.add()
+    op.type = "AttentionUpdate"
+    op.name = next_unique_name(node_name, "AttentionUpdate")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    if not isinstance(lse, (tuple, list)):
+        raise AssertionError
+    
+    if not isinstance(localOut, (tuple, list)):
+        raise AssertionError
+
+    for i, lse_tensor in enumerate(lse):
+        op.input.append(lse_tensor.tensor)
+        op.input_desc.add().CopyFrom(lse_tensor.desc)
+        op.input_desc[-1].name = "lse" + str(i)
+
+    for i, localOut_tensor in enumerate(localOut):
+        op.input.append(localOut_tensor.tensor)
+        op.input_desc.add().CopyFrom(localOut_tensor.desc)
+        op.input_desc[-1].name = "localOut" + str(i)
+
+    # process attrs
+    op.attr["updateType"].i = updateType
+
+    # process outputs
+    output_index = 0
+    op.output_desc.add().name = "out"
+    out = Tensor(op, output_index)
+    output_index += 1
+
+    return out
+
+
 @auto_convert_to_tensor([False], [False], inputs_tensor_type=[TensorType.TT_ALL])
 def FfnWorkerScheduler(schedule_context: Tensor,
                        *,
