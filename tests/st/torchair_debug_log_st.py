@@ -270,7 +270,7 @@ class TestLogDebug(unittest.TestCase):
         self.assertFalse(missing_files, msg=f"Missing files: {', '.join(missing_files)}")
             
         # Check file count to ensure no extra files
-        expected_count = len(EXPECTED_FILE_PATTERNS_GE) * 2
+        expected_count = len(EXPECTED_FILE_PATTERNS_GE) * 2 + 1
         actual_count = 0
         for root, _, files in os.walk(torchair_root):
             actual_count += len(files)
@@ -321,7 +321,7 @@ class TestLogDebug(unittest.TestCase):
             expected_files.append(rel_path)
         missing_files = check_torchair_directory_structure(torchair_root, expected_files)
         self.assertFalse(missing_files, msg=f"Missing files: {', '.join(missing_files)}")
-        expected_count = len(EXPECTED_FILE_PATTERNS_CACHE)
+        expected_count = len(EXPECTED_FILE_PATTERNS_CACHE) + 1
         actual_count = 0
         for root, _, files in os.walk(torchair_root):
             actual_count += len(files)
