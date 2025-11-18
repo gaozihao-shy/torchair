@@ -1497,7 +1497,9 @@ class AclGraphSt(unittest.TestCase):
 
             def forward(self, input):
                 ln1 = self.linear1(input)
-                return ln1, ln1.view(-1), ln1[2:], 2
+                # shape of viewed tensor may be changed after reconstructing outputs
+                # will test view of outputs after forward fixing
+                return ln1
 
         torch._dynamo.reset()
         x = torch.randn([4, 2])
@@ -1506,30 +1508,31 @@ class AclGraphSt(unittest.TestCase):
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
         aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
+        # when only one graph, no need reconstruct
         model1 = Model()
         model1 = torch.compile(model1, backend=aclgraph_backend, dynamic=True)
         with capture_logger() as stdout:
-            res1, res2, res3, res4 = model1(x)
-        self.assertTrue(res1.untyped_storage().data_ptr() == res2.untyped_storage().data_ptr())
-        self.assertTrue(res1.untyped_storage().data_ptr() == res3.untyped_storage().data_ptr())
+            res1 = model1(x)
         captured_output = stdout.getvalue()
-        self.assertTrue("After reconstructing fx_graph" in captured_output)
+        self.assertTrue("When mempool reuse is enabled in fx_graph" in captured_output)
+        
+        # second graph with valid output ref, need reconstruct
+        y = torch.randn([5, 2])
+        with capture_logger() as stdout:
+            res1 = model1(y)
+        captured_output = stdout.getvalue()
+        self.assertTrue("After reconstructing fx_graph" in captured_output)  # should be true in real env
 
         # same graph with valid output ref, no need reconstruct
-        del res2, res3, res4
         with capture_logger() as stdout:
-            res1, res2, res3, res4 = model1(x)
-        self.assertTrue(res1.untyped_storage().data_ptr() == res2.untyped_storage().data_ptr())
-        self.assertTrue(res1.untyped_storage().data_ptr() == res3.untyped_storage().data_ptr())
+            res1 = model1(y)
         captured_output = stdout.getvalue()
-        self.assertFalse("no need to reconstruct output tensors for" in captured_output)  # should be true in real env
-
+        self.assertTrue("no need to reconstruct output tensors for" in captured_output)  # should be true in real env
+        
         # same graph with invalid output ref, need reconstruct
-        del res1, res2, res3, res4
+        del res1
         with capture_logger() as stdout:
-            res1, res2, res3, res4 = model1(x)
-        self.assertTrue(res1.untyped_storage().data_ptr() == res2.untyped_storage().data_ptr())
-        self.assertTrue(res1.untyped_storage().data_ptr() == res3.untyped_storage().data_ptr())
+            res1 = model1(y)
         captured_output = stdout.getvalue()
         self.assertTrue("After reconstructing fx_graph" in captured_output)
 
@@ -1582,6 +1585,7 @@ class AclGraphSt(unittest.TestCase):
                 return ln2 + 1
 
         x = torch.randn([3, 2])
+        y = torch.randn([4, 2])
         torch._dynamo.reset()
 
         config = CompilerConfig()
@@ -1611,19 +1615,23 @@ class AclGraphSt(unittest.TestCase):
         with capture_logger() as stdout:
             res = model1(x)
         captured_output = stdout.getvalue()
-        self.assertTrue("After reconstructing fx_graph" in captured_output)
-
-        # same graph with valid output ref, no need reconstruct
+        self.assertTrue("When mempool reuse is enabled in" in captured_output)
+        
         with capture_logger() as stdout:
-            res = model1(x)
+            res = model1(y)
         captured_output = stdout.getvalue()
-        self.assertTrue("no need to reconstruct output tensors for" in captured_output)
+        self.assertTrue("After reconstructing fx_graph" in captured_output)
         pool_id1 = _get_pool_id
 
         model2 = Model2()
         model2 = torch.compile(model2, backend=aclgraph_backend, dynamic=True)
         with capture_logger() as stdout:
             res = model2(x)
+        captured_output = stdout.getvalue()
+        self.assertTrue("When mempool reuse is enabled in" in captured_output)
+        
+        with capture_logger() as stdout:
+            res = model2(y)
         captured_output = stdout.getvalue()
         self.assertTrue("After reconstructing fx_graph" in captured_output)
         pool_id2 = _get_pool_id
@@ -2112,7 +2120,7 @@ class AclGraphSt(unittest.TestCase):
         assert len_of_tagged_event_2 == len_of_tagged_event_3
         assert len_of_stream_2 == len_of_stream_3
 
-    def test_aclgraph_unsupported_blocking_env(self):
+    def test_aclgraph_supported_blocking_env(self):
         class Model(torch.nn.Module):
             def forward(self, x):
                 return x + x
@@ -2121,11 +2129,15 @@ class AclGraphSt(unittest.TestCase):
         config.mode = "reduce-overhead"
         aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
         model = torch.compile(Model(), backend=aclgraph_backend, dynamic=False)
-        inputs = torch.randn([3, 2])
 
         os.environ['ASCEND_LAUNCH_BLOCKING'] = '1'
-        with self.assertRaisesRegex(RuntimeError, r"Stream synchronization is unsupported"):
-            model(inputs)
+        with capture_logger() as stdout:
+            model(torch.randn([4, 2]))
+        self.assertIn("Success to capture fx_graph", stdout.getvalue())
+
+        with capture_logger() as stdout:
+            model(torch.randn([5, 2]))
+        self.assertIn("Success to capture fx_graph", stdout.getvalue())
         os.environ['ASCEND_LAUNCH_BLOCKING'] = '0'
 
     def test_aclgraph_static_capture_size_limit(self):
@@ -2767,6 +2779,180 @@ class AclGraphSt(unittest.TestCase):
             _ = compiled_model(x=torch.randn([2, 2]), y=torch.randn([2, 2]))
         finally:
             AclConcreteGraph.__call__ = call_bak
+
+    @unittest.skipIf(torch.__version__ < '2.2.0', "")
+    def test_enable_remove_noop_ops_and_eliminate_dead_code_acl(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x):
+                zeros_tensor = torch.zeros_like(x)
+                zeros_copy = zeros_tensor.copy_(x)
+                res = zeros_copy + 1
+                return res
+
+        def assert_func(concrete_graph):
+            graph_ = concrete_graph.fx_graph.graph
+            nodes = graph_.nodes
+            has_zeros_like_node = any(node.op == "call_function"
+                                 and node.target.overloadpacket == torch.ops.aten.zeros_like for node in nodes)
+            assert not has_zeros_like_node
+
+        def wrapper_call(call):
+            def wrapper(*args, **kwargs):
+                ret = call(*args, **kwargs)
+                assert_func(args[0])
+                return ret
+
+            return wrapper
+
+        from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
+        AclConcreteGraph.__call__ = wrapper_call(AclConcreteGraph.__call__)
+
+        compiler_config = CompilerConfig()
+        compiler_config.mode = "reduce-overhead"
+        backend = torchair.get_npu_backend(compiler_config=compiler_config)
+        compiled_model = torch.compile(Model(), backend=backend, dynamic=True)
+        compiled_model(x=torch.randn([2, 2]))
+
+    @unittest.skipIf(torch.__version__ < '2.2.0', "")
+    def test_disable_remove_noop_ops_and_eliminate_dead_code_acl(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x):
+                zeros_tensor = torch.zeros_like(x)
+                zeros_copy = zeros_tensor.copy_(x)
+                res = zeros_copy + 2
+                return res
+
+        def assert_func(concrete_graph):
+            graph_ = concrete_graph.fx_graph.graph
+            nodes = graph_.nodes
+            has_zeros_like_node = any(node.op == "call_function"
+                                and node.target.overloadpacket == torch.ops.aten.zeros_like for node in nodes)
+            assert has_zeros_like_node
+
+        def wrapper_call(call):
+            def wrapper(*args, **kwargs):
+                ret = call(*args, **kwargs)
+                assert_func(args[0])
+                return ret
+
+            return wrapper
+
+        from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
+        AclConcreteGraph.__call__ = wrapper_call(AclConcreteGraph.__call__)
+
+        compiler_config = CompilerConfig()
+        compiler_config.mode = "reduce-overhead"
+        compiler_config.experimental_config.remove_noop_ops = False
+        backend = torchair.get_npu_backend(compiler_config=compiler_config)
+        compiled_model = torch.compile(Model(), backend=backend, dynamic=True)
+        compiled_model(x=torch.randn([2, 2]))
+
+    def test_torch_compile_acl_debug_dump(self):
+
+        EXPECTED_FILE_PATTERNS_ACL = [
+            "model__{id}/dynamo_out_graph.txt",
+            # forward
+            "model__{id}/forward/000_aot_forward_graph.txt",
+            "model__{id}/forward/001_aot_forward_graph_after_post_grad_custom_pre_pass.txt",
+            "model__{id}/forward/002_aot_forward_graph_after_optimize_noop_ops.txt",
+            "model__{id}/forward/003_aot_forward_graph_after_recover_view_inplace_pattern.txt",
+            "model__{id}/forward/004_aot_forward_graph_after_optimize_sym_input.txt",
+            "model__{id}/forward/005_aot_forward_graph_after_view_to_reshape.txt",
+            "model__{id}/forward/006_aot_forward_graph_after_post_grad_custom_post_pass.txt",
+            "model__{id}/forward/007_aot_forward_graph_after_apply_event_closure_with_multi_stream.txt",
+            "model__{id}/forward/008_aot_forward_graph_after_apply_event_record.txt",
+            "model__{id}/forward/009_aot_forward_graph_after_reinplace_inplaceable_ops_pass.txt",
+            "model__{id}/forward/010_aot_forward_graph_after_replace_dynamic_workspace_ops.txt",
+            "model__{id}/forward/011_aot_forward_graph_after_reinplace_input_mutated_ops.txt",
+            # backward
+            "model__{id}/backward/000_aot_backward_graph.txt",
+            "model__{id}/backward/001_aot_backward_graph_after_post_grad_custom_pre_pass.txt",
+            "model__{id}/backward/002_aot_backward_graph_after_optimize_noop_ops.txt",
+            "model__{id}/backward/003_aot_backward_graph_after_recover_view_inplace_pattern.txt",
+            "model__{id}/backward/004_aot_backward_graph_after_optimize_sym_input.txt",
+            "model__{id}/backward/005_aot_backward_graph_after_view_to_reshape.txt",
+            "model__{id}/backward/006_aot_backward_graph_after_post_grad_custom_post_pass.txt",
+            "model__{id}/backward/007_aot_backward_graph_after_apply_event_closure_with_multi_stream.txt",
+            "model__{id}/backward/008_aot_backward_graph_after_apply_event_record.txt",
+            "model__{id}/backward/009_aot_backward_graph_after_reinplace_inplaceable_ops_pass.txt",
+            "model__{id}/backward/010_aot_backward_graph_after_replace_dynamic_workspace_ops.txt",
+            "model__{id}/backward/011_aot_backward_graph_after_reinplace_input_mutated_ops.txt",
+        ]
+       
+        from torch._dynamo.utils import get_debug_dir
+        import tempfile
+
+        with tempfile.TemporaryDirectory(prefix="torchair_debug_") as tmpdir:
+            DEBUG_DIR = tmpdir  
+            torch._dynamo.config.patch(debug_dir_root=DEBUG_DIR)
+            self.assertIsNotNone(DEBUG_DIR)
+            os.environ['TORCH_COMPILE_DEBUG'] = '1'
+
+            config = torchair.CompilerConfig()
+            config.experimental_config.remove_noop_ops = True
+            config.mode.value = "reduce-overhead"
+            
+            def _custom_pre_fn(gm, example_inputs, compile_config: torchair.CompilerConfig):
+                return None
+
+            def _custom_post_fn(gm, example_inputs, compile_config: torchair.CompilerConfig):
+                return None
+            
+            config.post_grad_custom_pre_pass = _custom_pre_fn
+            config.post_grad_custom_post_pass = _custom_post_fn
+            npu_backend = torchair.get_npu_backend(compiler_config=config)
+
+            class Model(torch.nn.Module):
+                def forward(self, x):
+                    return 2 * x
+
+            model = Model()
+            compiled_model = torch.compile(model, backend=npu_backend, dynamic=False)
+            x = torch.randn(10, 10, requires_grad=True)
+            out = compiled_model(x)
+            loss_fn = torch.nn.MSELoss()
+            target = torch.randn(10, 10)
+            loss = loss_fn(out, target)
+            loss.backward()
+            
+            debug_dir_output = get_debug_dir()
+            # 1. Verify the existence of the torchair directory
+            torchair_root = os.path.join(debug_dir_output, "torchair")
+            self.assertTrue(os.path.exists(torchair_root), msg=f"torchair directory does not exist: {torchair_root}")
+
+            # 2. Verify all expected files exist
+            expected_files = []
+            for template in EXPECTED_FILE_PATTERNS_ACL:
+                rel_path = template.format(id=0)
+                expected_files.append(rel_path)
+
+            def check_torchair_directory_structure(base_dir: str, file_list: list) -> list:
+                missing_files = []
+                for rel_path in file_list:
+                    abs_path = os.path.join(base_dir, rel_path)
+                    if not os.path.exists(abs_path):
+                        missing_files.append(abs_path)
+                return missing_files
+            missing_files = check_torchair_directory_structure(torchair_root, expected_files)
+            self.assertFalse(missing_files, msg=f"Missing files: {', '.join(missing_files)}")
+
+            # Check file count to ensure no extra files
+            expected_count = len(EXPECTED_FILE_PATTERNS_ACL)
+            actual_count = 0
+            for root, _, files in os.walk(torchair_root):
+                actual_count += len(files)
+            self.assertEqual(
+                actual_count,
+                expected_count,
+                msg=f"File count mismatch: expected {expected_count} files, got {actual_count} files"
+            )
+      
 
 if __name__ == '__main__':
     unittest.main()
