@@ -80854,6 +80854,64 @@ def ClippedSwiglu(x: Tensor,
     return y
 
 
+@auto_convert_to_tensor([True, True], [False, False])
+def AttentionUpdate(lse: List[Tensor],
+                local_out: List[Tensor],
+                *,
+                update_type: int, 
+                dependencies=[], 
+                node_name=None):
+    """REG_OP(AttentionUpdate)\n
+    .DYNAMIC_INPUT(lse, TensorType({DT_FLOAT}))\n
+    .DYNAMIC_INPUT(go, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
+    .OUTPUT(output, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
+    .OUTPUT(lse_m, TensorType({DT_FLOAT}))\n
+    .REQUIRED_ATTR(update_type, Int)\n
+    .REQUIRED_ATTR(sp, Int)\n
+    """
+
+    op = get_default_ge_graph().op.add()
+    op.type = "AttentionUpdate"
+    op.name = next_unique_name(node_name, "AttentionUpdate")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    if not isinstance(lse, (tuple, list)):
+        raise AssertionError
+    
+    if not isinstance(local_out, (tuple, list)):
+        raise AssertionError
+
+    for i, lse_tensor in enumerate(lse):
+        op.input.append(lse_tensor.tensor)
+        op.input_desc.add().CopyFrom(lse_tensor.desc)
+        op.input_desc[-1].name = "lse" + str(i)
+
+    for i, local_out_tensor in enumerate(local_out):
+        op.input.append(local_out_tensor.tensor)
+        op.input_desc.add().CopyFrom(local_out_tensor.desc)
+        op.input_desc[-1].name = "go" + str(i)
+
+    # process attrs
+    op.attr["update_type"].i = update_type
+    op.attr["sp"].i = len(lse)
+    
+    # process outputs
+    output_index = 0
+    op.output_desc.add().name = "output"
+    out = Tensor(op, output_index)
+    output_index += 1
+
+    op.output_desc.add().name = "lse_m"
+    lse_out = Tensor(op, output_index)
+    output_index += 1
+
+    return out, lse_out
+
+
 @auto_convert_to_tensor([False], [False], inputs_tensor_type=[TensorType.TT_ALL])
 def FfnWorkerScheduler(schedule_context: Tensor,
                        *,
