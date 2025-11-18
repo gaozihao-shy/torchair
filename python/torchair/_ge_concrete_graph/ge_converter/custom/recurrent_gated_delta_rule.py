@@ -39,7 +39,6 @@ def conveter_npu_recurrent_gated_delta_rule(
     gk: Optional[Tensor] = None,
     meta_outputs: TensorSpec = None
 ):
-
     return ge.RecurrentGatedDeltaRule(
         query,
         key,
@@ -69,13 +68,13 @@ def conveter_npu_recurrent_gated_delta_rule_functional(
     gk: Optional[Tensor] = None,
     meta_outputs: TensorSpec = None
 ):
-    state_cpoy = ge.TensorMove(state)
+    state_copy = ge.TensorMove(state)
     return ge.RecurrentGatedDeltaRule(
         query,
         key,
         value,
         beta,
-        state_cpoy,
+        state_copy,
         actual_seq_lengths,
         ssm_state_indices,
         g=g,
