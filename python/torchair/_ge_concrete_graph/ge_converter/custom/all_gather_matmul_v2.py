@@ -107,7 +107,7 @@ def convert_npu_all_gather_quant_mm(
         x1_scale = ge.Bitcast(x1_scale, type=torch_dtype_value_to_ge_type(x1_scale_dtype))
         x1_scale.desc.dtype = torch_dtype_value_to_ge_proto_type(x1_scale_dtype)
     if x2_scale_dtype is not None:
-        x2_scale = ge.Bitcast(scale, type=torch_dtype_value_to_ge_type(x2_scale_dtype))
+        x2_scale = ge.Bitcast(x2_scale, type=torch_dtype_value_to_ge_type(x2_scale_dtype))
         x2_scale.desc.dtype = torch_dtype_value_to_ge_proto_type(x2_scale_dtype)
     (out, gather_out, amax_out) = ge.AllGatherMatmulV2(self,
                                                        x2,
