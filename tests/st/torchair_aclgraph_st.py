@@ -2852,7 +2852,7 @@ class AclGraphSt(unittest.TestCase):
         backend = torchair.get_npu_backend(compiler_config=compiler_config)
         compiled_model = torch.compile(Model(), backend=backend, dynamic=True)
         compiled_model(x=torch.randn([2, 2]))
-
+        
     def test_torch_compile_acl_debug_dump(self):
 
         # Define templates for ACL mode (without hardcoded indices)
@@ -2974,6 +2974,130 @@ class AclGraphSt(unittest.TestCase):
                 msg=f"File count mismatch: expected {expected_count} files, got {actual_count} files"
             )
       
+    def test_aclgraph_userinput_construct_in_share_memory_with_parameter_and_mutated(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.linear = torch.nn.Linear(2, 2)
 
+            def forward(self, x, y):
+                x.mul_(2)
+                x = x @ self.linear(y)
+                return x + 1
+
+        torch._dynamo.reset()
+        x = torch.ones([3, 2])
+        y = torch.ones([4, 2])
+        a = torch.ones(2, 2)
+        b = torch.zeros(2, 2)
+        c = torch.ones([2, 2])
+        x_ = x.clone()
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        config.experimental_config.keep_inference_input_mutations = True
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+
+        # when only one graph, no need reconstruct
+        model = Model()
+        model = torch.compile(model, backend=aclgraph_backend, dynamic=True)
+        with capture_logger() as stdout:
+            model.linear.weight.data = a
+            res1 = model(x, c)
+        captured_output = stdout.getvalue()
+        self.assertTrue("When mempool reuse is enabled in fx_graph" in captured_output)
+        
+        # second graph with valid output ref, need reconstruct
+        y = torch.randn([5, 2])
+        with capture_logger() as stdout:
+            res2 = model(y, c)
+        captured_output = stdout.getvalue()
+        self.assertTrue("After reconstructing fx_graph" in captured_output)  # should be true in real env
+
+        # same graph with valid output ref, no need reconstruct
+        with capture_logger() as stdout:
+            res4 = model(x_, c)
+        captured_output = stdout.getvalue()
+        self.assertTrue("no need to reconstruct output tensors for" in captured_output)  # should be true in real env
+        
+        with capture_logger() as stdout:
+            model.linear.weight.data = b
+            res5 = model(x_, c)
+        captured_output = stdout.getvalue()
+        self.assertTrue("no need to reconstruct output tensors for" in captured_output)  # should be true in real env
+            
+        # same graph with invalid output ref, need reconstruct
+        del res1
+        with capture_logger() as stdout:
+            res1 = model(x, c)
+        captured_output = stdout.getvalue()
+        self.assertTrue("After reconstructing fx_graph" in captured_output)
+        
+    def test_aclgraph_userinput_construct_in_share_memory_with_frozen_parameter(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.linear = torch.nn.Linear(2, 2)
+
+            def forward(self, x):
+                return self.linear(x)
+
+        model = Model()
+        config = CompilerConfig()
+        config.experimental_config.frozen_parameter = True
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        config.mode = "reduce-overhead"
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+
+        model = torch.compile(model, backend=aclgraph_backend, dynamic=True)
+        x = torch.randn([3, 2])
+        a = torch.ones(2, 2)
+        model.linear.weight.data = a
+        
+        model(x)
+        b = torch.zeros(2, 2)
+        model.linear.weight.data = b
+        
+        with self.assertLogs(logger, level="DEBUG") as cm:
+            model(x)
+        self.assertTrue(
+            any("The current AclGraph no needs to be recaptured" in log for log in cm.output),
+            f"Expected DEBUG 'The current AclGraph no needs to be recaptured'"
+            f"not found in logs: {cm.output}"
+        )
+        
+    def test_aclgraph_userinput_construct_in_share_memory_with_no_frozen_parameter(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.linear = torch.nn.Linear(2, 2)
+
+            def forward(self, x):
+                return self.linear(x)
+
+        model = Model()
+        config = CompilerConfig()
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        config.mode = "reduce-overhead"
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+
+        model = torch.compile(model, backend=aclgraph_backend, dynamic=True)
+        x = torch.randn([3, 2])
+        a = torch.ones(2, 2)
+        model.linear.weight.data = a
+        
+        model(x)
+        b = torch.zeros(2, 2)
+        model.linear.weight.data = b
+        
+        with self.assertLogs(logger, level="DEBUG") as cm:
+            model(x)
+        self.assertTrue(
+            any("The current AclGraph no needs to be recaptured" in log for log in cm.output),
+            f"Expected DEBUG 'The current AclGraph no needs to be recaptured'"
+            f"not found in logs: {cm.output}"
+        )
+        
+        
 if __name__ == '__main__':
     unittest.main()
