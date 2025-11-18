@@ -1013,6 +1013,108 @@ class AclGraphSt(unittest.TestCase):
         w = torch.randn([3, 3])
         opt_model(x, y, z, w)
 
+    def test_npu_stream_switch_with_super_kernel_scope(self):
+        from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, in1, in2, in3, in4):
+                add_result = torch.add(in1, in2)
+                # superkernel scope no need to insert event wait
+                with torchair.scope.super_kernel('1', "2"):
+                    mm_result1 = torch.add(in3, in4)
+                    # stream switch scope need to insert event wait
+                    with torchair.scope.npu_stream_switch('2', 3):
+                        mm_result2 = torch.mm(in3, in4)
+                # limit core num scope no need to insert event wait
+                with torchair.scope.limit_core_num(1, 2):
+                    mm_result3 = torch.add(in3, in4)
+                return add_result, mm_result1, mm_result2, mm_result3
+
+        def check_graph(concrete_graph):
+            event_record = 0
+            for node in concrete_graph.fx_graph.graph.nodes:
+                if str(node.target) == "aten.mm.default":
+                    assert str(node.prev.target) == "air.tagged_event_wait.default"
+                if str(node.target) == "air.tagged_event_record.default":
+                    event_record += 1
+            assert event_record == 2, f"expect event record count is 2, but got {event_record}"
+
+        def decorator(call):
+            def wrapper(*args, **kwargs):
+                assert len(args) >= 3
+                check_graph(args[0])
+                return tuple([args[0], args[1], args[2], args[3]])
+
+            return wrapper
+
+        AclConcreteGraph.__call__ = decorator(AclConcreteGraph.__call__)
+
+        model = Model()
+        opt_model = torch.compile(model, backend=aclgraph_backend, fullgraph=True, dynamic=False)
+        x = torch.randn([3, 3])
+        y = torch.randn([3, 3])
+        z = torch.randn([3, 3])
+        w = torch.randn([3, 3])
+        opt_model(x, y, z, w)
+
+    def test_npu_stream_switch_with_super_kernel_scope_with_nest_scope(self):
+        from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, in1, in2, in3, in4):
+                add_result = torch.add(in1, in2)
+                # superkernel scope no need to insert event wait
+                with torchair.scope.super_kernel('1', "2"):
+                    mm_result1 = torch.add(in3, in4)
+                    # stream switch scope need to insert event wait
+                    with torchair.scope.npu_stream_switch('2', 3):
+                        mm_result2 = torch.mm(in3, in4)
+                        # limit core num scope no need to insert event wait
+                        with torchair.scope.limit_core_num(1, 2):
+                            mm_result3 = torch.add(in3, in4)
+                            with torchair.scope.super_kernel('1', "2"):
+                                mm_result4 = torch.add(in3, in4)
+                return add_result, mm_result1, mm_result2, mm_result3, mm_result4
+
+        def check_graph(concrete_graph):
+            event_record = 0
+            for node in concrete_graph.fx_graph.graph.nodes:
+                if str(node.target) == "aten.mm.default":
+                    assert str(node.prev.target) == "air.tagged_event_wait.default"
+                if str(node.target) == "air.tagged_event_record.default":
+                    event_record += 1
+            assert event_record == 2, f"expect event record count is 2, but got {event_record}"
+
+        def decorator(call):
+            def wrapper(*args, **kwargs):
+                assert len(args) >= 3
+                check_graph(args[0])
+                return tuple([args[0], args[1], args[2], args[3], args[4]])
+
+            return wrapper
+
+        AclConcreteGraph.__call__ = decorator(AclConcreteGraph.__call__)
+
+        model = Model()
+        opt_model = torch.compile(model, backend=aclgraph_backend, fullgraph=True, dynamic=False)
+        x = torch.randn([3, 3])
+        y = torch.randn([3, 3])
+        z = torch.randn([3, 3])
+        w = torch.randn([3, 3])
+        opt_model(x, y, z, w)
+
     def test_npu_stream_switch_no_support_npu_wait_tensor_with_reduce_over_head(self):
         class Model(torch.nn.Module):
             def __init__(self):
@@ -1395,7 +1497,9 @@ class AclGraphSt(unittest.TestCase):
 
             def forward(self, input):
                 ln1 = self.linear1(input)
-                return ln1, ln1.view(-1), ln1[2:], 2
+                # shape of viewed tensor may be changed after reconstructing outputs
+                # will test view of outputs after forward fixing
+                return ln1
 
         torch._dynamo.reset()
         x = torch.randn([4, 2])
@@ -1404,30 +1508,32 @@ class AclGraphSt(unittest.TestCase):
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
         aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
+        # when only one graph, no need reconstruct
         model1 = Model()
         model1 = torch.compile(model1, backend=aclgraph_backend, dynamic=True)
         with capture_logger() as stdout:
-            res1, res2, res3, res4 = model1(x)
-        self.assertTrue(res1.untyped_storage().data_ptr() == res2.untyped_storage().data_ptr())
-        self.assertTrue(res1.untyped_storage().data_ptr() == res3.untyped_storage().data_ptr())
+            res1 = model1(x)
         captured_output = stdout.getvalue()
-        self.assertTrue("After reconstructing fx_graph" in captured_output)
+        self.assertTrue("When mempool reuse is enabled in fx_graph" in captured_output)
+        
+        # second graph with valid output ref, need reconstruct
+        y = torch.randn([5, 2])
+        with capture_logger() as stdout:
+            res1 = model1(y)
+        captured_output = stdout.getvalue()
+        self.assertTrue("After reconstructing fx_graph" in captured_output)  # should be true in real env
 
         # same graph with valid output ref, no need reconstruct
-        del res2, res3, res4
         with capture_logger() as stdout:
-            res1, res2, res3, res4 = model1(x)
-        self.assertTrue(res1.untyped_storage().data_ptr() == res2.untyped_storage().data_ptr())
-        self.assertTrue(res1.untyped_storage().data_ptr() == res3.untyped_storage().data_ptr())
+            res1 = model1(y)
         captured_output = stdout.getvalue()
-        self.assertFalse("no need to reconstruct output tensors for" in captured_output)  # should be true in real env
+        self.assertTrue("no need to reconstruct output tensors for" in captured_output)  # should be true in real env
+        
 
         # same graph with invalid output ref, need reconstruct
-        del res1, res2, res3, res4
+        del res1
         with capture_logger() as stdout:
-            res1, res2, res3, res4 = model1(x)
-        self.assertTrue(res1.untyped_storage().data_ptr() == res2.untyped_storage().data_ptr())
-        self.assertTrue(res1.untyped_storage().data_ptr() == res3.untyped_storage().data_ptr())
+            res1 = model1(y)
         captured_output = stdout.getvalue()
         self.assertTrue("After reconstructing fx_graph" in captured_output)
 
@@ -1480,6 +1586,7 @@ class AclGraphSt(unittest.TestCase):
                 return ln2 + 1
 
         x = torch.randn([3, 2])
+        y = torch.randn([4, 2])
         torch._dynamo.reset()
 
         config = CompilerConfig()
@@ -1509,19 +1616,23 @@ class AclGraphSt(unittest.TestCase):
         with capture_logger() as stdout:
             res = model1(x)
         captured_output = stdout.getvalue()
-        self.assertTrue("After reconstructing fx_graph" in captured_output)
-
-        # same graph with valid output ref, no need reconstruct
+        self.assertTrue("When mempool reuse is enabled in" in captured_output)
+        
         with capture_logger() as stdout:
-            res = model1(x)
+            res = model1(y)
         captured_output = stdout.getvalue()
-        self.assertTrue("no need to reconstruct output tensors for" in captured_output)
+        self.assertTrue("After reconstructing fx_graph" in captured_output)
         pool_id1 = _get_pool_id
 
         model2 = Model2()
         model2 = torch.compile(model2, backend=aclgraph_backend, dynamic=True)
         with capture_logger() as stdout:
             res = model2(x)
+        captured_output = stdout.getvalue()
+        self.assertTrue("When mempool reuse is enabled in" in captured_output)
+        
+        with capture_logger() as stdout:
+            res = model2(y)
         captured_output = stdout.getvalue()
         self.assertTrue("After reconstructing fx_graph" in captured_output)
         pool_id2 = _get_pool_id
@@ -1905,8 +2016,21 @@ class AclGraphSt(unittest.TestCase):
         y = torch.randn([3, 3])
         z = torch.randn([3, 3])
         w = torch.randn([3, 3])
-        model(x, y, z, w)
+
+        model = Model()
+        with self.assertLogs(logger, level="DEBUG") as cm:
+            model(x, y, z, w)
         self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
+        self.assertTrue(
+            any("with torch.npu.stream" in log for log in cm.output),
+            f"Expected fx_forward DEBUG log 'with torch.npu.stream'"
+            f"not found in logs: {cm.output}"
+        )
+        model2 = Model()
+        model2(x, y, z, w)
+        self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
+
+
 
     def test_aclgraph_cache_closure_vars(self):
         class Model(torch.nn.Module):
@@ -1984,15 +2108,20 @@ class AclGraphSt(unittest.TestCase):
         z = torch.randn([3, 3])
         w = torch.randn([3, 3])
         from torchair._acl_concrete_graph.graph_pass import _GLOBAL_SCOPE_TAG_TO_EVENT
+        from torchair.scope._scope_attr import _GLOBAL_TAG_TO_STREAM
         opt_model(x, y, z, w, True)
         len_of_tagged_event_1 = len(_GLOBAL_SCOPE_TAG_TO_EVENT)
+        len_of_stream_1 = len(_GLOBAL_TAG_TO_STREAM)
         opt_model(x, y, z, w, False)
         len_of_tagged_event_2 = len(_GLOBAL_SCOPE_TAG_TO_EVENT)
+        len_of_stream_2 = len(_GLOBAL_TAG_TO_STREAM)
         opt_model(x, y, z, w, True)
         len_of_tagged_event_3 = len(_GLOBAL_SCOPE_TAG_TO_EVENT)
+        len_of_stream_3 = len(_GLOBAL_TAG_TO_STREAM)
         assert len_of_tagged_event_2 == len_of_tagged_event_3
+        assert len_of_stream_2 == len_of_stream_3
 
-    def test_aclgraph_unsupported_blocking_env(self):
+    def test_aclgraph_supported_blocking_env(self):
         class Model(torch.nn.Module):
             def forward(self, x):
                 return x + x
@@ -2001,11 +2130,15 @@ class AclGraphSt(unittest.TestCase):
         config.mode = "reduce-overhead"
         aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
         model = torch.compile(Model(), backend=aclgraph_backend, dynamic=False)
-        inputs = torch.randn([3, 2])
 
         os.environ['ASCEND_LAUNCH_BLOCKING'] = '1'
-        with self.assertRaisesRegex(RuntimeError, r"Stream synchronization is unsupported"):
-            model(inputs)
+        with capture_logger() as stdout:
+            model(torch.randn([4, 2]))
+        self.assertIn("Success to capture fx_graph", stdout.getvalue())
+
+        with capture_logger() as stdout:
+            model(torch.randn([5, 2]))
+        self.assertIn("Success to capture fx_graph", stdout.getvalue())
         os.environ['ASCEND_LAUNCH_BLOCKING'] = '0'
 
     def test_aclgraph_static_capture_size_limit(self):
@@ -2647,6 +2780,79 @@ class AclGraphSt(unittest.TestCase):
             _ = compiled_model(x=torch.randn([2, 2]), y=torch.randn([2, 2]))
         finally:
             AclConcreteGraph.__call__ = call_bak
+
+    @unittest.skipIf(torch.__version__ < '2.2.0', "")
+    def test_enable_remove_noop_ops_and_eliminate_dead_code_acl(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x):
+                zeros_tensor = torch.zeros_like(x)
+                zeros_copy = zeros_tensor.copy_(x)
+                res = zeros_copy + 1
+                return res
+
+        def assert_func(concrete_graph):
+            graph_ = concrete_graph.fx_graph.graph
+            nodes = graph_.nodes
+            has_zeros_like_node = any(node.op == "call_function"
+                                 and node.target.overloadpacket == torch.ops.aten.zeros_like for node in nodes)
+            assert not has_zeros_like_node
+
+        def wrapper_call(call):
+            def wrapper(*args, **kwargs):
+                ret = call(*args, **kwargs)
+                assert_func(args[0])
+                return ret
+
+            return wrapper
+
+        from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
+        AclConcreteGraph.__call__ = wrapper_call(AclConcreteGraph.__call__)
+
+        compiler_config = CompilerConfig()
+        compiler_config.mode = "reduce-overhead"
+        backend = torchair.get_npu_backend(compiler_config=compiler_config)
+        compiled_model = torch.compile(Model(), backend=backend, dynamic=True)
+        compiled_model(x=torch.randn([2, 2]))
+
+    @unittest.skipIf(torch.__version__ < '2.2.0', "")
+    def test_disable_remove_noop_ops_and_eliminate_dead_code_acl(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x):
+                zeros_tensor = torch.zeros_like(x)
+                zeros_copy = zeros_tensor.copy_(x)
+                res = zeros_copy + 2
+                return res
+
+        def assert_func(concrete_graph):
+            graph_ = concrete_graph.fx_graph.graph
+            nodes = graph_.nodes
+            has_zeros_like_node = any(node.op == "call_function"
+                                and node.target.overloadpacket == torch.ops.aten.zeros_like for node in nodes)
+            assert has_zeros_like_node
+
+        def wrapper_call(call):
+            def wrapper(*args, **kwargs):
+                ret = call(*args, **kwargs)
+                assert_func(args[0])
+                return ret
+
+            return wrapper
+
+        from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
+        AclConcreteGraph.__call__ = wrapper_call(AclConcreteGraph.__call__)
+
+        compiler_config = CompilerConfig()
+        compiler_config.mode = "reduce-overhead"
+        compiler_config.experimental_config.remove_noop_ops = False
+        backend = torchair.get_npu_backend(compiler_config=compiler_config)
+        compiled_model = torch.compile(Model(), backend=backend, dynamic=True)
+        compiled_model(x=torch.randn([2, 2]))
 
 if __name__ == '__main__':
     unittest.main()

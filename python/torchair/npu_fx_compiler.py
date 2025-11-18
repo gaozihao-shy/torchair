@@ -7,6 +7,7 @@ import copy
 from typing import List, Optional, Callable, Any, Dict, Tuple, Union
 import logging
 import sys
+import dataclasses
 
 import torch
 from torch._subclasses.fake_tensor import is_fake
@@ -279,9 +280,10 @@ def _view_to_reshape(graph_module: torch.fx.GraphModule):
 def _optimize_fx(graph_module: torch.fx.GraphModule, config: CompilerConfig, example_inputs):
     # More optimization passes here
     Observer = functools.partial(GraphTransformObserver, phase="post_grad_passes")
-    if config.post_grad_custom_pre_pass:
-        with Observer(graph_module, config.post_grad_custom_pre_pass.__name__) as graph_observe:
-            graph_observe.apply_gm_pass(config.post_grad_custom_pre_pass, example_inputs, config)
+    pre_func = config.post_grad_custom_pre_pass.value
+    if pre_func is not None:
+        with Observer(graph_module, pre_func.__name__) as graph_observe:
+            graph_observe.apply_gm_pass(pre_func, example_inputs, config)
 
     if config.experimental_config.remove_noop_ops:
         _optimize_noop_ops(graph_module)
@@ -292,9 +294,10 @@ def _optimize_fx(graph_module: torch.fx.GraphModule, config: CompilerConfig, exa
     graph_module = _optimize_sym_input(graph_module)
     _view_to_reshape(graph_module)
 
-    if config.post_grad_custom_post_pass:
-        with Observer(graph_module, config.post_grad_custom_post_pass.__name__) as graph_observe:
-            graph_observe.apply_gm_pass(config.post_grad_custom_post_pass, example_inputs, config)
+    post_func = config.post_grad_custom_post_pass.value
+    if post_func is not None:
+        with Observer(graph_module, post_func.__name__) as graph_observe:
+            graph_observe.apply_gm_pass(post_func, example_inputs, config)
     logger.debug('after fx graph optimization, graph is %s', graph_module.graph)
     return graph_module
 
@@ -358,7 +361,43 @@ def _optimize_sym_input(graph_module: torch.fx.GraphModule):
     return graph_module
 
 
-class _GmRunner:
+def _valid_graph(graph_module):
+    """
+    After enabling users custom pass, it is necessary to perform checks here 
+    to prevent users from introducing illegal graph modifications through these custom passes.
+    """
+    def _check_scope_enter_exit(graph_module):
+        scope_enter_stack = []
+        for node in graph_module.graph.nodes:
+            if str(node.target) == "air.scope_enter.default":
+                scope_enter_stack.append(node)
+            elif str(node.target) == "air.scope_exit.default":
+                if not scope_enter_stack:
+                    raise RuntimeError(f"When you call the torch.ops.air.scope_exit operator: {node.name}, "
+                                         f"you must first call the torch.ops.air.scope_enter operator, as they must be called in pairs. "
+                                         f"Please check your code or your post_grad_custom_pre_pass post_grad_custom_post_pass!")
+                scope_enter_stack.pop()
+
+        if scope_enter_stack:
+            args_list = [node.args for node in scope_enter_stack]
+            raise RuntimeError(f"After you call the torch.ops.air.scope_enter operator, "
+                                 f"there is no paired call to the torch.ops.air.scope_exit operator. "
+                                 f"The parameters for these torch.ops.air.scope_enter calls are:{args_list}. "
+                                 f"Please check your code or your post_grad_custom_pre_pass post_grad_custom_post_pass!")
+
+    _check_scope_enter_exit(graph_module) 
+
+
+@dataclasses.dataclass
+class _CompiledFxArtifacts:
+    """
+    Artifacts for torchair compiled fx graph.
+    """
+    version: str = "0.1"
+    py_code: str = None
+
+
+class _CompiledFxGraph:
     """
     Wrapper for executing a graph module with runtime inputs.
     """
@@ -383,6 +422,21 @@ class _GmRunner:
                     logger.debug('  output %s: %s', i, _summary(inp))
 
             return gm_result
+
+    @classmethod
+    def load_artifacts(cls, artifacts: _CompiledFxArtifacts):
+        if artifacts.version != _CompiledFxArtifacts.version:
+            raise RuntimeError(f'Unsupported artifacts version: {artifacts.version}, '
+                               f'expected: {_CompiledFxArtifacts.version}.')
+        from torchair.inference._cache_compiler import _compile_py_code
+        compiled_mod = _compile_py_code(artifacts.py_code)
+        return _CompiledFxGraph(getattr(compiled_mod, 'kernel'))
+
+    def dump_artifacts(self):
+        if not hasattr(self.runner, 'codegen'):
+            raise RuntimeError(f'Compiled fx type {self.runner} does not support serialize.')
+        code = self.runner.codegen(extend_config={})
+        return _CompiledFxArtifacts(py_code=code)
 
 
 _GLOBAL_GRAPH_ID = 0
@@ -412,7 +466,7 @@ class _NpuFxCompiler:
             example_inputs (List[torch.Tensor]): Example inputs for compilation.
 
         Returns:
-            _GmRunner: Runner wrapping the compiled graph.
+            _CompiledFxGraph: Runner wrapping the compiled graph.
         """
         return self._get_compiled_gm(gm, example_inputs)
 
@@ -441,7 +495,7 @@ class _NpuFxCompiler:
             example_inputs (List[torch.Tensor]): Example inputs.
 
         Returns:
-            _GmRunner: Runner wrapping the compiled graph.
+            _CompiledFxGraph: Runner wrapping the compiled graph.
         """
         if int(self.config.export.experimental.enable_lite_export.value):
             from torchair._ge_concrete_graph.ge_converter import lite
@@ -457,7 +511,7 @@ class _NpuFxCompiler:
                                'and FALLBACK to EAGER execution to ensure the integrity of the analysis data. '
                                'Once the analysis is complete, please make sure to disable the summary config '
                                'to ensure that the graph is compiled and executed.')
-                return _GmRunner(gm)
+                return _CompiledFxGraph(gm)
 
         if self.config.debug.data_dump.enabled:
             logger.warning(f'When dumping data of FX Graph, npu run will be skipped, '
@@ -465,9 +519,9 @@ class _NpuFxCompiler:
                            'the data dump config to ensure that the graph is compiled and executed.')
             data_dumper = _NpuFxDumper(gm, config=self.config.debug.data_dump,
                                        name="graph_" + str(_next_unique_graph_id()))
-            return _GmRunner(data_dumper)
+            return _CompiledFxGraph(data_dumper)
 
-        return _GmRunner(self._gen_compiled_gm(gm, example_inputs))
+        return _CompiledFxGraph(self._gen_compiled_gm(gm, example_inputs))
 
     def _gen_compiled_gm(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor]):
         logger.info(f'compiler inputs')
@@ -499,6 +553,7 @@ class _NpuFxCompiler:
 
         # do common optimization for fx graph based on config
         optimized_gm = _optimize_fx(mutable_gm, self.config, example_inputs)
+        _valid_graph(optimized_gm)
         graph.save_fx_graph(optimized_gm)
 
         concrete_graph: ConcreteGraphBase = _NpuGraphConverter(

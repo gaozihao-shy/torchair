@@ -2,6 +2,7 @@ import os
 import logging
 import types
 import unittest
+import pickle
 from pathlib import Path
 from typing import List, Optional
 from unittest.mock import Mock, patch
@@ -205,5 +206,33 @@ class CacheCompileTest(unittest.TestCase):
             any("not supported now" in log for log in cm.output),
             f"cache rebase failed, log: {cm.output}"
         )
+
+    def test_compiled_fx_artifacts(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x, y):
+                z = x + y
+                return z
+
+        compiler_config = CompilerConfig()
+        npu_backend = torchair.get_npu_backend(compiler_config=compiler_config)
+        model = torch.compile(Model().npu(), backend=npu_backend, dynamic=False, fullgraph=True)
+
+        x = torch.tensor([1.0]).npu()
+        y = torch.tensor([2.0]).npu()
+        z = model(x, y)
+
+        # The artifact is dumped from "npu:0"
+        artifact = b'\x80\x04\x95\x8b\x07\x00\x00\x00\x00\x00\x00\x8c\x18torchair.npu_fx_compiler\x94\x8c\x14_CompiledFxArtifacts\x94\x93\x94)\x81\x94}\x94(\x8c\x07version\x94\x8c\x030.1\x94\x8c\x07py_code\x94X.\x07\x00\x00\nfrom collections import OrderedDict\nfrom typing import List, Optional, Callable, Any, Dict, Tuple, Union\nimport torch\nfrom torch.profiler import record_function\nimport torch_npu\nfrom torchair._acl_concrete_graph.acl_graph import AclGraph, AclGraphCacheInfo\nfrom torchair.configs.compiler_config import CompilerConfig\nassert_size_stride = torch._C._dynamo.guards.assert_size_stride\n\ndef forward(*args, node_info=[], is_capturing: bool = False):\n    arg0_1, arg1_1 = args\n\n    add = torch.ops.aten.add.Tensor(arg0_1, arg1_1);  arg0_1 = arg1_1 = None\n    return (add,)\n\n\ncompile_configs = {}\ncompile_configs["disable_mempool_reuse_in_same_fx"] = "0"\ncompile_configs["enable_output_clone"] = "0"\ncompile_configs["static_capture_size_limit"] = "64"\n\nacl_graph = AclGraph(fx_forward=forward, config=compile_configs)\n\naclgraph_cache_info = AclGraphCacheInfo(\n    pool=None,\n    stream=None,\n    capture_error_mode="global",\n    num_warmup_iters=0,\n    fx_graph_name="graph_2",\n    user_inputs_mapping=OrderedDict([(\'arg0_1\', 0), (\'arg1_1\', 1)]),\n    unupdated_sym_input_index=[],\n    updated_ops_param={},\n    ops_update_rulers={},\n    mutated_user_inputs=[],\n    tagged_event_names=[],\n    parameter_user_inputs=[]\n)\nacl_graph.load(aclgraph_cache_info)\n\n\n_is_first_run = True\ndef kernel(*args, **kwargs):\n\n    global _is_first_run\n    if _is_first_run:\n        _is_first_run = False\n\n        assert_size_stride(args[0], (1,), (1,))\n        assert_size_stride(args[1], (1,), (1,))\n\n    fn_key = acl_graph.compile(*args)\n\n    if acl_graph.fallback_to_eager:\n        with record_function("fx_run_eagerly"):\n            return acl_graph.fx_run_eagerly(*args, **kwargs)\n\n    acl_graph.process_input(fn_key, *args)\n\n    with record_function("acl_graph_replay"):\n        acl_graph.run(fn_key, *args)\n\n    return acl_graph.reconstruct_outputs(fn_key)\n\x94ub.'
+        loaded_artifact = pickle.loads(artifact)
+
+        loaded_model = torchair.npu_fx_compiler._CompiledFxGraph.load_artifacts(loaded_artifact)
+        another_z = loaded_model(x, y)
+
+        self.assertEqual(z.item(), another_z[0].item())
+
+
 if __name__ == '__main__':
     unittest.main()
