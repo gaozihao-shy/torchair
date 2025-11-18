@@ -64,9 +64,10 @@ class GraphTransformObserver:
         if not self.dump_enabled:
             return
         os.makedirs(self._path, exist_ok=True)
+        file_type = self.config.debug.graph_dump.type.value or "pbtxt"
         file_name = (
         f"{GraphTransformObserver.__pass_count:03d}_aot_"
-        f"{self._phase}_{file_name}.{self.config.debug.graph_dump.type.value}"
+        f"{self._phase}_{file_name}.{file_type}"
         )   
         dump_graph(os.path.join(self._path, file_name), ge)
         GraphTransformObserver.__pass_count += 1
