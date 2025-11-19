@@ -98,23 +98,6 @@ def check_torchair_directory_structure(base_dir: str, file_list: list) -> list:
     return missing_files
 
 
-def add_sample():
-    import torchair
-    from torch._dynamo.utils import get_debug_dir
-    config = torchair.CompilerConfig()
-    npu_backend = torchair.get_npu_backend(compiler_config=config)
-
-    class Model(torch.nn.Module):
-        def forward(self, x, y):
-            return torch.add(x, y)
-    model = Model()
-    model = torch.compile(model, backend=npu_backend, dynamic=False)
-    print(f"get_debug_dir(): {get_debug_dir()}")
-    x = torch.randn(2, 2)
-    y = torch.randn(2, 2)
-    model(x, y)
-
-
 def add_sample_with_backward_and_post_grad_custom():
     import torchair
     from torch._dynamo.utils import get_debug_dir
@@ -300,7 +283,7 @@ class TestLogDebug(unittest.TestCase):
         missing_files = check_torchair_directory_structure(torchair_root, expected_files)
         self.assertFalse(missing_files, msg=f"Missing files: {', '.join(missing_files)}")
         
-        expected_count = len(expected_patterns) * len(model_ids)
+        expected_count = len(expected_patterns) * len(model_ids) + 1
         actual_count = 0
         for root, _, files in os.walk(torchair_root):
             actual_count += len(files)
