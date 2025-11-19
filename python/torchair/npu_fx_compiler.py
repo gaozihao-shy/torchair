@@ -40,7 +40,7 @@ from torchair.fx_dumper import _NpuFxDumper
 from torchair._utils.custom_aot_functions import aot_module_simplified_joint
 from torchair._utils import add_npu_patch, get_npu_default_decompositions
 from torchair._utils.error_code import pretty_error_msg
-from torchair._utils.graph_transform_observer import GraphTransformObserver, dump_fx_safety
+from torchair._utils.graph_transform_observer import GraphTransformObserver, dump_fx_safety, get_phase_path
 from torchair._utils.graph_transform_observer import wrap_debug_compilers, DebugContext
 from torchair.inference._gear_utils import get_dim_gears, set_dim_gears, guard_gears_shape
 
@@ -765,7 +765,7 @@ def _dump_run_codegen(py_code: str):
             py_codegen_dump = py_code + input_code.getvalue()
 
         # 进行生成dump文件，保存codegen内容
-        file_name = "output_code.py"
+        file_name = os.path.join(get_phase_path(), "output_code.py")
         output_code_path = os.path.realpath(file_name)
         os.makedirs(os.path.dirname(output_code_path), exist_ok=True)
         with open(output_code_path, "w") as f:
