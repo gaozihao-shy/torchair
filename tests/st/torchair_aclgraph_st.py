@@ -2772,7 +2772,6 @@ class AclGraphSt(unittest.TestCase):
         finally:
             AclConcreteGraph.__call__ = call_bak
 
-
     @unittest.skipIf(torch.__version__ < '2.2.0', "")
     def test_enable_remove_noop_ops_and_eliminate_dead_code_acl(self):
         class Model(torch.nn.Module):
@@ -2844,8 +2843,7 @@ class AclGraphSt(unittest.TestCase):
         compiler_config.experimental_config.remove_noop_ops = False
         backend = torchair.get_npu_backend(compiler_config=compiler_config)
         compiled_model = torch.compile(Model(), backend=backend, dynamic=True)
-        compiled_model(x=torch.randn([2, 2]))
-        
+        compiled_model(x=torch.randn([2, 2]))     
 
     def test_torch_compile_acl_debug_dump(self):
 
