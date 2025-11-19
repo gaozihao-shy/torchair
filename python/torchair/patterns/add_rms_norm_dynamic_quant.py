@@ -12,8 +12,6 @@ from torch._inductor.pattern_matcher import Match
 from torch._subclasses.fake_tensor import FakeTensorMode
 from torchair.patterns.pattern_pass_manager import _PatternPassManager
 
-pattern_pass_manager = _PatternPassManager()
-
 
 def _pattern_extra_check(match: Match) -> bool:
     """
@@ -39,7 +37,7 @@ def _pattern_extra_check(match: Match) -> bool:
 
 
 @functools.lru_cache(None)
-def _register_addrmsnormdynamicquant_pattern():
+def _register_addrmsnormdynamicquant_pattern(pattern_pass_manager: _PatternPassManager):
     def search_fn(x1, x2, gamma, smooth_scales):
         y, _, xOut = torch_npu.npu_add_rms_norm(x1, x2, gamma)
         yOut, scale1Out = torch_npu.npu_dynamic_quant(y, smooth_scales=smooth_scales)
@@ -68,7 +66,7 @@ def _register_addrmsnormdynamicquant_pattern():
 
 
 @functools.lru_cache(None)
-def _register_addrmsnormdynamicquant_pattern2():
+def _register_addrmsnormdynamicquant_pattern2(pattern_pass_manager: _PatternPassManager):
     def search_fn(x1, x2, gamma):
         y, _, xOut = torch_npu.npu_add_rms_norm(x1, x2, gamma)
         yOut, scale1Out = torch_npu.npu_dynamic_quant(y.flatten(0, 1))
