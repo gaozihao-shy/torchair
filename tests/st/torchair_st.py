@@ -2243,7 +2243,56 @@ class TorchairSt(unittest.TestCase):
         compile_func = torch.compile(cus_func, backend=npu_backend, fullgraph=True)
         input1 = torch.ones((4, 4))
         input2 = torch.ones((4, 4))
-        out = compile_func(input1, input2)        
+        out = compile_func(input1, input2)
+
+    def test_miss_scope_exit(self):
+        def cus_func(x, y):
+            add = torch.add(x, y)
+            mm = torch.mm(add, x)
+            abs = torch.abs(mm)
+            return abs
+
+        def custom_pass(gm, example_inputs, config: torchair.CompilerConfig):
+            fx_graph = gm.graph
+            for node in fx_graph.nodes:
+                if node.op == "call_function" and node.target == torch.ops.aten.mm.default:
+                    with fx_graph.inserting_before(node):
+                        fx_graph.call_function(torch.ops.air.scope_enter.default, args=(
+                            ["_user_stream_label"], ["stream_1"]))
+  
+        config = CompilerConfig()
+        config.post_grad_custom_pre_pass = custom_pass
+        compile_func = torch.compile(cus_func, backend=torchair.get_npu_backend(compiler_config=config), fullgraph=True)
+        input1 = torch.ones((4, 4))
+        input2 = torch.ones((4, 4))
+        with self.assertRaises(RuntimeError) as context:
+            out = compile_func(input1, input2)
+        self.assertTrue('there is no paired call to the torch.ops.air.scope_exit operator'
+                        in str(context.exception)) 
+
+    def test_miss_scope_enter(self):
+        def cus_func(x, y):
+            add = torch.add(x, y)
+            mm = torch.mm(add, x)
+            abs = torch.abs(mm)
+            return abs
+
+        def custom_pass(gm, example_inputs, config: torchair.CompilerConfig):
+            fx_graph = gm.graph
+            for node in fx_graph.nodes:
+                if node.op == "call_function" and node.target == torch.ops.aten.mm.default:
+                    with fx_graph.inserting_before(node):
+                        fx_graph.call_function(torch.ops.air.scope_exit.default, args=())
+  
+        config = CompilerConfig()
+        config.post_grad_custom_pre_pass = custom_pass
+        compile_func = torch.compile(cus_func, backend=torchair.get_npu_backend(compiler_config=config), fullgraph=True)
+        input1 = torch.ones((4, 4))
+        input2 = torch.ones((4, 4))
+        with self.assertRaises(RuntimeError) as context:
+            out = compile_func(input1, input2)
+        self.assertTrue('you must first call the torch.ops.air.scope_enter operator'
+                        in str(context.exception))                   
 
     def test_auto_converter(self):
         m = Library("custom_define", "DEF")
@@ -2531,12 +2580,20 @@ class TorchairSt(unittest.TestCase):
             opt_model(x)
         
         self.assertFalse(
-            any("[post_grad_passes] before" in log for log in cm.output),
-            f"Expected no DEBUG log '[post_grad_passes] before' in logs: {cm.output}")
+            any("before [post_grad_custom_pre_pass]" in log for log in cm.output),
+            f"Expected no DEBUG log '[post_grad_custom_pre_pass] before' in logs: {cm.output}")
+
+        self.assertFalse(
+            any("after [post_grad_custom_pre_pass]" in log for log in cm.output),
+            f"Expected no DEBUG log '[post_grad_custom_pre_pass] after' in logs: {cm.output}")
         
         self.assertFalse(
-            any("[post_grad_passes] after" in log for log in cm.output),
-            f"Expected no DEBUG log '[post_grad_passes] after' in logs: {cm.output}")
+            any("before [post_grad_custom_post_pass]" in log for log in cm.output),
+            f"Expected no DEBUG log '[post_grad_custom_post_pass] before' in logs: {cm.output}")
+
+        self.assertFalse(
+            any("after [post_grad_custom_post_pass]" in log for log in cm.output),
+            f"Expected no DEBUG log '[post_grad_custom_post_pass] after' in logs: {cm.output}")
 
     def test_post_grad_custom_fn(self):
         class Model(torch.nn.Module):
@@ -2569,24 +2626,24 @@ class TorchairSt(unittest.TestCase):
             opt_model(x)
         
         self.assertTrue(
-            any("[post_grad_passes] before [_custom_pre_fn] execution" 
+            any("[inference] before [post_grad_custom_pre_pass] execution" 
                 in log for log in cm.output),
-            f"Expected DEBUG log '[post_grad_passes] before [_custom_pre_fn] execution' in logs: {cm.output}")
-        
-        self.assertTrue(
-            any("[post_grad_passes] after [_custom_pre_fn] execution" 
-                in log for log in cm.output),
-            f"Expected DEBUG log '[post_grad_passes] after [_custom_pre_fn] execution' in logs: {cm.output}")
+            f"Expected DEBUG log '[inference] before [post_grad_custom_pre_pass] execution' in logs: {cm.output}")
 
         self.assertTrue(
-            any("[post_grad_passes] before [_custom_post_fn] execution" 
+            any("[inference] after [post_grad_custom_pre_pass] execution" 
                 in log for log in cm.output),
-            f"Expected DEBUG log '[post_grad_passes] before [_custom_post_fn] execution' in logs: {cm.output}")
-        
+            f"Expected DEBUG log '[inference] after [post_grad_custom_pre_pass] execution' in logs: {cm.output}")
+
         self.assertTrue(
-            any("[post_grad_passes] after [_custom_post_fn] execution" 
+            any("[inference] before [post_grad_custom_post_pass] execution" 
                 in log for log in cm.output),
-            f"Expected DEBUG log '[post_grad_passes] after [_custom_post_fn] execution' in logs: {cm.output}")
+            f"Expected DEBUG log '[inference] before [post_grad_custom_post_pass] execution' in logs: {cm.output}")
+
+        self.assertTrue(
+            any("[inference] after [post_grad_custom_post_pass] execution" 
+                in log for log in cm.output),
+            f"Expected DEBUG log '[inference] after [post_grad_custom_post_pass] execution' in logs: {cm.output}")
 
 
 if __name__ == '__main__':
