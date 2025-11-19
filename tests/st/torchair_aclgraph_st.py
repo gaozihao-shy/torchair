@@ -468,7 +468,7 @@ class AclGraphSt(unittest.TestCase):
 
     def setUp(self) -> None:
         self.config = CompilerConfig()
-        self.config.experimental_config.swap_fx_ops_with_fused = False
+        self.config.experimental_config.enable_op_fusion = False
         self.original_npu_module = patch_ops_npu_module(self.stub_module)
         self.original_torch_point_npu_module = patch_torch_point_npu_module(self.stub_module)
         self.original_torch_npu_module = patch_torch_npu_module(self.stub_module)
