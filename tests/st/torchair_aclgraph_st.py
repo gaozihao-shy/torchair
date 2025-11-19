@@ -467,7 +467,7 @@ class AclGraphSt(unittest.TestCase):
         self.stub_module = StubNpu()
 
     def setUp(self) -> None:
-    	self.config = CompilerConfig()
+        self.config = CompilerConfig()
         self.config.experimental_config.swap_fx_ops_with_fused = False
         self.original_npu_module = patch_ops_npu_module(self.stub_module)
         self.original_torch_point_npu_module = patch_torch_point_npu_module(self.stub_module)
@@ -498,10 +498,8 @@ class AclGraphSt(unittest.TestCase):
 
         model = Model()
 
-        config = CompilerConfig()
-        config.mode = "reduce-overhead"
-        config.experimental_config.swap_fx_ops_with_fused = False
-        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+        self.config.mode = "reduce-overhead"
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=self.config)
 
         model = torch.compile(Model(), backend=aclgraph_backend, dynamic=False)
         x = torch.randn([3, 2])
