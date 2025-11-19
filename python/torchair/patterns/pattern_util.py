@@ -2,8 +2,8 @@ __all__ = []
 
 import torch
 from torchair.patterns.pattern_pass_manager import _PatternPassManager
-from torchair.patterns.npu_add_rms_norm_cast import _register_addrmsnormcast_pattern
-from torchair.patterns.npu_add_rms_norm_dynamic_quant import _register_addrmsnormdynamicquant_pattern, _register_addrmsnormdynamicquant_pattern2
+from torchair.patterns.add_rms_norm_cast import _register_addrmsnormcast_pattern
+from torchair.patterns.add_rms_norm_dynamic_quant import _register_addrmsnormdynamicquant_pattern, _register_addrmsnormdynamicquant_pattern2
 
 pattern_pass_manager = _PatternPassManager()
 
