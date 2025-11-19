@@ -170,6 +170,7 @@ class AclConcreteGraph(ConcreteGraphBase):
             import threading
             from typing import List, Optional, Callable, Any, Dict, Tuple, Union
             import torch
+            from torch._dynamo.testing import rand_strided
             from torch.profiler import record_function
             import torch_npu
             from torchair._acl_concrete_graph.acl_graph import AclGraph, AclGraphCacheInfo
@@ -179,6 +180,8 @@ class AclConcreteGraph(ConcreteGraphBase):
 
         # There is no need to save config.for now. Maybe needed in the future.
         # Configs are set for AclConcreteGraph, not for AclGraph
+        global_dict_code = self._codegen_update_global_dict()
+        head.splice(global_dict_code)
         if len(self._tensor_constant_dict) > 0:
             tensor_const_code = self._codegen_tensor_constant()
             head.splice(tensor_const_code)
@@ -201,6 +204,8 @@ class AclConcreteGraph(ConcreteGraphBase):
         head.writeline('')
         kernel_code = self._codegen_kernel(need_update_tagged_event, need_update_user_stream_label)
         head.splice(kernel_code)
+        example_inputs_code = self._codegen_example_input_run()
+        head.splice(example_inputs_code)
 
         return head.getvalue()
 
@@ -708,3 +713,45 @@ class AclConcreteGraph(ConcreteGraphBase):
                     ''')
                 ops_code_dic[f'{node.name} = torch.ops.{node.target}'] = wait_ops_code.getvalue()
         return ops_code_dic
+
+    def _codegen_example_input_run(self):
+        from torch._inductor.utils import IndentedBuffer
+        input_code = IndentedBuffer()
+        input_code.writelines(["", 'def main():'])
+        with input_code.indent():
+
+            # 全入参args的名称拼接
+            all_input_str = ', '.join(self._fx_input_names)
+
+            # 动态场景下符号的处理
+            if self._all_sym_input_idx:
+
+                # 动态符号指范围[2,intMax],我们使用2+符号index来赋值给这个符号,构造一个泛化后的真值
+                rand_int_sym = 2
+                for name, idx in self._all_sym_input_idx.items():
+                    if str(name).isdigit() or not isinstance(name, sympy.Symbol):
+                        continue
+                    input_code.writeline(f'{self._fx_input_names[idx]} = {rand_int_sym + idx}')
+                    input_code.writeline(f'{str(name)} = {self._fx_input_names[idx]}')
+
+            # tensor对象的构建(包含parameter和用户入参)
+            for idx, meta in self._all_meta_tensor_input.items():
+                input_code.writeline(
+                    f"{self._fx_input_names[idx]} = rand_strided("
+                    f"{tuple(meta.shape)},"
+                    f"{meta.stride()},"
+                    f"device ='{meta.device}',dtype ={meta.dtype})"
+                )
+            input_code.writeline(f"return kernel({all_input_str})")
+        return input_code.getvalue()
+
+    def _codegen_update_global_dict(self):
+        from torch._inductor.utils import IndentedBuffer
+        input_code = IndentedBuffer()
+        if version.parse(torch.__version__) > version.parse("2.5.1"):
+            input_code.writelines(["", 'from torch._dynamo.guards import _get_closure_vars'])
+            input_code.writeline('globals().update(_get_closure_vars)')
+        else:
+            input_code.writelines(["", 'from torch._dynamo.guards import CLOSURE_VARS'])
+            input_code.writeline('globals().update(CLOSURE_VARS)')
+        return input_code.getvalue()
