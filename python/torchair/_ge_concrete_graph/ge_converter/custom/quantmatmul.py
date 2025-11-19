@@ -1,5 +1,5 @@
 from torchair._ge_concrete_graph.ge_converter.converter_utils import *
-
+4
 
 @register_fx_node_ge_converter(torch.ops.npu.npu_quant_matmul.default)
 def conveter_npu_npu_quant_matmul(
@@ -30,6 +30,16 @@ def conveter_npu_npu_quant_matmul(
         dtype = DataType.DT_INT32
     else:
         raise RuntimeError("Not supported output dtype is " + str(output_dtype))
+
+    is_1952 = True
+    if is_1952 and x2.dtype == DataType.DT_INT32:
+        perm = [1, 0]
+        x2_trans = ("Transpose" in x2.Tensor)
+        if trans_x2:
+            x2 = ge.Transpose(x2, perm)
+        x2 = ge.Bitcast(x2, type=DataType.DT_INT4, keep_dim=True)
+        if trans_x2:
+            x2 = ge.Transpose(x2, perm)
 
     if x1.dtype == DataType.DT_INT32 and x2.dtype == DataType.DT_INT32:
         perm = [1, 0]

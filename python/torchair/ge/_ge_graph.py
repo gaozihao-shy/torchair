@@ -78,6 +78,8 @@ class Format(Enum):
     FORMAT_FRACTAL_Z_3D = 33
     FORMAT_NC = 35
     FORMAT_NCL = 47
+    FORMAT_FRACTAL_NZ_C0_8 = 54
+    FORMAT_FRACTAL_NZ_C0_64 = 55
 
     __module__ = "torchair.ge"
 
@@ -906,7 +908,7 @@ class GeGraph(object):
 
     def dont_prune_me(self, op):
         self._dont_prune_me_ops.append(op)
-        
+
     def next_unique_name(self, name, op):
         def name_is_unique(op_name, counter):
             if counter:
@@ -915,11 +917,11 @@ class GeGraph(object):
                 return False
             self.op_name_list.append(op_name)
             return True
-        
+
         if not self.op_name_list:
             for node in self._proto.op:
                 self.op_name_list.append(node.name)
-                    
+
         if name is not None:
             if name.strip() == "":
                 raise AssertionError(f"empty node name '{name}' is not allowed, "
@@ -1569,7 +1571,7 @@ def torch_args_to_ge_args(*args, ge_support_info, op_type):
     total_expected = len(ge_inputs) + len(ge_attrs)
     if len(args) != total_expected:
         raise IndexError(
-            f"Failed to parse AscendIR: The AscendIR {op_type} expected {total_expected} args but got {len(args)}, " 
+            f"Failed to parse AscendIR: The AscendIR {op_type} expected {total_expected} args but got {len(args)}, "
             f"please check converter input nums and AscendIR input nums, "
             f"can set torchair.logger.setLevel(logging.info) to check the auto generate converter code.")
 
@@ -1608,7 +1610,7 @@ def torch_args_to_ge_args(*args, ge_support_info, op_type):
             ge_type = torch_type_to_ge_type(val)
             attrs[name] = constructor(ge_type)
             continue
-        
+
         attrs[name] = constructor(val)
 
     outputs = list(ge_outputs.keys())
