@@ -2872,7 +2872,7 @@ class AclGraphSt(unittest.TestCase):
             "aot_forward_graph_after_apply_event_record.txt",
             "aot_forward_graph_after_reinplace_inplaceable_ops_pass.txt",
             "aot_forward_graph_after_replace_dynamic_workspace_ops.txt",
-            "maot_forward_graph_after_reinplace_input_mutated_ops.txt",
+            "aot_forward_graph_after_reinplace_input_mutated_ops.txt",
         ]
 
         ACL_BACKWARD_STEP_TEMPLATES = [
@@ -2905,7 +2905,7 @@ class AclGraphSt(unittest.TestCase):
 
         EXPECTED_FILE_PATTERNS_ACL = generate_acl_patterns()
        
-       
+
         from torch._dynamo.utils import get_debug_dir
         import tempfile
 
