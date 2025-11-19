@@ -80193,7 +80193,7 @@ def MoeGatingTopK(x: Tensor,
 
 
 # This api is auto-generated from IR KvRmsNormRopeCache
-@auto_convert_to_tensor([False, False, False, False, False, False, False], [False, False, False, False, False, False, False])
+@auto_convert_to_tensor([False, False, False, False, False, False, False, False, False, False, False, False], [False, False, False, False, False, False, False, True, True, True, True, True])
 def KvRmsNormRopeCache(kv: Tensor,
                        gamma: Tensor,
                        cos: Tensor,
@@ -80201,12 +80201,12 @@ def KvRmsNormRopeCache(kv: Tensor,
                        index: Tensor,
                        k_cache: Tensor,
                        ckv_cache: Tensor,
+                       k_rope_scale: Optional[Tensor],
+                       c_kv_scale: Optional[Tensor],
+                       k_rope_offset: Optional[Tensor],
+                       c_kv_offset: Optional[Tensor],
+                       v: Optional[Tensor],
                        *,
-                       k_rope_scale: Optional[Tensor] = None,
-                       c_kv_scale: Optional[Tensor] = None,
-                       k_rope_offset: Optional[Tensor] = None,
-                       c_kv_offset: Optional[Tensor] = None,
-                       v: Optional[Tensor] = None,
                        epsilon: float = 1e-5,
                        cache_mode: str = 'Norm',
                        is_output_kv: bool = False,
