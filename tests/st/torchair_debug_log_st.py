@@ -267,7 +267,7 @@ class TestLogDebug(unittest.TestCase):
 
         torchair_root = os.path.join(debug_dir_output, "torchair")
         self.assertTrue(os.path.exists(torchair_root), msg=f"torchair directory does not exist: {torchair_root}")
-        torchair_root_debug_log = os.join.path(torchair_root, "debug.log")
+        torchair_root_debug_log = os.path.join(torchair_root, "debug.log")
         self.assertTrue(os.path.exists(torchair_root_debug_log), msg=f"debug.log does not exist: {torchair_root_debug_log}")
         with open(torchair_root_debug_log, "r", encoding="utf-8", errors="replace") as log_file:
             log_content = log_file.read()
