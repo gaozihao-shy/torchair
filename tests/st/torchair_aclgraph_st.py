@@ -3016,24 +3016,23 @@ class AclGraphSt(unittest.TestCase):
         captured_output = stdout.getvalue()
         self.assertTrue("After reconstructing fx_graph" in captured_output)  # should be true in real env
 
-        # same graph with valid output ref, no need reconstruct
+        # same graph with mutated_inputs changed, need to rerecapture
         with capture_logger() as stdout:
             res4 = model(x_, c)
         captured_output = stdout.getvalue()
-        self.assertTrue("no need to reconstruct output tensors for" in captured_output)  # should be true in real env
+        self.assertTrue("needs to be recaptured" in captured_output)  # should be true in real env
         
         with capture_logger() as stdout:
             model.linear.weight.data = b
             res5 = model(x_, c)
         captured_output = stdout.getvalue()
-        self.assertTrue("no need to reconstruct output tensors for" in captured_output)  # should be true in real env
+        self.assertTrue("needs to be recaptured" in captured_output)  # should be true in real env
             
-        # same graph with invalid output ref, need reconstruct
         del res1
         with capture_logger() as stdout:
             res1 = model(x, c)
         captured_output = stdout.getvalue()
-        self.assertTrue("After reconstructing fx_graph" in captured_output)
+        self.assertTrue("needs to be recaptured" in captured_output)
         
     def test_aclgraph_userinput_construct_in_share_memory_with_frozen_parameter(self):
         class Model(torch.nn.Module):

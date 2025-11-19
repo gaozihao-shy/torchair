@@ -967,8 +967,9 @@ class AclGraph(object):
                      'memory pool reuse is %s, the memory state is {%s}.',
                      self.name, graph_key, id(self.graph[graph_key]),
                      "enable" if enable_mempool_reuse else "disable", LazyMessage(debug_mem_state))
-        # Will not keep userinputs alive. Always reconstruct userinputs when process inputs.
-        self._graphs_meta[graph_key].retained_userinputs.clear()
+        if enable_mempool_reuse:
+            # Will not keep userinputs alive. Always reconstruct userinputs when process inputs.
+            self._graphs_meta[graph_key].retained_userinputs.clear()
         if enable_mempool_reuse and len(self._graphs_meta) > 1:
             del captured_outputs
         else:
@@ -1002,7 +1003,7 @@ class AclGraph(object):
                         # thus aclgraph will record data_ptr for newly created userinputs, for later reuse.
                         # Weakref of each userinputs is set to None, and will be reconstructed when processing inputs.
                         args_list[input_idx] = torch.empty_like(args_list[input_idx])
-                        # Using retained_userinputs to make sure that args_list is captured. 
+                        # Using retained_userinputs to make sure that args_list is captured.
                         self._graphs_meta[graph_key].retained_userinputs.setdefault(input_idx, args_list[input_idx])
                     else:
                         weak_ref = WeakRef(args_list[input_idx])
@@ -1088,9 +1089,14 @@ class AclGraph(object):
 
     def process_input(self, graph_key, *args: Any):
         # reconstruct inputs
-        # TODO Does it have to reset mem state everytime before inputs reconstruct? 
-        self.set_to_original_state_bofore_reconstruct(graph_key)
-        reconstruct_inputs = self.reconstructed_inputs(graph_key)
+        enable_mempool_reuse = not ("disable_mempool_reuse_in_same_fx" in self.config.keys() and self.config[
+            "disable_mempool_reuse_in_same_fx"] == "1")
+        if enable_mempool_reuse:
+            # No need to reset mem state everytime before inputs reconstruct
+            # self.set_to_original_state_bofore_reconstruct(graph_key)
+            reconstruct_inputs = self.reconstructed_inputs(graph_key)
+        else:
+            reconstruct_inputs = self._graphs_meta[graph_key].retained_userinputs
 
         # foreach copy
         dst_tensors = []
