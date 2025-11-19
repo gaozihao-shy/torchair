@@ -4,7 +4,6 @@ from typing import (
 )
 
 import torch
-import torch_npu
 from torch import Generator, contiguous_format, inf, strided, SymInt
 from torch.types import Device, Number, _bool, _complex, _device, _dtype, _float, _int, _layout, _qscheme, _size
 from torchair._ge_concrete_graph import ge_apis as ge
@@ -72,6 +71,7 @@ def convert_npu_all_gather_quant_mm(
     x2_scale_dtype: int = None,
     meta_outputs: TensorSpec = None
 ):
+    import torch_npu
     transpose_x1 = False
     transpose_x2 = False
     '''NB: npu::npu_all_gather_quant_mm(Tensor self, Tensor x2, str hcom, int world_size, *,
