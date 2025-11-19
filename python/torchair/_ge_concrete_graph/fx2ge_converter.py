@@ -67,7 +67,7 @@ def _mapping_assign_op_to_graph_output(graph: GraphDef):
     """
     Maps Assign operations to graph outputs by updating input references.
 
-    This function identifies Assign nodes in the graph and redirects their 
+    This function identifies Assign nodes in the graph and redirects their
     outputs to existing graph inputs or existing Assign outputs.
 
     Args:
@@ -75,7 +75,7 @@ def _mapping_assign_op_to_graph_output(graph: GraphDef):
 
     Returns:
         Dict[int, int]: Mapping from output reference indices to input indices.
-    """    
+    """
     net_output: OpDef = None  # 输出节点
     net_inputs: Dict[str, int] = {}  # 输入tensor名称到索引的映射
     intput_ops: Dict[int, OpDef] = {}
@@ -152,7 +152,8 @@ _SUPPORT_FORMAT_SET = {
     Format.FORMAT_FRACTAL_NZ.value,
     Format.FORMAT_NCDHW.value,
     Format.FORMAT_NDC1HWC0.value,
-    Format.FORMAT_FRACTAL_Z_3D.value
+    Format.FORMAT_FRACTAL_Z_3D.value,
+    Format.FORMAT_FRACTAL_NZ_C0_8.value
 }
 _DONT_EMPTY_TENSOR_OPT_OPS = {
     'npu_define.reduce_scatter_tensor_uneven.default',
@@ -206,7 +207,7 @@ def _get_converter(name: Callable):
 
     Returns:
         Callable: The associated converter function or None if not found.
-    """    
+    """
     if name not in _CONVERTERS:
         from torchair._ge_concrete_graph.ge_converter import custom
         if hasattr(name, "_ge_converter"):
@@ -223,7 +224,7 @@ def get_meta_outputs(meta_outputs):
 
     Returns:
         List[Any]: List of tensor specifications.
-    """    
+    """
     if isinstance(meta_outputs, (list, tuple)):
         return [get_meta_outputs(meta_output) for meta_output in meta_outputs]
     return TensorSpec(meta_outputs)
@@ -236,7 +237,7 @@ def set_ge_outputs(ge_outputs, meta_outputs):
     Args:
         ge_outputs: The GE output(s) to update.
         meta_outputs: The meta outputs providing metadata.
-    """    
+    """
     if isinstance(ge_outputs, ge.Tensor):
         ge_outputs.set_meta(meta_outputs, ge_outputs)
     elif isinstance(ge_outputs, int):
@@ -264,7 +265,7 @@ def _wrap_converter(converter: Callable):
 
     Returns:
         Callable: The wrapped converter function.
-    """    
+    """
     @functools.wraps(converter)
     def wrapped_converter(*args, **kwargs):
         meta_outputs = None
@@ -290,7 +291,7 @@ class ExportSuccess(Exception):
 class Converter:
     """
     Base class for converting PyTorch operations to GE operations.
-    """    
+    """
     compile_backend = None
     result_checker = None
 
@@ -308,7 +309,7 @@ class Converter:
 
         Returns:
             Any: The registered converter.
-        """        
+        """
         wrapped_converter = _wrap_converter(converter)
         if 'meta_outputs' in inspect.signature(converter).parameters:
             wrapped_converter.require_meta = True
@@ -361,7 +362,7 @@ def register_fx_node_ge_converter(aten_op):
 
     Returns:
         Callable: Empty function if aten_op is None, else the Converter instance.
-    """    
+    """
     if aten_op is None:
         return empty_function
     return Converter(aten_op)
@@ -480,7 +481,7 @@ def _update_internal_format_from_inputs(graph: GraphDef, runtime_inputs):
            you need to specify origin_fmt NCHW of the filter node, as shown in Figure 2.
         '''
         origin_format = None
-        if npu_format == Format.FORMAT_FRACTAL_NZ.value:
+        if npu_format == Format.FORMAT_FRACTAL_NZ.value or npu_format == Format.FORMAT_FRACTAL_NZ_C0_8.value:
             origin_format = Format.FORMAT_ND.value
         elif npu_format == Format.FORMAT_FRACTAL_Z.value or npu_format == Format.FORMAT_NC1HWC0.value:
             origin_format = Format.FORMAT_NCHW.value
@@ -616,11 +617,11 @@ class GeConcreteGraph(ConcreteGraphBase):
     """
     GeConcreteGraph represents a concrete computation graph optimized for Ascend NPU devices.
     It extends the base ConcreteGraphBase to provide GE-specific compilation and execution capabilities.
-    
+
     Args:
         config (CompilerConfig): Configuration object for compiler settings.
         name (str, optional): Name of the graph. Defaults to "graph".
-    """       
+    """
     def __init__(self, config: CompilerConfig, name=None):
         self._graph = GeGraph(name=name)
         self._fx_outputs = []
@@ -640,29 +641,29 @@ class GeConcreteGraph(ConcreteGraphBase):
         self._all_meta_tensor_input = {}
         self._fx_graph = None
         self._has_empty_tensor = False
-        self._scope_attr_ctx = threading.local()        
+        self._scope_attr_ctx = threading.local()
         self._muti_stream_op_order = defaultdict(list)
-        self._wait_control_edges = defaultdict(list)         
+        self._wait_control_edges = defaultdict(list)
         _, global_compile_options = self._normalize_ge_option()
         initialize_graph_engine(global_compile_options)
 
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
         """
         Executes the graph with the provided inputs.
-        
+
         This method handles input processing, graph execution, and output retrieval.
         It supports dynamic shape handling, reference data management, and automatic tuning.
-        
+
         Args:
             *args: Variable length argument list for graph inputs.
             **kwargs: Arbitrary keyword arguments for graph inputs.
-        
+
         Returns:
             Any: Output tensors from the executed graph.
-        
+
         Raises:
             ExportSuccess: If graph export is triggered during execution.
-        """        
+        """
         enable_event_log = logger.getEffectiveLevel() <= EVENT_LEVEL
         t_begin = time.time() if enable_event_log else 0
         if not self._is_compiled:
@@ -730,10 +731,10 @@ class GeConcreteGraph(ConcreteGraphBase):
         Optimizes the computation graph without relying on runtime information.
         This includes passes like dead data removal, explicit ordering for side-effect nodes,
         and reference data optimization.
-        
+
         Args:
             *sample_args: Sample input arguments for tracing and optimization.
-        """        
+        """
         from torchair._ge_concrete_graph.graph_pass import remove_dead_data_and_reorder_data_index
         from torchair._ge_concrete_graph.graph_pass import explicit_order_for_side_effect_nodes
         from torchair._ge_concrete_graph.graph_pass import explicit_order_for_cmo
@@ -795,10 +796,10 @@ class GeConcreteGraph(ConcreteGraphBase):
     def compile(self) -> Any:
         """
         Compiles the computation graph into an executable GE graph.
-        
+
         This method finalizes the graph structure and prepares it for execution.
         It ensures all nodes are properly configured and dependencies are resolved.
-        """        
+        """
         if self._is_compiled:
             return
 
@@ -810,17 +811,17 @@ class GeConcreteGraph(ConcreteGraphBase):
     def codegen(self, extend_config, enable_cache=False):
         """
         Generates executable code from the optimized graph.
-        
+
         This method is used for code generation in JIT compilation scenarios.
         It supports caching mechanisms to improve subsequent compilation speed.
-        
+
         Args:
             extend_config (Dict[str, Any]): Additional configuration for code generation.
             enable_cache (bool, optional): Flag to enable caching. Defaults to False.
-        
+
         Returns:
             Optional[str]: Generated code as a string if successful, otherwise None.
-        """        
+        """
         from torch._inductor.utils import IndentedBuffer
         if self._config.experimental_config.enable_ref_data or self.config.export.export_mode \
                 or self.config.aoe_config.aoe_mode.value is not None:
@@ -956,18 +957,18 @@ class GeConcreteGraph(ConcreteGraphBase):
     def parse_input(self, target: 'Target', args: Tuple[Argument, ...], kwargs: Dict[str, Any], meta_outputs: Any):
         """
         Parses input metadata during graph construction.
-        
+
         This method processes input tensors and their associated metadata to configure graph inputs.
-        
+
         Args:
             target (Target): The target operation being parsed.
             args (Tuple[Argument, ...]): Input arguments for the target operation.
             kwargs (Dict[str, Any]): Keyword arguments for the target operation.
             meta_outputs (Any): Metadata associated with the operation's outputs.
-        
+
         Returns:
             Any: Processed input data for the graph.
-        """        
+        """
         data_index = self.graph.num_inputs
         self._fx_input_names.append(target)
         if is_sym(meta_outputs):
@@ -1010,18 +1011,18 @@ class GeConcreteGraph(ConcreteGraphBase):
     def parse_output(self, target: 'Target', args: Tuple[Argument, ...], kwargs: Dict[str, Any], meta_outputs: Any):
         """
         Parses output metadata during graph construction.
-        
+
         This method processes output tensors and their associated metadata to configure graph outputs.
-        
+
         Args:
             target (Target): The target operation being parsed.
             args (Tuple[Argument, ...]): Input arguments for the target operation.
             kwargs (Dict[str, Any]): Keyword arguments for the target operation.
             meta_outputs (Any): Metadata associated with the operation's outputs.
-        
+
         Returns:
             Any: Processed output data for the graph.
-        """        
+        """
         if not (isinstance(args, (list, tuple)) and len(args) == 1):
             raise AssertionError("The input args must be list or a tuple, and the length of args must be euqal to 1")
         args = args[0]
@@ -1065,13 +1066,13 @@ class GeConcreteGraph(ConcreteGraphBase):
     def parse_symlist(self, syms):
         """
         Parses a list of symbols (either integers or ValuePack objects) into a list of NPU-compatible symbols.
-        
+
         Args:
             syms (List[Union[int, ValuePack]]): List containing symbols to parse.
-        
+
         Returns:
             List[int]: Parsed list of integer symbols.
-        """        
+        """
         npu_syms = []
         for sym in syms:
             if isinstance(sym, ValuePack):
@@ -1096,15 +1097,15 @@ class GeConcreteGraph(ConcreteGraphBase):
     def parse_node(self, target: 'Target', args: Tuple[Argument, ...], kwargs: Dict[str, Any], meta_outputs: Any):
         """
         Parses individual nodes within the graph during compilation.
-        
+
         This method handles custom operation conversion and optimization passes.
-        
+
         Args:
             target (Target): The target operation being parsed.
             args (Tuple[Argument, ...]): Input arguments for the target operation.
             kwargs (Dict[str, Any]): Keyword arguments for the target operation.
             meta_outputs (Any): Metadata associated with the operation's outputs.
-        
+
         Returns:
             Any: Processed result of the parsed node.
         """
@@ -1115,7 +1116,7 @@ class GeConcreteGraph(ConcreteGraphBase):
         if str(target) == 'air.wait.default':
             self._build_wait_control_edge(args)
             return None
-                
+
         all_zero_and_nosym = all([is_zero_element_tensor(t) and not get_used_syms_in_meta(t)
             for t in flatten_meta_outputs(meta_outputs)])
         if all_zero_and_nosym and (str(target) not in _DONT_EMPTY_TENSOR_OPT_OPS):
@@ -1142,7 +1143,7 @@ class GeConcreteGraph(ConcreteGraphBase):
             kwargs['meta_outputs'] = meta_outputs
         ge_outputs = converter(*args, **kwargs)
         infer_and_gen_sym_shape(target, args, kwargs, ge_outputs, graph.op[num_ops:])
-        self._handle_wait_control_edge(graph.op[num_ops:])        
+        self._handle_wait_control_edge(graph.op[num_ops:])
         if meta_outputs is not None:
             set_ge_outputs(ge_outputs, meta_outputs)
             if hasattr(self._converter_ctx, 'node') and self._converter_ctx.node:
@@ -1222,7 +1223,7 @@ class GeConcreteGraph(ConcreteGraphBase):
                 node_shape = stringify_shape(meta_val.shape)
                 return f'{node.name}: {node_dtype}{node_shape}'
             else:
-                return node.name           
+                return node.name
 
         if node.stack_trace is not None:
             file_line = node.stack_trace.split(' File ')[-1].replace('\n', '')
@@ -1253,12 +1254,12 @@ class GeConcreteGraph(ConcreteGraphBase):
             self._converter_ctx.node = None
 
     @contextmanager
-    def scope_attr_ctx(self, scope_attr_info):        
+    def scope_attr_ctx(self, scope_attr_info):
         try:
             self._scope_attr_ctx.scope_attr = scope_attr_info
             yield
         finally:
-            self._scope_attr_ctx.scope_attr = None              
+            self._scope_attr_ctx.scope_attr = None
 
     def auto_tune(self, inputs: List[Tensor]) -> Any:
         logger.info(f"Start auto tune for round {self._auto_tune_times}")
@@ -1394,7 +1395,7 @@ class GeConcreteGraph(ConcreteGraphBase):
                 target_name = str(target).split(".")[1]
                 if target_name.split("_")[-1] == "functional":
                     target_name.pop()
-                ge_name = "".join(word.capitalize() for word in target_name.split("_")) 
+                ge_name = "".join(word.capitalize() for word in target_name.split("_"))
                 (status, _, _, _) = _torchair.get_registered_ir_def(ge_name)
                 if status == "None":
                     return False
@@ -1420,13 +1421,13 @@ class GeConcreteGraph(ConcreteGraphBase):
                 return True
         else:
             return False
-    
+
     def _has_no_scalar(self, target):
         for arg in target._schema.arguments:
             if isinstance(arg.type, NumberType):
                 return False
         return True
-    
+
     def _generate_converter_log(self, target):
         target_log_name = str(target).split(".")[1]
         if target_log_name.split("_")[-1] == "functional":
@@ -1459,7 +1460,7 @@ class GeConcreteGraph(ConcreteGraphBase):
             if key in ge_outputs_dict.keys():
                 need_clone = True
                 clone_code.append(str(target_args_name[index]) + '= Clone(' + str(target_args_name[index]) + ')')
-        
+
 
         imports = textwrap.dedent('''
         # Auto-generated from {target}, not edit
@@ -1499,10 +1500,10 @@ class GeConcreteGraph(ConcreteGraphBase):
                 ascendir='"' + ''.join(word.capitalize() for word in target_name.split('_')) + '"',
                 ascend_params=", ".join(target_args_name)
             )
-        
+
         code = f"{imports}\n{function}"
         return code
-    
+
 
     def _get_current_stream(self):
         if hasattr(self._scope_attr_ctx, 'scope_attr'):
@@ -1518,7 +1519,7 @@ class GeConcreteGraph(ConcreteGraphBase):
             last_op = self._muti_stream_op_order[current_stream][-1]
             return ControlTensor(last_op).controller
         return 'no_op_before_record'
-   
+
     def _build_wait_control_edge(self, args):
         control_edges = []
         for wait_op_arg in args[0]:
@@ -1526,7 +1527,7 @@ class GeConcreteGraph(ConcreteGraphBase):
                 control_edges.append(wait_op_arg)
             if isinstance(wait_op_arg, GeTensor):
                 control_edges.append(ControlTensor(wait_op_arg.node).controller)
-        # push all control edges generated by 'air.wait.default' to stack on current stream        
+        # push all control edges generated by 'air.wait.default' to stack on current stream
         current_stream = self._get_current_stream()
         self._wait_control_edges[current_stream].extend(control_edges)
         logger.debug(f"push control edges : {control_edges} generated by 'air.wait.default' to stream: {current_stream}")
@@ -1544,5 +1545,5 @@ class GeConcreteGraph(ConcreteGraphBase):
             op = ops[0]
             op.input.extend(control_edges)
             logger.info(f"Add record-wait generated control edges: {control_edges} to op: {op.name}")
-            self._wait_control_edges[stream] = []     
+            self._wait_control_edges[stream] = []
 
