@@ -185,28 +185,28 @@ def _find_ref_ops_and_io_ops(graph: GraphDef):
 
 '''
 * ******************************************************************************************************
-*         input                        Data --------|                  Data       
-*           |                            |          |                    |        
-*           |                        TensorMove     |                    |        
-*           |                            |          |                    |        
-*     Scatter_update_    --->      Scatter(ref op) /      --->     Scatter(ref op) 
-*           |                         |      \    /                      |         
-*       other_op                  other_op    \  /                   other_op      
-*           |                         |      assign                      |         
-*        output                   NET_OUTPUT                         NET_OUTPUT    
+*         input                        Data --------|                  Data
+*           |                            |          |                    |
+*           |                        TensorMove     |                    |
+*           |                            |          |                    |
+*     Scatter_update_    --->      Scatter(ref op) /      --->     Scatter(ref op)
+*           |                         |      \    /                      |
+*       other_op                  other_op    \  /                   other_op
+*           |                         |      assign                      |
+*        output                   NET_OUTPUT                         NET_OUTPUT
 * ******************************************************************************************************
-*         input                     Data --------|              Data --------|              Data       
-*           |                         |          |                |          |                |        
-*           |                     TensorMove     |                |          |                |        
-*           |                         |          |                |          |                |        
-*     Scatter_update_   --->    Scatter(ref op) /    --->   Scatter(ref op) /    --->    Scatter(ref op) 
-*           |                      |      \    /               |      \    /                  |         
-*           |                      |       \  /                |       \  /                   |      
-*           |                      |      assign               |      assign                  |         
-*        output                NET_OUTPUT                   NET_OUTPUT                    NET_OUTPUT    
+*         input                     Data --------|              Data --------|              Data
+*           |                         |          |                |          |                |
+*           |                     TensorMove     |                |          |                |
+*           |                         |          |                |          |                |
+*     Scatter_update_   --->    Scatter(ref op) /    --->   Scatter(ref op) /    --->    Scatter(ref op)
+*           |                      |      \    /               |      \    /                  |
+*           |                      |       \  /                |       \  /                   |
+*           |                      |      assign               |      assign                  |
+*        output                NET_OUTPUT                   NET_OUTPUT                    NET_OUTPUT
 * ******************************************************************************************************
 
-Due to the limitation that the inplace operator cannot directly enter the fx graph, 
+Due to the limitation that the inplace operator cannot directly enter the fx graph,
 it will be converted into a non inplace operator and inplace copy for implementation.
 However, this process will introduce two redundant data copies, so we need to optimize the graph
 as shown in the above figure, to simplify the memory copy in the graph.
@@ -513,3 +513,53 @@ def explicit_order_for_cmo(graph: GeGraph):
     sink_controller = ControlTensor(ordered_nodes[-1]).controller
     if ordered_nodes[-1].name not in [v.split(":")[0] for v in net_output.input]:
         net_output.input.append(sink_controller)
+
+def move_transpose_after_bitcast(graph: GeGraph):
+    # find all QuantBatchMatmulV3 nodes
+    quantmatmul_nodes = [node for node in graph.op if node.type == "QuantBatchMatmulV3"]
+
+    for quantmatmul_node in quantmatmul_nodes:
+        # check if the 2nd input of is Bitcast
+        if len(quantmatmul_node.input) < 2:
+            continue
+        bitcast_output_name = quantmatmul_node.input[1]
+        if "Bitcast" not in bitcast_output_name:
+            continue
+
+        # find the Bitcast node
+        bitcast_name = bitcast_output_name.split(":")[0]
+        bitcast_node = None
+        for node in graph.op:
+            if node.name == bitcast_name and node.type == "Bitcast":
+                bitcast_node = node
+                break
+        if bitcast_node is None:
+            continue
+
+        # check the input of Bitcast is Transpose
+        if len(bitcast_node.input) < 1:
+            continue
+        transpose_output_name = bitcast_node.input[0]
+        if "Transpose" not in transpose_output_name:
+            continue
+
+        # find the Transpose node
+        transpose_name = transpose_output_name.split(":")[0]
+        transpose_node = None
+        for node in graph.op:
+            if node.name == transpose_name and node.type == "Transpose":
+                transpose_node = node
+                break
+        if transpose_node is None:
+            continue
+
+        # save ori input of Transpose
+        original_transpose_input = transpose_node.input[0]
+
+        # update nodes's input
+        bitcast_node.input[0] = original_transpose_input
+        transpose_node.input[0] = f"{bitcast_node.name}:0"
+        quantmatmul_node.input[1] = f"{transpose_node.name}:0"
+
+    return 
+
