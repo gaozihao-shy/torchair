@@ -804,7 +804,7 @@ class AclGraph(object):
             # when falling back to eager, no need to calculate graph key
             return "fallback_to_eager"
 
-        saved_graph_meta = None
+        saved_acl_graph = None
         # get graph key based on unupdated sym input shape or value
         graph_key = self._unupdated_input_func(*args, **kwargs)
         if graph_key in self._graphs_meta.keys():
@@ -814,13 +814,12 @@ class AclGraph(object):
                 logger.debug('The current AclGraph needs to be recaptured for fx_graph %s with graph key {%s}.',
                              self.name, graph_key)
                 # save graph_meta, release resources after recapture
-                saved_graph_meta = self._graphs_meta[graph_key]
+                saved_acl_graph = self._graphs_meta[graph_key].acl_graph
             else:
                 logger.debug('The current AclGraph no needs to be recaptured for fx_graph %s with graph key {%s}.',
                              self.name, graph_key)
                 return graph_key
-        if saved_graph_meta is not None:
-            saved_graph_meta.acl_graph.reset()
+
         # handle retained outputs from last capture when only one graph key and mempool reuse enabled
         enable_mempool_reuse = not ("disable_mempool_reuse_in_same_fx" in self.config.keys() and self.config[
             "disable_mempool_reuse_in_same_fx"] == "1")
@@ -853,9 +852,11 @@ class AclGraph(object):
 
         # Start capture aclgraph instance when the graph key have not been compiled.
         self.compile_for_graph_key(graph_key, *args, **kwargs)
+        if saved_acl_graph is not None:
+            saved_acl_graph.reset()
 
         return graph_key
-    
+
     def get_stale_list_from_weakref(self):
         # get alive stale outputs depending on num of graph key
         stale_storage_set = set()
