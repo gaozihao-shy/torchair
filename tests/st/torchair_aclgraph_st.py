@@ -2885,6 +2885,7 @@ class AclGraphSt(unittest.TestCase):
             "aot_backward_graph_after_post_grad_custom_post_pass.txt",
             "aot_backward_graph_after_apply_event_closure_with_multi_stream.txt",
             "aot_backward_graph_after_apply_event_record.txt",
+            "aot_backward_graph_after_eliminate_dead_code.txt",
             "aot_backward_graph_after_reinplace_inplaceable_ops_pass.txt",
             "aot_backward_graph_after_replace_dynamic_workspace_ops.txt",
             "aot_backward_graph_after_reinplace_input_mutated_ops.txt",
