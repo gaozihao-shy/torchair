@@ -995,12 +995,11 @@ class AclGraph(object):
                     # save userinputs meta info and weakref
                     if isinstance(args_list[input_idx], torch.Tensor):
                         weak_ref = WeakRef(None)
-                        if enable_mempool_reuse:
-                            # inputs which share same data_ptr should have same untyped_storaged —— no need to handle
-                            # swap data_ptr in args_list[input_idx] to data_ptr generated from torch.empty_like for capture, thus
-                            # aclgraph will record data_ptr for newly created userinputs, for later reuse.
-                            args_list[input_idx] = torch.empty_like(args_list[input_idx])
-                            self._graphs_meta[graph_key].retained_userinputs.setdefault(input_idx, args_list[input_idx])
+                        # inputs which share same data_ptr should have same untyped_storaged —— no need to handle
+                        # swap data_ptr in args_list[input_idx] to data_ptr generated from torch.empty_like for capture, thus
+                        # aclgraph will record data_ptr for newly created userinputs, for later reuse.
+                        args_list[input_idx] = torch.empty_like(args_list[input_idx])
+                        self._graphs_meta[graph_key].retained_userinputs.setdefault(input_idx, args_list[input_idx])
                     else:
                         weak_ref = WeakRef(args_list[input_idx])
                     self._graphs_meta[graph_key].userinputs_weakref.setdefault(input_idx, weak_ref)
@@ -1072,11 +1071,8 @@ class AclGraph(object):
 
     def process_input(self, graph_key, *args: Any):
         # reconstruct inputs
-        enable_mempool_reuse = not ("disable_mempool_reuse_in_same_fx" in self.config.keys() and self.config[
-            "disable_mempool_reuse_in_same_fx"] == "1")
-        if enable_mempool_reuse:
-            self.set_to_original_state_bofore_reconstruct(graph_key)
-            reconstruct_inputs = self.reconstructed_inputs(graph_key)
+        self.set_to_original_state_bofore_reconstruct(graph_key)
+        reconstruct_inputs = self.reconstructed_inputs(graph_key)
 
         # foreach copy
         dst_tensors = []
@@ -1084,7 +1080,8 @@ class AclGraph(object):
         for input_name, input_idx in self._user_inputs_mapping.items():
             if input_name in self._mutated_user_inputs:
                 continue
-            if enable_mempool_reuse:
+            # TODO
+            if reconstruct_inputs:
                 capture_input = reconstruct_inputs[input_idx]
             else:
                 capture_input = self.graphs_meta[graph_key].retained_userinputs[input_idx]
