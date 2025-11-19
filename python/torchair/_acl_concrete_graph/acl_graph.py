@@ -959,7 +959,8 @@ class AclGraph(object):
         with record_function("acl_graph_capture"):
             captured_outputs = self.capture(graph_key, *args, **kwargs)
 
-        # The captured output tensors will not be held indefinitely and its will be terminated after this capture.
+        # The captured output and input tensors will not be held indefinitely
+        # and they will be terminated after this capture.
         self._graphs_meta[graph_key].mem_state_after_capture = torch_npu._C._npu_getCheckpointState(self.device,
                                                                                                     self.pool)
         logger.debug('After capturing fx_graph %s for graph key{%s} to AclGraph{id: %s}, '
@@ -996,15 +997,18 @@ class AclGraph(object):
                     # save userinputs meta info and weakref
                     if isinstance(args_list[input_idx], torch.Tensor):
                         weak_ref = WeakRef(None)
-                        # inputs which share same data_ptr should have same untyped_storaged —— no need to handle
-                        # swap data_ptr in args_list[input_idx] to data_ptr generated from torch.empty_like for capture, thus
-                        # aclgraph will record data_ptr for newly created userinputs, for later reuse.
+                        # Every userinputs will have its own data_ptr, which will not be shared with other userinputs.
+                        # Swap data_ptr in args_list[input_idx] to data_ptr generated from torch.empty_like for capture,
+                        # thus aclgraph will record data_ptr for newly created userinputs, for later reuse.
+                        # Weakref of each userinputs is set to None, and will be reconstructed when processing inputs.
                         args_list[input_idx] = torch.empty_like(args_list[input_idx])
+                        # Using retained_userinputs to make sure that args_list is captured. 
                         self._graphs_meta[graph_key].retained_userinputs.setdefault(input_idx, args_list[input_idx])
                     else:
                         weak_ref = WeakRef(args_list[input_idx])
                     self._graphs_meta[graph_key].userinputs_weakref.setdefault(input_idx, weak_ref)
-                    self._graphs_meta[graph_key].userinputs_meta.setdefault(input_idx, get_tensor_metadata(args_list[input_idx]))
+                    self._graphs_meta[graph_key].userinputs_meta.setdefault(input_idx,
+                                                                            get_tensor_metadata(args_list[input_idx]))
                 captured_outputs = captured_interpreter.run(*args_list, **kwargs)
                 self._updated_node_infos = captured_interpreter.captured_node_infos
 
@@ -1019,18 +1023,15 @@ class AclGraph(object):
                 for input_name, input_idx in self._user_inputs_mapping.items():
                     if input_name in self._mutated_user_inputs:
                         continue
-                    # save userinputs meta info and weakref
                     if isinstance(args_list[input_idx], torch.Tensor):
                         weak_ref = WeakRef(None)
-                        # inputs which share same data_ptr should have same untyped_storaged —— no need to handle
-                        # swap data_ptr in args_list[input_idx] to data_ptr generated from torch.empty_like for capture, thus
-                        # aclgraph will record data_ptr for newly created userinputs, for later reuse.
                         args_list[input_idx] = torch.empty_like(args_list[input_idx])
                         self._graphs_meta[graph_key].retained_userinputs.setdefault(input_idx, args_list[input_idx])
                     else:
                         weak_ref = WeakRef(args_list[input_idx])
                     self._graphs_meta[graph_key].userinputs_weakref.setdefault(input_idx, weak_ref)
-                    self._graphs_meta[graph_key].userinputs_meta.setdefault(input_idx, get_tensor_metadata(args_list[input_idx]))
+                    self._graphs_meta[graph_key].userinputs_meta.setdefault(input_idx,
+                                                                            get_tensor_metadata(args_list[input_idx]))
                 captured_outputs = self.fx_forward(*args, node_info=self._updated_node_infos, is_capturing=True,
                                                    **kwargs)
                 for i, _ in enumerate(self._updated_node_infos):
@@ -1087,6 +1088,7 @@ class AclGraph(object):
 
     def process_input(self, graph_key, *args: Any):
         # reconstruct inputs
+        # TODO Does it have to reset mem state everytime before inputs reconstruct? 
         self.set_to_original_state_bofore_reconstruct(graph_key)
         reconstruct_inputs = self.reconstructed_inputs(graph_key)
 
