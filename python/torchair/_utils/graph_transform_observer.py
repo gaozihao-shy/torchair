@@ -5,6 +5,7 @@ from torch._dynamo.utils import get_debug_dir
 from torch.fx.graph_module import GraphModule
 from torchair._ge_concrete_graph.utils import dump_graph
 from torchair.ge._ge_graph import GeGraph
+from torchair._utils.path_manager import PathManager
 
 debug_ctx = threading.local()
 
@@ -139,9 +140,9 @@ def dump_fx_safety(gm, file_path: str = None):
     """
     Save the FX graph txt.
     """
-    dir_path = os.path.dirname(file_path)
-    if not os.path.exists(dir_path):
-        os.makedirs(dir_path) 
+    if file_path is None:
+        return
+    PathManager.check_path_writeable_and_safety(file_path)
 
     graph_str = gm.print_readable(False)
     with open(file_path, "w", encoding="utf-8") as f:
