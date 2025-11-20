@@ -525,10 +525,6 @@ def construct_and_add_output(node: fx.Node, graph_module: fx.GraphModule, kwargs
     if registered_outputs_len == 0:
         raise RuntimeError(f"Current node[{node.target}] do not have outputs in registered info, "
                            f"skip construct and add outputs.", )
-
-    if not hasattr(node, "meta") or 'val' not in node.meta:
-        raise RuntimeError(f"Current node[{node.target}] do not have meta attr or have val in meta, "
-                           f"skip construct and add outputs.", )
         
     meta_outputs = node.meta['val']
     if not isinstance(meta_outputs, (tuple, list)):
@@ -581,7 +577,8 @@ def replace_dynamic_workspace_ops(graph_module: fx.GraphModule, meta_inputs: Lis
         with graph_module.graph.inserting_before(node):
             node_kwargs = dict(node.kwargs)
             workspace_node = construct_and_add_workspace(node, graph_module, node_kwargs)
-            output_node = construct_and_add_output(node, graph_module, node_kwargs, sym_inputs_2_node)
+            if hasattr(node, "meta") and 'val' in node.meta:
+                output_node = construct_and_add_output(node, graph_module, node_kwargs, sym_inputs_2_node)
             out_run_node = graph_module.graph.call_function(_REPLACE_FUNC_MAP[node.target].out_operator,
                                                             args=node.args, kwargs=node_kwargs)
             logger.debug("Original fx node[name: %s][type: %s] is replaced by "
