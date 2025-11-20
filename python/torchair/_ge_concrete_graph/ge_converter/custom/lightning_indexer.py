@@ -3,7 +3,6 @@ from typing import (
     Union, overload,
 )
 import torch
-import torch_npu
 from torch import Generator, contiguous_format, inf, strided, SymInt
 from torch.types import Device, Number, _bool, _complex, _device, _dtype, _float, _int, _layout, _qscheme, _size
 import torchair
@@ -51,7 +50,7 @@ def convert_npu_lightning_indexer(
                "next_tokens": attr.Int(next_tokens),
                "return_value": attr.Bool(return_value),
                },
-        outputs=['sparse_indices',
-                 'sparse_values',
+        outputs=["sparse_indices",
+                 "sparse_values",
                 ]
     )
