@@ -730,10 +730,12 @@ class AclConcreteGraph(ConcreteGraphBase):
                 # 动态符号指范围[2,intMax],我们使用2+符号index来赋值给这个符号,构造一个泛化后的真值
                 rand_int_sym = 2
                 for name, idx in self._all_sym_input_idx.items():
-                    if str(name).isdigit() or not isinstance(name, sympy.Symbol):
-                        continue
-                    input_code.writeline(f'{self._fx_input_names[idx]} = {rand_int_sym + idx}')
-                    input_code.writeline(f'{str(name)} = {self._fx_input_names[idx]}')
+                    if isinstance(name, sympy.Symbol):
+                        input_code.writeline(f'{self._fx_input_names[idx]} = {rand_int_sym + idx}')
+                        input_code.writeline(f'{str(name)} = {self._fx_input_names[idx]}')
+                    else:
+                        # 符号表达式
+                        input_code.writeline(f'{self._fx_input_names[idx]} = {str(name)}')
 
             # tensor对象的构建(包含parameter和用户入参)
             for idx, meta in self._all_meta_tensor_input.items():
