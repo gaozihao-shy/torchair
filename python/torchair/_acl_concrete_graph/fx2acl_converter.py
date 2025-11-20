@@ -283,7 +283,6 @@ class AclConcreteGraph(ConcreteGraphBase):
 
         if self.config.debug.graph_dump.enabled:
             self.dump(self.config.debug.graph_dump.full_path(f"dynamo_optimized_{self.fx_graph_name}"))
-
         # get info for get_unupdated_input_fn and get_updated_ops_fn from fx_graph
         from torchair._acl_concrete_graph.acl_graph import get_unupdated_sym_input_index, get_updated_ops_rulers_param
         self._aclgraph_cache_info.unupdated_sym_input_index = get_unupdated_sym_input_index(self.fx_graph)
@@ -299,7 +298,9 @@ class AclConcreteGraph(ConcreteGraphBase):
                                                     _stream_scope_enter_nodes_dict,
                                                     _stream_scope_exit_nodes_list)
         logger.debug('Original fx_forward is: %s', self.fx_graph.code)
-        self._aclgraph_manager = AclGraph(fx_graph=self.fx_graph, config=configs)
+        from torchair.npu_fx_compiler import _compile_py_code
+        ge_mod = _compile_py_code(self._fx_forward)
+        self._aclgraph_manager = AclGraph(fx_forward=getattr(ge_mod, 'forward'), config=configs)
         self.graph.load(self._aclgraph_cache_info)
 
     def normalize_config(self):

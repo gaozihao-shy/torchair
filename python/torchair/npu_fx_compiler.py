@@ -472,10 +472,8 @@ class _NpuFxCompiler:
         Returns:
             _CompiledFxGraph: Runner wrapping the compiled graph.
         """
-        if self.config.mode.value == "reduce-overhead":
+        if self.config.mode.value == "reduce-overhead" and not self.config.debug.run_eagerly:
             py_code = self.codegen(gm, example_inputs)
-
-            # When using debug.run_eagerly=True, npu compiler will be skipped,return not str
             if not isinstance(py_code, str):
                 return py_code
             _dump_run_codegen(py_code)

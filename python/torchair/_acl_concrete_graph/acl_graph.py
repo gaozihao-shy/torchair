@@ -738,11 +738,7 @@ class AclGraph(object):
 
     def fx_run_eagerly(self, *args: Any, **kwargs: Any) -> Any:
         # No need to confirm whether it is an online case or a cached case
-        if self.fx_graph is not None:
-            callable_fx_func = self.fx_graph
-        else:
-            callable_fx_func = self.fx_forward
-        return callable_fx_func(*args, **kwargs)
+        return self.fx_forward(*args, **kwargs)
 
     def load(self, aclgraph_cache_info: AclGraphCacheInfo):
         # call load before compile
@@ -781,8 +777,7 @@ class AclGraph(object):
             # compile operator kernel based on static shape for better execution performance
             if self.config.get('_aclnn_static_shape_kernel', False):
                 path = self.config.get('_aclnn_static_shape_kernel_build_dir', None)
-                fx_func = self.fx_graph if self.fx_graph is not None else self.fx_forward
-                compile_static_kernel(fx_func, *args, build_dir=path, **kwargs)
+                compile_static_kernel(self.fx_forward, *args, build_dir=path, **kwargs)
 
             self._unupdated_input_func = get_unupdated_input_fn(self._unupdated_sym_input_index)
             self._updated_input_func = get_updated_ops_fn(self._ops_update_rulers)
@@ -965,37 +960,28 @@ class AclGraph(object):
             *args: Input arguments for graph capture.
             **kwargs: Keyword arguments for graph capture.
         """
-        if self.fx_graph is not None:
-            captured_interpreter = UpdatedNodeCaptureInterp(self.fx_graph, self._updated_ops_param)
-            import torch_npu
-            with torch_npu.npu.graph(self.graph[graph_key], pool=self.pool, stream=self.stream,
-                                     capture_error_mode=self.capture_error_mode):
-                captured_outputs = captured_interpreter.run(*args, **kwargs)
-                self._updated_node_infos = captured_interpreter.captured_node_infos
-
-        else:
-            import torch_npu
-            # Clear _updated_node_infos(list of UpdatedNodeInfo objects) before capture.
-            # Each object stores graph task group handles/events for the current capture,
-            # and must be updated on recapture.
-            self._updated_node_infos.clear()
-            with torch_npu.npu.graph(self.graph[graph_key], pool=self.pool, stream=self.stream,
-                                     capture_error_mode=self.capture_error_mode):
-                captured_outputs = self.fx_forward(*args, node_info=self._updated_node_infos, is_capturing=True,
-                                                   **kwargs)
-                for i, _ in enumerate(self._updated_node_infos):
-                    logger.debug("Record the %s th updated node, node name[%s], node func[%s], node args length[%s], "
-                                 "node kwargs length[%s], update param name[%s], update task handle[%s], "
-                                 "update event[%s] in graph.",
-                                 i,
-                                 self._updated_node_infos[i].node_name,
-                                 self._updated_node_infos[i].updated_func,
-                                 len(self._updated_node_infos[i].args),
-                                 len(self._updated_node_infos[i].kwargs),
-                                 self._updated_node_infos[i].updated_param_name,
-                                 self._updated_node_infos[i].handle,
-                                 self._updated_node_infos[i].event
-                                 )
+        import torch_npu
+        # Clear _updated_node_infos(list of UpdatedNodeInfo objects) before capture.
+        # Each object stores graph task group handles/events for the current capture,
+        # and must be updated on recapture.
+        self._updated_node_infos.clear()
+        with torch_npu.npu.graph(self.graph[graph_key], pool=self.pool, stream=self.stream,
+                                 capture_error_mode=self.capture_error_mode):
+            captured_outputs = self.fx_forward(*args, node_info=self._updated_node_infos, is_capturing=True,
+                                               **kwargs)
+            for i, _ in enumerate(self._updated_node_infos):
+                logger.debug("Record the %s th updated node, node name[%s], node func[%s], node args length[%s], "
+                             "node kwargs length[%s], update param name[%s], update task handle[%s], "
+                             "update event[%s] in graph.",
+                             i,
+                             self._updated_node_infos[i].node_name,
+                             self._updated_node_infos[i].updated_func,
+                             len(self._updated_node_infos[i].args),
+                             len(self._updated_node_infos[i].kwargs),
+                             self._updated_node_infos[i].updated_param_name,
+                             self._updated_node_infos[i].handle,
+                             self._updated_node_infos[i].event
+                             )
 
         logger.info('Success to capture fx_graph %s for graph key{%s}. '
                     'Start to run AclGraph{id: %s} with the updated node num {%s}.',
