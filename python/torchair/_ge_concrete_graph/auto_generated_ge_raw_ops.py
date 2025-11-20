@@ -81354,6 +81354,7 @@ def GroupedMatmulSwigluQuantV2(x: Tensor,
         .output("y_scale", "DT_FLOAT")
     )
 
+
 # This api is auto-generated from IR RecurrentGatedDeltaRule
 @auto_convert_to_tensor([False, False, False, False, False, False, False], [False, False, False, False, False, False, False])
 def RecurrentGatedDeltaRule(
@@ -81368,7 +81369,7 @@ def RecurrentGatedDeltaRule(
     g: Optional[Tensor] = None,
     gk: Optional[Tensor] = None,
     num_accepted_tokens: Optional[Tensor] = None,
-    scale: float = None,
+    scale: float = 1.0,
     dependencies=[],
     node_name=None):
 

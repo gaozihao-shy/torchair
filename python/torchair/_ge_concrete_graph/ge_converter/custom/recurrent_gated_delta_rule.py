@@ -23,6 +23,7 @@ from torchair._ge_concrete_graph.fx2ge_converter import register_fx_node_ge_conv
 from torchair.ge._ge_graph import Tensor, TensorSpec, torch_type_to_ge_type
 from torchair._ge_concrete_graph.utils import dtype_promote
 
+
 @register_fx_node_ge_converter(torch.ops.npu.npu_recurrent_gated_delta_rule.default)
 def conveter_npu_recurrent_gated_delta_rule(
     query: Tensor,
@@ -51,6 +52,7 @@ def conveter_npu_recurrent_gated_delta_rule(
         gk=gk,
         num_accepted_tokens=num_accepted_tokens,
         scale=scale)
+
 
 @register_fx_node_ge_converter(torch.ops.npu.npu_recurrent_gated_delta_rule_functional.default)
 def conveter_npu_recurrent_gated_delta_rule_functional(
