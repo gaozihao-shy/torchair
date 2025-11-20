@@ -81372,6 +81372,23 @@ def RecurrentGatedDeltaRule(
     scale: float = 1.0,
     dependencies=[],
     node_name=None):
+    """
+    REG_OP(RecurrentGatedDeltaRule)\n
+      .INPUT(query, TensorType({DT_BF16}))\n
+      .INPUT(key, TensorType({DT_BF16}))\n
+      .INPUT(value, TensorType({DT_BF16}))\n
+      .INPUT(beta, TensorType({DT_BF16}))\n
+      .INPUT(state, TensorType({DT_BF16}))\n
+      .INPUT(actual_seq_lengths, TensorType({DT_INT32}))\n
+      .INPUT(ssm_state_indices, TensorType({DT_INT32}))\n
+      .OPTIONAL_INPUT(g, TensorType({DT_FLOAT}))\n
+      .OPTIONAL_INPUT(gk, TensorType({DT_FLOAT}))\n
+      .OPTIONAL_INPUT(num_accepted_tokens, TensorType({DT_INT32}))\n
+      .OUTPUT(out, TensorType({DT_BF16}))\n
+      .OUTPUT(state, TensorType({DT_BF16}))\n
+      .ATTR(scale_value, Float, 1.0)\n
+      .OP_END_FACTORY_REG(RecurrentGatedDeltaRule)
+    """
 
     op = get_default_ge_graph().op.add()
     op.type = "RecurrentGatedDeltaRule"
