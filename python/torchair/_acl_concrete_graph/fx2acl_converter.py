@@ -533,8 +533,9 @@ class AclConcreteGraph(ConcreteGraphBase):
                     if acl_graph.fallback_to_eager:
                         with record_function("fx_run_eagerly"):
                             return acl_graph.fx_run_eagerly(*args, **kwargs)
-
-                    acl_graph.process_input(fn_key, *args)
+                            
+                    with record_function("process_input"):
+                        acl_graph.process_input(fn_key, *args)
 
                     with record_function("acl_graph_replay"):
                         acl_graph.run(fn_key, *args)
