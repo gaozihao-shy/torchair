@@ -18,6 +18,7 @@ from torch.profiler import record_function
 
 from torchair.core.utils import logger
 from torchair.scope._scope_attr import guard_with_user_stream_scope
+from torchair._utils.graph_transform_observer import DebugContext
 from torchair._acl_concrete_graph.utils import reconstruct_args_kwargs
 from torchair._acl_concrete_graph.utils import (debug_mem_state, LazyMessage, WeakRef, GraphMeta, get_tensor_metadata,
                                                 reconstruct_from_tensor_metadata, reconstruct_args_kwargs)
@@ -804,7 +805,7 @@ class AclGraph(object):
             # when falling back to eager, no need to calculate graph key
             return "fallback_to_eager"
 
-        saved_graph_meta = None
+        saved_acl_graph = None
         # get graph key based on unupdated sym input shape or value
         graph_key = self._unupdated_input_func(*args, **kwargs)
         if graph_key in self._graphs_meta.keys():
@@ -814,11 +815,24 @@ class AclGraph(object):
                 logger.debug('The current AclGraph needs to be recaptured for fx_graph %s with graph key {%s}.',
                              self.name, graph_key)
                 # save graph_meta, release resources after recapture
-                saved_graph_meta = self._graphs_meta[graph_key]
+                saved_acl_graph = self._graphs_meta[graph_key].acl_graph
             else:
                 logger.debug('The current AclGraph no needs to be recaptured for fx_graph %s with graph key {%s}.',
                              self.name, graph_key)
                 return graph_key
+
+        # handle retained outputs from last capture when only one graph key and mempool reuse enabled
+        enable_mempool_reuse = not ("disable_mempool_reuse_in_same_fx" in self.config.keys() and self.config[
+            "disable_mempool_reuse_in_same_fx"] == "1")
+        if enable_mempool_reuse and len(self._graphs_meta) == 1:
+            (last_graph_key,) = self._graphs_meta.keys()
+            if graph_key != last_graph_key:
+                # reset output weakref from last capture to retained outputs
+                for idx, retained_output in enumerate(self._graphs_meta[last_graph_key].retained_outputs):
+                    output_ref = self._graphs_meta[last_graph_key].outputs_weakref[idx]()
+                    if output_ref is None or isinstance(output_ref, torch.Tensor):
+                        self._graphs_meta[last_graph_key].outputs_weakref[idx].swap_weakref(retained_output)
+            self._graphs_meta[last_graph_key].retained_outputs = None
 
         # Before recapture a new aclgraph for another graph key, check static capture size limit.
         # If the number of captured aclgraphs exceeds the limit, we will fall back to eager execution.
@@ -839,10 +853,32 @@ class AclGraph(object):
 
         # Start capture aclgraph instance when the graph key have not been compiled.
         self.compile_for_graph_key(graph_key, *args, **kwargs)
-        if saved_graph_meta is not None:
-            saved_graph_meta.acl_graph.reset()
+        if saved_acl_graph is not None:
+            saved_acl_graph.reset()
 
         return graph_key
+
+    def get_stale_list_from_weakref(self):
+        # get alive stale outputs depending on num of graph key
+        stale_storage_set = set()
+        if len(self._graphs_meta) == 1:
+            (last_graph_key,) = self._graphs_meta.keys()
+            for output_ref in self._graphs_meta[last_graph_key].outputs_weakref:
+                ref = output_ref()
+                if ref is None or not isinstance(ref, torch.Tensor):
+                    continue
+                stale_storage_set.add(ref.untyped_storage()._cdata)
+            return list(stale_storage_set)
+            
+        for key, _ in self._graphs_meta.items():
+            if self._graphs_meta[key].outputs_weakref is None:
+                continue
+            for output_ref in self._graphs_meta[key].outputs_weakref:
+                ref = output_ref()
+                if ref is not None and isinstance(ref, torch.Tensor) and \
+                        ref.untyped_storage()._cdata in self.stale_storages_ptr:
+                    stale_storage_set.add(ref.untyped_storage()._cdata)
+        return list(stale_storage_set)
 
     def reset_captured_graph(self):
         # Do sync before we reset all captured aclgraphs, just like what was done before capture
@@ -869,19 +905,10 @@ class AclGraph(object):
             **kwargs: Keyword arguments for FX graph.
         """
 
-        import torch_npu
         # get stale storages from last run for current fx graph
-        stale_storage_set = set()
-        for key, _ in self._graphs_meta.items():
-            if self._graphs_meta[key].outputs_weakref is None:
-                continue
-            for output_ref in self._graphs_meta[key].outputs_weakref:
-                ref = output_ref()
-                if ref is not None and isinstance(ref, torch.Tensor) and \
-                        ref.untyped_storage()._cdata in self.stale_storages_ptr:
-                    stale_storage_set.add(ref.untyped_storage()._cdata)
-        stale_storages = list(stale_storage_set)
+        stale_storages = self.get_stale_list_from_weakref()
 
+        import torch_npu
         self._graphs_meta[graph_key] = GraphMeta(graph_key=graph_key,
                                                  acl_graph=torch_npu.npu.NPUGraph(),
                                                  replay_func=None,
@@ -897,9 +924,10 @@ class AclGraph(object):
                      id(self.graph[graph_key]), self.name, graph_key)
 
         # set to common original memory state before capture
+        # only enable mempool reuse when graph key exceeds 1
         enable_mempool_reuse = not ("disable_mempool_reuse_in_same_fx" in self.config.keys() and self.config[
             "disable_mempool_reuse_in_same_fx"] == "1")
-        if enable_mempool_reuse:
+        if enable_mempool_reuse and len(self._graphs_meta) > 1:
             logger.debug('Start setting to original memory state for fx_graph %s with graph key{%s}. '
                          'The stale storage is %s, and the current memory state is {%s}.',
                          self.name, graph_key, stale_storages, LazyMessage(debug_mem_state))
@@ -922,9 +950,11 @@ class AclGraph(object):
                      self.name, graph_key, id(self.graph[graph_key]),
                      "enable" if enable_mempool_reuse else "disable", LazyMessage(debug_mem_state))
 
-        if enable_mempool_reuse:
+        if enable_mempool_reuse and len(self._graphs_meta) > 1:
+            # delete outputs when mempool reuse enabled
             del captured_outputs
         else:
+            # retain graph output when only one graph key or mempool reuse disabled
             self._graphs_meta[graph_key].retained_outputs = captured_outputs
 
     def capture(self, graph_key, *args: Any, **kwargs: Any):
@@ -936,11 +966,6 @@ class AclGraph(object):
             *args: Input arguments for graph capture.
             **kwargs: Keyword arguments for graph capture.
         """
-        sync_launch_env = os.getenv("ASCEND_LAUNCH_BLOCKING", "0")
-        if sync_launch_env == "1":
-            raise RuntimeError(f"Stream synchronization is unsupported when capturing task for AclGraph. "
-                               f"Please unset ASCEND_LAUNCH_BLOCKING env variable before capture.")
-
         if self.fx_graph is not None:
             captured_interpreter = UpdatedNodeCaptureInterp(self.fx_graph, self._updated_ops_param)
             import torch_npu
@@ -977,6 +1002,15 @@ class AclGraph(object):
                     'Start to run AclGraph{id: %s} with the updated node num {%s}.',
                     self.name, graph_key, id(self.graph[graph_key]), len(self._updated_node_infos))
 
+        if os.getenv("TORCH_COMPILE_DEBUG", "0") == "1":
+            try:
+                dir_path = DebugContext.current_path()
+                os.makedirs(dir_path, exist_ok=True)
+                file_name = f"{self.name}_{id(self.graph[graph_key])}.json"
+                self.graph[graph_key].debug_dump(os.path.join(dir_path, file_name))
+            except Exception:
+                logger.exception("Aclgraph for fx_graph %s json debug dump failed", self.name)
+
         # save outputs meta info and weakref
         for output_iter in captured_outputs:
             if isinstance(output_iter, torch.Tensor):
@@ -996,9 +1030,19 @@ class AclGraph(object):
         return captured_outputs
 
     def process_input(self, graph_key, *args: Any):
+        dst_tensors = []
+        src_tensors = []
         for idx in self._user_inputs_mapping.values():
-            if self.graphs_meta[graph_key].captured_inputs[idx].data_ptr() != args[idx].data_ptr():
-                self.graphs_meta[graph_key].captured_inputs[idx].copy_(args[idx])
+            capture_input = self.graphs_meta[graph_key].captured_inputs[idx]
+            replay_arg = args[idx]
+            if capture_input.data_ptr() != replay_arg.data_ptr():
+                dst_tensors.append(capture_input)
+                src_tensors.append(replay_arg)
+        if len(dst_tensors) > 1:
+            torch._foreach_copy_(dst_tensors, src_tensors, non_blocking=True)
+        elif len(dst_tensors) == 1:
+            dst_tensors[0].copy_(src_tensors[0])
+
 
     def run(self, graph_key, *args, **kwargs):
         self._graphs_meta[graph_key].replay_func(*args, **kwargs)
@@ -1032,6 +1076,13 @@ class AclGraph(object):
             # When no mempool reuse in same fx, the retained outputs no need to reconstruct.
             logger.debug('When config.debug.aclgraph.disable_mempool_reuse_in_same_fx is True, '
                          'no mempool reuse in fx_graph %s for graph key{%s}, all the outputs are retained.',
+                         self.name, graph_key)
+            return self._graphs_meta[graph_key].retained_outputs
+
+        if len(self.graphs_meta) == 1:
+            # no need to reconstruct output when only one graph key
+            logger.debug('When mempool reuse is enabled in fx_graph %s for graph key{%s} '
+                         'and there is only one graph meta captured, all the outputs are retained.',
                          self.name, graph_key)
             return self._graphs_meta[graph_key].retained_outputs
 
