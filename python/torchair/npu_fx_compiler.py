@@ -409,6 +409,7 @@ class _CompiledFxGraph:
 
     def __init__(self, runner: Callable):
         self.runner = runner
+        self.runKernel = self.get_run_kernel()
 
     def __call__(self, *args, **kwargs):
         with record_function("npu_fx_compiler inference"):
@@ -419,7 +420,7 @@ class _CompiledFxGraph:
                 for k, v in kwargs.items():
                     logger.debug('  input %s: %s', k, _summary(v))
 
-            gm_result = self.runner(*args, **kwargs)
+            gm_result = self.runKernel(*args, **kwargs)
 
             if logger.isEnabledFor(logging.DEBUG):
                 logger.debug('runtime outputs')
@@ -434,13 +435,31 @@ class _CompiledFxGraph:
             raise RuntimeError(f'Unsupported artifacts version: {artifacts.version}, '
                                f'expected: {_CompiledFxArtifacts.version}.')
         compiled_mod = _compile_py_code(artifacts.py_code)
-        return _CompiledFxGraph(getattr(compiled_mod, 'kernel'))
+        return getattr(compiled_mod, 'kernel')
 
     def dump_artifacts(self):
         if not hasattr(self.runner, 'codegen'):
             raise RuntimeError(f'Compiled fx type {self.runner} does not support serialize.')
         code = self.runner.codegen(extend_config={})
         return _CompiledFxArtifacts(py_code=code)
+
+   def get_run_kernel(self,config):
+        if config.mode.value == "reduce-overhead" :
+            if not hasattr(self.runner, 'codegen'):
+                logger.warning(f'When enable FX Graph summarizing or dumping, codegen is unsupported.')
+                return self.runner
+
+            code = self.runner.codegen(extend_config={})
+            if code is None:
+                logger.warning(f'There are some configurations that cannot be supported by codegen, skipping codegen.')
+                return self.runner
+            logger.debug('Codegen for %s successfully, code:\n%s.', self.runner.graph.name, code)
+            _dump_run_codegen(code)
+            ge_mod = _compile_py_code(code)
+            return getattr(ge_mod,'kernel')
+        else:
+            return self.runner
+
 
 
 _GLOBAL_GRAPH_ID = 0
@@ -472,13 +491,7 @@ class _NpuFxCompiler:
         Returns:
             _CompiledFxGraph: Runner wrapping the compiled graph.
         """
-        if self.config.mode.value == "reduce-overhead" and not self.config.debug.run_eagerly:
-            py_code = self.codegen(gm, example_inputs)
-            if not isinstance(py_code, str):
-                return py_code
-            _dump_run_codegen(py_code)
-            ge_mod = _compile_py_code(py_code)
-            return getattr(ge_mod, 'kernel')
+
         return self._get_compiled_gm(gm, example_inputs)
 
     @pretty_error_msg
