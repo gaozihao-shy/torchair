@@ -574,11 +574,13 @@ def replace_dynamic_workspace_ops(graph_module: fx.GraphModule, meta_inputs: Lis
         if node.target not in _REPLACE_FUNC_MAP.keys():
             continue
 
+        if not hasattr(node, "meta") or 'val' not in node.meta:
+            continue
+
         with graph_module.graph.inserting_before(node):
             node_kwargs = dict(node.kwargs)
             workspace_node = construct_and_add_workspace(node, graph_module, node_kwargs)
-            if hasattr(node, "meta") and 'val' in node.meta:
-                output_node = construct_and_add_output(node, graph_module, node_kwargs, sym_inputs_2_node)
+            output_node = construct_and_add_output(node, graph_module, node_kwargs, sym_inputs_2_node)
             out_run_node = graph_module.graph.call_function(_REPLACE_FUNC_MAP[node.target].out_operator,
                                                             args=node.args, kwargs=node_kwargs)
             logger.debug("Original fx node[name: %s][type: %s] is replaced by "
