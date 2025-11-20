@@ -6,6 +6,7 @@ import torch
 try:
     import torch_npu
 except ImportError:
+    logger.warning(f'Skip import as can not found torch_npu in current environment')
     pass
 
 from torch._inductor.pattern_matcher import Match
@@ -28,9 +29,19 @@ def _pattern_extra_check(match: Match) -> bool:
             else:
                 non_default_streams.add(current_stream)
                 if len(non_default_streams) > 1:
+                    logger.debug(
+                        f"Cross-stream operation detected in pattern match for Addrmsnormcast. " 
+                        f"Multiple streams found: {non_default_streams}. "
+                        f"Fusion is not supported for cross-stream operations."
+                    )
                     return False
 
     if has_default and len(non_default_streams) > 0:
+        logger.debug(
+            f"Cross-stream operation detected in pattern match for Addrmsnormcast. " 
+            f"Multiple streams found: {non_default_streams}. "
+            f"Fusion is not supported for cross-stream operations."
+        )
         return False
 
     return True
