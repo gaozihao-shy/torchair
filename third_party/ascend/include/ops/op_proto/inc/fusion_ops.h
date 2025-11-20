@@ -615,5 +615,24 @@ REG_OP(GroupedMatmulSwigluQuantV2)
       .OUTPUT(y_scale, TensorType({DT_FLOAT}))
       .OP_END_FACTORY_REG(GroupedMatmulSwigluQuantV2)
 
+/**
+* @brief Function RecurrentGatedDeltaRule.
+*/
+REG_OP(RecurrentGatedDeltaRule)
+      .INPUT(query, TensorType({DT_BF16}))
+      .INPUT(key, TensorType({DT_BF16}))
+      .INPUT(value, TensorType({DT_BF16}))
+      .INPUT(beta, TensorType({DT_BF16}))
+      .INPUT(state, TensorType({DT_BF16}))
+      .INPUT(actual_seq_lengths, TensorType({DT_INT32}))
+      .INPUT(ssm_state_indices, TensorType({DT_INT32}))
+      .OPTIONAL_INPUT(g, TensorType({DT_FLOAT}))
+      .OPTIONAL_INPUT(gk, TensorType({DT_FLOAT}))
+      .OPTIONAL_INPUT(num_accepted_tokens, TensorType({DT_INT32}))
+      .OUTPUT(out, TensorType({DT_BF16}))
+      .OUTPUT(state, TensorType({DT_BF16}))
+      .ATTR(scale_value, Float, 1.0)
+      .OP_END_FACTORY_REG(RecurrentGatedDeltaRule)
+
 } // namespace ge
 #endif  // OPS_BUILT_IN_OP_PROTO_INC_FUSION_OPS_H_
