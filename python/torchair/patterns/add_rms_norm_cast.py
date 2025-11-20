@@ -1,14 +1,10 @@
 __all__ = []
 
 import functools
+import sys
 import torch
 
-try:
-    import torch_npu
-except ImportError:
-    logger.warning(f'Skip import as can not found torch_npu in current environment')
-    pass
-
+from torchair.core.utils import logger
 from torch._inductor.pattern_matcher import Match
 from torch._subclasses.fake_tensor import FakeTensorMode
 from torchair.patterns.pattern_pass_manager import _PatternPassManager
@@ -49,14 +45,19 @@ def _pattern_extra_check(match: Match) -> bool:
 
 @functools.lru_cache(None)
 def _register_addrmsnormcast_pattern(pattern_pass_manager: _PatternPassManager):
+    if 'torch_npu' not in sys.modules:
+        logger.info(f'The pattern pass will only be enabled in a torch npu env.'
+                        'When there is no torch_npu in the env, skip pattern pass.')
+        return
+
     def search_fn(x1, x2, gamma):
-        y, _, xOut = torch_npu.npu_add_rms_norm(x1, x2, gamma)
+        y, _, xOut = torch.ops.npu.npu_add_rms_norm.default(x1, x2, gamma)
         h = y.size(-1)
         y_cast = y.view(-1, h).to(torch.float32)
         return y, xOut, y_cast
     
     def replace_fn(x1, x2, gamma):
-        y_cast, y, _, xOut = torch_npu.npu_add_rms_norm_cast(
+        y_cast, y, _, xOut = torch.ops.npu.npu_add_rms_norm_cast.default(
             x1, x2, gamma
         )
         h = y.size(-1)

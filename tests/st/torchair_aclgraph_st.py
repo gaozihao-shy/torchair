@@ -16,11 +16,18 @@ from torchair.configs.compiler_config import CompilerConfig
 from torchair.core.utils import logger
 from torchair.inference._cache_compiler import CompiledModel, ModelCacheSaver
 from torchair._acl_concrete_graph.utils import reconstruct_args_kwargs, WeakRef, LazyMessage
-from torchair_st_utils import capture_stdout, capture_logger
+from torchair_st_utils import capture_stdout, capture_logger, generate_faked_module
 
 logger.setLevel(logging.DEBUG)
 
 """Start to gen some API patch for AclGraph in st."""
+
+
+import _privateuse1_backend
+
+npu_device = _privateuse1_backend.npu_device()
+torch.utils.rename_privateuse1_backend("npu")
+torch._register_device_module('npu', generate_faked_module())
 
 
 # define stub FA API
@@ -210,7 +217,7 @@ def record_stream():
 
 def current_device():
     logger.debug('[Stub] run stub API current_device.')
-    return "current_device"
+    return 0
     # 无恢复操作
 
 
@@ -295,6 +302,14 @@ class Stub_C:
                                    device=metadata['device'])
 
 
+def _stub_npu_add_rms_norm_default(self, *args, **kwargs):
+    return torch.randn([3, 2]), None, torch.randn([3, 2])
+
+
+def _stub_npu_dynamic_quant_default(self, *args, **kwargs):
+    return torch.randn([3, 2]), torch.randn([3, 2])
+
+
 # define stub submodule
 class StubNpu:
     def __init__(self):
@@ -320,6 +335,12 @@ class StubNpu:
         self.conv = stub_conf
         self._C = Stub_C
         self.amp = StubAmp
+        self.npu_add_rms_norm = types.SimpleNamespace(
+            default=_stub_npu_add_rms_norm_default
+        )
+        self.npu_dynamic_quant = types.SimpleNamespace(
+            default=_stub_npu_dynamic_quant_default
+        )
 
 
 def patch_ops_npu_module(stub_module):
@@ -467,8 +488,6 @@ class AclGraphSt(unittest.TestCase):
         self.stub_module = StubNpu()
 
     def setUp(self) -> None:
-        self.config = CompilerConfig()
-        self.config.experimental_config.enable_op_fusion = False
         self.original_npu_module = patch_ops_npu_module(self.stub_module)
         self.original_torch_point_npu_module = patch_torch_point_npu_module(self.stub_module)
         self.original_torch_npu_module = patch_torch_npu_module(self.stub_module)
@@ -498,8 +517,9 @@ class AclGraphSt(unittest.TestCase):
 
         model = Model()
 
-        self.config.mode = "reduce-overhead"
-        aclgraph_backend = torchair.get_npu_backend(compiler_config=self.config)
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
         model = torch.compile(Model(), backend=aclgraph_backend, dynamic=False)
         x = torch.randn([3, 2])
@@ -517,9 +537,10 @@ class AclGraphSt(unittest.TestCase):
 
         model = Model()
 
-        self.config.mode = "reduce-overhead"
-        self.config.experimental_config.keep_inference_input_mutations = True
-        aclgraph_backend = torchair.get_npu_backend(compiler_config=self.config)
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.experimental_config.keep_inference_input_mutations = True
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
         model = torch.compile(model, backend=aclgraph_backend, dynamic=False)
         x_ = torch.randn([3, 2])
@@ -550,9 +571,10 @@ class AclGraphSt(unittest.TestCase):
 
         model = Model()
 
-        self.config.mode = "reduce-overhead"
-        self.config.experimental_config.keep_inference_input_mutations = False
-        aclgraph_backend = torchair.get_npu_backend(compiler_config=self.config)
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.experimental_config.keep_inference_input_mutations = False
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
         model = torch.compile(model, backend=aclgraph_backend, dynamic=False)
         x_ = torch.randn([3, 2])
@@ -588,9 +610,10 @@ class AclGraphSt(unittest.TestCase):
 
         model = Model()
 
-        self.config.mode = "reduce-overhead"
-        self.config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
-        aclgraph_backend = torchair.get_npu_backend(compiler_config=self.config)
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
         model = torch.compile(Model(), backend=aclgraph_backend, dynamic=True)
         output, indices = F.max_pool1d(
@@ -625,9 +648,10 @@ class AclGraphSt(unittest.TestCase):
 
         model = Model()
 
-        self.config.mode = "reduce-overhead"
-        self.config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
-        aclgraph_backend = torchair.get_npu_backend(compiler_config=self.config)
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
         model = torch.compile(model, backend=aclgraph_backend, dynamic=True)
         x = torch.randn([2, 3, 4, 5])
@@ -655,9 +679,10 @@ class AclGraphSt(unittest.TestCase):
 
         model = Model()
 
-        self.config.mode = "reduce-overhead"
-        self.config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
-        aclgraph_backend = torchair.get_npu_backend(compiler_config=self.config)
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
         model = torch.compile(model, backend=aclgraph_backend, dynamic=True)
         x = torch.randn([4, 3])
@@ -705,10 +730,11 @@ class AclGraphSt(unittest.TestCase):
 
         model = Model()
 
-        self.config.mode = "reduce-overhead"
-        self.config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
-        self.config.debug.aclgraph.enable_output_clone = True
-        aclgraph_backend = torchair.get_npu_backend(compiler_config=self.config)
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        config.debug.aclgraph.enable_output_clone = True
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
         model = torch.compile(Model(), backend=aclgraph_backend, dynamic=True)
         x = torch.randn([5, 2])
@@ -760,9 +786,10 @@ class AclGraphSt(unittest.TestCase):
 
         model = Model()
 
-        self.config.mode = "reduce-overhead"
-        self.config.debug.graph_dump.type = "pbtxt"
-        aclgraph_backend = torchair.get_npu_backend(compiler_config=self.config)
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.graph_dump.type = "pbtxt"
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
         model = torch.compile(Model(), backend=aclgraph_backend, dynamic=False)
         x = torch.randn([3, 2])
@@ -808,7 +835,8 @@ class AclGraphSt(unittest.TestCase):
     def test_ge_with_multi_stream_event(self):
         from torchair._ge_concrete_graph.fx2ge_converter import GeConcreteGraph
         # ignore event in ge mode
-        npu_backend = torchair.get_npu_backend(compiler_config=self.config)
+        config = CompilerConfig()
+        npu_backend = torchair.get_npu_backend(compiler_config=config)
 
         class Model(torch.nn.Module):
             def __init__(self):
@@ -865,8 +893,9 @@ class AclGraphSt(unittest.TestCase):
                         mm_result2 = torch.mm(in3, in4)
                 return add_result, mm_result1, mm_result2
 
-        self.config.mode = "reduce-overhead"
-        aclgraph_backend = torchair.get_npu_backend(compiler_config=self.config)
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
         model = Model()
         opt_model = torch.compile(model, backend=aclgraph_backend, fullgraph=True, dynamic=False)
         x = torch.randn([3, 3])
@@ -956,8 +985,9 @@ class AclGraphSt(unittest.TestCase):
 
     def test_npu_stream_switch_with_tagged_event(self):
         from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
-        self.config.mode = "reduce-overhead"
-        aclgraph_backend = torchair.get_npu_backend(compiler_config=self.config)
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
         ext_event1 = torchair.ops.npu_create_tagged_event(tag="66")
         ext_event2 = torchair.ops.npu_create_tagged_event(tag="77")
 
@@ -1006,8 +1036,9 @@ class AclGraphSt(unittest.TestCase):
 
     def test_npu_stream_switch_with_super_kernel_scope(self):
         from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
-        self.config.mode = "reduce-overhead"
-        aclgraph_backend = torchair.get_npu_backend(compiler_config=self.config)
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
         class Model(torch.nn.Module):
             def __init__(self):
@@ -1055,8 +1086,9 @@ class AclGraphSt(unittest.TestCase):
 
     def test_npu_stream_switch_with_super_kernel_scope_with_nest_scope(self):
         from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
-        self.config.mode = "reduce-overhead"
-        aclgraph_backend = torchair.get_npu_backend(compiler_config=self.config)
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
         class Model(torch.nn.Module):
             def __init__(self):
@@ -1120,8 +1152,9 @@ class AclGraphSt(unittest.TestCase):
                 return add_result, mm_result1, mm_result2
 
         model = Model()
-        self.config.mode = "reduce-overhead"
-        npu_backend_view = torchair.get_npu_backend(compiler_config=self.config)
+        config_view = CompilerConfig()
+        config_view.mode = "reduce-overhead"
+        npu_backend_view = torchair.get_npu_backend(compiler_config=config_view)
         model = torch.compile(model, backend=npu_backend_view, dynamic=False)
         in1 = torch.randn(2, 2)
         in2 = torch.randn(2, 2)
@@ -1155,8 +1188,9 @@ class AclGraphSt(unittest.TestCase):
             C.add_(2)
             return B, C
 
-        self.config.mode = "reduce-overhead"
-        npu_backend_view = torchair.get_npu_backend(compiler_config=self.config)
+        config_view = CompilerConfig()
+        config_view.mode = "reduce-overhead"
+        npu_backend_view = torchair.get_npu_backend(compiler_config=config_view)
         model = torch.compile(func, backend=npu_backend_view, dynamic=False)
 
         with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
@@ -1182,9 +1216,10 @@ class AclGraphSt(unittest.TestCase):
 
         model = Model()
 
-        self.config.mode = "reduce-overhead"
-        self.config.experimental_config.keep_inference_input_mutations = True
-        backend = torchair.get_npu_backend(compiler_config=self.config)
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.experimental_config.keep_inference_input_mutations = True
+        backend = torchair.get_npu_backend(compiler_config=config)
 
         model = torch.compile(model, backend=backend, dynamic=False)
         x = torch.randn([8, 8])
@@ -1215,10 +1250,11 @@ class AclGraphSt(unittest.TestCase):
 
         model = Model()
 
-        self.config.mode = "reduce-overhead"
-        self.config.experimental_config.keep_inference_input_mutations = True
-        self.config.experimental_config.remove_noop_ops = False
-        backend = torchair.get_npu_backend(compiler_config=self.config)
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.experimental_config.keep_inference_input_mutations = True
+        config.experimental_config.remove_noop_ops = False
+        backend = torchair.get_npu_backend(compiler_config=config)
 
         model = torch.compile(model, backend=backend, dynamic=False)
         x = torch.randn([8, 8])
@@ -1249,10 +1285,11 @@ class AclGraphSt(unittest.TestCase):
 
         model = Model()
 
-        self.config.mode = "reduce-overhead"
-        self.config.experimental_config.keep_inference_input_mutations = True
-        self.config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
-        backend = torchair.get_npu_backend(compiler_config=self.config)
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.experimental_config.keep_inference_input_mutations = True
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        backend = torchair.get_npu_backend(compiler_config=config)
 
         model = torch.compile(model, backend=backend, dynamic=False)
         x = torch.randn([8, 8])
@@ -1277,10 +1314,11 @@ class AclGraphSt(unittest.TestCase):
 
         model = Model()
 
-        self.config.mode = "reduce-overhead"
-        self.config.experimental_config.keep_inference_input_mutations = True
-        self.config.debug.aclgraph.disable_reinplace_input_mutated_ops_pass = True
-        backend = torchair.get_npu_backend(compiler_config=self.config)
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.experimental_config.keep_inference_input_mutations = True
+        config.debug.aclgraph.disable_reinplace_input_mutated_ops_pass = True
+        backend = torchair.get_npu_backend(compiler_config=config)
 
         model = torch.compile(model, backend=backend, dynamic=False)
         x = torch.randn([8, 8])
@@ -1305,11 +1343,12 @@ class AclGraphSt(unittest.TestCase):
 
         model = Model()
 
-        self.config.mode = "reduce-overhead"
-        self.config.experimental_config.keep_inference_input_mutations = True
-        self.config.debug.aclgraph.disable_reinplace_input_mutated_ops_pass = True
-        self.config.experimental_config.remove_noop_ops = False
-        backend = torchair.get_npu_backend(compiler_config=self.config)
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.experimental_config.keep_inference_input_mutations = True
+        config.debug.aclgraph.disable_reinplace_input_mutated_ops_pass = True
+        config.experimental_config.remove_noop_ops = False
+        backend = torchair.get_npu_backend(compiler_config=config)
 
         model = torch.compile(model, backend=backend, dynamic=False)
         x = torch.randn([8, 8])
@@ -1341,10 +1380,11 @@ class AclGraphSt(unittest.TestCase):
 
         model = Model()
 
-        self.config.mode = "reduce-overhead"
-        self.config.experimental_config.keep_inference_input_mutations = True
-        self.config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
-        backend = torchair.get_npu_backend(compiler_config=self.config)
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.experimental_config.keep_inference_input_mutations = True
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        backend = torchair.get_npu_backend(compiler_config=config)
 
         model = torch.compile(model, backend=backend, dynamic=False)
         x = torch.randn([5, 8])
@@ -1383,11 +1423,12 @@ class AclGraphSt(unittest.TestCase):
 
         model = Model()
 
-        self.config.mode = "reduce-overhead"
-        self.config.experimental_config.keep_inference_input_mutations = False
-        self.config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = False
-        self.config.experimental_config.remove_noop_ops = False
-        aclgraph_backend = torchair.get_npu_backend(compiler_config=self.config)
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.experimental_config.keep_inference_input_mutations = False
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = False
+        config.experimental_config.remove_noop_ops = False
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
         model = torch.compile(model, backend=aclgraph_backend, dynamic=False)
         x = torch.randn([8, 8])
@@ -1413,10 +1454,11 @@ class AclGraphSt(unittest.TestCase):
 
         model = Model()
 
-        self.config.mode = "reduce-overhead"
-        self.config.experimental_config.keep_inference_input_mutations = False
-        self.config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
-        backend = torchair.get_npu_backend(compiler_config=self.config)
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.experimental_config.keep_inference_input_mutations = False
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        backend = torchair.get_npu_backend(compiler_config=config)
 
         model = torch.compile(model, backend=backend, dynamic=False)
         x = torch.randn([8, 8])
@@ -1443,9 +1485,10 @@ class AclGraphSt(unittest.TestCase):
         for file_name in get_dumped_py_file_list('./'):
             os.remove(os.path.join('./', file_name))
 
-        self.config.mode = "reduce-overhead"
-        self.config.debug.graph_dump.type = "py"
-        npu_backend = torchair.get_npu_backend(compiler_config=self.config)
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.graph_dump.type = "py"
+        npu_backend = torchair.get_npu_backend(compiler_config=config)
 
         model = Model()
         model = torch.compile(model, backend=npu_backend)
@@ -1481,9 +1524,10 @@ class AclGraphSt(unittest.TestCase):
 
         torch._dynamo.reset()
         x = torch.randn([4, 2])
-        self.config.mode = "reduce-overhead"
-        self.config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
-        aclgraph_backend = torchair.get_npu_backend(compiler_config=self.config)
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
         # when only one graph, no need reconstruct
         model1 = Model()
@@ -1525,10 +1569,11 @@ class AclGraphSt(unittest.TestCase):
                 ln2 = self.linear2(input)
                 return ln1, torch.add(ln2, bias)
 
-        self.config.mode = "reduce-overhead"
-        self.config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
-        self.config.debug.aclgraph.disable_mempool_reuse_in_same_fx = True
-        aclgraph_backend = torchair.get_npu_backend(compiler_config=self.config)
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        config.debug.aclgraph.disable_mempool_reuse_in_same_fx = True
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
         model = Model()
         model = torch.compile(model, backend=aclgraph_backend, dynamic=True)
@@ -1564,9 +1609,10 @@ class AclGraphSt(unittest.TestCase):
         y = torch.randn([4, 2])
         torch._dynamo.reset()
 
-        self.config.mode = "reduce-overhead"
-        self.config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
-        aclgraph_backend = torchair.get_npu_backend(compiler_config=self.config)
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
         from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
 
@@ -1614,8 +1660,8 @@ class AclGraphSt(unittest.TestCase):
         self.assertTrue(pool_id1 != pool_id2)
 
         # test set custom pool, check same pool, and no reconstruct outputs
-        self.config.aclgraph_config.use_custom_pool = torch.npu.graph_pool_handle()
-        aclgraph_backend2 = torchair.get_npu_backend(compiler_config=self.config)
+        config.aclgraph_config.use_custom_pool = torch.npu.graph_pool_handle()
+        aclgraph_backend2 = torchair.get_npu_backend(compiler_config=config)
 
         model1 = Model1()
         model1 = torch.compile(model1, backend=aclgraph_backend2, dynamic=True)
@@ -1759,8 +1805,7 @@ class AclGraphSt(unittest.TestCase):
             def prompt(self, x):
                 return self._forward(x)
 
-
-        config = self.config
+        config = CompilerConfig()
         config.mode = "reduce-overhead"
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
 
@@ -1797,7 +1842,7 @@ class AclGraphSt(unittest.TestCase):
                 return t1 + s1, t2 + 1, torch.split(t3, s2)
 
 
-        config = self.config
+        config = CompilerConfig()
         config.mode = "reduce-overhead"
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
         model = CacheModel()
@@ -1840,7 +1885,7 @@ class AclGraphSt(unittest.TestCase):
                 return t1 + s1, t2 + 1, torch.split(t3, s2)
 
 
-        config = self.config
+        config = CompilerConfig()
         config.mode = "reduce-overhead"
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
         model = CacheModel()
@@ -1886,8 +1931,7 @@ class AclGraphSt(unittest.TestCase):
                 x.mul_(2)
                 return x + 1
 
-
-        config = self.config
+        config = CompilerConfig()
         config.mode = "reduce-overhead"
         config.experimental_config.keep_inference_input_mutations = True
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
@@ -1927,10 +1971,11 @@ class AclGraphSt(unittest.TestCase):
                 return ln1 + ln2
 
         model = Model()
-        self.config.mode = "reduce-overhead"
-        self.config.experimental_config.aclgraph._aclnn_static_shape_kernel = True
-        self.config.experimental_config.aclgraph._aclnn_static_shape_kernel_build_dir = ".."
-        aclgraph_backend = torchair.get_npu_backend(compiler_config=self.config)
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.experimental_config.aclgraph._aclnn_static_shape_kernel = True
+        config.experimental_config.aclgraph._aclnn_static_shape_kernel_build_dir = ".."
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
         model = torch.compile(Model(), backend=aclgraph_backend, dynamic=False)
         x = torch.randn([3, 2])
         from torchair.core import _torchair
@@ -1979,7 +2024,7 @@ class AclGraphSt(unittest.TestCase):
         ext_event1 = torchair.ops.npu_create_tagged_event(tag="6666")
         ext_event2 = torchair.ops.npu_create_tagged_event(tag="7777")
 
-        config = self.config
+        config = CompilerConfig()
         config.mode = "reduce-overhead"
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
         model = Model()
@@ -2025,8 +2070,7 @@ class AclGraphSt(unittest.TestCase):
             def prompt(self, x, y):
                 return self._forward(x, y)
 
-
-        config = self.config
+        config = CompilerConfig()
         config.mode = "reduce-overhead"
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
 
@@ -2053,8 +2097,9 @@ class AclGraphSt(unittest.TestCase):
 
     def test_npu_multi_stream_with_multi_graph(self):
         from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
-        self.config.mode = "reduce-overhead"
-        aclgraph_backend = torchair.get_npu_backend(compiler_config=self.config)
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
         ext_event1 = torchair.ops.npu_create_tagged_event(tag="666666")
         ext_event2 = torchair.ops.npu_create_tagged_event(tag="777777")
 
@@ -2101,8 +2146,9 @@ class AclGraphSt(unittest.TestCase):
             def forward(self, x):
                 return x + x
 
-        self.config.mode = "reduce-overhead"
-        aclgraph_backend = torchair.get_npu_backend(compiler_config=self.config)
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
         model = torch.compile(Model(), backend=aclgraph_backend, dynamic=False)
 
         os.environ['ASCEND_LAUNCH_BLOCKING'] = '1'
@@ -2124,9 +2170,10 @@ class AclGraphSt(unittest.TestCase):
             def forward(self, input):
                 return self.linear(input)
 
-        self.config.mode = "reduce-overhead"
-        self.config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
-        aclgraph_backend = torchair.get_npu_backend(compiler_config=self.config)
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
         # test use default static_capture_size_limit, and do not fall back to eager
         torch._dynamo.reset()
@@ -2144,8 +2191,8 @@ class AclGraphSt(unittest.TestCase):
         self.assertTrue("Success to capture fx_graph" in stdout.getvalue())
 
         # test set custom static_capture_size_limit, and fall back to eager
-        self.config.debug.aclgraph.static_capture_size_limit = 1
-        aclgraph_backend = torchair.get_npu_backend(compiler_config=self.config)
+        config.debug.aclgraph.static_capture_size_limit = 1
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
         torch._dynamo.reset()
         model1 = torch.compile(Model(), backend=aclgraph_backend, dynamic=True)
         with capture_logger() as stdout:
@@ -2174,8 +2221,7 @@ class AclGraphSt(unittest.TestCase):
             def prompt(self, input):
                 return input + input
 
-
-        config = self.config
+        config = CompilerConfig()
         config.mode = "reduce-overhead"
         config.debug.aclgraph.static_capture_size_limit = 1
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
@@ -2210,9 +2256,10 @@ class AclGraphSt(unittest.TestCase):
                 return x + 1
 
         model = Model()
-        self.config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
-        self.config.mode = "reduce-overhead"
-        aclgraph_backend = torchair.get_npu_backend(compiler_config=self.config)
+        config = CompilerConfig()
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        config.mode = "reduce-overhead"
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
         model = torch.compile(model, backend=aclgraph_backend, dynamic=True)
         x_ = torch.randn([3, 2])
@@ -2244,9 +2291,10 @@ class AclGraphSt(unittest.TestCase):
                 return x + 1
 
         model = Model()
-        self.config.mode = "reduce-overhead"
-        self.config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
-        aclgraph_backend = torchair.get_npu_backend(compiler_config=self.config)
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
         model = torch.compile(model, backend=aclgraph_backend, dynamic=True)
         x_ = torch.randn([3, 2])
@@ -2270,9 +2318,10 @@ class AclGraphSt(unittest.TestCase):
                 return x + 1
 
         model = Model()
-        self.config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
-        self.config.mode = "reduce-overhead"
-        aclgraph_backend = torchair.get_npu_backend(compiler_config=self.config)
+        config = CompilerConfig()
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        config.mode = "reduce-overhead"
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
         model = torch.compile(model, backend=aclgraph_backend, dynamic=True)
         x = torch.ones([3, 2])
@@ -2305,9 +2354,10 @@ class AclGraphSt(unittest.TestCase):
                 return self.linear(x)
 
         model = Model()
-        self.config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
-        self.config.mode = "reduce-overhead"
-        aclgraph_backend = torchair.get_npu_backend(compiler_config=self.config)
+        config = CompilerConfig()
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        config.mode = "reduce-overhead"
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
         model = torch.compile(model, backend=aclgraph_backend, dynamic=True)
         x = torch.randn([3, 2])
@@ -2340,10 +2390,11 @@ class AclGraphSt(unittest.TestCase):
                 return self.linear(x)
 
         model = Model()
-        self.config.experimental_config.frozen_parameter = True
-        self.config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
-        self.config.mode = "reduce-overhead"
-        aclgraph_backend = torchair.get_npu_backend(compiler_config=self.config)
+        config = CompilerConfig()
+        config.experimental_config.frozen_parameter = True
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        config.mode = "reduce-overhead"
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
         model = torch.compile(model, backend=aclgraph_backend, dynamic=True)
         x = torch.randn([3, 2])
@@ -2379,8 +2430,7 @@ class AclGraphSt(unittest.TestCase):
             def prompt(self, x, y):
                 return self._forward(x, y)
 
-
-        config = self.config
+        config = CompilerConfig()
         config.mode = "reduce-overhead"
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
 
@@ -2424,8 +2474,7 @@ class AclGraphSt(unittest.TestCase):
             def prompt(self, x):
                 return self._forward(x)
 
-
-        config = self.config
+        config = CompilerConfig()
         config.mode = "reduce-overhead"
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
         config.experimental_config.aclgraph._aclnn_static_shape_kernel = True
@@ -2468,8 +2517,9 @@ class AclGraphSt(unittest.TestCase):
                     sub = torch.sub(add1, mm)
                 return sub
 
-        self.config.mode = "reduce-overhead"
-        npu_backend = torchair.get_npu_backend(compiler_config=self.config)
+        config = torchair.CompilerConfig()
+        config.mode = "reduce-overhead"
+        npu_backend = torchair.get_npu_backend(compiler_config=config)
         model = Model()
         opt_model = torch.compile(model, backend=npu_backend, dynamic=False)
         x = torch.randn([3, 3])
@@ -2518,8 +2568,9 @@ class AclGraphSt(unittest.TestCase):
                     sub = torch.sub(abs1, add1)
                 return sub
 
-        self.config.mode = "reduce-overhead"
-        npu_backend = torchair.get_npu_backend(compiler_config=self.config)
+        config = torchair.CompilerConfig()
+        config.mode = "reduce-overhead"
+        npu_backend = torchair.get_npu_backend(compiler_config=config)
         model = Model()
         opt_model = torch.compile(model, backend=npu_backend, dynamic=False)
         x = torch.randn([3, 3])
@@ -2567,8 +2618,9 @@ class AclGraphSt(unittest.TestCase):
                     sub = torch.sub(abs1, add1)
                 return sub
 
-        self.config.mode = "reduce-overhead"
-        npu_backend = torchair.get_npu_backend(compiler_config=self.config)
+        config = torchair.CompilerConfig()
+        config.mode = "reduce-overhead"
+        npu_backend = torchair.get_npu_backend(compiler_config=config)
         model = Model()
         opt_model = torch.compile(model, backend=npu_backend, dynamic=False)
         x = torch.randn([3, 3])
@@ -2620,7 +2672,7 @@ class AclGraphSt(unittest.TestCase):
                 return sub    
 
 
-        config = self.config
+        config = CompilerConfig()
         config.mode = "reduce-overhead"
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
         model = Model()
@@ -2647,8 +2699,9 @@ class AclGraphSt(unittest.TestCase):
         def f(x, out_sin, out_cos):
             return torch.ops.custom.sin_cos_inplace.default(x, out_sin, out_cos)
 
-        self.config.mode = "reduce-overhead"
-        aclgraph_backend = torchair.get_npu_backend(compiler_config=self.config)
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
         x = torch.randn(3)
         sin = torch.randn(3)
         cos = torch.randn(3)
@@ -2670,8 +2723,9 @@ class AclGraphSt(unittest.TestCase):
             res = out_cos + 1
             return y, res
 
-        self.config.mode = "reduce-overhead"
-        aclgraph_backend = torchair.get_npu_backend(compiler_config=self.config)
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
         x = torch.ones(3)
         sin = torch.ones(3)
         cos = torch.ones(3)
@@ -2693,8 +2747,9 @@ class AclGraphSt(unittest.TestCase):
             res = sin_view + 1
             return y, res
 
-        self.config.mode = "reduce-overhead"
-        aclgraph_backend = torchair.get_npu_backend(compiler_config=self.config)
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
         x = torch.ones(3)
         sin = torch.ones(3)
         cos = torch.ones(3)
@@ -2737,9 +2792,10 @@ class AclGraphSt(unittest.TestCase):
         AclConcreteGraph.__call__ = wrapper_call(AclConcreteGraph.__call__)
 
         try:
-            self.config.mode = "reduce-overhead"
-            self.config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
-            backend = torchair.get_npu_backend(compiler_config=self.config)
+            config_ = CompilerConfig()
+            config_.mode = "reduce-overhead"
+            config_.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+            backend = torchair.get_npu_backend(compiler_config=config_)
             compiled_model = torch.compile(Model(), backend=backend, dynamic=True)
             _ = compiled_model(x=torch.randn([2, 2]), y=torch.randn([2, 2]))
         finally:
@@ -2775,8 +2831,9 @@ class AclGraphSt(unittest.TestCase):
         from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
         AclConcreteGraph.__call__ = wrapper_call(AclConcreteGraph.__call__)
 
-        self.config.mode = "reduce-overhead"
-        backend = torchair.get_npu_backend(compiler_config=self.config)
+        compiler_config = CompilerConfig()
+        compiler_config.mode = "reduce-overhead"
+        backend = torchair.get_npu_backend(compiler_config=compiler_config)
         compiled_model = torch.compile(Model(), backend=backend, dynamic=True)
         compiled_model(x=torch.randn([2, 2]))
 
@@ -2810,9 +2867,10 @@ class AclGraphSt(unittest.TestCase):
         from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
         AclConcreteGraph.__call__ = wrapper_call(AclConcreteGraph.__call__)
 
-        self.config.mode = "reduce-overhead"
-        self.config.experimental_config.remove_noop_ops = False
-        backend = torchair.get_npu_backend(compiler_config=self.config)
+        compiler_config = CompilerConfig()
+        compiler_config.mode = "reduce-overhead"
+        compiler_config.experimental_config.remove_noop_ops = False
+        backend = torchair.get_npu_backend(compiler_config=compiler_config)
         compiled_model = torch.compile(Model(), backend=backend, dynamic=True)
         compiled_model(x=torch.randn([2, 2]))
 
@@ -2833,6 +2891,7 @@ class AclGraphSt(unittest.TestCase):
             "aot_forward_graph_after_post_grad_custom_post_pass.txt",
             "aot_forward_graph_after_apply_event_closure_with_multi_stream.txt",
             "aot_forward_graph_after_apply_event_record.txt",
+            "aot_forward_graph_after_eliminate_dead_code.txt",
             "aot_forward_graph_after_reinplace_inplaceable_ops_pass.txt",
             "aot_forward_graph_after_replace_dynamic_workspace_ops.txt",
             "aot_forward_graph_after_reinplace_input_mutated_ops.txt",
@@ -2848,6 +2907,7 @@ class AclGraphSt(unittest.TestCase):
             "aot_backward_graph_after_post_grad_custom_post_pass.txt",
             "aot_backward_graph_after_apply_event_closure_with_multi_stream.txt",
             "aot_backward_graph_after_apply_event_record.txt",
+            "aot_backward_graph_after_eliminate_dead_code.txt",
             "aot_backward_graph_after_reinplace_inplaceable_ops_pass.txt",
             "aot_backward_graph_after_replace_dynamic_workspace_ops.txt",
             "aot_backward_graph_after_reinplace_input_mutated_ops.txt",
@@ -2878,8 +2938,9 @@ class AclGraphSt(unittest.TestCase):
             self.assertIsNotNone(DEBUG_DIR)
             os.environ['TORCH_COMPILE_DEBUG'] = '1'
 
-            self.config.experimental_config.remove_noop_ops = True
-            self.config.mode.value = "reduce-overhead"
+            config = torchair.CompilerConfig()
+            config.experimental_config.remove_noop_ops = True
+            config.mode.value = "reduce-overhead"
             
             def _custom_pre_fn(gm, example_inputs, compile_config: torchair.CompilerConfig):
                 return None
@@ -2887,9 +2948,9 @@ class AclGraphSt(unittest.TestCase):
             def _custom_post_fn(gm, example_inputs, compile_config: torchair.CompilerConfig):
                 return None
             
-            self.config.post_grad_custom_pre_pass = _custom_pre_fn
-            self.config.post_grad_custom_post_pass = _custom_post_fn
-            npu_backend = torchair.get_npu_backend(compiler_config=self.config)
+            config.post_grad_custom_pre_pass = _custom_pre_fn
+            config.post_grad_custom_post_pass = _custom_post_fn
+            npu_backend = torchair.get_npu_backend(compiler_config=config)
 
             class Model(torch.nn.Module):
                 def forward(self, x):
