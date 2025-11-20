@@ -81353,3 +81353,83 @@ def GroupedMatmulSwigluQuantV2(x: Tensor,
         .output("y", "DT_INT8")\
         .output("y_scale", "DT_FLOAT")
     )
+
+
+# This api is auto-generated from IR RecurrentGatedDeltaRule
+@auto_convert_to_tensor([False, False, False, False, False, False, False], [False, False, False, False, False, False, False])
+def RecurrentGatedDeltaRule(
+    query: Tensor,
+    key: Tensor,
+    value: Tensor,
+    beta: Tensor,
+    state: Tensor,
+    actual_seq_lengths: Tensor,
+    ssm_state_indices: Tensor,
+    *,
+    g: Optional[Tensor] = None,
+    gk: Optional[Tensor] = None,
+    num_accepted_tokens: Optional[Tensor] = None,
+    scale: float = 1.0,
+    dependencies=[],
+    node_name=None):
+    """
+    REG_OP(RecurrentGatedDeltaRule)\n
+      .INPUT(query, TensorType({DT_BF16}))\n
+      .INPUT(key, TensorType({DT_BF16}))\n
+      .INPUT(value, TensorType({DT_BF16}))\n
+      .INPUT(beta, TensorType({DT_BF16}))\n
+      .INPUT(state, TensorType({DT_BF16}))\n
+      .INPUT(actual_seq_lengths, TensorType({DT_INT32}))\n
+      .INPUT(ssm_state_indices, TensorType({DT_INT32}))\n
+      .OPTIONAL_INPUT(g, TensorType({DT_FLOAT}))\n
+      .OPTIONAL_INPUT(gk, TensorType({DT_FLOAT}))\n
+      .OPTIONAL_INPUT(num_accepted_tokens, TensorType({DT_INT32}))\n
+      .OUTPUT(out, TensorType({DT_BF16}))\n
+      .OUTPUT(state, TensorType({DT_BF16}))\n
+      .ATTR(scale_value, Float, 1.0)\n
+      .OP_END_FACTORY_REG(RecurrentGatedDeltaRule)
+    """
+
+    op = get_default_ge_graph().op.add()
+    op.type = "RecurrentGatedDeltaRule"
+    op.name = next_unique_name(node_name, "RecurrentGatedDeltaRule")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    input_list = [
+        (query, "query"),
+        (key, "key"),
+        (value, "value"),
+        (beta, "beta"),
+        (state, "state"),
+        (actual_seq_lengths, "actual_seq_lengths"),
+        (ssm_state_indices, "ssm_state_indices"),
+        (g, "g"),
+        (gk, "gk"),
+        (num_accepted_tokens, "num_accepted_tokens")
+        ]
+
+    for item in input_list:
+        if item[0] is not None:
+            op.input.append(item[0].tensor)
+            op.input_desc.add().CopyFrom(item[0].desc)
+            op.input_desc[-1].name = item[1]
+        else:
+            op.input.append('')
+            op.input_desc.add().CopyFrom(get_invalid_desc())
+            op.input_desc[-1].name = item[1]
+
+    op.attr["scale_value"].f = scale
+    # process outputs
+    output_index = 0
+    op.output_desc.add().name = "out"
+    out = Tensor(op, output_index)
+    output_index += 1
+    op.output_desc.add().name = "state"
+    stateOut = Tensor(op, output_index)
+    output_index += 1
+
+    return out, stateOut

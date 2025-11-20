@@ -615,5 +615,47 @@ REG_OP(GroupedMatmulSwigluQuantV2)
       .OUTPUT(y_scale, TensorType({DT_FLOAT}))
       .OP_END_FACTORY_REG(GroupedMatmulSwigluQuantV2)
 
+/**
+* @brief Function RecurrentGatedDeltaRule.
+/**
+ * @brief Recurrent Gated Delta Rule operator interface implementation.
+ *
+ * @par Inputs:
+ * @li query: queries of shape [T, Nk, Dk]. Support dtype: bfloat16. Support format: ND.
+ * @li key: keys of shape [T, Nk, Dk]. Support dtype: bfloat16. Support format: ND.
+ * @li value: values of shape [T, Nv, Dv]. Support dtype: bfloat16. Support format: ND.
+ * @li beta: betas of shape [T, Nv]. Support dtype: bfloat16. Support format: ND.
+ * @li state: initial states of shape [BlockNum, Nv, Dv, Dk]. Support dtype: bfloat16. Support format: ND.
+ * @li actual_seq_lengths: actual sequence length of shape [B,] used for variable-length training. Support dtype: int32. Support format: ND.
+ * @li ssm_state_indices: indices to map the input sequences to the states of shape [T,]. Support dtype: int32. Support format: ND.
+ * @li g: decays of shape [T, Nv], alpha = e^g. Support dtype: float32. Support format: ND.
+ * @li gk: key decays of shape [T, Nv, Dk], alpha = e^g. Support dtype: float32. Support format: ND.
+ * @li num_accepted_tokens: number of accepted tokens for each sequence during decoding of shape (B,). Support dtype: int32. Support format: ND.
+ *
+ * @par Attributes:
+ * @li scale_value: Scale factor for the RetNet attention scores, usually 1/sqrt(Dk). dtype: float32.
+ * @li world_size: Required. The num of physical rank in the current communication domain. dtype: Int64.
+ * @li balance_mode: Optional. Balanced by rank(0) or by token(1), and the current default value is 0. dtype: Int64
+ *
+ * @par Output:
+ * out: outputs of shape [T, Nv,Dv]. Support dtype: bfloat16. Support format: ND.
+ * state: final states of shape [BlockNum, Nv, Dv, Dk]. Support dtype: bfloat16. Support format: ND.
+ */
+REG_OP(RecurrentGatedDeltaRule)
+      .INPUT(query, TensorType({DT_BF16}))
+      .INPUT(key, TensorType({DT_BF16}))
+      .INPUT(value, TensorType({DT_BF16}))
+      .INPUT(beta, TensorType({DT_BF16}))
+      .INPUT(state, TensorType({DT_BF16}))
+      .INPUT(actual_seq_lengths, TensorType({DT_INT32}))
+      .INPUT(ssm_state_indices, TensorType({DT_INT32}))
+      .OPTIONAL_INPUT(g, TensorType({DT_FLOAT}))
+      .OPTIONAL_INPUT(gk, TensorType({DT_FLOAT}))
+      .OPTIONAL_INPUT(num_accepted_tokens, TensorType({DT_INT32}))
+      .OUTPUT(out, TensorType({DT_BF16}))
+      .OUTPUT(state, TensorType({DT_BF16}))
+      .ATTR(scale_value, Float, 1.0)
+      .OP_END_FACTORY_REG(RecurrentGatedDeltaRule)
+
 } // namespace ge
 #endif  // OPS_BUILT_IN_OP_PROTO_INC_FUSION_OPS_H_
