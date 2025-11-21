@@ -42,6 +42,8 @@ from torchair._utils import add_npu_patch, get_npu_default_decompositions
 from torchair._utils.error_code import pretty_error_msg
 from torchair._utils.graph_transform_observer import GraphTransformObserver, dump_fx_safety, get_phase_path
 from torchair._utils.graph_transform_observer import wrap_debug_compilers, DebugContext
+from torchair._utils.graph_transform_observer import GraphTransformObserver, dump_fx_safety, \
+    wrap_debug_compilers, DebugContext, get_phase_path
 from torchair.inference._gear_utils import get_dim_gears, set_dim_gears, guard_gears_shape
 from torchair.patterns.pattern_util import _apply_pattern_passes
 
