@@ -381,8 +381,13 @@ Status GEInitialize(const std::map<ge::AscendString, ge::AscendString> &options)
   std::cerr << "[STUB] GEInitialize" << std::endl;
   return ge::SUCCESS;
 }
+
 Status GEFinalize() {
   std::cerr << "[STUB] GEFinalize" << std::endl;
+  return ge::SUCCESS;
+}
+
+Status GEStreamAllocationSummaryGetStringInfos(const ge::CompiledGraphSummary &compiled_graph_summary, std::map<ge::AscendString, std::vector<ge::AscendString>> &graph_to_string_infos) {
   return ge::SUCCESS;
 }
 }  // namespace ge
