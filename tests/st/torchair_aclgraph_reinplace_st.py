@@ -5,6 +5,7 @@ import unittest
 import torch
 import torch._inductor.config as inductor_config
 from functorch import make_fx
+import _privateuse1_backend
 
 import torchair
 from torchair.configs.compiler_config import CompilerConfig
@@ -17,7 +18,6 @@ from torchair_st_stub_aclgraph_utils import (
     patch_torch_npu_module,
 )
 from torchair_st_utils import generate_faked_module
-import _privateuse1_backend
 
 logger.setLevel(logging.DEBUG)
 

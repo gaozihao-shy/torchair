@@ -7,6 +7,7 @@ from unittest.mock import Mock
 
 import torch
 import torch.nn.functional as F
+import _privateuse1_backend
 
 import torchair
 from torchair.configs.compiler_config import CompilerConfig
@@ -21,7 +22,6 @@ from torchair_st_stub_aclgraph_utils import (
     forbidden_attr,
 )
 from torchair_st_utils import capture_logger, generate_faked_module
-import _privateuse1_backend
 
 
 logger.setLevel(logging.DEBUG)
