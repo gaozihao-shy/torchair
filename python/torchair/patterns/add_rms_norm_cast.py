@@ -47,8 +47,8 @@ def _pattern_extra_check(match: Match) -> bool:
 @functools.lru_cache(None)
 def _register_addrmsnormcast_pattern(pattern_pass_manager: _PatternPassManager):
     if 'torch_npu' not in sys.modules:
-        logger.info(f'The pattern pass will only be enabled in a torch npu env.'
-                        'When there is no torch_npu in the env, skip pattern pass.')
+        logger.info(f'The addrmsnormcast fusion will only be enabled in a torch npu env.'
+                        'When there is no torch_npu in the env, skip fusion.')
         return
 
     def search_fn(x1, x2, gamma):
