@@ -238,6 +238,7 @@ class AclConcreteGraph(ConcreteGraphBase):
         logger.debug('before graph optimization, graph is %s', self.fx_graph.graph)
         if self.config.aclgraph_config.use_custom_pool is not None:
             # when use custom pool from user, do not enable mem pool reuse in same fx.
+            # TODO clone_input
             self.config.debug.aclgraph.disable_mempool_reuse_in_same_fx = True
 
         # _stream_scope_enter_nodes_dict is initilized as an empty dict,
@@ -332,7 +333,7 @@ class AclConcreteGraph(ConcreteGraphBase):
                               'Please make sure that the Parameters data address remain the same '
                               'throughout the program runtime.')
             aclgraph_config_options['frozen_parameter'] = frozen_parameter_enable.value
-
+        aclgraph_config_options['clone_input'] = self.config.debug.aclgraph.clone_input.value
         logger.debug("aclgraph compile options:")
         for k, v in aclgraph_config_options.items():
             logger.debug("  %s: %s", k, v)
