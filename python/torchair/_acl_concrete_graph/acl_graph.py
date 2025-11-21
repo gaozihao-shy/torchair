@@ -526,7 +526,7 @@ def construct_and_add_output(node: fx.Node, graph_module: fx.GraphModule, kwargs
     if registered_outputs_len == 0:
         raise RuntimeError(f"Current node[{node.target}] do not have outputs in registered info, "
                            f"skip construct and add outputs.", )
-        
+
     meta_outputs = node.meta['val']
     if not isinstance(meta_outputs, (tuple, list)):
         meta_outputs = (meta_outputs,)
@@ -967,8 +967,8 @@ class AclGraph(object):
                      'memory pool reuse is %s, the memory state is {%s}.',
                      self.name, graph_key, id(self.graph[graph_key]),
                      "enable" if enable_mempool_reuse else "disable", LazyMessage(debug_mem_state))
-        if enable_mempool_reuse:
-            # Will not keep userinputs alive. Always reconstruct userinputs when process inputs.
+        if enable_mempool_reuse and self.config.get('clone_input', "1") == "1":
+            # Will not keep userinputs alive. Reconstruct userinputs when process inputs if clone_input is set to True.
             self._graphs_meta[graph_key].retained_userinputs.clear()
         if enable_mempool_reuse and len(self._graphs_meta) > 1:
             del captured_outputs
@@ -1002,7 +1002,8 @@ class AclGraph(object):
                         # Swap data_ptr in args_list[input_idx] to data_ptr generated from torch.empty_like for capture,
                         # thus aclgraph will record data_ptr for newly created userinputs, for later reuse.
                         # Weakref of each userinputs is set to None, and will be reconstructed when processing inputs.
-                        args_list[input_idx] = torch.empty_like(args_list[input_idx])
+                        if self.config.get('clone_input', "1") == "1":
+                            args_list[input_idx] = torch.empty_like(args_list[input_idx])
                         # Using retained_userinputs to make sure that args_list is captured.
                         self._graphs_meta[graph_key].retained_userinputs.setdefault(input_idx, args_list[input_idx])
                     else:
@@ -1026,7 +1027,8 @@ class AclGraph(object):
                         continue
                     if isinstance(args_list[input_idx], torch.Tensor):
                         weak_ref = WeakRef(None)
-                        args_list[input_idx] = torch.empty_like(args_list[input_idx])
+                        if self.config.get('clone_input', "1") == "1":
+                            args_list[input_idx] = torch.empty_like(args_list[input_idx])
                         self._graphs_meta[graph_key].retained_userinputs.setdefault(input_idx, args_list[input_idx])
                     else:
                         weak_ref = WeakRef(args_list[input_idx])
@@ -1091,12 +1093,12 @@ class AclGraph(object):
         # reconstruct inputs
         enable_mempool_reuse = not ("disable_mempool_reuse_in_same_fx" in self.config.keys() and self.config[
             "disable_mempool_reuse_in_same_fx"] == "1")
-        if enable_mempool_reuse:
+        if enable_mempool_reuse and self.config.get('clone_input', "1") == "1":
             # No need to reset mem state everytime before inputs reconstruct
             # self.set_to_original_state_bofore_reconstruct(graph_key)
-            reconstruct_inputs = self.reconstructed_inputs(graph_key)
+            reconstructed_inputs = self.reconstruct_inputs(graph_key)
         else:
-            reconstruct_inputs = self._graphs_meta[graph_key].retained_userinputs
+            reconstructed_inputs = self._graphs_meta[graph_key].retained_userinputs
 
         # foreach copy
         dst_tensors = []
@@ -1104,7 +1106,7 @@ class AclGraph(object):
         for input_name, input_idx in self._user_inputs_mapping.items():
             if input_name in self._mutated_user_inputs:
                 continue
-            capture_input = reconstruct_inputs[input_idx]
+            capture_input = reconstructed_inputs[input_idx]
             replay_arg = args[input_idx]
             if capture_input.data_ptr() != replay_arg.data_ptr():
                 dst_tensors.append(capture_input)
@@ -1305,10 +1307,11 @@ class AclGraph(object):
                 else:
                     all_reconstructed_storages_ptr[output_i.untyped_storage().data_ptr()].append(output_i)
         # add reconstruct inputs to deleter
-        reconstruct_inputs = self.reconstructed_inputs(graph_key)
-        for idx, input_i in reconstruct_inputs.items():
-            if isinstance(input_i, torch.Tensor):
-                reconstructed_outputs_to_add_deleter.append(input_i.untyped_storage()._cdata)
+        if self.config.get('clone_input', "1") == "1":
+            reconstructed_inputs = self.reconstruct_inputs(graph_key)
+            for idx, input_i in reconstructed_inputs.items():
+                if isinstance(input_i, torch.Tensor):
+                    reconstructed_outputs_to_add_deleter.append(input_i.untyped_storage()._cdata)
 
         # Currently we deallocate on instead of allowing stale recordings
         stale_storages: List[int] = []
@@ -1332,8 +1335,8 @@ class AclGraph(object):
                      'the memory state is {%s}.',
                      self.name, graph_key, LazyMessage(debug_mem_state))
 
-    def reconstructed_inputs(self, graph_key):
-        reconstruct_inputs = {}
+    def reconstruct_inputs(self, graph_key):
+        reconstructed_inputs = {}
         # reconstruct input tensor based on tensor meta info.
         for idx, input_meta in self._graphs_meta[graph_key].userinputs_meta.items():
             input_ref = self._graphs_meta[graph_key].userinputs_weakref[idx]()
@@ -1342,8 +1345,8 @@ class AclGraph(object):
                 # weakref of input_i will be None once replay is finished.
                 # No inputs will be alive cause no one will keep them.
                 self._graphs_meta[graph_key].userinputs_weakref[idx].swap_weakref(input_i)
-                reconstruct_inputs[idx] = input_i
+                reconstructed_inputs[idx] = input_i
             else:
                 # other non tensor obj can be returned directly.
-                reconstruct_inputs[idx] = input_ref
-        return reconstruct_inputs
+                reconstructed_inputs[idx] = input_ref
+        return reconstructed_inputs
