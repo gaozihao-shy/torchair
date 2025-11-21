@@ -142,7 +142,7 @@ def dump_fx_safety(gm, file_path: str = None):
     Save the FX graph txt.
     """
     if file_path is None:
-        logger.warning("dump_fx_safety file_path is None, skip dump fx graph.")
+        logger.warning("dump_fx file_path is None, skip dump fx graph.")
         return
     PathManager.check_path_writeable_and_safety(file_path)
 
