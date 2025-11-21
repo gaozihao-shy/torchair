@@ -407,9 +407,9 @@ class _CompiledFxGraph:
     Wrapper for executing a graph module with runtime inputs.
     """
 
-    def __init__(self, runner: Callable):
+    def __init__(self, runner: Callable, config):
         self.runner = runner
-        self.runKernel = self.get_run_kernel()
+        self.runKernel = self.get_run_kernel(config)
 
     def __call__(self, *args, **kwargs):
         with record_function("npu_fx_compiler inference"):
@@ -443,7 +443,7 @@ class _CompiledFxGraph:
         code = self.runner.codegen(extend_config={})
         return _CompiledFxArtifacts(py_code=code)
 
-   def get_run_kernel(self,config):
+    def get_run_kernel(self, config=None):
         if config.mode.value == "reduce-overhead" :
             if not hasattr(self.runner, 'codegen'):
                 logger.warning(f'When enable FX Graph summarizing or dumping, codegen is unsupported.')
@@ -538,7 +538,7 @@ class _NpuFxCompiler:
                                'and FALLBACK to EAGER execution to ensure the integrity of the analysis data. '
                                'Once the analysis is complete, please make sure to disable the summary config '
                                'to ensure that the graph is compiled and executed.')
-                return _CompiledFxGraph(gm)
+                return _CompiledFxGraph(gm, self.config)
 
         if self.config.debug.data_dump.enabled:
             logger.warning(f'When dumping data of FX Graph, npu run will be skipped, '
@@ -546,9 +546,9 @@ class _NpuFxCompiler:
                            'the data dump config to ensure that the graph is compiled and executed.')
             data_dumper = _NpuFxDumper(gm, config=self.config.debug.data_dump,
                                        name="graph_" + str(_next_unique_graph_id()))
-            return _CompiledFxGraph(data_dumper)
+            return _CompiledFxGraph(data_dumper, self.config)
 
-        return _CompiledFxGraph(self._gen_compiled_gm(gm, example_inputs, observer))
+        return _CompiledFxGraph(self._gen_compiled_gm(gm, example_inputs, observer), self.config)
 
     def _gen_compiled_gm(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor], observer: GraphTransformObserver):
         logger.info(f'compiler inputs')
