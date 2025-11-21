@@ -1515,7 +1515,7 @@ class AclGraphSt(unittest.TestCase):
             res1 = model1(x)
         captured_output = stdout.getvalue()
         self.assertTrue("When mempool reuse is enabled in fx_graph" in captured_output)
-        
+
         # second graph with valid output ref, need reconstruct
         y = torch.randn([5, 2])
         with capture_logger() as stdout:
@@ -1528,7 +1528,7 @@ class AclGraphSt(unittest.TestCase):
             res1 = model1(y)
         captured_output = stdout.getvalue()
         self.assertTrue("no need to reconstruct output tensors for" in captured_output)  # should be true in real env
-        
+
         # same graph with invalid output ref, need reconstruct
         del res1
         with capture_logger() as stdout:
@@ -1616,7 +1616,7 @@ class AclGraphSt(unittest.TestCase):
             res = model1(x)
         captured_output = stdout.getvalue()
         self.assertTrue("When mempool reuse is enabled in" in captured_output)
-        
+
         with capture_logger() as stdout:
             res = model1(y)
         captured_output = stdout.getvalue()
@@ -1629,7 +1629,7 @@ class AclGraphSt(unittest.TestCase):
             res = model2(x)
         captured_output = stdout.getvalue()
         self.assertTrue("When mempool reuse is enabled in" in captured_output)
-        
+
         with capture_logger() as stdout:
             res = model2(y)
         captured_output = stdout.getvalue()
@@ -2225,7 +2225,7 @@ class AclGraphSt(unittest.TestCase):
         self.assertTrue("Success to capture fx_graph" not in stdout.getvalue())
 
         self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
-    
+
     def test_aclgraph_recapture_non_mutated_input_with_address_change_and_input_with_no_address_change(self):
         class Model(torch.nn.Module):
             def __init__(self):
@@ -2286,7 +2286,7 @@ class AclGraphSt(unittest.TestCase):
             f"Expected DEBUG 'The current AclGraph needs to be recaptured'"
             f"not found in logs: {cm.output}"
         )
-    
+
     def test_aclgraph_recapture_multi_graph_with_address_change(self):
         class Model(torch.nn.Module):
             def __init__(self):
@@ -2313,8 +2313,8 @@ class AclGraphSt(unittest.TestCase):
             model(y)
             model(z)
         captured_output = stdout.getvalue()
-        self.assertTrue("No find captured AclGraph" in captured_output)   
-        
+        self.assertTrue("No find captured AclGraph" in captured_output)
+
         with self.assertLogs(logger, level="DEBUG") as cm:
             model(x_)
         self.assertTrue(
@@ -2349,8 +2349,8 @@ class AclGraphSt(unittest.TestCase):
         with capture_logger() as stdout:
             model(x)
         captured_output = stdout.getvalue()
-        self.assertTrue("The current AclGraph needs to be recaptured" in captured_output)   
-        
+        self.assertTrue("The current AclGraph needs to be recaptured" in captured_output)
+
         with self.assertLogs(logger, level="DEBUG") as cm:
             model(x)
         self.assertTrue(
@@ -2358,7 +2358,7 @@ class AclGraphSt(unittest.TestCase):
             f"Expected DEBUG 'The current AclGraph no needs to be recaptured'"
             f"not found in logs: {cm.output}"
         )
-    
+
     def test_aclgraph_recapture_with_parameter_address_change_with_frozen_parameter(self):
         class Model(torch.nn.Module):
             def __init__(self):
@@ -2379,11 +2379,11 @@ class AclGraphSt(unittest.TestCase):
         x = torch.randn([3, 2])
         a = torch.ones(2, 2)
         model.linear.weight.data = a
-        
+
         model(x)
         b = torch.zeros(2, 2)
         model.linear.weight.data = b
-        
+
         with self.assertLogs(logger, level="DEBUG") as cm:
             model(x)
         self.assertTrue(
@@ -2479,12 +2479,12 @@ class AclGraphSt(unittest.TestCase):
         prompt3_cache_dir = os.path.abspath(os.path.dirname(prompt3_cache_bin))
         self.assertEqual(prompt3_cache_dir, prompt_cache_dir,
                             "Cache bin dir with same config and same model should be the same.")
-    
+
     def test_npu_stream_record_wait_with_wait(self):
         class Model(torch.nn.Module):
             def __init__(self):
                 super().__init__()
-            
+
             def forward(self, x):
                 mm = torch.mm(x, x)
                 with torchair.scope.npu_stream_switch('1', 3):
@@ -2504,7 +2504,7 @@ class AclGraphSt(unittest.TestCase):
         x = torch.randn([3, 3])
         with self.assertLogs(logger, level="DEBUG") as cm:
             opt_model(x)
-    
+
         self.assertTrue(
             any("record_default = torch.ops.air.record.default()"
                     in log for log in cm.output),
@@ -2525,12 +2525,12 @@ class AclGraphSt(unittest.TestCase):
             any("Wait successfully,stream:"
                     in log for log in cm.output),
         f"Expected DEBUG log 'Wait successfully,stream:' in logs: {cm.output}")
-    
+
     def test_npu_stream_record_wait_with_record(self):
         class Model(torch.nn.Module):
             def __init__(self):
                 super().__init__()
-            
+
             def forward(self, x):
                 mm = torch.mm(x, x)
                 result1 = torchair.ops.record()
@@ -2555,7 +2555,7 @@ class AclGraphSt(unittest.TestCase):
         x = torch.randn([3, 3])
         with self.assertLogs(logger, level="DEBUG") as cm:
             opt_model(x)
-    
+
         self.assertTrue(
             any("record = torch.ops.air.record.default()"
                     in log for log in cm.output),
@@ -2576,12 +2576,12 @@ class AclGraphSt(unittest.TestCase):
             any("Wait successfully,stream:"
                     in log for log in cm.output),
         f"Expected DEBUG log 'Wait successfully,stream:' in logs: {cm.output}")
-    
+
     def test_npu_stream_record_wait_with_record_wait(self):
         class Model(torch.nn.Module):
             def __init__(self):
                 super().__init__()
-            
+
             def forward(self, x):
                 mm = torch.mm(x, x)
                 result1 = torchair.ops.record()
@@ -2605,7 +2605,7 @@ class AclGraphSt(unittest.TestCase):
         x = torch.randn([3, 3])
         with self.assertLogs(logger, level="DEBUG") as cm:
             opt_model(x)
-    
+
         self.assertTrue(
             any("record_default = torch.ops.air.record.default()"
                     in log for log in cm.output),
@@ -2648,7 +2648,7 @@ class AclGraphSt(unittest.TestCase):
                 with torchair.scope.npu_stream_switch('2', 3):
                     torchair.ops.wait([mm, abs1])
                     sub = torch.sub(add1, mm)
-                return sub    
+                return sub
 
 
         config = CompilerConfig()
@@ -2852,7 +2852,7 @@ class AclGraphSt(unittest.TestCase):
         backend = torchair.get_npu_backend(compiler_config=compiler_config)
         compiled_model = torch.compile(Model(), backend=backend, dynamic=True)
         compiled_model(x=torch.randn([2, 2]))
-        
+
     def test_torch_compile_acl_debug_dump(self):
 
         # Define templates for ACL mode (without hardcoded indices)
@@ -2906,13 +2906,13 @@ class AclGraphSt(unittest.TestCase):
             return patterns
 
         EXPECTED_FILE_PATTERNS_ACL = generate_acl_patterns()
-       
+
 
         from torch._dynamo.utils import get_debug_dir
         import tempfile
 
         with tempfile.TemporaryDirectory(prefix="torchair_debug_") as tmpdir:
-            DEBUG_DIR = tmpdir  
+            DEBUG_DIR = tmpdir
             torch._dynamo.config.patch(debug_dir_root=DEBUG_DIR)
             self.assertIsNotNone(DEBUG_DIR)
             os.environ['TORCH_COMPILE_DEBUG'] = '1'
@@ -2920,13 +2920,13 @@ class AclGraphSt(unittest.TestCase):
             config = torchair.CompilerConfig()
             config.experimental_config.remove_noop_ops = True
             config.mode.value = "reduce-overhead"
-            
+
             def _custom_pre_fn(gm, example_inputs, compile_config: torchair.CompilerConfig):
                 return None
 
             def _custom_post_fn(gm, example_inputs, compile_config: torchair.CompilerConfig):
                 return None
-            
+
             config.post_grad_custom_pre_pass = _custom_pre_fn
             config.post_grad_custom_post_pass = _custom_post_fn
             npu_backend = torchair.get_npu_backend(compiler_config=config)
@@ -2943,7 +2943,7 @@ class AclGraphSt(unittest.TestCase):
             target = torch.randn(10, 10)
             loss = loss_fn(out, target)
             loss.backward()
-            
+
             debug_dir_output = get_debug_dir()
             # 1. Verify the existence of the torchair directory
             torchair_root = os.path.join(debug_dir_output, "torchair")
@@ -2975,7 +2975,7 @@ class AclGraphSt(unittest.TestCase):
                 expected_count,
                 msg=f"File count mismatch: expected {expected_count} files, got {actual_count} files"
             )
-      
+
     def test_aclgraph_userinput_construct_in_share_memory_with_parameter_and_mutated(self):
         class Model(torch.nn.Module):
             def __init__(self):
@@ -3008,7 +3008,7 @@ class AclGraphSt(unittest.TestCase):
             res1 = model(x, c)
         captured_output = stdout.getvalue()
         self.assertTrue("When mempool reuse is enabled in fx_graph" in captured_output)
-        
+
         # second graph with valid output ref, need reconstruct
         y = torch.randn([5, 2])
         with capture_logger() as stdout:
@@ -3021,19 +3021,19 @@ class AclGraphSt(unittest.TestCase):
             res4 = model(x_, c)
         captured_output = stdout.getvalue()
         self.assertTrue("needs to be recaptured" in captured_output)  # should be true in real env
-        
+
         with capture_logger() as stdout:
             model.linear.weight.data = b
             res5 = model(x_, c)
         captured_output = stdout.getvalue()
         self.assertTrue("needs to be recaptured" in captured_output)  # should be true in real env
-            
+
         del res1
         with capture_logger() as stdout:
             res1 = model(x, c)
         captured_output = stdout.getvalue()
         self.assertTrue("needs to be recaptured" in captured_output)
-        
+
     def test_aclgraph_userinput_construct_in_share_memory_with_frozen_parameter(self):
         class Model(torch.nn.Module):
             def __init__(self):
@@ -3054,11 +3054,11 @@ class AclGraphSt(unittest.TestCase):
         x = torch.randn([3, 2])
         a = torch.ones(2, 2)
         model.linear.weight.data = a
-        
+
         model(x)
         b = torch.zeros(2, 2)
         model.linear.weight.data = b
-        
+
         with self.assertLogs(logger, level="DEBUG") as cm:
             model(x)
         self.assertTrue(
@@ -3066,7 +3066,7 @@ class AclGraphSt(unittest.TestCase):
             f"Expected DEBUG 'The current AclGraph no needs to be recaptured'"
             f"not found in logs: {cm.output}"
         )
-        
+
     def test_aclgraph_userinput_construct_in_share_memory_with_no_frozen_parameter(self):
         class Model(torch.nn.Module):
             def __init__(self):
@@ -3086,19 +3086,19 @@ class AclGraphSt(unittest.TestCase):
         x = torch.randn([3, 2])
         a = torch.ones(2, 2)
         model.linear.weight.data = a
-        
+
         model(x)
         b = torch.zeros(2, 2)
         model.linear.weight.data = b
-        
+
         with self.assertLogs(logger, level="DEBUG") as cm:
             model(x)
         self.assertTrue(
-            any("The current AclGraph no needs to be recaptured" in log for log in cm.output),
-            f"Expected DEBUG 'The current AclGraph no needs to be recaptured'"
+            any("The current AclGraph needs to be recaptured" in log for log in cm.output),
+            f"Expected DEBUG 'The current AclGraph needs to be recaptured'"
             f"not found in logs: {cm.output}"
         )
-        
-        
+
+
 if __name__ == '__main__':
     unittest.main()
