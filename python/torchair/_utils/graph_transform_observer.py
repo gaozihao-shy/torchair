@@ -24,8 +24,6 @@ class GraphTransformObserver:
         self._phase = getattr(debug_ctx, 'phase', 'default')
         self._path = os.path.join(DebugContext.current_path(), f"{self._phase}")
         self.dump_enabled = os.getenv("TORCH_COMPILE_DEBUG", "0") == "1"
-    
-        from torchair import logger
         self._logger = logger
        
     @classmethod
@@ -142,7 +140,7 @@ def dump_fx_safety(gm, file_path: str = None):
     Save the FX graph txt.
     """
     if file_path is None:
-        logger.warning("dump_fx_safety file_path is None, skip dump fx graph.")
+        logger.warning("dump file_path is None, skip dump graph.")
         return
     PathManager.check_path_writeable_and_safety(file_path)
 
