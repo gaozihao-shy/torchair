@@ -6,6 +6,7 @@ from torch.fx.graph_module import GraphModule
 from torchair._ge_concrete_graph.utils import dump_graph
 from torchair.ge._ge_graph import GeGraph
 from torchair._utils.path_manager import PathManager
+from torchair.core.utils import logger
 
 debug_ctx = threading.local()
 
@@ -141,6 +142,7 @@ def dump_fx_safety(gm, file_path: str = None):
     Save the FX graph txt.
     """
     if file_path is None:
+        logger.warning("dump_fx_safety file_path is None, skip dump fx graph.")
         return
     PathManager.check_path_writeable_and_safety(file_path)
 
