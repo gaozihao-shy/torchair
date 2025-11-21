@@ -18,12 +18,11 @@ from torchair.inference._cache_compiler import CompiledModel, ModelCacheSaver
 from torchair._acl_concrete_graph.utils import reconstruct_args_kwargs, WeakRef, LazyMessage
 from torchair_st_utils import capture_stdout, capture_logger, generate_faked_module
 
+import _privateuse1_backend
+
 logger.setLevel(logging.DEBUG)
 
 """Start to gen some API patch for AclGraph in st."""
-
-
-import _privateuse1_backend
 
 npu_device = _privateuse1_backend.npu_device()
 torch.utils.rename_privateuse1_backend("npu")
@@ -2887,6 +2886,7 @@ class AclGraphSt(unittest.TestCase):
             "aot_forward_graph_after_optimize_noop_ops.txt",
             "aot_forward_graph_after_recover_view_inplace_pattern.txt",
             "aot_forward_graph_after_optimize_sym_input.txt",
+            "aot_forward_graph_after_apply_pattern_passes.txt",
             "aot_forward_graph_after_view_to_reshape.txt",
             "aot_forward_graph_after_post_grad_custom_post_pass.txt",
             "aot_forward_graph_after_apply_event_closure_with_multi_stream.txt",
@@ -2903,6 +2903,7 @@ class AclGraphSt(unittest.TestCase):
             "aot_backward_graph_after_optimize_noop_ops.txt",
             "aot_backward_graph_after_recover_view_inplace_pattern.txt",
             "aot_backward_graph_after_optimize_sym_input.txt",
+            "aot_backward_graph_after_apply_pattern_passes.txt",
             "aot_backward_graph_after_view_to_reshape.txt",
             "aot_backward_graph_after_post_grad_custom_post_pass.txt",
             "aot_backward_graph_after_apply_event_closure_with_multi_stream.txt",

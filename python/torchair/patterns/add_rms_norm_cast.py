@@ -4,9 +4,10 @@ import functools
 import sys
 import torch
 
-from torchair.core.utils import logger
 from torch._inductor.pattern_matcher import Match
 from torch._subclasses.fake_tensor import FakeTensorMode
+
+from torchair.core.utils import logger
 from torchair.patterns.pattern_pass_manager import _PatternPassManager
 
 
