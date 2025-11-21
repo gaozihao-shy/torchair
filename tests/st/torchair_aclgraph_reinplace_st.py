@@ -10,14 +10,13 @@ import torchair
 from torchair.configs.compiler_config import CompilerConfig
 from torchair.core.utils import logger
 from torchair._acl_concrete_graph.graph_pass import _mutated_input_reinplace
-from torchair_st_utils import generate_faked_module
 from torchair_st_stub_aclgraph_utils import (
     StubNpu,
     patch_ops_npu_module,
     patch_torch_point_npu_module,
     patch_torch_npu_module,
 )
-
+from torchair_st_utils import generate_faked_module
 import _privateuse1_backend
 
 logger.setLevel(logging.DEBUG)

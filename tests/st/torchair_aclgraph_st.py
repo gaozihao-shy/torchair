@@ -13,7 +13,6 @@ from torchair.configs.compiler_config import CompilerConfig
 from torchair.core.utils import logger
 from torchair.inference._cache_compiler import CompiledModel, ModelCacheSaver
 from torchair._acl_concrete_graph.utils import reconstruct_args_kwargs, WeakRef, LazyMessage
-from torchair_st_utils import capture_logger, generate_faked_module
 from torchair_st_stub_aclgraph_utils import (
     StubNpu,
     patch_ops_npu_module,
@@ -21,7 +20,7 @@ from torchair_st_stub_aclgraph_utils import (
     patch_torch_npu_module,
     forbidden_attr,
 )
-
+from torchair_st_utils import capture_logger, generate_faked_module
 import _privateuse1_backend
 
 
@@ -33,6 +32,7 @@ _get_pool_id = None
 npu_device = _privateuse1_backend.npu_device()
 torch.utils.rename_privateuse1_backend("npu")
 torch._register_device_module('npu', generate_faked_module())
+
 
 ### register npu custom ops
 def custom_infer_meta(data, other):
