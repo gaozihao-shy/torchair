@@ -408,6 +408,7 @@ class _CompiledFxGraph:
     """
 
     def __init__(self, runner: Callable, config):
+        self.py_code = None
         self.runner = runner
         self.runKernel = self.get_run_kernel(config)
 
@@ -444,19 +445,19 @@ class _CompiledFxGraph:
         return _CompiledFxArtifacts(py_code=code)
 
     def get_run_kernel(self, config=None):
-        if config.mode.value == "reduce-overhead" :
+        if config.mode.value == "reduce-overhead":
             if not hasattr(self.runner, 'codegen'):
                 logger.warning(f'When enable FX Graph summarizing or dumping, codegen is unsupported.')
                 return self.runner
 
-            code = self.runner.codegen(extend_config={})
-            if code is None:
+            self.py_code = self.runner.codegen(extend_config={})
+            if self.py_code is None:
                 logger.warning(f'There are some configurations that cannot be supported by codegen, skipping codegen.')
                 return self.runner
-            logger.debug('Codegen for %s successfully, code:\n%s.', self.runner.graph.name, code)
-            _dump_run_codegen(code)
-            ge_mod = _compile_py_code(code)
-            return getattr(ge_mod,'kernel')
+            logger.debug('Codegen for %s successfully, code:\n%s.', self.runner.graph.name, self.py_code)
+            _dump_run_codegen(self.py_code)
+            ge_mod = _compile_py_code(self.py_code)
+            return getattr(ge_mod, 'kernel')
         else:
             return self.runner
 
@@ -498,6 +499,12 @@ class _NpuFxCompiler:
     def codegen(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor], *,
                 extend_config: Optional[dict] = None):
         gm_runner = self._get_compiled_gm(gm, example_inputs)
+
+        if self.config.mode.value == "reduce-overhead":
+            if gm_runner.py_code is None:
+                return gm_runner
+            return gm_runner.py_code
+
         if not hasattr(gm_runner.runner, 'codegen'):
             logger.warning(f'When enable FX Graph summarizing or dumping, codegen is unsupported.')
             return gm_runner
