@@ -175,6 +175,7 @@ class AclConcreteGraph(ConcreteGraphBase):
             import torch_npu
             from torchair._acl_concrete_graph.acl_graph import AclGraph, AclGraphCacheInfo
             from torchair.configs.compiler_config import CompilerConfig
+            from torchair.ops._tagged_event import _npu_create_tagged_event
             assert_size_stride = torch._C._dynamo.guards.assert_size_stride
             ''')
 
