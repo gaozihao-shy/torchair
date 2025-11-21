@@ -202,8 +202,18 @@ def record_stream():
 
 def current_device():
     logger.debug('[Stub] run stub API current_device.')
-    return "current_device"
+    return 0
     # 无恢复操作
+
+
+def get_stream_limit(stream):
+    logger.debug('[Stub] run stub API get_stream_limit.')
+    return {"cube_core_num": 24, 'vector_core_num': 48}
+
+
+def set_stream_limit(stream, aicore_num, vectorcore_num):
+    logger.debug('[Stub] run stub API set_stream_limit.')
+    return "set_stream_limit"
 
 
 def memory_snapshot():
@@ -287,6 +297,14 @@ class Stub_C:
                                    device=metadata['device'])
 
 
+def _stub_npu_add_rms_norm_default(self, *args, **kwargs):
+    return torch.randn([3, 2]), None, torch.randn([3, 2])
+
+
+def _stub_npu_dynamic_quant_default(self, *args, **kwargs):
+    return torch.randn([3, 2]), torch.randn([3, 2])
+
+
 # define stub submodule
 class StubNpu:
     def __init__(self):
@@ -301,6 +319,8 @@ class StubNpu:
         self.streams = StubStreams
         self.Event = StubEvent
         self.current_stream = current_stream
+        self.set_stream_limit = set_stream_limit
+        self.get_stream_limit = get_stream_limit
         self.set_stream = set_stream
         self.current_device = current_device
         self.stream = stub_stream
@@ -312,6 +332,12 @@ class StubNpu:
         self.conv = stub_conf
         self._C = Stub_C
         self.amp = StubAmp
+        self.npu_add_rms_norm = types.SimpleNamespace(
+            default=_stub_npu_add_rms_norm_default
+        )
+        self.npu_dynamic_quant = types.SimpleNamespace(
+            default=_stub_npu_dynamic_quant_default
+        )
 
 
 def patch_ops_npu_module(stub_module):
