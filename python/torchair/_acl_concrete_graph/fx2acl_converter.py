@@ -299,10 +299,7 @@ class AclConcreteGraph(ConcreteGraphBase):
                                                     _stream_scope_enter_nodes_dict,
                                                     _stream_scope_exit_nodes_list)
         logger.debug('Original fx_forward is: %s', self.fx_graph.code)
-        from torchair.npu_fx_compiler import _compile_py_code
-        ge_mod = _compile_py_code(self._fx_forward)
-        self._aclgraph_manager = AclGraph(fx_forward=getattr(ge_mod, 'forward'), config=configs)
-        self.graph.load(self._aclgraph_cache_info)
+        self._aclgraph_manager = AclGraph(fx_graph=self.fx_graph, config=configs)
 
     def normalize_config(self):
         aclgraph_config_options = self.config.debug.aclgraph.as_dict()
@@ -598,7 +595,7 @@ class AclConcreteGraph(ConcreteGraphBase):
             if all_input_str:
                 if len(self._fx_input_names) == 1:
                     all_input_str += ', '
-            forward_code.writeline(f'{all_input_str} = args')
+                forward_code.writeline(f'{all_input_str} = args')
             need_updated_ops_dict = {}
             has_need_updated_ops = self._codegen_fx_forward_updated_ops(gm, need_updated_ops, need_updated_ops_dict)
             if has_need_updated_ops:
