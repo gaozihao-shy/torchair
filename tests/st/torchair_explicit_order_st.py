@@ -17,7 +17,7 @@ captured_graph = threading.local()
 _privateuse1_backend.register_hook()
 
 config = CompilerConfig()
-config.experimental_config.enable_op_fusion = False
+config.experimental_config.pattern_fusion_pass = False
 npu_backend = torchair.get_npu_backend(compiler_config=config)
 
 
