@@ -296,7 +296,7 @@ def _optimize_fx(graph_module: torch.fx.GraphModule, config: CompilerConfig, obs
     observer.apply_gm_pass(_optimize_sym_input, "optimize_sym_input")
 
     _add_stream_label_to_node_meta(graph_module)
-    if config.experimental_config.enable_op_fusion:
+    if config.experimental_config.pattern_fusion_pass:
         observer.apply_gm_pass(_apply_pattern_passes, "apply_pattern_passes")   
 
     observer.apply_gm_pass(_view_to_reshape, "view_to_reshape")
