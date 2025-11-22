@@ -329,7 +329,8 @@ def npu_fused_infer_attention_score_meta_impl(query, key, value, *, pse_shift=No
         lambda: "numHeads should be greater than 0, but got " + str(num_heads) +
             ops_error(ErrCode.VALUE),
     )
-    num_key_value_heads = num_heads if num_key_value_heads == 0 else num_key_value_heads
+    if num_key_value_heads == 0:
+        num_key_value_heads = num_heads
 
     query_layout, attention_out_layout = get_query_and_attention_out_layout(query, input_layout)
 
