@@ -324,6 +324,14 @@ def npu_fused_infer_attention_score_meta_impl(query, key, value, *, pse_shift=No
     inner_precise=0, block_size=0, antiquant_mode=0, softmax_lse_flag=False, key_antiquant_mode=0,
     value_antiquant_mode=0):
     # 禁止单独修改此函数，请同步修改actual seq length为symint list的接口
+    torch._check(
+        num_heads > 0,
+        lambda: "numHeads should be greater than 0, but got " + str(num_heads) +
+            ops_error(ErrCode.VALUE),
+    )
+    if num_key_value_heads == 0:
+        num_key_value_heads = num_heads
+
     query_layout, attention_out_layout = get_query_and_attention_out_layout(query, input_layout)
 
     value_d = get_value_d(block_table, value, query, query_layout, num_key_value_heads)
