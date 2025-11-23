@@ -967,8 +967,10 @@ class AclGraph(object):
                      'memory pool reuse is %s, the memory state is {%s}.',
                      self.name, graph_key, id(self.graph[graph_key]),
                      "enable" if enable_mempool_reuse else "disable", LazyMessage(debug_mem_state))
-        if enable_mempool_reuse and self.config.get('clone_input', "1") == "1":
-            # Does not keep userinputs alive. They are reconstructed when processed if clone_input is True.
+        # TODO 
+        # if enable_mempool_reuse and self.config.get('clone_input', "1") == "1":
+        if self.config.get('clone_input', "1") == "1":
+            # Note that userinputs are not kept alive; they are reconstructed for process_input if clone_input is True.
             self._graphs_meta[graph_key].retained_userinputs.clear()
         if enable_mempool_reuse and len(self._graphs_meta) > 1:
             del captured_outputs
@@ -1101,11 +1103,30 @@ class AclGraph(object):
     def process_input(self, graph_key, *args: Any):
         # reconstruct inputs
         # TODO does it has to enable_mempool_reuse when reuse inputs?
+        # 1. 如果内存池不是用户指定，每个fxgraph一个内存池，多aclgraph时输入内存可能会占用其他aclgraph的输出内存，
+        # 这种场景如果需要input retained来保证其他aclgraph捕获的输出不冲突，则失去内存复用的意义。不如直接使用用户输入。
+        # 此时不需要set_to_original_state_bofore_reconstruct(graph_key)去将alive的输出设置为stale，
+        # 同一张aclgraph的输入和输出不会占用同一块内存。
+        # 2. 如果内存池用户指定，不启用输出内存复用，输出内存retained，输入不会申请被输出占用的内存。
+        # 输入内存reconstruct不会污染本/其他graph的输出。
+        # 1. If the memory pool is not user-specified (i.e., one pool per FX graph), in scenarios with multiple ACL graphs,
+        # input memory might occupy the output memory of other ACL graphs. In this case, if input_retainedis required
+        # to prevent conflicts with outputs captured by other ACL graphs, it defeats the purpose of memory reuse.
+        # It would be simpler to use the original user inputs directly. Therefore, there is no need to call
+        # set_to_original_state_before_reconstruct(graph_key)to mark alive outputs as stale, since the inputs and
+        # outputs of the sameACL graph will not occupy the same memory block.
+        # 2. If the memory pool is user-specified and output memory reuse is disabled, output memory is retained.
+        # This ensures that input memory allocation does not claim memory blocks occupied by outputs (from the same
+        # or other graphs). Thus, reconstructing input memory will not corrupt the outputs of the current or
+        # other graphs.
         if self.config.get('clone_input', "1") == "1":
-            # No need to reset mem state everytime before inputs reconstruct
-            # self.set_to_original_state_bofore_reconstruct(graph_key)
+            # When a memory pool is shared among aclgraphinstances (from the same or different FX graphs),
+            # resetting the memory state before input reconstruction is unnecessary. Safety is guaranteed
+            # by the runtime constraint that only one aclgraph executes at a time. Since inputs are reconstructed
+            # and assigned before each replay and destroyed afterwards, there is no risk of state conflict.
             reconstructed_inputs = self.reconstruct_inputs(graph_key)
         else:
+            # Use retained_userinputs if clone_input is set to False.
             reconstructed_inputs = self._graphs_meta[graph_key].retained_userinputs
 
         # foreach copy
@@ -1119,6 +1140,8 @@ class AclGraph(object):
             if capture_input.data_ptr() != replay_arg.data_ptr():
                 dst_tensors.append(capture_input)
                 src_tensors.append(replay_arg)
+        logger.debug('In fx_graph %s, with graph_key [%s]. inputs need to copy from args are [%s].',
+                     self.name, graph_key, dst_tensors)
         if len(dst_tensors) > 1:
             torch._foreach_copy_(dst_tensors, src_tensors, non_blocking=True)
         elif len(dst_tensors) == 1:
