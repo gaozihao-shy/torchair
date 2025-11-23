@@ -968,7 +968,7 @@ class AclGraph(object):
                      self.name, graph_key, id(self.graph[graph_key]),
                      "enable" if enable_mempool_reuse else "disable", LazyMessage(debug_mem_state))
         if enable_mempool_reuse and self.config.get('clone_input', "1") == "1":
-            # Does not keep userinputs alive. They are reconstructed when processed if clone_input is True.
+            # Note that userinputs are not kept alive; they are reconstructed for process_input if clone_input is True.
             self._graphs_meta[graph_key].retained_userinputs.clear()
         if enable_mempool_reuse and len(self._graphs_meta) > 1:
             del captured_outputs
@@ -1102,10 +1102,13 @@ class AclGraph(object):
         # reconstruct inputs
         # TODO does it has to enable_mempool_reuse when reuse inputs?
         if self.config.get('clone_input', "1") == "1":
-            # No need to reset mem state everytime before inputs reconstruct
-            # self.set_to_original_state_bofore_reconstruct(graph_key)
+            # When a memory pool is shared among aclgraphinstances (from the same or different FX graphs),
+            # resetting the memory state before input reconstruction is unnecessary. Safety is guaranteed
+            # by the runtime constraint that only one aclgraph executes at a time. Since inputs are reconstructed
+            # and assigned before each replay and destroyed afterwards, there is no risk of state conflict.
             reconstructed_inputs = self.reconstruct_inputs(graph_key)
         else:
+            # Use retained_userinputs if clone_input is set to False.
             reconstructed_inputs = self._graphs_meta[graph_key].retained_userinputs
 
         # foreach copy
@@ -1119,6 +1122,8 @@ class AclGraph(object):
             if capture_input.data_ptr() != replay_arg.data_ptr():
                 dst_tensors.append(capture_input)
                 src_tensors.append(replay_arg)
+        logger.debug('In fx_graph %s, with graph_key [%s]. inputs need to copy from args are [%s].',
+                     self.name, graph_key, dst_tensors)
         if len(dst_tensors) > 1:
             torch._foreach_copy_(dst_tensors, src_tensors, non_blocking=True)
         elif len(dst_tensors) == 1:

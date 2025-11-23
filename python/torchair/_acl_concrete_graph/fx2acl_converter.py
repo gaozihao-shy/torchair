@@ -337,7 +337,6 @@ class AclConcreteGraph(ConcreteGraphBase):
                               'Please make sure that the Parameters data address remain the same '
                               'throughout the program runtime.')
             aclgraph_config_options['frozen_parameter'] = frozen_parameter_enable.value
-        aclgraph_config_options['clone_input'] = self.config.debug.aclgraph.clone_input.value
         logger.debug("aclgraph compile options:")
         for k, v in aclgraph_config_options.items():
             logger.debug("  %s: %s", k, v)

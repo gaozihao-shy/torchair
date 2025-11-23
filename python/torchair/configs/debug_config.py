@@ -94,6 +94,7 @@ class _AclGraphDebugConfig(NpuBaseConfig):
         local_option["enable_output_clone"] = self.enable_output_clone.value
         # static_capture_size_limit must be str(int), so int(static_capture_size_limit) is always safe.
         local_option["static_capture_size_limit"] = self.static_capture_size_limit.value
+        local_option["clone_input"] = self.clone_input.value
 
         return local_option
 
