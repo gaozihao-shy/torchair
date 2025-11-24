@@ -1,6 +1,7 @@
 from collections import deque, OrderedDict
 from typing import List, Optional, Callable, Any, Deque, Dict, Set, Tuple, Union
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 import functools
 import gc
 import os
@@ -18,6 +19,7 @@ from torch.profiler import record_function
 
 from torchair.core.utils import logger
 from torchair.scope._scope_attr import guard_with_user_stream_scope
+from torchair._utils.graph_transform_observer import DebugContext
 from torchair._acl_concrete_graph.utils import reconstruct_args_kwargs
 from torchair._acl_concrete_graph.utils import (debug_mem_state, LazyMessage, WeakRef, GraphMeta, get_tensor_metadata,
                                                 reconstruct_from_tensor_metadata, reconstruct_args_kwargs)
@@ -182,6 +184,10 @@ def get_unupdated_sym_input_index(graph_module: torch.fx.GraphModule):
         if not hasattr(node, "meta"):
             # int placeholder does not have 'meta' attr or symbol, skip this case
             logger.debug('Find no meta attr placeholder node, placeholder index=%s, value=%s, type=%s',
+                         data_idx, node, type(node).__name__)
+            continue
+        if 'val' not in node.meta:
+            logger.debug('Find placeholder node with no val in meta, placeholder index=%s, value=%s, type=%s',
                          data_idx, node, type(node).__name__)
             continue
         node_meta = node.meta['val']
@@ -425,30 +431,39 @@ class CapturedGraphUpdateAndReplay(nn.Module):
     Module for replaying captured graphs with dynamic updates.
     """
 
+    _update_stream: Optional["torch.npu.Stream"] = None
+
     def __init__(self, replay_graph: Any, updated_input_func: Callable, updated_node_infos: List):
         super().__init__()
         self._replay_graph = replay_graph
         self._updated_input_func = updated_input_func
         self._updated_node_infos = updated_node_infos
-        self._update_stream = torch.npu.Stream()
+        if self.__class__._update_stream is None:
+            self.__class__._update_stream = torch.npu.Stream(priority=-1)
 
     def forward(self, *args: Any, **kwargs: Any):
         self._replay_graph.replay()
+
+        replay_stream_id = torch.npu.current_stream().stream_id
+        while self.__class__._update_stream.stream_id == replay_stream_id:
+            self.__class__._update_stream = torch.npu.Stream(priority=-1)
+            logger.info(f"Update the stream for parameter, replay stream id: {replay_stream_id}, "
+                        f"update stream id: {self.__class__._update_stream.stream_id}.")
 
         updated_kwargs = self._updated_input_func(*args, **kwargs)
         logger.debug("In AclGraph running, all updated op_name and param: %s.", updated_kwargs)
         if len(updated_kwargs) == 0:
             return
 
-        with torch.npu.stream(self._update_stream):
+        with torch.npu.stream(self.__class__._update_stream):
             for node_info in self._updated_node_infos:
-                torch.npu.graph_task_update_begin(self._update_stream, node_info.handle)
+                torch.npu.graph_task_update_begin(self.__class__._update_stream, node_info.handle)
                 node_kwargs = dict(node_info.kwargs)
                 for key in node_info.updated_param_name:
                     node_kwargs[key] = updated_kwargs[node_info.node_name][key]
                 node_info.updated_func(*node_info.args, **node_kwargs)
-                torch.npu.graph_task_update_end(self._update_stream)
-                self._update_stream.record_event(node_info.event)
+                torch.npu.graph_task_update_end(self.__class__._update_stream)
+                self.__class__._update_stream.record_event(node_info.event)
 
         logger.info("Replay AclGraph and update input params successfully.")
         return
@@ -520,7 +535,7 @@ def construct_and_add_output(node: fx.Node, graph_module: fx.GraphModule, kwargs
     if registered_outputs_len == 0:
         raise RuntimeError(f"Current node[{node.target}] do not have outputs in registered info, "
                            f"skip construct and add outputs.", )
-
+        
     meta_outputs = node.meta['val']
     if not isinstance(meta_outputs, (tuple, list)):
         meta_outputs = (meta_outputs,)
@@ -567,6 +582,9 @@ def replace_dynamic_workspace_ops(graph_module: fx.GraphModule, meta_inputs: Lis
     erase_nodes = []
     for node in graph_module.graph.nodes:
         if node.target not in _REPLACE_FUNC_MAP.keys():
+            continue
+
+        if not hasattr(node, "meta") or 'val' not in node.meta:
             continue
 
         with graph_module.graph.inserting_before(node):
@@ -786,11 +804,9 @@ class AclGraph(object):
             # In the current version, the initialization of mem pool requires an explicit call to capture.
             # In versions greater than 2.6, the initialization can be completed directly when creating the mem pool.
             import torch_npu
-            s = torch_npu.npu.Stream()
-            with torch_npu.npu.stream(s):
-                g = torch_npu.npu.NPUGraph()
-                g.capture_begin(pool=self.pool)
-                g.capture_end()
+            g = torch_npu.npu.NPUGraph()
+            with torch_npu.npu.graph(g, pool=self.pool, stream=self.stream):
+                pass
             # record the original memory state before capture,
             # and it will be used to restore the mem state when capturing another acl graph for different shape.
             self._original_mem_state = torch_npu._C._npu_getCheckpointState(self.device, self.pool)
@@ -986,6 +1002,16 @@ class AclGraph(object):
         logger.info('Success to capture fx_graph %s for graph key{%s}. '
                     'Start to run AclGraph{id: %s} with the updated node num {%s}.',
                     self.name, graph_key, id(self.graph[graph_key]), len(self._updated_node_infos))
+
+        if os.getenv("TORCH_COMPILE_DEBUG", "0") == "1":
+            try:
+                dir_path = DebugContext.current_path()
+                os.makedirs(dir_path, exist_ok=True)
+                timestamp = datetime.now(tz=timezone.utc).strftime("%Y%m%d%H%M%S%f")
+                file_name = f"{self.name}_id_{id(self.graph[graph_key])}_rank_{self._device}_pid_{os.getpid()}_ts_{timestamp}.json"
+                self.graph[graph_key].debug_dump(os.path.join(dir_path, file_name))
+            except Exception:
+                logger.exception("Aclgraph for fx_graph %s json debug dump failed", self.name)
 
         # save outputs meta info and weakref
         for output_iter in captured_outputs:
