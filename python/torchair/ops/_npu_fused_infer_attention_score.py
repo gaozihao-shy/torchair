@@ -1,6 +1,6 @@
 from typing import (
     Any, Callable, ContextManager, Iterator, List, Literal, NamedTuple, Optional, Sequence, Tuple, TypeVar,
-    Union, overload,
+    Union, overload, Dict,
 )
 
 import torch
@@ -10,7 +10,6 @@ from torchair.ge._ge_graph import Tensor, TensorSpec, DataType
 from torchair._ge_concrete_graph.supported_declaration import _TypedTensor, F32, F16, F64, I32, I16, I64, I8, U8, \
     BOOL, Support
 from torchair._utils.error_code import pretty_error_msg
-from typing import Dict
 
 lib = torch.library.Library("air", "FRAGMENT")
 lib.define(
