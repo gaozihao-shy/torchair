@@ -1005,11 +1005,17 @@ class AclGraph(object):
 
         if os.getenv("TORCH_COMPILE_DEBUG", "0") == "1":
             try:
-                dir_path = DebugContext.current_path()
-                os.makedirs(dir_path, exist_ok=True)
-                timestamp = datetime.now(tz=timezone.utc).strftime("%Y%m%d%H%M%S%f")
-                file_name = f"{self.name}_id_{id(self.graph[graph_key])}_rank_{self._device}_pid_{os.getpid()}_ts_{timestamp}.json"
-                self.graph[graph_key].debug_dump(os.path.join(dir_path, file_name))
+                import torch_npu
+                is_gte = torch_npu.npu.utils._is_gte_cann_version(version = '8.5.0')
+                if is_gte:
+                    dir_path = DebugContext.current_path()
+                    os.makedirs(dir_path, exist_ok=True)
+                    timestamp = datetime.now(tz=timezone.utc).strftime("%Y%m%d%H%M%S%f")
+                    file_name = f"{self.name}_id_{id(self.graph[graph_key])}_rank_{self._device}_pid_{os.getpid()}_ts_{timestamp}.json"
+                    self.graph[graph_key].debug_dump(os.path.join(dir_path, file_name)
+                else:
+                    current_version = torch_npu.utils.get_cann_version()
+                    logger.warn("current cann version is {%s}, aclgraph debug dump only run cann version 8.5.0 or greater", current_version)
             except Exception:
                 logger.exception("Aclgraph for fx_graph %s json debug dump failed", self.name)
 
