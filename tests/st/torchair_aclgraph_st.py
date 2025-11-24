@@ -1264,21 +1264,21 @@ class AclGraphSt(unittest.TestCase):
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
         aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
-        from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
+        from torchair._acl_concrete_graph.acl_graph import AclGraph
 
         def wrapper_call(func):
             def wrapper(*args, **kwargs):
                 ret = func(*args, **kwargs)
 
                 assert len(args) > 0
-                concrete_graph = args[0]
+                acl_graph = args[0]
                 global _get_pool_id
-                _get_pool_id = concrete_graph.graph.pool
+                _get_pool_id = acl_graph.pool
                 return ret
 
             return wrapper
 
-        AclConcreteGraph.__call__ = wrapper_call(AclConcreteGraph.__call__)
+        AclGraph.__call__ = wrapper_call(AclGraph.__call__)
 
         # test no set custom pool, check different pool, and reconstruct outputs
         model1 = Model1()
@@ -2240,11 +2240,11 @@ class AclGraphSt(unittest.TestCase):
                     in log for log in cm.output),
         f"Expected DEBUG log 'End insert record node in graph' in logs: {cm.output}")
         self.assertTrue(
-            any("Record successfully,stream:"
+            any("torch.ops.air.tagged_event_record.default('graph_1_arg0_1', True)"
                     in log for log in cm.output),
         f"Expected DEBUG log 'Record successfully,stream:' in logs: {cm.output}")
         self.assertTrue(
-            any("Wait successfully,stream:"
+            any("torch.ops.air.tagged_event_wait.default('graph_1_arg0_1', True)"
                     in log for log in cm.output),
         f"Expected DEBUG log 'Wait successfully,stream:' in logs: {cm.output}")
     
@@ -2290,11 +2290,11 @@ class AclGraphSt(unittest.TestCase):
                     in log for log in cm.output),
         f"Expected DEBUG log 'End insert record node in graph' in logs: {cm.output}")
         self.assertTrue(
-            any("Record successfully,stream:"
+            any("torch.ops.air.tagged_event_record.default('graph_2_arg0_1', True)"
                     in log for log in cm.output),
         f"Expected DEBUG log 'Record successfully,stream:' in logs: {cm.output}")
         self.assertTrue(
-            any("Wait successfully,stream:"
+            any("torch.ops.air.tagged_event_wait.default('graph_2_arg0_1', True)"
                     in log for log in cm.output),
         f"Expected DEBUG log 'Wait successfully,stream:' in logs: {cm.output}")
 
