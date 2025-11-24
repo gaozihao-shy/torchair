@@ -1,6 +1,7 @@
 from collections import deque, OrderedDict
 from typing import List, Optional, Callable, Any, Deque, Dict, Set, Tuple, Union
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 import functools
 import gc
 import os
@@ -18,6 +19,7 @@ from torch.profiler import record_function
 
 from torchair.core.utils import logger
 from torchair.scope._scope_attr import guard_with_user_stream_scope
+from torchair._utils.graph_transform_observer import DebugContext
 from torchair._acl_concrete_graph.utils import reconstruct_args_kwargs
 from torchair._acl_concrete_graph.utils import (debug_mem_state, LazyMessage, WeakRef, GraphMeta, get_tensor_metadata,
                                                 reconstruct_from_tensor_metadata, reconstruct_args_kwargs)
@@ -182,6 +184,10 @@ def get_unupdated_sym_input_index(graph_module: torch.fx.GraphModule):
         if not hasattr(node, "meta"):
             # int placeholder does not have 'meta' attr or symbol, skip this case
             logger.debug('Find no meta attr placeholder node, placeholder index=%s, value=%s, type=%s',
+                         data_idx, node, type(node).__name__)
+            continue
+        if 'val' not in node.meta:
+            logger.debug('Find placeholder node with no val in meta, placeholder index=%s, value=%s, type=%s',
                          data_idx, node, type(node).__name__)
             continue
         node_meta = node.meta['val']
@@ -520,7 +526,7 @@ def construct_and_add_output(node: fx.Node, graph_module: fx.GraphModule, kwargs
     if registered_outputs_len == 0:
         raise RuntimeError(f"Current node[{node.target}] do not have outputs in registered info, "
                            f"skip construct and add outputs.", )
-
+        
     meta_outputs = node.meta['val']
     if not isinstance(meta_outputs, (tuple, list)):
         meta_outputs = (meta_outputs,)
@@ -567,6 +573,9 @@ def replace_dynamic_workspace_ops(graph_module: fx.GraphModule, meta_inputs: Lis
     erase_nodes = []
     for node in graph_module.graph.nodes:
         if node.target not in _REPLACE_FUNC_MAP.keys():
+            continue
+
+        if not hasattr(node, "meta") or 'val' not in node.meta:
             continue
 
         with graph_module.graph.inserting_before(node):
@@ -986,6 +995,16 @@ class AclGraph(object):
         logger.info('Success to capture fx_graph %s for graph key{%s}. '
                     'Start to run AclGraph{id: %s} with the updated node num {%s}.',
                     self.name, graph_key, id(self.graph[graph_key]), len(self._updated_node_infos))
+
+        if os.getenv("TORCH_COMPILE_DEBUG", "0") == "1":
+            try:
+                dir_path = DebugContext.current_path()
+                os.makedirs(dir_path, exist_ok=True)
+                timestamp = datetime.now(tz=timezone.utc).strftime("%Y%m%d%H%M%S%f")
+                file_name = f"{self.name}_id_{id(self.graph[graph_key])}_rank_{self._device}_pid_{os.getpid()}_ts_{timestamp}.json"
+                self.graph[graph_key].debug_dump(os.path.join(dir_path, file_name))
+            except Exception:
+                logger.exception("Aclgraph for fx_graph %s json debug dump failed", self.name)
 
         # save outputs meta info and weakref
         for output_iter in captured_outputs:
