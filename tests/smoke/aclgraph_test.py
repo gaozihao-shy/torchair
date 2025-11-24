@@ -510,7 +510,6 @@ class AclgraphTest(unittest.TestCase):
                 self.linear = torch.nn.Linear(32, 32)
 
             def forward(self, qp, q, k, v, scale, actual_seq_lenq, actual_seq_len, actual_seq_len2, narrow_start, x):
-                # k.mul_(2)
                 pfa0, _ = torch_npu.npu_fused_infer_attention_score(qp, k, v, num_heads=32, input_layout="BNSD",
                                                                     scale=scale, softmax_lse_flag=False,
                                                                     actual_seq_lengths=actual_seq_lenq,
@@ -642,7 +641,6 @@ class AclgraphTest(unittest.TestCase):
                 self.linear = torch.nn.Linear(32, 32)
 
             def forward(self, qp, q, k, v, scale, actual_seq_lenq, actual_seq_len, actual_seq_len2, narrow_start, x):
-                # k.mul_(2)
                 pfa0, _ = torch_npu.npu_fused_infer_attention_score(qp, k, v, num_heads=32, input_layout="BNSD",
                                                                     scale=scale, softmax_lse_flag=False,
                                                                     actual_seq_lengths=actual_seq_lenq,
@@ -775,7 +773,6 @@ class AclgraphTest(unittest.TestCase):
                 self.linear = torch.nn.Linear(32, 32)
 
             def forward(self, qp, q, k, v, scale, actual_seq_lenq, actual_seq_len, actual_seq_len2, narrow_start, x):
-                # k.mul_(2)
                 pfa0, _ = torch_npu.npu_fused_infer_attention_score(qp, k, v, num_heads=32, input_layout="BNSD",
                                                                     scale=scale, softmax_lse_flag=False,
                                                                     actual_seq_lengths=actual_seq_lenq,
@@ -907,7 +904,6 @@ class AclgraphTest(unittest.TestCase):
                 self.linear = torch.nn.Linear(32, 32)
 
             def forward(self, qp, q, k, v, scale, actual_seq_lenq, actual_seq_len, actual_seq_len2, narrow_start, x):
-                # k.mul_(2)
                 pfa0, _ = torch_npu.npu_fused_infer_attention_score(qp, k, v, num_heads=32, input_layout="BNSD",
                                                                     scale=scale, softmax_lse_flag=False,
                                                                     actual_seq_lengths=actual_seq_lenq,
@@ -1032,6 +1028,82 @@ class AclgraphTest(unittest.TestCase):
             f"Expected DEBUG ''activate_num': 6'"
             f"not found in logs: {cm.output}"
         )
+
+    def test_aclgraph_userinput_construct_in_share_memory_with_multiple_fx(self):
+        class RecaptureModel(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.linear = torch.nn.Linear(32, 32)
+
+            def forward(self, qp, q, k, v, scale, actual_seq_lenq, actual_seq_len, actual_seq_len2, narrow_start, x,
+                        is_prompt=True):
+                pfa0, _ = torch_npu.npu_fused_infer_attention_score(qp, k, v, num_heads=32, input_layout="BNSD",
+                                                                    scale=scale, softmax_lse_flag=False,
+                                                                    actual_seq_lengths=actual_seq_lenq,
+                                                                    actual_seq_lengths_kv=actual_seq_len)
+                q = q * scale
+                ifa1, _ = torch_npu.npu_fused_infer_attention_score(q, k, v, num_heads=32, input_layout="BNSD",
+                                                                    scale=scale, softmax_lse_flag=False,
+                                                                    actual_seq_lengths_kv=actual_seq_len)
+                mm1 = ifa1.view([ifa1.shape[-1], -1]).clone()
+                q = q + 0.01
+                ifa2, _ = torch_npu.npu_fused_infer_attention_score(q, k, v, num_heads=32, input_layout="BNSD",
+                                                                    scale=scale, softmax_lse_flag=False,
+                                                                    actual_seq_lengths_kv=[66, 166, 266])
+                mm2 = ifa2.view([-1, ifa2.shape[-1]]).clone()
+                mmm = torch.mm(mm1, mm2) + pfa0.mean()
+                k.mul_(1.1)
+                v = v / 1.1
+                ifa3 = torch_npu.npu_fused_infer_attention_score(q, k, v, num_heads=32, input_layout="BNSD",
+                                                                scale=scale, softmax_lse_flag=False,
+                                                                actual_seq_lengths_kv=actual_seq_len2)
+                if is_prompt:
+                    add3 = ifa3[0]
+                    add3 = torch.narrow(add3, -1, 32, 32)
+                    add3 = add3 @ self.linear(x)
+                    res = add3 * mmm.mean()
+                else:
+                    res = ifa3[0]
+                return res
+
+        tng_config = torchair.CompilerConfig()
+        tng_config.mode = 'reduce-overhead'
+        tng_config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass=True
+        tng_config.debug.aclgraph.clone_input=False
+        tng_config.experimental_config.keep_inference_input_mutations = True
+        npu_backend = torchair.get_npu_backend(compiler_config=tng_config)
+
+        model1 = RecaptureModel().npu()
+        length_new = [88, 99, 1]
+        length2_new = [40, 50, 60]
+        lengthq_new = [99, 50, 10]
+        scale = 1 / 0.0078125
+        narrow_start = 32
+        query_prefill_ = torch.randn(3, 32, 512, 128, dtype=torch.float16).npu()
+        query_ = torch.randn(3, 32, 1, 128, dtype=torch.float16).npu()
+        key_ = torch.randn(3, 32, 512, 128, dtype=torch.float16).npu()
+        value_ = torch.randn(3, 32, 512, 128, dtype=torch.float16).npu()
+        key = key_.clone()
+        torch._dynamo.mark_static(query_prefill_)
+        torch._dynamo.mark_static(query_)
+        torch._dynamo.mark_static(key_)
+        torch._dynamo.mark_static(value_)
+        x = torch.randn([32, 32]).npu()
+        a = torch.ones(32, 32).npu()
+        b = torch.zeros(32, 32).npu()
+
+        compiled_model1 = torch.compile(model1, backend=npu_backend, fullgraph=True, dynamic=True)
+
+        with self.assertLogs(logger, level="DEBUG") as cm:
+            compiled_model1.linear.weight.data = a
+            graph_res1 = compiled_model1(query_prefill_, query_, key_, value_, scale, length_new, length2_new,
+                                         lengthq_new, narrow_start, x)
+
+        with self.assertLogs(logger, level="DEBUG") as cm:
+            compiled_model1.linear.weight.data = a
+            graph_res1 = compiled_model1(query_prefill_, query_, key_, value_, scale, length_new, length2_new,
+                                         lengthq_new, narrow_start, x, False)
+
 
 if __name__ == '__main__':
     unittest.main()
