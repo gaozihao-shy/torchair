@@ -453,7 +453,7 @@ class _CompiledFxGraph:
     def __call__(self, *args, **kwargs):
 
         if self.runKernel is None:
-            if self.config.mod.value == "reduce-overhead":
+            if self.config.mode.value == "reduce-overhead":
                 self.py_code = self.get_code()
                 ge_mod = _compile_py_code(self.py_code)
                 self.runKernel = getattr(ge_mod, 'kernel')
