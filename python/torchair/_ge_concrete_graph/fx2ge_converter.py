@@ -693,7 +693,14 @@ class GeConcreteGraph(ConcreteGraphBase):
         if self.should_auto_tune:
             self.auto_tune(inputs)
 
-        self.compile()
+        if self._is_compiled:
+            return
+
+        logger.info(f'start compile graph: {self.graph.name}.')
+        self.graph.compile()
+        self._is_compiled = True
+        logger.info(f'end compile graph: {self.graph.name} and start run graph.')
+
         t_compile = time.time() if enable_event_log else 0
         if len(self._graph_output_ref_input):
             assigned_outputs = [None] * len(self.graph.attr["_output_dtypes"].list.i)
@@ -797,21 +804,6 @@ class GeConcreteGraph(ConcreteGraphBase):
 
         if self.config.debug.graph_dump.enabled:
             self.dump(self.config.debug.graph_dump.full_path(f"dynamo_optimized_{self.graph.name}"))
-
-    def compile(self) -> Any:
-        """
-        Compiles the computation graph into an executable GE graph.
-        
-        This method finalizes the graph structure and prepares it for execution.
-        It ensures all nodes are properly configured and dependencies are resolved.
-        """        
-        if self._is_compiled:
-            return
-
-        logger.info(f'start compile graph: {self.graph.name}.')
-        self.graph.compile()
-        self._is_compiled = True
-        logger.info(f'end compile graph: {self.graph.name} and start run graph.')
 
     def codegen(self, extend_config, enable_cache=False):
         """

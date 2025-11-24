@@ -705,6 +705,19 @@ class AclGraph(object):
         self._parameter_user_inputs = []
         self._user_stream_label = None
 
+    def __call__(self, *args, **kwargs):
+        # get graph_key and capture
+        fn_key = self.compile(*args, **kwargs)
+
+        # input process
+        self.process_input(fn_key, *args)
+
+        # run/replay
+        with record_function("acl_graph_replay"):
+            self.run(fn_key, *args, **kwargs)
+
+        return self.reconstruct_outputs(fn_key)
+
     @property
     def config(self):
         return self._config
