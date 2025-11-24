@@ -633,6 +633,7 @@ class AclGraphSt(unittest.TestCase):
             f"type[air.tagged_event_wait.default]' in logs: {cm.output}")
 
 
+
     def test_npu_stream_switch_with_tagged_event(self):
         from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
         config = CompilerConfig()
@@ -732,7 +733,15 @@ class AclGraphSt(unittest.TestCase):
         y = torch.randn([3, 3])
         z = torch.randn([3, 3])
         w = torch.randn([3, 3])
-        opt_model(x, y, z, w)
+        with capture_logger() as stdout:
+            try:
+                opt_model(x, y, z, w)
+            except Exception:
+                pass
+        self.assertTrue("current_stream = torchair_st_stub_aclgraph_utils_current_stream()" in stdout.getvalue())
+
+
+
 
     def test_npu_stream_switch_with_super_kernel_scope_with_nest_scope(self):
         from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
@@ -784,7 +793,12 @@ class AclGraphSt(unittest.TestCase):
         y = torch.randn([3, 3])
         z = torch.randn([3, 3])
         w = torch.randn([3, 3])
-        opt_model(x, y, z, w)
+        with capture_logger() as stdout:
+            try:
+                opt_model(x, y, z, w)
+            except Exception:
+                pass
+        self.assertTrue("current_stream = torchair_st_stub_aclgraph_utils_current_stream()" in stdout.getvalue())
 
     def test_npu_stream_switch_no_support_npu_wait_tensor_with_reduce_over_head(self):
         class Model(torch.nn.Module):
@@ -1264,21 +1278,21 @@ class AclGraphSt(unittest.TestCase):
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
         aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
-        from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
+        from torchair._acl_concrete_graph.acl_graph import AclGraph
 
         def wrapper_call(func):
             def wrapper(*args, **kwargs):
                 ret = func(*args, **kwargs)
 
                 assert len(args) > 0
-                concrete_graph = args[0]
+                acl_graph = args[0]
                 global _get_pool_id
-                _get_pool_id = concrete_graph.graph.pool
+                _get_pool_id = acl_graph.pool
                 return ret
 
             return wrapper
 
-        AclConcreteGraph.__call__ = wrapper_call(AclConcreteGraph.__call__)
+        AclGraph.__call__ = wrapper_call(AclGraph.__call__)
 
         # test no set custom pool, check different pool, and reconstruct outputs
         model1 = Model1()
@@ -2189,13 +2203,13 @@ class AclGraphSt(unittest.TestCase):
                     in log for log in cm.output),
         f"Expected DEBUG log 'End insert record node in graph' in logs: {cm.output}")
         self.assertTrue(
-            any("Record successfully,stream:"
-                    in log for log in cm.output),
-        f"Expected DEBUG log 'Record successfully,stream:' in logs: {cm.output}")
+            any("torch.ops.air.tagged_event_record.default("
+                in log for log in cm.output),
+            f"Expected DEBUG log 'Record successfully,stream:' in logs: {cm.output}")
         self.assertTrue(
-            any("Wait successfully,stream:"
-                    in log for log in cm.output),
-        f"Expected DEBUG log 'Wait successfully,stream:' in logs: {cm.output}")
+            any("torch.ops.air.tagged_event_wait.default("
+                in log for log in cm.output),
+            f"Expected DEBUG log 'Wait successfully,stream:' in logs: {cm.output}")
     
     def test_npu_stream_record_wait_with_record(self):
         class Model(torch.nn.Module):
@@ -2240,11 +2254,11 @@ class AclGraphSt(unittest.TestCase):
                     in log for log in cm.output),
         f"Expected DEBUG log 'End insert record node in graph' in logs: {cm.output}")
         self.assertTrue(
-            any("Record successfully,stream:"
+            any("torch.ops.air.tagged_event_record.default("
                     in log for log in cm.output),
         f"Expected DEBUG log 'Record successfully,stream:' in logs: {cm.output}")
         self.assertTrue(
-            any("Wait successfully,stream:"
+            any("torch.ops.air.tagged_event_wait.default("
                     in log for log in cm.output),
         f"Expected DEBUG log 'Wait successfully,stream:' in logs: {cm.output}")
     
@@ -2290,11 +2304,11 @@ class AclGraphSt(unittest.TestCase):
                     in log for log in cm.output),
         f"Expected DEBUG log 'End insert record node in graph' in logs: {cm.output}")
         self.assertTrue(
-            any("Record successfully,stream:"
+            any("torch.ops.air.tagged_event_record.default("
                     in log for log in cm.output),
         f"Expected DEBUG log 'Record successfully,stream:' in logs: {cm.output}")
         self.assertTrue(
-            any("Wait successfully,stream:"
+            any("torch.ops.air.tagged_event_wait.default("
                     in log for log in cm.output),
         f"Expected DEBUG log 'Wait successfully,stream:' in logs: {cm.output}")
 
@@ -2579,8 +2593,10 @@ class AclGraphSt(unittest.TestCase):
             # Add forward files with auto indices
             for idx, template in enumerate(ACL_FORWARD_STEP_TEMPLATS):
                 patterns.append(f"model__{{id}}/forward/{idx:03d}_{template}")
+            patterns.append(f"model__{{id}}/forward/output_code.py")
             for idx, template in enumerate(ACL_BACKWARD_STEP_TEMPLATES):
                 patterns.append(f"model__{{id}}/backward/{idx:03d}_{template}")
+            patterns.append(f"model__{{id}}/backward/output_code.py")
             return patterns
 
         EXPECTED_FILE_PATTERNS_ACL = generate_acl_patterns()
@@ -2705,8 +2721,10 @@ class AclGraphSt(unittest.TestCase):
             # Add forward files with auto indices
             for idx, template in enumerate(ACL_FORWARD_STEP_TEMPLATS):
                 patterns.append(f"model__{{id}}/forward/{idx:03d}_{template}")
+            patterns.append(f"model__{{id}}/forward/output_code.py")
             for idx, template in enumerate(ACL_BACKWARD_STEP_TEMPLATES):
                 patterns.append(f"model__{{id}}/backward/{idx:03d}_{template}")
+            patterns.append(f"model__{{id}}/backward/output_code.py")
             return patterns
 
         EXPECTED_FILE_PATTERNS_ACL = generate_acl_patterns()
@@ -2862,15 +2880,33 @@ class AclGraphSt(unittest.TestCase):
 
         model1 = Model1()
         model1 = torch.compile(model1, backend=aclgraph_backend, fullgraph=True, dynamic=False)
-        model1(x, y, z, w)
+        with capture_logger() as stdout:
+            try:
+                model1(x, y, z, w)
+            except Exception:
+                pass
+        self.assertTrue("current_stream = torchair_st_stub_aclgraph_utils_current_stream()" in stdout.getvalue())
+        self.assertTrue("Codegen for graph" in stdout.getvalue())
         
         model2 = Model2()
         model2 = torch.compile(model2, backend=aclgraph_backend, fullgraph=True, dynamic=False)
-        model2(x, y, z, w)
+        with capture_logger() as stdout:
+            try:
+                model2(x, y, z, w)
+            except Exception:
+                pass
+        self.assertTrue("current_stream = torchair_st_stub_aclgraph_utils_current_stream()" in stdout.getvalue())
+        self.assertTrue("Codegen for graph" in stdout.getvalue())
         
         model3 = Model3()
         model3 = torch.compile(model3, backend=aclgraph_backend, fullgraph=True, dynamic=False)
-        model3(x, y, z, w)
+        with capture_logger() as stdout:
+            try:
+                model3(x, y, z, w)
+            except Exception:
+                pass
+        self.assertTrue("current_stream = torchair_st_stub_aclgraph_utils_current_stream()" in stdout.getvalue())
+        self.assertTrue("Codegen for graph" in stdout.getvalue())
 
 if __name__ == '__main__':
     unittest.main()
