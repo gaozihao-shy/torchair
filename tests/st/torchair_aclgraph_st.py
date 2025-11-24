@@ -2579,8 +2579,10 @@ class AclGraphSt(unittest.TestCase):
             # Add forward files with auto indices
             for idx, template in enumerate(ACL_FORWARD_STEP_TEMPLATS):
                 patterns.append(f"model__{{id}}/forward/{idx:03d}_{template}")
+            patterns.append(f"model__{{id}}/forward/output_code.py")
             for idx, template in enumerate(ACL_BACKWARD_STEP_TEMPLATES):
                 patterns.append(f"model__{{id}}/backward/{idx:03d}_{template}")
+            patterns.append(f"model__{{id}}/backward/output_code.py")
             return patterns
 
         EXPECTED_FILE_PATTERNS_ACL = generate_acl_patterns()
@@ -2705,8 +2707,10 @@ class AclGraphSt(unittest.TestCase):
             # Add forward files with auto indices
             for idx, template in enumerate(ACL_FORWARD_STEP_TEMPLATS):
                 patterns.append(f"model__{{id}}/forward/{idx:03d}_{template}")
+            patterns.append(f"model__{{id}}/forward/output_code.py")
             for idx, template in enumerate(ACL_BACKWARD_STEP_TEMPLATES):
                 patterns.append(f"model__{{id}}/backward/{idx:03d}_{template}")
+            patterns.append(f"model__{{id}}/backward/output_code.py")
             return patterns
 
         EXPECTED_FILE_PATTERNS_ACL = generate_acl_patterns()
