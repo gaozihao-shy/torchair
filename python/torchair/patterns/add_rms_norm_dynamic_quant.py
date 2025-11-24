@@ -1,15 +1,13 @@
 __all__ = []
 
 import functools
+import sys
 import torch
-
-try:
-    import torch_npu
-except ImportError:
-    pass
 
 from torch._inductor.pattern_matcher import Match
 from torch._subclasses.fake_tensor import FakeTensorMode
+
+from torchair.core.utils import logger
 from torchair.patterns.pattern_pass_manager import _PatternPassManager
 
 
@@ -28,9 +26,19 @@ def _pattern_extra_check(match: Match) -> bool:
             else:
                 non_default_streams.add(current_stream)
                 if len(non_default_streams) > 1:
+                    logger.debug(
+                        f"Cross-stream operation detected in pattern match for Addrmsnormdynamicquant. " 
+                        f"Multiple streams found: {non_default_streams}. "
+                        f"Fusion is not supported for cross-stream operations."
+                    )
                     return False
 
     if has_default and len(non_default_streams) > 0:
+        logger.debug(
+            f"Cross-stream operation detected in pattern match for Addrmsnormdynamicquant. " 
+            f"Multiple streams found: {non_default_streams}. "
+            f"Fusion is not supported for cross-stream operations."
+        )
         return False
 
     return True
@@ -38,13 +46,18 @@ def _pattern_extra_check(match: Match) -> bool:
 
 @functools.lru_cache(None)
 def _register_addrmsnormdynamicquant_pattern(pattern_pass_manager: _PatternPassManager):
+    if 'torch_npu' not in sys.modules:
+        logger.info(f'The addrmsnormdynamicquant fusion will only be enabled in a torch npu env.'
+                        'When there is no torch_npu in the env, skip fusion.')
+        return
+
     def search_fn(x1, x2, gamma, smooth_scales):
-        y, _, xOut = torch_npu.npu_add_rms_norm(x1, x2, gamma)
-        yOut, scale1Out = torch_npu.npu_dynamic_quant(y, smooth_scales=smooth_scales)
+        y, _, xOut = torch.ops.npu.npu_add_rms_norm.default(x1, x2, gamma)
+        yOut, scale1Out = torch.ops.npu.npu_dynamic_quant.default(y, smooth_scales=smooth_scales)
         return yOut, xOut, scale1Out
     
     def replace_fn(x1, x2, gamma, smooth_scales):
-        yOut, _, xOut, scale1Out, _ = torch_npu.npu_add_rms_norm_dynamic_quant(
+        yOut, _, xOut, scale1Out, _ = torch.ops.npu.npu_add_rms_norm_dynamic_quant.default(
             x1, x2, gamma,
             smooth_scale1=smooth_scales,
             output_mask=[True, True],
@@ -67,20 +80,25 @@ def _register_addrmsnormdynamicquant_pattern(pattern_pass_manager: _PatternPassM
 
 @functools.lru_cache(None)
 def _register_addrmsnormdynamicquant_pattern2(pattern_pass_manager: _PatternPassManager):
+    if 'torch_npu' not in sys.modules:
+        logger.info(f'The addrmsnormdynamicquant fusion will only be enabled in a torch npu env.'
+                        'When there is no torch_npu in the env, skip fusion.')
+        return
+
     def search_fn(x1, x2, gamma):
-        y, _, xOut = torch_npu.npu_add_rms_norm(x1, x2, gamma)
-        yOut, scale1Out = torch_npu.npu_dynamic_quant(y.flatten(0, 1))
+        y, _, xOut = torch.ops.npu.npu_add_rms_norm.default(x1, x2, gamma)
+        yOut, scale1Out = torch.ops.npu.npu_dynamic_quant.default(y.flatten(0, 1))
         scale1Out_view = scale1Out.view(-1, 1)
-        return yOut, xOut, scale1Out_view
+        return yOut, scale1Out_view, xOut
     
     def replace_fn(x1, x2, gamma):
-        yOut, _, xOut, scale1Out, _ = torch_npu.npu_add_rms_norm_dynamic_quant(
+        yOut, _, xOut, scale1Out, _ = torch.ops.npu.npu_add_rms_norm_dynamic_quant.default(
             x1, x2, gamma,
             output_mask=[True, True],
         )
         yOut_flatten = yOut.flatten(0, 1)
         scale1Out_view = scale1Out.view(-1, 1)
-        return yOut_flatten, xOut, scale1Out_view
+        return yOut_flatten, scale1Out_view, xOut
     
     fake_mode = FakeTensorMode()
     with fake_mode:

@@ -295,13 +295,9 @@ def _optimize_fx(graph_module: torch.fx.GraphModule, config: CompilerConfig, obs
 
     observer.apply_gm_pass(_optimize_sym_input, "optimize_sym_input")
 
-    if config.experimental_config.enable_op_fusion:
-        if 'torch_npu' in sys.modules:
-            _add_stream_label_to_node_meta(graph_module)
-            observer.apply_gm_pass(_apply_pattern_passes, "apply_pattern_passes")
-        else:
-            logger.info(f'The pattern pass will only be enabled in a torch npu env.'
-                        'When there is no torch_npu in the env, skip pattern pass.')      
+    _add_stream_label_to_node_meta(graph_module)
+    if config.experimental_config.pattern_fusion_pass:
+        observer.apply_gm_pass(_apply_pattern_passes, "apply_pattern_passes")        
 
     observer.apply_gm_pass(_view_to_reshape, "view_to_reshape")
 
