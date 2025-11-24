@@ -87,13 +87,6 @@ class ConcreteGraphBase(ABC):
         pass
 
     @abstractmethod
-    def compile(self) -> Any:
-        '''
-        编译图，返回一个可调用的对象，用于执行fx图
-        '''
-        pass
-
-    @abstractmethod
     def __call__(self, *args: Any, **kwds: Any) -> Any:
         '''
         ConcreteGraphBase实例可以直接调用，用于执行fx图
