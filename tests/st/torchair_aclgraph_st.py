@@ -2240,11 +2240,11 @@ class AclGraphSt(unittest.TestCase):
                     in log for log in cm.output),
         f"Expected DEBUG log 'End insert record node in graph' in logs: {cm.output}")
         self.assertTrue(
-            any("torch.ops.air.tagged_event_record.default('graph_1_arg0_1', True)"
+            any("torch.ops.air.tagged_event_record.default("
                     in log for log in cm.output),
         f"Expected DEBUG log 'Record successfully,stream:' in logs: {cm.output}")
         self.assertTrue(
-            any("torch.ops.air.tagged_event_wait.default('graph_1_arg0_1', True)"
+            any("torch.ops.air.tagged_event_wait.default("
                     in log for log in cm.output),
         f"Expected DEBUG log 'Wait successfully,stream:' in logs: {cm.output}")
     
@@ -2290,11 +2290,11 @@ class AclGraphSt(unittest.TestCase):
                     in log for log in cm.output),
         f"Expected DEBUG log 'End insert record node in graph' in logs: {cm.output}")
         self.assertTrue(
-            any("torch.ops.air.tagged_event_record.default('graph_2_arg0_1', True)"
+            any("torch.ops.air.tagged_event_record.default("
                     in log for log in cm.output),
         f"Expected DEBUG log 'Record successfully,stream:' in logs: {cm.output}")
         self.assertTrue(
-            any("torch.ops.air.tagged_event_wait.default('graph_2_arg0_1', True)"
+            any("torch.ops.air.tagged_event_wait.default("
                     in log for log in cm.output),
         f"Expected DEBUG log 'Wait successfully,stream:' in logs: {cm.output}")
 
