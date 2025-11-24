@@ -47,7 +47,7 @@ def convert_npu_mm_all_reduce_base(
                                        Tensor? dequant_scale=None, Tensor? pertoken_scale=None,
                                        Tensor? comm_quant_scale_1=None, Tensor? comm_quant_scale_2=None,
                                        int? antiquant_group_size=0, int? comm_turn=0, 
-                                       SymInt[]? group_sizes=None, int? y_dtype=None, int? x1_dtype=None, int? x2_dtype=None, 
+                                       int[]? group_sizes=None, int? y_dtype=None, int? x1_dtype=None, int? x2_dtype=None, 
                                        int? dequant_scale_dtype=None, int? pertoken_scale_dtype=None, int? comm_quant_mode=0) -> Tensor'''
     check_dtype(x1, x2, bias=bias, x3=x3, antiquant_scale=antiquant_scale,
                 antiquant_offset=antiquant_offset, dequant_scale=dequant_scale, y_dtype=y_dtype)

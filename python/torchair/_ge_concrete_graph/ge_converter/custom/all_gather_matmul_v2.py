@@ -77,7 +77,7 @@ def convert_npu_all_gather_quant_mm(
     '''NB: npu::npu_all_gather_quant_mm(Tensor self, Tensor x2, str hcom, int world_size, *,
        Tensor? bias=None, Tensor? x1_scale=None, Tensor? x2_scale=None,
        Tensor? quant_scale=None, int block_size=0, int gather_index=0, bool gather_output=True, int comm_turn=0,
-       int group_size=0, bool amax_output=False, int? y_dtype=None,
+       int[]? group_sizes=None, bool amax_output=False, int? y_dtype=None,
        int? x1_dtype=None, int? x2_dtype=None, int? x1_scale_dtype=None,
        int? x2_scale_dtype=None) -> (Tensor, Tensor, Tensor)'''
     check_dtype(self, x2, y_dtype=y_dtype)
