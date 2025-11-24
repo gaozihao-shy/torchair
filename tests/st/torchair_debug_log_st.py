@@ -62,14 +62,18 @@ def generate_file_patterns(include_backward=True):
         patterns.append(f"model__{{id}}/{file}")
     for idx, template in enumerate(FORWARD_STEP_TEMPLATES):
         patterns.append(f"model__{{id}}/forward/{idx:03d}_{template}")
+    if codegen:
+        patterns.append(f"model__{{id}}/forward/output_code.py")
     if include_backward:
         for idx, template in enumerate(BACKWARD_STEP_TEMPLATES):
             patterns.append(f"model__{{id}}/backward/{idx:03d}_{template}")
+        if codegen:
+            patterns.append(f"model__{{id}}/backward/output_code.py")
     return patterns
 
 
 EXPECTED_FILE_PATTERNS_GE = generate_file_patterns(include_backward=True)
-EXPECTED_FILE_PATTERNS_CACHE = generate_file_patterns(include_backward=False)
+EXPECTED_FILE_PATTERNS_CACHE = generate_file_patterns(include_backward=False, codegen=True)
 
 TORCHAIR_PY_PATTERNS = [
     r"(?i)fx2ge_converter.py",
