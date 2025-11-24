@@ -97,24 +97,7 @@ class AclConcreteGraph(ConcreteGraphBase):
         Returns:
             Any: Output tensors from the executed graph.
         """
-
-        # get graph_key and capture
-        fn_key = self.compile(*args, **kwargs)
-
-        # fall back to eager when static_capture_size_limit is exceeded
-        if self.graph.fallback_to_eager:
-            with record_function("fx_run_eagerly"):
-                return self.graph.fx_run_eagerly(*args, **kwargs)
-
-        # input process
-        with record_function("process_input"):
-            self.graph.process_input(fn_key, *args)
-
-        # run/replay
-        with record_function("acl_graph_replay"):
-            self.graph.run(fn_key, *args, **kwargs)
-
-        return self.graph.reconstruct_outputs(fn_key)
+        return self.graph(*args, **kwargs)
 
     @property
     def config(self):
@@ -315,6 +298,9 @@ class AclConcreteGraph(ConcreteGraphBase):
                                                     _stream_scope_exit_nodes_list)
         logger.debug('Original fx_forward is: %s', self.fx_graph.code)
         self._aclgraph_manager = AclGraph(fx_graph=self.fx_graph, config=configs)
+        # codegen need graph name
+        self.graph.name = self.fx_graph_name
+
 
     def normalize_config(self):
         aclgraph_config_options = self.config.debug.aclgraph.as_dict()
@@ -541,22 +527,7 @@ class AclConcreteGraph(ConcreteGraphBase):
                 kernel_code.splice(input_code)
                 assert_code = self._codegen_assert_size_stride()
                 kernel_code.splice(assert_code)
-            kernel_code.splice('''
-                    fn_key = acl_graph.compile(*args)
-
-                    if acl_graph.fallback_to_eager:
-                        with record_function("fx_run_eagerly"):
-                            return acl_graph.fx_run_eagerly(*args, **kwargs)
-                            
-                    with record_function("process_input"):
-                        acl_graph.process_input(fn_key, *args)
-
-                    with record_function("acl_graph_replay"):
-                        acl_graph.run(fn_key, *args)
-
-                    return acl_graph.reconstruct_outputs(fn_key)
-
-                ''')
+            kernel_code.writeline('''return acl_graph(*args, **kwargs)''')
         return kernel_code.getvalue()
 
     def _codegen_assert_size_stride(self):

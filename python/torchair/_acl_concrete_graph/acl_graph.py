@@ -349,83 +349,6 @@ def check_all_sym_updated(ops_update_rulers: Dict, graph_module: torch.fx.GraphM
                                f"which is not in updated index [{all_updated_index}].")
 
 
-class UpdatedNodeCaptureInterp(fx.Interpreter):
-    """
-    Custom interpreter for capturing node updates during graph execution.
-    """
-
-    def __init__(self, graph_module: fx.GraphModule, need_updated_ops: Dict):
-        super().__init__(graph_module)
-        self._graph_module: fx.GraphModule = graph_module
-        self._need_updated_ops: Dict[str, List] = need_updated_ops  # k: op_name, v: updated_param_name_list
-        self._captured_node_info: List = []
-
-    @property
-    def captured_node_infos(self):
-        return self._captured_node_info
-
-    @guard_with_user_stream_scope
-    def run_node(self, node):
-        logger.debug("Try to capture node names[%s] type[%s] args[%s] kwargs[%s] in graph[%s] .",
-                     node.name, node.target, node.args, node.kwargs, id(self._graph_module))
-
-        if node.name not in self._need_updated_ops.keys():
-            return super().run_node(node)
-
-        # external event no need record before capture.
-        external_event = torch.npu.ExternalEvent()
-        capture_stream = torch.npu.current_stream()
-        external_event.wait(capture_stream)
-        external_event.reset(capture_stream)
-
-        torch.npu.graph_task_group_begin(capture_stream)
-        result = super().run_node(node)
-        handle = torch.npu.graph_task_group_end(capture_stream)
-        node_args, node_kwargs = self.fetch_args_kwargs_from_env(node)
-        node_args, node_kwargs = reconstruct_args_kwargs(node_args, node_kwargs)
-
-        self._captured_node_info.append(UpdatedNodeInfo(
-            node_name=node.name,
-            updated_func=node.target,
-            updated_param_name=self._need_updated_ops[node.name],
-            args=node_args,
-            kwargs=node_kwargs,
-            handle=handle,
-            event=external_event)
-        )
-        logger.debug("Record the %s th updated node, node name[%s], node func[%s], node args length[%s], "
-                     "node kwargs length[%s], update param name[%s], update task handle[%s], "
-                     "update event[%s] in graph[%s].",
-                     len(self._captured_node_info),
-                     self._captured_node_info[-1].node_name,
-                     self._captured_node_info[-1].updated_func,
-                     len(self._captured_node_info[-1].args),
-                     len(self._captured_node_info[-1].kwargs),
-                     self._captured_node_info[-1].updated_param_name,
-                     self._captured_node_info[-1].handle,
-                     self._captured_node_info[-1].event,
-                     id(self._graph_module)
-                     )
-
-        return result
-
-    def call_function(self, target: 'Target', args: Tuple[Argument, ...], kwargs: Dict[str, Any]) -> Any:
-        if str(target) == "air.record.default":
-            event = torch.npu.Event()
-            stream = torch.npu.current_stream()
-            event.record(stream)
-            logger.debug("Record successfully,stream:%s", stream)
-            return event
-        elif str(target) == "air.wait.default":
-            for event in args[0]:
-                stream = torch.npu.current_stream()
-                event.wait(stream)
-                logger.debug("Wait successfully,stream:%s", stream)
-            return None
-        else:
-            return super().call_function(target, args, kwargs)
-
-
 class CapturedGraphUpdateAndReplay(nn.Module):
     """
     Module for replaying captured graphs with dynamic updates.
@@ -704,6 +627,26 @@ class AclGraph(object):
         self._tagged_event_names = None
         self._parameter_user_inputs = []
         self._user_stream_label = None
+
+    def __call__(self, *args, **kwargs):
+        # get graph_key and capture
+        fn_key = self.compile(*args, **kwargs)
+
+        # fall back to eager when static_capture_size_limit is exceeded
+        if self.fallback_to_eager:
+            with record_function("fx_run_eagerly"):
+                return self.fx_run_eagerly(*args, **kwargs)
+
+        # input process
+        with record_function("process_input"):
+            self.process_input(fn_key, *args)
+
+        # run/replay
+        with record_function("acl_graph_replay"):
+            self.run(fn_key, *args, **kwargs)
+
+        return self.reconstruct_outputs(fn_key)
+
 
     @property
     def config(self):
