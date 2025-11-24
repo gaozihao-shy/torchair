@@ -128,6 +128,13 @@ if not hasattr(torch.ops.custom, "sin_cos_inplace"):
         torch._sync(cos)
         return res
 
+def register_is_npu():
+    @property
+    def _is_npu(self):
+        return not self.is_cpu
+
+    torch.Tensor.is_npu = _is_npu
+
 
 class AclGraphSt(unittest.TestCase):
     def __init__(self, methodName='runTest'):
