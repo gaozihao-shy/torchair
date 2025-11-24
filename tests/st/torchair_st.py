@@ -2764,10 +2764,10 @@ class TorchairSt(unittest.TestCase):
             
             def forward(self, in1, in2, in3):
                 s0_add1 = torch.add(in1, in2)
-                with torchair.scope.npu_stream_swith("1"):
+                with torchair.scope.npu_stream_switch("1"):
                     s1_mm = torch.mm(in1, in2)
                 s0_mm1 = torch.mm(in3, s0_add1)
-                with torchair.scpoe.npu_stream_swith("2"):
+                with torchair.scpoe.npu_stream_switch("2"):
                     s2_add = torch.add(in3, s1_mm)
                 return s0_mm1, s2_add
             
