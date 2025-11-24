@@ -25,22 +25,22 @@ add_custom_command(OUTPUT ST_TESTCASES
         VERBATIM)
 
 add_custom_target(run_torchair_py_cases ALL
-#        COMMAND ${PYTHON_BIN_PATH} -m unittest torchair_st
-#        COMMAND ${PYTHON_BIN_PATH} -m unittest torchair_scope_st
-#        COMMAND ${PYTHON_BIN_PATH} -m unittest torchair_export_st
-#        COMMAND ${PYTHON_BIN_PATH} -m unittest torchair_gear_st
-#        COMMAND ${PYTHON_BIN_PATH} -m unittest torchair_loglevel_st
-#        COMMAND ${PYTHON_BIN_PATH} -m unittest torchair_cache_compile_st
-#        COMMAND ${PYTHON_BIN_PATH} -m unittest torchair_public_bindings_st
-#        COMMAND ${PYTHON_BIN_PATH} -m unittest torchair_hcom_st
-#        COMMAND ${PYTHON_BIN_PATH} -m unittest torchair_customop_st
-#        COMMAND ${PYTHON_BIN_PATH} -m unittest torchair_print_st
-#        COMMAND ${PYTHON_BIN_PATH} -m unittest torchair_explicit_order_st
-#        COMMAND ${PYTHON_BIN_PATH} -m unittest torchair_fx_pattern_st
+        COMMAND ${PYTHON_BIN_PATH} -m unittest torchair_st
+        COMMAND ${PYTHON_BIN_PATH} -m unittest torchair_scope_st
+        COMMAND ${PYTHON_BIN_PATH} -m unittest torchair_export_st
+        COMMAND ${PYTHON_BIN_PATH} -m unittest torchair_gear_st
+        COMMAND ${PYTHON_BIN_PATH} -m unittest torchair_loglevel_st
+        COMMAND ${PYTHON_BIN_PATH} -m unittest torchair_cache_compile_st
+        COMMAND ${PYTHON_BIN_PATH} -m unittest torchair_public_bindings_st
+        COMMAND ${PYTHON_BIN_PATH} -m unittest torchair_hcom_st
+        COMMAND ${PYTHON_BIN_PATH} -m unittest torchair_customop_st
+        COMMAND ${PYTHON_BIN_PATH} -m unittest torchair_print_st
+        COMMAND ${PYTHON_BIN_PATH} -m unittest torchair_explicit_order_st
+        COMMAND ${PYTHON_BIN_PATH} -m unittest torchair_fx_pattern_st
         COMMAND ${PYTHON_BIN_PATH} -m unittest torchair_aclgraph_st
-#        COMMAND ${PYTHON_BIN_PATH} -m unittest torchair_print_detail_st
-#        COMMAND ${PYTHON_BIN_PATH} -m unittest torchair_debug_log_st
-#        COMMAND ${PYTHON_BIN_PATH} -m unittest torchair_aclgraph_reinplace_st
+        COMMAND ${PYTHON_BIN_PATH} -m unittest torchair_print_detail_st
+        COMMAND ${PYTHON_BIN_PATH} -m unittest torchair_debug_log_st
+        COMMAND ${PYTHON_BIN_PATH} -m unittest torchair_aclgraph_reinplace_st
         DEPENDS install_torchair ST_TESTCASES
         VERBATIM)
 

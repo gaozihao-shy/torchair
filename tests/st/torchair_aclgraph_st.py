@@ -2173,29 +2173,29 @@ class AclGraphSt(unittest.TestCase):
         model = Model()
         opt_model = torch.compile(model, backend=npu_backend, dynamic=False)
         x = torch.randn([3, 3])
-        # with self.assertLogs(logger, level="DEBUG") as cm:
-        opt_model(x)
+        with self.assertLogs(logger, level="DEBUG") as cm:
+            opt_model(x)
     
-        # self.assertTrue(
-        #     any("record_default = torch.ops.air.record.default()"
-        #             in log for log in cm.output),
-        # f"Expected DEBUG log 'record_default = torch.ops.air.record.default()' in logs: {cm.output}")
-        # self.assertTrue(
-        #     any("wait = torch.ops.air.wait.default([record_default])"
-        #             in log for log in cm.output),
-        # f"Expected DEBUG log 'wait = torch.ops.air.wait.default([record_default])' in logs: {cm.output}")
-        # self.assertTrue(
-        #     any("End insert record node in graph"
-        #             in log for log in cm.output),
-        # f"Expected DEBUG log 'End insert record node in graph' in logs: {cm.output}")
-        # self.assertTrue(
-        #     any("Record successfully,stream:"
-        #             in log for log in cm.output),
-        # f"Expected DEBUG log 'Record successfully,stream:' in logs: {cm.output}")
-        # self.assertTrue(
-        #     any("Wait successfully,stream:"
-        #             in log for log in cm.output),
-        # f"Expected DEBUG log 'Wait successfully,stream:' in logs: {cm.output}")
+        self.assertTrue(
+            any("record_default = torch.ops.air.record.default()"
+                    in log for log in cm.output),
+        f"Expected DEBUG log 'record_default = torch.ops.air.record.default()' in logs: {cm.output}")
+        self.assertTrue(
+            any("wait = torch.ops.air.wait.default([record_default])"
+                    in log for log in cm.output),
+        f"Expected DEBUG log 'wait = torch.ops.air.wait.default([record_default])' in logs: {cm.output}")
+        self.assertTrue(
+            any("End insert record node in graph"
+                    in log for log in cm.output),
+        f"Expected DEBUG log 'End insert record node in graph' in logs: {cm.output}")
+        self.assertTrue(
+            any("torch.ops.air.tagged_event_record.default("
+                in log for log in cm.output),
+            f"Expected DEBUG log 'Record successfully,stream:' in logs: {cm.output}")
+        self.assertTrue(
+            any("torch.ops.air.tagged_event_wait.default("
+                in log for log in cm.output),
+            f"Expected DEBUG log 'Wait successfully,stream:' in logs: {cm.output}")
     
     def test_npu_stream_record_wait_with_record(self):
         class Model(torch.nn.Module):
