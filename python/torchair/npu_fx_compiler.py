@@ -445,11 +445,21 @@ class _CompiledFxGraph:
     """
 
     def __init__(self, runner: Callable, config):
+        self.config = config
         self.py_code = None
         self.runner = runner
-        self.runKernel = self.get_run_kernel(config)
+        self.runKernel = None
 
     def __call__(self, *args, **kwargs):
+
+        if self.runKernel is None:
+            if self.config.mode.value == "reduce-overhead":
+                self.py_code = self.get_code()
+                ge_mod = _compile_py_code(self.py_code)
+                self.runKernel = getattr(ge_mod, 'kernel')
+            else:
+                self.runKernel = self.runner
+
         with record_function("npu_fx_compiler inference"):
             if logger.isEnabledFor(logging.DEBUG):
                 logger.debug('runtime inputs')
@@ -481,23 +491,19 @@ class _CompiledFxGraph:
         code = self.runner.codegen(extend_config={})
         return _CompiledFxArtifacts(py_code=code)
 
-    def get_run_kernel(self, config=None):
-        if config.mode.value == "reduce-overhead":
-            if not hasattr(self.runner, 'codegen'):
-                logger.warning(f'When enable FX Graph summarizing or dumping, codegen is unsupported.')
-                return self.runner
-
-            self.py_code = self.runner.codegen(extend_config={})
-            if self.py_code is None:
-                logger.warning(f'There are some configurations that cannot be supported by codegen, skipping codegen.')
-                return self.runner
-            logger.debug('Codegen for %s successfully, code:\n%s.', self.runner.graph.name, self.py_code)
-            _dump_run_codegen(self.py_code)
-            ge_mod = _compile_py_code(self.py_code)
-            return getattr(ge_mod, 'kernel')
-        else:
+    @pretty_error_msg
+    def get_code(self, extend_config=None):
+        if not hasattr(self.runner, 'codegen'):
+            logger.warning(f'When enable FX Graph summarizing or dumping, codegen is unsupported.')
             return self.runner
 
+        self.py_code = self.runner.codegen(extend_config=extend_config, enable_cache=True)
+        if self.py_code is None:
+            logger.warning(f'There are some configurations that cannot be supported by codegen, skipping codegen.')
+            return self.runner
+        logger.debug('Codegen for %s successfully, code:\n%s.', self.runner.graph.name, self.py_code)
+        _dump_run_codegen(self.py_code)
+        return self.py_code
 
 
 _GLOBAL_GRAPH_ID = 0
@@ -532,27 +538,6 @@ class _NpuFxCompiler:
 
         return self._get_compiled_gm(gm, example_inputs)
 
-    @pretty_error_msg
-    def codegen(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor], *,
-                extend_config: Optional[dict] = None):
-        gm_runner = self._get_compiled_gm(gm, example_inputs)
-
-        if self.config.mode.value == "reduce-overhead":
-            if gm_runner.py_code is None:
-                return gm_runner
-            return gm_runner.py_code
-
-        if not hasattr(gm_runner.runner, 'codegen'):
-            logger.warning(f'When enable FX Graph summarizing or dumping, codegen is unsupported.')
-            return gm_runner
-
-        code = gm_runner.runner.codegen(extend_config, enable_cache=True)
-        if code is None:
-            logger.warning(f'There are some configurations that cannot be supported by codegen, skipping codegen.')
-            return gm_runner
-
-        logger.debug('Codegen for %s successfully, code:\n%s.', gm_runner.runner.graph.name, code)
-        return code
 
     def _get_compiled_gm(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor]):
         """
