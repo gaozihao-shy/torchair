@@ -693,14 +693,7 @@ class GeConcreteGraph(ConcreteGraphBase):
         if self.should_auto_tune:
             self.auto_tune(inputs)
 
-        if self._is_compiled:
-            return
-
-        logger.info(f'start compile graph: {self.graph.name}.')
-        self.graph.compile()
-        self._is_compiled = True
-        logger.info(f'end compile graph: {self.graph.name} and start run graph.')
-
+        self.compile()
         t_compile = time.time() if enable_event_log else 0
         if len(self._graph_output_ref_input):
             assigned_outputs = [None] * len(self.graph.attr["_output_dtypes"].list.i)

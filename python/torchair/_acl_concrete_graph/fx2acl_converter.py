@@ -200,6 +200,20 @@ class AclConcreteGraph(ConcreteGraphBase):
 
         return head.getvalue()
 
+    def compile(self, *args: Any, **kwargs: Any):
+        """
+        Compiles the computation graph into an executable ACL graph.
+
+        This method performs graph capture, optimization, and key generation for subsequent executions.
+
+        Args:
+            *args: Input arguments for graph compilation.
+            **kwargs: Keyword arguments for graph compilation.
+
+        Returns:
+            str: Unique identifier (graph key) for the captured ACL graph.
+        """
+        return self.graph.compile(*args, **kwargs)
 
     def optimize_graph_without_runtime(self, *sample_args, observer=None):
         """
