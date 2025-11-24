@@ -20,7 +20,7 @@ from torch.profiler import record_function
 from torchair.core.utils import logger
 from torchair.scope._scope_attr import guard_with_user_stream_scope
 from torchair._utils.graph_transform_observer import DebugContext
-from torchair._acl_concrete_graph.utils import reconstruct_args_kwargs
+from torchair._acl_concrete_graph.utils import reconstruct_args_kwargs, _is_cpu_tensor
 from torchair._acl_concrete_graph.utils import (debug_mem_state, LazyMessage, WeakRef, GraphMeta, get_tensor_metadata,
                                                 reconstruct_from_tensor_metadata, reconstruct_args_kwargs)
 from torchair._acl_concrete_graph.static_kernel import compile_static_kernel
@@ -967,7 +967,7 @@ class AclGraph(object):
                      'memory pool reuse is %s, the memory state is {%s}.',
                      self.name, graph_key, id(self.graph[graph_key]),
                      "enable" if enable_mempool_reuse else "disable", LazyMessage(debug_mem_state))
-        # TODO 
+        # TODO
         # if enable_mempool_reuse and self.config.get('clone_input', "1") == "1":
         if self.config.get('clone_input', "1") == "1":
             # Note that userinputs are not kept alive; they are reconstructed for process_input if clone_input is True.
@@ -1006,7 +1006,7 @@ class AclGraph(object):
                         # pointer for later reuse. Finally, the weak reference to each user input is set to None,
                         # as the inputs will be reconstructed during processing.
                         # If clone_input is set to False, records the original data_ptr in args_list[input_idx].
-                        if self.config.get('clone_input', "1") == "1":
+                        if self.config.get('clone_input', "1") == "1" and not _is_cpu_tensor(args_list[input_idx]):
                             args_list[input_idx] = torch.empty_like(args_list[input_idx])
                         # Uses retained_userinputs to ensure capture of the args_list.
                         self._graphs_meta[graph_key].retained_userinputs.setdefault(input_idx, args_list[input_idx])
@@ -1037,7 +1037,7 @@ class AclGraph(object):
                         # pointer for later reuse. Finally, the weak reference to each user input is set to None,
                         # as the inputs will be reconstructed during processing.
                         # If clone_input is set to False, records the original data_ptr in args_list[input_idx].
-                        if self.config.get('clone_input', "1") == "1":
+                        if self.config.get('clone_input', "1") == "1" and not _is_cpu_tensor(args_list[input_idx]):
                             args_list[input_idx] = torch.empty_like(args_list[input_idx])
                         # Uses retained_userinputs to ensure capture of the args_list.
                         self._graphs_meta[graph_key].retained_userinputs.setdefault(input_idx, args_list[input_idx])
