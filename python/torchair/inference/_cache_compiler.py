@@ -399,13 +399,9 @@ class CacheBackend:
         from torchair.npu_fx_compiler import _set_inputs_custom_attr
         _set_inputs_custom_attr(example_inputs, self.inputs_custom_attr)
 
-        if not hasattr(self.compiler, 'codegen'):
-            logger.warning(f"Skip cache as compiler {type(self.compiler)} does not support codegen")
-            return self.compiler(gm, example_inputs)
-
         # Codegen return compiled fx directly if not support codegen
         with timer(f"{self.saver.name} codegen"):
-            py_code = getattr(self.compiler, 'codegen')(gm, example_inputs, extend_config=self.extend_config)
+            py_code = self.compiler(gm, example_inputs).get_code(self.extend_config)
 
         if not isinstance(py_code, str):
             logger.warning(f"Skip cache as compiler {type(self.compiler)} codegen return non-str {type(py_code)}")
