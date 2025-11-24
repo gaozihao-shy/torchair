@@ -9,6 +9,10 @@ pattern_pass_manager = _PatternPassManager()
 
 
 def _apply_pattern_passes(graph_module: torch.fx.GraphModule, example_inputs=None, config=None):
+    if torch.__version__ < "2.6":
+        logger.warning(f'The pattern_fusion_pass is unsupported when torch < 2.6 .')
+        return
+
     # Register pattern replacement rules
     _register_addrmsnormdynamicquant_pattern(pattern_pass_manager)
     _register_addrmsnormdynamicquant_pattern2(pattern_pass_manager)
