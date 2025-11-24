@@ -178,3 +178,6 @@ def debug_mem_state() -> str:
             seg.append(tmp)
     seg_str = "\n".join([str(seg_iter) for seg_iter in seg])
     return "\n" + seg_str
+
+def _is_cpu_tensor(tensor: torch.Tensor):
+    return isinstance(tensor, torch.Tensor) and ((tensor.device.type == "cpu") or (tensor.device.type == "CPU"))
