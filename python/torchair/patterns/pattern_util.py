@@ -1,6 +1,7 @@
 __all__ = []
 
 import torch
+from torchair.core.utils import logger
 from torchair.patterns.pattern_pass_manager import _PatternPassManager
 from torchair.patterns.add_rms_norm_cast import _register_addrmsnormcast_pattern
 from torchair.patterns.add_rms_norm_dynamic_quant import _register_addrmsnormdynamicquant_pattern, _register_addrmsnormdynamicquant_pattern2
