@@ -554,5 +554,6 @@ class AclgraphTest(unittest.TestCase):
             f"not found in logs: {cm.output}"
         )
 
+
 if __name__ == '__main__':
     unittest.main()
