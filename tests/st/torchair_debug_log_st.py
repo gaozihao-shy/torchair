@@ -56,7 +56,7 @@ BACKWARD_STEP_TEMPLATES = [
 ]
 
 
-def generate_file_patterns(include_backward=True):
+def generate_file_patterns(include_backward=True, codegen=False):
     patterns = []
     for file in COMMON_FILES:
         patterns.append(f"model__{{id}}/{file}")
