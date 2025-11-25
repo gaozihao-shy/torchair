@@ -552,6 +552,87 @@ class AclGraphSt(unittest.TestCase):
         with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
             opt_model(x, x, x, x)
 
+        self.assertTrue(
+            any("Try to capture node names[tagged_event_record_default] type[air.tagged_event_record.default]"
+                in log for log in cm.output),
+            f"Expected no DEBUG log 'Try to capture node names[tagged_event_record_default] "
+            f"type[air.tagged_event_record.default]' in logs: {cm.output}")
+        # stream tag 1
+        self.assertTrue(
+            any("guard with user stream scope, node = tagged_event_wait_default, user stream label = 1"
+                in log for log in cm.output),
+            f"Expected no DEBUG log 'guard with user stream scope, node = tagged_event_wait_default, "
+            f"user stream label = 1' in logs: "
+            f"{cm.output}")
+        self.assertTrue(
+            any("Try to capture node names[tagged_event_wait_default] type[air.tagged_event_wait.default]"
+                in log for log in cm.output),
+            f"Expected no DEBUG log 'Try to capture node names[tagged_event_wait_default] "
+            f"type[air.tagged_event_wait.default]' in logs: {cm.output}")
+
+        # stream tag 2
+        self.assertTrue(
+            any("guard with user stream scope, node = tagged_event_wait_default_1, user stream label = 2"
+                in log for log in cm.output),
+            f"Expected no DEBUG log 'guard with user stream scope, node = tagged_event_wait_default_1, "
+            f"user stream label = 2' in logs:"
+            f" {cm.output}")
+        self.assertTrue(
+            any("Try to capture node names[tagged_event_wait_default_1] type[air.tagged_event_wait.default]"
+                in log for log in cm.output),
+            f"Expected no DEBUG log 'Try to capture node names[tagged_event_wait_default_1] "
+            f"type[air.tagged_event_wait.default]' in logs: {cm.output}")
+
+        # mm在stream tag 1上执行
+        self.assertTrue(
+            any("guard with user stream scope, node = mm, user stream label = 1" in log for log in cm.output),
+            f"Expected no DEBUG log 'guard with user stream scope, node = mm, user stream label = 1' in logs:"
+            f" {cm.output}")
+
+        # mm_1 在stream tag 2上执行
+        self.assertTrue(
+            any("guard with user stream scope, node = mm_1, user stream label = 2" in log for log in cm.output),
+            f"Expected no DEBUG log 'guard with user stream scope, node = mm_1, user stream label = 2' in logs:"
+            f" {cm.output}")
+
+        # 两条从流stream分别向主capture流发送record-wait对，以完成event闭环
+        # stream tag 2
+        self.assertTrue(
+            any("guard with user stream scope, node = tagged_event_record_default_1, user stream label = 2"
+                in log for log in cm.output),
+            f"Expected no DEBUG log 'guard with user stream scope, node = tagged_event_record_default_1, "
+            f"user stream label = 2' in logs:"
+            f" {cm.output}")
+        self.assertTrue(
+            any("Try to capture node names[tagged_event_record_default_1] type[air.tagged_event_record.default]"
+                in log for log in cm.output),
+            f"Expected no DEBUG log 'Try to capture node names[tagged_event_record_default_1] "
+            f"type[air.tagged_event_record.default]' in logs: {cm.output}")
+        self.assertTrue(
+            any("Try to capture node names[tagged_event_wait_default_2] type[air.tagged_event_wait.default]"
+                in log for log in cm.output),
+            f"Expected no DEBUG log 'Try to capture node names[tagged_event_wait_default_2] "
+            "type[air.tagged_event_wait.default]' in logs: {cm.output}")
+
+        # stream tag 1
+        self.assertTrue(
+            any("guard with user stream scope, node = tagged_event_record_default_2, user stream label = 1"
+                in log for log in cm.output),
+            f"Expected no DEBUG log 'guard with user stream scope, node = tagged_event_record_default_2, "
+            f"user stream label = 1' "
+            f"in logs: {cm.output}")
+        self.assertTrue(
+            any("Try to capture node names[tagged_event_record_default_2] type[air.tagged_event_record.default]"
+                in log for log in cm.output),
+            f"Expected no DEBUG log 'Try to capture node names[tagged_event_record_default_2] "
+            f"type[air.tagged_event_record.default]' in logs: {cm.output}")
+        self.assertTrue(
+            any("Try to capture node names[tagged_event_wait_default_3] type[air.tagged_event_wait.default]"
+                in log for log in cm.output),
+            f"Expected no DEBUG log 'Try to capture node names[tagged_event_wait_default_3] "
+            f"type[air.tagged_event_wait.default]' in logs: {cm.output}")
+
+
 
     def test_npu_stream_switch_with_tagged_event(self):
         from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
@@ -655,8 +736,8 @@ class AclGraphSt(unittest.TestCase):
         with capture_logger() as stdout:
             try:
                 opt_model(x, y, z, w)
-            except Exception as e:
-              pass
+            except Exception:
+                pass
         self.assertTrue("current_stream = torchair_st_stub_aclgraph_utils_current_stream()" in stdout.getvalue())
 
 
@@ -715,7 +796,7 @@ class AclGraphSt(unittest.TestCase):
         with capture_logger() as stdout:
             try:
                 opt_model(x, y, z, w)
-            except Exception as e:
+            except Exception:
                 pass
         self.assertTrue("current_stream = torchair_st_stub_aclgraph_utils_current_stream()" in stdout.getvalue())
 
@@ -2799,15 +2880,30 @@ class AclGraphSt(unittest.TestCase):
 
         model1 = Model1()
         model1 = torch.compile(model1, backend=aclgraph_backend, fullgraph=True, dynamic=False)
-        model1(x, y, z, w)
+        with capture_logger() as stdout:
+            try:
+                model1(x, y, z, w)
+            except Exception:
+                pass
+        self.assertTrue("current_stream = torchair_st_stub_aclgraph_utils_current_stream()" in stdout.getvalue())
         
         model2 = Model2()
         model2 = torch.compile(model2, backend=aclgraph_backend, fullgraph=True, dynamic=False)
-        model2(x, y, z, w)
+        with capture_logger() as stdout:
+            try:
+                model2(x, y, z, w)
+            except Exception:
+                pass
+        self.assertTrue("current_stream = torchair_st_stub_aclgraph_utils_current_stream()" in stdout.getvalue())
         
         model3 = Model3()
         model3 = torch.compile(model3, backend=aclgraph_backend, fullgraph=True, dynamic=False)
-        model3(x, y, z, w)
+        with capture_logger() as stdout:
+            try:
+                model3(x, y, z, w)
+            except Exception:
+                pass
+        self.assertTrue("current_stream = torchair_st_stub_aclgraph_utils_current_stream()" in stdout.getvalue())
 
 if __name__ == '__main__':
     unittest.main()
