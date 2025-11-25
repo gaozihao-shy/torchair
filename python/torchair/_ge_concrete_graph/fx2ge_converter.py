@@ -1277,15 +1277,11 @@ class GeConcreteGraph(ConcreteGraphBase):
             ge_outputs = conveter_auto_functionalize_v2(*args, **kwargs)
         else:
             converter = get_or_auto_gen_converter(target)
-            if converter.require_meta or str(target) == 'auto_functionalized_v2':
+            if converter.require_meta:
                 kwargs['meta_outputs'] = meta_outputs
             ge_outputs = converter(*args, **kwargs)
             infer_and_gen_sym_shape(target, args, kwargs, ge_outputs, graph.op[num_ops:])        
 
-        if converter.require_meta:
-            kwargs['meta_outputs'] = meta_outputs
-        ge_outputs = converter(*args, **kwargs)
-        infer_and_gen_sym_shape(target, args, kwargs, ge_outputs, graph.op[num_ops:])
         self._handle_wait_control_edge(graph.op[num_ops:])        
         if meta_outputs is not None:
             set_ge_outputs(ge_outputs, meta_outputs)
