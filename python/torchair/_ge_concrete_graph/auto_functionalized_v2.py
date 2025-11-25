@@ -2,7 +2,6 @@ from torch._dynamo.utils import detect_fake_mode
 from torchair._ge_concrete_graph.ge_converter.converter_utils import *
 from torchair._ge_concrete_graph.infer_symbol_calculate import infer_ge_output_by_symbol_calculate
 from torchair._ge_concrete_graph.utils import is_host_data_tensor
-from .fx2ge_converter import GeConcreteGraph
 
 
 def _view_copy(self, bases_list, dependencies):
@@ -18,12 +17,14 @@ def _view_copy(self, bases_list, dependencies):
         for i in range(src_dim - 1):
             src_stride[src_dim - i - 2] = src_stride[src_dim - i - 1] * size[src_dim - i - 1]
     else:
-        src_dim = size.rank
+        src_dim = size.symsize[0]
         src_stride = [1] * src_dim
-        for i in range(src_dim - 1):
-            size_i = ge.Gather(size, src_dim - i - 1)
-            src_stride[src_dim - i - 2] = ge.Mul(ge.Gather(src_stride, src_dim - i - 1), size_i)
-        src_stride = ge.Pack(src_stride, N=src_dim, axis=0)
+        src_stride[-1] = ge.Const(1, dtype=DataType.DT_INT64)
+        index = len(src_stride) - 2
+        while(index >= 0):
+            src_stride[index] = ge.Mul(src_stride[index+1], ge.Gather(size, index+1))
+            index = index - 1
+        src_stride = ge.Pack(src_stride, N=src_dim, axis=0)    
     return ge.ViewCopy(dst, size, stride, storage_offset, src, size, src_stride, 0, dependencies=dependencies)
 
 
@@ -31,7 +32,7 @@ def _not_view_copy(self, bases_list, dependencies):
     return ge.Identity(bases_list[self.base_index], dependencies=dependencies)
 
 
-def _get_meta(input):
+def _get_meta_attr(input):
     if hasattr(input, 'meta'):
         return input.meta
     return input
@@ -41,7 +42,7 @@ def _regenerate_slice_view(self, bases_list, symbol_input_map):
     fake_mode = detect_fake_mode(None)
     with fake_mode:
         meta_out = torch.ops.aten.slice.Tensor(
-            _get_meta(bases_list[self.base_index]), _get_meta(self.dim), _get_meta(self.start), _get_meta(self.end.meta)
+            _get_meta_attr(bases_list[self.base_index]), _get_meta_attr(self.dim), _get_meta_attr(self.start), _get_meta_attr(self.end)
         )
     self.size = _sym_list_to_ge_tensor(list(meta_out.size()), symbol_input_map)
     self.stride = _sym_list_to_ge_tensor(list(meta_out.stride()), symbol_input_map)
@@ -66,7 +67,7 @@ def _regenerate_as_strided_view(self, bases_list, symbol_input_map=None):
 def _regenerate_alias_view(self, bases_list, symbol_input_map=None):
     fake_mode = detect_fake_mode(None)
     with fake_mode:
-        meta_out = torch.ops.aten.alias.default(_get_meta(bases_list[self.base_index]))
+        meta_out = torch.ops.aten.alias.default(_get_meta_attr(bases_list[self.base_index]))
     self.size = _sym_list_to_ge_tensor(list(meta_out.size()), symbol_input_map)
     self.stride = _sym_list_to_ge_tensor(list(meta_out.stride()), symbol_input_map)
     self.storage_offset = infer_ge_output_by_symbol_calculate(symbol_input_map, meta_out.storage_offset())
@@ -153,10 +154,10 @@ def conveter_auto_functionalize_v2(*args, **kwargs):
         if isinstance(out, (list, tuple)):
             all_bases_new_update.append(view_info.view_copy(all_bases_new, dependencies=out))
         else:
-            all_bases_new_update.append(view_info.view_copy(all_bases_new, dependencies=[out])) 
+            all_bases_new_update.append(view_info.view_copy(all_bases_new, dependencies=[out]))          
 
     if isinstance(out, tuple):
-        return (*out, *all_bases_new_update)  # type: ignore[return-value]
+        return (*out, *all_bases_new_update)
     else:
-        return (out, *all_bases_new_update)  # type: ignore[return-value]
+        return (out, *all_bases_new_update)
 
