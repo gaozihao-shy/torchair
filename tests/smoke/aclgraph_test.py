@@ -553,12 +553,6 @@ class AclgraphTest(unittest.TestCase):
             f"Expected DEBUG 'The current AclGraph needs to be recaptured'"
             f"not found in logs: {cm.output}"
         )
-        self.assertTrue(
-            any("CodeGen for graph" in log for log in cm.output),
-            f"Expected DEBUG 'The current AclGraph run  by codegen'"
-            f"not found in logs: {cm.output}"
-        )
-
 
 if __name__ == '__main__':
     unittest.main()

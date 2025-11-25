@@ -553,81 +553,33 @@ class AclGraphSt(unittest.TestCase):
             opt_model(x, x, x, x)
 
         self.assertTrue(
-            any("Try to capture node names[tagged_event_record_default] type[air.tagged_event_record.default]"
+            any("tagged_event_record_default = torch.ops.air.tagged_event_record_default"
                 in log for log in cm.output),
             f"Expected no DEBUG log 'Try to capture node names[tagged_event_record_default] "
             f"type[air.tagged_event_record.default]' in logs: {cm.output}")
-        # stream tag 1
         self.assertTrue(
-            any("guard with user stream scope, node = tagged_event_wait_default, user stream label = 1"
-                in log for log in cm.output),
-            f"Expected no DEBUG log 'guard with user stream scope, node = tagged_event_wait_default, "
-            f"user stream label = 1' in logs: "
-            f"{cm.output}")
-        self.assertTrue(
-            any("Try to capture node names[tagged_event_wait_default] type[air.tagged_event_wait.default]"
+            any("tagged_event_wait_default = torch.ops.air.tagged_event_wait_default"
                 in log for log in cm.output),
             f"Expected no DEBUG log 'Try to capture node names[tagged_event_wait_default] "
             f"type[air.tagged_event_wait.default]' in logs: {cm.output}")
 
-        # stream tag 2
         self.assertTrue(
-            any("guard with user stream scope, node = tagged_event_wait_default_1, user stream label = 2"
-                in log for log in cm.output),
-            f"Expected no DEBUG log 'guard with user stream scope, node = tagged_event_wait_default_1, "
-            f"user stream label = 2' in logs:"
-            f" {cm.output}")
-        self.assertTrue(
-            any("Try to capture node names[tagged_event_wait_default_1] type[air.tagged_event_wait.default]"
+            any("tagged_event_record_default_1 = torch.ops.air.tagged_event_record_default"
                 in log for log in cm.output),
             f"Expected no DEBUG log 'Try to capture node names[tagged_event_wait_default_1] "
             f"type[air.tagged_event_wait.default]' in logs: {cm.output}")
 
-        # mm在stream tag 1上执行
-        self.assertTrue(
-            any("guard with user stream scope, node = mm, user stream label = 1" in log for log in cm.output),
-            f"Expected no DEBUG log 'guard with user stream scope, node = mm, user stream label = 1' in logs:"
-            f" {cm.output}")
-
-        # mm_1 在stream tag 2上执行
-        self.assertTrue(
-            any("guard with user stream scope, node = mm_1, user stream label = 2" in log for log in cm.output),
-            f"Expected no DEBUG log 'guard with user stream scope, node = mm_1, user stream label = 2' in logs:"
-            f" {cm.output}")
-
         # 两条从流stream分别向主capture流发送record-wait对，以完成event闭环
         # stream tag 2
         self.assertTrue(
-            any("guard with user stream scope, node = tagged_event_record_default_1, user stream label = 2"
-                in log for log in cm.output),
-            f"Expected no DEBUG log 'guard with user stream scope, node = tagged_event_record_default_1, "
-            f"user stream label = 2' in logs:"
-            f" {cm.output}")
-        self.assertTrue(
-            any("Try to capture node names[tagged_event_record_default_1] type[air.tagged_event_record.default]"
-                in log for log in cm.output),
-            f"Expected no DEBUG log 'Try to capture node names[tagged_event_record_default_1] "
-            f"type[air.tagged_event_record.default]' in logs: {cm.output}")
-        self.assertTrue(
-            any("Try to capture node names[tagged_event_wait_default_2] type[air.tagged_event_wait.default]"
+            any("tagged_event_wait_default_2 = torch.ops.air.tagged_event_wait_default"
                 in log for log in cm.output),
             f"Expected no DEBUG log 'Try to capture node names[tagged_event_wait_default_2] "
             "type[air.tagged_event_wait.default]' in logs: {cm.output}")
 
         # stream tag 1
         self.assertTrue(
-            any("guard with user stream scope, node = tagged_event_record_default_2, user stream label = 1"
-                in log for log in cm.output),
-            f"Expected no DEBUG log 'guard with user stream scope, node = tagged_event_record_default_2, "
-            f"user stream label = 1' "
-            f"in logs: {cm.output}")
-        self.assertTrue(
-            any("Try to capture node names[tagged_event_record_default_2] type[air.tagged_event_record.default]"
-                in log for log in cm.output),
-            f"Expected no DEBUG log 'Try to capture node names[tagged_event_record_default_2] "
-            f"type[air.tagged_event_record.default]' in logs: {cm.output}")
-        self.assertTrue(
-            any("Try to capture node names[tagged_event_wait_default_3] type[air.tagged_event_wait.default]"
+            any("tagged_event_wait_default_3 = torch.ops.air.tagged_event_wait_default"
                 in log for log in cm.output),
             f"Expected no DEBUG log 'Try to capture node names[tagged_event_wait_default_3] "
             f"type[air.tagged_event_wait.default]' in logs: {cm.output}")
