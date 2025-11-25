@@ -73,7 +73,7 @@ def generate_file_patterns(include_backward=True, codegen=False):
 
 
 EXPECTED_FILE_PATTERNS_GE = generate_file_patterns(include_backward=True)
-EXPECTED_FILE_PATTERNS_CACHE = generate_file_patterns(include_backward=False, codegen=True)
+EXPECTED_FILE_PATTERNS_CACHE = generate_file_patterns(include_backward=False)
 
 TORCHAIR_PY_PATTERNS = [
     r"(?i)fx2ge_converter.py",
