@@ -22,7 +22,7 @@ def _view_copy(self, bases_list, dependencies):
         src_stride[-1] = ge.Const(1, dtype=DataType.DT_INT64)
         index = len(src_stride) - 2
         while(index >= 0):
-            src_stride[index] = ge.Mul(src_stride[index+1], ge.Gather(size, index+1))
+            src_stride[index] = ge.Mul(src_stride[index + 1], ge.Gather(size, index + 1))
             index = index - 1
         src_stride = ge.Pack(src_stride, N=src_dim, axis=0)    
     return ge.ViewCopy(dst, size, stride, storage_offset, src, size, src_stride, 0, dependencies=dependencies)
@@ -32,10 +32,10 @@ def _not_view_copy(self, bases_list, dependencies):
     return ge.Identity(bases_list[self.base_index], dependencies=dependencies)
 
 
-def _get_meta_attr(input):
-    if hasattr(input, 'meta'):
-        return input.meta
-    return input
+def _get_meta_attr(input_value):
+    if hasattr(input_value, 'meta'):
+        return input_value.meta
+    return input_value
 
 
 def _regenerate_slice_view(self, bases_list, symbol_input_map):
