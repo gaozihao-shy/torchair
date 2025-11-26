@@ -347,6 +347,61 @@ def UniqueWithCounts(x: Tensor, *, out_idx: int, dependencies=[], node_name=None
     return y, idx, count
 
 
+# This api is auto - generated from IR FusedMatMul
+@auto_convert_to_tensor([False, False, False, False], [False, False, True, True])
+def FusedMatMul(x1: Tensor, x2: Tensor, bias: Optional[Tensor], x3: Optional[Tensor], *, transpose_x1: bool = False, transpose_x2: bool = False, enable_hf32: bool = False, fused_op_type: str = "", dependencies=[], node_name=None):
+    """REG_OP(FusedMatMul)\n
+    .INPUT(x1, TensorType({ DT_FLOAT, DT_FLOAT16, DT_BF16 }))\n
+    .INPUT(x2, TensorType({ DT_FLOAT, DT_FLOAT16, DT_BF16 }))\n
+    .OPTIONAL_INPUT(bias, TensorType({ DT_FLOAT, DT_FLOAT16, DT_BF16 }))\n
+    .OPTIONAL_INPUT(x3, TensorType({ DT_FLOAT, DT_FLOAT16, DT_BF16 }))\n
+    .OUTPUT(y, TensorType({ DT_FLOAT, DT_FLOAT16, DT_BF16 }))\n
+    .ATTR(transpose_x1, Bool, false)\n
+    .ATTR(transpose_x2, Bool, false)\n
+    .ATTR(enable_hf32, Bool, false)\n
+    .ATTR(fused_op_type, String, "")\n
+    """
+
+    # process inputs
+    inputs = {
+        "x1": x1,
+        "x2": x2,
+        "bias": bias,
+        "x3": x3,
+    }
+
+    # process attrs
+    attrs = {
+        "transpose_x1": attr.Bool(transpose_x1),
+        "transpose_x2": attr.Bool(transpose_x2),
+        "enable_hf32": attr.Bool(enable_hf32),
+        "fused_op_type": attr.Str(fused_op_type),
+    }
+
+    # process outputs
+    outputs = [
+        "y",
+    ]
+
+    return ge_op(
+        op_type="FusedMatMul",
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
+        dependencies=dependencies,
+        ir=IrDef("FusedMatMul") \
+        .input("x1", "DT_FLOAT, DT_FLOAT16, DT_BF16") \
+        .input("x2", "DT_FLOAT, DT_FLOAT16, DT_BF16") \
+        .optional_input("bias", "DT_FLOAT, DT_FLOAT16, DT_BF16") \
+        .optional_input("x3", "DT_FLOAT, DT_FLOAT16, DT_BF16") \
+        .attr("transpose_x1", attr.Bool(False)) \
+        .attr("transpose_x2", attr.Bool(False)) \
+        .attr("enable_hf32", attr.Bool(False)) \
+        .attr("fused_op_type", attr.Str("")) \
+        .output("y", "DT_FLOAT, DT_FLOAT16, DT_BF16") \
+    )
+
+
 # This api is auto-generated from IR Unique
 @auto_convert_to_tensor([False], [False])
 def Unique(x: Tensor, *, out_idx: int=DataType.DT_INT32, dependencies=[], node_name=None):
@@ -35955,20 +36010,22 @@ def QuantUpdateScatter(var: Tensor,
                        quant_zero_points: Optional[Tensor],
                        *,
                        reduce: str,
-                       axis: int = 0,
-                       quant_axis: int = 1,
+                       axis: int = -2,
+                       quant_axis: int = -1,
+                       round_mode: str = 'rint',
                        dependencies=[],
                        node_name=None):
     """REG_OP(QuantUpdateScatter)\n
-.INPUT(var, TensorType({DT_INT32, DT_INT8, DT_UINT8}))\n
+.INPUT(var, TensorType({DT_INT8, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2, DT_HIFLOAT8}))\n
 .INPUT(indices, TensorType::IndexNumberType())\n
 .INPUT(updates, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))\n
 .INPUT(quant_scales, TensorType({DT_FLOAT, DT_BF16}))\n
 .OPTIONAL_INPUT(quant_zero_points, TensorType({DT_INT8, DT_UINT8, DT_INT32, DT_BF16}))\n
-.OUTPUT(var, TensorType({DT_INT32, DT_INT8, DT_UINT8}))\n
+.OUTPUT(var, TensorType({DT_INT8, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2, DT_HIFLOAT8}))\n
 .REQUIRED_ATTR(reduce, String)\n
-.ATTR(axis, Int, 0)\n
-.ATTR(quant_axis, Int, 1)\n
+.ATTR(axis, Int, -2)\n
+.ATTR(quant_axis, Int, -1)\n
+.ATTR(round_mode, String, "rint")\n
 """
 
     op = get_default_ge_graph().op.add()
@@ -36005,6 +36062,7 @@ def QuantUpdateScatter(var: Tensor,
     op.attr["reduce"].s = compat_as_bytes(reduce)
     op.attr["axis"].i = axis
     op.attr["quant_axis"].i = quant_axis
+    op.attr["round_mode"].s = compat_as_bytes(round_mode)
 
     # process outputs
     output_index = 0
@@ -44184,7 +44242,7 @@ def DynamicQuant(x: Tensor, smooth_scales: Optional[Tensor], group_index: Option
 .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))\n
 .OPTIONAL_INPUT(smooth_scales, TensorType({DT_FLOAT16, DT_BF16}))\n
 .OPTIONAL_INPUT(group_index, TensorType({DT_INT32}))\n
-.OUTPUT(y, TensorType({DT_INT8}))\n
+.OUTPUT(y, TensorType({DT_INT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_HIFLOAT8}))\n
 .OUTPUT(scale, TensorType({DT_FLOAT}))\n
 .ATTR(dst_type, Int, DT_INT8)\n
 """
@@ -44217,14 +44275,15 @@ def DynamicQuant(x: Tensor, smooth_scales: Optional[Tensor], group_index: Option
         .optional_input("smooth_scales", "DT_FLOAT16, DT_BF16") \
         .optional_input("group_index", "DT_INT32") \
         .attr("dst_type", attr.Int(2)) \
-        .output("y" , "DT_INT8, DT_INT4") \
+        .output("y", "DT_INT8, DT_INT4, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_HIFLOAT8") \
         .output("scale" , "DT_FLOAT")
     )
 
 
 # This api is auto-generated from IR DynamicQuantV2
 @auto_convert_to_tensor([False, False, False], [False, True, True])
-def DynamicQuantV2(x: Tensor, smooth_scales: Optional[Tensor], group_index: Optional[Tensor], *, dst_type: int=2, dependencies=[], node_name=None):
+def DynamicQuantV2(x: Tensor, smooth_scales: Optional[Tensor], group_index: Optional[Tensor], *, dst_type: int = 2,
+    is_symmetrical: bool = False, quant_mode: str = "pertoken", dependencies=[], node_name=None):
     """REG_OP(DynamicQuantV2)\n
 .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))\n
 .OPTIONAL_INPUT(smooth_scales, TensorType({DT_FLOAT16, DT_BF16}))\n
@@ -44266,6 +44325,8 @@ def DynamicQuantV2(x: Tensor, smooth_scales: Optional[Tensor], group_index: Opti
 
     # process attrs
     op.attr["dst_type"].i = dst_type
+    op.attr["is_symmetrical"].b = is_symmetrical
+    op.attr["quant_mode"].s = compat_as_bytes(quant_mode)
 
     # process outputs
     output_index = 0
@@ -53962,6 +54023,63 @@ def Gelu(x: Tensor, *, dependencies=[], node_name=None):
     return y
 
 
+# This api is auto-generated from IR GeluQuant
+@auto_convert_to_tensor([False], [False])
+def GeluQuant(self: Tensor, *, input_scale: Optional[Tensor] = None, input_offset: Optional[Tensor] = None,
+              approximate: str = "none", quant_mode: str = 'dynamic', 
+              dst_type: int = 2, round_mode: str = "rint", dependencies=[], node_name=None):
+    """REG_OP(GeluQuant)\n
+    .INPUT(x, TensorType({DT_FLOAT32, DT_FLOAT16, DT_BF16}))\n
+    .OPTIONAL_INPUT(input_scale, TensorType({DT_FLOAT32, DT_FLOAT16, DT_BF16}))\n
+    .OPTIONAL_INPUT(input_offset, TensorType({DT_FLOAT32, DT_FLOAT16, DT_BF16}))\n
+    .OUTPUT(y, TensorType({DT_INT8, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2, DT_HIFLOAT8}))\n
+    .OUTPUT(out_scale, TensorType({DT_FLOAT32}))\n
+    .ATTR(approximate, String, "none")\n
+    .ATTR(quant_mode, String, "dynamic")\n
+    .ATTR(dst_type, int, DT_INT8)\n
+    .ATTR(round_mode, String, "rint")\n
+    """
+
+    # process inputs
+    inputs = {
+        "x": self,
+        "input_scale": input_scale,
+        "input_offset": input_offset,
+    }
+
+    # process attrs
+    attrs = {
+        "approximate": attr.Str(approximate),
+        "quant_mode": attr.Str(quant_mode),
+        "dst_type": attr.Int(dst_type),
+        "round_mode": attr.Str(round_mode),
+    }
+
+    # process outputs
+    outputs = [
+        "y",
+        "out_scale"
+    ]
+
+    return ge_op(
+        op_type="GeluQuant",
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
+        dependencies=dependencies,
+        ir=IrDef("GeluQuant") \
+         .input("x", "DT_FLOAT32, DT_FLOAT16, DT_BF16") \
+         .optional_input("x", "DT_FLOAT32, DT_FLOAT16, DT_BF16") \
+         .optional_input("x", "DT_FLOAT32, DT_FLOAT16, DT_BF16") \
+         .attr("approximate", attr.Str("none")) \
+         .attr("quant_mode", attr.Str("dynamic")) \
+         .attr("dst_type", attr.Int(2)) \
+         .attr("round_mode", attr.Str("rint")) \
+         .output("y", "DT_INT8, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2, DT_HIFLOAT8") \
+         .output("out_scale", "DT_FLOAT32")
+    )
+
+
 # This api is auto-generated from IR HardSwish
 @auto_convert_to_tensor([False], [False])
 def HardSwish(x: Tensor, *, dependencies=[], node_name=None):
@@ -55968,11 +56086,11 @@ def GLU(x: Tensor, *, dim: int=-1, dependencies=[], node_name=None):
 @auto_convert_to_tensor([False, False], [False, False], inputs_tensor_type=[TensorType.TT_FLOATING, TensorType.TT_FLOATING])
 def GLUGrad(y_grad: Tensor, x: Tensor, *, dim: int=-1, dependencies=[], node_name=None):
     """REG_OP(GLUGrad)\n
-.INPUT(y_grad, TensorType::FloatingDataType())\n
-.INPUT(x, TensorType::FloatingDataType())\n
-.OUTPUT(x_grad, TensorType::FloatingDataType())\n
-.ATTR(dim, Int, -1)\n
-"""
+    .INPUT(y_grad, TensorType::FloatingDataType())\n
+    .INPUT(x, TensorType::FloatingDataType())\n
+    .OUTPUT(x_grad, TensorType::FloatingDataType())\n
+    .ATTR(dim, Int, -1)\n
+    """
 
     op = get_default_ge_graph().op.add()
     op.type = "GLUGrad"
@@ -56001,6 +56119,52 @@ def GLUGrad(y_grad: Tensor, x: Tensor, *, dim: int=-1, dependencies=[], node_nam
 
     # return outputs
     return x_grad
+
+
+# This api is auto-generated from IR GeGluV2
+@auto_convert_to_tensor([False], [False])
+def GeGluV2(x: Tensor, *, dim: int = -1, approximate: int = 1, activate_left: bool = False, dependencies=[], node_name=None):
+    """REG_OP(GeGluV2)\n
+    .INPUT(x, "T")\n
+    .OUTPUT(y, "T")\n
+    .OUTPUT(gelu, "T")\n
+    .ATTR(dim, Int, -1)\n
+    .ATTR(approximate, Int, 1)\n
+    .ATTR(activate_left, Bool, false)\n
+    """
+
+    # process inputs
+    inputs = {
+        "x": x,
+    }
+
+    # process attrs
+    attrs = {
+        "dim": attr.Int(dim),
+        "approximate": attr.Int(approximate),
+        "activate_left": attr.Bool(activate_left),
+    }
+
+    # process outputs
+    outputs = [
+    "y",
+    "gelu",
+    ]
+
+    return ge_op(
+        op_type="GeGluV2",
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
+        dependencies=dependencies,
+        ir=IrDef("GeGluV2") \
+        .input("x", "") \
+        .attr("dim", attr.Int(-1)) \
+        .attr("approximate", attr.Int(1)) \
+        .attr("activate_left", attr.Bool(False)) \
+        .output("y", "") \
+        .output("gelu", "")
+    )
 
 
 # This api is auto-generated from IR NoOp
@@ -57977,8 +58141,8 @@ def Quantize(x: Tensor, scales: Tensor, zero_points: Optional[Tensor], *, dtype:
     """REG_OP(Quantize)\n
 .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))\n
 .INPUT(scales, TensorType({DT_FLOAT, DT_BF16}))\n
-.OPTIONAL_INPUT(zero_points, TensorType({DT_INT8, DT_UINT8, DT_INT32, DT_BF16}))\n
-.OUTPUT(y, TensorType({DT_INT8, DT_UINT8, DT_INT32}))\n
+.OPTIONAL_INPUT(zero_points, TensorType({DT_INT8, DT_UINT8, DT_INT32, DT_FLOAT, DT_BF16}))\n
+.OUTPUT(y, TensorType({DT_INT8, DT_UINT8, DT_INT32, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2, DT_HIFLOAT8}))\n
 .REQUIRED_ATTR(dtype, String)\n
 .ATTR(axis, Int, 1)\n
 """
@@ -58182,6 +58346,164 @@ def GroupQuant(x: Tensor,
     output_index += 1
 
     return y
+
+
+# This api is auto-generated from IR DynamicBlockQuant
+@auto_convert_to_tensor([False], [False])
+def DynamicBlockQuant(x: Tensor,
+                      *,
+                      min_scale: float = 0.0,
+                      round_mode: str = "rint",
+                      dst_type: int = 34,
+                      row_block_size: int = 1,
+                      col_block_size: int = 128,
+                      dependencies=[],
+                      node_name=None):
+    """REG_OP(DynamicBlockQuant)\n
+    .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .OUTPUT(y, TensorType({DT_HIFLOAT8, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2}))\n
+    .OUTPUT(scale, TensorType({DT_FLOAT}))\n
+    .ATTR(min_scale, Float, 0.0)\n
+    .ATTR(round_mode, String, "rint")\n
+    .ATTR(dst_type, Int, DT_FLOAT8_E5M2)\n
+    .ATTR(row_block_size, Int, 1)\n
+    .ATTR(col_block_size, Int, 128)\n
+    """
+
+    op = get_default_ge_graph().op.add()
+    op.type = "DynamicBlockQuant"
+    op.name = next_unique_name(node_name, "DynamicBlockQuant")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    op.input.append(x.tensor)
+    op.input_desc.add().CopyFrom(x.desc)
+    op.input_desc[-1].name = "x"
+
+    # process attrs
+    op.attr["min_scale"].f = min_scale
+    op.attr["round_mode"].s = compat_as_bytes(round_mode)
+    op.attr["dst_type"].i = dst_type
+    op.attr["row_block_size"].i = row_block_size
+    op.attr["col_block_size"].i = col_block_size
+
+    # process outputs
+    output_index = 0
+    op.output_desc.add().name = "y"
+    y = Tensor(op, output_index)
+    output_index += 1
+    op.output_desc.add().name = "scale"
+    scale = Tensor(op, output_index)
+    output_index += 1
+
+    return y, scale
+
+
+# This api is auto-generated from IR DynamicMxQuant
+@auto_convert_to_tensor([False], [False])
+def DynamicMxQuant(x: Tensor,
+                      *,
+                      axis: int = -1,
+                      round_mode: str = "rint",
+                      dst_type: int = 40,
+                      block_size: int = 32,
+                      dependencies=[],
+                      node_name=None):
+    """REG_OP(DynamicMxQuant)\n
+    .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .OUTPUT(y, TensorType({DT_FLOAT4_E2M1, DT_FLOAT4_E1M2, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2}))\n
+    .OUTPUT(mxscale, TensorType({DT_FLOAT8_E8M0}))\n
+    .ATTR(axis, Int, -1)\n
+    .ATTR(round_mode, String, "rint")\n
+    .ATTR(dst_type, Int, DT_FLOAT4_E2M1)\n
+    .ATTR(block_size, Int, 32)\n
+    """
+    op = get_default_ge_graph().op.add()
+    op.type = "DynamicMxQuant"
+    op.name = next_unique_name(node_name, "DynamicMxQuant")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    op.input.append(x.tensor)
+    op.input_desc.add().CopyFrom(x.desc)
+    op.input_desc[-1].name = "x"
+
+    # process attrs
+    op.attr["axis"].i = axis
+    op.attr["round_mode"].s = compat_as_bytes(round_mode)
+    op.attr["dst_type"].i = dst_type
+    op.attr["blocksize"].i = block_size
+
+    # process outputs
+    output_index = 0
+    op.output_desc.add().name = "y"
+    y = Tensor(op, output_index)
+    output_index += 1
+    op.output_desc.add().name = "mxscale"
+    mxscale = Tensor(op, output_index)
+    output_index += 1
+
+    return y, mxscale
+
+
+# This api is auto-generated from IR GroupedDynamicMxQuant
+@auto_convert_to_tensor([False, False], [False, False])
+def GroupedDynamicMxQuant(x: Tensor,
+                        group_index: Tensor,
+                        *,
+                        round_mode: str = "rint",
+                        dst_type: int = 35,
+                        blocksize: int = 32,
+                        dependencies=[],
+                        node_name=None):
+    """REG_OP(GroupedDynamicMxQuant)\n
+    .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .INPUT(group_index, TensorType({DT_INT32}))\n
+    .OUTPUT(y, TensorType({DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2}))\n
+    .OUTPUT(mxscale, TensorType({DT_FLOAT8_E8M0}))\n
+    .ATTR(round_mode, String, "rint")\n
+    .ATTR(dst_type, Int, DT_FLOAT8_E5M2)\n
+    .ATTR(blocksize, Int, 32)\n
+    """
+    # process inputs
+    inputs = {
+        "x": x,
+        "group_index": group_index,
+    }
+
+    # process attrs
+    attrs = {
+        "round_mode": attr.Str(round_mode),
+        "dst_type": attr.Int(dst_type),
+        "blocksize": attr.Int(blocksize),
+    }
+
+    #process outputs
+    outputs = [
+        "y",
+        "mxscale"
+    ]
+    return ge_op(
+        op_type="GroupedDynamicMxQuant",
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
+        dependencies=dependencies,
+        ir=IrDef("GroupedDynamicMxQuant") \
+            .input("x", "DT_FLOAT16, DT_BF16") \
+            .input("group_index", "DT_INT32") \
+            .attr("round_mode", attr.Str("rint")) \
+            .attr("dst_type", attr.Int(35)) \
+            .attr("blocksize", attr.Int(32)) \
+            .output("y", "DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN") \
+            .output("mxscale", "DT_FLOAT8_E8M0")
+    )
 
 
 # This api is auto-generated from IR AscendDequant
@@ -78953,59 +79275,6 @@ def MoeGatingTopKSoftmax(x: Tensor,
     return y, expert_idx, row_idx
 
 
-# This api is auto-generated from IR MoeGatingTopKSoftmaxV2
-@auto_convert_to_tensor([False, False], [False, True])
-def MoeGatingTopKSoftmaxV2(x: Tensor, *, k: int, finished: Optional[Tensor], renorm: int = 0, output_softmax: bool = False, dependencies = [], node_name = None):
-    """REG_OP(MoeGatingTopKSoftmaxV2)\n
-    .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
-    .OPTIONAL_INPUT(finished, TensorType({DT_BOOL}))\n
-    .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
-    .OUTPUT(expert_idx, TensorType({DT_INT32}))\n
-    .OUTPUT(softmax_result, TensorType({DT_FLOAT}))\n
-    .REQUIRED_ATTR(k, Int)\n
-    .ATTR(renorm, Int)\n
-    .ATTR(output_softmax, Bool)\n
-    .OP_END_FACTORY_REG(MoeGatingTopKSoftmaxV2)\n
-    """
-
-    # process inputs
-    inputs = {
-        "x": x,
-        "finished": finished,
-    }
-
-    # process attrs
-    attrs = {
-        "k": attr.Int(k),
-        "renorm": attr.Int(renorm),
-        "output_softmax": attr.Bool(output_softmax),
-    }
-
-    # process outputs
-    outputs = [
-        "y",
-        "expert_idx",
-        "softmax_result",
-    ]
-
-    return ge_op(
-        op_type="MoeGatingTopKSoftmaxV2",
-        inputs=inputs,
-        attrs=attrs,
-        outputs=outputs,
-        dependencies=dependencies,
-        ir=IrDef("MoeGatingTopKSoftmaxV2") \
-        .input("x", "DT_FLOAT, DT_FLOAT16, DT_BF16") \
-        .optional_input("finished", "DT_BOOL") \
-        .required_attr("k", attr.Int) \
-        .attr("renorm", attr.Int(0)) \
-        .attr("output_softmax", attr.Bool(False)) \
-        .output("y", "DT_FLOAT, DT_FLOAT16, DT_BF16") \
-        .output("expert_idx", "DT_INT32") \
-        .output("softmax_result", "DT_FLOAT")
-    )
-
-
 # This api is auto-generated from IR FusedInferAttentionScore
 @auto_convert_to_tensor(
     [False, True, True, False, False, False, False, False, False, False, False, False, False, False, False, False,
@@ -79566,14 +79835,14 @@ def MoeDistributeCombine(expand_x: Tensor, expert_ids: Tensor, expand_idx: Tenso
 
 
 # This api is auto-generated from IR MoeDistributeCombineV2
-@auto_convert_to_tensor([False, False, False, False, False, False, False, False, False, False, False, False, False, False],
-    [False, False, False, False, False, True, True, True, True, True, True, True, True, True])
+@auto_convert_to_tensor([False, False, False, False, False, False, False, False, False, False, False, False, False, False, False],
+    [False, False, False, False, False, True, True, True, True, True, True, True, True, True, True])
 def MoeDistributeCombineV2(expand_x: Tensor, expert_ids: Tensor, assist_info_for_combine: Tensor, 
                            ep_send_counts: Tensor, expert_scales: Tensor, tp_send_counts: Optional[Tensor], 
                            x_active_mask: Optional[Tensor], expand_scales: Optional[Tensor], 
                            shared_expert_x: Optional[Tensor], elastic_info: Optional[Tensor], ori_x: Optional[Tensor], 
                            const_expert_alpha_1: Optional[Tensor], const_expert_alpha_2: Optional[Tensor],  
-                           const_expert_v: Optional[Tensor], *, group_ep: str, ep_world_size: int, ep_rank_id: int, 
+                           const_expert_v: Optional[Tensor], performance_info: Optional[Tensor], *, group_ep: str, ep_world_size: int, ep_rank_id: int, 
                            moe_expert_num: int, group_tp: str = "", tp_world_size: int = 0, tp_rank_id: int = 0, 
                            expert_shard_type: int = 0, shared_expert_num: int = 1, shared_expert_rank_num: int = 0, 
                            global_bs: int = 0, comm_quant_mode: int = 0, comm_alg: str = "", zero_expert_num: int = 0,
@@ -79597,6 +79866,7 @@ def MoeDistributeCombineV2(expand_x: Tensor, expert_ids: Tensor, assist_info_for
     .OPTIONAL_INPUT(const_expert_alpha_1, TensorType({DT_BF16, DT_FLOAT16}))\n
     .OPTIONAL_INPUT(const_expert_alpha_2, TensorType({DT_BF16, DT_FLOAT16}))\n
     .OPTIONAL_INPUT(const_expert_v, TensorType({DT_BF16, DT_FLOAT16}))\n
+    .OPTIONAL_INPUT(performance_info, TensorType({DT_INT64}))\n
     .OUTPUT(x, TensorType({DT_BF16, DT_FLOAT16}))\n
     .REQUIRED_ATTR(group_ep, String)\n
     .REQUIRED_ATTR(ep_world_size, Int)\n
@@ -79720,6 +79990,11 @@ def MoeDistributeCombineV2(expand_x: Tensor, expert_ids: Tensor, assist_info_for
         op.input.append(const_expert_v.tensor)
         op.input_desc.add().CopyFrom(const_expert_v.desc)
         op.input_desc[-1].name = "const_expert_v"
+    
+    if performance_info is not None:
+        op.input.append(performance_info.tensor)
+        op.input_desc.add().CopyFrom(performance_info.desc)
+        op.input_desc[-1].name = "performance_info"
 
     # process attrs
     op.attr["group_ep"].s = compat_as_bytes(group_ep)
@@ -80167,9 +80442,9 @@ def MoeDistributeDispatch(x: Tensor, expert_ids: Tensor, scales: Optional[Tensor
 
 
 # This api is auto-generated from IR MoeDistributeDispatchV2
-@auto_convert_to_tensor([False, False, False, False, False, False], [False, False, True, True, True, True])
+@auto_convert_to_tensor([False, False, False, False, False, False, False], [False, False, True, True, True, True, True])
 def MoeDistributeDispatchV2(x: Tensor, expert_ids: Tensor, scales: Optional[Tensor], x_active_mask: Optional[Tensor], 
-                            expert_scales: Optional[Tensor], elastic_info: Optional[Tensor], *, group_ep: str, ep_world_size: int, ep_rank_id: int, 
+                            expert_scales: Optional[Tensor], elastic_info: Optional[Tensor], performance_info: Optional[Tensor], *, group_ep: str, ep_world_size: int, ep_rank_id: int, 
                             moe_expert_num: int, group_tp: str = "", tp_world_size: int = 0, tp_rank_id: int = 0, 
                             expert_shard_type: int = 0, shared_expert_num: int = 1, shared_expert_rank_num: int = 0, 
                             quant_mode: int = 0, global_bs: int = 0, expert_token_nums_type: int = 1, 
@@ -80181,6 +80456,7 @@ def MoeDistributeDispatchV2(x: Tensor, expert_ids: Tensor, scales: Optional[Tens
     .OPTIONAL_INPUT(x_active_mask, TensorType({DT_BOOL}))\n
     .OPTIONAL_INPUT(expert_scales, TensorType({DT_FLOAT}))\n
     .OPTIONAL_INPUT(elastic_info, TensorType({DT_INT32}))\n
+    .OPTIONAL_INPUT(performance_info, TensorType({DT_INT64}))\n
     .OUTPUT(expand_x, TensorType({DT_BF16, DT_INT8, DT_FLOAT16}))\n
     .OUTPUT(dynamic_scales, TensorType({DT_FLOAT}))\n
     .OUTPUT(expand_idx, TensorType({DT_INT32}))\n
@@ -80255,6 +80531,11 @@ def MoeDistributeDispatchV2(x: Tensor, expert_ids: Tensor, scales: Optional[Tens
         op.input_desc.add().CopyFrom(elastic_info.desc)
         op.input_desc[-1].name = "elastic_info"
 
+    if performance_info is not None:
+        op.input.append(performance_info.tensor)
+        op.input_desc.add().CopyFrom(performance_info.desc)
+        op.input_desc[-1].name = "performance_info"
+        
     # process attrs
     op.attr["group_ep"].s = compat_as_bytes(group_ep)
     op.attr["ep_world_size"].i = ep_world_size
@@ -81496,3 +81777,207 @@ def GroupedMatmulSwigluQuantV2(x: Tensor,
         .output("y", "DT_INT8")\
         .output("y_scale", "DT_FLOAT")
     )
+
+
+# This api is auto-generated from IR AddRmsNormDynamicQuant
+@auto_convert_to_tensor([False, False, False, False, False, False], 
+                        [False, False, False, True, True, True])
+def AddRmsNormDynamicQuant(x1: Tensor,
+                           x2: Tensor,
+                           gamma: Tensor,
+                           smooth_scale1: Optional[Tensor],
+                           smooth_scale2: Optional[Tensor],
+                           beta: Optional[Tensor],
+                           *,
+                           epsilon: float = 0.000001,
+                           output_mask: List[bool] = [],
+                           dependencies=[],
+                           node_name=None):
+    """REG_OP(AddRmsNormDynamicQuant)\n
+        .INPUT(x1, TensorType({DT_FLOAT16, DT_BF16}))\n
+        .INPUT(x2, TensorType({DT_FLOAT16, DT_BF16}))\n
+        .INPUT(gamma, TensorType({DT_FLOAT16, DT_BF16}))\n
+        .OPTIONAL_INPUT(smooth_scale1, TensorType({DT_FLOAT16, DT_BF16}))\n
+        .OPTIONAL_INPUT(smooth_scale2, TensorType({DT_FLOAT16, DT_BF16}))\n
+        .OPTIONAL_INPUT(beta, TensorType({DT_FLOAT16, DT_BF16}))\n
+        .OUTPUT(y1, TensorType({DT_INT8}))\n
+        .OUTPUT(y2, TensorType({DT_INT8}))\n
+        .OUTPUT(x_out, TensorType({DT_FLOAT16, DT_BF16}))\n
+        .OUTPUT(scale1, TensorType({DT_FLOAT}))\n
+        .OUTPUT(scale2, TensorType({DT_FLOAT}))\n
+        .ATTR(epsilon, Float, 1e-6)\n
+        .ATTR(output_mask, ListBool,)\n
+    """
+
+    # process inputs
+    inputs = {
+        "x1": x1,
+        "x2": x2,
+        "gamma": gamma,
+        "smooth_scale1": smooth_scale1,
+        "smooth_scale2": smooth_scale2,
+        "beta": beta,
+    }
+
+    # process attrs
+    attrs = {
+        "epsilon": attr.Float(epsilon),
+        "output_mask": attr.ListBool(output_mask),
+    }
+
+    # process outputs
+    outputs = [
+        "y1",
+        "y2",
+        "x_out",
+        "scale1",
+        "scale2",
+    ]
+
+    return ge_op(
+        op_type="AddRmsNormDynamicQuant",
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
+        dependencies=dependencies,
+        ir=IrDef("AddRmsNormDynamicQuant")\
+        .input("x1", "DT_FLOAT16, DT_BF16")\
+        .input("x2", "DT_FLOAT16, DT_BF16")\
+        .input("gamma", "DT_FLOAT16, DT_BF16")\
+        .optional_input("smooth_scale1", "DT_FLOAT16, DT_BF16")\
+        .optional_input("smooth_scale2", "DT_FLOAT16, DT_BF16")\
+        .optional_input("beta", "DT_FLOAT16, DT_BF16")\
+        .attr("epsilon", attr.Float(0.000001))\
+        .attr("output_mask", attr.ListBool([]))\
+        .output("y1", "DT_INT8")\
+        .output("y2", "DT_INT8")\
+        .output("x_out", "DT_FLOAT16, DT_BF16")\
+        .output("scale1", "DT_FLOAT")\
+        .output("scale2", "DT_FLOAT")
+    )
+
+
+# This api is auto-generated from IR AddRmsNormCast
+@auto_convert_to_tensor([False, False, False], 
+                        [False, False, False])
+def AddRmsNormCast(x1: Tensor,
+                   x2: Tensor,
+                   gamma: Tensor,
+                   *,
+                   epsilon: float = 0.000001,
+                   dependencies=[],
+                   node_name=None):
+    """REG_OP(AddRmsNormCast)\n
+        .INPUT(x1, TensorType({DT_FLOAT16, DT_BF16}))\n
+        .INPUT(x2, TensorType({DT_FLOAT16, DT_BF16}))\n
+        .INPUT(gamma, TensorType({DT_FLOAT16, DT_BF16}))\n
+        .OUTPUT(y1, TensorType({DT_FLOAT}))\n
+        .OUTPUT(y2, TensorType({DT_FLOAT16, DT_BF16}))\n
+        .OUTPUT(rstd, TensorType({DT_FLOAT}))\n
+        .OUTPUT(x, TensorType({DT_FLOAT16, DT_BF16}))\n
+        .ATTR(epsilon, Float, 1e-6)\n
+    """
+
+    # process inputs
+    inputs = {
+        "x1": x1,
+        "x2": x2,
+        "gamma": gamma,
+    }
+
+    # process attrs
+    attrs = {
+        "epsilon": attr.Float(epsilon),
+    }
+
+    # process outputs
+    outputs = [
+        "y1",
+        "y2",
+        "rstd",
+        "x",
+    ]
+
+    return ge_op(
+        op_type="AddRmsNormCast",
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
+        dependencies=dependencies,
+        ir=IrDef("AddRmsNormCast")\
+        .input("x1", "DT_FLOAT16, DT_BF16")\
+        .input("x2", "DT_FLOAT16, DT_BF16")\
+        .input("gamma", "DT_FLOAT16, DT_BF16")\
+        .attr("epsilon", attr.Float(0.000001))\
+        .output("y1", "DT_FLOAT")\
+        .output("y2", "DT_FLOAT16, DT_BF16")\
+        .output("rstd", "DT_FLOAT")\
+        .output("x", "DT_FLOAT16, DT_BF16")
+    )
+
+
+# This api is auto-generated from IR QuantGroupedMatmulInplaceAdd
+@auto_convert_to_tensor([False, False, False, False, False, False], [False, False, False, False, False, True])
+def QuantGroupedMatmulInplaceAdd(x1: Tensor, x2: Tensor, scale2: Tensor, group_list: Tensor, y: Tensor, scale1: Optional[Tensor], *, group_list_type: int=0, group_size: int=0, dependencies=[], node_name=None):
+    """REG_OP(QuantGroupedMatmulInplaceAdd)\n
+    .INPUT(x1, TensorType({DT_HIFLOAT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN}))\n
+    .INPUT(x2, TensorType({DT_HIFLOAT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN}))\n
+    .INPUT(scale2, TensorType({DT_FLOAT, DT_FLOAT8_E8M0}))\n
+    .INPUT(group_list, TensorType({DT_INT64}))\n
+    .INPUT(y, TensorType({DT_FLOAT}))\n
+    .OPTIONAL_INPUT(scale1, TensorType({DT_FLOAT, DT_FLOAT8_E8M0}))\n
+    .OUTPUT(y, TensorType({DT_FLOAT}))\n
+    .ATTR(group_list_type, Int, 0)\n
+    .ATTR(group_size, Int, 0)\n
+    """
+
+    op = get_default_ge_graph().op.add()
+    op.type = "QuantGroupedMatmulInplaceAdd"
+    op.name = next_unique_name(node_name, "QuantGroupedMatmulInplaceAdd")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    op.input.append(x1.tensor)
+    op.input_desc.add().CopyFrom(x1.desc)
+    op.input_desc[-1].name = "x1"
+
+    op.input.append(x2.tensor)
+    op.input_desc.add().CopyFrom(x2.desc)
+    op.input_desc[-1].name = "x2"
+
+    op.input.append(scale2.tensor)
+    op.input_desc.add().CopyFrom(scale2.desc)
+    op.input_desc[-1].name = "scale2"
+
+    op.input.append(group_list.tensor)
+    op.input_desc.add().CopyFrom(group_list.desc)
+    op.input_desc[-1].name = "group_list"
+
+    op.input.append(y.tensor)
+    op.input_desc.add().CopyFrom(y.desc)
+    op.input_desc[-1].name = "y"
+
+    if scale1 is not None:
+        op.input.append(scale1.tensor)
+        op.input_desc.add().CopyFrom(scale1.desc)
+        op.input_desc[-1].name = "scale1"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "scale1"
+
+    # process attrs
+    op.attr["group_list_type"].i = group_list_type
+    op.attr["group_size"].i = group_size
+
+    # process outputs
+    output_index = 0
+    op.output_desc.add().name = "y"
+    y = Tensor(op, output_index)
+    output_index += 1
+
+    # return outputs
+    return y

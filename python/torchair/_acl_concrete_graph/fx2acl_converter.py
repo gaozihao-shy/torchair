@@ -28,7 +28,14 @@ from torchair._utils.path_manager import PathManager
 from torchair._utils.graph_transform_observer import GraphTransformObserver
 from torchair._acl_concrete_graph.acl_graph import AclGraph, AclGraphCacheInfo, is_sym
 from torchair._acl_concrete_graph.graph_pass import apply_event_closure_with_multi_stream
-from torchair._acl_concrete_graph.graph_pass import apply_event_record
+from torchair._acl_concrete_graph.graph_pass import apply_event_record, replace_core_limit_nodes
+
+try:
+    from torch._inductor.fx_passes.post_grad import decompose_auto_functionalized
+except ImportError:
+    decompose_auto_functionalized = None
+    logger.debug("function[decompose_auto_functionalized] is not support on torch < 2.6")
+
 
 aten = torch.ops.aten
 
@@ -90,24 +97,7 @@ class AclConcreteGraph(ConcreteGraphBase):
         Returns:
             Any: Output tensors from the executed graph.
         """
-
-        # get graph_key and capture
-        fn_key = self.compile(*args, **kwargs)
-
-        # fall back to eager when static_capture_size_limit is exceeded
-        if self.graph.fallback_to_eager:
-            with record_function("fx_run_eagerly"):
-                return self.graph.fx_run_eagerly(*args, **kwargs)
-
-        # input process
-        with record_function("process_input"):
-            self.graph.process_input(fn_key, *args)
-
-        # run/replay
-        with record_function("acl_graph_replay"):
-            self.graph.run(fn_key, *args, **kwargs)
-
-        return self.graph.reconstruct_outputs(fn_key)
+        return self.graph(*args, **kwargs)
 
     @property
     def config(self):
@@ -170,15 +160,19 @@ class AclConcreteGraph(ConcreteGraphBase):
             import threading
             from typing import List, Optional, Callable, Any, Dict, Tuple, Union
             import torch
+            from torch._dynamo.testing import rand_strided
             from torch.profiler import record_function
             import torch_npu
             from torchair._acl_concrete_graph.acl_graph import AclGraph, AclGraphCacheInfo
             from torchair.configs.compiler_config import CompilerConfig
+            from torchair.ops._tagged_event import _npu_create_tagged_event
             assert_size_stride = torch._C._dynamo.guards.assert_size_stride
             ''')
 
         # There is no need to save config.for now. Maybe needed in the future.
         # Configs are set for AclConcreteGraph, not for AclGraph
+        global_dict_code = self._codegen_update_global_dict()
+        head.splice(global_dict_code)
         if len(self._tensor_constant_dict) > 0:
             tensor_const_code = self._codegen_tensor_constant()
             head.splice(tensor_const_code)
@@ -201,6 +195,8 @@ class AclConcreteGraph(ConcreteGraphBase):
         head.writeline('')
         kernel_code = self._codegen_kernel(need_update_tagged_event, need_update_user_stream_label)
         head.splice(kernel_code)
+        example_inputs_code = self._codegen_example_input_run()
+        head.splice(example_inputs_code)
 
         return head.getvalue()
 
@@ -230,7 +226,12 @@ class AclConcreteGraph(ConcreteGraphBase):
 
         logger.debug('before graph optimization, graph is %s', self.fx_graph.graph)
         if self.config.aclgraph_config.use_custom_pool is not None:
-            # when use custom pool from user, do not enable mem pool reuse in same fx.
+            # When a custom memory pool is provided by the user, avoid reusing it within the same FX graph
+            # or across multiple FX graphs. Enabling reuse would lead to stale storage persisting across
+            # different FX graphs, creating a maintenance nightmare. Specifically, outputs that remain alive
+            # after a graph replay can be passed to a user via an aclgraph captured from another FX context,
+            # which will cause unpredictable errors. Reusing inputs is safe because they are no longer alive
+            # by the time a subsequent aclgraph executes.
             self.config.debug.aclgraph.disable_mempool_reuse_in_same_fx = True
 
         # _stream_scope_enter_nodes_dict is initilized as an empty dict,
@@ -271,7 +272,14 @@ class AclConcreteGraph(ConcreteGraphBase):
             from torchair._acl_concrete_graph.graph_pass import _reinplace_input_mutated_ops
             _reinplace_input_mutated_ops(self.fx_graph)
             observer.dump_gm(self.fx_graph, "graph_after_reinplace_input_mutated_ops")
+            if decompose_auto_functionalized is not None:
+                decompose_auto_functionalized(self.fx_graph.graph)
+                observer.dump_gm(self.fx_graph, "graph_after_decompose_auto_functionalized")
 
+        # replace core limit call function nodes with torch_npu api
+        replace_core_limit_nodes(self.fx_graph)
+        observer.dump_gm(self.fx_graph, "graph_after_replace_core_limit_nodes")
+        
         # find mutated inputs after graph optimization passes
         self._aclgraph_cache_info.mutated_user_inputs = _find_mutated_user_inputs(self.fx_graph)
         logger.debug('find mutated user inputs: %s', self._aclgraph_cache_info.mutated_user_inputs)
@@ -279,7 +287,6 @@ class AclConcreteGraph(ConcreteGraphBase):
 
         if self.config.debug.graph_dump.enabled:
             self.dump(self.config.debug.graph_dump.full_path(f"dynamo_optimized_{self.fx_graph_name}"))
-
         # get info for get_unupdated_input_fn and get_updated_ops_fn from fx_graph
         from torchair._acl_concrete_graph.acl_graph import get_unupdated_sym_input_index, get_updated_ops_rulers_param
         self._aclgraph_cache_info.unupdated_sym_input_index = get_unupdated_sym_input_index(self.fx_graph)
@@ -318,7 +325,6 @@ class AclConcreteGraph(ConcreteGraphBase):
                               'Please make sure that the Parameters data address remain the same '
                               'throughout the program runtime.')
             aclgraph_config_options['frozen_parameter'] = frozen_parameter_enable.value
-
         logger.debug("aclgraph compile options:")
         for k, v in aclgraph_config_options.items():
             logger.debug("  %s: %s", k, v)
@@ -523,21 +529,7 @@ class AclConcreteGraph(ConcreteGraphBase):
                 kernel_code.splice(input_code)
                 assert_code = self._codegen_assert_size_stride()
                 kernel_code.splice(assert_code)
-            kernel_code.splice('''
-                    fn_key = acl_graph.compile(*args)
-
-                    if acl_graph.fallback_to_eager:
-                        with record_function("fx_run_eagerly"):
-                            return acl_graph.fx_run_eagerly(*args, **kwargs)
-
-                    acl_graph.process_input(fn_key, *args)
-
-                    with record_function("acl_graph_replay"):
-                        acl_graph.run(fn_key, *args)
-
-                    return acl_graph.reconstruct_outputs(fn_key)
-
-                ''')
+            kernel_code.writeline('''return acl_graph(*args, **kwargs)''')
         return kernel_code.getvalue()
 
     def _codegen_assert_size_stride(self):
@@ -591,13 +583,14 @@ class AclConcreteGraph(ConcreteGraphBase):
             if all_input_str:
                 if len(self._fx_input_names) == 1:
                     all_input_str += ', '
-            forward_code.writeline(f'{all_input_str} = args')
+                forward_code.writeline(f'{all_input_str} = args')
             need_updated_ops_dict = {}
             has_need_updated_ops = self._codegen_fx_forward_updated_ops(gm, need_updated_ops, need_updated_ops_dict)
             if has_need_updated_ops:
                 forward_code.writelines(["from torchair._acl_concrete_graph.utils import reconstruct_args_kwargs",
                                          "from torchair._acl_concrete_graph.acl_graph import UpdatedNodeInfo"])
             record_wait_ops_dic = self._codegen_fx_forward_record_wait(gm)
+            core_limit_func_dic = self._codegen_fx_forward_core_limit(gm)
             if len(self._aclgraph_cache_info.user_stream_label) > 0:
                 forward_code.writeline("global _GLOBAL_USER_TAG_TO_STREAM")
             for line in body:
@@ -642,6 +635,11 @@ class AclConcreteGraph(ConcreteGraphBase):
                         else:
                             forward_code._indent -= 1
                         stream_scope_exit_nodes_list.remove(k)
+                        need_update = True
+                        break
+                for k in core_limit_func_dic.keys():
+                    if k in line:
+                        forward_code.splice(core_limit_func_dic[k])
                         need_update = True
                         break
                 if not need_update:
@@ -709,3 +707,67 @@ class AclConcreteGraph(ConcreteGraphBase):
                     ''')
                 ops_code_dic[f'{node.name} = torch.ops.{node.target}'] = wait_ops_code.getvalue()
         return ops_code_dic
+
+    def _codegen_fx_forward_core_limit(self, gm: torch.fx.GraphModule):
+        from torch._inductor.utils import IndentedBuffer
+        npu_func_code_dic = {}
+        for node in gm.graph.nodes:
+            if node.op != "call_function":
+                continue
+            if "function current_stream" in str(node.target):
+                cur_stream_code = IndentedBuffer()
+                cur_stream_code.splice(f'{node.name} = torch.npu.current_stream()')
+                npu_func_code_dic[f'{node.name} = torch_npu_npu_utils_current_stream'] = cur_stream_code.getvalue()
+            if "function get_stream_limit" in str(node.target):
+                get_stream_code = IndentedBuffer()
+                get_stream_code.splice(f'{node.name} = torch.npu.get_stream_limit(*{node.args})')
+                npu_func_code_dic[f'{node.name} = torch_npu_npu_npu_config_get_stream_limit'] = get_stream_code.getvalue()
+            if "function set_stream_limit" in str(node.target):
+                set_stream_code = IndentedBuffer()
+                set_stream_code.splice(f'{node.name} = torch.npu.set_stream_limit(*{node.args})')
+                npu_func_code_dic[f'{node.name} = torch_npu_npu_npu_config_set_stream_limit'] = set_stream_code.getvalue()
+        return npu_func_code_dic
+
+    def _codegen_example_input_run(self):
+        from torch._inductor.utils import IndentedBuffer
+        input_code = IndentedBuffer()
+        input_code.writelines(["", 'def main():'])
+        with input_code.indent():
+
+            # 全入参args的名称拼接
+            all_input_str = ', '.join(self._fx_input_names)
+
+            # 动态场景下符号的处理
+            if self._all_sym_input_idx:
+
+                # 动态符号指范围[2,intMax],我们使用2+符号index来赋值给这个符号,构造一个泛化后的真值
+                rand_int_sym = 2
+                for name, idx in self._all_sym_input_idx.items():
+                    if isinstance(name, sympy.Symbol):
+                        input_code.writeline(f'{self._fx_input_names[idx]} = {rand_int_sym + idx}')
+                        input_code.writeline(f'{str(name)} = {self._fx_input_names[idx]}')
+                    else:
+                        # 符号表达式
+                        input_code.writeline(f'{self._fx_input_names[idx]} = {str(name)}')
+
+            # tensor对象的构建(包含parameter和用户入参)
+            for idx, meta in self._all_meta_tensor_input.items():
+                input_code.writeline(
+                    f"{self._fx_input_names[idx]} = rand_strided("
+                    f"{tuple(meta.shape)},"
+                    f"{meta.stride()},"
+                    f"device ='{meta.device}',dtype ={meta.dtype})"
+                )
+            input_code.writeline(f"return kernel({all_input_str})")
+        return input_code.getvalue()
+
+    def _codegen_update_global_dict(self):
+        from torch._inductor.utils import IndentedBuffer
+        input_code = IndentedBuffer()
+        if version.parse(torch.__version__) > version.parse("2.5.1"):
+            input_code.writelines(["", 'from torch._dynamo.guards import _get_closure_vars'])
+            input_code.writeline('globals().update(_get_closure_vars())')
+        else:
+            input_code.writelines(["", 'from torch._dynamo.guards import CLOSURE_VARS'])
+            input_code.writeline('globals().update(CLOSURE_VARS)')
+        return input_code.getvalue()
