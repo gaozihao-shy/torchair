@@ -1,5 +1,6 @@
 import ast
 from typing import Dict, Any
+from torchair.core.utils import logger
 from torchair._ge_concrete_graph.ge_converter.converter_utils import *
 
 
@@ -40,7 +41,9 @@ class ExpressionParser:
             # 解析字符串为AST
             tree = ast.parse(expression_str, mode='eval')
             # 遍历AST并转换为ge Api调用表达式
-            return self._visit_node(tree.body)
+            result = self._visit_node(tree.body)
+            logger.debug(f"parse expression: {expression_str} result is: {result}")
+            return result
         except Exception as e:
             raise ValueError(f"unable to parse expression: {e}")
 
