@@ -498,6 +498,9 @@ def _update_internal_format_from_inputs(graph: GraphDef, runtime_inputs):
 
             from torch_npu.npu.utils import _is_gte_cann_version
             if _is_gte_cann_version("8.2.RC1"):
+                if -1 in input_index_mapping_graph_op[idx].output_desc[0].shape.dim:
+                    raise RuntimeError("Failed to update private Format: inputs do not support dynamic shape, "
+                        "the shape of private Format inputs must be static.")
                 input_index_mapping_graph_op[idx].attr["_enable_storage_format_spread"].b = False
                 input_index_mapping_graph_op[idx].output_desc[0].shape.dim[:] = []
                 input_index_mapping_graph_op[idx].output_desc[0].attr["origin_shape"].list.val_type = 2
@@ -638,7 +641,7 @@ def get_or_auto_gen_converter(target):
 
 def _can_autogenerate_converter(target):
     if _is_torch_custom(target):
-        converter_code = _generate_converter_log
+        converter_code = _generate_converter_log(target)
         if _has_no_scalar(target):
             target_name = str(target).split(".")[1]
             if target_name.split("_")[-1] == "functional":
