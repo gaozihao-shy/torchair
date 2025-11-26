@@ -63,6 +63,18 @@ class NPUOverrides(OpOverrides):
         return ir.masked(mask, body(), other)
 
     @staticmethod
+    def mul(x, y):
+        return ir.mul(x, y)
+
+    @staticmethod
+    def add(x, y):
+        return ir.add(x, y)
+
+    @staticmethod
+    def reduction(x, *, reduce_type):
+        return ir.reduction(x, reduce_type=reduce_type)
+
+    @staticmethod
     def square(x):
         return ir.mul(x, x)
 
@@ -339,7 +351,8 @@ class NPUKernel(Kernel):
         fused_graph.inputs_outer = [self.args.input(read) for read in fused_graph.inputs]
         fused_graph.outputs_outer = [self.args.output(write) for write in fused_graph.outputs]
         # 这里的args，对应python kernel的入参，而第二个返回，是在output code call函数中，调用python kernel时传入的参数
-        fused_graph.args, _, _ = self.args.python_argdefs()
+        arg_defs, call_args, precompile_args, arg_types = self.args.python_argdefs()
+        fused_graph.args = [arg.name for arg in precompile_args]
 
         self._pgo_def.clear()
         from npu_extension_for_inductor import codegen as npu_codegen
@@ -566,7 +579,8 @@ class NPUKernel(Kernel):
 
     def _get_seen_symbols(self, nodes: Union[BaseSchedulerNode, List[BaseSchedulerNode]]):
         seen_symbols = self._get_free_symbols(nodes)
-        _, used_buffers, _ = self.args.python_argdefs()
+        arg_defs, call_args, precompile_args, arg_types = self.args.python_argdefs()
+        used_buffers = call_args
         for buffer in used_buffers:
             layout = V.graph.get_buffer(buffer).layout
             for expr in itertools.chain(layout.stride or [], layout.size or [], [layout.offset]):
@@ -755,7 +769,7 @@ class NPUScheduling(BaseScheduling):
         wrapper.header.splice("\n\n")
         wrapper.header.splice(kernel.codegen())
 
-        _, call_args, _ = kernel.args.python_argdefs()
+        arg_defs, call_args, precompile_args, arg_types = kernel.args.python_argdefs()
 
         used_sizes = list(kernel.fused_graph.size_vars)
         call_args.extend(used_sizes)
