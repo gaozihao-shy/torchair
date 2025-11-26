@@ -45,17 +45,23 @@ def conveter_npu_npu_quant_conv2d(
     if offset is not None:
         raise NotImplementedError("torch.ops.npu.npu_quant_conv2d.default ge converter \
                                   is not implement while offset is not None!")
-    import torch_npu
-    valid_dtypes = {
-        TORCH_DTYPE_MAP[torch.float16],
-        TORCH_DTYPE_MAP[torch.float32],
-        TORCH_DTYPE_MAP[torch.bfloat16],
-        torch_npu.hifloat8
-    }
-    if output_dtype not in valid_dtypes:
-        raise NotImplementedError("torch.ops.npu.npu_quant_conv2d.default ge converter \
-                                  is not implement while output_dtype is not torch.float16 \
-                                  or torch.bfloat16 or torch.float32 or torch_npu.hifloat8!")
+    if is_arch35():
+        import torch_npu
+        valid_dtypes = {
+            TORCH_DTYPE_MAP[torch.float16],
+            TORCH_DTYPE_MAP[torch.float32],
+            TORCH_DTYPE_MAP[torch.bfloat16],
+            torch_npu.hifloat8
+        }
+        if output_dtype not in valid_dtypes:
+            raise NotImplementedError("torch.ops.npu.npu_quant_conv2d.default ge converter \
+                                    is not implement while output_dtype is not torch.float16 \
+                                    or torch.bfloat16 or torch.float32 or torch_npu.hifloat8!")
+    else:
+        if output_dtype != TORCH_DTYPE_MAP[torch.float16]:
+           raise NotImplementedError("torch.ops.npu.npu_quant_conv2d.default ge converter \
+                                      is not implement while dtype is not torch.float16!")
+
     if stride is not None and isinstance(stride, Tensor):
         raise NotImplementedError("torch.ops.npu.npu_quant_conv2d.default ge converter \
                                   is not implement while stride is tensor!")
