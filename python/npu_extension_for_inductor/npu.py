@@ -5,7 +5,7 @@ import itertools
 import contextlib
 import logging
 import os
-from typing import List, Iterable, Dict, Union, Set
+from typing import List, Iterable, Dict, Union, Set, Optional
 from unittest.mock import patch
 
 from npu_extension_for_inductor.common.asc_graph import ASCGraph, FusedASCGraph
@@ -18,7 +18,7 @@ import sympy
 
 import torch  # noqa
 from torch._inductor.codegen.triton import TritonScheduling
-from torch._inductor.codegen.wrapper import PythonWrapperCodegen as WrapperCodeGen
+from torch._inductor.codegen.wrapper import PythonWrapperCodegen
 from torch._inductor.ir import LoopBody
 from torch._inductor.scheduler import BaseSchedulerNode, BaseScheduling, SchedulerNode, FusedSchedulerNode
 from torch._inductor.utils import get_kernel_metadata, get_fused_kernel_name
@@ -792,11 +792,10 @@ class NPUScheduling(BaseScheduling):
         raise NotImplementedError()
 
 
-class NpuWrapperCodeGen(WrapperCodeGen):
-    def __init__(self):
-        super().__init__()
-        self.header.splice(
-            f"""
-                from npu_extension_for_inductor.compiler import async_compile as async_compile_ascendc
-            """
-        )
+class NpuWrapperCodeGen(PythonWrapperCodegen):
+    @staticmethod
+    def create(*args, **kwargs):
+        wrapper_codegen = PythonWrapperCodegen.create(*args, **kwargs)
+        wrapper_codegen.imports.splice(
+            "from npu_extension_for_inductor.compiler import async_compile as async_compile_ascendc")
+        return wrapper_codegen
