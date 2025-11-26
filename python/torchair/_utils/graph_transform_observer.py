@@ -34,12 +34,14 @@ class GraphTransformObserver:
     def reset_pass_count(cls):
         cls.__pass_count = 0
     
-    def apply_gm_pass(self, pass_fn: Callable, pass_name: str):
-        self._logger.debug('PASS_%s [%s] before [%s] execution, graph is %s',
-                            GraphTransformObserver.__pass_count, self._phase, pass_name, self._gm.graph)
+    def apply_gm_pass(self, pass_fn: Callable, pass_name: str, enable_log=False):
+        if enable_log:
+            self._logger.debug('[%s] before [%s] execution, graph is %s', self._phase, pass_name, self._gm.graph)
+            
         res = pass_fn(self.gm, self.example_inputs, self.config)
-        self._logger.debug('PASS_%s [%s] after [%s] execution, graph is %s', 
-                           GraphTransformObserver.__pass_count, self._phase, pass_name, self._gm.graph)
+        if enable_log:
+            self._logger.debug('[%s] after [%s] execution, graph is %s', self._phase, pass_name, self._gm.graph)
+            
         if not self.dump_enabled:
             return res
         self.dump_gm(self.gm, "graph_after_" + pass_name)
@@ -99,6 +101,11 @@ class DebugContext():
     
     def __exit__(self, exc_type, exc_val, exc_tb):
         GraphTransformObserver.reset_pass_count()
+        if os.getenv("TORCH_COMPILE_DEBUG", "0") == "1":
+            logger.warning(
+                "Full debug info saved to: %s",
+                self.current_path()
+            )
         if exc_type is None:
             return True
         else:
