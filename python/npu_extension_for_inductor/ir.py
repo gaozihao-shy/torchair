@@ -112,10 +112,6 @@ class _Tensor(CSEVariable):
         self.op: _Op = v.parent
         self._v = v
 
-    @property
-    def dtype(self):
-        return self.op.attrs[f'{self.name}.dtype']
-
     def as_loop(self, loop: Loop):
         self._v.axis = loop.asc_axis
         self._v.size = loop.asc_size

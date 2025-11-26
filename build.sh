@@ -68,7 +68,7 @@ build_torchair() {
 install_torchair() {
   local RELEASE_PATH="${TORCHAIR_ROOT}/output"
   pip3 uninstall npu_extension_for_inductor -y
-  pip3 install ${RELEASE_PATH}/*.whl
+  pip3 install ${RELEASE_PATH}/*.whl --force-reinstall --no-deps
 }
 
 run_test() {

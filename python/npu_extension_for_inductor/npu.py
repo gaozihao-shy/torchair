@@ -18,7 +18,7 @@ import sympy
 
 import torch  # noqa
 from torch._inductor.codegen.triton import TritonScheduling
-from torch._inductor.codegen.wrapper import WrapperCodeGen
+from torch._inductor.codegen.wrapper import PythonWrapperCodegen as WrapperCodeGen
 from torch._inductor.ir import LoopBody
 from torch._inductor.scheduler import BaseSchedulerNode, BaseScheduling, SchedulerNode, FusedSchedulerNode
 from torch._inductor.utils import get_kernel_metadata, get_fused_kernel_name
@@ -36,8 +36,8 @@ from npu_extension_for_inductor.ir import UBConcat
 class NPUOverrides(OpOverrides):
     """Map element-wise ops to NPU Triton backend"""
 
-    def __init__(self, parent):
-        super().__init__(parent)
+    def __init__(self):
+        super().__init__()
 
     def __getattr__(self, item):
         return getattr(ir, item)
@@ -150,11 +150,14 @@ class Reduction:
 
 
 def _get_nodes_outputs(nodes: List[BaseSchedulerNode]):
+    from torch._inductor.scheduler import OutputNode
     buffers = []
     for node in nodes:
-        user_nodes = set(user.node for user in node.users)
-        if not user_nodes.issubset(nodes):
-            buffers.append(node.node.name)
+        for output in node.outputs:
+            for user in output.users:
+                if isinstance(user.node, OutputNode):
+                    buffers.append(output.node.name)
+                    break
     return list(OrderedDict.fromkeys(buffers))
 
 
@@ -228,6 +231,7 @@ class NPUKernel(Kernel):
     @staticmethod
     def _get_minimal_transpose_order(node: BaseSchedulerNode):
         body: LoopBody = getattr(node, '_body')
+        return body.var_ranges.keys()
         min_score = None
         min_transpose_order = None
         for axis_vars in itertools.permutations(body.var_ranges.keys()):
@@ -320,13 +324,14 @@ class NPUKernel(Kernel):
         fused_graph.outputs_outer = [self.args.output(write) for write in fused_graph.outputs]
         # 这里的args，对应python kernel签名的入参名字，也是wrapper签名中的入参名字。
         # 而第二个返回，是在output code call函数中，调用python kernel时传入的参数，也就是实际buffer的名字。
-        fused_graph.args, _, _ = self.args.python_argdefs()
+        arg_defs, call_args, precompile_args, arg_types = self.args.python_argdefs()
+        fused_graph.args = [arg.name for arg in precompile_args]
 
         self._kernel_def.clear()
         from npu_extension_for_inductor import codegen as npu_codegen
         self._kernel_def.splice(npu_codegen.codegen_kernel_def(fused_graph, self._kernel))
         return self._kernel_def.getvalue()
-    
+
     def codegen_pgo(self):
         fused_graph = self.fused_graph
         # 对于输出复用输入的场景，可能出现多个asc graph上的buffer（Data/Output）对应同一个python kernel入参的情况，
@@ -395,7 +400,7 @@ class NPUKernel(Kernel):
                 becnhmark_code.writeline(f"{self.kernel_name}({', '.join(call_args)})")
                 becnhmark_code.writeline(f"torch.npu.synchronize()")
             f.write(becnhmark_code.getvalue())
-    
+
     def pgo(self, nodes, file_path=None):
         file_path = file_path if file_path else f"./{self._kernel}_pgo.py"
         if not self._kernel_def.getvalue():
@@ -685,8 +690,7 @@ def _get_transposed_indexing(load_index, axis_vars):
 
 class NPUScheduling(BaseScheduling):
     def __init__(self, scheduler):
-        super().__init__()
-        self.scheduler = scheduler
+        super().__init__(scheduler)
         self._fuse_judge = TritonScheduling(scheduler)
 
     @classmethod
@@ -733,6 +737,9 @@ class NPUScheduling(BaseScheduling):
             self, template_node: SchedulerNode, epilogue_nodes: List[SchedulerNode]
     ):
         raise NotImplementedError()
+
+    def codegen_node(self, node: Union[FusedSchedulerNode, SchedulerNode]) -> None:
+        self.codegen_nodes(node.get_nodes())
 
     def codegen_nodes(self, nodes: List[BaseSchedulerNode]):
         """
