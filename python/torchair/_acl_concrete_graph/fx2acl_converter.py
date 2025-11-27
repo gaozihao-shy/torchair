@@ -25,9 +25,17 @@ from torchair.configs.compiler_config import CompilerConfig
 from torchair.core._concrete_graph import ConcreteGraphBase, ValuePack
 from torchair.core.utils import logger
 from torchair._utils.path_manager import PathManager
+from torchair._utils.graph_transform_observer import GraphTransformObserver
 from torchair._acl_concrete_graph.acl_graph import AclGraph, AclGraphCacheInfo, is_sym
 from torchair._acl_concrete_graph.graph_pass import apply_event_closure_with_multi_stream
-from torchair._acl_concrete_graph.graph_pass import apply_event_record
+from torchair._acl_concrete_graph.graph_pass import apply_event_record, replace_core_limit_nodes
+
+try:
+    from torch._inductor.fx_passes.post_grad import decompose_auto_functionalized
+except ImportError:
+    decompose_auto_functionalized = None
+    logger.debug("function[decompose_auto_functionalized] is not support on torch < 2.6")
+
 
 aten = torch.ops.aten
 
@@ -99,7 +107,8 @@ class AclConcreteGraph(ConcreteGraphBase):
                 return self.graph.fx_run_eagerly(*args, **kwargs)
 
         # input process
-        self.graph.process_input(fn_key, *args)
+        with record_function("process_input"):
+            self.graph.process_input(fn_key, *args)
 
         # run/replay
         with record_function("acl_graph_replay"):
@@ -217,7 +226,7 @@ class AclConcreteGraph(ConcreteGraphBase):
         """
         return self.graph.compile(*args, **kwargs)
 
-    def optimize_graph_without_runtime(self, *sample_args):
+    def optimize_graph_without_runtime(self, *sample_args, observer=None):
         """
         Optimizes the computation graph without relying on runtime information.
         This includes passes like re-inplacing in-place operations and dynamic workspace handling.
@@ -237,29 +246,46 @@ class AclConcreteGraph(ConcreteGraphBase):
         apply_event_closure_with_multi_stream(self.fx_graph, self.fx_graph_name,
                                               self._aclgraph_cache_info.tagged_event_names,
                                               self._aclgraph_cache_info.user_stream_label)
+        observer.dump_gm(self.fx_graph, "graph_after_apply_event_closure_with_multi_stream")
+
         logger.debug('after apply_stream_event_closure optimization, '
                      'multi_stream_enabled is %s, graph is %s.', multi_stream_enabled, self.fx_graph.graph)
 
         apply_event_record(self.fx_graph)
+        observer.dump_gm(self.fx_graph, "graph_after_apply_event_record")
 
         # graph optimization passes here
         # Note: this pass need sample args to run in FakeTensor mode, any pass modifies ops without meta registration
         # should run after it.
 
+        self.fx_graph.graph.eliminate_dead_code()
+        logger.debug('after graph eliminate_dead_code, graph is %s', self.fx_graph.graph)
+        observer.dump_gm(self.fx_graph, "graph_after_eliminate_dead_code")
+
         if not (multi_stream_enabled or self.config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass):
             logger.debug("Start to process reinplace inplaceable ops fx pass for graph: %s", self.fx_graph_name)
             from torchair._acl_concrete_graph.graph_pass import _reinplace_inplaceable_ops_pass
             _reinplace_inplaceable_ops_pass(self.fx_graph, *sample_args)
+            observer.dump_gm(self.fx_graph, "graph_after_reinplace_inplaceable_ops_pass")
 
         from torchair._acl_concrete_graph.acl_graph import replace_dynamic_workspace_ops, _find_mutated_user_inputs
         replace_dynamic_workspace_ops(self.fx_graph, self._meta_inputs)
+        observer.dump_gm(self.fx_graph, "graph_after_replace_dynamic_workspace_ops")
 
         # Note: this will modify mutated input ops in fx graph, should be executed LAST.
         if not (multi_stream_enabled or self.config.debug.aclgraph.disable_reinplace_input_mutated_ops_pass):
             logger.debug("Start to process reinplace input mutated ops fx pass for graph: %s", self.fx_graph_name)
             from torchair._acl_concrete_graph.graph_pass import _reinplace_input_mutated_ops
             _reinplace_input_mutated_ops(self.fx_graph)
+            observer.dump_gm(self.fx_graph, "graph_after_reinplace_input_mutated_ops")
+            if decompose_auto_functionalized is not None:
+                decompose_auto_functionalized(self.fx_graph.graph)
+                observer.dump_gm(self.fx_graph, "graph_after_decompose_auto_functionalized")
 
+        # replace core limit call function nodes with torch_npu api
+        replace_core_limit_nodes(self.fx_graph)
+        observer.dump_gm(self.fx_graph, "graph_after_replace_core_limit_nodes")
+        
         # find mutated inputs after graph optimization passes
         self._aclgraph_cache_info.mutated_user_inputs = _find_mutated_user_inputs(self.fx_graph)
         logger.debug('find mutated user inputs: %s', self._aclgraph_cache_info.mutated_user_inputs)
@@ -586,6 +612,7 @@ class AclConcreteGraph(ConcreteGraphBase):
                 forward_code.writelines(["from torchair._acl_concrete_graph.utils import reconstruct_args_kwargs",
                                          "from torchair._acl_concrete_graph.acl_graph import UpdatedNodeInfo"])
             record_wait_ops_dic = self._codegen_fx_forward_record_wait(gm)
+            core_limit_func_dic = self._codegen_fx_forward_core_limit(gm)
             if len(self._aclgraph_cache_info.user_stream_label) > 0:
                 forward_code.writeline("global _GLOBAL_USER_TAG_TO_STREAM")
             for line in body:
@@ -630,6 +657,11 @@ class AclConcreteGraph(ConcreteGraphBase):
                         else:
                             forward_code._indent -= 1
                         stream_scope_exit_nodes_list.remove(k)
+                        need_update = True
+                        break
+                for k in core_limit_func_dic.keys():
+                    if k in line:
+                        forward_code.splice(core_limit_func_dic[k])
                         need_update = True
                         break
                 if not need_update:
@@ -697,3 +729,23 @@ class AclConcreteGraph(ConcreteGraphBase):
                     ''')
                 ops_code_dic[f'{node.name} = torch.ops.{node.target}'] = wait_ops_code.getvalue()
         return ops_code_dic
+
+    def _codegen_fx_forward_core_limit(self, gm: torch.fx.GraphModule):
+        from torch._inductor.utils import IndentedBuffer
+        npu_func_code_dic = {}
+        for node in gm.graph.nodes:
+            if node.op != "call_function":
+                continue
+            if "function current_stream" in str(node.target):
+                cur_stream_code = IndentedBuffer()
+                cur_stream_code.splice(f'{node.name} = torch.npu.current_stream()')
+                npu_func_code_dic[f'{node.name} = torch_npu_npu_utils_current_stream'] = cur_stream_code.getvalue()
+            if "function get_stream_limit" in str(node.target):
+                get_stream_code = IndentedBuffer()
+                get_stream_code.splice(f'{node.name} = torch.npu.get_stream_limit(*{node.args})')
+                npu_func_code_dic[f'{node.name} = torch_npu_npu_npu_config_get_stream_limit'] = get_stream_code.getvalue()
+            if "function set_stream_limit" in str(node.target):
+                set_stream_code = IndentedBuffer()
+                set_stream_code.splice(f'{node.name} = torch.npu.set_stream_limit(*{node.args})')
+                npu_func_code_dic[f'{node.name} = torch_npu_npu_npu_config_set_stream_limit'] = set_stream_code.getvalue()
+        return npu_func_code_dic

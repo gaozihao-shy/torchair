@@ -18974,17 +18974,17 @@ dependencies=[], node_name=None):
 
 # This api is auto-generated from IR MlaPrologV3
 @auto_convert_to_tensor([False, False, False, False, False, False, False, False, False, False,
-False, False, False, False, False, False, False, False, False, False], [False, False, False, False,
-False, False, False, False, False, False, False, True, True, True, True, True, True, True, True, True])
+False, False, False, False, False, False, False, False, False, False, False], [False, False, False, False,
+False, False, False, False, False, False, False, True, True, True, True, True, True, True, True, True, True])
 def MlaPrologV3(token_x: Tensor, weight_dq: Tensor, weight_uq_qr: Tensor, weight_uk: Tensor,
 weight_dkv_kr: Tensor, rmsnorm_gamma_cq: Tensor, rmsnorm_gamma_ckv: Tensor, rope_sin: Tensor,
 rope_cos: Tensor, kv_cache: Tensor, kr_cache: Tensor, cache_index: Optional[Tensor], dequant_scale_x: Optional[Tensor],
 dequant_scale_w_dq: Optional[Tensor], dequant_scale_w_uq_qr: Optional[Tensor], dequant_scale_w_dkv_kr: Optional[Tensor],
 quant_scale_ckv: Optional[Tensor], quant_scale_ckr: Optional[Tensor], smooth_scales_cq: Optional[Tensor],
-actual_seq_len: Optional[Tensor], *, rmsnorm_epsilon_cq: float = 0.000010, rmsnorm_epsilon_ckv: float = 0.000010,
+actual_seq_len: Optional[Tensor], k_nope_clip_alpha: Optional[Tensor], *, rmsnorm_epsilon_cq: float = 0.000010, rmsnorm_epsilon_ckv: float = 0.000010,
 cache_mode: str = "PA_BSND", query_norm_flag: bool = False, weight_quant_mode: int = 0, kv_cache_quant_mode: int = 0,
 query_quant_mode: int = 0, ckvkr_repo_mode: int = 0, quant_scale_repo_mode: int = 0, tile_size: int = 128,
-k_nope_clip_alpha: float = 1.0, qc_qr_scale: float = 1.0, kc_scale: float = 1.0, dependencies=[], node_name=None):
+qc_qr_scale: float = 1.0, kc_scale: float = 1.0, dependencies=[], node_name=None):
     """REG_OP(MlaPrologV3)\n
 .INPUT(token_x, TensorType({DT_INT8, DT_BF16}))\n
 .INPUT(weight_dq, TensorType({DT_INT8, DT_BF16}))\n
@@ -19006,6 +19006,7 @@ k_nope_clip_alpha: float = 1.0, qc_qr_scale: float = 1.0, kc_scale: float = 1.0,
 .OPTIONAL_INPUT(quant_scale_ckr, TensorType({DT_FLOAT}))\n
 .OPTIONAL_INPUT(smooth_scales_cq, TensorType({DT_FLOAT}))\n
 .OPTIONAL_INPUT(actual_seq_len, TensorType({DT_INT32}))\n
+.OPTIONAL_INPUT(k_nope_clip_alpha, TensorType({DT_FLOAT}))\n
 .OUTPUT(query, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))\n
 .OUTPUT(query_rope, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))\n
 .OUTPUT(kv_cache, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))\n
@@ -19023,7 +19024,6 @@ k_nope_clip_alpha: float = 1.0, qc_qr_scale: float = 1.0, kc_scale: float = 1.0,
 .ATTR(ckvkr_repo_mode, Int, 0)\n
 .ATTR(quant_scale_repo_mode, Int, 0)\n
 .ATTR(tile_size, Int, 128)\n
-.ATTR(k_nope_clip_alpha, Float, 1.0)\n
 .ATTR(qc_qr_scale, Float, 1.0)\n
 .ATTR(kc_scale, Float, 1.0)\n
 """
@@ -19161,6 +19161,15 @@ k_nope_clip_alpha: float = 1.0, qc_qr_scale: float = 1.0, kc_scale: float = 1.0,
         op.input.append('')
         op.input_desc.add().CopyFrom(get_invalid_desc())
         op.input_desc[-1].name = "actual_seq_len"
+    
+    if k_nope_clip_alpha is not None:
+        op.input.append(k_nope_clip_alpha.tensor)
+        op.input_desc.add().CopyFrom(k_nope_clip_alpha.desc)
+        op.input_desc[-1].name = "k_nope_clip_alpha"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "k_nope_clip_alpha"
 
     # process attrs
     op.attr["rmsnorm_epsilon_cq"].f = rmsnorm_epsilon_cq
@@ -19173,7 +19182,6 @@ k_nope_clip_alpha: float = 1.0, qc_qr_scale: float = 1.0, kc_scale: float = 1.0,
     op.attr["ckvkr_repo_mode"].i = ckvkr_repo_mode
     op.attr["quant_scale_repo_mode"].i = quant_scale_repo_mode
     op.attr["tile_size"].i = tile_size
-    op.attr["k_nope_clip_alpha"].f = k_nope_clip_alpha
     op.attr["qc_qr_scale"].f = qc_qr_scale
     op.attr["kc_scale"].f = kc_scale
 
@@ -19202,6 +19210,7 @@ k_nope_clip_alpha: float = 1.0, qc_qr_scale: float = 1.0, kc_scale: float = 1.0,
     output_index += 1
 
     return query, query_rope, kv_cache, kr_cache, dequant_scale_q_nope, query_norm, dequant_scale_q_norm
+
 
 # This api is auto-generated from IR PromptFlashAttention
 @auto_convert_to_tensor([False, False, False, False, False, False, False, False, False, False, False, False], [False, False, False, True, True, True, True, True, True, True, True, True])
@@ -80520,7 +80529,7 @@ def MoeGatingTopK(x: Tensor,
 
 
 # This api is auto-generated from IR KvRmsNormRopeCache
-@auto_convert_to_tensor([False, False, False, False, False, False, False], [False, False, False, False, False, False, False])
+@auto_convert_to_tensor([False, False, False, False, False, False, False, False, False, False, False, False], [False, False, False, False, False, False, False, True, True, True, True, True])
 def KvRmsNormRopeCache(kv: Tensor,
                        gamma: Tensor,
                        cos: Tensor,
@@ -80528,11 +80537,12 @@ def KvRmsNormRopeCache(kv: Tensor,
                        index: Tensor,
                        k_cache: Tensor,
                        ckv_cache: Tensor,
+                       k_rope_scale: Optional[Tensor],
+                       c_kv_scale: Optional[Tensor],
+                       k_rope_offset: Optional[Tensor],
+                       c_kv_offset: Optional[Tensor],
+                       v: Optional[Tensor],
                        *,
-                       k_rope_scale: Optional[Tensor] = None,
-                       c_kv_scale: Optional[Tensor] = None,
-                       k_rope_offset: Optional[Tensor] = None,
-                       c_kv_offset: Optional[Tensor] = None,
                        epsilon: float = 1e-5,
                        cache_mode: str = 'Norm',
                        is_output_kv: bool = False,
@@ -80550,6 +80560,7 @@ def KvRmsNormRopeCache(kv: Tensor,
     .OPTIONAL_INPUT(c_kv_scale, TensorType({DT_FLOAT}))\n
     .OPTIONAL_INPUT(k_rope_offset, TensorType({DT_FLOAT}))\n
     .OPTIONAL_INPUT(c_kv_offset, TensorType({DT_FLOAT}))\n
+    .OPTIONAL_INPUT(v, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
     .OUTPUT(k_cache, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16, DT_INT8}))\n
     .OUTPUT(ckv_cache, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16, DT_INT8}))\n
     .OUTPUT(k_rope, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
@@ -80569,6 +80580,7 @@ def KvRmsNormRopeCache(kv: Tensor,
         op.input.append(dependency.controller)
 
     # process inputs
+    # REQUIRED 
     op.input.append(kv.tensor)
     op.input_desc.add().CopyFrom(kv.desc)
     op.input_desc[-1].name = "kv"
@@ -80597,6 +80609,7 @@ def KvRmsNormRopeCache(kv: Tensor,
     op.input_desc.add().CopyFrom(ckv_cache.desc)
     op.input_desc[-1].name = "ckv_cache"
 
+    # OPTIONAL
     if k_rope_scale is not None:
         op.input.append(k_rope_scale.tensor)
         op.input_desc.add().CopyFrom(k_rope_scale.desc)
@@ -80633,6 +80646,15 @@ def KvRmsNormRopeCache(kv: Tensor,
         op.input_desc.add().CopyFrom(get_invalid_desc())
         op.input_desc[-1].name = "c_kv_offset"
 
+    if v is not None:
+        op.input.append(v.tensor)
+        op.input_desc.add().CopyFrom(v.desc)
+        op.input_desc[-1].name = "v"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "v"
+        
     # process attrs
     op.attr["epsilon"].f = epsilon
     op.attr["cache_mode"].s = compat_as_bytes(cache_mode)
@@ -80711,23 +80733,29 @@ def DequantSwigluQuant(x: Tensor,
                        *,
                        activate_left: bool = False,
                        quant_mode: str = "static",
+                       dst_type: int = 2,
+                       round_mode: str = "rint",
+                       activate_dim: int = -1,
                        swiglu_mode: int = 0,
                        clamp_limit: float = 7.000000,
                        glu_alpha: float = 1.702000,
                        glu_bias: float = 1.000000,
                        dependencies=[], node_name=None):
     """REG_OP(DequantSwigluQuant)\n
-    .INPUT(x, TensorType({DT_INT32}))\n
+    .INPUT(x, TensorType({DT_FLOAT16, DT_BF16, DT_INT32}))\n
     .OPTIONAL_INPUT(weight_scale, TensorType({DT_FLOAT}))\n
     .OPTIONAL_INPUT(activation_scale, TensorType({DT_FLOAT}))\n
-    .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT}))\n
+    .OPTIONAL_INPUT(bias, TensorType({DT_BF16, DT_FLOAT16, DT_INT32, DT_FLOAT}))\n
     .OPTIONAL_INPUT(quant_scale, TensorType({DT_FLOAT}))\n
     .OPTIONAL_INPUT(quant_offset, TensorType({DT_FLOAT}))\n
     .OPTIONAL_INPUT(group_index, TensorType({DT_INT32, DT_INT64}))\n
-    .OUTPUT(y, TensorType({DT_INT8}))\n
+    .OUTPUT(y, TensorType({DT_INT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_FLOAT4_E2M1, DT_FLOAT4_E1M2}))\n
     .OUTPUT(scale, TensorType({DT_FLOAT}))\n
     .ATTR(activate_left, Bool, false)\n
     .ATTR(quant_mode, String, "static")\n
+    .ATTR(dst_type, int, DT_INT8)\n
+    .ATTR(round_mode, String, "rint")\n
+    .ATTR(activate_dim, int, -1)\n
     .ATTR(swiglu_mode, int, 0)\n
     .ATTR(clamp_limit, Float, 7.0)\n
     .ATTR(glu_alpha, Float, 1.702)\n
@@ -80749,6 +80777,9 @@ def DequantSwigluQuant(x: Tensor,
     attrs = {
         "activate_left": attr.Bool(activate_left),
         "quant_mode": attr.Str(quant_mode),
+        "dst_type": attr.Int(dst_type),
+        "round_mode": attr.Str(round_mode),
+        "activate_dim": attr.Int(activate_dim),
         "swiglu_mode": attr.Int(swiglu_mode),
         "clamp_limit": attr.Float(clamp_limit),
         "glu_alpha": attr.Float(glu_alpha),
@@ -80784,6 +80815,65 @@ def DequantSwigluQuant(x: Tensor,
         .output("y", "DT_INT8") \
         .output("scale", "DT_FLOAT")
     )
+
+
+@auto_convert_to_tensor([False, False], [False, True])
+def ClippedSwiglu(x: Tensor,
+                group_index: Optional[Tensor],
+                *, 
+                dim: int = -1, 
+                alpha: float = 1.702, 
+                limit: float = 7.0, 
+                bias: float = 1.0, 
+                interleaved: bool = True, 
+                dependencies=[], 
+                node_name=None):
+    """REG_OP(ClippedSwiglu)\n
+    .INPUT(x, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))\n
+    .OPTIONAL_INPUT(group_index, TensorType({DT_INT64}))\n
+    .OUTPUT(y, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))\n
+    .ATTR(dim, Int, -1)\n
+    .ATTR(alpha, Float, 1.702)\n
+    .ATTR(limit, Float, 7.0)\n
+    .ATTR(bias, Float, 1.0)\n
+    .ATTR(interleaved, Bool, true)\n
+    """
+
+    op = get_default_ge_graph().op.add()
+    op.type = "ClippedSwiglu"
+    op.name = next_unique_name(node_name, "ClippedSwiglu")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    op.input.append(x.tensor)
+    op.input_desc.add().CopyFrom(x.desc)
+    op.input_desc[-1].name = "x"
+    if group_index is not None:
+        op.input.append(group_index.tensor)
+        op.input_desc.add().CopyFrom(group_index.desc)
+        op.input_desc[-1].name = "group_index"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "group_index"
+
+    # process attrs
+    op.attr["dim"].i = dim
+    op.attr["alpha"].f = float(alpha)      
+    op.attr["limit"].f = float(limit)  
+    op.attr["bias"].f = float(bias)
+    op.attr["interleaved"].b = interleaved
+
+    # process outputs
+    output_index = 0
+    op.output_desc.add().name = "y"
+    y = Tensor(op, output_index)
+    output_index += 1
+
+    return y
 
 
 @auto_convert_to_tensor([False], [False], inputs_tensor_type=[TensorType.TT_ALL])
@@ -81352,4 +81442,141 @@ def GroupedMatmulSwigluQuantV2(x: Tensor,
         .attr("tuning_config", attr.ListInt([0]))\
         .output("y", "DT_INT8")\
         .output("y_scale", "DT_FLOAT")
+    )
+
+
+# This api is auto-generated from IR AddRmsNormDynamicQuant
+@auto_convert_to_tensor([False, False, False, False, False, False], 
+                        [False, False, False, True, True, True])
+def AddRmsNormDynamicQuant(x1: Tensor,
+                           x2: Tensor,
+                           gamma: Tensor,
+                           smooth_scale1: Optional[Tensor],
+                           smooth_scale2: Optional[Tensor],
+                           beta: Optional[Tensor],
+                           *,
+                           epsilon: float = 0.000001,
+                           output_mask: List[bool] = [],
+                           dependencies=[],
+                           node_name=None):
+    """REG_OP(AddRmsNormDynamicQuant)\n
+        .INPUT(x1, TensorType({DT_FLOAT16, DT_BF16}))\n
+        .INPUT(x2, TensorType({DT_FLOAT16, DT_BF16}))\n
+        .INPUT(gamma, TensorType({DT_FLOAT16, DT_BF16}))\n
+        .OPTIONAL_INPUT(smooth_scale1, TensorType({DT_FLOAT16, DT_BF16}))\n
+        .OPTIONAL_INPUT(smooth_scale2, TensorType({DT_FLOAT16, DT_BF16}))\n
+        .OPTIONAL_INPUT(beta, TensorType({DT_FLOAT16, DT_BF16}))\n
+        .OUTPUT(y1, TensorType({DT_INT8}))\n
+        .OUTPUT(y2, TensorType({DT_INT8}))\n
+        .OUTPUT(x_out, TensorType({DT_FLOAT16, DT_BF16}))\n
+        .OUTPUT(scale1, TensorType({DT_FLOAT}))\n
+        .OUTPUT(scale2, TensorType({DT_FLOAT}))\n
+        .ATTR(epsilon, Float, 1e-6)\n
+        .ATTR(output_mask, ListBool,)\n
+    """
+
+    # process inputs
+    inputs = {
+        "x1": x1,
+        "x2": x2,
+        "gamma": gamma,
+        "smooth_scale1": smooth_scale1,
+        "smooth_scale2": smooth_scale2,
+        "beta": beta,
+    }
+
+    # process attrs
+    attrs = {
+        "epsilon": attr.Float(epsilon),
+        "output_mask": attr.ListBool(output_mask),
+    }
+
+    # process outputs
+    outputs = [
+        "y1",
+        "y2",
+        "x_out",
+        "scale1",
+        "scale2",
+    ]
+
+    return ge_op(
+        op_type="AddRmsNormDynamicQuant",
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
+        dependencies=dependencies,
+        ir=IrDef("AddRmsNormDynamicQuant")\
+        .input("x1", "DT_FLOAT16, DT_BF16")\
+        .input("x2", "DT_FLOAT16, DT_BF16")\
+        .input("gamma", "DT_FLOAT16, DT_BF16")\
+        .optional_input("smooth_scale1", "DT_FLOAT16, DT_BF16")\
+        .optional_input("smooth_scale2", "DT_FLOAT16, DT_BF16")\
+        .optional_input("beta", "DT_FLOAT16, DT_BF16")\
+        .attr("epsilon", attr.Float(0.000001))\
+        .attr("output_mask", attr.ListBool([]))\
+        .output("y1", "DT_INT8")\
+        .output("y2", "DT_INT8")\
+        .output("x_out", "DT_FLOAT16, DT_BF16")\
+        .output("scale1", "DT_FLOAT")\
+        .output("scale2", "DT_FLOAT")
+    )
+
+
+# This api is auto-generated from IR AddRmsNormCast
+@auto_convert_to_tensor([False, False, False], 
+                        [False, False, False])
+def AddRmsNormCast(x1: Tensor,
+                   x2: Tensor,
+                   gamma: Tensor,
+                   *,
+                   epsilon: float = 0.000001,
+                   dependencies=[],
+                   node_name=None):
+    """REG_OP(AddRmsNormCast)\n
+        .INPUT(x1, TensorType({DT_FLOAT16, DT_BF16}))\n
+        .INPUT(x2, TensorType({DT_FLOAT16, DT_BF16}))\n
+        .INPUT(gamma, TensorType({DT_FLOAT16, DT_BF16}))\n
+        .OUTPUT(y1, TensorType({DT_FLOAT}))\n
+        .OUTPUT(y2, TensorType({DT_FLOAT16, DT_BF16}))\n
+        .OUTPUT(rstd, TensorType({DT_FLOAT}))\n
+        .OUTPUT(x, TensorType({DT_FLOAT16, DT_BF16}))\n
+        .ATTR(epsilon, Float, 1e-6)\n
+    """
+
+    # process inputs
+    inputs = {
+        "x1": x1,
+        "x2": x2,
+        "gamma": gamma,
+    }
+
+    # process attrs
+    attrs = {
+        "epsilon": attr.Float(epsilon),
+    }
+
+    # process outputs
+    outputs = [
+        "y1",
+        "y2",
+        "rstd",
+        "x",
+    ]
+
+    return ge_op(
+        op_type="AddRmsNormCast",
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
+        dependencies=dependencies,
+        ir=IrDef("AddRmsNormCast")\
+        .input("x1", "DT_FLOAT16, DT_BF16")\
+        .input("x2", "DT_FLOAT16, DT_BF16")\
+        .input("gamma", "DT_FLOAT16, DT_BF16")\
+        .attr("epsilon", attr.Float(0.000001))\
+        .output("y1", "DT_FLOAT")\
+        .output("y2", "DT_FLOAT16, DT_BF16")\
+        .output("rstd", "DT_FLOAT")\
+        .output("x", "DT_FLOAT16, DT_BF16")
     )
