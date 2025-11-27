@@ -71,7 +71,7 @@ def _register_addrmsnormcast_pattern(pattern_pass_manager: _PatternPassManager):
         # once we get a possible match we re-trace with the actual values and verify the match still holds
         input_tensor = functools.partial(torch.empty, (1, 1, 2), device="npu", dtype=torch.float16)
         kwargs_tensor = functools.partial(torch.empty, 2, device="npu", dtype=torch.float16)
-        pattern_pass_manager.register_pattern(
+        pattern_pass_manager.register_replacement(
             search_fn=search_fn,
             replace_fn=replace_fn,
             example_inputs=(input_tensor(), input_tensor(), kwargs_tensor()),

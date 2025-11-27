@@ -6,6 +6,8 @@ try:
 except ImportError:
     from torch._inductor.pattern_matcher import inference_graph as fwd_only
 
+_global_pattern_pass_manager = None
+
 
 class _PatternPassManager:
     def __init__(self):
@@ -17,7 +19,7 @@ class _PatternPassManager:
     def _return_true(self):
         return True
     
-    def register_pattern(self, search_fn, replace_fn, example_inputs, trace_fn=fwd_only, extra_check=_return_true, search_fn_pattern=None):
+    def register_replacement(self, search_fn, replace_fn, example_inputs, trace_fn=fwd_only, extra_check=_return_true, search_fn_pattern=None):
         """
         Register a new pattern for matching and replacement.
 
@@ -57,3 +59,10 @@ class _PatternPassManager:
             fx_graph: The FX graph to apply the pattern pass to.
         """
         self.pass_dict.apply(fx_graph)
+
+
+def pattern_fusion_manager():
+    global _global_pattern_pass_manager
+    if _global_pattern_pass_manager is None:
+        _global_pattern_pass_manager = _PatternPassManager()
+    return _global_pattern_pass_manager
