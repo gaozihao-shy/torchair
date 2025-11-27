@@ -27,9 +27,12 @@ try:
 except ModuleNotFoundError:
     from torch._dynamo.trace_rules import is_builtin_callable
 
-try:
-    from torch._inductor.fx_passes.post_grad import remove_noop_ops
-except ImportError:
+if torch.__version__ >= '2.2.0':
+    try:
+        from torch._inductor.fx_passes.post_grad import remove_noop_ops
+    except ImportError:
+        remove_noop_ops = None
+else:
     remove_noop_ops = None
 
 from torch.profiler import record_function
