@@ -11,6 +11,34 @@ from torchair._ge_concrete_graph.supported_declaration import _TypedTensor, F32,
     BOOL, Support
 from torchair._utils.error_code import pretty_error_msg
 
+TORCH_DTYPE_ENUM_VALUE_TO_SCALAR_TYPE_MAP = {
+    0: torch.uint8,
+    1: torch.int8,
+    2: torch.int16,
+    3: torch.int32,
+    4: torch.int64,
+    5: torch.float16,
+    6: torch.float32,
+    7: torch.float64,
+    8: torch.complex32,
+    9: torch.complex64,
+    10: torch.complex128,
+    11: torch.bool,
+    12: torch.qint8,
+    13: torch.quint8,
+    14: torch.qint32,
+    15: torch.bfloat16,
+    16: torch.quint4x2,
+    21: torch.bits8,
+    23: torch.float8_e5m2,
+    24: torch.float8_e4m3fn,
+    290: torch.uint8,  # torch_npu.hifloat8 use torch.uint8
+    291: torch.float8_e5m2,
+    292: torch.float8_e4m3fn,
+    296: torch.uint8,  # torch_npu.float4_e2m1fn_x2 use torch.uint8
+    297: torch.uint8,  # torch_npu.float4_e1m2fn_x2 use torch.uint8
+}
+
 lib = torch.library.Library("air", "FRAGMENT")
 lib.define(
     """
@@ -365,8 +393,11 @@ def npu_fused_infer_attention_score_v2_meta_impl(query, key, value, *, query_rop
     tmp_out = infer_attention_out_shape(attention_out_layout, query, query_layout, num_query_heads, value_d)
 
     if quant_scale_out is not None:
-        attention_out = torch.empty_like(tmp_out, dtype=torch.int8)
-    elif query.dtype == torch.int8:
+        output_type = torch.int8
+        if out_dtype is not None:
+            output_type = TORCH_DTYPE_ENUM_VALUE_TO_SCALAR_TYPE_MAP[out_dtype]
+        attention_out = torch.empty_like(tmp_out, dtype=output_type)
+    elif query.dtype == torch.int8 or query.dtype == torch.float8_e4m3fn:
         if query_rope is not None:
             attention_out = torch.empty_like(tmp_out, dtype=query_rope.dtype)
         else:
