@@ -1,4 +1,4 @@
-__all__ = []
+__all__ = [pattern_fusion_manager]
 
 from torch._inductor.pattern_matcher import register_replacement, PatternMatcherPass
 try:
