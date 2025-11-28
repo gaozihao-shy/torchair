@@ -23,6 +23,13 @@ from torchair.configs.compiler_config import CompilerConfig
 from torchair.core._backend import initialize_graph_engine, finalize_graph_engine
 from torchair._ge_concrete_graph.utils import _append_real_input_shape
 from torchair_st_utils import capture_stdout, generate_faked_module
+from torchair_st_stub_aclgraph_utils import (
+    StubNpu,
+    patch_ops_npu_module,
+    patch_torch_point_npu_module,
+    patch_torch_npu_module,
+    forbidden_attr,
+)
 
 os.environ['TNG_LOG_LEVEL'] = '0'
 logger.setLevel(logging.DEBUG)
@@ -73,7 +80,17 @@ def set_env_var(key, value):
 
 
 class TorchairSt(unittest.TestCase):
+    def __init__(self, methodName='runTest'):
+        super().__init__(methodName)
+        self.original_npu_module = None
+        self.original_torch_point_npu_module = None
+        self.original_torch_npu_module = None
+        self.stub_module = StubNpu()
+
     def setUp(self) -> None:
+        self.original_npu_module = patch_ops_npu_module(self.stub_module)
+        self.original_torch_point_npu_module = patch_torch_point_npu_module(self.stub_module)
+        self.original_torch_npu_module = patch_torch_npu_module(self.stub_module)
         self.call_bak = GeConcreteGraph.__call__
         self.optimize_bak = GeConcreteGraph.optimize_graph_without_runtime
         torchair.core._backend._GLOBAL_COMPILE_OPTION = None
