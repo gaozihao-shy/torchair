@@ -28,6 +28,7 @@ def convert_npu_moe_distribute_dispatch_v2(
     zero_expert_num: int = 0,
     copy_expert_num: int = 0,
     const_expert_num: int = 0,
+    y_dtype: int = 0,
     meta_outputs: TensorSpec = None
 ):
 
