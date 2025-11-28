@@ -444,22 +444,24 @@ class _CompiledFxGraph:
     Wrapper for executing a graph module with runtime inputs.
     """
 
-    def __init__(self, runner: Callable, config):
+    def __init__(self, runner: Callable, config=None):
         self.config = config
         self.runner = runner
         self.run_kernel = None
+        from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
+        # 来源:1、run eager的fx_graph, 2、geAConcreteGraph, 3、load_artifacts方法中kernel方法
+        if not isinstance(runner, AclConcreteGraph):
+            self.run_kernel = runner
 
     def __call__(self, *args, **kwargs):
 
         if self.run_kernel is None:
-            if self.config.mode.value == "reduce-overhead":
-                py_code = self.get_code()
-                if not isinstance(py_code, str):
-                    return py_code
+            py_code = self.get_code()
+            if not isinstance(py_code, str):
+                self.run_kernel = py_code
+            else:
                 ge_mod = _compile_py_code(py_code)
                 self.run_kernel = getattr(ge_mod, 'kernel')
-            else:
-                self.run_kernel = self.runner
 
         with record_function("npu_fx_compiler inference"):
             if logger.isEnabledFor(logging.DEBUG):
