@@ -28,6 +28,7 @@ def convert_npu_moe_distribute_dispatch_v2(
     zero_expert_num: int = 0,
     copy_expert_num: int = 0,
     const_expert_num: int = 0,
+    y_dtype: int = 0,
     meta_outputs: TensorSpec = None
 ):
 
@@ -54,4 +55,5 @@ def convert_npu_moe_distribute_dispatch_v2(
                                    comm_alg=comm_alg,
                                    zero_expert_num=zero_expert_num,
                                    copy_expert_num=copy_expert_num,
-                                   const_expert_num=const_expert_num)
+                                   const_expert_num=const_expert_num,
+                                   y_dtype=y_dtype)
