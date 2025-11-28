@@ -452,7 +452,7 @@ class _CompiledFxGraph:
     def __call__(self, *args, **kwargs):
 
         if self.run_kernel is None:
-            if self.config.mode.value == "reduce-overhead":
+            if self.config is not None and self.config.mode.value == "reduce-overhead":
                 py_code = self.get_code()
                 if not isinstance(py_code, str):
                     return py_code
