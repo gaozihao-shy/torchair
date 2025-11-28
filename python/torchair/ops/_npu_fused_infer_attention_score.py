@@ -311,7 +311,7 @@ def npu_fused_infer_attention_score_meta_impl(query, key, value, *, pse_shift=No
     actual_shared_prefix_len=None, query_rope=None, key_rope=None, key_rope_antiquant_scale=None, num_heads=1,
     scale=1.0, pre_tokens=2147483647, next_tokens=2147483647, input_layout="BSH", num_key_value_heads=0, sparse_mode=0,
     inner_precise=0, block_size=0, antiquant_mode=0, softmax_lse_flag=False, key_antiquant_mode=0,
-    value_antiquant_mode=0):
+    value_antiquant_mode=0, out_dtype=None):
     # 禁止单独修改此函数，请同步修改actual seq length为symint list的接口
     if num_heads <= 0:
         raise ValueError(
@@ -327,14 +327,6 @@ def npu_fused_infer_attention_score_meta_impl(query, key, value, *, pse_shift=No
     value_d = value_d * change_d_scale
 
     tmp_out = infer_attention_out_shape(attention_out_layout, query, query_layout, num_heads, value_d)
-
-    # special:IFA legacy feature
-    change_d_scale = 1
-    if value is not None and value.dtype == DataType.DT_INT32: # treat int4 as int32
-        change_d_scale = 8
-    if input_layout == "BNSD" and block_table is None:
-        tmp_out = torch.empty([query.size(0), query.size(1), query.size(2), value.size(3) * change_d_scale],
-            dtype=query.dtype, device='meta')
 
     if quant_scale2 is not None:
         attention_out = torch.empty_like(tmp_out, dtype=torch.int8)

@@ -11,6 +11,34 @@ from torchair._ge_concrete_graph.supported_declaration import _TypedTensor, F32,
     BOOL, Support
 from torchair._utils.error_code import pretty_error_msg
 
+TORCH_DTYPE_ENUM_VALUE_TO_SCALAR_TYPE_MAP = {
+    0: torch.uint8,
+    1: torch.int8,
+    2: torch.int16,
+    3: torch.int32,
+    4: torch.int64,
+    5: torch.float16,
+    6: torch.float32,
+    7: torch.float64,
+    8: torch.complex32,
+    9: torch.complex64,
+    10: torch.complex128,
+    11: torch.bool,
+    12: torch.qint8,
+    13: torch.quint8,
+    14: torch.qint32,
+    15: torch.bfloat16,
+    16: torch.quint4x2,
+    21: torch.bits8,
+    23: torch.float8_e5m2,
+    24: torch.float8_e4m3fn,
+    290: torch.uint8,  # torch_npu.hifloat8 use torch.uint8
+    291: torch.float8_e5m2,
+    292: torch.float8_e4m3fn,
+    296: torch.uint8,  # torch_npu.float4_e2m1fn_x2 use torch.uint8
+    297: torch.uint8,  # torch_npu.float4_e1m2fn_x2 use torch.uint8
+}
+
 lib = torch.library.Library("air", "FRAGMENT")
 lib.define(
     """
@@ -25,7 +53,8 @@ lib.define(
     int value_quant_mode=0, int inner_precise=0, bool return_softmax_lse=False, int? query_dtype=None, \
     int? key_dtype=None, int? value_dtype=None, int? query_rope_dtype=None, int? key_rope_dtype=None, \
     int? key_shared_prefix_dtype=None, int? value_shared_prefix_dtype=None, int? dequant_scale_query_dtype=None, \
-    int? dequant_scale_key_dtype=None, int? dequant_scale_value_dtype=None, int? dequant_scale_key_rope_dtype=None) \
+    int? dequant_scale_key_dtype=None, int? dequant_scale_value_dtype=None, int? dequant_scale_key_rope_dtype=None, \
+    int? out_dtype=None) \
     -> (Tensor, Tensor)
     """
 )
@@ -103,6 +132,7 @@ def convert_npu_npu_fused_infer_attention_score_v2_tensor(
     dequant_scale_key_dtype: Optional[int] = None,
     dequant_scale_value_dtype: Optional[int] = None,
     dequant_scale_key_rope_dtype: Optional[int] = None,
+    out_dtype: Optional[int] = None,
     meta_outputs: TensorSpec = None,
 ):
     # 禁止单独修改此函数，请同步修改actual seq length为symint list的接口
@@ -178,7 +208,7 @@ def convert_npu_npu_fused_infer_attention_score_v2_tensor(
         num_key_value_heads=num_key_value_heads, sparse_mode=sparse_mode, inner_precise=inner_precise,
         block_size=block_size, antiquant_mode=antiquant_mode, softmax_lse_flag=return_softmax_lse,
         key_antiquant_mode=key_quant_mode, value_antiquant_mode=value_quant_mode, query_quant_mode=query_quant_mode,
-        pse_type=0, out_dtype=0)
+        pse_type=0, out_dtype=out_dtype)
 
 
 def get_query_and_attention_out_layout(query, input_layout):
@@ -347,7 +377,7 @@ def npu_fused_infer_attention_score_v2_meta_impl(query, key, value, *, query_rop
     sparse_mode=0, block_size=0, query_quant_mode=0, key_quant_mode=0, value_quant_mode=0, inner_precise=0, 
     return_softmax_lse=False, query_dtype=None, key_dtype=None, value_dtype=None, query_rope_dtype=None, 
     key_rope_dtype=None, key_shared_prefix_dtype=None, value_shared_prefix_dtype=None, dequant_scale_query_dtype=None, 
-    dequant_scale_key_dtype=None, dequant_scale_value_dtype=None, dequant_scale_key_rope_dtype=None):
+    dequant_scale_key_dtype=None, dequant_scale_value_dtype=None, dequant_scale_key_rope_dtype=None, out_dtype=None):
     # 禁止单独修改此函数，请同步修改actual seq length为symint list的接口
     if num_query_heads <= 0:
         raise ValueError(
@@ -365,8 +395,11 @@ def npu_fused_infer_attention_score_v2_meta_impl(query, key, value, *, query_rop
     tmp_out = infer_attention_out_shape(attention_out_layout, query, query_layout, num_query_heads, value_d)
 
     if quant_scale_out is not None:
-        attention_out = torch.empty_like(tmp_out, dtype=torch.int8)
-    elif query.dtype == torch.int8:
+        output_type = torch.int8
+        if out_dtype is not None:
+            output_type = TORCH_DTYPE_ENUM_VALUE_TO_SCALAR_TYPE_MAP[out_dtype]
+        attention_out = torch.empty_like(tmp_out, dtype=output_type)
+    elif query.dtype == torch.int8 or query.dtype == torch.float8_e4m3fn:
         if query_rope is not None:
             attention_out = torch.empty_like(tmp_out, dtype=query_rope.dtype)
         else:
