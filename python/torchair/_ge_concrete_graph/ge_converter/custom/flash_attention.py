@@ -333,7 +333,7 @@ def conveter_npu_mla_prolog_v3_functional(
         dequant_scale_w_uq_qr = ge.Bitcast(dequant_scale_w_uq_qr, type=dequant_scale_w_uq_qr_dtype)
     if dequant_scale_w_dkv_kr is not None and weight_quant_mode == 3:
         dequant_scale_w_dkv_kr_dtype = torch_dtype_value_to_ge_type(293)
-        dequant_scale_w_dkv_kr = ge.Bitcast(dequant_scale_w_dkv_kr, type=dequant_scale_w_dkv_kr_dtype)
+        dequant_scale_w_dkv_kr = ge.Bitcast(dequant_scale_w_dkv_kr, type=dequant_scale_w_dkv_kr_dtype) 
     kv_cache_copy = ge.TensorMove(kv_cache)
     kr_cache_copy = ge.TensorMove(kr_cache)
     (
