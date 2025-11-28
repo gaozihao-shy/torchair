@@ -31,7 +31,7 @@ class _PatternPassManager:
             pass_dict: Dict of passes to register to.
             extra_check: Additional check condition (default is _return_true).
         """
-        if hasattr(register_replacement, '__code__') and 'pass_dicts' in register_replacement.__code__.co_varnames:
+        if hasattr(register, '__code__') and 'pass_dicts' in register.__code__.co_varnames:
             register(
                 search_fn=search_fn,
                 replace_fn=replace_fn,
