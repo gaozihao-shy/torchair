@@ -447,7 +447,6 @@ class AclgraphTest(unittest.TestCase):
 
             def forward(self, x1, x2, weight, smooth_scales):
                 y, _, xOut = torch_npu.npu_add_rms_norm(x1, x2, weight)
-
                 with torchair.scope.npu_stream_switch('2', 3):
                     torchair.ops.wait([y])
                     _, _, h2 = y.shape
@@ -483,7 +482,6 @@ class AclgraphTest(unittest.TestCase):
 
             def forward(self, x1, x2, weight, smooth_scales):
                 y, _, xOut = torch_npu.npu_add_rms_norm(x1, x2, weight)
-
                 with torchair.scope.npu_stream_switch('2', 3):
                     torchair.ops.wait([y])
                     yOut2, scale1Out2 = torch_npu.npu_dynamic_quant(y, smooth_scales=smooth_scales)
