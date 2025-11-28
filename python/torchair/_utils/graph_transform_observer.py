@@ -27,11 +27,11 @@ class GraphTransformObserver:
         self._logger = logger
        
     @classmethod
-    def get_current_pass_count(cls):
+    def get_current_file_count(cls):
         return cls.__file_count
 
     @classmethod
-    def reset_pass_count(cls):
+    def reset_file_count(cls):
         cls.__file_count = 0
     
     def apply_gm_pass(self, pass_fn: Callable, pass_name: str, enable_log=False):
@@ -101,7 +101,7 @@ class DebugContext():
         return self
     
     def __exit__(self, exc_type, exc_val, exc_tb):
-        GraphTransformObserver.reset_pass_count()
+        GraphTransformObserver.reset_file_count()
         if os.getenv("TORCH_COMPILE_DEBUG", "0") == "1":
             logger.debug(
                 "[%s] Full debug info saved to: %s",
