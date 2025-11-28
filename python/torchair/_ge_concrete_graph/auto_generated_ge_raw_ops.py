@@ -80854,7 +80854,7 @@ def ClippedSwiglu(x: Tensor,
     return y
 
 
-@auto_convert_to_tensor([True, True, False], [False, False, True])
+@auto_convert_to_tensor([True, True], [False, False])
 def AttentionUpdate(lse: List[Tensor],
                 localOut: List[Tensor],
                 *, 
@@ -80862,9 +80862,10 @@ def AttentionUpdate(lse: List[Tensor],
                 dependencies=[], 
                 node_name=None):
     """REG_OP(AttentionUpdate)\n
-    .DYNAMIC_INPUT(lse, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
+    .DYNAMIC_INPUT(lse, TensorType({DT_FLOAT}))\n
     .DYNAMIC_INPUT(localOut, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
     .OUTPUT(out, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
+    .OUTPUT(lse_out, TensorType({DT_FLOAT}))\n
     .ATTR(updateType, Int, 0))\n
     """
 
@@ -80902,7 +80903,11 @@ def AttentionUpdate(lse: List[Tensor],
     out = Tensor(op, output_index)
     output_index += 1
 
-    return out
+    op.output_desc.add().name = "lse_out"
+    lse_out = Tensor(op, output_index)
+    output_index += 1
+
+    return out, lse_out
 
 
 @auto_convert_to_tensor([False], [False], inputs_tensor_type=[TensorType.TT_ALL])
