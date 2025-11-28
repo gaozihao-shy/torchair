@@ -70,7 +70,7 @@ def _register_addrmsnormdynamicquant_pattern(pattern_pass_manager: _PatternPassM
         # once we get a possible match we re-trace with the actual values and verify the match still holds
         input_tensor = functools.partial(torch.empty, (1, 1, 2), device="npu", dtype=torch.float16)
         kwargs_tensor = functools.partial(torch.empty, 2, device="npu", dtype=torch.float16)
-        pattern_pass_manager.register_replacement(
+        pattern_pass_manager.register_pattern(
             search_fn=search_fn,
             replace_fn=replace_fn,
             example_inputs=(input_tensor(), input_tensor(), kwargs_tensor(), kwargs_tensor()),
@@ -106,7 +106,7 @@ def _register_addrmsnormdynamicquant_pattern2(pattern_pass_manager: _PatternPass
         # once we get a possible match we re-trace with the actual values and verify the match still holds
         input_tensor = functools.partial(torch.empty, (1, 1, 2), device="npu", dtype=torch.float16)
         kwargs_tensor = functools.partial(torch.empty, 2, device="npu", dtype=torch.float16)
-        pattern_pass_manager.register_replacement(
+        pattern_pass_manager.register_pattern(
             search_fn=search_fn,
             replace_fn=replace_fn,
             example_inputs=(input_tensor(), input_tensor(), kwargs_tensor()),

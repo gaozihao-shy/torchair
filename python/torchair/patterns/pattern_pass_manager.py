@@ -1,12 +1,15 @@
-__all__ = [pattern_fusion_manager]
-
-from torch._inductor.pattern_matcher import register_replacement, PatternMatcherPass
+from torch._inductor.pattern_matcher import Match, PatternMatcherPass
+from torch._inductor.pattern_matcher import register_replacement as register
 try:
     from torch._inductor.pattern_matcher import fwd_only
 except ImportError:
     from torch._inductor.pattern_matcher import inference_graph as fwd_only
 
 _global_pattern_pass_manager = None
+
+
+def _return_true(match: Match):
+    return True
 
 
 class _PatternPassManager:
@@ -16,10 +19,7 @@ class _PatternPassManager:
         else:
             self.pass_dict = PatternMatcherPass()
 
-    def _return_true(self):
-        return True
-    
-    def register_replacement(self, search_fn, replace_fn, example_inputs, trace_fn=fwd_only, extra_check=_return_true, search_fn_pattern=None):
+    def register_pattern(self, search_fn, replace_fn, example_inputs, trace_fn=fwd_only, extra_check=_return_true, search_fn_pattern=None):
         """
         Register a new pattern for matching and replacement.
 
@@ -32,7 +32,7 @@ class _PatternPassManager:
             extra_check: Additional check condition (default is _return_true).
         """
         if hasattr(register_replacement, '__code__') and 'pass_dicts' in register_replacement.__code__.co_varnames:
-            register_replacement(
+            register(
                 search_fn=search_fn,
                 replace_fn=replace_fn,
                 example_inputs=example_inputs,
@@ -42,7 +42,7 @@ class _PatternPassManager:
                 search_fn_pattern=search_fn_pattern
             )
         else:
-            register_replacement(
+            register(
                 search_fn=search_fn,
                 replace_fn=replace_fn,
                 example_inputs=example_inputs,
@@ -61,8 +61,21 @@ class _PatternPassManager:
         self.pass_dict.apply(fx_graph)
 
 
-def pattern_fusion_manager():
+def _pattern_manager():
     global _global_pattern_pass_manager
     if _global_pattern_pass_manager is None:
         _global_pattern_pass_manager = _PatternPassManager()
     return _global_pattern_pass_manager
+
+
+def register_replacement(search_fn, replace_fn, example_inputs, trace_fn=fwd_only, extra_check=_return_true, search_fn_pattern=None):
+    _global_pattern_pass_manager = _pattern_manager()
+    _global_pattern_pass_manager.register_pattern(search_fn=search_fn,
+                replace_fn=replace_fn,
+                example_inputs=example_inputs,
+                trace_fn=trace_fn,
+                extra_check=extra_check,
+                search_fn_pattern=search_fn_pattern)
+
+
+__all__ = [register_replacement]
