@@ -1,3 +1,5 @@
+__all__ = ["register_replacement"]
+
 from torch._inductor.pattern_matcher import Match, PatternMatcherPass
 from torch._inductor.pattern_matcher import register_replacement as register
 try:
@@ -76,6 +78,3 @@ def register_replacement(search_fn, replace_fn, example_inputs, trace_fn=fwd_onl
                 trace_fn=trace_fn,
                 extra_check=extra_check,
                 search_fn_pattern=search_fn_pattern)
-
-
-__all__ = [register_replacement]
