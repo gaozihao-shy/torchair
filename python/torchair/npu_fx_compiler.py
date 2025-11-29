@@ -444,22 +444,19 @@ class _CompiledFxGraph:
     Wrapper for executing a graph module with runtime inputs.
     """
 
-    def __init__(self, runner: Callable, config):
+    def __init__(self, runner: Callable, config=None):
         self.config = config
         self.runner = runner
         self.run_kernel = None
+        if self.config is None or self.config.mode.value == "max-autotune":
+            self.run_kernel = self.runner
 
     def __call__(self, *args, **kwargs):
 
         if self.run_kernel is None:
-            if self.config.mode.value == "reduce-overhead":
-                py_code = self.get_code()
-                if not isinstance(py_code, str):
-                    return py_code
-                ge_mod = _compile_py_code(py_code)
-                self.run_kernel = getattr(ge_mod, 'kernel')
-            else:
-                self.run_kernel = self.runner
+            py_code = self.get_code()
+            ge_mod = _compile_py_code(py_code)
+            self.run_kernel = getattr(ge_mod, 'kernel')
 
         with record_function("npu_fx_compiler inference"):
             if logger.isEnabledFor(logging.DEBUG):
@@ -495,8 +492,7 @@ class _CompiledFxGraph:
     @pretty_error_msg
     def get_code(self, extend_config=None):
         if not hasattr(self.runner, 'codegen'):
-            logger.warning(f'When enable FX Graph summarizing or dumping, codegen is unsupported.')
-            return self.runner
+            raise RuntimeError(f'There graph type {self.runner} must to supported codegen.')
 
         py_code = self.runner.codegen(extend_config=extend_config, enable_cache=True)
         if py_code is None:
