@@ -417,7 +417,7 @@ def _update_internal_format_from_inputs(graph: GraphDef, runtime_inputs):
             raise AssertionError(
                 f"GE graph input index {idx} out of Data ops index range {len(input_index_mapping_graph_op)}")
 
-        if not runtime_inputs[idx].is_npu:
+        if runtime_inputs[idx].is_cpu:
             logger.debug(f'input_{idx} is not npu tensor, skip format updates.')
             continue
 
