@@ -498,6 +498,7 @@ class AclGraphSt(unittest.TestCase):
         compiled_model(x=torch.randn([2, 2]))
 
     # debug_dump
+    @unittest.skipIf(torch.__version__ < "2.6", "")
     def test_npugraph_ex_debug_dump(self):
 
         # Define templates for ACL mode (without hardcoded indices)
@@ -510,6 +511,7 @@ class AclGraphSt(unittest.TestCase):
             "aot_forward_graph_after_optimize_noop_ops.txt",
             "aot_forward_graph_after_recover_view_inplace_pattern.txt",
             "aot_forward_graph_after_optimize_sym_input.txt",
+            "aot_forward_graph_after_apply_pattern_passes.txt",
             "aot_forward_graph_after_view_to_reshape.txt",
             "aot_forward_graph_after_apply_event_closure_with_multi_stream.txt",
             "aot_forward_graph_after_apply_event_record.txt",
@@ -517,6 +519,8 @@ class AclGraphSt(unittest.TestCase):
             "aot_forward_graph_after_reinplace_inplaceable_ops_pass.txt",
             "aot_forward_graph_after_replace_dynamic_workspace_ops.txt",
             "aot_forward_graph_after_reinplace_input_mutated_ops.txt",
+            "aot_forward_graph_after_decompose_auto_functionalized.txt",
+            "aot_forward_graph_after_replace_core_limit_nodes.txt",
         ]
 
         ACL_BACKWARD_STEP_TEMPLATES = [
@@ -524,6 +528,7 @@ class AclGraphSt(unittest.TestCase):
             "aot_backward_graph_after_optimize_noop_ops.txt",
             "aot_backward_graph_after_recover_view_inplace_pattern.txt",
             "aot_backward_graph_after_optimize_sym_input.txt",
+            "aot_backward_graph_after_apply_pattern_passes.txt",
             "aot_backward_graph_after_view_to_reshape.txt",
             "aot_backward_graph_after_apply_event_closure_with_multi_stream.txt",
             "aot_backward_graph_after_apply_event_record.txt",
@@ -531,6 +536,8 @@ class AclGraphSt(unittest.TestCase):
             "aot_backward_graph_after_reinplace_inplaceable_ops_pass.txt",
             "aot_backward_graph_after_replace_dynamic_workspace_ops.txt",
             "aot_backward_graph_after_reinplace_input_mutated_ops.txt",
+            "aot_backward_graph_after_decompose_auto_functionalized.txt",
+            "aot_backward_graph_after_replace_core_limit_nodes.txt",
         ]
 
         # Generate patterns with auto-incremented indics
@@ -542,22 +549,24 @@ class AclGraphSt(unittest.TestCase):
             # Add forward files with auto indices
             for idx, template in enumerate(ACL_FORWARD_STEP_TEMPLATS):
                 patterns.append(f"model__{{id}}/forward/{idx:03d}_{template}")
+            patterns.append(f"model__{{id}}/forward/output_code.py")
             for idx, template in enumerate(ACL_BACKWARD_STEP_TEMPLATES):
                 patterns.append(f"model__{{id}}/backward/{idx:03d}_{template}")
+            patterns.append(f"model__{{id}}/backward/output_code.py")
             return patterns
 
         EXPECTED_FILE_PATTERNS_ACL = generate_acl_patterns()
-       
+
 
         from torch._dynamo.utils import get_debug_dir
         import tempfile
 
         with tempfile.TemporaryDirectory(prefix="torchair_debug_") as tmpdir:
-            DEBUG_DIR = tmpdir  
+            DEBUG_DIR = tmpdir
             torch._dynamo.config.patch(debug_dir_root=DEBUG_DIR)
             self.assertIsNotNone(DEBUG_DIR)
             os.environ['TORCH_COMPILE_DEBUG'] = '1'
-            
+
             class Model(torch.nn.Module):
                 def forward(self, x):
                     return 2 * x
@@ -565,14 +574,13 @@ class AclGraphSt(unittest.TestCase):
             model = Model()
 
             compiled_model = torch.compile(model, backend="npugraph_ex", dynamic=False, options={"remove_noop_ops": True})
-
             x = torch.randn(10, 10, requires_grad=True)
             out = compiled_model(x)
             loss_fn = torch.nn.MSELoss()
             target = torch.randn(10, 10)
             loss = loss_fn(out, target)
             loss.backward()
-            
+
             debug_dir_output = get_debug_dir()
             # 1. Verify the existence of the torchair directory
             torchair_root = os.path.join(debug_dir_output, "torchair")
