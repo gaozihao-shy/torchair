@@ -2,7 +2,7 @@ from torchair._ge_concrete_graph.ge_converter.converter_utils import *
 
 
 @register_fx_node_ge_converter(torch.ops.npu.npu_attention_update.default)
-def conveter_aten_clipped_swiglu_default(
+def conveter_aten_attention_update_default(
         lse: List[Tensor],
         localOut: List[Tensor],
         updateType: int = 0,
