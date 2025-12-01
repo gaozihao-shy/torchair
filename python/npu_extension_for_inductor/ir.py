@@ -13,7 +13,7 @@ from torch.utils._sympy.value_ranges import ValueRanges
 from . import asc_ops
 
 
-class _NpuOverride:
+class _AscOpWrapper:
     def __init__(self, op, f, dtype=None):
         self._op = op
         self._f = f
@@ -28,6 +28,8 @@ class _NpuOverride:
             tensor.as_loop(loop)
 
     def __call__(self, *args, loop=None, **kwargs):
+        args = [TypeUtils.torch_to_asc(arg) if isinstance(arg, torch.dtype) else arg for arg in args]
+        kwargs = {k: TypeUtils.torch_to_asc(v) if isinstance(v, torch.dtype) else v for k, v in kwargs.items()}
         graph = V.kernel.graph
         cache_key = f"{self._op}({args},{loop},{kwargs})"
         if cache_key in graph.op_cache:
@@ -44,14 +46,14 @@ class _NpuOverride:
         return tensor
 
 
-def underline_to_camelcase(s):
+def _underline_to_camelcase(s):
     return ''.join(word.title() for word in s.split('_'))
 
 
-def unsupported(*args, op_type, **kwargs):
+def _unsupported(*args, op_type, **kwargs):
     assert 'name' not in kwargs, "name is a reserved keyword"
     graph = V.kernel.graph
-    op_type = underline_to_camelcase(op_type)
+    op_type = _underline_to_camelcase(op_type)
     if op_type in ["LoadIndirect", "IndexExpr"]:
         op = graph.add_fallback_op(op_type)
     else:
@@ -70,9 +72,9 @@ class _IRStore:
 
     def __getattr__(self, item):
         if hasattr(asc_ops, item):
-            self.__dict__[item] = _NpuOverride(item, getattr(asc_ops, item))
+            self.__dict__[item] = _AscOpWrapper(item, getattr(asc_ops, item))
         else:
-            self.__dict__[item] = _NpuOverride(item, functools.partial(unsupported, op_type=item))
+            self.__dict__[item] = _AscOpWrapper(item, functools.partial(_unsupported, op_type=item))
         return self.__dict__[item]
 
 

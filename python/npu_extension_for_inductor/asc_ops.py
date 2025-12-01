@@ -3,7 +3,6 @@ from npu_extension_for_inductor.common.utils import TypeUtils
 import torch
 
 
-# TODO: autogen for all ascir ops
 def abs(x):
     graph = V.kernel.graph
     op = graph.add_op("Abs")
@@ -130,7 +129,7 @@ def div(x1, x2):
     return truediv(x1, x2)
 
 
-def cast(x, *, dst, src=None):
+def cast(x, *, dst, src=None, use_compute_types=True):
     graph = V.kernel.graph
     op = graph.add_op("Cast")
     op.x = x

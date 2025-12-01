@@ -31,85 +31,7 @@ from npu_extension_for_inductor.common.symbols import AscExpr, Loop, DenseLoop
 from npu_extension_for_inductor.common.utils import TypeUtils
 from npu_extension_for_inductor.ir import IR as ir, _Tensor, _Scalar
 from npu_extension_for_inductor.ir import UBConcat
-
-
-class NPUOverrides(OpOverrides):
-    """Map element-wise ops to NPU Triton backend"""
-
-    def __init__(self):
-        super().__init__()
-
-    def __getattr__(self, item):
-        return getattr(ir, item)
-
-    @staticmethod
-    def to_dtype(x, dst_dtype, src_dtype=None):
-        if dst_dtype == src_dtype:
-            return x
-        dst = TypeUtils.torch_to_asc(dst_dtype)
-        src = TypeUtils.torch_to_asc(src_dtype)
-        return ir.cast(x, dst=dst, src=src)
-
-    @staticmethod
-    def logical_not(x):
-        return ir.logical_not(x)
-
-    @staticmethod
-    def constant(value, dtype):
-        return ir.constant(repr(value), TypeUtils.torch_to_asc(dtype))
-
-    @staticmethod
-    def masked(mask, body, other):
-        return ir.masked(mask, body(), other)
-
-    @staticmethod
-    def mul(x, y):
-        return ir.mul(x, y)
-
-    @staticmethod
-    def add(x, y):
-        return ir.add(x, y)
-
-    @staticmethod
-    def reduction(x, *, reduce_type):
-        return ir.reduction(x, reduce_type=reduce_type)
-
-    @staticmethod
-    def square(x):
-        return ir.mul(x, x)
-
-    @staticmethod
-    def bitwise_not(x):
-        return ir.bitwise_not(x)
-
-    @staticmethod
-    def bitwise_and(x, y):
-        return ir.bitwise_and(x, y)
-
-    @staticmethod
-    def bitwise_or(x, y):
-        return ir.bitwise_or(x, y)
-
-    @staticmethod
-    def bitwise_xor(x, y):
-        return ir.bitwise_xor(x, y)
-
-    @staticmethod
-    def bitwise_left_shift(x, y):
-        return ir.bitwise_left_shift(x, y)
-
-    @staticmethod
-    def bitwise_right_shift(x, y):
-        return ir.bitwise_right_shift(x, y)
-
-    @staticmethod
-    def load_seed(name, offset):
-        return ir.load_seed(offset=sympy.Integer(offset))
-
-    @staticmethod
-    def indirect_indexing(index_var, size, check=False) -> sympy.Symbol:
-        kernel: NPUKernel = V.kernel
-        return kernel.indirect_indexing(index_var, size, check)
+from npu_extension_for_inductor.asc_overrides import NPUOverrides
 
 
 class ASCBuffer:
@@ -544,7 +466,7 @@ class NPUKernel(Kernel):
     def store_reduction(self, name, index, value: Reduction):
         reduce_dims, loop = self._get_reduce_dims_and_loop(index)
         reduction = ir.reduction(value.value, reduce_type=value.reduction_type, loop=loop)
-        reduction = NPUOverrides.to_dtype(reduction, dst_dtype=value.dtype, src_dtype=value.src_dtype)
+        reduction = ir.cast(reduction, dst=value.dtype)
 
         store = ir.store(reduction, loop=loop)
         value.src = self._store_buffer(name, store)
