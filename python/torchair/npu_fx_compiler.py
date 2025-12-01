@@ -801,11 +801,6 @@ def process_options_kwarg(config, kwargs):
     """
     Processes the "options" parameter in kwargs, dynamically associates parameter keys with configuration attributes through mapping relationships, and raises an error for keys not in the whitelist.
 
-    Fixed configurations:
-        - TARGET_KWARG: "options"
-        - KEY_TO_ATTR_MAP: Correspondence between options parameter keys and config attributes (extensible)
-        - ALLOWED_KEYS: Automatically generated from the keys of KEY_TO_ATTR_MAP, the whitelist for "options" parameters. Parameters not in the whitelist will trigger an error.
-    
     Args:
         config: Configuration object to be updated
         kwargs: Parameter dictionary to be processed
@@ -815,17 +810,25 @@ def process_options_kwarg(config, kwargs):
     """
     
     # Process target parameter
-    if _NpuGraphExConfig.TARGET_KWARG in kwargs:
-        options = kwargs[_NpuGraphExConfig.TARGET_KWARG]
-        for key in options:
-            if key not in _NpuGraphExConfig.ALLOWED_KEYS:
-                raise ValueError(f"Invalid key '{key}', allowed keys: {sorted(_NpuGraphExConfig.ALLOWED_KEYS)}")
-            # Parse attribute path and assign value
+    if "options" in kwargs:
+        options = kwargs["options"]
+        for option in options:
+            if option not in _NpuGraphExConfig.ALLOWED_OPTIONS:
+                raise ValueError(f"Invalid option '{option}', allowed options: {sorted(_NpuGraphExConfig.ALLOWED_OPTIONS)}")
+
+            option_value = options[option]
+            if option in _NpuGraphExConfig.OPTIONS_TO_CONFIG_TRANSFORMATIONS:
+                transform_func = _NpuGraphExConfig.OPTIONS_TO_CONFIG_TRANSFORMATIONS[option]
+                processed_value = transform_func(option_value)
+            else:
+                processed_value = option_value
+
+            # Parse option and assign config value
             current = config
-            parts = _NpuGraphExConfig.KEY_TO_ATTR_MAP[key].split(".")
+            parts = _NpuGraphExConfig.OPTIONS_TO_CONFIG_MAP[option].split(".")
             for part in parts[:-1]:
                 current = getattr(current, part)
-            setattr(current, parts[-1], options[key])
+            setattr(current, parts[-1], processed_value)
 
 def _dump_run_codegen(py_code: str):
     if os.getenv("TORCH_COMPILE_DEBUG", "0") == "1":
