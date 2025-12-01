@@ -3839,7 +3839,7 @@ REG_OP(AttentionUpdate)
     .DYNAMIC_INPUT(localOut, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .OUTPUT(out, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .OUTPUT(lse_out, TensorType({DT_FLOAT}))
-    .ATTR(updateType, Int, 0))
+    .ATTR(updateType, Int, 0)
     .OP_END_FACTORY_REG(AttentionUpdate)
 
 
