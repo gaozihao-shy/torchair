@@ -1,6 +1,7 @@
 from collections import deque, OrderedDict
 from typing import List, Optional, Callable, Any, Deque, Dict, Set, Tuple, Union
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 import functools
 import gc
 import os
@@ -185,6 +186,10 @@ def get_unupdated_sym_input_index(graph_module: torch.fx.GraphModule):
             logger.debug('Find no meta attr placeholder node, placeholder index=%s, value=%s, type=%s',
                          data_idx, node, type(node).__name__)
             continue
+        if 'val' not in node.meta:
+            logger.debug('Find placeholder node with no val in meta, placeholder index=%s, value=%s, type=%s',
+                         data_idx, node, type(node).__name__)
+            continue
         node_meta = node.meta['val']
         if not have_sym_in_meta(node_meta):
             continue
@@ -344,112 +349,44 @@ def check_all_sym_updated(ops_update_rulers: Dict, graph_module: torch.fx.GraphM
                                f"which is not in updated index [{all_updated_index}].")
 
 
-class UpdatedNodeCaptureInterp(fx.Interpreter):
-    """
-    Custom interpreter for capturing node updates during graph execution.
-    """
-
-    def __init__(self, graph_module: fx.GraphModule, need_updated_ops: Dict):
-        super().__init__(graph_module)
-        self._graph_module: fx.GraphModule = graph_module
-        self._need_updated_ops: Dict[str, List] = need_updated_ops  # k: op_name, v: updated_param_name_list
-        self._captured_node_info: List = []
-
-    @property
-    def captured_node_infos(self):
-        return self._captured_node_info
-
-    @guard_with_user_stream_scope
-    def run_node(self, node):
-        logger.debug("Try to capture node names[%s] type[%s] args[%s] kwargs[%s] in graph[%s] .",
-                     node.name, node.target, node.args, node.kwargs, id(self._graph_module))
-
-        if node.name not in self._need_updated_ops.keys():
-            return super().run_node(node)
-
-        # external event no need record before capture.
-        external_event = torch.npu.ExternalEvent()
-        capture_stream = torch.npu.current_stream()
-        external_event.wait(capture_stream)
-        external_event.reset(capture_stream)
-
-        torch.npu.graph_task_group_begin(capture_stream)
-        result = super().run_node(node)
-        handle = torch.npu.graph_task_group_end(capture_stream)
-        node_args, node_kwargs = self.fetch_args_kwargs_from_env(node)
-        node_args, node_kwargs = reconstruct_args_kwargs(node_args, node_kwargs)
-
-        self._captured_node_info.append(UpdatedNodeInfo(
-            node_name=node.name,
-            updated_func=node.target,
-            updated_param_name=self._need_updated_ops[node.name],
-            args=node_args,
-            kwargs=node_kwargs,
-            handle=handle,
-            event=external_event)
-        )
-        logger.debug("Record the %s th updated node, node name[%s], node func[%s], node args length[%s], "
-                     "node kwargs length[%s], update param name[%s], update task handle[%s], "
-                     "update event[%s] in graph[%s].",
-                     len(self._captured_node_info),
-                     self._captured_node_info[-1].node_name,
-                     self._captured_node_info[-1].updated_func,
-                     len(self._captured_node_info[-1].args),
-                     len(self._captured_node_info[-1].kwargs),
-                     self._captured_node_info[-1].updated_param_name,
-                     self._captured_node_info[-1].handle,
-                     self._captured_node_info[-1].event,
-                     id(self._graph_module)
-                     )
-
-        return result
-
-    def call_function(self, target: 'Target', args: Tuple[Argument, ...], kwargs: Dict[str, Any]) -> Any:
-        if str(target) == "air.record.default":
-            event = torch.npu.Event()
-            stream = torch.npu.current_stream()
-            event.record(stream)
-            logger.debug("Record successfully,stream:%s", stream)
-            return event
-        elif str(target) == "air.wait.default":
-            for event in args[0]:
-                stream = torch.npu.current_stream()
-                event.wait(stream)
-                logger.debug("Wait successfully,stream:%s", stream)
-            return None
-        else:
-            return super().call_function(target, args, kwargs)
-
-
 class CapturedGraphUpdateAndReplay(nn.Module):
     """
     Module for replaying captured graphs with dynamic updates.
     """
+
+    _update_stream: Optional["torch.npu.Stream"] = None
 
     def __init__(self, replay_graph: Any, updated_input_func: Callable, updated_node_infos: List):
         super().__init__()
         self._replay_graph = replay_graph
         self._updated_input_func = updated_input_func
         self._updated_node_infos = updated_node_infos
-        self._update_stream = torch.npu.Stream()
+        if self.__class__._update_stream is None:
+            self.__class__._update_stream = torch.npu.Stream(priority=-1)
 
     def forward(self, *args: Any, **kwargs: Any):
         self._replay_graph.replay()
+
+        replay_stream_id = torch.npu.current_stream().stream_id
+        while self.__class__._update_stream.stream_id == replay_stream_id:
+            self.__class__._update_stream = torch.npu.Stream(priority=-1)
+            logger.info(f"Update the stream for parameter, replay stream id: {replay_stream_id}, "
+                        f"update stream id: {self.__class__._update_stream.stream_id}.")
 
         updated_kwargs = self._updated_input_func(*args, **kwargs)
         logger.debug("In AclGraph running, all updated op_name and param: %s.", updated_kwargs)
         if len(updated_kwargs) == 0:
             return
 
-        with torch.npu.stream(self._update_stream):
+        with torch.npu.stream(self.__class__._update_stream):
             for node_info in self._updated_node_infos:
-                torch.npu.graph_task_update_begin(self._update_stream, node_info.handle)
+                torch.npu.graph_task_update_begin(self.__class__._update_stream, node_info.handle)
                 node_kwargs = dict(node_info.kwargs)
                 for key in node_info.updated_param_name:
                     node_kwargs[key] = updated_kwargs[node_info.node_name][key]
                 node_info.updated_func(*node_info.args, **node_kwargs)
-                torch.npu.graph_task_update_end(self._update_stream)
-                self._update_stream.record_event(node_info.event)
+                torch.npu.graph_task_update_end(self.__class__._update_stream)
+                self.__class__._update_stream.record_event(node_info.event)
 
         logger.info("Replay AclGraph and update input params successfully.")
         return
@@ -570,6 +507,9 @@ def replace_dynamic_workspace_ops(graph_module: fx.GraphModule, meta_inputs: Lis
         if node.target not in _REPLACE_FUNC_MAP.keys():
             continue
 
+        if not hasattr(node, "meta") or 'val' not in node.meta:
+            continue
+
         with graph_module.graph.inserting_before(node):
             node_kwargs = dict(node.kwargs)
             workspace_node = construct_and_add_workspace(node, graph_module, node_kwargs)
@@ -688,6 +628,26 @@ class AclGraph(object):
         self._parameter_user_inputs = []
         self._user_stream_label = None
 
+    def __call__(self, *args, **kwargs):
+        # get graph_key and capture
+        fn_key = self.compile(*args, **kwargs)
+
+        # fall back to eager when static_capture_size_limit is exceeded
+        if self.fallback_to_eager:
+            with record_function("fx_run_eagerly"):
+                return self.fx_run_eagerly(*args, **kwargs)
+
+        # input process
+        with record_function("process_input"):
+            self.process_input(fn_key, *args)
+
+        # run/replay
+        with record_function("acl_graph_replay"):
+            self.run(fn_key, *args, **kwargs)
+
+        return self.reconstruct_outputs(fn_key)
+
+
     @property
     def config(self):
         return self._config
@@ -739,11 +699,7 @@ class AclGraph(object):
 
     def fx_run_eagerly(self, *args: Any, **kwargs: Any) -> Any:
         # No need to confirm whether it is an online case or a cached case
-        if self.fx_graph is not None:
-            callable_fx_func = self.fx_graph
-        else:
-            callable_fx_func = self.fx_forward
-        return callable_fx_func(*args, **kwargs)
+        return self.fx_forward(*args, **kwargs)
 
     def load(self, aclgraph_cache_info: AclGraphCacheInfo):
         # call load before compile
@@ -759,8 +715,8 @@ class AclGraph(object):
         '''
         NB: Do not create additional capture streams arbitrarily
         If the user does not explicitly specify the stream to be used for capture, all graphs use the default stream.
-        The goal is to organize the memory of all captured graphs on the same stream. Based on the above premise, 
-        when users specify the same memory pool in multiple graphs,all graphs can reuse memory. 
+        The goal is to organize the memory of all captured graphs on the same stream. Based on the above premise,
+        when users specify the same memory pool in multiple graphs,all graphs can reuse memory.
         Otherwise, even within the same memory pool, memory reuse may fail
         because those memory blocks are in different streams.
         '''
@@ -782,8 +738,7 @@ class AclGraph(object):
             # compile operator kernel based on static shape for better execution performance
             if self.config.get('_aclnn_static_shape_kernel', False):
                 path = self.config.get('_aclnn_static_shape_kernel_build_dir', None)
-                fx_func = self.fx_graph if self.fx_graph is not None else self.fx_forward
-                compile_static_kernel(fx_func, *args, build_dir=path, **kwargs)
+                compile_static_kernel(self.fx_forward, *args, build_dir=path, **kwargs)
 
             self._unupdated_input_func = get_unupdated_input_fn(self._unupdated_sym_input_index)
             self._updated_input_func = get_updated_ops_fn(self._ops_update_rulers)
@@ -792,11 +747,9 @@ class AclGraph(object):
             # In the current version, the initialization of mem pool requires an explicit call to capture.
             # In versions greater than 2.6, the initialization can be completed directly when creating the mem pool.
             import torch_npu
-            s = torch_npu.npu.Stream()
-            with torch_npu.npu.stream(s):
-                g = torch_npu.npu.NPUGraph()
-                g.capture_begin(pool=self.pool)
-                g.capture_end()
+            g = torch_npu.npu.NPUGraph()
+            with torch_npu.npu.graph(g, pool=self.pool, stream=self.stream):
+                pass
             # record the original memory state before capture,
             # and it will be used to restore the mem state when capturing another acl graph for different shape.
             self._original_mem_state = torch_npu._C._npu_getCheckpointState(self.device, self.pool)
@@ -869,7 +822,7 @@ class AclGraph(object):
                     continue
                 stale_storage_set.add(ref.untyped_storage()._cdata)
             return list(stale_storage_set)
-            
+
         for key, _ in self._graphs_meta.items():
             if self._graphs_meta[key].outputs_weakref is None:
                 continue
@@ -912,14 +865,23 @@ class AclGraph(object):
         self._graphs_meta[graph_key] = GraphMeta(graph_key=graph_key,
                                                  acl_graph=torch_npu.npu.NPUGraph(),
                                                  replay_func=None,
-                                                 captured_inputs=args,
+                                                 userinputs_meta={},
+                                                 userinputs_weakref={},
                                                  outputs_meta=[],
                                                  outputs_weakref=[],
                                                  mem_state_after_capture=None,
-                                                 captured_parameter={})
+                                                 captured_parameter={},
+                                                 captured_mutated_inputs={},
+                                                 )
         # record the parameter address for subsequent comparison to determine if recapture is necessary
         for parameter_idx in self._parameter_user_inputs:
             self.graphs_meta[graph_key].captured_parameter.setdefault(parameter_idx, args[parameter_idx].data_ptr())
+
+        for input_name, input_idx in self._user_inputs_mapping.items():
+            # record the mutated_inputs address for subsequent comparison to determine if recapture is necessary
+            if input_name in self._mutated_user_inputs:
+                self.graphs_meta[graph_key].captured_mutated_inputs.setdefault(input_idx, args[input_idx].data_ptr())
+
         logger.debug('No find captured AclGraph{id: %s} of fx_graph %s with graph key {%s}, and start to capture it.',
                      id(self.graph[graph_key]), self.name, graph_key)
 
@@ -942,16 +904,18 @@ class AclGraph(object):
         with record_function("acl_graph_capture"):
             captured_outputs = self.capture(graph_key, *args, **kwargs)
 
-        # The captured output tensors will not be held indefinitely and its will be terminated after this capture.
+        # The captured output and input tensors will not be held indefinitely
+        # and they will be terminated after this capture.
         self._graphs_meta[graph_key].mem_state_after_capture = torch_npu._C._npu_getCheckpointState(self.device,
                                                                                                     self.pool)
         logger.debug('After capturing fx_graph %s for graph key{%s} to AclGraph{id: %s}, '
                      'memory pool reuse is %s, the memory state is {%s}.',
                      self.name, graph_key, id(self.graph[graph_key]),
                      "enable" if enable_mempool_reuse else "disable", LazyMessage(debug_mem_state))
-
+        if self.config.get('clone_input', "1") == "1":
+            # Note that userinputs are not kept alive; they are reconstructed for process_input if clone_input is True.
+            self._graphs_meta[graph_key].retained_userinputs.clear()
         if enable_mempool_reuse and len(self._graphs_meta) > 1:
-            # delete outputs when mempool reuse enabled
             del captured_outputs
         else:
             # retain graph output when only one graph key or mempool reuse disabled
@@ -960,44 +924,62 @@ class AclGraph(object):
     def capture(self, graph_key, *args: Any, **kwargs: Any):
         """
         Captures the execution of the FX graph into an ACL graph instance.
-        
+
         Args:
             graph_key (str): Unique identifier for the captured graph.
             *args: Input arguments for graph capture.
             **kwargs: Keyword arguments for graph capture.
         """
-        if self.fx_graph is not None:
-            captured_interpreter = UpdatedNodeCaptureInterp(self.fx_graph, self._updated_ops_param)
-            import torch_npu
-            with torch_npu.npu.graph(self.graph[graph_key], pool=self.pool, stream=self.stream,
-                                     capture_error_mode=self.capture_error_mode):
-                captured_outputs = captured_interpreter.run(*args, **kwargs)
-                self._updated_node_infos = captured_interpreter.captured_node_infos
+        args_list = list(args)
+        import torch_npu
+        # Clear _updated_node_infos(list of UpdatedNodeInfo objects) before capture.
+        # Each object stores graph task group handles/events for the current capture,
+        # and must be updated on recapture.
+        self._updated_node_infos.clear()
+        with torch_npu.npu.graph(self.graph[graph_key], pool=self.pool, stream=self.stream,
+                                 capture_error_mode=self.capture_error_mode):
+            for input_name, input_idx in self._user_inputs_mapping.items():
+                if input_name in self._mutated_user_inputs:
+                    continue
+                if isinstance(args_list[input_idx], torch.Tensor):
+                    weak_ref = WeakRef(None)
+                    # If clone_input is set to True, each user input will have a unique data pointer, preventing
+                    # sharing between inputs. For capture, the original data_ptr in args_list[input_idx] is swapped
+                    # with a new one generated by torch.empty_like. This ensures the aclgraph records the new data
+                    # pointer for later reuse. Finally, the weak reference to each user input is set to None,
+                    # as the inputs will be reconstructed during processing.
+                    # If clone_input is set to False, records the original data_ptr in args_list[input_idx].
+                    if self.config.get('clone_input', "1") == "1" and args_list[input_idx].is_npu:
+                        args_list[input_idx] = torch.empty_like(args_list[input_idx])
+                    # Uses retained_userinputs to ensure capture of the args_list.
+                    self._graphs_meta[graph_key].retained_userinputs.setdefault(input_idx, args_list[input_idx])
+                else:
+                    weak_ref = WeakRef(args_list[input_idx])
+                self._graphs_meta[graph_key].userinputs_weakref.setdefault(input_idx, weak_ref)
+                self._graphs_meta[graph_key].userinputs_meta.setdefault(input_idx,
+                                                                        get_tensor_metadata(args_list[input_idx]))
+            captured_outputs = self.fx_forward(*args_list, node_info=self._updated_node_infos, is_capturing=True,
+                                               **kwargs)
+            for i, _ in enumerate(self._updated_node_infos):
+                logger.debug("Record the %s th updated node, node name[%s], node func[%s], node args length[%s], "
+                             "node kwargs length[%s], update param name[%s], update task handle[%s], "
+                             "update event[%s] in graph.",
+                             i,
+                             self._updated_node_infos[i].node_name,
+                             self._updated_node_infos[i].updated_func,
+                             len(self._updated_node_infos[i].args),
+                             len(self._updated_node_infos[i].kwargs),
+                             self._updated_node_infos[i].updated_param_name,
+                             self._updated_node_infos[i].handle,
+                             self._updated_node_infos[i].event
+                             )
 
-        else:
-            import torch_npu
-            # Clear _updated_node_infos(list of UpdatedNodeInfo objects) before capture.
-            # Each object stores graph task group handles/events for the current capture,
-            # and must be updated on recapture.
-            self._updated_node_infos.clear()
-            with torch_npu.npu.graph(self.graph[graph_key], pool=self.pool, stream=self.stream,
-                                     capture_error_mode=self.capture_error_mode):
-                captured_outputs = self.fx_forward(*args, node_info=self._updated_node_infos, is_capturing=True,
-                                                   **kwargs)
-                for i, _ in enumerate(self._updated_node_infos):
-                    logger.debug("Record the %s th updated node, node name[%s], node func[%s], node args length[%s], "
-                                 "node kwargs length[%s], update param name[%s], update task handle[%s], "
-                                 "update event[%s] in graph.",
-                                 i,
-                                 self._updated_node_infos[i].node_name,
-                                 self._updated_node_infos[i].updated_func,
-                                 len(self._updated_node_infos[i].args),
-                                 len(self._updated_node_infos[i].kwargs),
-                                 self._updated_node_infos[i].updated_param_name,
-                                 self._updated_node_infos[i].handle,
-                                 self._updated_node_infos[i].event
-                                 )
-
+        logger.debug('AclGraph{id: %s} of fx_graph %s with graph key {%s}, has {%s} parameters and {%s} mutated_inputs,'
+                     'all the input meta info are %s.',
+                     id(self.graph[graph_key]), self.name, graph_key,
+                     len(self.graphs_meta[graph_key].captured_parameter.keys()),
+                     len(self.graphs_meta[graph_key].captured_mutated_inputs.keys()),
+                     self._graphs_meta[graph_key].userinputs_meta)
         logger.info('Success to capture fx_graph %s for graph key{%s}. '
                     'Start to run AclGraph{id: %s} with the updated node num {%s}.',
                     self.name, graph_key, id(self.graph[graph_key]), len(self._updated_node_infos))
@@ -1006,7 +988,8 @@ class AclGraph(object):
             try:
                 dir_path = DebugContext.current_path()
                 os.makedirs(dir_path, exist_ok=True)
-                file_name = f"{self.name}_{id(self.graph[graph_key])}.json"
+                timestamp = datetime.now(tz=timezone.utc).strftime("%Y%m%d%H%M%S%f")
+                file_name = f"{self.name}_id_{id(self.graph[graph_key])}_rank_{self._device}_pid_{os.getpid()}_ts_{timestamp}.json"
                 self.graph[graph_key].debug_dump(os.path.join(dir_path, file_name))
             except Exception:
                 logger.exception("Aclgraph for fx_graph %s json debug dump failed", self.name)
@@ -1030,11 +1013,36 @@ class AclGraph(object):
         return captured_outputs
 
     def process_input(self, graph_key, *args: Any):
+        # reconstruct inputs
+        # Does it has to enable_mempool_reuse when reuse inputs? - No
+        # 1. If the memory pool is not user-specified (i.e., one pool per FX graph), in scenarios with multiple ACL graphs,
+        # input memory might occupy the output memory of other ACL graphs. In this case, if input_retainedis required
+        # to prevent conflicts with outputs captured by other ACL graphs, it defeats the purpose of memory reuse.
+        # It would be simpler to use the original user inputs directly. Therefore, there is no need to call
+        # set_to_original_state_before_reconstruct(graph_key)to mark alive outputs as stale, since the inputs and
+        # outputs of the sameACL graph will not occupy the same memory block.
+        # 2. If the memory pool is user-specified and output memory reuse is disabled, output memory is retained.
+        # This ensures that input memory allocation does not claim memory blocks occupied by outputs (from the same
+        # or other graphs). Thus, reconstructing input memory will not corrupt the outputs of the current or
+        # other graphs.
+        if self.config.get('clone_input', "1") == "1":
+            # When a memory pool is shared among aclgraph instances (from the same or different FX graphs),
+            # resetting the memory state before input reconstruction is unnecessary. Safety is guaranteed
+            # by the runtime constraint that only one aclgraph executes at a time. Since inputs are reconstructed
+            # and assigned before each replay and destroyed afterwards, there is no risk of state conflict.
+            reconstructed_inputs = self.reconstruct_inputs(graph_key)
+        else:
+            # Use retained_userinputs if clone_input is set to False.
+            reconstructed_inputs = self._graphs_meta[graph_key].retained_userinputs
+
+        # foreach copy
         dst_tensors = []
         src_tensors = []
-        for idx in self._user_inputs_mapping.values():
-            capture_input = self.graphs_meta[graph_key].captured_inputs[idx]
-            replay_arg = args[idx]
+        for input_name, input_idx in self._user_inputs_mapping.items():
+            if input_name in self._mutated_user_inputs:
+                continue
+            capture_input = reconstructed_inputs[input_idx]
+            replay_arg = args[input_idx]
             if capture_input.data_ptr() != replay_arg.data_ptr():
                 dst_tensors.append(capture_input)
                 src_tensors.append(replay_arg)
@@ -1046,17 +1054,16 @@ class AclGraph(object):
 
     def run(self, graph_key, *args, **kwargs):
         self._graphs_meta[graph_key].replay_func(*args, **kwargs)
-    
+
     def is_need_to_recapture(self, graph_key, *args: Any):
         enable_parameter_frozen = "frozen_parameter" in self.config.keys() \
                                   and self.config["frozen_parameter"] == "1"
         # When the memory addresses of mutated_inputs and parameter type inputs change
         # recapture the aclgraph to reduce copy time and improve performance
-        for input_name, input_idx in self._user_inputs_mapping.items():
-            if self.graphs_meta[graph_key].captured_inputs[input_idx].data_ptr() != args[input_idx].data_ptr():
-                if input_name in self._mutated_user_inputs:
-                    return True
-        
+        for idx, mutated_ptr in self._graphs_meta[graph_key].captured_mutated_inputs.items():
+            if mutated_ptr != args[idx].data_ptr():
+                return True
+
         # Check if the parameter address has changed
         if not enable_parameter_frozen:
             for idx, parameter_ptr in self._graphs_meta[graph_key].captured_parameter.items():
@@ -1183,7 +1190,7 @@ class AclGraph(object):
         Args:
             graph_key (str): Unique identifier for the captured ACL graph.
         """
-
+        # Graph inputs should be freed immediately after replay, thus there will be no alive inputs.
         # Graph outputs may be freed by user, we just get tensor that still alive after last execution.
         stale_storage_set = set()
         for key, _ in self._graphs_meta.items():
@@ -1198,7 +1205,7 @@ class AclGraph(object):
         if len(other_graph_stale_storages) > 0:
             logger.debug('Before reset fx_graph %s outputs stale storages cdata %s to original memory state '
                          'for AclGraph{id: %s} with the current graph key{%s}, and the current memory state is {%s}.',
-                         self.name, other_graph_stale_storages, id(self.graph[graph_key]), graph_key, 
+                         self.name, other_graph_stale_storages, id(self.graph[graph_key]), graph_key,
                          LazyMessage(debug_mem_state))
             # Reset other graph live tensors to stale storages
             torch_npu._C._npu_setCheckpointPoolState(self.device, self._original_mem_state,
@@ -1234,6 +1241,12 @@ class AclGraph(object):
                     all_reconstructed_storages_ptr[output_i.untyped_storage().data_ptr()] = [output_i]
                 else:
                     all_reconstructed_storages_ptr[output_i.untyped_storage().data_ptr()].append(output_i)
+        # add reconstruct inputs to deleter
+        if self.config.get('clone_input', "1") == "1":
+            reconstructed_inputs = self.reconstruct_inputs(graph_key)
+            for idx, input_i in reconstructed_inputs.items():
+                if isinstance(input_i, torch.Tensor):
+                    reconstructed_outputs_to_add_deleter.append(input_i.untyped_storage()._cdata)
 
         # Currently we deallocate on instead of allowing stale recordings
         stale_storages: List[int] = []
@@ -1256,3 +1269,19 @@ class AclGraph(object):
         logger.debug('After reconstructing fx_graph %s outputs for graph key{%s}, '
                      'the memory state is {%s}.',
                      self.name, graph_key, LazyMessage(debug_mem_state))
+
+    def reconstruct_inputs(self, graph_key):
+        reconstructed_inputs = {}
+        # reconstruct input tensor based on tensor meta info.
+        for idx, input_meta in self._graphs_meta[graph_key].userinputs_meta.items():
+            input_ref = self._graphs_meta[graph_key].userinputs_weakref[idx]()
+            if input_ref is None or isinstance(input_ref, torch.Tensor):
+                input_i = reconstruct_from_tensor_metadata(input_meta)
+                # weakref of input_i will be None once replay is finished.
+                # No inputs will be alive cause no one will keep them.
+                self._graphs_meta[graph_key].userinputs_weakref[idx].swap_weakref(input_i)
+                reconstructed_inputs[idx] = input_i
+            else:
+                # other non tensor obj can be returned directly.
+                reconstructed_inputs[idx] = input_ref
+        return reconstructed_inputs
