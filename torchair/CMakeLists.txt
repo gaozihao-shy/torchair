@@ -21,8 +21,7 @@ foreach (COMPILE_FLAG ${CUSTOM_COMPILE_FLAGS})
     target_compile_options(_torchair PRIVATE ${COMPILE_FLAG})
 endforeach (COMPILE_FLAG)
 
-set_target_properties(_torchair PROPERTIES PREFIX "")
-set_target_properties(_torchair PROPERTIES LINK_FLAGS "-Wl,-rpath,$ORIGIN/")
+
 target_link_libraries(_torchair PRIVATE
         _abi_compat_ge_apis
         torch_libs
