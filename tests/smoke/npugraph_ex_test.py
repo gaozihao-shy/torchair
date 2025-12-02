@@ -23,6 +23,7 @@ class DsModelOutput:
     y_out3: torch.Tensor
     scale1_out3_view: torch.Tensor
 
+
 class NpugraphExTest(unittest.TestCase):
 
     def test_npugraph_ex_npu_fused_infer_attention_score(self):
@@ -76,7 +77,7 @@ class NpugraphExTest(unittest.TestCase):
 
         mm = Model().npu()
         eager_res1 = mm(query_prefill, query, key, value, scale, lengthq, length, length2, narrow_start)
-        eager_res2 = mm(query_prefill, query, key, value, scale, lengthq_new,  length_new, length2_new, narrow_start)
+        eager_res2 = mm(query_prefill, query, key, value, scale, lengthq_new, length_new, length2_new, narrow_start)
         self.assertFalse(torch.allclose(eager_res1, eager_res2))
 
         torch._dynamo.mark_static(query_prefill)
