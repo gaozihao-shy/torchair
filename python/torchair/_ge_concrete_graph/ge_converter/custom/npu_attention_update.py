@@ -8,6 +8,6 @@ def conveter_aten_attention_update_default(
         updateType: int = 0,
         meta_outputs: TensorSpec = None):
     """
-    NB: func: npu_attention_update(List[Tensor], List[Tensor], int updateType=0) -> Tensor
+    NB: func: npu_attention_update(List[Tensor], List[Tensor], int updateType=0) -> (Tensor, Tensor)
     """
     return ge.AttentionUpdate(lse, localOut, updateType=updateType)
