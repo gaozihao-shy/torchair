@@ -746,7 +746,7 @@ def _npu_backend(gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor],
     
     if compiler_config is None:
         compiler_config = CompilerConfig()
-    process_options_kwarg(compiler_config, kwargs)
+    _process_options_kwarg(compiler_config, kwargs)
     compiler = get_compiler(compiler_config)
 
     if os.getenv("TORCH_COMPILE_DEBUG", "0") == "1":
@@ -797,16 +797,21 @@ def get_npu_backend(*, compiler_config: CompilerConfig = None, custom_decomposit
     add_npu_patch(decompositions, compiler_config)
     return functools.partial(_npu_backend, compiler_config=compiler_config, decompositions=decompositions)
 
-def process_options_kwarg(config, kwargs):
+
+def _process_options_kwarg(config, kwargs):
     """
-    Processes the "options" parameter in kwargs, dynamically associates parameter keys with configuration attributes through mapping relationships, and raises an error for keys not in the whitelist.
+    Processes the "options" parameter from the input keyword arguments.
+    Dynamically maps parameter identifiers to their corresponding configuration attributes 
+    based on predefined mapping rules, and raises an error for any identifier not 
+    included in the allowed list.
 
     Args:
-        config: Configuration object to be updated
-        kwargs: Parameter dictionary to be processed
-    
+        config: Configuration object to be updated with valid option settings
+        kwargs: Parameter dictionary that may contain the "options" entry to be processed
+
     Raises:
-        ValueError: Raised when "options" contains keys not in the mapping
+        ValueError: Triggered when the "options" entry contains identifiers not specified 
+                    in the predefined mapping rules
     """
     
     # Process target parameter
@@ -829,6 +834,7 @@ def process_options_kwarg(config, kwargs):
             for part in parts[:-1]:
                 current = getattr(current, part)
             setattr(current, parts[-1], processed_value)
+
 
 def _dump_run_codegen(py_code: str):
     if os.getenv("TORCH_COMPILE_DEBUG", "0") == "1":

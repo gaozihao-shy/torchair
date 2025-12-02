@@ -1,5 +1,6 @@
 __all__ = []
 
+
 class _NpuGraphExConfig:
     """
     Config for NpuGraphEx option
@@ -15,13 +16,10 @@ class _NpuGraphExConfig:
         "force_eager": "debug.run_eagerly",
         "pattern_fusion_pass": "experimental_config.pattern_fusion_pass"
         
-        
-        # More mapping relationships can be extended here
     }
     OPTIONS_TO_CONFIG_TRANSFORMATIONS = {
 
         "inplace_pass": lambda x: not x,
-        # More mapping relationships transformmations can be extended here
     }
     ALLOWED_OPTIONS = set(OPTIONS_TO_CONFIG_MAP.keys())
 

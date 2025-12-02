@@ -9,6 +9,20 @@ import torchair
 torch._logging.set_logs(dynamo=logging.INFO)
 logger.setLevel(logging.DEBUG)
 
+
+@dataclass
+class DsModelOutput:
+    y_out: torch.Tensor
+    x_out: torch.Tensor
+    scale1_out: torch.Tensor
+    y1: torch.Tensor
+    x_out1: torch.Tensor
+    y_out2: torch.Tensor
+    scale1_out2: torch.Tensor
+    x_out3: torch.Tensor
+    y_out3: torch.Tensor
+    scale1_out3_view: torch.Tensor
+
 class NpugraphExTest(unittest.TestCase):
 
     def test_npugraph_ex_npu_fused_infer_attention_score(self):
@@ -20,7 +34,7 @@ class NpugraphExTest(unittest.TestCase):
                 pfa0, _ = torch_npu.npu_fused_infer_attention_score(
                     qp, k, v, num_heads=32,
                     input_layout="BNSD", scale=scale, softmax_lse_flag=False,
-                    actual_seq_lengths = actual_seq_lenq,
+                    actual_seq_lengths=actual_seq_lenq,
                     actual_seq_lengths_kv=actual_seq_len)
                 q = q * scale
                 ifa1, _ = torch_npu.npu_fused_infer_attention_score(
@@ -32,7 +46,7 @@ class NpugraphExTest(unittest.TestCase):
                 ifa2, _ = torch_npu.npu_fused_infer_attention_score(
                     q, k, v, num_heads=32,
                     input_layout="BNSD", scale=scale, softmax_lse_flag=False,
-                    actual_seq_lengths_kv=[66, 166, 266]) #actual_seq_len)
+                    actual_seq_lengths_kv=[66, 166, 266])
                 mm2 = ifa2.view([-1, ifa2.shape[-1]]).clone()
                 mmm = torch.mm(mm1, mm2) + pfa0.mean()
                 k = k * 1.1
@@ -42,7 +56,7 @@ class NpugraphExTest(unittest.TestCase):
                     input_layout="BNSD", scale=scale, softmax_lse_flag=False,
                     actual_seq_lengths_kv=actual_seq_len2)
                 add3 = ifa3[0]
-                add3 = torch.narrow(add3, -1, 32, 32) # narrow_start
+                add3 = torch.narrow(add3, -1, 32, 32)
                 res = add3 * mmm.mean()
                 return res
 
@@ -62,7 +76,7 @@ class NpugraphExTest(unittest.TestCase):
 
         mm = Model().npu()
         eager_res1 = mm(query_prefill, query, key, value, scale, lengthq, length, length2, narrow_start)
-        eager_res2 = mm(query_prefill, query, key, value, scale, lengthq_new,  length_new, length2_new, narrow_start)   
+        eager_res2 = mm(query_prefill, query, key, value, scale, lengthq_new,  length_new, length2_new, narrow_start)
         self.assertFalse(torch.allclose(eager_res1, eager_res2))
 
         torch._dynamo.mark_static(query_prefill)
@@ -96,7 +110,18 @@ class NpugraphExTest(unittest.TestCase):
                 y3, _, xOut3 = torch_npu.npu_add_rms_norm(x1, x2, weight)
                 yOut3, scale1Out3 = torch_npu.npu_dynamic_quant(y3.flatten(0, 1))
                 scale1Out3_view = scale1Out3.view(-1, 1)
-                return yOut, xOut, scale1Out, y1, xOut1, yOut2, scale1Out2, xOut3, yOut3, scale1Out3_view
+                return DsModelOutput(
+                    y_out=yOut,
+                    x_out=xOut,
+                    scale1_out=scale1Out,
+                    y1=y1,
+                    x_out1=xOut1,
+                    y_out2=yOut2,
+                    scale1_out2=scale1Out2,
+                    x_out3=xOut3,
+                    y_out3=yOut3,
+                    scale1_out3_view=scale1Out3_view
+                )
         model = DsModel()
         model_compile = torch.compile(model, backend="npugraph_ex")
 
@@ -139,7 +164,18 @@ class NpugraphExTest(unittest.TestCase):
                 y3, _, xOut3 = torch_npu.npu_add_rms_norm(x1, x2, weight)
                 yOut3, scale1Out3 = torch_npu.npu_dynamic_quant(y3.flatten(0, 1))
                 scale1Out3_view = scale1Out3.view(-1, 1)
-                return yOut, xOut, scale1Out, y1, xOut1, yOut2, scale1Out2, xOut3, yOut3, scale1Out3_view
+                return DsModelOutput(
+                    y_out=yOut,
+                    x_out=xOut,
+                    scale1_out=scale1Out,
+                    y1=y1,
+                    x_out1=xOut1,
+                    y_out2=yOut2,
+                    scale1_out2=scale1Out2,
+                    x_out3=xOut3,
+                    y_out3=yOut3,
+                    scale1_out3_view=scale1Out3_view
+                )
 
         model = DsModel()
         model_compile = torch.compile(model, backend="npugraph_ex", options={"pattern_fusion_pass": False})
@@ -261,7 +297,7 @@ class NpugraphExTest(unittest.TestCase):
             any("target: npu.npu_add_rms_norm_dynamic_quant.default" in log for log in cm.output),
             f"Expected no DEBUG log 'target: npu.npu_add_rms_norm_dynamic_quant.default' in logs: {cm.output}"
         )
-        
+
 
 
 if __name__ == '__main__':
