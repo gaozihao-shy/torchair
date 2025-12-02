@@ -80856,17 +80856,17 @@ def ClippedSwiglu(x: Tensor,
 
 @auto_convert_to_tensor([True, True], [False, False])
 def AttentionUpdate(lse: List[Tensor],
-                localOut: List[Tensor],
+                local_out: List[Tensor],
                 *, 
-                updateType: int = 0, 
+                update_type: int = 0, 
                 dependencies=[], 
                 node_name=None):
     """REG_OP(AttentionUpdate)\n
     .DYNAMIC_INPUT(lse, TensorType({DT_FLOAT}))\n
-    .DYNAMIC_INPUT(localOut, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
+    .DYNAMIC_INPUT(local_out, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
     .OUTPUT(out, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
     .OUTPUT(lse_out, TensorType({DT_FLOAT}))\n
-    .ATTR(updateType, Int, 0))\n
+    .ATTR(update_type, Int, 0))\n
     """
 
     op = get_default_ge_graph().op.add()
@@ -80881,7 +80881,7 @@ def AttentionUpdate(lse: List[Tensor],
     if not isinstance(lse, (tuple, list)):
         raise AssertionError
     
-    if not isinstance(localOut, (tuple, list)):
+    if not isinstance(local_out, (tuple, list)):
         raise AssertionError
 
     for i, lse_tensor in enumerate(lse):
@@ -80889,13 +80889,13 @@ def AttentionUpdate(lse: List[Tensor],
         op.input_desc.add().CopyFrom(lse_tensor.desc)
         op.input_desc[-1].name = "lse" + str(i)
 
-    for i, localOut_tensor in enumerate(localOut):
-        op.input.append(localOut_tensor.tensor)
-        op.input_desc.add().CopyFrom(localOut_tensor.desc)
-        op.input_desc[-1].name = "localOut" + str(i)
+    for i, local_out_tensor in enumerate(local_out):
+        op.input.append(local_out_tensor.tensor)
+        op.input_desc.add().CopyFrom(local_out_tensor.desc)
+        op.input_desc[-1].name = "local_out" + str(i)
 
     # process attrs
-    op.attr["updateType"].i = updateType
+    op.attr["update_type"].i = update_type
 
     # process outputs
     output_index = 0
