@@ -1,6 +1,7 @@
 from torchair._ge_concrete_graph.ge_converter.converter_utils import *
 from torchair.ge._ge_graph import torch_dtype_value_to_ge_type
 
+
 @declare_supported(
     [
         # 支持输入q、k、v，BSH三维格式,q:b=1, s=2048, h=40*128;k/v:b=1, s=2048, h=40*128;
