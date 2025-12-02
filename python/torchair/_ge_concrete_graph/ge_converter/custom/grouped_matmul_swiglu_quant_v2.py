@@ -14,6 +14,7 @@ from torchair._ge_concrete_graph.supported_declaration import _TypedTensor, F32,
 from torchair._ge_concrete_graph.utils import dtype_promote
 from torchair._ge_concrete_graph.ge_ir_pb2 import DataType as ProtoDataType
 
+
 def fill_empty_tensorlist(input_data, desired_dtype):
     if input_data is None:
         return [ge.Fill([0], ge.Cast(0., dst_type=desired_dtype))]
