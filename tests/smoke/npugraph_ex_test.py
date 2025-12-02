@@ -261,6 +261,7 @@ class NpugraphExTest(unittest.TestCase):
             any("target: npu.npu_add_rms_norm_dynamic_quant.default" in log for log in cm.output),
             f"Expected no DEBUG log 'target: npu.npu_add_rms_norm_dynamic_quant.default' in logs: {cm.output}"
         )
+        
 
 
 if __name__ == '__main__':
