@@ -1,16 +1,118 @@
+import sympy
 from collections import defaultdict
 import itertools
 from typing import Dict, List, Set, Any, Optional
 
-import logging
-import sympy
-import torch
-from npu_extension_for_inductor.common.symbols import Loop, AscExpr, DenseLoop
-from npu_extension_for_inductor.common.utils import StrRep, TypeUtils
-from npu_extension_for_inductor.ir import _Op, _Tensor
-from npu_extension_for_inductor.ir import IR as ir
 from torch._inductor.utils import IndentedBuffer
+from torch._inductor.codegen.common import CSEVariable
 from torch._inductor.virtualized import V
+from torch.utils._sympy.value_ranges import ValueRanges
+from npu_extension_for_inductor.common.symbols import Loop, AscExpr, DenseLoop
+from npu_extension_for_inductor.common.utils import StrRep
+from npu_extension_for_inductor.common.symbols import Loop
+
+
+class _Track:
+    def __init__(self, name, parent=None):
+        self.__dict__["name"] = f"{parent.name}.{name}" if parent else name
+        self.__dict__["_parent"] = parent
+        self.__dict__["_root"] = parent.root if parent else self
+        if not parent:
+            self.__dict__["attrs"] = {}
+
+    def __getattr__(self, item):
+        self.__dict__[item] = _Track(item, self)
+        return self.__dict__[item]
+
+    def __setattr__(self, key, value):
+        self.__dict__[key] = _Track(key, self)
+        self._root.attrs[self.__dict__[key].name] = value
+
+    @property
+    def parent(self):
+        return self._parent
+
+    @property
+    def root(self):
+        return self._root
+
+
+class _Tensor(CSEVariable):
+    def __init__(self, v: _Track):
+        assert isinstance(v, _Track)
+        assert isinstance(v.parent, _Op)
+        super().__init__(v.name, ValueRanges.unknown())
+        self.op: _Op = v.parent
+        self._v = v
+
+    def as_loop(self, loop: Loop):
+        self._v.axis = loop.asc_axis
+        self._v.size = loop.asc_size
+        self._v.strides = loop.asc_stride
+        if loop.offset is not None and str(loop.offset) != "0":
+            self._v.offset = loop.asc_offset
+
+        private_name = self.name.replace(f'{self.op.name}.', '')
+        if not loop.is_contiguous():
+            self.op.set_private_attr(f'not_contiguous', True)
+        self.op.set_private_attr(f'{private_name}.size', loop.hint_size)
+        self.op.set_private_attr(f'{private_name}.strides', loop.hint_stride)
+        self.op.set_private_attr(f'{private_name}.offset', loop.hint_offset)
+        return self
+
+    def __str__(self):
+        return self.name
+
+    def __repr__(self):
+        return self.name
+
+
+class _Scalar:
+    def __init__(self, cse: _Tensor, max_value: sympy.Symbol, check: bool = True):
+        self.cse = cse
+        self.max_value = max_value
+        self.check = check
+
+
+class _Op(_Track):
+    def __init__(self, type, name):
+        super().__init__(name)
+        self.__dict__['_op'] = type
+        self.__dict__['private_attrs'] = {}
+
+    @property
+    def op_type(self):
+        return self._op
+
+    @property
+    def order(self):
+        return self.get_private_attr('order')
+
+    @property
+    def supported(self):
+        return not self.get_private_attr('is_unsupported')
+
+    def get_attr(self, name):
+        attr_name = f'{self.name}.{name}'
+        if attr_name in self.attrs:
+            return self.attrs[attr_name]
+        return None
+
+    def get_private_attr(self, name):
+        if name in self.private_attrs:
+            return self.private_attrs[name]
+        return None
+
+    def set_private_attr(self, name, value):
+        self.private_attrs[name] = value
+
+    def codegen(self, graph):
+        from torch._inductor.utils import IndentedBuffer
+        buffer = IndentedBuffer()
+        buffer.writeline(f"{self.name} = ascir.ops.{self._op}('{graph}/{self.name}', {graph})")
+        for k, v in self.attrs.items():
+            buffer.writeline(f"{k} = {repr(v)}")
+        return buffer.getvalue()
 
 
 class ASCGraph:
@@ -98,12 +200,14 @@ class ASCGraph:
         outer_name = outer_name or name
         self.inputs.append(name)
         self.inputs_outer.append(outer_name)
+        from npu_extension_for_inductor import asc_ops as ir
         return ir.data(name=name, dtype=dtype, index=len(self.inputs) - 1)
 
     def output(self, name, dtype, *, src, outer_name=None):
         outer_name = outer_name or name
         self.outputs.append(name)
         self.outputs_outer.append(outer_name)
+        from npu_extension_for_inductor import asc_ops as ir
         return ir.output(name=name, dtype=dtype, src=src, index=len(self.outputs) - 1)
 
     def size(self, name):

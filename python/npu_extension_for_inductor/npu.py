@@ -1,18 +1,14 @@
 from collections import OrderedDict
 import dataclasses
-import functools
 import itertools
 import contextlib
 import logging
 import os
 from typing import List, Iterable, Dict, Union, Set, Optional
-from unittest.mock import patch
 
 from npu_extension_for_inductor.common.asc_graph import ASCGraph, FusedASCGraph
 from npu_extension_for_inductor.common.symbols import Axis
 from npu_extension_for_inductor.common.debug import _left_align_lines, OP_SUMMARY
-from npu_extension_for_inductor.common.utils import camel_to_snake
-from sympy import symbols, simplify, Eq
 
 import sympy
 
@@ -23,14 +19,11 @@ from torch._inductor.ir import LoopBody
 from torch._inductor.scheduler import BaseSchedulerNode, BaseScheduling, SchedulerNode, FusedSchedulerNode
 from torch._inductor.utils import get_kernel_metadata, get_fused_kernel_name
 from torch._inductor.virtualized import V
-from torch._inductor.codegen.common import (
-    IndentedBuffer,
-    SizeArg, Kernel, OpOverrides,
-)
+from torch._inductor.codegen.common import IndentedBuffer, Kernel
 from npu_extension_for_inductor.common.symbols import AscExpr, Loop, DenseLoop
 from npu_extension_for_inductor.common.utils import TypeUtils
-from npu_extension_for_inductor.ir import IR as ir, _Tensor, _Scalar
-from npu_extension_for_inductor.ir import UBConcat
+from npu_extension_for_inductor.common.asc_graph import _Tensor, _Scalar
+from npu_extension_for_inductor import asc_ops as ir
 from npu_extension_for_inductor.asc_overrides import NPUOverrides
 
 
@@ -55,7 +48,7 @@ class ASCBuffer:
     def asc_dtype(self):
         return TypeUtils.torch_to_asc(self.dtype)
 
-    def bind(self, src):
+    def bind(self, src: _Tensor) -> _Tensor:
         src.op.set_private_attr(f'layout.device', self.device)
         src.op.set_private_attr(f'layout.dtype', self.dtype)
         src.op.set_private_attr(f'layout.size', self.size)
@@ -109,7 +102,6 @@ class NPUKernel(Kernel):
         self._subgraphs: List[ASCGraph] = []
         self._indirect_to_scalar: Dict[str, _Scalar] = dict()
         self._current_loop = None
-        self._current_input_index = 0
         self._asc_buffer: Dict[str:ASCBuffer] = {}
         self._torch_arg_wrappers = dict()
         self._nodes = nodes
@@ -199,7 +191,6 @@ class NPUKernel(Kernel):
             asc_axis_range = [1]
         loop = DenseLoop(axis=asc_axis, size=asc_axis_range)
         self._subgraphs.append(ASCGraph(name=f"graph{len(self._subgraphs)}"))
-        self._current_input_index = 0
         self.graph.set_current_loop(loop)
         for axis, axis_range in zip(asc_axis, asc_axis_range):
             self.graph.axis(axis.name, axis_range)
@@ -432,22 +423,7 @@ class NPUKernel(Kernel):
             f.write(content)
 
     def load(self, name: str, index: sympy.Expr):
-        ir_data = self.current_node.node.data
-        if isinstance(ir_data, UBConcat):
-            sizes = self.contiguous_loop.size[:]
-            concat_size = ir_data.output_concat_dim_size
-            for i, size in enumerate(self.contiguous_loop.size):
-                coeff = size.coeff(concat_size)
-                if str(coeff) != '0':
-                    sizes[i] = coeff * ir_data.input_concat_dim_sizes[self._current_input_index]
-        else:
-            sizes = self.contiguous_loop.size
-        self._current_input_index += 1
-        scalars: Dict[str, _Scalar] = self._get_npu_scalar(index)
-        if len(scalars):
-            return ir.load_indirect(self._load_indirect_buffer(name), *[v.cse for v in scalars.values()],
-                                    expr=str(index),
-                                    syms=[f"{str(k)}={str(v.cse)}(\\<{v.max_value})" for k, v in scalars.items()])
+        sizes = self.contiguous_loop.size
 
         data, loop = self._load_buffer(name, self._index_to_loop(index, sizes=sizes))
         offset = loop.zero_offset_()
@@ -634,31 +610,7 @@ class NPUScheduling(BaseScheduling):
         if not all([isinstance(node, (SchedulerNode, FusedSchedulerNode)) for node in [node1, node2]]):
             return False
 
-        def get_concat_nodes(node: BaseSchedulerNode):
-            concats = []
-            for n in node.get_nodes():
-                if hasattr(n, 'node') and hasattr(n.node, 'data') and isinstance(n.node.data, UBConcat):
-                    concats.append(n)
-            return concats
-
-        n1_concats = get_concat_nodes(node1)
-        n2_concats = get_concat_nodes(node2)
-
-        if len(n1_concats) > 1 or len(n2_concats) > 1:
-            return False
-
-        if len(n1_concats) == len(n2_concats):
-            return False
-
-        def is_user(src: BaseSchedulerNode, dst: BaseSchedulerNode):
-            for node in src.get_nodes():
-                if node.users is None:
-                    continue
-                if node.users and any([user.node == dst for user in node.users]):
-                    return True
-            return False
-
-        return is_user(node2, n1_concats[0]) if n1_concats else is_user(node1, n2_concats[0])
+        return False
 
     def can_fuse_vertical(self, node1: BaseSchedulerNode, node2: BaseSchedulerNode):
         return self._fuse_judge.can_fuse_vertical(node1, node2) or self.can_fuse_npu(node1, node2)
@@ -681,7 +633,7 @@ class NPUScheduling(BaseScheduling):
         """
         Generate a kernel given a list of pre-fused nodes.
         """
-        wrapper: WrapperCodeGen = V.graph.wrapper_code
+        wrapper: PythonWrapperCodegen = V.graph.wrapper_code
         comments = _node_comment(nodes)
         for comment in comments:
             wrapper.writeline(comment)

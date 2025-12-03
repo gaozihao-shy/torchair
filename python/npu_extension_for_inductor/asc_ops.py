@@ -1,203 +1,241 @@
+from typing import List
+import torch
 from torch._inductor.virtualized import V
 from npu_extension_for_inductor.common.utils import TypeUtils
-import torch
+from npu_extension_for_inductor.common.asc_graph import _Tensor, _Op, ASCGraph
 
 
+class _AscOpWrapper:
+    def __init__(self, f):
+        self._op = f.__name__
+        self._f = f
+
+    def _set_loop(self, tensors, loop=None):
+        if self._op in ["data", "output", "workspace"]:
+            return
+        loop = loop if loop else V.kernel.contiguous_loop
+        tensors: List[_Tensor] = tensors if isinstance(tensors, (list, tuple)) else [tensors]
+        for tensor in tensors:
+            tensor.as_loop(loop)
+
+    def __call__(self, *args, loop=None, **kwargs):
+        args = [TypeUtils.torch_to_asc(arg) if isinstance(arg, torch.dtype) else arg for arg in args]
+        kwargs = {k: TypeUtils.torch_to_asc(v) if isinstance(v, torch.dtype) else v for k, v in kwargs.items()}
+        graph: ASCGraph = V.kernel.graph
+        cache_key = f"{self._op}({args},{loop},{kwargs})"
+        if cache_key in graph.op_cache:
+            return graph.op_cache[cache_key]
+        tensors = self._f(*args, **kwargs)
+        if isinstance(tensors, (list, tuple)):
+            tensors = (_Tensor(t) if not isinstance(t, _Tensor) else t for t in tensors)
+            self._set_loop(tensors, loop)
+            graph.op_cache[cache_key] = tensors
+            return tensors
+        tensor = _Tensor(tensors) if not isinstance(tensors, _Tensor) else tensors
+        self._set_loop(tensor, loop)
+        graph.op_cache[cache_key] = tensor
+        return tensor
+
+
+def asc_ops(fn):
+    def wrapper(*args, **kwargs):
+        return _AscOpWrapper(fn)(*args, **kwargs)
+    return wrapper
+
+
+def Op(t) -> _Op:
+    return V.kernel.graph.add_op(t)
+
+
+@asc_ops
 def abs(x):
-    graph = V.kernel.graph
-    op = graph.add_op("Abs")
+    op = Op("Abs")
     op.x = x
     return op.y
 
 
+@asc_ops
 def add(x1, x2):
-    graph = V.kernel.graph
-    op = graph.add_op("Add")
+    op = Op("Add")
     op.x1 = x1
     op.x2 = x2
     return op.y
 
 
+@asc_ops
 def sub(x1, x2):
-    graph = V.kernel.graph
-    op = graph.add_op("Sub")
+    op = Op("Sub")
     op.x1 = x1
     op.x2 = x2
     return op.y
 
 
+@asc_ops
 def lt(x1, x2):
-    graph = V.kernel.graph
-    op = graph.add_op("Lt")
+    op = Op("Lt")
     op.x1 = x1
     op.x2 = x2
     return op.y
 
 
+@asc_ops
 def ge(x1, x2):
-    graph = V.kernel.graph
-    op = graph.add_op("Ge")
+    op = Op("Ge")
     op.x1 = x1
     op.x2 = x2
     return op.y
 
 
+@asc_ops
 def gt(x1, x2):
-    graph = V.kernel.graph
-    op = graph.add_op("Gt")
+    op = Op("Gt")
     op.x1 = x1
     op.x2 = x2
     return op.y
 
 
+@asc_ops
 def mul(x1, x2):
-    graph = V.kernel.graph
-    op = graph.add_op("Mul")
+    op = Op("Mul")
     op.x1 = x1
     op.x2 = x2
     return op.y
 
 
+@asc_ops
 def sigmoid(x):
-    graph = V.kernel.graph
-    op = graph.add_op("Sigmoid")
+    op = Op("Sigmoid")
     op.x = x
     return op.y
 
 
+@asc_ops
 def sqrt(x):
-    graph = V.kernel.graph
-    op = graph.add_op("Sqrt")
+    op = Op("Sqrt")
     op.x = x
     return op.y
 
 
+@asc_ops
 def log(x):
-    graph = V.kernel.graph
-    op = graph.add_op("Ln")
+    op = Op("Ln")
     op.x = x
     return op.y
 
 
+@asc_ops
 def rsqrt(x):
-    graph = V.kernel.graph
-    op = graph.add_op("Rsqrt")
+    op = Op("Rsqrt")
     op.x = x
     return op.y
 
 
+@asc_ops
 def maximum(x1, x2):
-    graph = V.kernel.graph
-    op = graph.add_op("Maximum")
+    op = Op("Maximum")
     op.x1 = x1
     op.x2 = x2
     return op.y
 
 
+@asc_ops
 def exp(x):
-    graph = V.kernel.graph
-    op = graph.add_op("Exp")
+    op = Op("Exp")
     op.x = x
     return op.y
 
 
+@asc_ops
 def broadcast(x):
-    graph = V.kernel.graph
-    op = graph.add_op("Broadcast")
+    op = Op("Broadcast")
     op.x = x
     return op.y
 
 
+@asc_ops
 def reciprocal(x):
-    graph = V.kernel.graph
-    op = graph.add_op("Reciprocal")
+    op = Op("Reciprocal")
     op.x = x
     return op.y
 
 
+@asc_ops
 def truediv(x1, x2):
-    graph = V.kernel.graph
     if x1 == '1':
         return reciprocal(x2)
-    op = graph.add_op("TrueDiv")
+    op = Op("TrueDiv")
     op.x1 = x1
     op.x2 = x2
     return op.y
 
 
+@asc_ops
 def div(x1, x2):
     return truediv(x1, x2)
 
 
+@asc_ops
 def cast(x, *, dst, src=None, use_compute_types=True):
-    graph = V.kernel.graph
-    op = graph.add_op("Cast")
+    op = Op("Cast")
     op.x = x
     op.y.dtype = dst
     return op.y
 
 
-def concat(*x):
-    graph = V.kernel.graph
-    op = graph.add_op("Concat")
-    op.x = list(x)
-    return op.y
-
-
+@asc_ops
 def constant(value: str, dtype):
-    graph = V.kernel.graph
-    op = graph.add_op("Scalar")
+    op = Op("Scalar")
     op.attr.ir_attr.value = value
     op.y.dtype = dtype
     return op.y
 
 
+@asc_ops
 def reduction(x, *, reduce_type):
-    graph = V.kernel.graph
-    op = graph.add_op(reduce_type.capitalize())
+    op = Op(reduce_type.capitalize())
     op.x = x
     op.set_private_attr("compute_type", "reduce")
     return op.y
 
 
+@asc_ops
 def data(*, name, dtype, index):
     # drop name for stable cache hint
-    graph = V.kernel.graph
-    op = graph.add_op("Data")
+    op = Op("Data")
     op.attr.ir_attr.index = index
     op.y.dtype = dtype
     return op.y
 
 
+@asc_ops
 def output(*, name, src, dtype, index):
     # drop name for stable cache hint
-    graph = V.kernel.graph
-    op = graph.add_op("Output")
+    op = Op("Output")
     op.attr.ir_attr.index = index
     op.x = src
     op.y.dtype = dtype
     return op.y
 
 
+@asc_ops
 def workspace(*, name, src, dtype):
-    graph = V.kernel.graph
-    op = graph.add_op("Workspace", name=name)
+    op = Op("Workspace", name=name)
     op.x = src
     op.y.dtype = dtype
     return op.y
 
 
+@asc_ops
 def load(buffer, *, offset):
-    graph = V.kernel.graph
-    op = graph.add_op("Load")
+    op = Op("Load")
     if offset is not None:
         op.attr.ir_attr.offset = offset
     op.x = buffer
     return op.y
 
 
+@asc_ops
 def store(value):
-    graph = V.kernel.graph
-    op = graph.add_op("Store")
+    op = Op("Store")
     op.x = value
     return op.y

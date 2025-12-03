@@ -1,16 +1,11 @@
 import sympy
-from torch._inductor.virtualized import V
-from torch._inductor.codegen.common import OpOverrides
-from npu_extension_for_inductor.ir import IR as ir
-from typing import Callable, Optional, Union, Any
-import functools
-import sympy
 import torch
-from torch._inductor.virtualized import V
+
+from typing import Callable, Optional, Union, Any
+from torch._inductor.codegen.common import OpOverrides
 from torch._inductor.ir import ReductionType, StoreMode
-from npu_extension_for_inductor.ir import _Tensor as T
-from npu_extension_for_inductor.ir import IR as ir
-from npu_extension_for_inductor.common.utils import TypeUtils
+from npu_extension_for_inductor.common.asc_graph import _Tensor as T
+from npu_extension_for_inductor import asc_ops as ir
 
 
 class NPUOverrides(OpOverrides):

@@ -6,9 +6,8 @@ from collections import defaultdict
 import contextlib
 from typing import Iterable, Dict, List, Set, Union
 
-from npu_extension_for_inductor.common.asc_graph import ASCGraph, FusedASCGraph
+from npu_extension_for_inductor.common.asc_graph import ASCGraph, FusedASCGraph, _Op, _Tensor
 from npu_extension_for_inductor.common.utils import StrRep
-from npu_extension_for_inductor.ir import _Op, _Tensor
 
 
 class _OpVisitor:

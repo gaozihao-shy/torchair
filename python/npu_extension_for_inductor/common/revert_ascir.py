@@ -5,8 +5,7 @@ import logging
 from typing import List
 import torch
 import sympy
-from npu_extension_for_inductor.common.asc_graph import ASCGraph
-from npu_extension_for_inductor.ir import _Track
+from npu_extension_for_inductor.common.asc_graph import ASCGraph, _Track
 from torch._inductor.utils import IndentedBuffer
 
 
