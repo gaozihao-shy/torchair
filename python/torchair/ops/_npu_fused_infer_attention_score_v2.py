@@ -282,6 +282,7 @@ def get_value_d(block_table, value, query, query_layout, num_kv_heads):
 
 
 def get_change_d_scale_v2(value, value_dtype):
+    import torch_npu
     change_d_scale = 1
 
     if value is None:
