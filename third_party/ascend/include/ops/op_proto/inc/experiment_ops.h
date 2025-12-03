@@ -3822,7 +3822,7 @@ REG_OP(ClippedSwiglu)
 * @par Inputs:
 * Two inputs, including:
 * @li lse: Tensor list. Type is float32.
-* @li localOut: Tensor list. Type is float32, float16, bfloat16.
+* @li loca_out: Tensor list. Type is float32, float16, bfloat16.
 
 * @par Outputs:
 * One output, including:
