@@ -3822,7 +3822,7 @@ REG_OP(ClippedSwiglu)
 * @par Inputs:
 * Two inputs, including:
 * @li lse: Tensor list. Type is float32.
-* @li loca_out: Tensor list. Type is float32, float16, bfloat16.
+* @li local_out: Tensor list. Type is float32, float16, bfloat16.
 
 * @par Outputs:
 * One output, including:
@@ -3836,7 +3836,7 @@ REG_OP(ClippedSwiglu)
 */
 REG_OP(AttentionUpdate)
     .DYNAMIC_INPUT(lse, TensorType({DT_FLOAT}))
-    .DYNAMIC_INPUT(loca_out, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .DYNAMIC_INPUT(local_out, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .OUTPUT(out, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .OUTPUT(lse_out, TensorType({DT_FLOAT}))
     .ATTR(update_type, Int, 0)
