@@ -3831,7 +3831,7 @@ REG_OP(ClippedSwiglu)
 
 * @par Attributes:
 * One attributes, including:
-* @li updateType: An optional int. The update type, value is 0 or 1, default is 0.
+* @li update_type: An optional int. The update type, value is 0 or 1, default is 0.
 
 */
 REG_OP(AttentionUpdate)
