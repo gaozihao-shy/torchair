@@ -439,16 +439,6 @@ class NPUKernel(Kernel):
             load = getattr(ir, op.kind)(load, loop=op.dst)
         return load
 
-    def store_reduction(self, name, index, value: Reduction):
-        reduce_dims, loop = self._get_reduce_dims_and_loop(index)
-        reduction = ir.reduction(value.value, reduce_type=value.reduction_type, loop=loop)
-        reduction = ir.cast(reduction, dst=value.dtype)
-
-        store = ir.store(reduction, loop=loop)
-        value.src = self._store_buffer(name, store)
-        self.cse.store_cache.pop(name)  # Inductor cse always cache value, but we don't want to cache it
-        return store
-
     def store(self, name, index, value, mode=None):
         store = ir.store(value, loop=self._index_to_loop(index))
         self._store_buffer(name, store)
@@ -456,7 +446,18 @@ class NPUKernel(Kernel):
         return store
 
     def reduction(self, dtype, src_dtype, reduction_type, value):
-        return Reduction(dtype, src_dtype, reduction_type, value, '')
+        reduction = ir.reduction(value, reduce_type=reduction_type)
+        reduction.dtype = dtype
+        return reduction
+
+    def store_reduction(self, name, index, reduction: _Tensor):
+        reduce_dims, loop = self._get_reduce_dims_and_loop(index)
+        reduction.as_loop(loop)
+
+        store = ir.store(reduction, loop=loop)
+        self._store_buffer(name, store)
+        self.cse.store_cache.pop(name)  # Inductor cse always cache value, but we don't want to cache it
+        return store
 
     def rename_indexing(self, index) -> sympy.Expr:
         if isinstance(index, sympy.Symbol) and index.name.startswith("s"):

@@ -8,7 +8,7 @@ from torch._inductor.codegen.common import CSEVariable
 from torch._inductor.virtualized import V
 from torch.utils._sympy.value_ranges import ValueRanges
 from npu_extension_for_inductor.common.symbols import Loop, AscExpr, DenseLoop
-from npu_extension_for_inductor.common.utils import StrRep
+from npu_extension_for_inductor.common.utils import StrRep, TypeUtils
 from npu_extension_for_inductor.common.symbols import Loop
 
 
@@ -44,6 +44,9 @@ class _Tensor(CSEVariable):
         super().__init__(v.name, ValueRanges.unknown())
         self.op: _Op = v.parent
         self._v = v
+
+    def set_dtype(self, dtype):
+        self._v.dtype = TypeUtils.torch_to_asc(dtype)
 
     def as_loop(self, loop: Loop):
         self._v.axis = loop.asc_axis

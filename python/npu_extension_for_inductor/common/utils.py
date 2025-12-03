@@ -84,7 +84,7 @@ class TypeUtils:
 
     @classmethod
     def torch_to_asc(cls, dtype):
-        if dtype is None:
+        if dtype is None or not isinstance(dtype, torch.dtype):
             return dtype
         type_str = str(dtype).split('torch.')[-1]
         type_str = 'uint8' if type_str == 'bool' else type_str  # bool is uint8 in asc
