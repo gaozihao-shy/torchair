@@ -574,8 +574,8 @@ class AclGraphSt(unittest.TestCase):
             self.assertEqual(miss_inplaced_bytes(), 0)
 
 
-@unittest.skipIf(torch.__version__ < "2.6", "torch.ops.higher_order.auto_functionalized_v2 is unsupported when torch < 2.6")
-    def test_multiple_mutations(self):
+    @unittest.skipIf(torch.__version__ < "2.6", "torch.ops.higher_order.auto_functionalized_v2 is unsupported when torch < 2.6")
+    def test_npugraph_ex_multiple_mutations(self):
         ReinplaceCounters.clear()
 
         def f(x, out):
@@ -592,7 +592,7 @@ class AclGraphSt(unittest.TestCase):
         self.assertEqual(num_reinplacing_failures(), 0)
     
     @unittest.skipIf(torch.__version__ < "2.6", "torch.ops.higher_order.auto_functionalized_v2 is unsupported when torch < 2.6")
-    def test_multiple_intermediate(self):
+    def test_npugraph_ex_multiple_intermediate(self):
         ReinplaceCounters.clear()
 
         def f(x):
@@ -609,7 +609,7 @@ class AclGraphSt(unittest.TestCase):
         self.assertEqual(num_reinplacing_failures(), 0)
     
     @unittest.skipIf(torch.__version__ < "2.6", "torch._dynamo.utils.ReinplaceCounters and torch._dynamo.utils.ReInplaceTrigger is unsupported when torch < 2.6")
-    def test_multi_output_intermeditate(self):
+    def test_npugraph_ex_multi_output_intermeditate(self):
         ReinplaceCounters.clear()
 
         def f(x):
@@ -626,7 +626,7 @@ class AclGraphSt(unittest.TestCase):
         self.assertEqual(miss_inplaced_bytes(), 0)
     
     @unittest.skipIf(torch.__version__ < "2.6", "torch.ops.higher_order.auto_functionalized_v2 is unsupported when torch < 2.6")
-    def test_lists_functionalize_v2(self):
+    def test_npugraph_ex_lists_functionalize_v2(self):
         ReinplaceCounters.clear()
         with inductor_config.patch({"enable_auto_functionalized_v2": True}):
             
@@ -654,7 +654,7 @@ class AclGraphSt(unittest.TestCase):
             self.assertEqual(miss_inplaced_bytes(), 0)
 
     @unittest.skipIf(torch.__version__ < "2.6", "torch._dynamo.utils.ReinplaceCounters and torch._dynamo.utils.ReInplaceTrigger is unsupported when torch < 2.6")
-    def test_lists_old_functionalize(self):
+    def test_npugraph_ex_lists_old_functionalize(self):
         ReinplaceCounters.clear()
         with inductor_config.patch({"enable_auto_functionalized_v2": False}):
 

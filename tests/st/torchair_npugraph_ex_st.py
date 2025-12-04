@@ -13,6 +13,7 @@ import torchair
 from torchair.core.utils import logger
 from torchair.inference._cache_compiler import CompiledModel, ModelCacheSaver
 from torchair._acl_concrete_graph.utils import reconstruct_args_kwargs, WeakRef, LazyMessage
+
 from torchair_st_stub_aclgraph_utils import (
     StubNpu,
     patch_ops_npu_module,
@@ -260,11 +261,11 @@ class AclGraphSt(unittest.TestCase):
 
         with capture_logger() as stdout:
             model(x, y, 0)
-        self.assertTrue("Record all created sym expr and fx node" in stdout.getvalue())
+        self.assertIn("Record all created sym expr and fx node", stdout.getvalue())
 
         with capture_logger() as stdout:
             model(x, y, 1)
-        self.assertTrue("Record all created sym expr and fx node" in stdout.getvalue())
+        self.assertIn("Record all created sym expr and fx node", stdout.getvalue())
 
     def test_npugraph_ex_dynamic_sym_in_tensor(self):
         class Model(torch.nn.Module):
@@ -273,9 +274,9 @@ class AclGraphSt(unittest.TestCase):
                 self.linear1 = torch.nn.Linear(3, 3)
                 self.linear2 = torch.nn.Linear(3, 3)
 
-            def forward(self, input):
-                ln1 = self.linear1(input)
-                ln2 = self.linear2(input)
+            def forward(self, x):
+                ln1 = self.linear1(x)
+                ln2 = self.linear2(x)
                 return ln1 + ln2
 
         model = Model()
@@ -287,7 +288,7 @@ class AclGraphSt(unittest.TestCase):
         x2 = torch.randn([5, 3])
         res = model(x2)
         second_model_id = id(model)
-        self.assertTrue(first_model_id == second_model_id)
+        self.assertEqual(first_model_id, second_model_id)
 
 
     def test_npugraph_ex_unsupported_dump(self):
@@ -500,7 +501,6 @@ class AclGraphSt(unittest.TestCase):
         dumped_py_file_list = get_dumped_py_file_list('./')
         dumped_py_file_list.sort(
             key=lambda file_name: os.path.getmtime(os.path.join('./', file_name)))
-        assert dumped_py_file_list.__len__() > 0
         file_name = os.path.join('./', dumped_py_file_list[-1])
 
         with open(file_name, 'r') as f:
@@ -560,7 +560,7 @@ class AclGraphSt(unittest.TestCase):
         for key in {"tag1"}:
             self.assertTrue(_check_same_tensor_meta(kwargs[key], out_kwargs[key]))
         for key in {"tag3", "tag40", "tag41", "tag42"}:
-            self.assertTrue(kwargs[key] == out_kwargs[key])
+            self.assertEqual(kwargs[key], out_kwargs[key])
 
     def test_weak_ref(self):
         a = torch.randn(2, 3)
@@ -578,7 +578,7 @@ class AclGraphSt(unittest.TestCase):
                 cosine_sim_val = F.cosine_similarity(ref_out[idx], ori_list[idx])
                 self.assertTrue(cosine_sim_val.min().item() >= 0.9999)
             else:
-                self.assertTrue(ref_out[idx] == ori_list[idx])
+                self.assertEqual(ref_out[idx], ori_list[idx])
         del ref_out
 
         a2 = torch.randn(3, 2)
@@ -592,7 +592,7 @@ class AclGraphSt(unittest.TestCase):
                 cosine_sim_val = F.cosine_similarity(ref_out[idx], ori_list[idx])
                 self.assertTrue(cosine_sim_val.min().item() >= 0.9999)
             else:
-                self.assertTrue(ref_out[idx] == ori_list[idx])
+                self.assertEqual(ref_out[idx], ori_list[idx])
         del ref_out
 
         del a, b, c, d, a2

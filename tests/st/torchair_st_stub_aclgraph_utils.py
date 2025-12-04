@@ -183,6 +183,7 @@ class StubStream:
 
     def synchronize(self):
         pass
+        
 
 class StubStreams:
 

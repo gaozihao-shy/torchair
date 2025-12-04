@@ -1,5 +1,6 @@
 __all__ = []
 
+
 class _NpuGraphExConfig:
     """
     Config for NpuGraphEx option
@@ -29,6 +30,7 @@ class _NpuGraphExConfig:
 
     def __init__(self) -> None:
         super(_NpuGraphExConfig, self).__init__()
+        
 
 def _process_kwargs_options(config, kwargs):
     """
