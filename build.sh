@@ -72,7 +72,7 @@ build_torchair() {
 
   local RELEASE_PATH="${TORCHAIR_ROOT}/output"
   mkdir -pv "${RELEASE_PATH}"
-  mv "${TORCHAIR_ROOT}/build/dist/dist/${PACKAGE_NAME}" ${RELEASE_PATH}
+  # mv "${TORCHAIR_ROOT}/build/dist/dist/${PACKAGE_NAME}" ${RELEASE_PATH}
 }
 
 install_torchair() {
@@ -84,7 +84,7 @@ install_torchair() {
 run_test() {
   local TYPE="$1"
 
-  local CMAKE_PATH="${TORCHAIR_ROOT}/tests/build"
+  # local CMAKE_PATH="${TORCHAIR_ROOT}/tests/build"
   mkdir -pv "${CMAKE_PATH}"
   cd "${CMAKE_PATH}" && cmake .. -DCMAKE_BUILD_TYPE=GCOV -DTORCHAIR_INSTALL_DST=${CMAKE_PATH}/${TYPE}/torchair -DPYTHON_BIN_PATH=${PYTHON_BIN_PATH}
 
