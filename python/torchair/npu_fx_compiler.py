@@ -35,7 +35,7 @@ from torchair.core._concrete_graph import ConcreteGraphBase, ValuePack, _is_syml
 from torchair.core.utils import logger
 from torchair.ge._ge_graph import is_sym, _torch_tensor_to_ge_const
 from torchair.configs.compiler_config import CompilerConfig, _check_config_support
-from torchair.configs.npugraphex_config import _NpuGraphExConfig
+from torchair.configs.npugraphex_config import _process_kwargs_options
 from torchair.fx_summary import _summarize_fx_graph
 from torchair.fx_dumper import _NpuFxDumper
 from torchair._utils.custom_aot_functions import aot_module_simplified_joint
@@ -746,7 +746,7 @@ def _npu_backend(gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor],
     
     if compiler_config is None:
         compiler_config = CompilerConfig()
-    _process_options_kwarg(compiler_config, kwargs)
+    _process_kwargs_options(compiler_config, kwargs)
     compiler = get_compiler(compiler_config)
 
     if os.getenv("TORCH_COMPILE_DEBUG", "0") == "1":
@@ -796,44 +796,6 @@ def get_npu_backend(*, compiler_config: CompilerConfig = None, custom_decomposit
 
     add_npu_patch(decompositions, compiler_config)
     return functools.partial(_npu_backend, compiler_config=compiler_config, decompositions=decompositions)
-
-
-def _process_options_kwarg(config, kwargs):
-    """
-    Processes the "options" parameter from the input keyword arguments.
-    Dynamically maps parameter identifiers to their corresponding configuration attributes 
-    based on predefined mapping rules, and raises an error for any identifier not 
-    included in the allowed list.
-
-    Args:
-        config: Configuration object to be updated with valid option settings
-        kwargs: Parameter dictionary that may contain the "options" entry to be processed
-
-    Raises:
-        ValueError: Triggered when the "options" entry contains identifiers not specified 
-                    in the predefined mapping rules
-    """
-    
-    # Process target parameter
-    if "options" in kwargs:
-        options = kwargs["options"]
-        for option in options:
-            if option not in _NpuGraphExConfig.ALLOWED_OPTIONS:
-                raise ValueError(f"Invalid option '{option}', allowed options: {sorted(_NpuGraphExConfig.ALLOWED_OPTIONS)}")
-
-            option_value = options[option]
-            if option in _NpuGraphExConfig.OPTIONS_TO_CONFIG_TRANSFORMATIONS:
-                transform_func = _NpuGraphExConfig.OPTIONS_TO_CONFIG_TRANSFORMATIONS[option]
-                processed_value = transform_func(option_value)
-            else:
-                processed_value = option_value
-
-            # Parse option and assign config value
-            current = config
-            parts = _NpuGraphExConfig.OPTIONS_TO_CONFIG_MAP[option].split(".")
-            for part in parts[:-1]:
-                current = getattr(current, part)
-            setattr(current, parts[-1], processed_value)
 
 
 def _dump_run_codegen(py_code: str):
