@@ -562,8 +562,8 @@ class AclConcreteGraph(ConcreteGraphBase):
                             stream_scope_enter_nodes_dict: Dict[str, str],
                             stream_scope_exit_nodes_list: List[str]):
         for node in gm.graph.nodes:
-            # Only record tensor_constants for now.
-            if node.op == "get_attr" and "tensor_constant" in node.name:
+            # Record tensor_constants and param_constant for now.
+            if node.op == "get_attr" and "_constant" in node.name:
                 self._tensor_constant_dict[node.name] = getattr(gm, node.target)
         import re
         forward_def_match = re.search(r"def forward\(self[^)]*\):", code)
