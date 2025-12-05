@@ -597,9 +597,26 @@ class AclGraph(object):
 
         self._fx_forward = fx_forward
         self._fx_graph = fx_graph
-        if (fx_forward is None) == (fx_graph is None):
-            raise AssertionError(f"Unsupported init method: "
-                                 f"must provide exactly one of either fx_forward or fx_graph.")
+        if self._fx_graph:
+            if isinstance(self._fx_graph, torch.fx.GraphModule):
+                gm = self._fx_graph
+                for node in gm.graph.nodes:
+                    print(f"------------------------AclGraph init----------------------\n Node name: {node.name}")
+                    print(f"  op:       {node.op}")
+                    print(f"  target: {node.target}")
+                    print(f"  meta:   {node.meta}")
+                    print(f"  user:    {node.users}")
+                    node_kwargs = dict(node.kwargs)
+                    for k, v in node_kwargs.items():
+                            print(f"  kwargs:   {k}:{v}")
+                    print(f"  args:    {node.args}")
+                print(f" after rebuild gm.__dict__:")
+                for k, v in gm.__dict__.items():
+                    print(f" {k}:{v}")
+                print(f" after rebuild code: {gm.code}")
+        # if (fx_forward is None) == (fx_graph is None):
+        #     raise AssertionError(f"Unsupported init method: "
+        #                          f"must provide exactly one of either fx_forward or fx_graph.")
         self._config = config if config is not None else {}
 
         # members for npugraph

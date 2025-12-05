@@ -38,6 +38,10 @@ except ImportError:
 
 
 aten = torch.ops.aten
+from .python.torchair._acl_concrete_graph.acl_graph_cache_utils import (
+    SerializableArtifact,
+    SerializableGraphModule,
+)
 
 
 class AclConcreteGraph(ConcreteGraphBase):
@@ -81,6 +85,7 @@ class AclConcreteGraph(ConcreteGraphBase):
             parameter_user_inputs=[]
         )
         self._tensor_constant_dict = {}
+        self._fx_dump_dump = None
 
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
         """
@@ -166,6 +171,7 @@ class AclConcreteGraph(ConcreteGraphBase):
             from torchair._acl_concrete_graph.acl_graph import AclGraph, AclGraphCacheInfo
             from torchair.configs.compiler_config import CompilerConfig
             from torchair.ops._tagged_event import _npu_create_tagged_event
+            from .acl_graph_cache_utils import SerializableGraphModule
             assert_size_stride = torch._C._dynamo.guards.assert_size_stride
             ''')
 
@@ -297,6 +303,40 @@ class AclConcreteGraph(ConcreteGraphBase):
         configs = self.normalize_config()
         # It is necessary to recompile GraphModule to make sure that changes to graph take effect.
         self.fx_graph.recompile()
+        if isinstance(self.fx_graph, torch.fx.GraphModule):
+            gm = self.fx_graph
+            for node in gm.graph.nodes:
+                print(f"------------------------xpu------before dump----------------------\n Node name: {node.name}")
+                print(f"  op:       {node.op}")
+                print(f"  target: {node.target}")
+                print(f"  meta:   {node.meta}")
+                print(f"  user:    {node.users}")
+                node_kwargs = dict(node.kwargs)
+                for k, v in node_kwargs.items():
+                        print(f"  kwargs:   {k}:{v}")
+                print(f"  args:    {node.args}")
+                
+        fx_dump = SerializableGraphModule(self.fx_graph)
+        self._fx_dump_dump = fx_dump.convert_to_bytes()
+        print(f"------------------------xpu----------------------------\n fx_dump_dump:{self._fx_dump_dump}")
+        fx_dump_rebuild = SerializableGraphModule.rebuild_from_bytes(self._fx_dump_dump)
+        print(f"fx_dump_rebuild type:{type(fx_dump_rebuild._artifact)}")
+        if isinstance(fx_dump_rebuild._artifact, torch.fx.GraphModule):
+            gm = fx_dump_rebuild._artifact
+            for node in gm.graph.nodes:
+                print(f"------------------------xpu------after rebuild----------------------\n Node name: {node.name}")
+                print(f"  op:       {node.op}")
+                print(f"  target: {node.target}")
+                print(f"  meta:   {node.meta}")
+                print(f"  user:    {node.users}")
+                node_kwargs = dict(node.kwargs)
+                for k, v in node_kwargs.items():
+                        print(f"  kwargs:   {k}:{v}")
+                print(f"  args:    {node.args}")
+            print(f" after rebuild gm.__dict__:")
+            for k, v in gm.__dict__.items():
+                print(f" {k}:{v}")
+            print(f" after rebuild code: {gm.code}")
         self._fx_forward = self._codegen_fx_forward(self.fx_graph, self.fx_graph.code,
                                                     self._aclgraph_cache_info.updated_ops_param,
                                                     _stream_scope_enter_nodes_dict,
@@ -462,7 +502,9 @@ class AclConcreteGraph(ConcreteGraphBase):
             init_code.writeline(f'compile_configs["{k}"] = "{v}"')
 
         init_code.writelines(['',
-                              f'acl_graph = AclGraph(fx_forward=forward, '
+                              f'fx_dump = {self._fx_dump_dump}, '
+                              f'fx_rebuild = SerializableGraphModule.rebuild_from_bytes(fx_dump) '
+                              f'acl_graph = AclGraph(fx_forward=forward, fx_graph=fx_rebuild._artifact,'
                               f'config=compile_configs)'])
 
         init_code.splice(f'''
@@ -562,8 +604,8 @@ class AclConcreteGraph(ConcreteGraphBase):
                             stream_scope_enter_nodes_dict: Dict[str, str],
                             stream_scope_exit_nodes_list: List[str]):
         for node in gm.graph.nodes:
-            # Record tensor_constants and param_constant for now.
-            if node.op == "get_attr" and "_constant" in node.name:
+            # Only record tensor_constants for now.
+            if node.op == "get_attr" and "tensor_constant" in node.name:
                 self._tensor_constant_dict[node.name] = getattr(gm, node.target)
         import re
         forward_def_match = re.search(r"def forward\(self[^)]*\):", code)
