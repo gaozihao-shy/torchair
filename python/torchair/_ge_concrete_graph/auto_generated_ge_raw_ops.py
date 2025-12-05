@@ -80857,7 +80857,6 @@ def ClippedSwiglu(x: Tensor,
 @auto_convert_to_tensor([True, True], [False, False])
 def AttentionUpdate(lse: List[Tensor],
                 local_out: List[Tensor],
-                *, 
                 update_type: int = 0, 
                 dependencies=[], 
                 node_name=None):
@@ -80866,7 +80865,8 @@ def AttentionUpdate(lse: List[Tensor],
     .DYNAMIC_INPUT(local_out, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
     .OUTPUT(out, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
     .OUTPUT(lse_out, TensorType({DT_FLOAT}))\n
-    .ATTR(update_type, Int, 0))\n
+    .REQUIRED_ATTR(update_type, Int, 0)\n
+    .REQUIRED_ATTR(sp, Int)\n
     """
 
     op = get_default_ge_graph().op.add()
@@ -80896,7 +80896,8 @@ def AttentionUpdate(lse: List[Tensor],
 
     # process attrs
     op.attr["update_type"].i = update_type
-
+    op.attr["sp"].i = len(lse)
+    
     # process outputs
     output_index = 0
     op.output_desc.add().name = "out"
