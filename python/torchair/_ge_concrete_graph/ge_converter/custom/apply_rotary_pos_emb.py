@@ -1,8 +1,8 @@
 from torchair._ge_concrete_graph.ge_converter.converter_utils import *
 
 
-@register_fx_node_ge_converter(torch.ops.npu.npu_apply_rotary_pos_emb.default)
-def conveter_npu_apply_rotary_pos_emb_default(
+@register_fx_node_ge_converter(torch.ops.npu.npu_apply_rotary_pos_emb_functional.default)
+def conveter_npu_apply_rotary_pos_emb_functional(
     query: Tensor,
     key: Tensor,
     cos: Tensor,
@@ -12,7 +12,7 @@ def conveter_npu_apply_rotary_pos_emb_default(
     meta_outputs: List[TensorSpec] = None,
 ):
     """
-    NB: npu::npu_apply_rotary_pos_emb(Tensor query, Tensor key, Tensor cos, Tensor sin, str layout='BSH') 
+    NB: npu::npu_apply_rotary_pos_emb_functional(Tensor query, Tensor key, Tensor cos, Tensor sin, str layout='BSH') 
                                       -> (Tensor, Tensor)
     """
     """
