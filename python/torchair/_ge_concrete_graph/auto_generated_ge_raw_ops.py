@@ -80861,12 +80861,12 @@ def AttentionUpdate(lse: List[Tensor],
                 dependencies=[], 
                 node_name=None):
     """REG_OP(AttentionUpdate)\n
-    .DYNAMIC_INPUT(lse, TensorType({DT_FLOAT}))
-    .DYNAMIC_INPUT(go, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .OUTPUT(output, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .OUTPUT(lse_m, TensorType({DT_FLOAT}))
-    .REQUIRED_ATTR(update_type, Int, 0)
-    .REQUIRED_ATTR(sp, Int)
+    .DYNAMIC_INPUT(lse, TensorType({DT_FLOAT}))\n
+    .DYNAMIC_INPUT(go, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
+    .OUTPUT(output, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
+    .OUTPUT(lse_m, TensorType({DT_FLOAT}))\n
+    .REQUIRED_ATTR(update_type, Int, 0)\n
+    .REQUIRED_ATTR(sp, Int)\n
     """
 
     op = get_default_ge_graph().op.add()
