@@ -8,7 +8,6 @@ m.define("npu_tome_merge(Tensor token_a, Tensor token_b, Tensor topk_indice, \
          Tensor arg_max, float top_rate) -> (Tensor, Tensor, Tensor)")
 m.define("npu_tome_unmerge(Tensor atten_out, Tensor ori_indice_a, Tensor ori_indice_b, \
          Tensor topk_indice, Tensor arg_max, float top_rate) -> Tensor")
-m.define("npu_attention_update(Tensor[] lse, Tensor[] local_out, int update_type) -> (Tensor, Tensor)")
 m.define("npu_moe_gating_top_k(Tensor x, int k, *, Tensor? bias=None, int k_group=1, \
          int group_count=1, int group_select_mode=0, int renorm=0, int norm_type=0, \
          bool out_flag=False, float routed_scaling_factor=1.0, float eps=1e-20) \
@@ -57,12 +56,6 @@ def npu_tome_unmerge_meta(atten_out, ori_indice_a, ori_indice_b, topk_indice, ar
     dim_list.append(ori_indice_a.size(1) + ori_indice_b.size(1))
     dim_list.append(atten_out.size(2))
     return atten_out.new_empty(tuple(dim_list))
-
-
-@impl(m, "npu_attention_update", "Meta")
-def npu_attention_update_meta(lse, local_out, update_type=0):
-    sp = len(lse)
-    return (torch.empty_like(local_out[0]), torch.empty_like(lse[0]))
 
 
 @impl(m, "npu_moe_gating_top_k", "Meta")
