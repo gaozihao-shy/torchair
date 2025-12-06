@@ -80861,12 +80861,12 @@ def AttentionUpdate(lse: List[Tensor],
                 dependencies=[], 
                 node_name=None):
     """REG_OP(AttentionUpdate)\n
-    .DYNAMIC_INPUT(lse, TensorType({DT_FLOAT}))\n
-    .DYNAMIC_INPUT(local_out, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
-    .OUTPUT(out, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
-    .OUTPUT(lse_out, TensorType({DT_FLOAT}))\n
-    .REQUIRED_ATTR(update_type, Int, 0)\n
-    .REQUIRED_ATTR(sp, Int)\n
+    .DYNAMIC_INPUT(lse, TensorType({DT_FLOAT}))
+    .DYNAMIC_INPUT(go, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .OUTPUT(output, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .OUTPUT(lse_m, TensorType({DT_FLOAT}))
+    .REQUIRED_ATTR(update_type, Int, 0)
+    .REQUIRED_ATTR(sp, Int)
     """
 
     op = get_default_ge_graph().op.add()
@@ -80892,7 +80892,7 @@ def AttentionUpdate(lse: List[Tensor],
     for i, local_out_tensor in enumerate(local_out):
         op.input.append(local_out_tensor.tensor)
         op.input_desc.add().CopyFrom(local_out_tensor.desc)
-        op.input_desc[-1].name = "local_out" + str(i)
+        op.input_desc[-1].name = "go" + str(i)
 
     # process attrs
     op.attr["update_type"].i = update_type
@@ -80900,11 +80900,11 @@ def AttentionUpdate(lse: List[Tensor],
     
     # process outputs
     output_index = 0
-    op.output_desc.add().name = "out"
+    op.output_desc.add().name = "output"
     out = Tensor(op, output_index)
     output_index += 1
 
-    op.output_desc.add().name = "lse_out"
+    op.output_desc.add().name = "lse_m"
     lse_out = Tensor(op, output_index)
     output_index += 1
 
