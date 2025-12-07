@@ -418,7 +418,10 @@ class AclConcreteGraph(ConcreteGraphBase):
         """
         if not (isinstance(args, (list, tuple)) and len(args) == 1):
             raise RuntimeError(f"Unsupported case in AclGraph: for output node with args: [{args}].")
-
+        for arg in args:
+            for fx_input_idx, fx_input_meta in self._all_meta_tensor_input.items():
+                if torch._C._is_alias_of(fx_input_meta, arg.meta):
+                    self._aclgraph_cache_info.userinput_ref_with_output.append(fx_input_idx)
         return meta_outputs
 
     def _codegen_tensor_constant(self):
@@ -479,7 +482,8 @@ class AclConcreteGraph(ConcreteGraphBase):
                 mutated_user_inputs={self._aclgraph_cache_info.mutated_user_inputs},
                 tagged_event_names={self._aclgraph_cache_info.tagged_event_names},
                 parameter_user_inputs={self._aclgraph_cache_info.parameter_user_inputs},
-                user_stream_label={self._aclgraph_cache_info.user_stream_label}
+                user_stream_label={self._aclgraph_cache_info.user_stream_label},
+                userinput_ref_with_output={self._aclgraph_cache_info.userinput_ref_with_output}
             )
             acl_graph.load(aclgraph_cache_info)
         ''')
