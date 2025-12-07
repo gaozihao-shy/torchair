@@ -571,6 +571,7 @@ class AclGraphCacheInfo:
     tagged_event_names: List[str] = field(default_factory=list)
     # To ensure that npu_stream_switch obtains the correct stream in a cache_compile scenario
     user_stream_label: Set[str] = field(default_factory=set)
+    userinput_ref_with_output: Dict[int, List] = {}
 
     def __post_init__(self):
         if self.pool is not None:
@@ -612,6 +613,7 @@ class AclGraph(object):
         self._original_mem_state = None
         self._graphs_meta: Dict[str, GraphMeta] = {}
         self.stale_storages_ptr = set()
+        self.userinput_ref_with_output_storages_ptr = set()
 
         # members for capture, provided by AclConcreteGraph
         self._fallback_to_eager = False
@@ -627,6 +629,7 @@ class AclGraph(object):
         self._tagged_event_names = None
         self._parameter_user_inputs = []
         self._user_stream_label = None
+        self._userinput_ref_with_output = []
 
     def __call__(self, *args, **kwargs):
         # get graph_key and capture
@@ -726,6 +729,7 @@ class AclGraph(object):
         self._fx_graph_name = aclgraph_cache_info.fx_graph_name
         self._tagged_event_names = aclgraph_cache_info.tagged_event_names
         self._user_stream_label = aclgraph_cache_info.user_stream_label
+        self._userinput_ref_with_output = aclgraph_cache_info.userinput_ref_with_output
 
     def compile(self, *args: Any, **kwargs: Any):
         if not self._captured:
@@ -820,6 +824,8 @@ class AclGraph(object):
                 ref = output_ref()
                 if ref is None or not isinstance(ref, torch.Tensor):
                     continue
+                if ref.untyped_storage()._cdata in self.userinput_ref_with_output_storages_ptr:
+                    continue
                 stale_storage_set.add(ref.untyped_storage()._cdata)
             return list(stale_storage_set)
 
@@ -873,6 +879,7 @@ class AclGraph(object):
                                                  mem_state_after_capture=None,
                                                  captured_parameter={},
                                                  captured_mutated_inputs={},
+                                                 captured_userinput_ref_with_output={},
                                                  )
         # record the parameter address for subsequent comparison to determine if recapture is necessary
         for parameter_idx in self._parameter_user_inputs:
@@ -882,6 +889,10 @@ class AclGraph(object):
             # record the mutated_inputs address for subsequent comparison to determine if recapture is necessary
             if input_name in self._mutated_user_inputs:
                 self.graphs_meta[graph_key].captured_mutated_inputs.setdefault(input_idx, args[input_idx].data_ptr())
+        
+        for ref_idx in self._userinput_ref_with_output.keys():
+            self.graphs_meta[graph_key].captured_userinput_ref_with_output.setdefault(ref_idx, args[ref_idx].data_ptr())
+            self.userinput_ref_with_output_storages_ptr.append(args[ref_idx].untyped_storage()._cdata)
 
         logger.debug('No find captured AclGraph{id: %s} of fx_graph %s with graph key {%s}, and start to capture it.',
                      id(self.graph[graph_key]), self.name, graph_key)
@@ -941,6 +952,8 @@ class AclGraph(object):
                                  capture_error_mode=self.capture_error_mode):
             for input_name, input_idx in self._user_inputs_mapping.items():
                 if input_name in self._mutated_user_inputs:
+                    continue
+                if input_idx in self._userinput_ref_with_output.keys():
                     continue
                 if isinstance(args_list[input_idx], torch.Tensor):
                     weak_ref = WeakRef(None)
@@ -1046,7 +1059,10 @@ class AclGraph(object):
             for input_name, input_idx in self._user_inputs_mapping.items():
                 if input_name in self._mutated_user_inputs:
                     continue
-                capture_input = reconstructed_inputs[input_idx]
+                if input_idx in self._userinput_ref_with_output.keys():
+                    capture_input = self._graphs_meta[graph_key].captured_userinput_ref_with_output[input_idx]
+                else:
+                    capture_input = reconstructed_inputs[input_idx]
                 replay_arg = args[input_idx]
                 if capture_input.data_ptr() != replay_arg.data_ptr():
                     dst_tensors.append(capture_input)
@@ -1068,7 +1084,10 @@ class AclGraph(object):
         for idx, mutated_ptr in self._graphs_meta[graph_key].captured_mutated_inputs.items():
             if mutated_ptr != args[idx].data_ptr():
                 return True
-
+        # TODO recapture the aclgraph when data addresses of userinputs, which are alias to outputs, has changed.
+        # for idx, ref_ptr in self._graphs_meta[graph_key].captured_userinput_ref_with_output.items():
+        #     if ref_ptr != args[idx].data_ptr():
+        #         return True
         # Check if the parameter address has changed
         if not enable_parameter_frozen:
             for idx, parameter_ptr in self._graphs_meta[graph_key].captured_parameter.items():
@@ -1133,7 +1152,9 @@ class AclGraph(object):
         enable_output_clone = "enable_output_clone" in self.config.keys() and self.config[
             "enable_output_clone"] == "1"
         if enable_output_clone:
-            outputs = [out.clone() if isinstance(out, torch.Tensor) else out for out in outputs]
+            outputs = [out.clone() if (isinstance(out, torch.Tensor) and \
+                out.untyped_storage()._cdata not in self.userinput_ref_with_output_storages_ptr)\
+                    else out for out in outputs]
         else:
             self.set_reconstructed_outputs_deleter(graph_key, outputs)
             warn_msg = "Because acl graph fixes memory addresses, acl graphs do not have a great way of " \
@@ -1241,7 +1262,8 @@ class AclGraph(object):
         all_reconstructed_storages_ptr = {}
         reconstructed_outputs_to_add_deleter = []
         for output_i in reconstructed_outputs:
-            if isinstance(output_i, torch.Tensor):
+            if isinstance(output_i, torch.Tensor) and \
+                output_i.utype_storage()._cdata not in self.userinput_ref_with_output_storages_ptr:
                 if output_i.untyped_storage().data_ptr() not in all_reconstructed_storages_ptr.keys():
                     reconstructed_outputs_to_add_deleter.append(output_i.untyped_storage()._cdata)
                     all_reconstructed_storages_ptr[output_i.untyped_storage().data_ptr()] = [output_i]
