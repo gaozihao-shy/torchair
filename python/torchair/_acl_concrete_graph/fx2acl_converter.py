@@ -433,10 +433,10 @@ class AclConcreteGraph(ConcreteGraphBase):
         for k, v in self._tensor_constant_dict.items():
             try:
                 tensor_constants_list.append(f"tensor_constants['{k}'] = "
-                                             f"getattr(fx_graph, '{v}').npu()")
+                                             f"getattr(fx_graph, '{v}')")
             except Exception as e:
                 raise RuntimeError(
-                    f"Failed to generate tensor constant for key '{k}'. "
+                    f"Failed to generate tensor constant for key {k}. "
                     f"Error: {str(e)}"
                 ) from e
         tensor_constant_code.writelines(["",

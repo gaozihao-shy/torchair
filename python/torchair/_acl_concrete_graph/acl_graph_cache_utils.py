@@ -1,15 +1,21 @@
 import importlib
 import pickle
+import threading
 from abc import ABC, abstractmethod
 from contextlib import contextmanager, nullcontext
+from packaging import version
 
 import torch
-from torch._dynamo.convert_frame import compile_lock
-from torch._dynamo.device_interface import get_interface_for_device
 from torch._guards import TracingContext
 from torch.fx import Graph, GraphModule, Node
 from torch.fx.node import map_aggregate
 from torch.utils._python_dispatch import _disable_current_modes
+
+if version.parse(torch.__version__) < version.parse("2.5.1"):
+    # compile_lock is a threading.RLock() that was introduced in version 2.5.1.
+    compile_lock = threading.RLock()
+else:
+    from torch._dynamo.convert_frame import compile_lock
 
 
 class _ArgWrapper:
@@ -25,9 +31,10 @@ def _get_target_function(fn_name: str):
         target = importlib.import_module(fqn_list[0])
         for attr in fqn_list[1:]:
             target = getattr(target, attr)
-        assert callable(target)
-    except:
-        raise NotImplementedError(f"Unsupported call_function: {fn_name}")
+        if not callable(target):
+            raise TypeError(f"Target function must be Callable.")
+    except Exception as e:
+        raise NotImplementedError(f"Unsupported call_function: {fn_name} with error msg: {str(e)}.") from e
     return target
 
 
@@ -36,7 +43,8 @@ class SerializableArtifact(ABC):
         if isinstance(artifact, SerializableArtifact):
             return
         super().__init__()
-        assert callable(artifact), f"artifact must be callable, but got {type(artifact)}"
+        if not callable(artifact):
+            raise TypeError(f"artifact must be Callable.")
         self._artifact = artifact
         if getattr(artifact, "_boxed_call", False):
             self._boxed_call = True
@@ -77,14 +85,27 @@ class SerializableArtifact(ABC):
 @contextmanager
 def temp_disable_tracing_envs():
     with compile_lock, _disable_current_modes():
-        tracing_context = TracingContext.try_get()
-        with tracing_context.patch(fake_mode=None) if tracing_context else nullcontext():
-            yield
+        if version.parse(torch.__version__) < version.parse("2.5.1"):
+            tracing_context = TracingContext.get()
+            if tracing_context is not None:
+                tracing_context_fake_mode_old = tracing_context.fake_mode
+                tracing_context.fake_mode = None
+                try:
+                    yield
+                finally:
+                    tracing_context.fake_mode = tracing_context_fake_mode_old
+            else:
+                yield
+        else:
+            tracing_context = TracingContext.try_get()
+            with tracing_context.patch(fake_mode=None) if tracing_context else nullcontext():
+                yield
 
 
 class SerializableGraphModule(SerializableArtifact):
     def __init__(self, artifact):
-        assert isinstance(artifact, GraphModule)
+        if not isinstance(artifact, GraphModule):
+            raise TypeError(f"artifact must be GraphModule, got {type(artifact)}")
         super().__init__(artifact)
 
     def convert_to_bytes(self) -> bytes:
