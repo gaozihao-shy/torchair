@@ -430,15 +430,16 @@ class AclConcreteGraph(ConcreteGraphBase):
         from torch._inductor.utils import IndentedBuffer
         tensor_constant_code = IndentedBuffer()
         tensor_constants_list = []
-        for k, v in self._tensor_constant_dict.items():
-            try:
-                tensor_constants_list.append(f"tensor_constants['{k}'] = "
-                                             f"getattr(fx_graph, '{v}')")
-            except Exception as e:
-                raise RuntimeError(
-                    f"Failed to generate tensor constant for key {k}. "
-                    f"Error: {str(e)}"
-                ) from e
+        with torch._C._DisableTorchDispatch():
+            for k, v in self._tensor_constant_dict.items():
+                try:
+                    tensor_constants_list.append(f"tensor_constants['{k}'] = "
+                                                 f"getattr(fx_graph, '{v['target']}').to('{v['device']}')")
+                except Exception as e:
+                    raise RuntimeError(
+                        f"Failed to generate tensor constant for key {k}. "
+                        f"Error: {str(e)}"
+                    ) from e
         tensor_constant_code.writelines(["",
                                          f"fx_dump = {self._fx_dump_dump}",
                                          f"fx_rebuild = SerializableGraphModule.rebuild_from_bytes(fx_dump)",
@@ -564,7 +565,8 @@ class AclConcreteGraph(ConcreteGraphBase):
         for node in gm.graph.nodes:
             # Only record tensor_constants for now.
             if node.op == "get_attr" and "_constant" in node.name:
-                self._tensor_constant_dict[node.name] = node.target
+                self._tensor_constant_dict[node.name] = {"target" : node.target,
+                                                         "device" : getattr(gm, node.target).device}
         import re
         forward_def_match = re.search(r"def forward\(self[^)]*\):", code)
         if not forward_def_match:
