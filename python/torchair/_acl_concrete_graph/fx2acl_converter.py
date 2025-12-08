@@ -436,7 +436,7 @@ class AclConcreteGraph(ConcreteGraphBase):
                                              f"getattr(fx_graph, '{v}').npu()")
             except Exception as e:
                 raise RuntimeError(
-                    f"Failed to generate tensor constant for key '{k}'. "
+                    f"Failed to generate tensor constant for key {k}. "
                     f"Error: {str(e)}"
                 ) from e
         tensor_constant_code.writelines(["",
