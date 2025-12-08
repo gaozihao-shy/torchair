@@ -300,39 +300,8 @@ class AclConcreteGraph(ConcreteGraphBase):
         configs = self.normalize_config()
         # It is necessary to recompile GraphModule to make sure that changes to graph take effect.
         self.fx_graph.recompile()
-        # if isinstance(self.fx_graph, torch.fx.GraphModule):
-        #     gm = self.fx_graph
-        #     for node in gm.graph.nodes:
-        #         print(f"------------------------xpu------before dump----------------------\n Node name: {node.name}")
-        #         print(f"  op:       {node.op}")
-        #         print(f"  target: {node.target}")
-        #         print(f"  meta:   {node.meta}")
-        #         print(f"  user:    {node.users}")
-        #         node_kwargs = dict(node.kwargs)
-        #         for k, v in node_kwargs.items():
-        #                 print(f"  kwargs:   {k}:{v}")
-        #         print(f"  args:    {node.args}")
-                
         fx_dump = SerializableGraphModule(self.fx_graph)
         self._fx_dump_dump = fx_dump.convert_to_bytes()
-        # fx_dump_rebuild = SerializableGraphModule.rebuild_from_bytes(self._fx_dump_dump)
-        # print(f"fx_dump_rebuild type:{type(fx_dump_rebuild._artifact)}")
-        # if isinstance(fx_dump_rebuild._artifact, torch.fx.GraphModule):
-        #     gm = fx_dump_rebuild._artifact
-        #     for node in gm.graph.nodes:
-        #         print(f"------------------------xpu------after rebuild----------------------\n Node name: {node.name}")
-        #         print(f"  op:       {node.op}")
-        #         print(f"  target: {node.target}")
-        #         print(f"  meta:   {node.meta}")
-        #         print(f"  user:    {node.users}")
-        #         node_kwargs = dict(node.kwargs)
-        #         for k, v in node_kwargs.items():
-        #                 print(f"  kwargs:   {k}:{v}")
-        #         print(f"  args:    {node.args}")
-        #     print(f" after rebuild gm.__dict__:")
-        #     for k, v in gm.__dict__.items():
-        #         print(f" {k}:{v}")
-        #     print(f" after rebuild code: {gm.code}")
         self._fx_forward = self._codegen_fx_forward(self.fx_graph, self.fx_graph.code,
                                                     self._aclgraph_cache_info.updated_ops_param,
                                                     _stream_scope_enter_nodes_dict,
@@ -493,7 +462,7 @@ class AclConcreteGraph(ConcreteGraphBase):
             init_code.writeline(f'compile_configs["{k}"] = "{v}"')
 
         init_code.writelines(['',
-                              f'acl_graph = AclGraph(fx_forward=forward,'
+                              f'acl_graph = AclGraph(fx_forward=forward, '
                               f'config=compile_configs)'])
 
         init_code.splice(f'''
