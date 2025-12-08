@@ -239,11 +239,11 @@ def convert_npu_npu_mla_prolog_v3(
     if dequant_scale_x is not None and weight_quant_mode == 3:
         dequant_scale_x = ge.Bitcast(dequant_scale_x, type=DataType.DT_FLOAT8_E8M0)
     if dequant_scale_w_dq is not None and weight_quant_mode == 3:
-        dequant_scale_w_dq = ge.Bitcast(dequant_scale_w_dq,  type=DataType.DT_FLOAT8_E8M0)
+        dequant_scale_w_dq = ge.Bitcast(dequant_scale_w_dq, type=DataType.DT_FLOAT8_E8M0)
     if dequant_scale_w_uq_qr is not None and weight_quant_mode == 3:
-        dequant_scale_w_uq_qr = ge.Bitcast(dequant_scale_w_uq_qr,  type=DataType.DT_FLOAT8_E8M0)
+        dequant_scale_w_uq_qr = ge.Bitcast(dequant_scale_w_uq_qr, type=DataType.DT_FLOAT8_E8M0)
     if dequant_scale_w_dkv_kr is not None and weight_quant_mode == 3:
-        dequant_scale_w_dkv_kr = ge.Bitcast(dequant_scale_w_dkv_kr,  type=DataType.DT_FLOAT8_E8M0)
+        dequant_scale_w_dkv_kr = ge.Bitcast(dequant_scale_w_dkv_kr, type=DataType.DT_FLOAT8_E8M0)
     return ge.MlaPrologV3(
         token_x,
         weight_dq,
@@ -323,11 +323,11 @@ def conveter_npu_mla_prolog_v3_functional(
     if dequant_scale_x is not None and weight_quant_mode == 3:
         dequant_scale_x = ge.Bitcast(dequant_scale_x, type=DataType.DT_FLOAT8_E8M0)
     if dequant_scale_w_dq is not None and weight_quant_mode == 3:
-        dequant_scale_w_dq = ge.Bitcast(dequant_scale_w_dq,  type=DataType.DT_FLOAT8_E8M0)
+        dequant_scale_w_dq = ge.Bitcast(dequant_scale_w_dq, type=DataType.DT_FLOAT8_E8M0)
     if dequant_scale_w_uq_qr is not None and weight_quant_mode == 3:
-        dequant_scale_w_uq_qr = ge.Bitcast(dequant_scale_w_uq_qr,  type=DataType.DT_FLOAT8_E8M0)
+        dequant_scale_w_uq_qr = ge.Bitcast(dequant_scale_w_uq_qr, type=DataType.DT_FLOAT8_E8M0)
     if dequant_scale_w_dkv_kr is not None and weight_quant_mode == 3:
-        dequant_scale_w_dkv_kr = ge.Bitcast(dequant_scale_w_dkv_kr,  type=DataType.DT_FLOAT8_E8M0)
+        dequant_scale_w_dkv_kr = ge.Bitcast(dequant_scale_w_dkv_kr, type=DataType.DT_FLOAT8_E8M0)
     # 保证非原地算子的输入不会被修改
     kv_cache_copy = ge.TensorMove(kv_cache)
     kr_cache_copy = ge.TensorMove(kr_cache)
