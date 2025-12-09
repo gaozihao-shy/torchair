@@ -8,6 +8,9 @@
 
 > 仅编译，生成的whl包位于output目录
 
+# 环境说明
+基于torch2.9版本
+
 # CPU验证
 
 ### 源码
@@ -39,7 +42,7 @@ print(out)
 
 ### 输出说明
 
-- 打屏
+#### 打屏
   ```
   [STUB]Tiling for asc0000_autofused_add_mul_sum s77 = 128
   [WRAPPER] block_dim: 24
@@ -58,7 +61,8 @@ print(out)
   [STUB]Launch for asc0000_autofused_add_mul_sum block_dim = 24
   [STUB]Launch for asc0000_autofused_add_mul_sum stream = 0x123
   ```
-- dump文件，位于执行目录下的torch_compile_debug目录中，结构如下：
+#### Dump文件
+位于执行目录下的torch_compile_debug目录中，结构如下：
   ```bash
 
   .
