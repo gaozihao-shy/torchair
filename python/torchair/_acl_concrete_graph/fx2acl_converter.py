@@ -82,7 +82,7 @@ class AclConcreteGraph(ConcreteGraphBase):
             parameter_user_inputs=[]
         )
         self._tensor_constant_dict = {}
-        self._fx_dump_dump = None
+        self._serialized_gm = None
 
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
         """
@@ -300,8 +300,8 @@ class AclConcreteGraph(ConcreteGraphBase):
         configs = self.normalize_config()
         # It is necessary to recompile GraphModule to make sure that changes to graph take effect.
         self.fx_graph.recompile()
-        fx_dump = SerializableGraphModule(self.fx_graph)
-        self._fx_dump_dump = fx_dump.convert_to_bytes()
+        sgm = SerializableGraphModule(self.fx_graph)
+        self._serialized_gm = sgm.convert_to_bytes()
         self._fx_forward = self._codegen_fx_forward(self.fx_graph, self.fx_graph.code,
                                                     self._aclgraph_cache_info.updated_ops_param,
                                                     _stream_scope_enter_nodes_dict,
@@ -441,9 +441,9 @@ class AclConcreteGraph(ConcreteGraphBase):
                         f"Error: {str(e)}"
                     ) from e
         tensor_constant_code.writelines(["",
-                                         f"fx_dump = {self._fx_dump_dump}",
-                                         f"fx_rebuild = SerializableGraphModule.rebuild_from_bytes(fx_dump)",
-                                         f"fx_graph = fx_rebuild._artifact",
+                                         f"serialized_gm = {self._serialized_gm}",
+                                         f"rebuild_gm = SerializableGraphModule.rebuild_from_bytes(serialized_gm)",
+                                         f"fx_graph = rebuild_gm._artifact",
                                          "",
                                          "tensor_constants = {}", "with torch._C._DisableTorchDispatch():"])
         with tensor_constant_code.indent():
