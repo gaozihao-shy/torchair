@@ -38,7 +38,7 @@ def _npu_fused_infer_attention_score_v2(*args, **kwargs):
 
 def npu_fused_infer_attention_score_v2_impl(*args, **kwargs):
     raise NotImplementedError("torchair.ops.npu_fused_infer_attention_score_v2 does not support eager mode and reduce-overhead mode, " +
-                              "only support max-autotune mode or torch_npu.npu_fused_infer_attention_score_v2!")
+                              "support using max-autotune mode or torch_npu.npu_fused_infer_attention_score_v2!")
 
 
 torch.library.impl(lib, "npu_fused_infer_attention_score_v2", "CPU")(npu_fused_infer_attention_score_v2_impl)
