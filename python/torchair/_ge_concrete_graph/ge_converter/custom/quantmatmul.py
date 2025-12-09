@@ -30,14 +30,27 @@ def conveter_npu_npu_quant_matmul(
                                  Tensor? pertoken_scale=None, Tensor? bias=None,
                                  ScalarType? output_dtype=None) -> Tensor
     """
-    import torch_npu
+    dtype = DataType.DT_INT8
+    if output_dtype is None or output_dtype == torch.int8:
+        dtype = DataType.DT_INT8
+    elif output_dtype == torch.float16:
+        dtype = DataType.DT_FLOAT16
+    elif output_dtype == torch.bfloat16:
+        dtype = DataType.DT_BF16
+    elif output_dtype == torch.int32:
+        dtype = DataType.DT_INT32
+    else:
+        raise RuntimeError("Not supported output dtype is " + str(output_dtype))
 
-    if (not is_arch35() and x1.dtype not in [DataType.DT_INT8, DataType.DT_INT32]
-        and x2.dtype not in [DataType.DT_INT8, DataType.DT_INT32]):
-        raise RuntimeError("In soc versions prior to A5, x1 and x2 only supports int8 or int32.")
-    if output_dtype is None:
-        output_dtype = 1
-    dtype = torch_dtype_value_to_ge_type(output_dtype)
+    is_1952 = True
+    if is_1952 and x2.dtype == DataType.DT_INT32:
+        perm = [1, 0]
+        trans_x2 = ("Transpose" in x2.Tensor)
+        if trans_x2:
+            x2 = ge.Transpose(x2, perm)
+        x2 = ge.Bitcast(x2, type=DataType.DT_INT4, keep_dim=True)
+        if trans_x2:
+            x2 = ge.Transpose(x2, perm)
 
     is_1952 = True
     if is_1952 and x2.dtype == DataType.DT_INT32:
@@ -56,22 +69,16 @@ def conveter_npu_npu_quant_matmul(
         const_x2 = ge.Const([1] * (x2.rank - 1) + [8])
         trans_x2 = x1.symsize[-1] == x2.symsize[-2]
 
-        # A8W4 per-group场景把int64的y_scale转成uint64。 同时，A8W4不需要修改x1的数据类型
-        if is_a8w4:
-            if pertoken_scale is None and y_scale is not None and y_scale.dtype == DataType.DT_INT64:
-                y_scale = ge.Bitcast(y_scale, type=DataType.DT_UINT64)
-                trans_x2 = x1.symsize[-1] == (x2.symsize[-2] * 2)
-        else:
-            shape_x1 = ge.Shape(x1)
-            shape_x1 = ge.Mul(shape_x1, const_x1)
-            x1 = ge.Bitcast(x1, type=x1_ge_dtype)
-            x1 = ge.Reshape(x1, shape_x1)
+        shape_x1 = ge.Shape(x1)
+        shape_x1 = ge.Mul(shape_x1, const_x1)
+        x1 = ge.Bitcast(x1, type=DataType.DT_INT4)
+        x1 = ge.Reshape(x1, shape_x1)
 
         if trans_x2:
             x2 = ge.Transpose(x2, perm)
         shape_x2 = ge.Shape(x2)
         shape_x2 = ge.Mul(shape_x2, const_x2)
-        x2 = ge.Bitcast(x2, type=x2_ge_dtype)
+        x2 = ge.Bitcast(x2, type=DataType.DT_INT4)
         x2 = ge.Reshape(x2, shape_x2)
         if trans_x2:
             x2 = ge.Transpose(x2, perm)
