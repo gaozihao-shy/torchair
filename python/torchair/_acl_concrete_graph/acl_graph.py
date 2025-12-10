@@ -275,17 +275,36 @@ def gen_updated_input_func(ops_update_rulers: Dict):
 
         return func
 
+    classified_rules = classify_update_rulers(ops_update_rulers)
     def func(*args: Any, **kwargs: Any):
         all_update_dict = {}
-        for op_name, rulers in ops_update_rulers.items():
-            op_update_dict = {}
-            for param_name, ruler in rulers.items():
-                param_list = [args[iter[1]] if iter[0] == "index" else iter[1] for iter in ruler]
-                op_update_dict[param_name] = param_list
-            all_update_dict[op_name] = op_update_dict
+        for op_name, classified_ruler in classified_rules.items():
+            if 'index_op' in classified_ruler:
+                index_op =  classified_ruler['index_op']
+                if index_op in all_update_dict:
+                    all_update_dict[op_name] = all_update_dict[index_op]
+            else:
+                rulers = classified_rules['ops_rulers']
+                op_update_dict = {}
+                for param_name, ruler in rulers.items():
+                    param_list = [args[iter[1]] if iter[0] == "index" else iter[1] for iter in ruler]
+                    op_update_dict[param_name] = param_list
+                all_update_dict[op_name] = op_update_dict
         return all_update_dict
 
     return func
+
+
+def classify_update_rulers(ops_update_rulers):
+    classified_dict = {}
+    ruler_name_dict = {}
+    for op_name, ops_rulers in ops_update_rulers.items():
+        ruler_key = str(ops_rulers)
+        if ruler_key in ruler_name_dict:
+            classified_dict[op_name] = {'ops_rulers': ops_rulers, 'index_op': ruler_name_dict[ruler_key]}
+        else:
+            classified_dict[op_name] = {'ops_rulers': ops_rulers}
+            ruler_name_dict[ruler_key] = [op_name]
 
 
 def get_updated_ops_rulers_param(graph_module: torch.fx.GraphModule, meta_inputs: List):
@@ -1089,12 +1108,14 @@ class AclGraph(object):
         dst_tensors = []
         src_tensors = []
         with timer(f"{self.name} process inputs foreach copy"):
+            graph_meta = self._graphs_meta[graph_key]
             for input_name, input_idx in self._user_inputs_mapping.items():
                 if input_name in self._mutated_user_inputs:
                     continue
                 capture_input = reconstructed_inputs[input_idx]
+                capture_input_data_ptr = graph_meta.userinputs_meta[input_idx].data_ptr
                 replay_arg = args[input_idx]
-                if capture_input.data_ptr() != replay_arg.data_ptr():
+                if capture_input_data_ptr != replay_arg.data_ptr():
                     dst_tensors.append(capture_input)
                     src_tensors.append(replay_arg)
             if len(dst_tensors) > 1:
