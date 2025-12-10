@@ -80865,7 +80865,7 @@ def AttentionUpdate(lse: List[Tensor],
     .DYNAMIC_INPUT(go, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
     .OUTPUT(output, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
     .OUTPUT(lse_m, TensorType({DT_FLOAT}))\n
-    .REQUIRED_ATTR(update_type, Int, 0)\n
+    .REQUIRED_ATTR(update_type, Int)\n
     .REQUIRED_ATTR(sp, Int)\n
     """
 
