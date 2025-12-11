@@ -4,11 +4,11 @@ import time
 from typing import List, Optional, Callable, Any, Dict, Tuple, Union
 import weakref
 import sys
+from enum import Enum
 
 import torch
 from torch.types import Device, Number
 from torchair.core.utils import logger
-from enum import Enum
 
 
 class WeakRef:

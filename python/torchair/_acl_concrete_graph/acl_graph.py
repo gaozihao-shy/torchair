@@ -1053,7 +1053,7 @@ class AclGraph(object):
                     dst_tensors.append(capture_input)
                     src_tensors.append(replay_arg)
             if len(dst_tensors) > 1:
-                if self._input_base_format == None:
+                if self._input_base_format is None:
                     if is_op_input_base_formast(dst_tensors) and is_op_input_base_formast(src_tensors):
                         self._input_base_format = True
                     else:
