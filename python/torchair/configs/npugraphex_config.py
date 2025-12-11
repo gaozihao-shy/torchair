@@ -18,13 +18,19 @@ class _NpuGraphExConfig:
         "frozen_parameter": "experimental_config.frozen_parameter",
         "post_grad_custom_pre_pass": "post_grad_custom_pre_pass",
         "post_grad_custom_post_pass": "post_grad_custom_post_pass",
+        "use_graph_pool": "aclgraph_config.use_custom_pool",
+        "reuse_graph_pool_in_same_fx": "debug.aclgraph.disable_mempool_reuse_in_same_fx",
+        "capture_limit": "debug.aclgraph.static_capture_size_limit",
+        "clone_output": "debug.aclgraph.enable_output_clone",
+        "remove_noop_ops": "experimental_config.remove_noop_ops",
         
         # More mapping relationships can be extended here
     }
     OPTIONS_TO_CONFIG_TRANSFORMATIONS = {
 
         "inplace_pass": lambda x: not x,
-        "input_inplace_pass": lambda x: not x,        # More mapping relationships transformmations can be extended here
+        "input_inplace_pass": lambda x: not x,
+        "reuse_graph_pool_in_same_fx": lambda x: not x,        # More mapping relationships transformmations can be extended here
     }
     ALLOWED_OPTIONS = set(OPTIONS_TO_CONFIG_MAP.keys())
 
