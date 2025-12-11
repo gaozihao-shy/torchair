@@ -20,7 +20,7 @@ from torch.profiler import record_function
 from torchair.core.utils import logger
 from torchair.scope._scope_attr import guard_with_user_stream_scope
 from torchair._utils.graph_transform_observer import DebugContext
-from torchair._acl_concrete_graph.utils import reconstruct_args_kwargs, timer, is_op_input_base_formast
+from torchair._acl_concrete_graph.utils import reconstruct_args_kwargs, timer, is_op_input_base_format
 from torchair._acl_concrete_graph.utils import (debug_mem_state, LazyMessage, WeakRef, GraphMeta, get_tensor_metadata,
                                                 reconstruct_from_tensor_metadata, reconstruct_args_kwargs)
 from torchair._acl_concrete_graph.static_kernel import compile_static_kernel
@@ -1054,7 +1054,7 @@ class AclGraph(object):
                     src_tensors.append(replay_arg)
             if len(dst_tensors) > 1:
                 if self._input_base_format is None:
-                    if is_op_input_base_formast(dst_tensors) and is_op_input_base_formast(src_tensors):
+                    if is_op_input_base_format(dst_tensors) and is_op_input_base_format(src_tensors):
                         self._input_base_format = True
                     else:
                         self._input_base_format = False
