@@ -62,6 +62,10 @@ def stub_empty_cache():
     pass
 
 
+def stub_get_npu_format():
+    logger.debug('[Stub] run stub API get_npu_format')
+    return 0
+
 @contextlib.contextmanager
 def stub_stream(stream=None):
     """Stub function for stream context manager."""
@@ -341,6 +345,7 @@ class StubNpu:
         self.npu_dynamic_quant = types.SimpleNamespace(
             default=_stub_npu_dynamic_quant_default
         )
+        self.get_npu_format = stub_get_npu_format
 
 
 def patch_ops_npu_module(stub_module):
