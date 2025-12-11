@@ -4,11 +4,12 @@ import time
 from typing import List, Optional, Callable, Any, Dict, Tuple, Union
 import weakref
 import sys
-from enum import Enum
 
 import torch
 from torch.types import Device, Number
 from torchair.core.utils import logger
+from torchair.ge._ge_graph import Format
+
 
 
 class WeakRef:
@@ -193,31 +194,11 @@ def timer(prefix: str):
     logger.info("%s took %.6f [s]", prefix, time.time() - start_time)
 
 
-class Format(Enum):
-    FORMAT_UNDEFINED = -1
-    FORMAT_NCHW = 0
-    FORMAT_NHWC = 1
-    FORMAT_ND = 2
-    FORMAT_NC1HWC0 = 3
-    FORMAT_FRACTAL_Z = 4
-    FORMAT_NC1HWC0_C04 = 12
-    FORMAT_HWCN = 16
-    FORMAT_NDHWC = 27
-    FORMAT_FRACTAL_NZ = 29
-    FORMAT_NCDHW = 30
-    FORMAT_NDC1HWC0 = 32
-    FORMAT_FRACTAL_Z_3D = 33
-    FORMAT_NC = 35
-    FORMAT_NCL = 47
-    FORMAT_FRACTAL_NZ_C0_2 = 52
-    FORMAT_FRACTAL_NZ_C0_4 = 53
-    FORMAT_FRACTAL_NZ_C0_8 = 54
-
-
 _BASE_FORMAT_GET = {
     Format.FORMAT_NCHW.value,
     Format.FORMAT_NHWC.value,
     Format.FORMAT_ND.value,
+    Format.FORMAT_ND.FORMAT_NCDHW.value
 }
 
 
