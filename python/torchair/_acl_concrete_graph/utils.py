@@ -222,13 +222,19 @@ _BASE_FORMAT_GET = {
 
 
 def is_op_input_base_format(tensor_list: List[torch.Tensor]) -> bool:
+    for tensor_i in tensor_list:
+        if not is_op_input_base_format(tensor_i):
+            return False
+    return True
+
+
+def is_op_input_base_format(tensor) -> bool:
     if 'torch_npu' not in sys.modules:
         logger.info(f'The internal format will only be enabled in a torch npu env.'
                     'When there is no torch_npu in the env, skip internal format check.')
         return False
     torch_npu_module = sys.modules['torch_npu']
-    for tensor_i in tensor_list:
-        npu_format = torch_npu_module.get_npu_format(tensor_i)
-        if npu_format not in _BASE_FORMAT_GET:
-            return False
+    npu_format = torch_npu_module.get_npu_format(tensor)
+    if npu_format not in _BASE_FORMAT_GET:
+        return False
     return True
