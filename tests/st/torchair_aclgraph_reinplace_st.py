@@ -573,6 +573,113 @@ class AclGraphSt(unittest.TestCase):
             
             self.assertEqual(num_reinplacing_failures(), 0)
             self.assertEqual(miss_inplaced_bytes(), 0)
+
+
+    @unittest.skipIf(torch.__version__ < "2.6", "torch.ops.higher_order.auto_functionalized_v2 is unsupported when torch < 2.6")
+    def test_npugraph_ex_multiple_mutations(self):
+        ReinplaceCounters.clear()
+
+        def f(x, out):
+            torch.ops.custom.sin.default(x, out)
+            torch.ops.custom.sin.default(out, out)
+            torch.ops.custom.sin.default(out, out)
+            return out
+
+        x = torch.randn(3)
+        out = torch.randn(3)
+
+        model = torch.compile(f, backend="npugraph_ex")
+
+        self.assertEqual(num_reinplacing_failures(), 0)
+    
+    @unittest.skipIf(torch.__version__ < "2.6", "torch.ops.higher_order.auto_functionalized_v2 is unsupported when torch < 2.6")
+    def test_npugraph_ex_multiple_intermediate(self):
+        ReinplaceCounters.clear()
+
+        def f(x):
+            out = torch.empty_like(x)
+            sin(x, out)
+            sin(out, out)
+            sin(out, out)
+            return out
+        
+        x = torch.randn(3)
+
+        model = torch.compile(f, backend="npugraph_ex")
+        
+        self.assertEqual(num_reinplacing_failures(), 0)
+    
+    @unittest.skipIf(torch.__version__ < "2.6", "torch._dynamo.utils.ReinplaceCounters and torch._dynamo.utils.ReInplaceTrigger is unsupported when torch < 2.6")
+    def test_npugraph_ex_multi_output_intermeditate(self):
+        ReinplaceCounters.clear()
+
+        def f(x):
+            out1 = torch.empty_like(x)
+            out2 = torch.empty_like(x)
+            torch.ops.custom.sin_cos.default(x, out1, out2)
+            return out1, out2, x**2
+
+        x = torch.randn(3)
+
+        model = torch.compile(f, backend="npugraph_ex")
+        
+        self.assertEqual(num_reinplacing_failures(), 0)
+        self.assertEqual(miss_inplaced_bytes(), 0)
+    
+    @unittest.skipIf(torch.__version__ < "2.6", "torch.ops.higher_order.auto_functionalized_v2 is unsupported when torch < 2.6")
+    def test_npugraph_ex_lists_functionalize_v2(self):
+        ReinplaceCounters.clear()
+        with inductor_config.patch({"enable_auto_functionalized_v2": True}):
+            
+            _lib = torch.library.Library("custom", "FRAGMENT")
+            _lib.define("mutate_op(Tensor(a!)[] y) -> None")
+
+            @torch.library.impl(_lib, "mutate_op", "CPU")
+            def mutate_op(y):
+                y[0].add_(2)
+                y[1].add_(3)
+
+            @torch.library.impl(_lib, "mutate_op", "Meta")
+            def mutate_op(y):
+                pass
+
+            def f(b):
+                torch.ops.custom.mutate_op.default([b[0], b[1]])
+
+            x1 = torch.tensor([0.3, 0.4])
+
+            model = torch.compile(f, backend="npugraph_ex")
+            
+            # We can inplace the base y. no clones emitted.
+            self.assertEqual(num_reinplacing_failures(), 0)
+            self.assertEqual(miss_inplaced_bytes(), 0)
+
+    @unittest.skipIf(torch.__version__ < "2.6", "torch._dynamo.utils.ReinplaceCounters and torch._dynamo.utils.ReInplaceTrigger is unsupported when torch < 2.6")
+    def test_npugraph_ex_lists_old_functionalize(self):
+        ReinplaceCounters.clear()
+        with inductor_config.patch({"enable_auto_functionalized_v2": False}):
+
+            _lib = torch.library.Library("custom", "FRAGMENT")
+            _lib.define("mutate_op(Tensor(a!)[] y) -> None")
+
+            @torch.library.impl(_lib, "mutate_op", "CPU")
+            def mutate_op(y):
+                y[0].add_(2)
+                y[1].add_(3)
+
+            @torch.library.impl(_lib, "mutate_op", "Meta")
+            def mutate_op(y):
+                pass
+
+            def f(b):
+                torch.ops.custom.mutate_op.default([b[0], b[1]])
+
+            x1 = torch.tensor([0.3, 0.4])
+            
+            model = torch.compile(f, backend="npugraph_ex")
+            
+            self.assertEqual(num_reinplacing_failures(), 0)
+            self.assertEqual(miss_inplaced_bytes(), 0)
     
 
 if __name__ == '__main__':

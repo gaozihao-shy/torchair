@@ -181,6 +181,9 @@ class StubStream:
     def record_event(self, event=None):
         pass
 
+    def synchronize(self):
+        pass
+
 
 class StubStreams:
 
