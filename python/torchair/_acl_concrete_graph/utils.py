@@ -221,7 +221,7 @@ _BASE_FORMAT_GET = {
 }
 
 
-def is_op_input_base_format(tensor_list: List[torch.Tensor]) -> bool:
+def is_inputs_base_format(tensor_list: List[torch.Tensor]) -> bool:
     for tensor_i in tensor_list:
         if not is_op_input_base_format(tensor_i):
             return False
