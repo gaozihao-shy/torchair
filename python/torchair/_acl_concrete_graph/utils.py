@@ -1,9 +1,12 @@
+from contextlib import contextmanager
 from dataclasses import dataclass, asdict, field
+import time
 from typing import List, Optional, Callable, Any, Dict, Tuple, Union
 import weakref
 
 import torch
 from torch.types import Device, Number
+from torchair.core.utils import logger
 
 
 class WeakRef:
@@ -47,7 +50,7 @@ class LazyMessage:
         self.kwargs = kwargs
 
     def __str__(self):
-        return str(self.func(*self.args, **self.kwargs))            
+        return str(self.func(*self.args, **self.kwargs))
 
 
 @dataclass
@@ -79,11 +82,15 @@ class GraphMeta:
     graph_key: str
     acl_graph: Any
     replay_func: Callable
-    captured_inputs: List[torch.Tensor]
     outputs_meta: List[Union[TensorMetadata, Number]]
     outputs_weakref: List[WeakRef]
     mem_state_after_capture: Any
+    userinputs_meta: Dict[int, Union[TensorMetadata, Number]] = field(default_factory=dict)
+    userinputs_metatensor: Dict[int, Union[TensorMetadata, torch.Tensor]] = field(default_factory=dict)
+    userinputs_weakref: Dict[int, WeakRef] = field(default_factory=dict)
     captured_parameter: Dict[int, int] = field(default_factory=dict)
+    captured_mutated_inputs: Dict[int, int] = field(default_factory=dict)
+    retained_userinputs: Dict[int, Any] = field(default_factory=dict)
     retained_outputs: List[torch.Tensor] = None
 
 
@@ -175,3 +182,10 @@ def debug_mem_state() -> str:
             seg.append(tmp)
     seg_str = "\n".join([str(seg_iter) for seg_iter in seg])
     return "\n" + seg_str
+
+
+@contextmanager
+def timer(prefix: str):
+    start_time = time.time()
+    yield
+    logger.info("%s took %.6f [s]", prefix, time.time() - start_time)

@@ -23,6 +23,7 @@ FORWARD_STEP_TEMPLATES = [
     "aot_forward_graph_after_optimize_noop_ops.txt",
     "aot_forward_graph_after_recover_view_inplace_pattern.txt",
     "aot_forward_graph_after_optimize_sym_input.txt",
+    "aot_forward_graph_after_apply_pattern_passes.txt",
     "aot_forward_graph_after_view_to_reshape.txt",
     "aot_forward_graph_after_post_grad_custom_post_pass.txt",
     "aot_forward_original_ge_graph.pbtxt",
@@ -41,6 +42,7 @@ BACKWARD_STEP_TEMPLATES = [
     "aot_backward_graph_after_optimize_noop_ops.txt",
     "aot_backward_graph_after_recover_view_inplace_pattern.txt",
     "aot_backward_graph_after_optimize_sym_input.txt",
+    "aot_backward_graph_after_apply_pattern_passes.txt",
     "aot_backward_graph_after_view_to_reshape.txt",
     "aot_backward_graph_after_post_grad_custom_post_pass.txt",
     "aot_backward_original_ge_graph.pbtxt",
@@ -54,15 +56,19 @@ BACKWARD_STEP_TEMPLATES = [
 ]
 
 
-def generate_file_patterns(include_backward=True):
+def generate_file_patterns(include_backward=True, codegen=False):
     patterns = []
     for file in COMMON_FILES:
         patterns.append(f"model__{{id}}/{file}")
     for idx, template in enumerate(FORWARD_STEP_TEMPLATES):
         patterns.append(f"model__{{id}}/forward/{idx:03d}_{template}")
+    if codegen:
+        patterns.append(f"model__{{id}}/forward/output_code.py")
     if include_backward:
         for idx, template in enumerate(BACKWARD_STEP_TEMPLATES):
             patterns.append(f"model__{{id}}/backward/{idx:03d}_{template}")
+        if codegen:
+            patterns.append(f"model__{{id}}/backward/output_code.py")
     return patterns
 
 

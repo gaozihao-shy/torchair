@@ -1920,8 +1920,11 @@ class TorchairSt(unittest.TestCase):
         x = torch.randn(2, 2)
         y = torch.randn(2, 2)
         test_model(x, y)
-        path = os.path.realpath(f'{test_config.debug.data_dump.path}/worldsize1_global_rank0/graph_16')
+        path = os.path.realpath(f'{test_config.debug.data_dump.path}/worldsize1_global_rank0')
         self.assertTrue(os.path.isdir(path), f"directory {path} does not exist.")
+        graph_folder = os.listdir(path)[0]
+        self.assertTrue(graph_folder.startswith('graph_'))
+        path = os.path.join(path, graph_folder)
         file_path = os.path.join(path, os.listdir(path)[0])
         test_files = [f for f in os.listdir(file_path) if f.endswith(".npy")]
         self.assertEqual(len(test_files), 3, f"found data_dump files in {file_path}")
@@ -2357,6 +2360,114 @@ class TorchairSt(unittest.TestCase):
         input2 = torch.ones((4, 4))
         out = compile_func(input1, input2)
 
+
+    @unittest.skipIf(torch.__version__ < "2.2", "torch._auto_functionalize is unsupported when torch < 2.2")
+    def test_auto_functionalize_as_stride(self):
+        m = Library("npu", "FRAGMENT")
+        m.define("my_inplace_auto2(Tensor(a!) x, Tensor y) -> Tensor")
+
+        @impl(m, "my_inplace_auto2", "Meta")
+        def my_inplace_meta(x, y):
+            return torch.empty_like(y)        
+
+        @torchair.register_fx_node_ge_converter(torch.ops.npu.my_inplace_auto2.default)        
+        def converter_npu_add_custom(x, y, meta_outputs = None):
+            out = torchair.ge.custom_op(                  
+                "MyInpalceAuto2",
+                inputs={
+                    "x": x,
+                    "y": y,
+                },
+                outputs=['x', 'z']
+            )
+            return out[1]
+
+        def cus_func(x, y):
+            add0 = torch.add(x, 1)
+            slice = add0[:, 1:]
+            o2 = torch.ops.npu.my_inplace_auto2(slice, y)
+            add1 = torch.add(slice, 1)
+            return add1, o2
+
+        def warp_concrete_graph():
+            def wrapper_call(func):
+                def wrapper(*args, **kwargs):
+                    assert len(args) > 0
+                    geGraph: GeGraph = args[0]._graph
+                    op_name_dict = {op_node.name : op_node.input for op_node in geGraph.op}
+                    self.assertIn("TensorMove", op_name_dict)
+                    self.assertIn("AsStrided", op_name_dict)
+                    self.assertIn("TensorMove:0", op_name_dict["AsStrided"])
+                    self.assertIn("MyInpalceAuto2", op_name_dict)
+                    self.assertIn("ViewCopy", op_name_dict)
+                    self.assertIn("MyInpalceAuto2:-1", op_name_dict["ViewCopy"])
+                    self.assertIn("TensorMove:0", op_name_dict["ViewCopy"])
+                    self.assertIn("StridedSliceV2", op_name_dict)
+                    self.assertIn("ViewCopy:0", op_name_dict["StridedSliceV2"])
+
+                    ret = func(*args, **kwargs)
+                    return ret
+               
+                return wrapper      
+            GeConcreteGraph.__call__ = wrapper_call(GeConcreteGraph.__call__)
+
+        warp_concrete_graph()
+        compile_func = torch.compile(cus_func, backend=npu_backend, fullgraph=True, dynamic=False)
+        input1 = torch.ones(2, 2)
+        input2 = torch.ones(2, 1)
+        out = compile_func(input1, input2) 
+
+
+    @unittest.skipIf(torch.__version__ < "2.2", "torch._auto_functionalize is unsupported when torch < 2.2")
+    def test_auto_functionalize_not_view(self):
+        m = Library("npu", "FRAGMENT")
+        m.define("my_inplace_auto1(Tensor(a!) x, Tensor y) -> Tensor")
+
+        @impl(m, "my_inplace_auto1", "Meta")
+        def my_inplace_meta(x, y):
+            return torch.empty_like(y)        
+
+        @torchair.register_fx_node_ge_converter(torch.ops.npu.my_inplace_auto1.default)        
+        def converter_npu_add_custom(x, y, meta_outputs = None):
+            out = torchair.ge.custom_op(                  
+                "MyInpalceAuto1",
+                inputs={
+                    "x": x,
+                    "y": y,
+                },
+                outputs=['x', 'z']
+            )
+            return out[1]
+
+        def cus_func(x, y):
+            add0 = torch.add(x, 1)
+            o2 = torch.ops.npu.my_inplace_auto1(add0, y)
+            add1 = torch.add(add0, 1)
+            return add1, o2
+
+        def warp_concrete_graph():
+            def wrapper_call(func):
+                def wrapper(*args, **kwargs):
+                    assert len(args) > 0
+                    geGraph: GeGraph = args[0]._graph
+                    op_name_dict = {op_node.name : op_node.input for op_node in geGraph.op}
+                    self.assertIn("TensorMove", op_name_dict)
+                    self.assertIn("MyInpalceAuto1", op_name_dict)
+                    self.assertIn("MyInpalceAuto1:0", op_name_dict["Add_1"])
+
+                    ret = func(*args, **kwargs)
+                    return ret
+               
+                return wrapper      
+            GeConcreteGraph.__call__ = wrapper_call(GeConcreteGraph.__call__)
+
+        warp_concrete_graph()
+        compile_func = torch.compile(cus_func, backend=npu_backend, fullgraph=True, dynamic=False)
+        input1 = torch.ones(2, 2)
+        input2 = torch.ones(2, 1)
+        out = compile_func(input1, input2)           
+                
+
     def test_miss_scope_exit(self):
         def cus_func(x, y):
             add = torch.add(x, y)
@@ -2738,24 +2849,56 @@ class TorchairSt(unittest.TestCase):
             opt_model(x)
         
         self.assertTrue(
-            any("[inference] before [post_grad_custom_pre_pass] execution" 
+            any("[forward] before [post_grad_custom_pre_pass] execution" 
                 in log for log in cm.output),
-            f"Expected DEBUG log '[inference] before [post_grad_custom_pre_pass] execution' in logs: {cm.output}")
+            f"Expected DEBUG log '[forward] before [post_grad_custom_pre_pass] execution' in logs: {cm.output}")
 
         self.assertTrue(
-            any("[inference] after [post_grad_custom_pre_pass] execution" 
+            any("[forward] after [post_grad_custom_pre_pass] execution" 
                 in log for log in cm.output),
-            f"Expected DEBUG log '[inference] after [post_grad_custom_pre_pass] execution' in logs: {cm.output}")
+            f"Expected DEBUG log '[forward] after [post_grad_custom_pre_pass] execution' in logs: {cm.output}")
 
         self.assertTrue(
-            any("[inference] before [post_grad_custom_post_pass] execution" 
+            any("[forward] before [post_grad_custom_post_pass] execution" 
                 in log for log in cm.output),
-            f"Expected DEBUG log '[inference] before [post_grad_custom_post_pass] execution' in logs: {cm.output}")
+            f"Expected DEBUG log '[forward] before [post_grad_custom_post_pass] execution' in logs: {cm.output}")
 
         self.assertTrue(
-            any("[inference] after [post_grad_custom_post_pass] execution" 
+            any("[forward] after [post_grad_custom_post_pass] execution" 
                 in log for log in cm.output),
-            f"Expected DEBUG log '[inference] after [post_grad_custom_post_pass] execution' in logs: {cm.output}")
+            f"Expected DEBUG log '[forward] after [post_grad_custom_post_pass] execution' in logs: {cm.output}")
+
+    def test_print_ge_stream_allocation_summary(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+            
+            def forward(self, in1, in2, in3):
+                s0_add1 = torch.add(in1, in2)
+                with torchair.scope.npu_stream_switch("1"):
+                    s1_mm = torch.mm(in1, in2)
+                s0_mm1 = torch.mm(in3, s0_add1)
+                with torchair.scope.npu_stream_switch("2"):
+                    s2_add = torch.add(in3, s1_mm)
+                return s0_mm1, s2_add
+            
+        _config = CompilerConfig()
+        _npu_backend = torchair.get_npu_backend(compiler_config=_config)
+        model = torch.compile(Model(), backend=_npu_backend, dynamic=False, fullgraph=True)
+
+        in1 = torch.randn(2, 2, dtype=torch.float16)
+        in2 = torch.randn(2, 2, dtype=torch.float16)
+        in3 = torch.randn(2, 2, dtype=torch.float16)
+        with self.assertLogs(logger, level="INFO") as cm:
+            result = model(in1, in2, in3)
+        """
+        ---------- Stream Allocation Summary ----------
+        Graph Label: graph_1  Logical Stream Information: logic_stream_id: 0, user_stream_label: 1, is_assigned_by_user_stream_pass: false, attached_stream_ids: , physical_model_stream_num: 1, hccl_followed_stream_num: 0.
+        Graph Label: graph_1  Logical Stream Information: logic_stream_id: 1, user_stream_label: 2, is_assigned_by_user_stream_pass: false, attached_stream_ids: , physical_model_stream_num: 1, hccl_followed_stream_num: 0.
+        Graph Label: graph_1  Logical Stream Information: logic_stream_id: 2, user_stream_label: , is_assigned_by_user_stream_pass: false, attached_stream_ids: , physical_model_stream_num: 1, hccl_followed_stream_num: 0.
+        -----------------------------------------------
+        """
+        self.assertTrue(all("Stream Allocation Summary" not in log for log in cm.output))
 
 
 if __name__ == '__main__':

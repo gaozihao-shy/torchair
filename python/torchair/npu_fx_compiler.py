@@ -7,8 +7,12 @@ import copy
 from typing import List, Optional, Callable, Any, Dict, Tuple, Union
 import logging
 import sys
-import dataclasses
 import os
+import fcntl
+import dataclasses
+import types
+from types import ModuleType
+from packaging import version
 
 import torch
 from torch._subclasses.fake_tensor import is_fake
@@ -23,6 +27,15 @@ try:
 except ModuleNotFoundError:
     from torch._dynamo.trace_rules import is_builtin_callable
 
+compile_threads = torch._inductor.config.compile_threads
+try:
+    torch._inductor.config.compile_threads = 1 # 关闭 inductor AsyncCompile pool 的 warm up
+    from torch._inductor.fx_passes.post_grad import remove_noop_ops
+except ImportError:
+    remove_noop_ops = None
+finally:
+    torch._inductor.config.compile_threads = compile_threads
+
 from torch.profiler import record_function
 from torch.utils._mode_utils import no_dispatch
 from torch._dynamo.utils import detect_fake_mode
@@ -36,9 +49,10 @@ from torchair.fx_dumper import _NpuFxDumper
 from torchair._utils.custom_aot_functions import aot_module_simplified_joint
 from torchair._utils import add_npu_patch, get_npu_default_decompositions
 from torchair._utils.error_code import pretty_error_msg
-from torchair._utils.graph_transform_observer import GraphTransformObserver, dump_fx_safety
-from torchair._utils.graph_transform_observer import wrap_debug_compilers, DebugContext
+from torchair._utils.graph_transform_observer import GraphTransformObserver, dump_fx_safety, \
+    wrap_debug_compilers, DebugContext, get_phase_path
 from torchair.inference._gear_utils import get_dim_gears, set_dim_gears, guard_gears_shape
+from torchair.patterns.pattern_util import _apply_pattern_passes
 
 aten = torch.ops.aten
 
@@ -284,7 +298,7 @@ def _optimize_fx(graph_module: torch.fx.GraphModule, config: CompilerConfig, obs
     observer.gm = graph_module
     pre_func = config.post_grad_custom_pre_pass.value
     if pre_func is not None:
-        observer.apply_gm_pass(pre_func, "post_grad_custom_pre_pass")
+        observer.apply_gm_pass(pre_func, "post_grad_custom_pre_pass", enable_log=True)
 
     if config.experimental_config.remove_noop_ops:
         observer.apply_gm_pass(_optimize_noop_ops, "optimize_noop_ops")
@@ -294,23 +308,26 @@ def _optimize_fx(graph_module: torch.fx.GraphModule, config: CompilerConfig, obs
 
     observer.apply_gm_pass(_optimize_sym_input, "optimize_sym_input")
 
+    _add_stream_label_to_node_meta(graph_module)
+    if config.experimental_config.pattern_fusion_pass:
+        observer.apply_gm_pass(_apply_pattern_passes, "apply_pattern_passes")   
+
     observer.apply_gm_pass(_view_to_reshape, "view_to_reshape")
 
     post_func = config.post_grad_custom_post_pass.value
     if post_func is not None:
-        observer.apply_gm_pass(post_func, "post_grad_custom_post_pass")
+        observer.apply_gm_pass(post_func, "post_grad_custom_post_pass", enable_log=True)
     logger.debug('after fx graph optimization, graph is %s', graph_module.graph)
     return graph_module
 
 
 def _optimize_noop_ops(graph_module: torch.fx.GraphModule, example_inputs=None, config=None):
-    try:
-        from torch._inductor.fx_passes.post_grad import remove_noop_ops
+    if remove_noop_ops is None:
+        logger.warning("Skip removing noop ops; check if your PyTorch version is above 2.2.0 and ensure"
+                       " the module torch._inductor.fx_passes.post_grad.remove_noop_ops exists")
+    else:
         remove_noop_ops(graph_module.graph)
         logger.debug("After removing noop ops, graph is %s", graph_module.graph)
-    except ImportError:
-        logger.warning(("Skip removing noop ops; check if your PyTorch version is above 2.2.0 and ensure",
-                        " the module torch._inductor.fx_passes.post_grad.remove_noop_ops exists"))
 
 
 def _optimize_sym_input(graph_module: torch.fx.GraphModule, example_inputs=None, config=None):
@@ -325,6 +342,10 @@ def _optimize_sym_input(graph_module: torch.fx.GraphModule, example_inputs=None,
         if not hasattr(node, "meta"):
             # int placeholder does not have 'meta' attr or symbol, skip this case
             logger.debug('Find no meta attr placeholder node, placeholder index=%s, value=%s, type=%s',
+                         data_idx, node, type(node).__name__)
+            continue
+        if 'val' not in node.meta:
+            logger.debug('Find placeholder node with no val in meta, placeholder index=%s, value=%s, type=%s',
                          data_idx, node, type(node).__name__)
             continue
         if is_sym(node.meta['val']):
@@ -360,6 +381,34 @@ def _optimize_sym_input(graph_module: torch.fx.GraphModule, example_inputs=None,
     graph_module.graph.lint()
     graph_module.recompile()
     return graph_module
+
+
+def _add_stream_label_to_node_meta(graph_module: torch.fx.GraphModule):
+    """
+    Add stream labels to nodes in the FX graph based on their scope.
+    - Nodes within a stream scope: meta["stream_label"] = corresponding stream label
+    - Nodes outside a stream scope: meta["stream_label"] = None (default stream)
+    """
+    scope_enter_nodes_stack = []
+    current_stream = None
+
+    for node in graph_module.graph.nodes:
+        if str(node.target) == "air.scope_enter.default":
+            is_user_stream = len(node.args) > 0 and '_user_stream_label' in node.args[0]
+            current_stream = node.args[1][0] if is_user_stream and len(node.args) > 1 else None
+            node.meta["stream_label"] = current_stream
+            scope_enter_nodes_stack.append(node)
+        
+        elif str(node.target) == "air.scope_exit.default":
+            node.meta["stream_label"] = current_stream
+            if scope_enter_nodes_stack:
+                scope_enter_nodes_stack.pop()
+                current_stream = scope_enter_nodes_stack[-1].args[1][0] if scope_enter_nodes_stack and len(scope_enter_nodes_stack[-1].args) > 1 else None
+
+        else:
+            node.meta["stream_label"] = current_stream
+
+    graph_module.graph.lint()
 
 
 def _valid_graph(graph_module):
@@ -403,10 +452,24 @@ class _CompiledFxGraph:
     Wrapper for executing a graph module with runtime inputs.
     """
 
-    def __init__(self, runner: Callable):
+    def __init__(self, runner: Callable, config=None):
+        self.config = config
         self.runner = runner
+        self.run_kernel = None
 
     def __call__(self, *args, **kwargs):
+
+        if self.run_kernel is None:
+            if self.config is not None and self.config.mode.value == "reduce-overhead":
+                py_code = self.get_code()
+                if not isinstance(py_code, str):
+                    self.run_kernel = py_code
+                else:
+                    ge_mod = _compile_py_code(py_code)
+                    self.run_kernel = getattr(ge_mod, 'kernel')
+            else:
+                self.run_kernel = self.runner
+
         with record_function("npu_fx_compiler inference"):
             if logger.isEnabledFor(logging.DEBUG):
                 logger.debug('runtime inputs')
@@ -415,7 +478,7 @@ class _CompiledFxGraph:
                 for k, v in kwargs.items():
                     logger.debug('  input %s: %s', k, _summary(v))
 
-            gm_result = self.runner(*args, **kwargs)
+            gm_result = self.run_kernel(*args, **kwargs)
 
             if logger.isEnabledFor(logging.DEBUG):
                 logger.debug('runtime outputs')
@@ -429,7 +492,6 @@ class _CompiledFxGraph:
         if artifacts.version != _CompiledFxArtifacts.version:
             raise RuntimeError(f'Unsupported artifacts version: {artifacts.version}, '
                                f'expected: {_CompiledFxArtifacts.version}.')
-        from torchair.inference._cache_compiler import _compile_py_code
         compiled_mod = _compile_py_code(artifacts.py_code)
         return _CompiledFxGraph(getattr(compiled_mod, 'kernel'))
 
@@ -438,6 +500,21 @@ class _CompiledFxGraph:
             raise RuntimeError(f'Compiled fx type {self.runner} does not support serialize.')
         code = self.runner.codegen(extend_config={})
         return _CompiledFxArtifacts(py_code=code)
+
+    @pretty_error_msg
+    def get_code(self, extend_config=None):
+        if not hasattr(self.runner, 'codegen'):
+            logger.warning(f'When enable FX Graph summarizing or dumping, codegen is unsupported.')
+            return self.runner
+
+        py_code = self.runner.codegen(extend_config=extend_config, enable_cache=True)
+        if py_code is None:
+            logger.warning(f'There are some configurations that cannot be supported by codegen, skipping codegen.')
+            return self.runner
+        logger.debug('Codegen for %s successfully, code:\n%s.', self.runner.graph.name, py_code)
+        if self.config.mode.value == "reduce-overhead":
+            _dump_run_codegen(py_code)
+        return py_code
 
 
 _GLOBAL_GRAPH_ID = 0
@@ -469,23 +546,9 @@ class _NpuFxCompiler:
         Returns:
             _CompiledFxGraph: Runner wrapping the compiled graph.
         """
+
         return self._get_compiled_gm(gm, example_inputs)
 
-    @pretty_error_msg
-    def codegen(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor], *,
-                extend_config: Optional[dict] = None):
-        gm_runner = self._get_compiled_gm(gm, example_inputs)
-        if not hasattr(gm_runner.runner, 'codegen'):
-            logger.warning(f'When enable FX Graph summarizing or dumping, codegen is unsupported.')
-            return gm_runner
-
-        code = gm_runner.runner.codegen(extend_config, enable_cache=True)
-        if code is None:
-            logger.warning(f'There are some configurations that cannot be supported by codegen, skipping codegen.')
-            return gm_runner
-
-        logger.debug('Codegen for %s successfully, code:\n%s.', gm_runner.runner.graph.name, code)
-        return code
 
     def _get_compiled_gm(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor]):
         """
@@ -515,7 +578,7 @@ class _NpuFxCompiler:
                                'and FALLBACK to EAGER execution to ensure the integrity of the analysis data. '
                                'Once the analysis is complete, please make sure to disable the summary config '
                                'to ensure that the graph is compiled and executed.')
-                return _CompiledFxGraph(gm)
+                return _CompiledFxGraph(gm, self.config)
 
         if self.config.debug.data_dump.enabled:
             logger.warning(f'When dumping data of FX Graph, npu run will be skipped, '
@@ -523,9 +586,9 @@ class _NpuFxCompiler:
                            'the data dump config to ensure that the graph is compiled and executed.')
             data_dumper = _NpuFxDumper(gm, config=self.config.debug.data_dump,
                                        name="graph_" + str(_next_unique_graph_id()))
-            return _CompiledFxGraph(data_dumper)
+            return _CompiledFxGraph(data_dumper, self.config)
 
-        return _CompiledFxGraph(self._gen_compiled_gm(gm, example_inputs, observer))
+        return _CompiledFxGraph(self._gen_compiled_gm(gm, example_inputs, observer), self.config)
 
     def _gen_compiled_gm(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor], observer: GraphTransformObserver):
         logger.info(f'compiler inputs')
@@ -575,6 +638,40 @@ class _NpuFxCompiler:
                            'the debug.run_eagerly=True config to ensure that the graph is compiled and executed.')
             if not graph.fx_graph:
                 raise RuntimeError('When using debug.run_eagerly=True, the FX graph should not be None.')
+
+            class _StaticKernelRunner:
+                def __init__(self, graph_module: torch.fx.GraphModule, kernel_path: str,
+                             sym_input_index: List[int]) -> None:
+                    self.runner = graph_module
+                    self.kernel_path = kernel_path
+                    self.sym_input_index = sym_input_index
+                    self.sym_input_name = [f"input_{idx}" for idx in sym_input_index]
+                    self.compiled_shape = []
+
+                def __call__(self, *args: Any, **kwargs: Any) -> Any:
+                    cur_sym_value = [args[idx] for idx in self.sym_input_index]
+                    # Even if there are no symbols in the current FX graph, the following judgment can still work.
+                    # [] in [[]] is still valid, no need to add special processing for static fx graph.
+                    if cur_sym_value not in self.compiled_shape:
+                        # try to compile static shape kernel
+                        self.compiled_shape.append(cur_sym_value)
+                        logger.info('Start to compile static shape kernel for fx graph %s, '
+                                    'all symbol input indices and values are %s.',
+                                    id(self.runner), dict(zip(self.sym_input_name, cur_sym_value)))
+                        from torchair._acl_concrete_graph.static_kernel import compile_static_kernel
+                        compile_static_kernel(self.runner, *args, build_dir=self.kernel_path, **kwargs)
+
+                    return self.runner(*args, **kwargs)
+
+            if self.config.experimental_config.aclgraph._aclnn_static_shape_kernel:
+                all_sym_index = list(set(concrete_graph._all_sym_input_idx.values()))
+                all_sym_index.sort()
+                return _StaticKernelRunner(
+                    graph.fx_graph,
+                    self.config.experimental_config.aclgraph._aclnn_static_shape_kernel_build_dir.value,
+                    all_sym_index
+                )
+
             return graph.fx_graph
 
         return concrete_graph
@@ -738,5 +835,31 @@ def get_npu_backend(*, compiler_config: CompilerConfig = None, custom_decomposit
     decompositions.update(custom_decompositions)
 
     add_npu_patch(decompositions, compiler_config)
-
     return functools.partial(_npu_backend, compiler_config=compiler_config, decompositions=decompositions)
+
+
+def _dump_run_codegen(py_code: str):
+    if os.getenv("TORCH_COMPILE_DEBUG", "0") == "1":
+
+        from torch._inductor.utils import IndentedBuffer
+        input_code = IndentedBuffer()
+        input_code.writelines(["", "", 'if __name__ == "__main__":'])
+        with input_code.indent():
+            input_code.writeline("main()")
+            py_codegen_dump = py_code + input_code.getvalue()
+
+        # 进行生成dump文件，保存codegen内容
+        file_name = os.path.join(get_phase_path(), "output_code.py")
+        output_code_path = os.path.realpath(file_name)
+        os.makedirs(os.path.dirname(output_code_path), exist_ok=True)
+        with open(output_code_path, "w") as f:
+            from torchair.inference._cache_compiler import file_lock
+            with file_lock(f, fcntl.LOCK_EX):
+                f.write(py_codegen_dump)
+                os.chmod(f.fileno(), 0o600)
+
+
+def _compile_py_code(py_code: str):
+    ge_mod = ModuleType('ge_mod')
+    exec(compile(py_code, '<string>', 'exec'), ge_mod.__dict__, ge_mod.__dict__)
+    return ge_mod

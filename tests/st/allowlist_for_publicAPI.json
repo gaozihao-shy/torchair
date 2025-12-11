@@ -6,7 +6,8 @@
         "get_npu_backend",
         "use_internal_format_weight",
         "register_fx_node_ge_converter",
-        "patch_for_hcom"
+        "patch_for_hcom",
+        "register_replacement"
       ],
     "torchair.ge": [
         "custom_op",
@@ -56,7 +57,6 @@
         "npu_stream_switch",
         "super_kernel",
         "limit_core_num",
-        "op_never_timeout",
-		"profiler_trace"
+        "op_never_timeout"
     ]
 }

@@ -451,6 +451,57 @@ REG_OP(QuantBatchMatmulV3)
     .OP_END_FACTORY_REG(QuantBatchMatmulV3)
 
 /**
+* @brief The fusion operator of antiquant and matmul for A8W4.
+
+* @par Inputs:
+* @li x1: A matrix Tensor. The shape supports (m,k), and the format supports ND.
+* The data type supports float8_e4m3fn. The k value
+* must be a multiple of 64.
+* @li x2: A matrix Tensor of quantized weight. The shape supports (n，k), and the format supports ND and Fractal-NZ.
+* The data type supports float4_e2m1fn_x2.
+* The k value must be a multiple of 64.
+* @li bias: An Optional Tensor. It's not supported yet.
+* @li x1_scale: An Optional Tensor for quantization parameters.It's not supported yet.
+* @li x2_scale: An Optional Tensor for quantization parameters.The type support bfloat16.
+* The shape supprts(n, k/antiquant_group_size),format supports ND.
+* @li y_scale: An Optional Tensor for quantization parameters. The type support uint64.
+* @li x1_offset: An Optional Tensor for quantization parameters.It's not supported yet.
+* @li x2_offset: An Optional Tensor for quantization parameters.It's not supported yet.
+* @li y_offset: An Optional Tensor for quantization parameters.It's not supported yet.
+* @li x2_table: An Optional Tensor for quantization parameters.It's not supported yet.
+*
+* @par Attributes:
+* @li dtype: A int32. The data type of y. It's support bfloat16.
+* @li compute_type: A int32. It's compute type. The value must be -1 or 4.
+* @li transpose_x1: A bool. x1 is transposed if true. Default: false.
+* When transpose_x1 is true, x1's shape is (k, m). Currently, it should always be false.
+* @li transpose_x2: A bool. x2 is transposed if true. Default: false.
+* When transpose_x2 is true, x2's shape is (n, k), antiquant_scale's shape should be (n,k/group_size).
+* @li group_size: A int32. The value must be 32.
+
+* @par Outputs:
+* y: A matrix Tensor. The data type support bfloat16. The format supports ND.
+*/
+REG_OP(QuantBatchMatmulV4)
+    .INPUT(x1, TensorType({DT_INT8, DT_HIFLOAT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_FLOAT4_E1M2, DT_FLOAT4_E2M1}))
+    .INPUT(x2, TensorType({DT_INT8, DT_HIFLOAT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_FLOAT4_E1M2, DT_FLOAT4_E2M1}))
+    .OPTIONAL_INPUT(bias, TensorType({DT_INT32, DT_BF16, DT_FLOAT, DT_FLOAT16}))
+    .OPTIONAL_INPUT(x1_scale, TensorType({DT_UINT64, DT_FLOAT, DT_INT64, DT_BF16, DT_FLOAT8_E8M0}))
+    .OPTIONAL_INPUT(x2_scale, TensorType({DT_UINT64, DT_FLOAT, DT_INT64, DT_BF16, DT_FLOAT8_E8M0}))
+    .OPTIONAL_INPUT(y_scale, TensorType({DT_UINT64, DT_FLOAT, DT_INT64, DT_BF16}))
+    .OPTIONAL_INPUT(x1_offset, TensorType({DT_FLOAT, DT_BF16}))
+    .OPTIONAL_INPUT(x2_offset, TensorType({DT_FLOAT, DT_BF16}))
+    .OPTIONAL_INPUT(y_offset, TensorType({DT_FLOAT, DT_BF16}))
+    .OPTIONAL_INPUT(x2_table, TensorType({DT_INT8}))
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_INT8, DT_BF16, DT_FLOAT, DT_HIFLOAT8, DT_FLOAT8_E4M3FN}))
+    .REQUIRED_ATTR(dtype, Int)
+    .ATTR(compute_type, Int, -1)
+    .ATTR(transpose_x1, Bool, false)
+    .ATTR(transpose_x2, Bool, false)
+    .ATTR(group_size, Int, 0)
+    .OP_END_FACTORY_REG(QuantBatchMatmulV4)
+
+/**
 * @brief Function TransQuantParamV2.
 
 * @par Inputs:
@@ -526,7 +577,7 @@ REG_OP(QuantMatmulReduceSum)
 
 /**
 * @brief Function GroupedMatmulFinalizeRouting. This op mixs GroupedMatmul和MoeFinalizeRouting. After the calculation of GroupedMatmul, perform a combine operation on the output according to the index, and support the format where w is in the Ascend affinity data layout.
- 
+
 * @par Inputs:
 * @li x: A tensor, which is the input x in the formula, supports the ND data format (refer to Data Format), and the shape supports 2 dimensions with the dimension being (m, k). The data type supports INT8.
 
@@ -593,6 +644,47 @@ REG_OP(GroupedMatmulFinalizeRouting)
 .OP_END_FACTORY_REG(GroupedMatmulFinalizeRouting)
 
 /**
+ * @brief Recurrent Gated Delta Rule operator interface implementation.
+ *
+ * @par Inputs:
+ * @li query: queries of shape [T, Nk, Dk]. Support dtype: bfloat16. Support format: ND.
+ * @li key: keys of shape [T, Nk, Dk]. Support dtype: bfloat16. Support format: ND.
+ * @li value: values of shape [T, Nv, Dv]. Support dtype: bfloat16. Support format: ND.
+ * @li beta: betas of shape [T, Nv]. Support dtype: bfloat16. Support format: ND.
+ * @li state: initial states of shape [BlockNum, Nv, Dv, Dk]. Support dtype: bfloat16. Support format: ND.
+ * @li actual_seq_lengths: actual sequence length of shape [B,] used for variable-length training. Support dtype: int32. Support format: ND.
+ * @li ssm_state_indices: indices to map the input sequences to the states of shape [T,]. Support dtype: int32. Support format: ND.
+ * @li g: decays of shape [T, Nv], alpha = e^g. Support dtype: float32. Support format: ND.
+ * @li gk: key decays of shape [T, Nv, Dk], alpha = e^g. Support dtype: float32. Support format: ND.
+ * @li num_accepted_tokens: number of accepted tokens for each sequence during decoding of shape (B,). Support dtype: int32. Support format: ND.
+ *
+ * @par Attributes:
+ * scale_value: scale factor for the RetNet attention scores, usually 1/sqrt(Dk), the default value is 1.0. dtype: float32. 
+ *
+ * @par Output:
+ * @li out: outputs of shape [T, Nv,Dv]. Support dtype: bfloat16. Support format: ND.
+ * @li state: final states of shape [BlockNum, Nv, Dv, Dk]. Support dtype: bfloat16. Support format: ND.
+ */
+REG_OP(RecurrentGatedDeltaRule)
+.INPUT(query, "T1")
+.INPUT(key, "T1")
+.INPUT(value, "T1")
+.INPUT(beta, "T1")
+.INPUT(state, "T1")
+.INPUT(actual_seq_lengths, "T2")
+.INPUT(ssm_state_indices, "T2")
+.OPTIONAL_INPUT(g, "T3")
+.OPTIONAL_INPUT(gk, "T3")
+.OPTIONAL_INPUT(num_accepted_tokens, "T2")
+.OUTPUT(out, "T1")
+.OUTPUT(state, "T1")
+.ATTR(scale_value, Float, 1.0)
+.DATATYPE(T1, TensorType({DT_BF16}))
+.DATATYPE(T2, TensorType({DT_INT32}))
+.DATATYPE(T3, TensorType({DT_FLOAT}))
+.OP_END_FACTORY_REG(RecurrentGatedDeltaRule)
+
+/**
 * @brief Function GroupedMatmulSwigluQuantV2.
 */
 REG_OP(GroupedMatmulSwigluQuantV2)
@@ -602,7 +694,7 @@ REG_OP(GroupedMatmulSwigluQuantV2)
       .DYNAMIC_INPUT(weight, TensorType({DT_INT8}))
       .DYNAMIC_INPUT(weight_scale, TensorType({DT_FLOAT}))
       .DYNAMIC_INPUT(weight_assist_matrix, TensorType({DT_FLOAT}))
-      .OPTIONAL_INPUT(bias, TensorType({DT_INT8}))      
+      .OPTIONAL_INPUT(bias, TensorType({DT_INT8}))
       .OPTIONAL_INPUT(smooth_scale, TensorType({DT_FLOAT}))
       .ATTR(dequant_mode, Int, 0)
       .ATTR(dequant_dtype, Int, 0)
@@ -617,3 +709,94 @@ REG_OP(GroupedMatmulSwigluQuantV2)
 
 } // namespace ge
 #endif  // OPS_BUILT_IN_OP_PROTO_INC_FUSION_OPS_H_
+
+/**
+* @brief Compute the GeGluV2,
+* where the activations function in GLU is Gelu.
+
+* @par Inputs:
+* x: A Tensor. Must be one of the following types: bfloat16, float16, float32.
+* Shape supports at least 1 dimensions, and at most 8 dimensions.
+* The length of the split dimension in x must be an even number.
+
+* @par Outputs:
+* Two outputs, including:
+* @li y: A Tensor. Must be one of the following types: bfloat16, float16, float32.
+* The shape of y matches the shape of x in all dimensions except for the split dimension,
+* where its length is half of length of x's split dimension
+* @li gelu: A Tensor. Must be one of the following types: bfloat16, float16, float32.
+* The shape of Gelu matches the shape of x in all dimensions except for the split dimension,
+* where its length is half of length of x's split dimension
+
+* @par Attributes:
+* Two attributes, including:
+* @li dim: A optional int. The dimension to be split, default is -1.
+* @li approximate: A optional int. Which formula used for the activation computation.
+* The gelu approximation algorithm to use: 'none'(0) or 'tanh'(1), default is 'tanh'(1).
+* Atlas Inference Series Product only support 'tanh'(1)
+* @li activate_left: A optional bool.
+* The gelu activate_left algorithm to use:
+*     'false'(activate right) or 'true'(activate left), defalut is 'false'(activate right).
+*/
+REG_OP(GeGluV2)
+    .INPUT(x, "T")
+    .OUTPUT(y, "T")
+    .OUTPUT(gelu, "T")
+    .DATATYPE(T, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
+    .ATTR(dim, Int, -1)
+    .ATTR(approximate, Int, 1)
+    .ATTR(activate_left, Bool, false)
+    .OP_END_FACTORY_REG(GeGluV2)
+
+/* @brief Function QuantGroupedMatmulInplaceAdd. This op fuse GroupedMatmul with InplaceAdd.
+
+* @par Inputs:
+* @li x1: A tensor. Format supports ND. Data type supports hifloat8, float8_e5m2, float8_e4m3fn.
+* @li x2: A tensor. Format supports ND. Data type supports hifloat8, float8_e5m2, float8_e4m3fn.
+* @li scale2: A tensor. Indicating scaling factor of quantization parameter, introduced by x2 quantization.
+* Format supports ND. Data type supports float32, float8_e8m0.
+* @li group_list: A tensor. Indicating the matmul size distribution along separated dimension.
+* Format supports ND. Data type supports int64.
+* @li y: A tensor. Format supports ND. Data type supports float32.
+* @li scale1: A tensor. Indicating the scaling factor of the quantization parameter, introduced by x1 quantization.
+* Format supports ND. The data type supports float32, float8_e8m0.
+
+* @par Attributes:
+* @li group_list_type: An int. Indicates whether the value in group_list is cumsum or count.
+* 0, value in group_list is cumsum. 1, value in group_list is count. Default: 0.
+* @li group_size: An int. Default: 0. Value only supports 0 for now.
+
+* @par Outputs:
+* y: A Tensor. Format supports ND.
+* The data type supports float32.
+
+*\n
+*\n
+* - The following are the supported quantization modes, data types and shapes(for Ascend 910_95 AI Processor):
+*\n
+| quantization         | x1 type                   | x2 type                   | scale1 type                    | scale2 type                    | x1 shape  | x2 shape            | y shape   | scale1 shape                  | scale2 shape          |
+|----------------------|---------------------------|---------------------------|--------------------------------|--------------------------------|-----------|---------------------|-----------|-------------------------------|-----------------------|
+| pertensor-perchannel | hifloat8                  | hifloat8                  | float32                        | float32                        | (K,M)     | (K,N)               | (B,M,N)   | (B,N)                         | (B,)/(B,1)            |
+| mx                   | float8_e4m3fn/float8_e5m2 | float8_e4m3fn/float8_e5m2 | float8_e8m0                    | float8_e8m0                    | (K,M)     | (K,N)               | (B,M,N)   | (K/64+B,N,2)                  | (K/64+B,M,2)          |
+
+*\n
+* @attention Constraints
+* @li When group_list_type is 0, it must be a non-negative monotone non-decreasing array, when group_list_type is 1, it must be a non-negative array. \n
+* @li Each axis for tensor x1 and tensor x2 should be less than or equal to 2147483647 (maximum of data type int32) after aligning to 32 byte.
+* The dim num of inner axis should less than 2097152 for x1 and x2. \n
+* @li Input tensor x1 and x2 should have dim num 2, input tensor y should have dim num 3. \n
+* @li The group_list must be passed, if group_list_type equals to 0, the last value in group_list must be no greater than the first dimension of tensor x1,
+* if group_list_type equals to 1, sum of values in group_list must be no greater than the first dimension of tensor x1.
+*\n
+*/
+REG_OP(QuantGroupedMatmulInplaceAdd)
+.INPUT(x1, TensorType({DT_HIFLOAT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN}))
+.INPUT(x2, TensorType({DT_HIFLOAT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN}))
+.INPUT(scale2, TensorType({DT_FLOAT, DT_FLOAT8_E8M0}))
+.INPUT(group_list, TensorType({DT_INT64}))
+.INPUT(y, TensorType({DT_FLOAT}))
+.OPTIONAL_INPUT(scale1, TensorType({DT_FLOAT, DT_FLOAT8_E8M0}))
+.OUTPUT(y, TensorType({DT_FLOAT}))
+.ATTR(group_list_type, Int, 0)
+.ATTR(group_size, Int, 0)
+.OP_END_FACTORY_REG(QuantGroupedMatmulInplaceAdd)
