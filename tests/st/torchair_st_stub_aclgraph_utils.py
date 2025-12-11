@@ -182,7 +182,6 @@ class StubStream:
         pass
 
 
-
 class StubStreams:
 
     def Stream(self, event):
