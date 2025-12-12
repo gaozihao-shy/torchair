@@ -664,12 +664,13 @@ class _NpuFxCompiler:
                     return self.runner(*args, **kwargs)
 
             if self.config.experimental_config.aclgraph._aclnn_static_shape_kernel:
-                all_sym_index = list(set(concrete_graph._all_sym_input_idx.values()))
-                all_sym_index.sort()
+                from torchair._acl_concrete_graph.acl_graph import get_unupdated_sym_input_index
+                unupdated_sym_input_index = get_unupdated_sym_input_index(graph.fx_graph)
+                unupdated_sym_input_index.sort()
                 return _StaticKernelRunner(
                     graph.fx_graph,
                     self.config.experimental_config.aclgraph._aclnn_static_shape_kernel_build_dir.value,
-                    all_sym_index
+                    unupdated_sym_input_index
                 )
 
             return graph.fx_graph
