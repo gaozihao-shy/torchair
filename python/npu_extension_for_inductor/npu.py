@@ -157,18 +157,13 @@ class NPUKernel(Kernel):
     @staticmethod
     def _get_minimal_transpose_order(node: BaseSchedulerNode):
         body: LoopBody = getattr(node, '_body')
-        return body.var_ranges.keys()
         min_score = None
         min_transpose_order = None
-        for axis_vars in itertools.permutations(body.var_ranges.keys()):
-            input_transposed = _get_transposed_indexing(body.reads_name2expr, axis_vars)
-            for buffer, index, score in input_transposed:
-                logging.debug("Reading index %s of %s is transposed score %s under %s", index, buffer, score, axis_vars)
-            output_transposed = _get_transposed_indexing(body.writes_name2expr, axis_vars)
-            for buffer, index, _ in output_transposed:
-                logging.debug("Writing index %s of %s is transposed under %s", index, buffer, axis_vars)
-            # note: we currently only support input transpose, change coeff to 1 once infer for output transpose ready
-            score = sum(score for _, _, score in input_transposed) + len(output_transposed) * 10000
+        for axis_vars in itertools.permutations(body.var_ranges.keys()):  # dict[axis:range]循环轴和对应的大小
+            index_transposed = _get_transposed_indexing(body.indexing_exprs, axis_vars)  # dict[idx:expr]读写内存使用的index
+            for idx_name, expr, score in index_transposed:
+                logging.debug("Expr %s of %s is transposed score %s under %s", expr, idx_name, score, axis_vars)
+            score = sum(score for _, _, score in index_transposed)
             logging.debug("Totally transposed indexings score %s under %s", score, axis_vars)
             if min_score is None or score < min_score:
                 min_score = score
