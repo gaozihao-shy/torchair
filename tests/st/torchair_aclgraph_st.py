@@ -15,6 +15,7 @@ from torchair.core.utils import logger
 from torchair.inference._cache_compiler import CompiledModel, ModelCacheSaver
 from torchair._acl_concrete_graph.utils import reconstruct_args_kwargs, WeakRef, LazyMessage
 
+from torchair_st import register_is_npu
 from torchair_st_stub_aclgraph_utils import (
     StubNpu,
     patch_ops_npu_module,
@@ -51,6 +52,7 @@ class AclGraphSt(unittest.TestCase):
         self.original_torch_npu_module = patch_torch_npu_module(self.stub_module)
         from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
         self.call_bak = AclConcreteGraph.__call__
+        register_is_npu()
         return super().setUp()
 
     def tearDown(self) -> None:

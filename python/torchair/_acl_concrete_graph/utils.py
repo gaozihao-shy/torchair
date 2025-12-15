@@ -113,8 +113,11 @@ def get_tensor_metadata(x):
                         'When there is no torch_npu in the env, set format tensormetadata to FORMAT_ND.')
             npu_format = Format.FORMAT_ND.value
         else:
-            torch_npu_module = sys.modules['torch_npu']
-            npu_format = torch_npu_module.get_npu_format(x)
+            if x.is_npu:
+                torch_npu_module = sys.modules['torch_npu']
+                npu_format = torch_npu_module.get_npu_format(x)
+            else:
+                npu_format = Format.FORMAT_ND.value
         return TensorMetadata(
             size=x.shape,
             stride=x.stride(),
