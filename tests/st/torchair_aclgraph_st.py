@@ -15,6 +15,7 @@ from torchair.core.utils import logger
 from torchair.inference._cache_compiler import CompiledModel, ModelCacheSaver
 from torchair._acl_concrete_graph.utils import reconstruct_args_kwargs, WeakRef, LazyMessage
 
+from torchair_st import register_is_npu
 from torchair_st_stub_aclgraph_utils import (
     StubNpu,
     patch_ops_npu_module,
@@ -34,6 +35,8 @@ _get_pool_id = None
 npu_device = _privateuse1_backend.npu_device()
 torch.utils.rename_privateuse1_backend("npu")
 torch._register_device_module('npu', generate_faked_module())
+
+register_is_npu()
 
 
 class AclGraphSt(unittest.TestCase):
