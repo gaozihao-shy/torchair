@@ -92,6 +92,30 @@ if hasattr(torch.ops.npu, "npu_fused_infer_attention_score_v2"):
         )
     })
 
+if hasattr(torch.ops.atb, "_npu_paged_attention"):
+    _REPLACE_FUNC_MAP.update({torch.ops.atb._npu_paged_attention.default:
+        StaticWorkspaceReplaceFunc(
+            get_workspace=torch.ops.atb._npu_paged_attention_get_workspace.default,
+            out_operator=torch.ops.atb._npu_paged_attention.default,
+            workspace_keys=[],
+            output_keys=[],
+            updated_param_keys=["context_lens"],
+        )
+    })
+
+if hasattr(torch.ops.atb, "_npu_paged_attention_splitfuse"):
+    _REPLACE_FUNC_MAP.update({torch.ops.atb._npu_paged_attention_splitfuse.default:
+        StaticWorkspaceReplaceFunc(
+            get_workspace=torch.ops.atb._npu_paged_attention_splitfuse.default,
+            out_operator=torch.ops.atb._npu_paged_attention_splitfuse.default,
+            workspace_keys=[],
+            output_keys=[],
+            updated_param_keys=["context_lens", "seg_len"],
+        )
+    })
+
+_ATB_FIA_FUNC_SET = {torch.ops.atb._npu_paged_attention.default, torch.ops.atb._npu_paged_attention_splitfuse.default}
+
 
 def is_constant(arg):
     return isinstance(arg, (int, float, bool))
@@ -130,7 +154,19 @@ def get_node_all_placeholder_inputs(node, excluded_kwargs=None):
     excluded_kwargs = [] if excluded_kwargs is None else excluded_kwargs
     placeholders = set()
     processing_input_queue: Deque[Any] = deque()
-    processing_input_queue.extend(node.args)
+
+    if node.target in _ATB_FIA_FUNC_SET:
+        updated_dict = {}
+        for func_iter in _REPLACE_FUNC_MAP:
+            updated_dict[func_iter.out_operator] = func_iter.updated_param_keys
+        update_arg_indices = gen_atb_fia_update_arg_index(node, updated_dict[node.target])
+        for arg_index, arg in enumerate(node.args):
+            if arg_index in update_arg_indices:
+                continue
+            processing_input_queue.append(arg)
+    else:
+        processing_input_queue.extend(node.args)
+        
     for kwarg_name, kwarg_value in node.kwargs.items():
         if kwarg_name not in excluded_kwargs:
             processing_input_queue.append(kwarg_value)
@@ -254,8 +290,33 @@ def get_update_ruler(node, updated_param_keys, placeholder_nodes):
 
         if have_sym_in_param:
             update_rulers[kwarg_name] = update_ruler
+    
+    if node.target in _ATB_FIA_FUNC_SET:
+        update_arg_indices = gen_atb_fia_update_arg_index(node, updated_param_keys)
+        for arg_index, arg in enumerate(node.args):
+            if arg_index note in update_arg_indices:
+                continue
+            update_ruler = []
+            if arg in placeholder_nodes:
+                input_index = placeholder_nodes.index(kwarg_i)
+                update_ruler.append(("index", input_index))
+                update_rulers[arg_index] = update_ruler
+                logger.debug("Current node name[%s] need to update args, args name[%s] gen value ruler[%s].",
+                     node.name, arg.name, update_ruler)
     return update_rulers
 
+def gen_atb_fia_update_arg_index(node, updated_param_keys):
+    from torch.fx.operator_schemas import get_signature_for_torch_op
+    sig = get_signature_for_torch_op(node.target)
+    if isinstance(sig, list) and len(sig) > 0:
+        sig = sig[0]
+    update_arg_indices = set()
+    for index, (param_name, param) in enumerate(sig.parameters.items()):
+        if param_name in updated_param_keys:
+            update_arg_indices.add(index)
+    logger.debug("for node [%s], the update arg indices : %s.",
+                         node.name, update_arg_indices)
+    return update_arg_indices
 
 def gen_updated_input_func(ops_update_rulers: Dict):
     if len(ops_update_rulers) == 0:
@@ -389,7 +450,10 @@ class CapturedGraphUpdateAndReplay(nn.Module):
                 torch.npu.graph_task_update_begin(self.__class__._update_stream, node_info.handle)
                 node_kwargs = dict(node_info.kwargs)
                 for key in node_info.updated_param_name:
-                    node_kwargs[key] = updated_kwargs[node_info.node_name][key]
+                    if node_info.updated_func in _ATB_FIA_FUNC_SET:
+                        node_info.args[key] = updated_kwargs[node_info.node_name][key][0]
+                    else:
+                        node_kwargs[key] = updated_kwargs[node_info.node_name][key]
                 node_info.updated_func(*node_info.args, **node_kwargs)
                 torch.npu.graph_task_update_end(self.__class__._update_stream)
                 self.__class__._update_stream.record_event(node_info.event)
@@ -462,7 +526,12 @@ def construct_and_add_output(node: fx.Node, graph_module: fx.GraphModule, kwargs
                              sym_inputs: dict) -> fx.Node:
     registered_outputs_len = len(_REPLACE_FUNC_MAP[node.target].output_keys)
     if registered_outputs_len == 0:
-        raise RuntimeError(f"Current node[{node.target}] do not have outputs in registered info, "
+        if node.target in _ATB_FIA_FUNC_SET:
+            logger.debug("Current node[%s] do not have outputs in registered info, construct and add outputs.",
+                     node.target)
+            return None
+        else:
+            raise RuntimeError(f"Current node[{node.target}] do not have outputs in registered info, "
                            f"skip construct and add outputs.", )
 
     meta_outputs = node.meta['val']
@@ -513,7 +582,7 @@ def replace_dynamic_workspace_ops(graph_module: fx.GraphModule, meta_inputs: Lis
         if node.target not in _REPLACE_FUNC_MAP.keys():
             continue
 
-        if not hasattr(node, "meta") or 'val' not in node.meta:
+        if not hasattr(node, "meta") or ('val' not in node.meta and node.target not in _ATB_FIA_FUNC_SET):
             continue
 
         with graph_module.graph.inserting_before(node):
