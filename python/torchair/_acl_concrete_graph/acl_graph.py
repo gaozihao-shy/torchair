@@ -225,18 +225,18 @@ def get_unupdated_sym_input_index(graph_module: torch.fx.GraphModule):
 
 
 def get_unupdated_input_fn(unupdated_sym_input_index, parameter_user_inputs, config):
-    def gen_unupdated_input_fn_with_parameter_addr(*args: Any, **kwargs: Any):
-        enable_parameter_frozen = "frozen_parameter" in config.keys() \
-                                  and config["frozen_parameter"] == "1"
-        input_key = gen_unupdate_input_func(unupdated_sym_input_index)(*args, **kwargs)
-        if enable_parameter_frozen or parameter_user_inputs is None or len(parameter_user_inputs) == 0:
-            return input_key
-        else:
+    enable_parameter_frozen = "frozen_parameter" in config.keys() \
+                              and config["frozen_parameter"] == "1"
+    if enable_parameter_frozen or parameter_user_inputs is None or len(parameter_user_inputs) == 0:
+        return gen_unupdate_input_func(unupdated_sym_input_index)
+    else:
+        def gen_unupdated_input_fn_with_parameter_addr(*args: Any, **kwargs: Any):
+            input_key = gen_unupdate_input_func(unupdated_sym_input_index)(*args, **kwargs)
             addr_list = []
             for idx in parameter_user_inputs:
                 addr_list.append(str(args[idx].data_ptr()))
             return input_key + "#" + str(hash(",".join(addr_list)))
-    return gen_unupdated_input_fn_with_parameter_addr
+        return gen_unupdated_input_fn_with_parameter_addr
 
 
 def get_update_ruler(node, updated_param_keys, placeholder_nodes):
