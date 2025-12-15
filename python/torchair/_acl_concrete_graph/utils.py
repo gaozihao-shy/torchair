@@ -1,9 +1,17 @@
+from contextlib import contextmanager
 from dataclasses import dataclass, asdict, field
+import time
 from typing import List, Optional, Callable, Any, Dict, Tuple, Union
 import weakref
+import sys
+import operator
 
 import torch
 from torch.types import Device, Number
+from torch.fx import Graph, GraphModule, Node
+
+from torchair.core.utils import logger
+from torchair.ge._ge_graph import Format
 
 
 class WeakRef:
@@ -41,6 +49,7 @@ class LazyMessage:
     The LazyMessage class is designed to delay the execution of a function
     and obtain its string representation when needed.
     """
+
     def __init__(self, func, *args, **kwargs):
         self.func = func
         self.args = args
@@ -65,6 +74,7 @@ class TensorMetadata:
     data_ptr: Any
     storage_offset: int
     device: Device
+    npu_format: int
     layout: Optional[torch.layout] = torch.strided
     memory_format: Optional[torch.memory_format] = torch.contiguous_format
     requires_grad: Optional[bool] = False
@@ -83,6 +93,7 @@ class GraphMeta:
     outputs_weakref: List[WeakRef]
     mem_state_after_capture: Any
     userinputs_meta: Dict[int, Union[TensorMetadata, Number]] = field(default_factory=dict)
+    userinputs_metatensor: Dict[int, Union[TensorMetadata, torch.Tensor]] = field(default_factory=dict)
     userinputs_weakref: Dict[int, WeakRef] = field(default_factory=dict)
     captured_parameter: Dict[int, int] = field(default_factory=dict)
     captured_mutated_inputs: Dict[int, int] = field(default_factory=dict)
@@ -96,6 +107,13 @@ def get_tensor_metadata(x):
     """
 
     if isinstance(x, torch.Tensor):
+        if 'torch_npu' not in sys.modules:
+            logger.info(f'The internal format will only be enabled in a torch npu env.'
+                        'When there is no torch_npu in the env, set format tensormetadata to FORMAT_ND.')
+            npu_format = Format.FORMAT_ND.value
+        else:
+            torch_npu_module = sys.modules['torch_npu']
+            npu_format = torch_npu_module.get_npu_format(x)
         return TensorMetadata(
             size=x.shape,
             stride=x.stride(),
@@ -104,6 +122,7 @@ def get_tensor_metadata(x):
             data_ptr=x.untyped_storage().data_ptr(),
             storage_offset=x.storage_offset(),
             device=x.device,
+            npu_format=npu_format,
             layout=x.layout,
             requires_grad=x.requires_grad,
         )
@@ -178,3 +197,99 @@ def debug_mem_state() -> str:
             seg.append(tmp)
     seg_str = "\n".join([str(seg_iter) for seg_iter in seg])
     return "\n" + seg_str
+
+
+@contextmanager
+def timer(prefix: str):
+    start_time = time.time()
+    yield
+    logger.info("%s took %.6f [s]", prefix, time.time() - start_time)
+
+
+_BASE_FORMAT_GET = {
+    Format.FORMAT_NCHW.value,
+    Format.FORMAT_NHWC.value,
+    Format.FORMAT_ND.value,
+    Format.FORMAT_NCDHW.value
+}
+
+
+def is_inputs_base_format(tensor_list: List[torch.Tensor]) -> bool:
+    for tensor_i in tensor_list:
+        if not is_op_input_base_format(tensor_i):
+            return False
+    return True
+
+
+def is_op_input_base_format(tensor) -> bool:
+    if 'torch_npu' not in sys.modules:
+        logger.info(f'The internal format will only be enabled in a torch npu env.'
+                    'When there is no torch_npu in the env, skip internal format check.')
+        return False
+    torch_npu_module = sys.modules['torch_npu']
+    npu_format = torch_npu_module.get_npu_format(tensor)
+    if npu_format not in _BASE_FORMAT_GET:
+        return False
+    return True
+
+
+def get_inplace_op_mutated_input_users(original_node: Node,
+                                       mutated_input_indices: List[int]) -> List[List[Node]]:
+    """
+    Returns all downstream users of the mutated input nodes from an in-place operation.
+
+    For each specified input index that is mutated by the in-place operation,
+    collects all subsequent nodes in the graph that consume the mutated value
+    (including indirect users through intermediate nodes).
+
+    Args:
+        original_node: The original functionalized node that will be reinplaced.
+        mutated_input_indices: List of indices pointing to which inputs will be mutated.
+
+    Returns:
+        List of user node lists.
+    """
+
+    all_inputs = [original_node.args[idx] for idx in mutated_input_indices]
+
+    all_inputs_users = []
+    for input_node in all_inputs:
+        cur_input_users = []
+        to_be_replaced_copy_nodes = None
+        # part 1: all users of input node
+        for user_node in input_node.users:
+            if user_node.op == "call_function" and user_node.target == torch.ops.aten.copy_.default:
+                # user copy_ will be replace by input
+                to_be_replaced_copy_nodes = user_node
+                continue
+
+            cur_input_users.append(user_node)
+
+        if to_be_replaced_copy_nodes is None:
+            logger.debug("All the users of placeholder node[%s] are nodes: %s.",
+                         input_node.name, cur_input_users)
+            all_inputs_users.append(cur_input_users)
+            continue
+
+        # part 2: all users of functionalized op output
+        # Only when multi reinplace is need,
+        # because functionalized op output(get_item) will be replace by input only in multi reinplace case.
+        candidates = []
+        if to_be_replaced_copy_nodes.args[1].target == operator.getitem:
+            candidates = to_be_replaced_copy_nodes.args[1].users
+
+        for user_node in candidates:
+            if user_node == to_be_replaced_copy_nodes:
+                # user copy_ will be replace by input
+                continue
+            cur_input_users.append(user_node)
+
+        # part 3: all users of copy_
+        for user_node in to_be_replaced_copy_nodes.users:
+            cur_input_users.append(user_node)
+
+        logger.debug("All the users of placeholder node[%s] are nodes: %s.",
+                     input_node.name, cur_input_users)
+        all_inputs_users.append(cur_input_users)
+
+    return all_inputs_users

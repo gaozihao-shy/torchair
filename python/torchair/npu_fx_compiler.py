@@ -27,6 +27,15 @@ try:
 except ModuleNotFoundError:
     from torch._dynamo.trace_rules import is_builtin_callable
 
+compile_threads = torch._inductor.config.compile_threads
+try:
+    torch._inductor.config.compile_threads = 1 # 关闭 inductor AsyncCompile pool 的 warm up
+    from torch._inductor.fx_passes.post_grad import remove_noop_ops
+except ImportError:
+    remove_noop_ops = None
+finally:
+    torch._inductor.config.compile_threads = compile_threads
+
 from torch.profiler import record_function
 from torch.utils._mode_utils import no_dispatch
 from torch._dynamo.utils import detect_fake_mode
@@ -35,6 +44,7 @@ from torchair.core._concrete_graph import ConcreteGraphBase, ValuePack, _is_syml
 from torchair.core.utils import logger
 from torchair.ge._ge_graph import is_sym, _torch_tensor_to_ge_const
 from torchair.configs.compiler_config import CompilerConfig, _check_config_support
+from torchair.configs.npugraphex_config import _process_kwargs_options
 from torchair.fx_summary import _summarize_fx_graph
 from torchair.fx_dumper import _NpuFxDumper
 from torchair._utils.custom_aot_functions import aot_module_simplified_joint
@@ -299,7 +309,6 @@ def _optimize_fx(graph_module: torch.fx.GraphModule, config: CompilerConfig, obs
 
     observer.apply_gm_pass(_optimize_sym_input, "optimize_sym_input")
 
-    _add_stream_label_to_node_meta(graph_module)
     if config.experimental_config.pattern_fusion_pass:
         observer.apply_gm_pass(_apply_pattern_passes, "apply_pattern_passes")   
 
@@ -313,13 +322,12 @@ def _optimize_fx(graph_module: torch.fx.GraphModule, config: CompilerConfig, obs
 
 
 def _optimize_noop_ops(graph_module: torch.fx.GraphModule, example_inputs=None, config=None):
-    try:
-        from torch._inductor.fx_passes.post_grad import remove_noop_ops
+    if remove_noop_ops is None:
+        logger.warning("Skip removing noop ops; check if your PyTorch version is above 2.2.0 and ensure"
+                       " the module torch._inductor.fx_passes.post_grad.remove_noop_ops exists")
+    else:
         remove_noop_ops(graph_module.graph)
         logger.debug("After removing noop ops, graph is %s", graph_module.graph)
-    except ImportError:
-        logger.warning(("Skip removing noop ops; check if your PyTorch version is above 2.2.0 and ensure",
-                        " the module torch._inductor.fx_passes.post_grad.remove_noop_ops exists"))
 
 
 def _optimize_sym_input(graph_module: torch.fx.GraphModule, example_inputs=None, config=None):
@@ -375,39 +383,12 @@ def _optimize_sym_input(graph_module: torch.fx.GraphModule, example_inputs=None,
     return graph_module
 
 
-def _add_stream_label_to_node_meta(graph_module: torch.fx.GraphModule):
-    """
-    Add stream labels to nodes in the FX graph based on their scope.
-    - Nodes within a stream scope: meta["stream_label"] = corresponding stream label
-    - Nodes outside a stream scope: meta["stream_label"] = None (default stream)
-    """
-    scope_enter_nodes_stack = []
-    current_stream = None
-
-    for node in graph_module.graph.nodes:
-        if str(node.target) == "air.scope_enter.default":
-            is_user_stream = len(node.args) > 0 and '_user_stream_label' in node.args[0]
-            current_stream = node.args[1][0] if is_user_stream and len(node.args) > 1 else None
-            node.meta["stream_label"] = current_stream
-            scope_enter_nodes_stack.append(node)
-        
-        elif str(node.target) == "air.scope_exit.default":
-            node.meta["stream_label"] = current_stream
-            if scope_enter_nodes_stack:
-                scope_enter_nodes_stack.pop()
-                current_stream = scope_enter_nodes_stack[-1].args[1][0] if scope_enter_nodes_stack and len(scope_enter_nodes_stack[-1].args) > 1 else None
-
-        else:
-            node.meta["stream_label"] = current_stream
-
-    graph_module.graph.lint()
-
-
 def _valid_graph(graph_module):
     """
     After enabling users custom pass, it is necessary to perform checks here 
     to prevent users from introducing illegal graph modifications through these custom passes.
     """
+
     def _check_scope_enter_exit(graph_module):
         scope_enter_stack = []
         for node in graph_module.graph.nodes:
@@ -416,16 +397,16 @@ def _valid_graph(graph_module):
             elif str(node.target) == "air.scope_exit.default":
                 if not scope_enter_stack:
                     raise RuntimeError(f"When you call the torch.ops.air.scope_exit operator: {node.name}, "
-                                         f"you must first call the torch.ops.air.scope_enter operator, as they must be called in pairs. "
-                                         f"Please check your code or your post_grad_custom_pre_pass post_grad_custom_post_pass!")
+                                       f"you must first call the torch.ops.air.scope_enter operator, as they must be called in pairs. "
+                                       f"Please check your code or your post_grad_custom_pre_pass post_grad_custom_post_pass!")
                 scope_enter_stack.pop()
 
         if scope_enter_stack:
             args_list = [node.args for node in scope_enter_stack]
             raise RuntimeError(f"After you call the torch.ops.air.scope_enter operator, "
-                                 f"there is no paired call to the torch.ops.air.scope_exit operator. "
-                                 f"The parameters for these torch.ops.air.scope_enter calls are:{args_list}. "
-                                 f"Please check your code or your post_grad_custom_pre_pass post_grad_custom_post_pass!")
+                               f"there is no paired call to the torch.ops.air.scope_exit operator. "
+                               f"The parameters for these torch.ops.air.scope_enter calls are:{args_list}. "
+                               f"Please check your code or your post_grad_custom_pre_pass post_grad_custom_post_pass!")
 
     _check_scope_enter_exit(graph_module) 
 
@@ -444,7 +425,7 @@ class _CompiledFxGraph:
     Wrapper for executing a graph module with runtime inputs.
     """
 
-    def __init__(self, runner: Callable, config):
+    def __init__(self, runner: Callable, config=None):
         self.config = config
         self.runner = runner
         self.run_kernel = None
@@ -452,12 +433,13 @@ class _CompiledFxGraph:
     def __call__(self, *args, **kwargs):
 
         if self.run_kernel is None:
-            if self.config.mode.value == "reduce-overhead":
+            if self.config is not None and self.config.mode.value == "reduce-overhead":
                 py_code = self.get_code()
                 if not isinstance(py_code, str):
-                    return py_code
-                ge_mod = _compile_py_code(py_code)
-                self.run_kernel = getattr(ge_mod, 'kernel')
+                    self.run_kernel = py_code
+                else:
+                    ge_mod = _compile_py_code(py_code)
+                    self.run_kernel = getattr(ge_mod, 'kernel')
             else:
                 self.run_kernel = self.runner
 
@@ -629,6 +611,40 @@ class _NpuFxCompiler:
                            'the debug.run_eagerly=True config to ensure that the graph is compiled and executed.')
             if not graph.fx_graph:
                 raise RuntimeError('When using debug.run_eagerly=True, the FX graph should not be None.')
+
+            class _StaticKernelRunner:
+                def __init__(self, graph_module: torch.fx.GraphModule, kernel_path: str,
+                             sym_input_index: List[int]) -> None:
+                    self.runner = graph_module
+                    self.kernel_path = kernel_path
+                    self.sym_input_index = sym_input_index
+                    self.sym_input_name = [f"input_{idx}" for idx in sym_input_index]
+                    self.compiled_shape = []
+
+                def __call__(self, *args: Any, **kwargs: Any) -> Any:
+                    cur_sym_value = [args[idx] for idx in self.sym_input_index]
+                    # Even if there are no symbols in the current FX graph, the following judgment can still work.
+                    # [] in [[]] is still valid, no need to add special processing for static fx graph.
+                    if cur_sym_value not in self.compiled_shape:
+                        # try to compile static shape kernel
+                        self.compiled_shape.append(cur_sym_value)
+                        logger.info('Start to compile static shape kernel for fx graph %s, '
+                                    'all symbol input indices and values are %s.',
+                                    id(self.runner), dict(zip(self.sym_input_name, cur_sym_value)))
+                        from torchair._acl_concrete_graph.static_kernel import compile_static_kernel
+                        compile_static_kernel(self.runner, *args, build_dir=self.kernel_path, **kwargs)
+
+                    return self.runner(*args, **kwargs)
+
+            if self.config.experimental_config.aclgraph._aclnn_static_shape_kernel:
+                all_sym_index = list(set(concrete_graph._all_sym_input_idx.values()))
+                all_sym_index.sort()
+                return _StaticKernelRunner(
+                    graph.fx_graph,
+                    self.config.experimental_config.aclgraph._aclnn_static_shape_kernel_build_dir.value,
+                    all_sym_index
+                )
+
             return graph.fx_graph
 
         return concrete_graph
@@ -728,7 +744,7 @@ def _set_inputs_custom_attr_to_compiler(compiler: Callable, inputs_custom_attr: 
 
 
 def _npu_backend(gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor],
-                 compiler_config: CompilerConfig = None, decompositions: Dict = {}):
+                 compiler_config: CompilerConfig = None, decompositions: Dict = {}, **kwargs):
     """
     Backend entry point for NPU compilation.
 
@@ -744,6 +760,7 @@ def _npu_backend(gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor],
     
     if compiler_config is None:
         compiler_config = CompilerConfig()
+    _process_kwargs_options(compiler_config, kwargs)
     compiler = get_compiler(compiler_config)
 
     if os.getenv("TORCH_COMPILE_DEBUG", "0") == "1":

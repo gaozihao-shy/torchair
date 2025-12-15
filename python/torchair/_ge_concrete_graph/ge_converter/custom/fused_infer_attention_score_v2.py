@@ -78,8 +78,12 @@ def convert_npu_npu_fused_infer_attention_score_v2(
             value_ge_dtype = torch_dtype_value_to_ge_type(value_dtype)
         if input_layout == 'BSH' or key.rank == 3 or value.rank == 3:
             const = ge.Const([1, 1, shape_multiples])
+            if key.rank == 5 or value.rank == 5:
+                const = ge.Const([1, 1, 1, 1, shape_multiples])
         else:
             const = ge.Const([1, 1, 1, shape_multiples])
+            if key.rank == 5 or value.rank == 5:
+                const = ge.Const([1, 1, 1, 1, shape_multiples])
         if key is not None:
             shape = ge.Shape(key)
             key_shape = ge.Mul(shape, const)
@@ -91,10 +95,10 @@ def convert_npu_npu_fused_infer_attention_score_v2(
             value = ge.Bitcast(value, type=value_ge_dtype)
             value = ge.Reshape(value, value_shape)
 
-        if dequant_scale_key is not None and dequant_scale_key_dtype == torch_npu.float8_e8m0:
+        if dequant_scale_key is not None and dequant_scale_key_dtype == torch_npu.float8_e8m0fnu:
             dequant_scale_key_ge_dtype = torch_dtype_value_to_ge_type(dequant_scale_key_dtype)
             dequant_scale_key = ge.Bitcast(dequant_scale_key, type=dequant_scale_key_ge_dtype)
-        if dequant_scale_value is not None and dequant_scale_value_dtype == torch_npu.float8_e8m0:
+        if dequant_scale_value is not None and dequant_scale_value_dtype == torch_npu.float8_e8m0fnu:
             dequant_scale_value_ge_dtype = torch_dtype_value_to_ge_type(dequant_scale_value_dtype)
             dequant_scale_value = ge.Bitcast(dequant_scale_value, type=dequant_scale_value_ge_dtype)
 

@@ -1,9 +1,21 @@
 import unittest
+import sys
+from packaging import version
 
 import torch
 
 import torchair
 from torchair.configs.compiler_config import CompilerConfig
+from torchair_st_utils import capture_logger
+
+from torchair_st_stub_aclgraph_utils import (
+    StubNpu,
+    patch_ops_npu_module,
+    patch_torch_point_npu_module,
+    patch_torch_npu_module,
+    forbidden_attr,
+    register_custom_ops,
+)
 
 
 class Model(torch.nn.Module):
@@ -27,17 +39,32 @@ class EagerModeSt(unittest.TestCase):
         self.original_npu_module = None
         self.original_torch_point_npu_module = None
         self.original_torch_npu_module = None
+        self.stub_module = StubNpu()
+        register_custom_ops()
 
     def setUp(self) -> None:
+        self.original_npu_module = patch_ops_npu_module(self.stub_module)
+        self.original_torch_point_npu_module = patch_torch_point_npu_module(self.stub_module)
+        self.original_torch_npu_module = patch_torch_npu_module(self.stub_module)
+        from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
+        self.call_bak = AclConcreteGraph.__call__
         return super().setUp()
 
     def tearDown(self) -> None:
+        torch.ops.npu = self.original_npu_module
+        torch.npu = self.original_torch_point_npu_module
+        sys.modules['torch_npu'] = self.original_torch_npu_module
+        from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
+        AclConcreteGraph.__call__ = self.call_bak
         return super().tearDown()
 
     def test_ge_eager_mode_dynamic_false(self):
         model = Model()
         config = CompilerConfig()
         config.debug.run_eagerly = True
+        if version.parse(torch.__version__) < version.parse("2.5.1"):
+            config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+
         npu_backend = torchair.get_npu_backend(compiler_config=config)
 
         x = torch.randn([3, 2])
@@ -53,6 +80,9 @@ class EagerModeSt(unittest.TestCase):
         model = Model()
         config = CompilerConfig()
         config.debug.run_eagerly = True
+        if version.parse(torch.__version__) < version.parse("2.5.1"):
+            config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+
         npu_backend = torchair.get_npu_backend(compiler_config=config)
 
         x = torch.randn([3, 2])
@@ -69,6 +99,8 @@ class EagerModeSt(unittest.TestCase):
         config = CompilerConfig()
         config.mode = "reduce-overhead"
         config.debug.run_eagerly = True
+        if version.parse(torch.__version__) < version.parse("2.5.1"):
+            config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
 
         # Acl graph do not support graph dump: config.debug.graph_dump.type = "py"
         npu_backend = torchair.get_npu_backend(compiler_config=config)
@@ -79,6 +111,142 @@ class EagerModeSt(unittest.TestCase):
             original_output = model(x)
         compile_output = compiled_model(x)
         self.assertTrue(torch.allclose(original_output, compile_output.cpu()))
+
+    def test_aclgraph_run_eagerly_with_static_kernel(self):
+        class TestModel(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.linear1 = torch.nn.Linear(2, 2)
+                self.linear2 = torch.nn.Linear(3, 3)
+
+            def forward(self, x, y, z):
+                ln1 = self.linear1(x)
+                ln2 = self.linear2(y)
+                return z + ln1.sum() + ln2.max()
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.run_eagerly = True
+        if version.parse(torch.__version__) < version.parse("2.5.1"):
+            config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        config.experimental_config.aclgraph._aclnn_static_shape_kernel = True
+        config.experimental_config.aclgraph._aclnn_static_shape_kernel_build_dir = "."
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+
+        model1 = TestModel()
+        model1 = torch.compile(model1, backend=aclgraph_backend, dynamic=True)
+
+        # first run
+        x0 = torch.randn([6, 2])
+        y0 = torch.randn([6, 3])
+        z0 = torch.randn([8, 9])
+        with capture_logger() as stdout:
+            model1(x0, y0, z0)
+        self.assertTrue("Start to compile static shape kernel for fx graph" in stdout.getvalue())
+
+        # second run with same shape
+        with capture_logger() as stdout:
+            model1(x0, y0, z0)
+        self.assertTrue("Start to compile static shape kernel for fx graph" not in stdout.getvalue())
+
+        # run other shape
+        x1 = torch.randn([7, 2])
+        y1 = torch.randn([7, 3])
+        z1 = torch.randn([9, 11])
+        with capture_logger() as stdout:
+            model1(x1, y1, z1)
+        self.assertTrue("Start to compile static shape kernel for fx graph" in stdout.getvalue())
+
+    def test_aclgraph_single_reinplace_within_mix_stream_scope(self):
+        def test_func_same_stream(x, y, z):
+            x2 = x - 1.0
+            with torchair.scope.npu_stream_switch('o', 3):
+                x.sub_(1.0)
+            with torchair.scope.npu_stream_switch('1', 3):
+                y.add_(1.0)
+                y2 = y - 1.0
+            with torchair.scope.npu_stream_switch('2', 3):
+                z.mul_(1.0)
+            return x2 + y2 + z
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.run_eagerly = True
+        if version.parse(torch.__version__) < version.parse("2.5.1"):
+            config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+
+        model1 = torch.compile(test_func_same_stream, backend=aclgraph_backend, dynamic=True)
+
+        # first run
+        x0 = torch.randn([3])
+        y0 = torch.randn([3])
+        z0 = torch.randn([3])
+        with capture_logger() as stdout:
+            model1(x0, y0, z0)
+        self.assertTrue("failed for reinplace. The users of the mutated input node have multiple streams."
+                        in stdout.getvalue())
+        self.assertTrue("success for reinplace. The users of the mutated input node did not have multiple streams."
+                        in stdout.getvalue())
+
+    @unittest.skipIf(torch.__version__ < "2.2", "torch._functionalize_replace is unsupported when torch < 2.2")
+    def test_aclgraph_multi_reinplace_within_same_stream_scope(self):
+        def test_func_same_stream(x, cos, sin):
+            x2 = x - 1.0
+            with torchair.scope.npu_stream_switch('o', 3):
+                x3 = x2 - sin  # 'o' stream
+                ret = torch.ops.custom.sin_cos_inplace.default(x3, cos, sin)  # 'o' stream
+                ret = ret * cos  # 'o' stream
+            res = ret.sqrt()
+            return res
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.run_eagerly = True
+        if version.parse(torch.__version__) < version.parse("2.5.1"):
+            config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+
+        model1 = torch.compile(test_func_same_stream, backend=aclgraph_backend, dynamic=True)
+
+        # first run
+        x0 = torch.randn([3])
+        y0 = torch.randn([3])
+        z0 = torch.randn([3])
+        with capture_logger() as stdout:
+            model1(x0, y0, z0)
+        self.assertTrue("success for reinplace. The users of the mutated input node did not have multiple streams."
+                        in stdout.getvalue())
+
+    @unittest.skipIf(torch.__version__ < "2.2", "torch._functionalize_replace is unsupported when torch < 2.2")
+    def test_aclgraph_multi_reinplace_within_mix_stream_scope(self):
+        def test_func_same_stream(x, cos, sin):
+            x2 = x - 1.0
+            x3 = x2 - sin  # default stream
+            with torchair.scope.npu_stream_switch('o', 3):
+                ret = torch.ops.custom.sin_cos_inplace.default(x3, cos, sin)  # 'o' stream
+                ret = ret * cos
+            res = ret.sqrt()
+            return res
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.run_eagerly = True
+        if version.parse(torch.__version__) < version.parse("2.5.1"):
+            config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+
+        model1 = torch.compile(test_func_same_stream, backend=aclgraph_backend, dynamic=True)
+
+        # first run
+        x0 = torch.randn([3])
+        y0 = torch.randn([3])
+        z0 = torch.randn([3])
+        with capture_logger() as stdout:
+            model1(x0, y0, z0)
+        self.assertTrue("failed for reinplace. The users of the mutated input node have multiple streams."
+                        in stdout.getvalue())
+
 
 if __name__ == '__main__':
     unittest.main()
