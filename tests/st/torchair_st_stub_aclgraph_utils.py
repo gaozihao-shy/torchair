@@ -324,6 +324,9 @@ class StubNpu:
         self._npu_fused_infer_attention_score_get_max_workspace = stub_fa
         self.npu_fused_infer_attention_score_v2 = stub_fa
         self._npu_fused_infer_attention_score_v2_get_max_workspace = stub_fa
+        self._npu_paged_attention_splitfuse = stub_fa
+        self._npu_paged_attention = stub_fa
+        self._npu_paged_attention_get_workspace = stub_fa
         self.NPUGraph = StubNPUGraph
         self.graph = graph
         self.Stream = StubStream
@@ -358,6 +361,7 @@ def patch_ops_npu_module(stub_module):
         original_module = torch.ops.npu
 
     torch.ops.npu = stub_module
+    torch.ops.atb = stub_module
     logger.debug('[Stub] Original torch.ops.npu module is replaced by stub implementation: %s', torch.ops.npu)
     return original_module
 
