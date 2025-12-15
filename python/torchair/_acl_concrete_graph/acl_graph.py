@@ -229,7 +229,7 @@ def get_unupdated_input_fn(unupdated_sym_input_index, parameter_user_inputs, con
         enable_parameter_frozen = "frozen_parameter" in config.keys() \
                                   and config["frozen_parameter"] == "1"
         input_key = gen_unupdate_input_func(unupdated_sym_input_index)(*args, **kwargs)
-        if enable_parameter_frozen or parameter_user_inputs == None or len(parameter_user_inputs) == 0:
+        if enable_parameter_frozen or parameter_user_inputs is None or len(parameter_user_inputs) == 0:
             return input_key
         else:
             addr_list = []
@@ -237,6 +237,7 @@ def get_unupdated_input_fn(unupdated_sym_input_index, parameter_user_inputs, con
                 addr_list.append(str(args[idx].data_ptr()))
             return input_key + "#" + str(hash(",".join(addr_list)))
     return gen_unupdated_input_fn_with_parameter_addr
+
 
 def get_update_ruler(node, updated_param_keys, placeholder_nodes):
     update_rulers = {}
