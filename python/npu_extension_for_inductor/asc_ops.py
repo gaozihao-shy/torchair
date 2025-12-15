@@ -153,6 +153,13 @@ def broadcast(x):
 
 
 @asc_ops
+def transpose(x):
+    op = Op("Transpose")
+    op.x = x
+    return op.y
+
+
+@asc_ops
 def reciprocal(x):
     op = Op("Reciprocal")
     op.x = x
