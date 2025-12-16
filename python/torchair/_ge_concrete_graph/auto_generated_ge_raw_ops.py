@@ -79560,9 +79560,9 @@ def MoeGatingTopKSoftmaxV2(x: Tensor, *, k: int, finished: Optional[Tensor], ren
 # This api is auto-generated from IR FusedInferAttentionScore
 @auto_convert_to_tensor(
     [False, True, True, False, False, False, False, False, False, False, False, False, False, False, False, False,
-     False, False, False, False, False, False, False, False, False, False, False, False, False, False, False],
+     False, False, False, False, False, False, False, False, False, False, False, False, False, False, False, False],
     [False, False, False, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True,
-     True, True, True, True, True, True, True, True, True, True, True, True, True])
+     True, True, True, True, True, True, True, True, True, True, True, True, True, True])
 def FusedInferAttentionScore(query: Tensor, key: List[Tensor], value: List[Tensor], pse_shift: Optional[Tensor],
     atten_mask: Optional[Tensor], actual_seq_lengths: Optional[Tensor], actual_seq_lengths_kv: Optional[Tensor],
     dequant_scale1: Optional[Tensor], quant_scale1: Optional[Tensor], dequant_scale2: Optional[Tensor],
@@ -79573,12 +79573,13 @@ def FusedInferAttentionScore(query: Tensor, key: List[Tensor], value: List[Tenso
     key_shared_prefix: Optional[Tensor], value_shared_prefix: Optional[Tensor],
     actual_shared_prefix_len: Optional[Tensor], query_rope: Optional[Tensor], key_rope: Optional[Tensor],
     key_rope_antiquant_scale: Optional[Tensor], dequant_scale_query: Optional[Tensor], 
-    learnable_sink: Optional[Tensor], q_start_idx: Optional[Tensor], kv_start_idx: Optional[Tensor], *,
+    learnable_sink: Optional[Tensor], q_start_idx: Optional[Tensor], kv_start_idx: Optional[Tensor],
+    alibi_coeff: Optional[Tensor], *,
     num_heads: int, scale: float=1.000000, pre_tokens: int=2147483647, next_tokens: int=2147483647,
     input_layout: str="BSH", num_key_value_heads: int=0, sparse_mode: int=0, inner_precise: int=0,
     block_size: int=0, antiquant_mode: int=0, softmax_lse_flag: bool=False, key_antiquant_mode: int=0,
-    value_antiquant_mode: int=0, query_quant_mode: int=0, pse_type: int=0, out_dtype: int=0, 
-    dependencies=[], node_name=None):
+    value_antiquant_mode: int=0, query_quant_mode: int=0, pse_type: int=0, out_dtype: int=0,
+    alibi_left_align: bool=False, is_alibi_mask_sqrt: bool=False, dependencies=[], node_name=None):
     """REG_OP(FusedInferAttentionScore)\n
 .INPUT(query, TensorType({DT_INT8, DT_FLOAT16, DT_BF16}))\n
 .DYNAMIC_INPUT(key, TensorType({DT_INT8, DT_FLOAT16, DT_BF16}))\n
@@ -79611,6 +79612,7 @@ def FusedInferAttentionScore(query: Tensor, key: List[Tensor], value: List[Tenso
 .OPTIONAL_INPUT(learnable_sink, TensorType({DT_BF16}))\n
 .OPTIONAL_INPUT(q_start_idx, TensorType({DT_INT64}))\n
 .OPTIONAL_INPUT(kv_start_idx, TensorType({DT_INT64}))\n
+.OPTIONAL_INPUT(alibi_coeff, TensorType({DT_FLOAT32}))\n
 .OUTPUT(attention_out, TensorType({DT_FLOAT16, DT_FLOAT32, DT_INT8, DT_BF16}))\n
 .OUTPUT(softmax_lse, TensorType({DT_FLOAT16, DT_FLOAT32, DT_BF16}))\n
 .REQUIRED_ATTR(num_heads, Int)\n
@@ -79629,6 +79631,8 @@ def FusedInferAttentionScore(query: Tensor, key: List[Tensor], value: List[Tenso
 .ATTR(query_quant_mode, Int, 0)\n
 .ATTR(pse_type, Int, 0)\n
 .ATTR(out_dtype, Int, 0)\n
+.ATTR(alibi_left_align, Bool, false)\n
+.ATTR(is_alibi_mask_sqrt, Bool, false)\n
 """
     op = get_default_ge_graph().op.add()
     op.type = "FusedInferAttentionScore"
@@ -79862,6 +79866,14 @@ def FusedInferAttentionScore(query: Tensor, key: List[Tensor], value: List[Tenso
         op.input.append('')
         op.input_desc.add().CopyFrom(get_invalid_desc())
         op.input_desc[-1].name = "kv_start_idx"
+    if alibi_coeff is not None:
+        op.input.append(alibi_coeff.tensor)
+        op.input_desc.add().CopyFrom(alibi_coeff.desc)
+        op.input_desc[-1].name = "alibi_coeff"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "alibi_coeff"
     # process attrs
     op.attr["num_heads"].i = num_heads
     op.attr["scale"].f = scale
@@ -79878,6 +79890,8 @@ def FusedInferAttentionScore(query: Tensor, key: List[Tensor], value: List[Tenso
     op.attr["value_antiquant_mode"].i = value_antiquant_mode
     op.attr["query_quant_mode"].i = query_quant_mode
     op.attr["pse_type"].i = pse_type
+    op.attr["alibi_left_align"].i = alibi_left_align
+    op.attr["is_alibi_mask_sqrt"].i = is_alibi_mask_sqrt
     if out_dtype is not None:
         op.attr["out_dtype"].i = out_dtype
     # process outputs

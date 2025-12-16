@@ -182,12 +182,12 @@ def convert_npu_npu_fused_infer_attention_score_v2_tensor(
         value_shared_prefix=value_shared_prefix, actual_shared_prefix_len=actual_shared_prefix_len,
         query_rope=query_rope, key_rope=key_rope, key_rope_antiquant_scale=dequant_scale_key_rope,
         dequant_scale_query=dequant_scale_query, learnable_sink=learnable_sink,
-        q_start_idx=None, kv_start_idx=None, num_heads=num_query_heads, scale=softmax_scale,
+        q_start_idx=None, kv_start_idx=None, alibi_coeff=None, num_heads=num_query_heads, scale=softmax_scale,
         pre_tokens=pre_tokens, next_tokens=next_tokens, input_layout=input_layout,
         num_key_value_heads=num_key_value_heads, sparse_mode=sparse_mode, inner_precise=inner_precise,
         block_size=block_size, antiquant_mode=antiquant_mode, softmax_lse_flag=return_softmax_lse,
         key_antiquant_mode=key_quant_mode, value_antiquant_mode=value_quant_mode, query_quant_mode=query_quant_mode,
-        pse_type=0, out_dtype=out_dtype)
+        pse_type=0, out_dtype=out_dtype, alibi_left_align=False, is_alibi_mask_sqrt=False)
 
 
 def get_query_and_attention_out_layout(query, input_layout):
