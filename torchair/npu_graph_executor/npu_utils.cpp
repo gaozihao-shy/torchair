@@ -18,6 +18,18 @@ constexpr size_t kVersionIndex2 = 2;
 constexpr size_t kVersionIndex3 = 3;
 constexpr size_t kVersionIndex4 = 4;
 
+constexpr size_t tokenNum3 = 3;
+constexpr size_t tokenNum4 = 4;
+
+constexpr size_t index0 = 0;
+constexpr size_t index1 = 1;
+constexpr size_t index2 = 2;
+constexpr size_t index3 = 3;
+
+constexpr size_t validLength1 = 1;
+constexpr size_t validLength2 = 2;
+constexpr size_t validLength5 = 5;
+
 static constexpr size_t kFormatNchwRank = 4;
 static constexpr size_t kFormatNcdhwRank = 5;
 
@@ -306,6 +318,53 @@ Status UpdateTensorData(gert::Tensor &ge_tensor, void *addr, const size_t data_s
   return Status::Success();
 }
 
+std::vector<std::string> SplitVersionStr(const std::string& str)
+{
+    std::vector<std::string> tokens;
+    std::string token;
+    for (char c : str) {
+        if (c == '.') {
+            tokens.push_back(token);
+            token.clear();
+        } else {
+            token += c;
+        }
+    }
+    tokens.push_back(token);
+
+    return tokens;
+}
+
+bool isDigits(const std::string& s)
+{
+    if (s.empty()) {
+        return false;
+    }
+    for (char c : s) {
+        if (!std::isdigit(static_cast<unsigned char>(c))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+int64_t ExtractNumFromStr(const std::string& str)
+{
+    if (!isDigits(str)) {
+        return -1;
+    }
+    try {
+        return std::stoll(str);
+    } catch (...) {
+        return -1;
+    }
+}
+
+bool StartsWith(const std::string& str, const std::string& prefix)
+{
+    return str.size() >= prefix.size() && str.substr(0, prefix.size()) == prefix;
+}
+
 int64_t VersionToNum(std::string versionStr)
 {
   std::smatch results;
@@ -315,25 +374,74 @@ int64_t VersionToNum(std::string versionStr)
   int64_t RCVersion = -51L;
   int64_t TVersion = -1L;
   int64_t alphaVersion = 0L;
-  if (std::regex_match(versionStr, results, std::regex("([0-9]+).([0-9]+).RC([0-9]+)"))) {
-    major = stoll(results[kVersionIndex1]);
-    minor = stoll(results[kVersionIndex2]);
-    RCVersion = stoll(results[kVersionIndex3]);
-  } else if (std::regex_match(versionStr, results, std::regex("([0-9]+).([0-9]+).([0-9]+)"))) {
-    major = stoll(results[kVersionIndex1]);
-    minor = stoll(results[kVersionIndex2]);
-    release = stoll(results[kVersionIndex3]);
-  } else if (std::regex_match(versionStr, results, std::regex("([0-9]+).([0-9]+).T([0-9]+)"))) {
-    major = stoll(results[kVersionIndex1]);
-    minor = stoll(results[kVersionIndex2]);
-    TVersion = stoll(results[kVersionIndex3]);
-  } else if (std::regex_match(versionStr, results, std::regex("([0-9]+).([0-9]+).RC([0-9]+).alpha([0-9]+)"))) {
-    major = stoll(results[kVersionIndex1]);
-    minor = stoll(results[kVersionIndex2]);
-    RCVersion = stoll(results[kVersionIndex3]);
-    alphaVersion = stoll(results[kVersionIndex4]);
-  } else {
-    return 0L;
+  std::vector<std::string> tokens = SplitVersionStr(versionStr);
+  if (tokens.size() < tokenNum3) {
+      TNG_LOG(WARNING) << "Version: \"" << versionStr << "\" is invalid or not supported yet.";
+      return 0;
+  }
+
+  major = ExtractNumFromStr(tokens[index0]);
+  minor = ExtractNumFromStr(tokens[index1]);
+  if (major == -1 || minor == -1) {
+      TNG_LOG(WARNING) << "Version: \"" << versionStr << "\" is invalid or not supported yet.";
+      return 0;
+  }
+
+  bool parsed = false;
+  if (tokens.size() == tokenNum3) {
+      if (StartsWith(tokens[index2], "RC") && tokens[index2].length() > validLength2) {   // ([0-9]+).([0-9]+).RC([0-9]+)
+          std::string rcNumStr = tokens[index2].substr(2);
+          RCVersion = ExtractNumFromStr(rcNumStr);
+          if (RCVersion != -1) {
+              parsed = true;
+          } else {
+              RCVersion = -51;
+          }
+      }
+      if (!parsed && StartsWith(tokens[index2], "T") && tokens[index2].length() > validLength1) {  // ([0-9]+).([0-9]+).T([0-9]+)
+          std::string tNumStr = tokens[index2].substr(1);
+          TVersion = ExtractNumFromStr(tNumStr);
+          if (TVersion != -1) {
+              parsed = true;
+          }
+      }
+      if (!parsed && isDigits(tokens[index2])) {  // ([0-9]+).([0-9]+).([0-9]+)
+          release = ExtractNumFromStr(tokens[index2]);
+          if (release != -1) {
+              parsed = true;
+          }
+      }
+  }
+
+  if (!parsed && tokens.size() == tokenNum4) {
+      if (StartsWith(tokens[index2], "RC") && tokens[index2].length() > validLength2 && StartsWith(tokens[index3], "alpha") && tokens[index3].length() > validLength5) {  // ([0-9]+).([0-9]+).RC([0-9]+).alpha([0-9]+)
+          std::string rcNumStr = tokens[index2].substr(2);
+          RCVersion = ExtractNumFromStr(rcNumStr);
+          std::string alphaNumStr = tokens[index3].substr(5);
+          alphaVersion = ExtractNumFromStr(alphaNumStr);
+          if (RCVersion != -1 && alphaVersion != -1) {
+              parsed = true;
+          } else {
+              RCVersion = -51;
+              alphaVersion = 0;
+          }
+      }
+      if (!parsed && isDigits(tokens[index2]) && StartsWith(tokens[index3], "alpha") && tokens[index3].length() > validLength5) {  // ([0-9]+).([0-9]+).([0-9]+).alpha([0-9]+)
+          release = ExtractNumFromStr(tokens[index2]);
+          weight = 300;
+          std::string preNumStr = tokens[index3].substr(5);
+          prerelease = ExtractNumFromStr(preNumStr);
+          if (release != -1 && prerelease != -1) {
+              parsed = true;
+          } else {
+              prerelease = 0;
+          }
+      }
+  }
+
+  if (!parsed) {
+      TNG_LOG(WARNING) << "Version: \"" << versionStr << "\" is invalid or not supported yet.";
+      return 0L;
   }
 
   int64_t num = ((major + 1) * 100000000) +
