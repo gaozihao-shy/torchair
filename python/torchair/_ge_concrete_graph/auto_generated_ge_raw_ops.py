@@ -80857,7 +80857,8 @@ def ClippedSwiglu(x: Tensor,
 @auto_convert_to_tensor([True, True], [False, False])
 def AttentionUpdate(lse: List[Tensor],
                 local_out: List[Tensor],
-                update_type: int = 0, 
+                *,
+                update_type: int, 
                 dependencies=[], 
                 node_name=None):
     """REG_OP(AttentionUpdate)\n
