@@ -83,10 +83,3 @@ def patch_fn(model, fn):
         return inner
 
     return decorator
-
-
-@patch_fn(Scheduler, "can_fuse")
-def can_fuse_vertical_npu(self, node1, node2, *, orig_fn):
-    if NPUScheduling.can_fuse_npu(node1, node2):
-        return True
-    return orig_fn(self, node1, node2)

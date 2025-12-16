@@ -13,8 +13,10 @@ from npu_extension_for_inductor.common.debug import _left_align_lines, OP_SUMMAR
 import sympy
 
 import torch  # noqa
+from torch.utils._ordered_set import OrderedSet
 from torch._inductor.codegen.triton import TritonScheduling
 from torch._inductor.codegen.wrapper import PythonWrapperCodegen
+from torch._inductor.codegen.common import BackendFeature
 from torch._inductor.ir import LoopBody
 from torch._inductor.scheduler import BaseSchedulerNode, BaseScheduling, SchedulerNode, FusedSchedulerNode
 from torch._inductor.utils import get_kernel_metadata, get_fused_kernel_name
@@ -601,21 +603,18 @@ class NPUScheduling(BaseScheduling):
         super().__init__(scheduler)
         self._fuse_judge = TritonScheduling(scheduler)
 
-    @classmethod
-    def can_fuse_npu(cls, node1: BaseSchedulerNode, node2: BaseSchedulerNode):
-        if not all([isinstance(node, (SchedulerNode, FusedSchedulerNode)) for node in [node1, node2]]):
-            return False
-
-        return False
-
     def can_fuse_vertical(self, node1: BaseSchedulerNode, node2: BaseSchedulerNode):
-        return self._fuse_judge.can_fuse_vertical(node1, node2) or self.can_fuse_npu(node1, node2)
+        return self._fuse_judge.can_fuse_vertical(node1, node2)
 
     def can_fuse_horizontal(self, node1: BaseSchedulerNode, node2: BaseSchedulerNode):
         return self._fuse_judge.can_fuse_horizontal(node1, node2)
 
     def group_fn(self, sizes):
         return self._fuse_judge.group_fn(sizes)
+
+    def get_backend_features(self, device: torch.device) -> OrderedSet[BackendFeature]:
+        # define supported backend features
+        return OrderedSet([BackendFeature.REDUCE_TO_SINGLE_ELEMENT])
 
     def codegen_template(
             self, template_node: SchedulerNode, epilogue_nodes: List[SchedulerNode]
