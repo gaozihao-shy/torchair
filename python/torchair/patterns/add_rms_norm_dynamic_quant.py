@@ -56,6 +56,10 @@ def _register_addrmsnormdynamicquant_pattern(pattern_pass_manager: _PatternPassM
         yOut, scale1Out = torch.ops.npu.npu_dynamic_quant.default(y, smooth_scales=smooth_scales)
         return yOut, xOut, scale1Out
     
+    # For scenarios in DS networks, replace the operator combination of npu_add_rms_norm and npu_dynamic_quant 
+    # with the npu_add_rms_norm_dynamic_quant operator. 
+    # Since only the first path is quantized, pass [True, False] to the fusion operator's input parameter output_mask, 
+    # indicating that only the first path is used for quantization.
     def replace_fn(x1, x2, gamma, smooth_scales):
         yOut, _, xOut, scale1Out, _ = torch.ops.npu.npu_add_rms_norm_dynamic_quant.default(
             x1, x2, gamma,
