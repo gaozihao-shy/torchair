@@ -3825,15 +3825,14 @@ REG_OP(ClippedSwiglu)
 * @li go: Tensor list. Type is float32, float16, bfloat16.
 
 * @par Outputs:
-* One output, including:
+* Two output, including:
 * @li output: A tensor. Type is float32, float16, bfloat16.
 * @li lse_m: A tensor. Type is float32.
 
 * @par Attributes:
 * Two attributes, including:
-* @li update_type: An int. The update type, value is 0 or 1, default is 0.
+* @li update_type: An int. The update type, value is 0 or 1.
 * @li sp: An int. The sp num, value is [1..16].
-
 */
 REG_OP(AttentionUpdate)
     .DYNAMIC_INPUT(lse, TensorType({DT_FLOAT}))
