@@ -14,7 +14,7 @@ def conveter_npu_moe_init_routing_v2_default(
         drop_pad_mode: int = 0,
         expert_tokens_num_type: int = 0,
         expert_tokens_num_flag: bool = False,
-        quant_mode: int = -1,
+        quant_mode: int = 0,
         active_expert_range: List[int] = [],
         row_idx_type: int = 0,
         meta_outputs: List[TensorSpec] = None,

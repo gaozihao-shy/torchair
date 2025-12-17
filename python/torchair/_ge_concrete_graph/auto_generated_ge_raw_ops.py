@@ -79380,7 +79380,7 @@ def MoeInitRoutingV3(x: Tensor,
     .ATTR(drop_pad_mode, Int, 0)\n
     .ATTR(expert_tokens_num_type, Int, 0)\n
     .ATTR(expert_tokens_num_flag, Bool, false)\n
-    .ATTR(quant_mode, Int, -1)\n
+    .ATTR(quant_mode, Int, 0)\n
     .ATTR(active_expert_range, ListInt, {})\n
     .ATTR(row_idx_type, Int, 0)\n
     .OP_END_FACTORY_REG(MoeInitRoutingV3)\n
