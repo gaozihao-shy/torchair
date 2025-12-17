@@ -82465,6 +82465,7 @@ def QuantGroupedMatmulInplaceAdd(x1: Tensor, x2: Tensor, scale2: Tensor, group_l
     # return outputs
     return y
 
+
 # This api is auto-generated from IR AttentionToFFN
 @auto_convert_to_tensor([False, False, False, False, False, False, False, False], [False, False, False, False, False, False, True, True])
 def AttentionToFFN(x: Tensor, session_id: Tensor, micro_batch_id: Tensor, layer_id: Tensor,
