@@ -12,6 +12,7 @@ def conveter_npu_rotary_mul_default(
     r1: Tensor,
     r2: Tensor,
     rotary_mode: str = 'half',
+    rotate: Optional[Tensor] = None,
     meta_outputs: TensorSpec = None
 ):
     """NB: npu::npu_rotary_mul(Tensor self, Tensor r1, Tensor r2) -> Tensor"""
@@ -21,5 +22,7 @@ def conveter_npu_rotary_mul_default(
             raise NotImplementedError("rotary_mode only support half/interleave/quarter/interleave-half now!")
         mode = modes[rotary_mode]
         return ge.RotaryPositionEmbedding(self, r1, r2, mode=mode)
+    else if rotate is not None:
+        return ge.RotaryPositionEmbedding(self, r1, r2, mode=mode, rotate=rotate)
     else:
         return ge.RotaryMul(self, r1, r2)
