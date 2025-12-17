@@ -275,21 +275,22 @@ def gen_updated_input_func(ops_update_rulers: Dict):
 
         return func
 
-    classified_rules = classify_update_rulers(ops_update_rulers)
+    classified_rulers = classify_update_rulers(ops_update_rulers)
     def func(*args: Any, **kwargs: Any):
         all_update_dict = {}
-        for op_name, classified_ruler in classified_rules.items():
+        for op_name, classified_ruler in classified_rulers.items():
             if 'index_op' in classified_ruler:
                 index_op =  classified_ruler['index_op']
                 if index_op in all_update_dict:
                     all_update_dict[op_name] = all_update_dict[index_op]
-            else:
-                rulers = classified_rules['ops_rulers']
-                op_update_dict = {}
-                for param_name, ruler in rulers.items():
-                    param_list = [args[iter[1]] if iter[0] == "index" else iter[1] for iter in ruler]
-                    op_update_dict[param_name] = param_list
-                all_update_dict[op_name] = op_update_dict
+                    continue
+
+            rulers = classified_ruler['ops_rulers']
+            op_update_dict = {}
+            for param_name, ruler in rulers.items():
+                param_list = [args[iter[1]] if iter[0] == "index" else iter[1] for iter in ruler]
+                op_update_dict[param_name] = param_list
+            all_update_dict[op_name] = op_update_dict
         return all_update_dict
 
     return func
@@ -304,7 +305,8 @@ def classify_update_rulers(ops_update_rulers):
             classified_dict[op_name] = {'ops_rulers': ops_rulers, 'index_op': ruler_name_dict[ruler_key]}
         else:
             classified_dict[op_name] = {'ops_rulers': ops_rulers}
-            ruler_name_dict[ruler_key] = [op_name]
+            ruler_name_dict[ruler_key] = op_name
+    return classified_dict
 
 
 def get_updated_ops_rulers_param(graph_module: torch.fx.GraphModule, meta_inputs: List):
@@ -689,12 +691,10 @@ class AclGraph(object):
                 return self.fx_run_eagerly(*args, **kwargs)
 
         # input process
-        with record_function("process_input"):
-            self.process_input(fn_key, *args)
+        self.process_input(fn_key, *args)
 
         # run/replay
-        with record_function("acl_graph_replay"):
-            self.run(fn_key, *args, **kwargs)
+        self.run(fn_key, *args, **kwargs)
 
         return self.reconstruct_outputs(fn_key)
 
