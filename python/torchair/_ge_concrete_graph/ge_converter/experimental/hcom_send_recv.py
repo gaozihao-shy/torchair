@@ -56,7 +56,9 @@ def convert_send(
         meta_outputs: Any = None,
 ):
     group_name = get_group_name_and_record(pg_tag, ranks, len(ranks))
-    ge.HcomSend(tensor, group=group_name, sr_tag=tag, dest_rank=dst)
+    group = c10d._find_or_create_pg_by_ranks_and_tag(pg_tag, ranks, len(ranks))
+    dest_rank = c10d._canonicalize_group_rank(group, dst, group_dst)
+    ge.HcomSend(tensor, group=group_name, sr_tag=tag, dest_rank=dest_rank)
 
 
 def npu_send_patch_dist(
@@ -123,7 +125,9 @@ def convert_recv(
         meta_outputs: Any = None,
 ):
     group_name = get_group_name_and_record(pg_tag, ranks, len(ranks))
-    op = ge.HcomReceive(group=group_name, src_rank=src, sr_tag=tag, shape=tensor.symsize, dtype=tensor.dtype)
+    group = c10d._find_or_create_pg_by_ranks_and_tag(pg_tag, ranks, len(ranks))
+    src_rank = c10d._canonicalize_group_rank(group, src, group_src)
+    op = ge.HcomReceive(group=group_name, src_rank=src_rank, sr_tag=tag, shape=tensor.symsize, dtype=tensor.dtype)
     return op
 
 
