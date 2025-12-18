@@ -57,10 +57,10 @@ def _check_view_shape_and_stream(match: Match) -> bool:
     for node in match.nodes:
         if node.target == torch.ops.npu.npu_add_rms_norm.default and len(node.args) >= 1:
             x1_node = node.args[0]
-        elif (node.target == operator.getitem and len(node.args) >= 2 and
-              node.args[0].target == torch.ops.npu.npu_add_rms_norm.default and
+        elif (node.target == operator.getitem and len(node.args) >= 2):
+            if (node.args[0].target == torch.ops.npu.npu_add_rms_norm.default and
               node.args[1] == 0):
-            y_node = node
+                y_node = node
         elif (node.target == torch.ops.aten.view.default and len(node.args) >= 2 and
               node.args[0] == y_node):
             view_node = node
@@ -175,13 +175,13 @@ def _build_search_pattern() -> MultiOutputPattern:
         _users=2
     )
 
-    dynamic_quant_output0 =  CallFunction(
+    dynamic_quant_output0 = CallFunction(
         operator.getitem,
         npu_dynamic_quant_func,
         0
     )
 
-    dynamic_quant_output1 =  CallFunction(
+    dynamic_quant_output1 = CallFunction(
         operator.getitem,
         npu_dynamic_quant_func,
         1
