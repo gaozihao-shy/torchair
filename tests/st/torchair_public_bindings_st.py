@@ -159,6 +159,8 @@ def check_public_func_signature(base_schema, content):
     failure_list = []
     base_funcs = base_schema.keys()
     now_funcs = content.keys()
+    print("base_funcs============>", base_funcs)
+    print("now_funcs==============>", now_funcs)
     deleted_apis = set(base_funcs) - set(now_funcs)
     for func in deleted_apis:
         failure_list.append(f"# {func}:")
