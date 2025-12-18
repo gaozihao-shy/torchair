@@ -242,7 +242,7 @@ class TestPublicBindings(unittest.TestCase):
 
         # schema.json获取的时torch.dynamo开头，需要处理
         json_str = json.dumps(torchair_schema)
-        modified_json_str = json_str.replace("", "")
+        modified_json_str = json_str.replace("torch_npu.dynamo.", "")
         modified_torchair_schema = json.loads(modified_json_str)
         base_schema.update(modified_torchair_schema)
 
