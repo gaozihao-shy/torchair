@@ -15,33 +15,21 @@ from torch._utils_internal import get_file_path_2
 
 import torchair
 
-NOT_IMPORT_LIST = [
-    "torch_npu.npu.BoolTensor",
-    "torch_npu.npu.ByteTensor",
-    "torch_npu.npu.CharTensor",
-    "torch_npu.npu.DoubleTensor",
-    "torch_npu.npu.FloatTensor",
-    "torch_npu.npu.HalfTensor",
-    "torch_npu.npu.IntTensor",
-    "torch_npu.npu.LongTensor",
-    "torch_npu.npu.ShortTensor",
-    "torch_npu.npu.BFloat16Tensor",
-    "torch_npu.distributed._verify_params_across_processes",
-    "torch_npu.dynamo.torchair.ge.attr.Bool",
-    "torch_npu.dynamo.torchair.ge.attr.DataType",
-    "torch_npu.dynamo.torchair.ge.attr.Float",
-    "torch_npu.dynamo.torchair.ge.attr.Int",
-    "torch_npu.dynamo.torchair.ge.attr.ListBool",
-    "torch_npu.dynamo.torchair.ge.attr.ListDataType",
-    "torch_npu.dynamo.torchair.ge.attr.ListFloat",
-    "torch_npu.dynamo.torchair.ge.attr.ListInt",
-    "torch_npu.dynamo.torchair.ge.attr.ListListFloat",
-    "torch_npu.dynamo.torchair.ge.attr.ListListInt",
-    "torch_npu.dynamo.torchair.ge.attr.ListStr",
-    "torch_npu.dynamo.torchair.ge.attr.Str",
-    "torch_npu.profiler.ProfilerActivity"
-]
 
+NOT_IMPORT_LIST = [
+    "torchair.ge.attr.Bool",
+    "torchair.ge.attr.DataType",
+    "torchair.ge.attr.Float",
+    "torchair.ge.attr.Int",
+    "torchair.ge.attr.ListBool",
+    "torchair.ge.attr.ListDataType",
+    "torchair.ge.attr.ListFloat",
+    "torchair.ge.attr.ListInt",
+    "torchair.ge.attr.ListListFloat",
+    "torchair.ge.attr.ListListInt",
+    "torchair.ge.attr.ListStr",
+    "torchair.ge.attr.Str",
+]
 
 def set_failure_list(api_str, value, signature, failure_list):
     failure_list.append(f"# {api_str}:")
@@ -195,6 +183,22 @@ def _is_alias(public_api_fun_name, public_api):
     return False
 
 
+def check_public_func_signature(base_schema, content):
+    failure_list = []
+    base_funcs = base_schema.keys()
+    now_funcs = content.keys()
+    deleted_apis = set(base_funcs) - set(now_funcs)
+    for func in deleted_apis:
+        failure_list.append(f"# {func}:")
+        failure_list.append(f"  - {func} has been deleted.")
+    newly_apis = set(now_funcs) - set(base_funcs)
+    for func in newly_apis:
+        failure_list.append(f"# {func}:")
+        failure_list.append(f"  - {func} is new. Please add it to the torch_npu_schema.json")
+        signature = content[func]["signature"]
+        failure_list.append(f"  - it's signature is {signature}.")
+    return failure_list
+
 SKIP_CHECK_MODULES = [
     "torchair.ge_concrete_graph",
 ]
@@ -264,8 +268,8 @@ class TestPublicBindings(unittest.TestCase):
 
         # shema.json获取的时torch.dynamo开头，需要处理
         json_str = json.dumps(base_schema)
-        modified_json_str = json_str.replace("torch_npu.dynamo.", "")
-        modified_torchair_schema = json.load(modified_json_str)
+        modified_json_str = json_str.replace("", "")
+        modified_torchair_schema = json.loads(modified_json_str)
         base_schema.update(modified_torchair_schema)
 
         content = {}
@@ -285,6 +289,8 @@ class TestPublicBindings(unittest.TestCase):
                 # verifies that each public API has the correct module name and naming semantics
 
             def check_one_element(elem, modname, mod, *, is_public, is_all):
+                if f"{modname}.{elem}" in NOT_IMPORT_LIST:
+                    return
                 if self._is_legacy_public(f'{modname}.{elem}'):
                     return
                 obj = getattr(mod, elem)
@@ -348,6 +354,22 @@ class TestPublicBindings(unittest.TestCase):
                         failure_list.append(f"# {public_api} is public api, "
                                             f"please add it to allowlist_for_publicAPI.json.")
 
+                # 扫描代码，把代码中定义为对外的接口遍历出来
+                is_public_api = False
+                if is_public != looks_public:
+                    if modname in allow_dict and elem in allow_dict[modname]:
+                        is_public_api = True
+                elif is_public and looks_public:
+                    is_public_api = True
+                if is_public_api:
+                    api_str = f"{modname}.{elem}"
+                    api_signature(obj, api_str, content, base_schema, failure_list)
+
+                    # function in class
+                    if inspect.isclass(obj):
+                        func_in_class(obj, content, modname, elem, base_schema, failure_list)
+
+
             if hasattr(mod, '__all__'):
                 public_api = mod.__all__
                 all_api = dir(mod)
@@ -375,26 +397,13 @@ class TestPublicBindings(unittest.TestCase):
         # empty lists are considered false in python
         self.assertTrue(not failure_list, msg)
 
-        base_funcs = base_schema.keys()
-        now_funcs = content.keys()
-        deleted_apis = set(base_funcs) - set(now_funcs)
-        for func in deleted_apis:
-            failure_list.append(f"# {func}:")
-            failure_list.append(f"  - {func} has been deleted.")
-
-        newly_apis = set(now_funcs) - set(base_funcs)
-        for func in newly_apis:
-            failure_list.append(f"# {func}:")
-            failure_list.append(f"  - {func} is new. Please add it to the torch_npu_schema.json")
-            signature = content[func]["signature"]
-            failure_list.append(f"  - it's signature is {signature}.")
-
+        failure_list = check_public_func_signature(base_schema, content)
         msg = "All the APIs below do not meet the compatibility guidelines. "
         msg += "If the change timeline has been reached, you can modify the torch_npu_schema.json to make it OK."
         msg += "\n\nFull list:\n"
         msg += "\n".join(map(str, failure_list))
-        # empty lists are considered false in python
         self.assertTrue(not failure_list, msg)
+
 
 
     def test_compatible_api(self):
