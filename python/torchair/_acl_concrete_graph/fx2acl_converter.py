@@ -27,6 +27,7 @@ from torchair.core.utils import logger
 from torchair._utils.path_manager import PathManager
 from torchair._utils.graph_transform_observer import GraphTransformObserver
 from torchair._acl_concrete_graph.acl_graph import AclGraph, AclGraphCacheInfo, is_sym
+from torchair._acl_concrete_graph.acl_graph_cache_utils import SerializableGraphModule
 from torchair._acl_concrete_graph.graph_pass import apply_event_closure_with_multi_stream
 from torchair._acl_concrete_graph.graph_pass import apply_event_record, replace_core_limit_nodes
 
@@ -81,6 +82,7 @@ class AclConcreteGraph(ConcreteGraphBase):
             parameter_user_inputs=[]
         )
         self._tensor_constant_dict = {}
+        self._serialized_gm = None
 
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
         """
@@ -164,6 +166,7 @@ class AclConcreteGraph(ConcreteGraphBase):
             from torch.profiler import record_function
             import torch_npu
             from torchair._acl_concrete_graph.acl_graph import AclGraph, AclGraphCacheInfo
+            from torchair._acl_concrete_graph.acl_graph_cache_utils import SerializableGraphModule
             from torchair.configs.compiler_config import CompilerConfig
             from torchair.ops._tagged_event import _npu_create_tagged_event
             assert_size_stride = torch._C._dynamo.guards.assert_size_stride
@@ -267,10 +270,10 @@ class AclConcreteGraph(ConcreteGraphBase):
         observer.dump_gm(self.fx_graph, "graph_after_replace_dynamic_workspace_ops")
 
         # Note: this will modify mutated input ops in fx graph, should be executed LAST.
-        if not (multi_stream_enabled or self.config.debug.aclgraph.disable_reinplace_input_mutated_ops_pass):
+        if not self.config.debug.aclgraph.disable_reinplace_input_mutated_ops_pass:
             logger.debug("Start to process reinplace input mutated ops fx pass for graph: %s", self.fx_graph_name)
             from torchair._acl_concrete_graph.graph_pass import _reinplace_input_mutated_ops
-            _reinplace_input_mutated_ops(self.fx_graph)
+            _reinplace_input_mutated_ops(self.fx_graph, multi_stream_enabled)
             observer.dump_gm(self.fx_graph, "graph_after_reinplace_input_mutated_ops")
             if decompose_auto_functionalized is not None:
                 decompose_auto_functionalized(self.fx_graph.graph)
@@ -289,7 +292,8 @@ class AclConcreteGraph(ConcreteGraphBase):
             self.dump(self.config.debug.graph_dump.full_path(f"dynamo_optimized_{self.fx_graph_name}"))
         # get info for get_unupdated_input_fn and get_updated_ops_fn from fx_graph
         from torchair._acl_concrete_graph.acl_graph import get_unupdated_sym_input_index, get_updated_ops_rulers_param
-        self._aclgraph_cache_info.unupdated_sym_input_index = get_unupdated_sym_input_index(self.fx_graph)
+        self._aclgraph_cache_info.unupdated_sym_input_index = \
+            get_unupdated_sym_input_index(self.fx_graph, self._all_sym_input_idx)
         self._aclgraph_cache_info.ops_update_rulers, self._aclgraph_cache_info.updated_ops_param = \
             get_updated_ops_rulers_param(self.fx_graph, self._meta_inputs)
 
@@ -297,6 +301,8 @@ class AclConcreteGraph(ConcreteGraphBase):
         configs = self.normalize_config()
         # It is necessary to recompile GraphModule to make sure that changes to graph take effect.
         self.fx_graph.recompile()
+        sgm = SerializableGraphModule(self.fx_graph)
+        self._serialized_gm = sgm.convert_to_bytes()
         self._fx_forward = self._codegen_fx_forward(self.fx_graph, self.fx_graph.code,
                                                     self._aclgraph_cache_info.updated_ops_param,
                                                     _stream_scope_enter_nodes_dict,
@@ -417,34 +423,45 @@ class AclConcreteGraph(ConcreteGraphBase):
             Any: Processed metadata for the output operation.
         """
         if not (isinstance(args, (list, tuple)) and len(args) == 1):
-            raise RuntimeError(f"Unsupported case in AclGraph: for output node with args: [{args}].")
-
+            raise RuntimeError(f"Unsupported case in AclGraph: for output node with args: [{args}]. "
+                               f"Args must be list or a tuple, and the length of args must be euqal to 1.")
+        args = args[0]
+        # args is tuple or list
+        output_idx = 0
+        for arg in args:
+            if not hasattr(arg, 'meta') or arg.meta is None:
+                output_idx += 1
+                continue
+            for fx_input_idx, fx_input_meta in self._all_meta_tensor_input.items():
+                if torch._C._is_alias_of(fx_input_meta, arg.meta):
+                    if fx_input_idx in self._aclgraph_cache_info.userinput_ref_with_output.keys():
+                        self._aclgraph_cache_info.userinput_ref_with_output[fx_input_idx].append(output_idx)
+                    else:
+                        self._aclgraph_cache_info.userinput_ref_with_output[fx_input_idx] = [output_idx]
+            output_idx += 1
+        for input_idx, output_idxs in self._aclgraph_cache_info.userinput_ref_with_output.items():
+            logger.debug('After parse output, outputs index [%s] are alias of input index [%s]', output_idxs, input_idx)
         return meta_outputs
 
     def _codegen_tensor_constant(self):
         from torch._inductor.utils import IndentedBuffer
         tensor_constant_code = IndentedBuffer()
         tensor_constants_list = []
-        # We must ensure that 'self._tensor_constant_dict[k].cpu().item()' is executed
-        # outside any FakeTensorMode context.
-        with torch._C._DisableTorchDispatch():
-            for k, v in self._tensor_constant_dict.items():
-                if not isinstance(v, torch.Tensor):
-                    raise TypeError(f"When iterating self._tensor_constant_dict, "
-                                    f"Value for key '{k}' is not a tensor, got {type(v)}")
-                try:
-                    tensor_list = (v.cpu().item() if v.dim() == 0 else v.cpu().tolist())
-                    tensor_constants_list.append(f"tensor_constants['{k}'] = "
-                                                 f"torch.tensor({tensor_list}, "
-                                                 f"dtype={self._tensor_constant_dict[k].dtype}, "
-                                                 f"device='{self._tensor_constant_dict[k].device}')."
-                                                 f"reshape({self._tensor_constant_dict[k].shape})")
-                except Exception as e:
-                    raise RuntimeError(
-                        f"Failed to generate tensor constant for key '{k}'. "
-                        f"Error: {str(e)}"
-                    ) from e
-        tensor_constant_code.writelines(["", "tensor_constants = {}", "with torch._C._DisableTorchDispatch():"])
+        for k, v in self._tensor_constant_dict.items():
+            try:
+                tensor_constants_list.append(f"tensor_constants['{k}'] = "
+                                             f"getattr(fx_graph, '{v}')")
+            except Exception as e:
+                raise RuntimeError(
+                    f"Failed to generate tensor constant for key {k}. "
+                    f"Error: {str(e)}"
+                ) from e
+        tensor_constant_code.writelines(["",
+                                         f"serialized_gm = {self._serialized_gm}",
+                                         f"rebuild_gm = SerializableGraphModule.rebuild_from_bytes(serialized_gm)",
+                                         f"fx_graph = rebuild_gm._artifact",
+                                         "",
+                                         "tensor_constants = {}", "with torch._C._DisableTorchDispatch():"])
         with tensor_constant_code.indent():
             tensor_constant_code.writelines(tensor_constants_list)
         tensor_constant_code.writeline("")
@@ -479,7 +496,8 @@ class AclConcreteGraph(ConcreteGraphBase):
                 mutated_user_inputs={self._aclgraph_cache_info.mutated_user_inputs},
                 tagged_event_names={self._aclgraph_cache_info.tagged_event_names},
                 parameter_user_inputs={self._aclgraph_cache_info.parameter_user_inputs},
-                user_stream_label={self._aclgraph_cache_info.user_stream_label}
+                user_stream_label={self._aclgraph_cache_info.user_stream_label},
+                userinput_ref_with_output={self._aclgraph_cache_info.userinput_ref_with_output}
             )
             acl_graph.load(aclgraph_cache_info)
         ''')
@@ -563,8 +581,8 @@ class AclConcreteGraph(ConcreteGraphBase):
                             stream_scope_exit_nodes_list: List[str]):
         for node in gm.graph.nodes:
             # Only record tensor_constants for now.
-            if node.op == "get_attr" and "tensor_constant" in node.name:
-                self._tensor_constant_dict[node.name] = getattr(gm, node.target)
+            if node.op == "get_attr" and "_constant" in node.name:
+                self._tensor_constant_dict[node.name] = node.target
         import re
         forward_def_match = re.search(r"def forward\(self[^)]*\):", code)
         if not forward_def_match:
