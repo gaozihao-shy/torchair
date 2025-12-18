@@ -10,11 +10,9 @@ from pathlib import Path
 import pkgutil
 import unittest
 
-import torch
 from torch._utils_internal import get_file_path_2
 
 import torchair
-
 
 NOT_IMPORT_LIST = [
     "torchair.ge.attr.Bool",
@@ -31,38 +29,12 @@ NOT_IMPORT_LIST = [
     "torchair.ge.attr.Str",
 ]
 
+
 def set_failure_list(api_str, value, signature, failure_list):
     failure_list.append(f"# {api_str}:")
     failure_list.append(f"  - function signature is different: ")
     failure_list.append(f"    - the base signature is {value}.")
     failure_list.append(f"    - now it is {signature}.")
-
-
-def is_not_compatibility_for_cpp_api(base_signature: str, file: str):
-    content = []
-    with open(file, mode="r") as fp:
-        subs = ""
-        start_concat = False
-        for line in fp.readlines():
-            if "(" in line and ")" not in line and not subs:
-                start_concat = True
-            if start_concat:
-                subs += line
-            if ")" in line and "(" not in line and start_concat:
-                start_concat = False
-                subs = re.sub("(?<=\\()[ 	\n]+", "", subs)
-                subs = re.sub("(?<=,)[ 	\n]+", " ", subs)
-                line = subs
-                subs = ""
-            if not start_concat:
-                content.append(line)
-    text = "".join(content)
-
-    base_signature = re.escape(base_signature)
-    if not re.search(rf" +{base_signature}", text):
-        return True
-    else:
-        return False
 
 
 def is_not_compatibility(base_str, new_str, api_str=None):
@@ -127,6 +99,7 @@ def func_in_class(obj, content, modname, elem, base_schema, failure_list):
         api_str = f"{modname}.{elem}.{variable}"
         api_signature(func, api_str, content, base_schema, failure_list)
 
+
 def _find_all_importables(pkg):
     """Find all importables in the project.
 
@@ -177,7 +150,6 @@ def _read_allow_api_json():
 
 
 def _is_alias(public_api_fun_name, public_api):
-
     if public_api.split('.')[-1] in public_api_fun_name:
         return True
     return False
@@ -198,6 +170,7 @@ def check_public_func_signature(base_schema, content):
         signature = content[func]["signature"]
         failure_list.append(f"  - it's signature is {signature}.")
     return failure_list
+
 
 SKIP_CHECK_MODULES = [
     "torchair.ge_concrete_graph",
@@ -258,21 +231,23 @@ class TestPublicBindings(unittest.TestCase):
 
         # load torchair torch_npu_schema.json
         base_schema = {}
+        torchair_schema = {}
         try:
             air_path = 'tests/st/torch_npu_schema.json'
             with open(get_file_path_2(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), air_path)) as fp:
-                base_schema = json.load(fp)
+                torchair_schema = json.load(fp)
         except Exception:
             warnings.warn(
                 "if you are debugging UT file in clone repo, please recursively update the torchair submodule")
 
-        # shema.json获取的时torch.dynamo开头，需要处理
-        json_str = json.dumps(base_schema)
+        # schema.json获取的时torch.dynamo开头，需要处理
+        json_str = json.dumps(torchair_schema)
         modified_json_str = json_str.replace("", "")
         modified_torchair_schema = json.loads(modified_json_str)
         base_schema.update(modified_torchair_schema)
 
         content = {}
+
         def test_module(modname):
             try:
                 if "__main__" in modname:
@@ -369,7 +344,6 @@ class TestPublicBindings(unittest.TestCase):
                     if inspect.isclass(obj):
                         func_in_class(obj, content, modname, elem, base_schema, failure_list)
 
-
             if hasattr(mod, '__all__'):
                 public_api = mod.__all__
                 all_api = dir(mod)
@@ -403,8 +377,6 @@ class TestPublicBindings(unittest.TestCase):
         msg += "\n\nFull list:\n"
         msg += "\n".join(map(str, failure_list))
         self.assertTrue(not failure_list, msg)
-
-
 
     def test_compatible_api(self):
         # 以下接口均为N+4版本保留兼容性的接口，将在一年之后删除(自2024/7/27始)
