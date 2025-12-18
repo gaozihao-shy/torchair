@@ -97,12 +97,10 @@ def camel_to_snake(name):
 
 
 def is_kernel_need_stub(graph_name):
-    if os.getenv('ASCIR_NOT_READY', None) != "1":
+    skip_compile_filter = os.getenv('DONT_COMPILE_ME', None)
+    if skip_compile_filter is None:
         return False
-    kernel_filter = os.getenv('ASCIR_FORCE_ASCGEN_FILTER', None)
-    if kernel_filter is None:
-        return True
-    return not re.compile(kernel_filter).match(graph_name)
+    return re.compile(skip_compile_filter).match(graph_name)
 
 
 def _load_stub_modules(graph_name):
