@@ -1,5 +1,6 @@
 from collections import defaultdict
 from dataclasses import dataclass
+import itertools
 from typing import Any, Optional, List, Callable, Dict, Set
 import threading
 import operator
@@ -8,7 +9,15 @@ import torch
 from torch import fx
 from torch.fx import GraphModule
 from torch.fx.experimental.symbolic_shapes import GuardOnDataDependentSymNode
-from torch.fx.passes.reinplace import _maybe_get_inplace_op, _is_view_op
+from torch.fx.passes.reinplace import (_FunctionalizationMetadataProp,
+                                       _get_view_inverse_node_usages,
+                                       _maybe_get_inplace_op,
+                                       _is_view_op,
+                                       _VIEW_INVERSE_MAP)
+from torch.multiprocessing.reductions import StorageWeakRef
+from torch._subclasses.fake_tensor import FakeTensor
+from torch.utils import _pytree as pytree
+from torch.utils._pytree import tree_map_only
 
 from torchair.core.utils import logger
 
@@ -732,7 +741,7 @@ def reinplace(gm, *sample_args):
     }
 
     # Map from storage -> all nodes aliasing that storage
-    storage_to_nodes: Dict[StorageWeakRef, Set[Node]] = defaultdict(set)
+    storage_to_nodes: Dict[StorageWeakRef, Set[torch.fx.Node]] = defaultdict(set)
     for n in gm.graph.nodes:
         if "fake_result" in n.meta:
 
@@ -889,10 +898,10 @@ def reinplace(gm, *sample_args):
                     return new if a == old else a
 
                 node_to_update.args = tree_map_only(
-                    Node, replace_arg, node_to_update.args
+                    torch.fx.Node, replace_arg, node_to_update.args
                 )
                 node_to_update.kwargs = tree_map_only(
-                    Node, replace_arg, node_to_update.kwargs
+                    torch.fx.Node, replace_arg, node_to_update.kwargs
                 )
 
                 old_flattened_res = pytree.tree_leaves(old.meta["fake_result"])
