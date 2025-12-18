@@ -6,13 +6,13 @@ from typing import (
 import torch
 from torch import Generator, contiguous_format, inf, strided, SymInt
 from torch.types import Device, Number, _bool, _complex, _device, _dtype, _float, _int, _layout, _qscheme, _size
+from torch_npu.npu.utils import _is_gte_cann_version
 from torchair._ge_concrete_graph import ge_apis as ge
 from torchair._ge_concrete_graph.fx2ge_converter import declare_supported, register_fx_node_ge_converter
 from torchair.ge._ge_graph import DataType, Tensor, TensorSpec, torch_dtype_value_to_ge_type, \
     torch_dtype_value_to_ge_proto_type
 from torchair._ge_concrete_graph.supported_declaration import _TypedTensor, F32, F16, F64, I32, I16, I64, I8, U8, BOOL, \
     Support
-from torchair._ge_concrete_graph.utils import get_cann_opp_version
 from torchair._ge_concrete_graph.ge_converter.converter_utils import *
 
 
@@ -46,10 +46,7 @@ def conveter_npu_npu_weight_quant_batchmatmul(
     if quant_scale is not None and quant_scale.dtype == DataType.DT_INT64:
         quant_scale = ge.Cast(quant_scale, dst_type=DataType.DT_UINT64)
 
-    version_list = ["7.3", "7.4", "7.5"]
-    opp_ver = get_cann_opp_version()
-    add_bitcast = any(opp_ver.startswith(version) for version in version_list)
-
+    add_bitcast = _is_gte_cann_version("7.3") and (not _is_gte_cann_version("7.6"))
     if add_bitcast and weight is not None and weight.dtype == DataType.DT_INT32:
         perm = [1, 0]
         trans_weight = "Transpose" in weight.tensor
