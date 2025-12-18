@@ -182,6 +182,11 @@ def div(x1, x2):
 
 
 @asc_ops
+def square(x):
+    return mul(x, x)
+
+
+@asc_ops
 def cast(x, *, dst, src=None, use_compute_types=True):
     op = Op("Cast")
     op.x = x

@@ -145,7 +145,7 @@ def codegen_pgo_cpp_source(kernel_spec: FusedKernelSpec, kernel_path: str, lib_d
         DLOG() << "Kernel api lib " << kernel_file << " load succeed" << std::endl;
         initialized = true;
     }
-    
+
     __attribute__((destructor)) void DeInit() {
         if (wrapper_handle) {
             dlclose(wrapper_handle);
@@ -168,7 +168,7 @@ def codegen_pgo_cpp_source(kernel_spec: FusedKernelSpec, kernel_path: str, lib_d
         }
         return func;
     }
-    
+
     inline void *GetFunc(const char *func_name) {
         if (handle == nullptr) {
             return nullptr;
@@ -179,15 +179,15 @@ def codegen_pgo_cpp_source(kernel_spec: FusedKernelSpec, kernel_path: str, lib_d
         }
         return func;
     }
-    
+
     inline void *MallocWorkspace(int64_t size, void *stream) {
         return c10_npu::NPUCachingAllocator::raw_alloc_with_stream(size_t(size), stream);
     }
-    
+
     inline void *GetStream(void *stream) {
         return (stream == nullptr) ? c10_npu::getCurrentNPUStream().stream() : stream;
     }
-    
+
     inline void FreeWorkspace(void *ptr) {
         c10_npu::NPUCachingAllocator::raw_delete(ptr);
     }
@@ -278,7 +278,6 @@ class NpuContext:
             self.pgo_compile_flags.extend(self.compile_flags)
             self.pgo_compile_flags.append(f"-I{mspti_lib_dir}/include")
             self.pgo_compile_flags.extend([f"-L{mspti_lib_dir}/lib64", f"-lmspti"])
-
 
         else:
             from pathlib import Path

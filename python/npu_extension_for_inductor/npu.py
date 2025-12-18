@@ -604,10 +604,10 @@ class NPUScheduling(BaseScheduling):
         self._fuse_judge = TritonScheduling(scheduler)
 
     def can_fuse_vertical(self, node1: BaseSchedulerNode, node2: BaseSchedulerNode):
-        return self._fuse_judge.can_fuse_vertical(node1, node2)
+        return self._fuse_judge.can_fuse_vertical(node1, node2) and False
 
     def can_fuse_horizontal(self, node1: BaseSchedulerNode, node2: BaseSchedulerNode):
-        return self._fuse_judge.can_fuse_horizontal(node1, node2)
+        return self._fuse_judge.can_fuse_horizontal(node1, node2) and False
 
     def group_fn(self, sizes):
         return self._fuse_judge.group_fn(sizes)
@@ -633,6 +633,7 @@ class NPUScheduling(BaseScheduling):
         for comment in comments:
             wrapper.writeline(comment)
 
+        logging.debug("Generating kernel for fused:\n%s", "\n".join(comments))
         kernel = NPUKernel(nodes, comments=comments).tracing_asc()
 
         wrapper.header.splice("\n\n")

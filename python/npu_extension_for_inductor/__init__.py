@@ -2,7 +2,7 @@ import atexit
 import functools
 import os
 import torch
-import sys
+import re
 
 from torch._inductor.lowering import lowerings
 from torch._inductor.lowering import fallback_handler
@@ -60,13 +60,11 @@ def _wrap_fallback(aten_fn):
     return wrapper
 
 
-NPU_SUPPORTED_OPS_PREFIX = None
+_done_lowering_me = os.getenv("DONE_LOWERING_ME", None)
 
 for op, lower_fn in lowerings.items():
-    if NPU_SUPPORTED_OPS_PREFIX is not None:
-        if isinstance(op, (OpOverload, OpOverloadPacket)) and \
-                all(not str(op).startswith(prefix) for prefix in NPU_SUPPORTED_OPS_PREFIX):
-            lowerings[op] = _wrap_fallback(op)
+    if _done_lowering_me and re.compile(_done_lowering_me).match(str(op)):
+        lowerings[op] = _wrap_fallback(op)
     else:
         lowerings[op] = _wrap_npu(op, lower_fn)
 
