@@ -60,7 +60,7 @@ def _wrap_fallback(aten_fn):
     return wrapper
 
 
-_done_lowering_me = os.getenv("DONE_LOWERING_ME", None)
+_done_lowering_me = os.getenv("DONT_LOWERING_ME", None)
 
 for op, lower_fn in lowerings.items():
     if _done_lowering_me and re.compile(_done_lowering_me).match(str(op)):
