@@ -101,11 +101,11 @@ def convert_all_to_all_single_npu(
         SymInt[] recv_counts, SymInt[] recv_displacements, str tag, int[] ranks, int group_size) -> Tensor"""
     group_name = get_group_name_and_record(tag, rank_list, group_size)
 
-    try:
-        from torch_npu.npu.utils import _is_gte_cann_version
-        is_supported_version = _is_gte_cann_version("8.2.RC1", module="CANN")
-    except (ImportError, RuntimeError):
-        is_supported_version = False
+    # try:
+    from torch_npu.npu.utils import _is_gte_cann_version
+    is_supported_version = _is_gte_cann_version("8.2.RC1", module="CANN")
+    # except (ImportError, RuntimeError):
+    #     is_supported_version = False
     check_all_to_all_supported = isinstance(send_counts, List) and isinstance(recv_counts, List) and len(
         set(send_counts + recv_counts)) == 1
     if is_supported_version and check_all_to_all_supported:
