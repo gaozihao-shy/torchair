@@ -206,10 +206,7 @@ def _register_addrmsnormdynamicquant_pattern2(pattern_pass_manager: _PatternPass
         return
 
     def search_fn(x1, x2, gamma):
-        y, _, xOut = torch.ops.npu.npu_add_rms_norm.default(x1, x2, gamma)
-        yOut, scale1Out = torch.ops.npu.npu_dynamic_quant.default(y.flatten(0, 1))
-        scale1Out_view = scale1Out.view(-1, 1)
-        return yOut, scale1Out_view, xOut
+        pass
     
     def replace_fn(x1, x2, gamma):
         yOut, _, xOut, scale1Out, _ = torch.ops.npu.npu_add_rms_norm_dynamic_quant.default(
