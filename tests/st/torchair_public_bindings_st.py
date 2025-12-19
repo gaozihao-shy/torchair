@@ -220,11 +220,10 @@ class TestPublicBindings(unittest.TestCase):
         allow_dict = {}
         try:
             file_abspath = os.path.abspath(__file__)
-            air_path = 'tests/st/allowlist_for_publicAPI.json'
+            air_path = 'st/allowlist_for_publicAPI.json'
             with open(
                     os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(file_abspath))),
                                  air_path)) as json_file_torchair:
-                print("json_file_torchair=========>",json_file_torchair)
                 allow_dict_torchair = json.load(json_file_torchair)
                 allow_dict = {f"{key}": value for key, value in
                               allow_dict_torchair.items()}
@@ -236,7 +235,7 @@ class TestPublicBindings(unittest.TestCase):
         base_schema = {}
         torchair_schema = {}
         try:
-            air_path = 'tests/st/torch_npu_schema.json'
+            air_path = 'st/torch_npu_schema.json'
             with open(get_file_path_2(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), air_path)) as fp:
                 torchair_schema = json.load(fp)
         except Exception:
@@ -244,16 +243,7 @@ class TestPublicBindings(unittest.TestCase):
                 "if you are debugging UT file in clone repo, please recursively update the torchair submodule")
 
         # schema.json获取的时torch.dynamo开头，需要处理
-        air_path = 'tests/st/torch_npu_schema.json'
-        json_file_torchair_path = get_file_path_2(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), air_path)
-        file_abspath = os.path.abspath(__file__)
-        json_file_torchair_path2 = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(file_abspath))),
-                                                air_path)
-        print("torch_npu_schema========path=>",json_file_torchair_path)
-        print("torch_npu_schema========path2=>",json_file_torchair_path2)
-
         json_str = json.dumps(torchair_schema)
-        print("json_file_torchair=========>",json_str)
         modified_json_str = json_str.replace("torch_npu.dynamo.", "")
         modified_torchair_schema = json.loads(modified_json_str)
         base_schema.update(modified_torchair_schema)
