@@ -51,6 +51,20 @@ def convert_tensorlist_to_mxfp4(x: Tensor, weight: List[Tensor], x_dtype, weight
         w_list.append(new_w)
     return x, w_list
 
+def pack_mxfp4_tensor(y: Tensor) -> Tensor:
+    dim_num = y.rank
+    bit_shape = []
+    for _ in range(dim_num - 1):
+        bit_shape.append(1)
+    bit_shape.append(2)
+    div_x2 = ge.Cast(ge.Const(bit_shape), dst_type=DataType.DT_INT32)
+    y_shape_int4 = ge.Shape(y)
+    y_shape_uint8 = ge.Div(y_shape_int4, div_x2)
+    y_shape_int4_2bit = ge.ConcatV2([y_shape_uint8, ge.Cast(ge.Const([2]), dst_type=DataType.DT_INT32)],
+                                        concat_dim=0, N=2)
+    y = ge.Bitcast(ge.Reshape(y, y_shape_int4_2bit), type=DataType.DT_UINT8)
+    return ge.Reshape(y, y_shape_uint8)
+
 @declare_supported([
 ])
 @register_fx_node_ge_converter(torch.ops.npu.npu_grouped_matmul_swiglu_quant_v2.default)
@@ -117,4 +131,6 @@ def conveter_npu_grouped_matmul_swiglu_quant_v2(
                                        )
     y.desc.dtype = torch_dtype_value_to_ge_proto_type(quant_dtype)
     y_scale.desc.dtype = ProtoDataType.DT_FLOAT8_E8M0
+    if quant_dtype in (296, 297): # if output is mxfp4
+        y = pack_mxfp4_tensor(y)
     return y, y_scale
