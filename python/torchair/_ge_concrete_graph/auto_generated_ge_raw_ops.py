@@ -80857,13 +80857,13 @@ def ClippedSwiglu(x: Tensor,
 @auto_convert_to_tensor([True, True], [False, False])
 def AttentionUpdate(lse: List[Tensor], go: List[Tensor], *, update_type: int, sp: int, dependencies=[], node_name=None):
     """REG_OP(AttentionUpdate)\n
-.DYNAMIC_INPUT(lse, TensorType({DT_FLOAT}))\n
-.DYNAMIC_INPUT(go, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
-.OUTPUT(output, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
-.OUTPUT(lse_m, TensorType({DT_FLOAT}))\n
-.REQUIRED_ATTR(update_type, Int)\n
-.REQUIRED_ATTR(sp, Int)\n
-"""
+    .DYNAMIC_INPUT(lse, TensorType({DT_FLOAT}))\n
+    .DYNAMIC_INPUT(go, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
+    .OUTPUT(output, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
+    .OUTPUT(lse_m, TensorType({DT_FLOAT}))\n
+    .REQUIRED_ATTR(update_type, Int)\n
+    .REQUIRED_ATTR(sp, Int)\n
+    """
 
     # process inputs
     inputs = {
