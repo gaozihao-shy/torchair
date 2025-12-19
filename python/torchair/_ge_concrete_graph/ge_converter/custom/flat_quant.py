@@ -19,7 +19,7 @@ def convert_npu_kronecker_quant(
                          f"otherwise it should be None, but got {dst_dtype}")
     if clip_ratio is None:
         clip_ratio = 1.0
-    y, quant_scale = ge.FlatQuant(x, kronecker_p1, kronecker_p2, clip_ratio=clip_ratio)
+    y, quant_scale = ge.FlatQuant(x, kronecker_p1, kronecker_p2, clip_ratio=clip_ratio, dst_dtype=dst_dtype)
     dim_num = x.rank
     bit_shape = []
     for _ in range(dim_num - 1):
