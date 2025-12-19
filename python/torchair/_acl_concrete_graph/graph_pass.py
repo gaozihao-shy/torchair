@@ -11,6 +11,7 @@ from torch.fx import GraphModule
 from torch.fx.experimental.symbolic_shapes import GuardOnDataDependentSymNode
 from torch.fx.passes.reinplace import (_FunctionalizationMetadataProp,
                                        _get_view_inverse_node_usages,
+                                       _get_all_later_node_usages,
                                        _maybe_get_inplace_op,
                                        _is_view_op,
                                        _VIEW_INVERSE_MAP)
@@ -1031,52 +1032,19 @@ def reinplace(gm, *sample_args):
             self_aliases = storage_to_nodes[self_arg_storage]
             # ---- Step 2: find later aliasing usages (stream-aware) ----
             # First, we find all later usages of any of the aliases of self_arg.
-            curr_stream = _get_stream_label(node)
-    
-            later_node_usages = set()
-            cross_stream_hazard = False
-    
-            for alias_node in self_aliases:
-                for user in alias_node.users:
-                    if user.meta["node_idx"] <= node.meta["node_idx"]:
-                        continue
-    
-                    user_stream = _get_stream_label(user)
-    
-                    # NOTE [Reinplace and Streams]
-                    # Reinplacing mutates the storage backing `self_arg`.
-                    # FX node order does not imply execution order across streams.
-                    # Conservatively disallow reinplacing if any aliasing use
-                    # occurs on a different stream.
-                    if user_stream != curr_stream:
-                        cross_stream_hazard = True
-                        break
-    
-                    later_node_usages.add(user)
-    
-                if cross_stream_hazard:
-                    break
-    
-            if cross_stream_hazard:
-                continue
+            later_node_usages = _get_all_later_node_usages(
+                self_aliases, node.meta["node_idx"]
+            )
     
             later_view_inverse_node_usages = _get_view_inverse_node_usages(
                 later_node_usages, self_aliases
             )
     
-            # Disallow removing view_scatter nodes across streams
-            for n in later_view_inverse_node_usages:
-                if _get_stream_label(n) != curr_stream:
-                    cross_stream_hazard = True
-                    break
-    
-            if cross_stream_hazard:
-                continue
-    
             can_reinplace = (
                 len(later_node_usages - later_view_inverse_node_usages) == 0
             )
-            if not can_reinplace:
+            check_stream = check_multi_stream_for_single_reinplace(node)
+            if not can_reinplace or not check_stream:
                 continue
     
             # ---- Step 3a: handle view_scatter ----
