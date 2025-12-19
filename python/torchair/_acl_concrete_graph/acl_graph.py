@@ -3,13 +3,13 @@ from typing import List, Optional, Callable, Any, Deque, Dict, Set, Tuple, Union
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 import functools
+import itertools
 import gc
 import os
 import pickle
 import sys
 import sympy
 import warnings
-import itertools
 
 import torch
 from torch import fx
