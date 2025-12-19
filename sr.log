@@ -1,0 +1,245 @@
+[INFO] TORCHAIR(2311882,python3):2025-12-19 17:20:57.512.905 [npu_fx_compiler.py:574]2311882 compiler inputs
+[INFO] TORCHAIR(2311882,python3):2025-12-19 17:20:57.513.137 [npu_fx_compiler.py:576]2311882   input 0: s0
+[INFO] TORCHAIR(2311882,python3):2025-12-19 17:20:57.513.286 [npu_fx_compiler.py:576]2311882   input 1: s1
+[INFO] TORCHAIR(2311882,python3):2025-12-19 17:20:57.513.411 [npu_fx_compiler.py:576]2311882   input 2: FakeTensor(..., device='npu:0', size=(s0, s1))
+[INFO] TORCHAIR(2311882,python3):2025-12-19 17:20:57.513.810 [npu_fx_compiler.py:576]2311882   input 3: FakeTensor(..., device='npu:0', size=(s1, s1))
+[INFO] TORCHAIR(2311882,python3):2025-12-19 17:20:57.514.169 [npu_fx_compiler.py:577]2311882   graph: graph():
+    %arg0_1 : [num_users=0] = placeholder[target=arg0_1]
+    %arg1_1 : [num_users=0] = placeholder[target=arg1_1]
+    %arg2_1 : [num_users=2] = placeholder[target=arg2_1]
+    %arg3_1 : [num_users=1] = placeholder[target=arg3_1]
+    %mul_2 : [num_users=1] = call_function[target=torch.ops.aten.mul.Tensor](args = (%arg2_1, 2), kwargs = {})
+    %view : [num_users=1] = call_function[target=torch.ops.aten.view.default](args = (%arg3_1, [-1]), kwargs = {})
+    %copy_ : [num_users=0] = call_function[target=torch.ops.aten.copy_.default](args = (%arg2_1, %mul_2), kwargs = {})
+    return (view,)
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.530.983 [npu_fx_compiler.py:337]2311882 After removing noop ops, graph is graph():
+    %arg0_1 : [num_users=0] = placeholder[target=arg0_1]
+    %arg1_1 : [num_users=0] = placeholder[target=arg1_1]
+    %arg2_1 : [num_users=2] = placeholder[target=arg2_1]
+    %arg3_1 : [num_users=1] = placeholder[target=arg3_1]
+    %mul_2 : [num_users=1] = call_function[target=torch.ops.aten.mul.Tensor](args = (%arg2_1, 2), kwargs = {})
+    %view : [num_users=1] = call_function[target=torch.ops.aten.view.default](args = (%arg3_1, [-1]), kwargs = {})
+    %copy_ : [num_users=0] = call_function[target=torch.ops.aten.copy_.default](args = (%arg2_1, %mul_2), kwargs = {})
+    return (view,)
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.533.118 [_recover_view_inplace_pattern.py:80]2311882 In fx_graph, find all copy_ nodes to optimize, those are [copy_]
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.533.553 [_recover_view_inplace_pattern.py:105]2311882 Skip copy_ node: copy_, because src input of copy is not expected view node, but is mul_2.
+[INFO] TORCHAIR(2311882,python3):2025-12-19 17:20:57.533.654 [_recover_view_inplace_pattern.py:141]2311882 In fx_graph, find 0 matched patterns for view inplace optimization, those are  [].
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.586.016 [graph_utils.py:52]2311882 End to add stream labels to all FX nodes in graph 281464593337408
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.586.514 [npu_fx_compiler.py:327]2311882 after fx graph optimization, graph is graph():
+    %arg0_1 : [num_users=0] = placeholder[target=arg0_1]
+    %arg1_1 : [num_users=0] = placeholder[target=arg1_1]
+    %arg2_1 : [num_users=2] = placeholder[target=arg2_1]
+    %arg3_1 : [num_users=1] = placeholder[target=arg3_1]
+    %mul_2 : [num_users=1] = call_function[target=torch.ops.aten.mul.Tensor](args = (%arg2_1, 2), kwargs = {})
+    %view : [num_users=1] = call_function[target=torch.ops.aten.reshape.default](args = (%arg3_1, [-1]), kwargs = {})
+    %copy_ : [num_users=0] = call_function[target=torch.ops.aten.copy_.default](args = (%arg2_1, %mul_2), kwargs = {})
+    return (view,)
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.586.942 [npu_fx_compiler.py:103]2311882 -------------------
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.587.057 [npu_fx_compiler.py:104]2311882 target: arg0_1
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.587.582 [npu_fx_compiler.py:110]2311882 output Pack(meta:torch.SymInt(s0) npu:s0)
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.587.938 [npu_fx_compiler.py:103]2311882 -------------------
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.588.039 [npu_fx_compiler.py:104]2311882 target: arg1_1
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.588.152 [npu_fx_compiler.py:110]2311882 output Pack(meta:torch.SymInt(s1) npu:s1)
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.588.370 [npu_fx_compiler.py:103]2311882 -------------------
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.588.465 [npu_fx_compiler.py:104]2311882 target: arg2_1
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.588.578 [npu_fx_compiler.py:110]2311882 output Pack(meta:FakeTensor(dtype=torch.float32, size=[s0, s1] npu:FakeTensor(..., device='npu:0', size=(s0, s1)))
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.589.105 [npu_fx_compiler.py:103]2311882 -------------------
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.589.211 [npu_fx_compiler.py:104]2311882 target: arg3_1
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.589.323 [npu_fx_compiler.py:110]2311882 output Pack(meta:FakeTensor(dtype=torch.float32, size=[s1, s1] npu:FakeTensor(..., device='npu:0', size=(s1, s1)))
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.589.816 [npu_fx_compiler.py:103]2311882 -------------------
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.589.920 [npu_fx_compiler.py:104]2311882 target: aten.mul.Tensor
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.590.504 [npu_fx_compiler.py:106]2311882 input 0: Pack(meta:FakeTensor(dtype=torch.float32, size=[s0, s1] npu:FakeTensor(..., device='npu:0', size=(s0, s1)))
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.590.626 [npu_fx_compiler.py:106]2311882 input 1: 2
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.595.537 [npu_fx_compiler.py:110]2311882 output Pack(meta:FakeTensor(dtype=torch.float32, size=[s0, s1] npu:FakeTensor(..., device='npu:0', size=(s0, s1)))
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.596.092 [npu_fx_compiler.py:103]2311882 -------------------
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.596.203 [npu_fx_compiler.py:104]2311882 target: aten.reshape.default
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.596.651 [npu_fx_compiler.py:106]2311882 input 0: Pack(meta:FakeTensor(dtype=torch.float32, size=[s1, s1] npu:FakeTensor(..., device='npu:0', size=(s1, s1)))
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.596.778 [npu_fx_compiler.py:106]2311882 input 1: [-1]
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.600.360 [npu_fx_compiler.py:110]2311882 output Pack(meta:FakeTensor(dtype=torch.float32, size=[s1**2] npu:FakeTensor(..., device='npu:0', size=(s1**2,)))
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.600.957 [npu_fx_compiler.py:103]2311882 -------------------
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.601.069 [npu_fx_compiler.py:104]2311882 target: aten.copy_.default
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.601.537 [npu_fx_compiler.py:106]2311882 input 0: Pack(meta:FakeTensor(dtype=torch.float32, size=[s0, s1] npu:FakeTensor(..., device='npu:0', size=(s0, s1)))
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.601.974 [npu_fx_compiler.py:106]2311882 input 1: Pack(meta:FakeTensor(dtype=torch.float32, size=[s0, s1] npu:FakeTensor(..., device='npu:0', size=(s0, s1)))
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.603.843 [npu_fx_compiler.py:110]2311882 output Pack(meta:FakeTensor(dtype=torch.float32, size=[s0, s1] npu:FakeTensor(..., device='npu:0', size=(s0, s1)))
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.604.358 [npu_fx_compiler.py:103]2311882 -------------------
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.604.468 [npu_fx_compiler.py:104]2311882 target: output
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.604.967 [npu_fx_compiler.py:106]2311882 input 0: (Pack(meta:FakeTensor(dtype=torch.float32, size=[s1**2] npu:FakeTensor(..., device='npu:0', size=(s1**2,))),)
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.605.135 [fx2acl_converter.py:443]2311882 After parse output, outputs index [[0]] are alias of input index [3]
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.605.241 [npu_fx_compiler.py:110]2311882 output [FakeTensor(..., device='npu:0', size=(s1**2,))]
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.605.726 [fx2acl_converter.py:230]2311882 before graph optimization, graph is graph():
+    %arg0_1 : [num_users=0] = placeholder[target=arg0_1]
+    %arg1_1 : [num_users=0] = placeholder[target=arg1_1]
+    %arg2_1 : [num_users=2] = placeholder[target=arg2_1]
+    %arg3_1 : [num_users=1] = placeholder[target=arg3_1]
+    %mul_2 : [num_users=1] = call_function[target=torch.ops.aten.mul.Tensor](args = (%arg2_1, 2), kwargs = {})
+    %view : [num_users=1] = call_function[target=torch.ops.aten.reshape.default](args = (%arg3_1, [-1]), kwargs = {})
+    %copy_ : [num_users=0] = call_function[target=torch.ops.aten.copy_.default](args = (%arg2_1, %mul_2), kwargs = {})
+    return (view,)
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.606.017 [graph_pass.py:574]2311882 No scope_enter node found in graph[281464593337408], no need to insert event.
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.606.127 [fx2acl_converter.py:248]2311882 after apply_stream_event_closure optimization, multi_stream_enabled is False, graph is graph():
+    %arg0_1 : [num_users=0] = placeholder[target=arg0_1]
+    %arg1_1 : [num_users=0] = placeholder[target=arg1_1]
+    %arg2_1 : [num_users=2] = placeholder[target=arg2_1]
+    %arg3_1 : [num_users=1] = placeholder[target=arg3_1]
+    %mul_2 : [num_users=1] = call_function[target=torch.ops.aten.mul.Tensor](args = (%arg2_1, 2), kwargs = {})
+    %view : [num_users=1] = call_function[target=torch.ops.aten.reshape.default](args = (%arg3_1, [-1]), kwargs = {})
+    %copy_ : [num_users=0] = call_function[target=torch.ops.aten.copy_.default](args = (%arg2_1, %mul_2), kwargs = {})
+    return (view,).
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.606.417 [graph_pass.py:618]2311882 End insert record node in graph:[281464593337408]
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.606.590 [fx2acl_converter.py:259]2311882 after graph eliminate_dead_code, graph is graph():
+    %arg0_1 : [num_users=0] = placeholder[target=arg0_1]
+    %arg1_1 : [num_users=0] = placeholder[target=arg1_1]
+    %arg2_1 : [num_users=2] = placeholder[target=arg2_1]
+    %arg3_1 : [num_users=1] = placeholder[target=arg3_1]
+    %mul_2 : [num_users=1] = call_function[target=torch.ops.aten.mul.Tensor](args = (%arg2_1, 2), kwargs = {})
+    %view : [num_users=1] = call_function[target=torch.ops.aten.reshape.default](args = (%arg3_1, [-1]), kwargs = {})
+    %copy_ : [num_users=0] = call_function[target=torch.ops.aten.copy_.default](args = (%arg2_1, %mul_2), kwargs = {})
+    return (view,)
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.606.809 [fx2acl_converter.py:263]2311882 Start to process reinplace inplaceable ops fx pass for graph: graph_1
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.606.915 [graph_pass.py:499]2311882 [_reinplace_inplaceable_ops_pass]processing reinplace_inplaceable_ops_pass for graph: 281464593337408
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.624.861 [graph_pass.py:501]2311882 End to process reinplace inplaceable ops fx pass for graph: 281464593337408
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.625.026 [acl_graph.py:543]2311882 Start to replace dynamic workspace ops to static workspace for ops[dict_keys([<OpOverload(op='npu.npu_fused_infer_attention_score', overload='default')>, <OpOverload(op='npu.npu_fused_infer_attention_score_v2', overload='default')>])] in graph[281464593337408].
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.625.244 [acl_graph.py:582]2311882 End to replace dynamic workspace ops in graph[281464593337408].
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.625.360 [fx2acl_converter.py:274]2311882 Start to process reinplace input mutated ops fx pass for graph: graph_1
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.625.462 [graph_pass.py:523]2311882 [_reinplace_input_mutated_ops]processing reinplace_input_mutated_ops_pass for graph: 281464593337408
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.625.596 [graph_utils.py:52]2311882 End to add stream labels to all FX nodes in graph 281464593337408
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.625.845 [graph_pass.py:185]2311882 [_reinplace_input_mutated_ops] mutated input replace candidates: to_replace_targets={mul_2}, copy_args_to_copy_nodes={(arg2_1, mul_2): copy_}
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.627.081 [utils.py:293]2311882 All the users of placeholder node[arg2_1] are nodes: [mul_2].
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.627.229 [graph_pass.py:63]2311882 Current node: mul_2, type: aten.mul.Tensor check no multi stream users success for reinplace. The users of the mutated input node did not have multiple streams.
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.627.456 [graph_pass.py:530]2311882 End to process reinplace input mutated ops fx pass for graph: 281464593337408
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.627.807 [fx2acl_converter.py:288]2311882 find mutated user inputs: ['arg2_1']
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.627.932 [fx2acl_converter.py:289]2311882 after graph optimization, graph is graph():
+    %arg0_1 : [num_users=0] = placeholder[target=arg0_1]
+    %arg1_1 : [num_users=0] = placeholder[target=arg1_1]
+    %arg2_1 : [num_users=1] = placeholder[target=arg2_1]
+    %arg3_1 : [num_users=1] = placeholder[target=arg3_1]
+    %mul_2 : [num_users=0] = call_function[target=torch.ops.aten.mul_.Tensor](args = (%arg2_1, 2), kwargs = {})
+    %view : [num_users=1] = call_function[target=torch.ops.aten.reshape.default](args = (%arg3_1, [-1]), kwargs = {})
+    return (view,)
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.628.155 [acl_graph.py:216]2311882 In graph[281464593337408], all updated inputs user nodes and params: {<OpOverload(op='npu._npu_fused_infer_attention_score_get_max_workspace', overload='default')>: ['actual_seq_lengths', 'actual_seq_lengths_kv', 'actual_shared_prefix_len'], <OpOverload(op='npu.npu_fused_infer_attention_score', overload='out')>: ['actual_seq_lengths', 'actual_seq_lengths_kv', 'actual_shared_prefix_len'], <OpOverload(op='npu._npu_fused_infer_attention_score_v2_get_max_workspace', overload='default')>: ['actual_seq_qlen', 'actual_seq_kvlen'], <OpOverload(op='npu.npu_fused_infer_attention_score_v2', overload='out')>: ['actual_seq_qlen', 'actual_seq_kvlen']}.
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.628.302 [acl_graph.py:236]2311882 In graph[281464593337408], the 0 th meta input[s0] have sym, with all users[{}].
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.628.452 [acl_graph.py:236]2311882 In graph[281464593337408], the 1 th meta input[s1] have sym, with all users[{}].
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.628.608 [acl_graph.py:236]2311882 In graph[281464593337408], the 2 th meta input[FakeTensor(..., device='npu:0', size=(s0, s1))] have sym, with all users[{mul_2: None}].
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.629.006 [acl_graph.py:254]2311882 In graph[281464593337408], the 2 th meta input[arg2_1: FakeTensor(..., device='npu:0', size=(s0, s1))] have unupdated user[mul_2].
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.629.416 [acl_graph.py:236]2311882 In graph[281464593337408], the 3 th meta input[FakeTensor(..., device='npu:0', size=(s1, s1))] have sym, with all users[{view: None}].
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.629.785 [acl_graph.py:254]2311882 In graph[281464593337408], the 3 th meta input[arg3_1: FakeTensor(..., device='npu:0', size=(s1, s1))] have unupdated user[view].
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.630.178 [acl_graph.py:270]2311882 In graph[281464593337408], all unupdated symbol input index is [(0, True), (1, True)].
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.630.294 [acl_graph.py:325]2311882 Start process inputs in graph[281464593337408], with all meta inputs[[s0, s1, FakeTensor(..., device='npu:0', size=(s0, s1)), FakeTensor(..., device='npu:0', size=(s1, s1))]].
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.630.938 [acl_graph.py:336]2311882 In graph[281464593337408], try to update node type and param: {<OpOverload(op='npu.npu_fused_infer_attention_score', overload='out')>: ['actual_seq_lengths', 'actual_seq_lengths_kv', 'actual_shared_prefix_len'], <OpOverload(op='npu.npu_fused_infer_attention_score_v2', overload='out')>: ['actual_seq_qlen', 'actual_seq_kvlen']}.
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.631.090 [acl_graph.py:346]2311882 All need to be updated param[{}] in graph[281464593337408] .
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.631.187 [acl_graph.py:352]2311882  In graph[281464593337408] all need to be updated node names[dict_keys([])] param names[dict_values([])].
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.631.303 [fx2acl_converter.py:334]2311882 aclgraph compile options:
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.631.387 [fx2acl_converter.py:336]2311882   disable_mempool_reuse_in_same_fx: 0
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.631.464 [fx2acl_converter.py:336]2311882   enable_output_clone: 0
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.631.538 [fx2acl_converter.py:336]2311882   static_capture_size_limit: 64
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.631.632 [fx2acl_converter.py:336]2311882   clone_input: 1
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.633.354 [fx2acl_converter.py:310]2311882 Original fx_forward is: 
+
+
+def forward(self, arg0_1, arg1_1, arg2_1, arg3_1):
+    mul_2 = torch.ops.aten.mul_.Tensor(arg2_1, 2);  arg2_1 = mul_2 = None
+    view = torch.ops.aten.reshape.default(arg3_1, [-1]);  arg3_1 = None
+    return (view,)
+    
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.664.380 [fx2acl_converter.py:334]2311882 aclgraph compile options:
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.664.534 [fx2acl_converter.py:336]2311882   disable_mempool_reuse_in_same_fx: 0
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.664.632 [fx2acl_converter.py:336]2311882   enable_output_clone: 0
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.664.716 [fx2acl_converter.py:336]2311882   static_capture_size_limit: 64
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.664.792 [fx2acl_converter.py:336]2311882   clone_input: 1
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.665.956 [npu_fx_compiler.py:494]2311882 Codegen for graph_1 successfully, code:
+
+from collections import OrderedDict
+import threading
+from typing import List, Optional, Callable, Any, Dict, Tuple, Union
+import torch
+from torch._dynamo.testing import rand_strided
+from torch.profiler import record_function
+import torch_npu
+from torchair._acl_concrete_graph.acl_graph import AclGraph, AclGraphCacheInfo
+from torchair._acl_concrete_graph.acl_graph_cache_utils import SerializableGraphModule
+from torchair.configs.compiler_config import CompilerConfig
+from torchair.ops._tagged_event import _npu_create_tagged_event
+assert_size_stride = torch._C._dynamo.guards.assert_size_stride
+
+from torch._dynamo.guards import _get_closure_vars
+globals().update(_get_closure_vars())
+
+def forward(*args, node_info=[], is_capturing: bool = False):
+    arg0_1, arg1_1, arg2_1, arg3_1 = args
+
+    mul_2 = torch.ops.aten.mul_.Tensor(arg2_1, 2);  arg2_1 = mul_2 = None
+    view = torch.ops.aten.reshape.default(arg3_1, [-1]);  arg3_1 = None
+    return (view,)
+
+
+compile_configs = {}
+compile_configs["disable_mempool_reuse_in_same_fx"] = "0"
+compile_configs["enable_output_clone"] = "0"
+compile_configs["static_capture_size_limit"] = "64"
+compile_configs["clone_input"] = "1"
+
+acl_graph = AclGraph(fx_forward=forward, config=compile_configs)
+
+aclgraph_cache_info = AclGraphCacheInfo(
+    pool=None,
+    stream=None,
+    capture_error_mode="global",
+    num_warmup_iters=0,
+    fx_graph_name="graph_1",
+    user_inputs_mapping=OrderedDict([('arg2_1', 2), ('arg3_1', 3)]),
+    unupdated_sym_input_index=[(0, True), (1, True)],
+    updated_ops_param={},
+    ops_update_rulers={},
+    mutated_user_inputs=['arg2_1'],
+    tagged_event_names=[],
+    parameter_user_inputs=[],
+    user_stream_label=set(),
+    userinput_ref_with_output={3: [0]}
+)
+acl_graph.load(aclgraph_cache_info)
+
+
+_is_first_run = True
+def kernel(*args, **kwargs):
+
+    global _is_first_run
+    if _is_first_run:
+        _is_first_run = False
+
+        arg0_1, arg1_1, arg2_1, arg3_1 = args
+        s0 = arg0_1
+        s1 = arg1_1
+        assert_size_stride(args[2], (s0, s1), (s1, 1))
+        assert_size_stride(args[3], (s1, s1), (s1, 1))
+    return acl_graph(*args, **kwargs)
+
+def main():
+    arg0_1 = 2
+    s0 = arg0_1
+    arg1_1 = 3
+    s1 = arg1_1
+    arg2_1 = rand_strided((s0, s1),(s1, 1),device ='npu:0',dtype =torch.float32)
+    arg3_1 = rand_strided((s1, s1),(s1, 1),device ='npu:0',dtype =torch.float32)
+    return kernel(arg0_1, arg1_1, arg2_1, arg3_1)
+.
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.669.941 [npu_fx_compiler.py:455]2311882 runtime inputs
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.670.083 [npu_fx_compiler.py:457]2311882   input 0: <class 'int'>(3)
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.670.187 [npu_fx_compiler.py:457]2311882   input 1: <class 'int'>(2)
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.670.293 [npu_fx_compiler.py:457]2311882   input 2: <class 'torch.Tensor'>(torch.Size([3, 2]), torch.float32, contiguous=True)
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.670.390 [npu_fx_compiler.py:457]2311882   input 3: <class 'torch.Tensor'>(torch.Size([2, 2]), torch.float32, contiguous=True)
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:57.838.245 [acl_graph.py:959]2311882 No find captured AclGraph{id: 281464498642256} of fx_graph graph_1 with graph key {[3, 2]}, and start to capture it.
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:58.517.495 [acl_graph.py:1056]2311882 AclGraph{id: 281464498642256} of fx_graph graph_1 with graph key {[3, 2]}, has {0} parameters and {1} mutated_inputs, and {1} input alias, all the input meta info are {}.
+[INFO] TORCHAIR(2311882,python3):2025-12-19 17:20:58.517.801 [acl_graph.py:1064]2311882 Success to capture fx_graph graph_1 for graph key{[3, 2]}. Start to run AclGraph{id: 281464498642256} with the updated node num {0}.
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:58.518.140 [acl_graph.py:1086]2311882 In fx_graph graph_1, all the non parameter tensor inputs are OrderedDict([('arg2_1', 2), ('arg3_1', 3)]). all the output meta info are [TensorMetadata(size=torch.Size([4]), stride=(1,), nbytes=16, dtype=torch.float32, data_ptr=20616935639552, storage_offset=0, device=device(type='npu', index=0), npu_format=<Format.ND: 2>, layout=torch.strided, memory_format=torch.contiguous_format, requires_grad=False)].
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:58.534.463 [acl_graph.py:985]2311882 After capturing fx_graph graph_1 for graph key{[3, 2]} to AclGraph{id: 281464498642256}, memory pool reuse is enable, the memory state is {
+}.
+[INFO] TORCHAIR(2311882,python3):2025-12-19 17:20:58.535.826 [utils.py:208]2311882 graph_1 process inputs reconstruct inputs took 0.000008 [s]
+[INFO] TORCHAIR(2311882,python3):2025-12-19 17:20:58.535.990 [utils.py:208]2311882 graph_1 process inputs foreach copy took 0.000012 [s]
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:58.536.947 [acl_graph.py:427]2311882 In AclGraph running, all updated op_name and param: {}.
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:58.537.167 [acl_graph.py:1179]2311882 When mempool reuse is enabled in fx_graph graph_1 for graph key{[3, 2]} and there is only one graph meta captured, all the outputs are retained.
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:58.537.282 [npu_fx_compiler.py:464]2311882 runtime outputs
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:58.537.392 [npu_fx_compiler.py:466]2311882   output 0: <class 'torch.Tensor'>(torch.Size([4]), torch.float32, contiguous=True)
+res1:(tensor([[2., 2.],
+        [2., 2.],
+        [2., 2.]], device='npu:0'), tensor([1., 1., 1., 1.], device='npu:0'))
+[DEBUG] TORCHAIR(2311882,python3):2025-12-19 17:20:58.601.800 [static_kernel.py:227]2311882 no static kernel uninstall paths recorded, skip uninstall static kernels
