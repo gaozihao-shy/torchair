@@ -42,14 +42,14 @@ def convert_tensorlist_to_mxfp4_item(input_data: Tensor, x_dtype, trans):
     return input_data
 
 def convert_tensorlist_to_mxfp4(x: Tensor, weight: List[Tensor], x_dtype, weight_dtype):
-    x = convert_tensorlist_to_mxfp4_item(x, x_dtype, False)
+    x_new = convert_tensorlist_to_mxfp4_item(x, x_dtype, False)
     w_list = []
     for w_item in weight:
-        #trans_weight = x.symsize[-1] == w_item.symsize[-2]
-        trans_weight = False
+        trans_weight = x.symsize[-1] == w_item.symsize[-2]
+        #trans_weight = False
         new_w = convert_tensorlist_to_mxfp4_item(w_item, weight_dtype, trans_weight)
         w_list.append(new_w)
-    return x, w_list
+    return x_new, w_list
 
 def pack_mxfp4_tensor(y: Tensor) -> Tensor:
     dim_num = y.rank
