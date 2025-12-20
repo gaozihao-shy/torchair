@@ -150,7 +150,7 @@ def get_node_storage(node: torch.fx.Node) -> Optional[int]:
     return get_storage(node.meta["val"])
 
 
-def _mutated_input_reinplace(gm: GraphModule, multi_stream_enabled: bool) -> GraphModule:
+def _mutated_input_reinplace(gm: GraphModule) -> GraphModule:
     """
     Reinplaces in-placeable operations.
     If there are no uses of a view of the mutated arg after the current node,
@@ -441,12 +441,6 @@ def _mutated_input_reinplace(gm: GraphModule, multi_stream_enabled: bool) -> Gra
                 logger.debug(f"can_inplace return False, will skip reinplacing for node: {node.target}")
         elif hasattr(torch.ops.higher_order, "auto_functionalized_v2"
                      ) and node.target is torch.ops.higher_order.auto_functionalized_v2:
-            if multi_stream_enabled:
-                # TO DO: support this case
-                logger.debug(f"auto_functionalized_v2 operator reinplacing is not supported in multi stream case, "
-                             f"skip node: {node.target}")
-                continue
-
             _mutable_op = node.args[0]
             kwargs = node.kwargs
 
@@ -465,12 +459,6 @@ def _mutated_input_reinplace(gm: GraphModule, multi_stream_enabled: bool) -> Gra
             node.meta["only_clone_these_tensors"] = new_bases_to_clone
         elif hasattr(torch.ops.higher_order, "auto_functionalized"
                      ) and node.target is torch.ops.higher_order.auto_functionalized:
-            if multi_stream_enabled:
-                # TO DO: support this case
-                logger.debug(f"auto_functionalized operator reinplacing is not supported in multi stream case, "
-                             f"skip node: {node.target}")
-                continue
-
             _mutable_op = node.args[0]
             from torch._higher_order_ops.auto_functionalize import get_mutable_args
 
@@ -522,7 +510,7 @@ def _reinplace_inplaceable_ops_pass(gm: GraphModule, *sample_args):
     return gm
 
 
-def _reinplace_input_mutated_ops(gm: GraphModule, multi_stream_enabled: bool):
+def _reinplace_input_mutated_ops(gm: GraphModule):
     """
     Given a fx.GraphModule, modifies it to perform "reinplacing", mutating the nodes of the graph.
         We try to handle the mutated input reinplace by reusing inductor fx pass for reinplacing input mutated ops,
@@ -536,7 +524,7 @@ def _reinplace_input_mutated_ops(gm: GraphModule, multi_stream_enabled: bool):
     from torchair._utils.graph_utils import add_stream_label_to_node_meta
     add_stream_label_to_node_meta(gm)
 
-    _mutated_input_reinplace(gm, multi_stream_enabled)
+    _mutated_input_reinplace(gm)
     logger.debug("End to process reinplace input mutated ops fx pass for graph: %s", id(gm))
     return gm
 
