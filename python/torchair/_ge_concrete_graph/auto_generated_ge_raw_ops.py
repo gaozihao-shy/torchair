@@ -82648,3 +82648,168 @@ def FFNToAttention(x: Tensor, session_ids: Tensor, micro_batch_ids: Tensor, toke
         .required_attr("token_info_table_shape", attr.ListInt) \
         .required_attr("token_data_shape", attr.ListInt)
     )
+    # This api is auto-generated from IR QkvRmsNormRopeCache
+@auto_convert_to_tensor([False, False, False, False, False, False, False, False, False, False, False, False, False], [False, False, False, False, False, False, False, False, False, True, True, True, True])
+def QkvRmsNormRopeCache(qkv: Tensor,
+                        q_gamma: Tensor,
+                        k_gamma: Tensor,
+                        cos: Tensor,
+                        sin: Tensor,
+                        index: Tensor,
+                        q_out: Tensor,
+                        k_cache: Tensor,
+                        v_cache: Tensor,
+                        k_scale: Optional[Tensor],
+                        v_scale: Optional[Tensor],
+                        k_offset: Optional[Tensor],
+                        v_offset: Optional[Tensor],
+                        *,
+                        qkv_size: List[int] = [],
+                        head_nums: List[int] = [],
+                        epsilon: float = 1e-6,
+                        cache_mode: str = 'PA_NZ',
+                        is_output_qkv: bool = False,
+                        dependencies=[],
+                        node_name=None):
+    """REG_OP(QkvRmsNormRopeCache)\n
+    .INPUT(qkv, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .INPUT(q_gamma, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .INPUT(k_gamma, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .INPUT(cos, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .INPUT(sin, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .INPUT(index, TensorType({DT_INT64}))\n
+    .INPUT(q_out, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .INPUT(k_cache, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))\n
+    .INPUT(v_cache, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))\n
+    .OPTIONAL_INPUT(k_scale, TensorType({DT_FLOAT}))\n
+    .OPTIONAL_INPUT(v_scale, TensorType({DT_FLOAT}))\n
+    .OPTIONAL_INPUT(k_offset, TensorType({DT_FLOAT}))\n
+    .OPTIONAL_INPUT(v_offset, TensorType({DT_FLOAT}))\n
+    .OUTPUT(q_out, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .OUTPUT(k_cache, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))\n
+    .OUTPUT(v_cache, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))\n
+    .OUTPUT(q_out_before_quant, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .OUTPUT(k_before_quant, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .OUTPUT(v_before_quant, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .REQUIRED_ATTR(qkv_size, ListInt)\n
+    .REQUIRED_ATTR(head_nums, ListInt)\n
+    .ATTR(epsilon, Float, 1e-6)\n
+    .ATTR(cache_mode, String, "PA_NZ")\n
+    .ATTR(is_output_qkv, Bool, false)\n
+    .OP_END_FACTORY_REG(QkvRmsNormRopeCache)\n
+    """
+
+    op = get_default_ge_graph().op.add()
+    op.type = "QkvRmsNormRopeCache"
+    op.name = next_unique_name(node_name, "QkvRmsNormRopeCache")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    # REQUIRED 
+    op.input.append(qkv.tensor)
+    op.input_desc.add().CopyFrom(qkv.desc)
+    op.input_desc[-1].name = "qkv"
+
+    op.input.append(q_gamma.tensor)
+    op.input_desc.add().CopyFrom(q_gamma.desc)
+    op.input_desc[-1].name = "q_gamma"
+
+    op.input.append(k_gamma.tensor)
+    op.input_desc.add().CopyFrom(k_gamma.desc)
+    op.input_desc[-1].name = "k_gamma"
+
+    op.input.append(cos.tensor)
+    op.input_desc.add().CopyFrom(cos.desc)
+    op.input_desc[-1].name = "cos"
+
+    op.input.append(sin.tensor)
+    op.input_desc.add().CopyFrom(sin.desc)
+    op.input_desc[-1].name = "sin"
+
+    op.input.append(index.tensor)
+    op.input_desc.add().CopyFrom(index.desc)
+    op.input_desc[-1].name = "index"
+
+    op.input.append(q_out.tensor)
+    op.input_desc.add().CopyFrom(q_out.desc)
+    op.input_desc[-1].name = "q_out"
+
+    op.input.append(k_cache.tensor)
+    op.input_desc.add().CopyFrom(k_cache.desc)
+    op.input_desc[-1].name = "k_cache"
+
+    op.input.append(v_cache.tensor)
+    op.input_desc.add().CopyFrom(v_cache.desc)
+    op.input_desc[-1].name = "v_cache"
+
+    # OPTIONAL
+    if k_scale is not None:
+        op.input.append(k_scale.tensor)
+        op.input_desc.add().CopyFrom(k_scale.desc)
+        op.input_desc[-1].name = "k_scale"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "k_scale"
+
+    if v_scale is not None:
+        op.input.append(v_scale.tensor)
+        op.input_desc.add().CopyFrom(v_scale.desc)
+        op.input_desc[-1].name = "v_scale"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "v_scale"
+
+    if k_offset is not None:
+        op.input.append(k_offset.tensor)
+        op.input_desc.add().CopyFrom(k_offset.desc)
+        op.input_desc[-1].name = "k_offset"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "k_offset"
+
+    if v_offset is not None:
+        op.input.append(v_offset.tensor)
+        op.input_desc.add().CopyFrom(v_offset.desc)
+        op.input_desc[-1].name = "v_offset"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "v_offset"
+        
+    # process attrs
+    op.attr["qkv_size"].list.val_type = 2
+    op.attr["qkv_size"].list.i.extend(qkv_size)
+    op.attr["head_nums"].list.val_type = 2
+    op.attr["head_nums"].list.i.extend(head_nums)
+    op.attr["epsilon"].f = epsilon
+    op.attr["cache_mode"].s = compat_as_bytes(cache_mode)
+    op.attr["is_output_qkv"].b = is_output_qkv
+
+    # process outputs
+    output_index = 0
+    op.output_desc.add().name = "q_out"
+    q_out = Tensor(op, output_index)
+    output_index += 1
+    op.output_desc.add().name = "k_cache"
+    k_cache = Tensor(op, output_index)
+    output_index += 1
+    op.output_desc.add().name = "v_cache"
+    v_cache = Tensor(op, output_index)
+    output_index += 1
+    op.output_desc.add().name = "q_out_proto"
+    q_out_proto = Tensor(op, output_index)
+    output_index += 1
+    op.output_desc.add().name = "k_cache_proto"
+    k_cache_proto = Tensor(op, output_index)
+    output_index += 1
+    op.output_desc.add().name = "v_cache_proto"
+    v_cache_proto = Tensor(op, output_index)
+    output_index += 1
+
+    return q_out, k_cache, v_cache, q_out_proto, k_cache_proto, v_cache_proto
