@@ -699,16 +699,6 @@ def _core_limit_handle_scope_exit(node: torch.fx.Node, gm: torch.fx.GraphModule,
         gm.graph.erase_node(node)
 
 
-def _get_stream_label(node):
-    """
-    Returns the stream label associated with an FX node.
-
-    Nodes with the same stream label are assumed to execute on the same stream.
-    If no stream label is present, defaults to None (treated as a single stream).
-    """
-    return node.meta.get("stream_label", None)
-
-
 def reinplace(gm, *sample_args):
     """
     Stream-aware reinplace pass.
