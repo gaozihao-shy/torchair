@@ -33,10 +33,10 @@ def convert_tensorlist_to_mxfp4_item(input_data: Tensor, x_dtype, trans):
     perm[-1], perm[-2] = perm[-2], perm[-1]
     if trans:
         input_data = ge.Transpose(input_data, perm)
-    shape_x = ge.Shape(input_data) # 获取shape, 如[128,64]
-    shape_x = ge.Mul(shape_x, const_x) # 逐元素乘, [128,64] mul [1,2] = [128, 128] 逻辑维度
-    input_data = ge.Bitcast(input_data, type=x_ge_dtype) # 数据类型转换 uint8->fp4
-    input_data = ge.Reshape(input_data, shape_x) # 扩维 -> [128,128], dtype为fp4时的逻辑维度 
+    shape_x = ge.Shape(input_data)
+    shape_x = ge.Mul(shape_x, const_x)
+    input_data = ge.Bitcast(input_data, type=x_ge_dtype)
+    input_data = ge.Reshape(input_data, shape_x)
     if trans:
         input_data = ge.Transpose(input_data, perm)
     return input_data
@@ -46,19 +46,18 @@ def convert_tensorlist_to_mxfp4(x: Tensor, weight: List[Tensor], x_dtype, weight
     w_list = []
     for w_item in weight:
         trans_weight = x.symsize[-1] == w_item.symsize[-2]
-        #trans_weight = False
         new_w = convert_tensorlist_to_mxfp4_item(w_item, weight_dtype, trans_weight)
         w_list.append(new_w)
     return x_new, w_list
 
-def pack_mxfp4_tensor(y: Tensor) -> Tensor:
+def pack_mxfp4_tensor_to_uint8(y: Tensor) -> Tensor:
     dim_num = y.rank
     bit_shape = []
     for _ in range(dim_num - 1):
         bit_shape.append(1)
     bit_shape.append(2)
     div_x2 = ge.Cast(ge.Const(bit_shape), dst_type=DataType.DT_INT32)
-    y_shape_int4 = ge.Shape(y) #[16,256] float4
+    y_shape_int4 = ge.Shape(y)
     y_shape_uint8 = ge.Div(y_shape_int4, div_x2) #[16,128] 
     y_shape_int4_2bit = ge.ConcatV2([y_shape_uint8, ge.Cast(ge.Const([2]), dst_type=DataType.DT_INT32)],
                                         concat_dim=0, N=2)
@@ -132,5 +131,5 @@ def conveter_npu_grouped_matmul_swiglu_quant_v2(
     y.desc.dtype = torch_dtype_value_to_ge_proto_type(quant_dtype)
     y_scale.desc.dtype = ProtoDataType.DT_FLOAT8_E8M0
     if quant_dtype in (296, 297): # output is mxfp4
-        y = pack_mxfp4_tensor(y)
+        y = pack_mxfp4_tensor_to_uint8(y)
     return y, y_scale
