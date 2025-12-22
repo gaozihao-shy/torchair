@@ -16,7 +16,7 @@ def convert_npu_kronecker_quant(
 ):
     import torch_npu
     y_dtype = DataType.DT_INT32
-    if dst_dtype is  None:
+    if dst_dtype is  None or dst_dtype != torch_npu.float8_e8m0fnu:
         dst_dtype = torch.int32
     if clip_ratio is None:
         clip_ratio = 1.0
