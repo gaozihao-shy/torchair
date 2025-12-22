@@ -58,10 +58,10 @@ def pack_mxfp4_tensor_to_uint8(y: Tensor) -> Tensor:
     bit_shape.append(2)
     div_x2 = ge.Cast(ge.Const(bit_shape), dst_type=DataType.DT_INT32)
     y_shape_int4 = ge.Shape(y)
-    y_shape_uint8 = ge.Div(y_shape_int4, div_x2) #[16,128] 
+    y_shape_uint8 = ge.Div(y_shape_int4, div_x2) 
     y_shape_int4_2bit = ge.ConcatV2([y_shape_uint8, ge.Cast(ge.Const([2]), dst_type=DataType.DT_INT32)],
                                         concat_dim=0, N=2)
-    y = ge.Bitcast(ge.Reshape(y, y_shape_int4_2bit), type=DataType.DT_UINT8) #[16,128] uint8
+    y = ge.Bitcast(ge.Reshape(y, y_shape_int4_2bit), type=DataType.DT_UINT8)
     return ge.Reshape(y, y_shape_uint8)
 
 @declare_supported([
