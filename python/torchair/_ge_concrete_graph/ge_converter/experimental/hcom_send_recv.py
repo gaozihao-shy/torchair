@@ -14,7 +14,7 @@ from torchair.ge._ge_graph import Tensor, dont_prune_me
 from .hcom_allreduce import npu_define_lib
 
 op_send = npu_define_lib.define(
-    "_send(Tensor input_tensor, int dst, int[] ranks, str pg_tag, int tag, int? group_dst=None) -> None")
+    "_send(Tensor input_tensor, int? dst, int[] ranks, str pg_tag, int tag, int? group_dst=None) -> None")
 
 
 def send_npu(
@@ -78,11 +78,12 @@ def npu_send_patch_dist(
 
     torch.ops.npu_define._send(tensor, dst, rank_list, pg_tag, tag, group_dst)
 
+
 has_side_effect(torch.ops.npu_define._send.default)
 
 
 op_recv = npu_define_lib.define(
-    "_recv(Tensor out_tensor, int src, int[] ranks, str pg_tag, int tag, int? group_src=None) -> Tensor")
+    "_recv(Tensor out_tensor, int? src, int[] ranks, str pg_tag, int tag, int? group_src=None) -> Tensor")
 
 
 def recv_npu(
