@@ -308,9 +308,18 @@ def gen_updated_input_func(ops_update_rulers: Dict):
 
         return func
 
+    classified_rulers = classify_update_rulers(ops_update_rulers)
+
     def func(*args: Any, **kwargs: Any):
         all_update_dict = {}
-        for op_name, rulers in ops_update_rulers.items():
+        for op_name, classified_ruler in classified_rulers.items():
+            if 'index_op' in classified_ruler:
+                index_op = classified_ruler['index_op']
+                if index_op in all_update_dict:
+                    all_update_dict[op_name] = all_update_dict[index_op]
+                    continue
+
+            rulers = classified_ruler['ops_rulers']
             op_update_dict = {}
             for param_name, ruler in rulers.items():
                 param_list = [args[iter[1]] if iter[0] == "index" else iter[1] for iter in ruler]
@@ -319,6 +328,19 @@ def gen_updated_input_func(ops_update_rulers: Dict):
         return all_update_dict
 
     return func
+
+
+def classify_update_rulers(ops_update_rulers):
+    classified_dict = {}
+    ruler_name_dict = {}
+    for op_name, ops_rulers in ops_update_rulers.items():
+        ruler_key = str(ops_rulers)
+        if ruler_key in ruler_name_dict:
+            classified_dict[op_name] = {'ops_rulers': ops_rulers, 'index_op': ruler_name_dict[ruler_key]}
+        else:
+            classified_dict[op_name] = {'ops_rulers': ops_rulers}
+            ruler_name_dict[ruler_key] = op_name
+    return classified_dict
 
 
 def get_updated_ops_rulers_param(graph_module: torch.fx.GraphModule, meta_inputs: List):
@@ -416,12 +438,6 @@ class CapturedGraphUpdateAndReplay(nn.Module):
 
     def forward(self, *args: Any, **kwargs: Any):
         self._replay_graph.replay()
-
-        replay_stream_id = torch.npu.current_stream().stream_id
-        while self.__class__._update_stream.stream_id == replay_stream_id:
-            self.__class__._update_stream = torch.npu.Stream(priority=-1)
-            logger.info(f"Update the stream for parameter, replay stream id: {replay_stream_id}, "
-                        f"update stream id: {self.__class__._update_stream.stream_id}.")
 
         updated_kwargs = self._updated_input_func(*args, **kwargs)
         logger.debug("In AclGraph running, all updated op_name and param: %s.", updated_kwargs)
@@ -703,8 +719,7 @@ class AclGraph(object):
                 return self.fx_run_eagerly(*args, **kwargs)
 
         # input process
-        with record_function("process_input"):
-            self.process_input(fn_key, *args)
+        self.process_input(fn_key, *args)
 
         # run/replay
         with record_function("acl_graph_replay"):
@@ -1106,30 +1121,48 @@ class AclGraph(object):
         # This ensures that input memory allocation does not claim memory blocks occupied by outputs (from the same
         # or other graphs). Thus, reconstructing input memory will not corrupt the outputs of the current or
         # other graphs.
-        with timer(f"{self.name} process inputs reconstruct inputs"):
-            if self.config.get('clone_input', "1") == "1":
-                # When a memory pool is shared among aclgraph instances (from the same or different FX graphs),
-                # resetting the memory state before input reconstruction is unnecessary. Safety is guaranteed
-                # by the runtime constraint that only one aclgraph executes at a time. Since inputs are
-                # assigned before each replay and destroyed afterwards, there is no risk of state conflict.
-                reconstructed_inputs = self._graphs_meta[graph_key].userinputs_metatensor
-            else:
-                # Use retained_userinputs and userinput_ref_with_output if clone_input is set to False.
-                reconstructed_inputs = self._graphs_meta[graph_key].retained_userinputs
-            reconstructed_inputs.update(self._graphs_meta[graph_key].captured_userinput_ref_with_output or {})
-                 
-        # foreach copy
+
         dst_tensors = []
         src_tensors = []
-        with timer(f"{self.name} process inputs foreach copy"):
-            for input_name, input_idx in self._user_inputs_mapping.items():
-                if input_name in self._mutated_user_inputs:
-                    continue
-                capture_input = reconstructed_inputs[input_idx]
+        graph_meta = self._graphs_meta[graph_key]
+
+        if self.config.get('clone_input', "1") == "1":
+            # When a memory pool is shared among aclgraph instances (from the same or different FX graphs),
+            # resetting the memory state before input reconstruction is unnecessary. Safety is guaranteed
+            # by the runtime constraint that only one aclgraph executes at a time. Since inputs are
+            # assigned before each replay and destroyed afterwards, there is no risk of state conflict.
+            reconstructed_inputs = self._graphs_meta[graph_key].userinputs_metatensor
+            reconstructed_inputs.update(self._graphs_meta[graph_key].captured_userinput_ref_with_output or {})
+
+            # [mark need_to_copy] if clone input no need to compare data_ptr, mark as need_to_copy
+            for input_idx, capture_input in reconstructed_inputs.items():
                 replay_arg = args[input_idx]
-                if capture_input.data_ptr() != replay_arg.data_ptr():
+                dst_tensors.append(capture_input)
+                src_tensors.append(replay_arg)
+        else:
+            # Use retained_userinputs and userinput_ref_with_output if clone_input is set to False.
+            reconstructed_inputs = self._graphs_meta[graph_key].retained_userinputs
+            reconstructed_inputs.update(self._graphs_meta[graph_key].captured_userinput_ref_with_output or {})
+
+            # [mark need_to_copy] if dont clone input, compare inputs-no-ref(neither parameter, mutated nor alias)
+            for input_idx in graph_meta.userinputs_meta.keys():
+                capture_input_data_ptr = graph_meta.userinputs_meta[input_idx].data_ptr
+                replay_arg = args[input_idx]
+                if capture_input_data_ptr != replay_arg.data_ptr():
+                    capture_input = reconstructed_inputs[input_idx]
                     dst_tensors.append(capture_input)
                     src_tensors.append(replay_arg)
+        
+        # [mark need_to_copy] if input is an alias of output, always compare data_ptr
+        for input_idx in self._userinput_ref_with_output.keys():
+            capture_input = reconstructed_inputs[input_idx]
+            replay_arg = args[input_idx]
+            if capture_input.data_ptr() != replay_arg.data_ptr():
+                dst_tensors.append(capture_input)
+                src_tensors.append(replay_arg)
+                 
+        # foreach copy
+        with timer(f"{self.name} process inputs foreach copy"):
             if len(dst_tensors) > 1:
                 if self._input_base_format is None:
                     if is_inputs_base_format(dst_tensors) and is_inputs_base_format(src_tensors):
