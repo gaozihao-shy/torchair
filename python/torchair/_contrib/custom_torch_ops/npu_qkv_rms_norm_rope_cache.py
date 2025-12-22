@@ -37,7 +37,7 @@ def conveter_npu_qkv_rms_norm_rope_cache_default(
     is_output_qkv: bool = False,
     meta_outputs: Any = None
 ):
-    return ge.QkvRmsNormRopeCache(qkv, q_gamma, k_gamma, cos, sin, index, k_cache, v_cache,
+    return ge.QkvRmsNormRopeCache(qkv, q_gamma, k_gamma, cos, sin, index, q_out, k_cache, v_cache,
                                  k_rope_scale=k_scale, c_kv_scale=v_scale, k_offset=k_offset, 
                                  v_offset=v_offset, qkv_size=qkv_size, head_nums=head_nums, 
                                  epsilon=epsilon, cache_mode=cache_mode, is_output_qkv=is_output_qkv)

@@ -4039,9 +4039,9 @@ REG_OP(ScatterPaKvCache)
  * its shape is [BlockNum, Nk * Dqkv // 16, BlockSize, 16]. Format: ND.
  * @li q_out_before_quant: A tensor. Its type is consistent with qkv. If is_output_qkv is true, this parameter output is required.
  * Its shape is [Bqkv*Sqkv, Nq*Dk]. Format: ND.
- * @li k_before_quant: A tensor. Its type is consistent with qkv. If is_output_qkv is true, this parameter output is required.
+ * @li k_out_before_quant: A tensor. Its type is consistent with qkv. If is_output_qkv is true, this parameter output is required.
  * Its shape is [Bqkv*Sqkv, Nk*Dk]. Format: ND.
- * @li v_before_quant: A tensor. Its type is consistent with qkv. If is_output_qkv is true, this parameter output is required.
+ * @li v_out_before_quant: A tensor. Its type is consistent with qkv. If is_output_qkv is true, this parameter output is required.
  * Its shape is [Bqkv*Sqkv, Nv*Dk]. Format: ND.
  *
  * @par Attributes:
@@ -4049,7 +4049,7 @@ REG_OP(ScatterPaKvCache)
  * @li head_nums: A Listint. Specifying the N-dim,ensional sizes of the q, k, v components in the qkv input matrix, in the order [Nq, Nk, Nv].
  * @li epsilon: A float32. The epsilon value for RMSNorm. Default: 1e-6.
  * @li cache_mode: A string. The cache dtype. There is one types：PA_NZ. Default: PA_NZ.
- * @li is_output_qkv: A bool. Control whether k_cache_proto and v_cache_proto are output. If it is true, then k_before_quant and v_before_quant need to be
+ * @li is_output_qkv: A bool. Control whether k_cache_proto and v_cache_proto are output. If it is true, then k_out_before_quant and v_out_before_quant need to be
  * output. If it is false, then k_cache_proto and v_cache_proto do not need to be output. Default: false.
  *
  * @attention Constraints:
@@ -4092,8 +4092,8 @@ REG_OP(QkvRmsNormRopeCache)
     .OUTPUT(k_cache, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))
     .OUTPUT(v_cache, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))
     .OUTPUT(q_out_before_quant, TensorType({DT_FLOAT16, DT_BF16}))
-    .OUTPUT(k_before_quant, TensorType({DT_FLOAT16, DT_BF16}))
-    .OUTPUT(v_before_quant, TensorType({DT_FLOAT16, DT_BF16}))
+    .OUTPUT(k_out_before_quant, TensorType({DT_FLOAT16, DT_BF16}))
+    .OUTPUT(v_out_before_quant, TensorType({DT_FLOAT16, DT_BF16}))
     .REQUIRED_ATTR(qkv_size, ListInt)
     .REQUIRED_ATTR(head_nums, ListInt)
     .ATTR(epsilon, Float, 1e-6)
