@@ -82551,8 +82551,8 @@ def QkvRmsNormRopeCache(qkv: Tensor,
     .OUTPUT(k_cache, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))\n
     .OUTPUT(v_cache, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))\n
     .OUTPUT(q_out_before_quant, TensorType({DT_FLOAT16, DT_BF16}))\n
-    .OUTPUT(k_before_quant, TensorType({DT_FLOAT16, DT_BF16}))\n
-    .OUTPUT(v_before_quant, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .OUTPUT(k_out_before_quant, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .OUTPUT(v_out_before_quant, TensorType({DT_FLOAT16, DT_BF16}))\n
     .REQUIRED_ATTR(qkv_size, ListInt)\n
     .REQUIRED_ATTR(head_nums, ListInt)\n
     .ATTR(epsilon, Float, 1e-6)\n
@@ -82664,14 +82664,14 @@ def QkvRmsNormRopeCache(qkv: Tensor,
     op.output_desc.add().name = "v_cache"
     v_cache = Tensor(op, output_index)
     output_index += 1
-    op.output_desc.add().name = "q_out_proto"
-    q_out_proto = Tensor(op, output_index)
+    op.output_desc.add().name = "q_out_before_quant"
+    q_out_before_quant = Tensor(op, output_index)
     output_index += 1
-    op.output_desc.add().name = "k_cache_proto"
-    k_cache_proto = Tensor(op, output_index)
+    op.output_desc.add().name = "k_out_before_quant"
+    k_out_before_quant = Tensor(op, output_index)
     output_index += 1
-    op.output_desc.add().name = "v_cache_proto"
-    v_cache_proto = Tensor(op, output_index)
+    op.output_desc.add().name = "v_out_before_quant"
+    v_out_before_quant = Tensor(op, output_index)
     output_index += 1
 
-    return q_out, k_cache, v_cache, q_out_proto, k_cache_proto, v_cache_proto
+    return q_out, k_cache, v_cache, q_out_before_quant, k_out_before_quant, v_out_before_quant
