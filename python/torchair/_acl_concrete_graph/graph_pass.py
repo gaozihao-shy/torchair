@@ -50,6 +50,7 @@ META_ONLY_OPS = {
 }
 
 
+# multi-stream checker for reinplace
 def check_multi_stream_for_single_reinplace(node: torch.fx.Node) -> bool:
     """
     Check whether there are multiple streams in the current node when reinplacing.
@@ -58,22 +59,9 @@ def check_multi_stream_for_single_reinplace(node: torch.fx.Node) -> bool:
     Note: For single reinplace operators,
           we just need to verify the 0th input support reinplaces under multiple streams
     """
-
-    from torchair._acl_concrete_graph.utils import get_inplace_op_mutated_input_users
-    all_inputs_users = get_inplace_op_mutated_input_users(node, [0])
-
-    from torchair._utils.graph_utils import verify_nodes_on_same_stream
-    for cur_input_usrs in all_inputs_users:
-        if not verify_nodes_on_same_stream(cur_input_usrs):
-            logger.debug("Current node: %s, type: %s check no multi stream users failed for reinplace. "
-                         "The users of the mutated input node have multiple streams. All the users are %s.",
-                         node.name, node.target, cur_input_usrs)
-            return False
-
-        logger.debug("Current node: %s, type: %s check no multi stream users success for reinplace. "
-                     "The users of the mutated input node did not have multiple streams.",
-                     node.name, node.target)
-    return True
+    from torchair._acl_concrete_graph.utils import ReinplaceStreamChecker
+    checker = ReinplaceStreamChecker()
+    return checker.check_single_reinplace(node)
 
 
 def check_multi_stream_for_multi_reinplace(node: torch.fx.Node) -> bool:
@@ -83,68 +71,16 @@ def check_multi_stream_for_multi_reinplace(node: torch.fx.Node) -> bool:
     Note: For operators with multi_reinplace,
           we need to verify that all inputs support reinplaces under multiple streams
     """
-
-    from torchair._acl_concrete_graph.utils import get_inplace_op_mutated_input_users
-    inplace_op = inplaceable_npu_ops.get(node.target, None)
-    if inplace_op is None:
-        return False
-
-    inplace_op_mutated_indices = inplace_op.mutated_arg
-    all_inputs_users = get_inplace_op_mutated_input_users(node, inplace_op_mutated_indices)
-
-    from torchair._utils.graph_utils import verify_nodes_on_same_stream
-    for cur_input_usrs in all_inputs_users:
-        if not verify_nodes_on_same_stream(cur_input_usrs):
-            logger.debug("Current node: %s, type: %s check no multi stream users failed for reinplace. "
-                         "The users of the mutated input node have multiple streams. All the users are %s.",
-                         node.name, node.target, cur_input_usrs)
-            return False
-
-        logger.debug("Current node: %s, type: %s check no multi stream users success for reinplace. "
-                     "The users of the mutated input node did not have multiple streams.",
-                     node.name, node.target)
-    return True
+    from torchair._acl_concrete_graph.utils import ReinplaceStreamChecker
+    checker = ReinplaceStreamChecker(inplaceable_npu_ops)
+    return checker.check_multi_reinplace(node)
 
 
 def check_multi_stream_for_auto_functionalize(node: torch.fx.Node, mutated_arg: torch.fx.Node) -> bool:
-    """
-    Check whether there are multiple streams in the current node when reinplacing for auto_functionalize.
-    """
-    from torchair._utils.graph_utils import verify_nodes_on_same_stream
-
-    cur_input_users = []
-    to_be_replaced_copy_nodes = None
-
-    # Logic adapted from get_inplace_op_mutated_input_users in utils.py
-    # but specific to the single mutated_arg node passed in.
-    for user_node in mutated_arg.users:
-        if user_node.op == "call_function" and user_node.target == torch.ops.aten.copy_.default:
-            to_be_replaced_copy_nodes = user_node
-            continue
-        cur_input_users.append(user_node)
-
-    if to_be_replaced_copy_nodes is not None:
-        # Add users of the functional output that feeds the copy (args[1])
-        if to_be_replaced_copy_nodes.args[1].target == operator.getitem:
-            candidates = to_be_replaced_copy_nodes.args[1].users
-            for user_node in candidates:
-                if user_node != to_be_replaced_copy_nodes:
-                    cur_input_users.append(user_node)
-        
-        # Add users of the copy node itself
-        for user_node in to_be_replaced_copy_nodes.users:
-            cur_input_users.append(user_node)
-
-    if not verify_nodes_on_same_stream(cur_input_users):
-        logger.debug("Current node: %s, type: %s check no multi stream users failed for reinplace. "
-                     "The users of the mutated input node have multiple streams. All the users are %s.",
-                     node.name, node.target, cur_input_users)
-        return False
-
-    logger.debug("Current node: %s, type: %s check no multi stream users success for reinplace. "
-                 "The users of the mutated input node did not have multiple streams.",
-                 node.name, node.target)
-    return True
+    """检查auto_functionalize场景下的reinplace操作是否在多个流中"""
+    from torchair._acl_concrete_graph.utils import ReinplaceStreamChecker
+    checker = ReinplaceStreamChecker()
+    return checker.check_auto_functionalize(node, mutated_arg)
 
 
 @dataclass(frozen=True)
