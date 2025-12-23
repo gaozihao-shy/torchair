@@ -132,17 +132,17 @@ TorchAir常用特性介绍
 # 版本配套表
 本项目与PyTorch、[torch_npu](https://gitcode.com/Ascend/pytorch/blob/master/README.zh.md)、CANN以及Python的版本匹配详情如下：
 
-| TorchAir版本 | PyTorch版本               | torch_npu版本 | CANN版本  | Python版本                                                       
-|------------|-------------------------| ----------------- |---------|----------------------------------------------------------------|
-| master（主线） | 2.6.0 +                 | 在研版本 | 在研版本    | Python3.9.x<br/>Python3.10.x<br/>Python3.11.x<br/>Python3.12.x                  | 
-| 7.3.0      | 2.6.0 / 2.7.1 / 2.8.0   | 7.3.0   | 8.5.0   | Python3.9.x<br/>Python3.10.x<br/>Python3.11.x |
-| 7.3.0      | 2.9.0                   | 7.3.0   | 8.5.0   | Python3.9.x<br/>Python3.10.x<br/>Python3.11.x<br/>Python3.12.x | 
-| 7.2.0      | 2.1.0                   | 7.2.0  | 8.3.RC1 | Python3.8.x<br/>Python3.9.x<br/>Python3.10.x<br/>Python3.11.x                 | 
-| 7.2.0      | 2.6.0 / 2.7.1 / 2.8.0   | 7.2.0  |8.3.RC1 | Python3.9.x<br/>Python3.10.x<br/>Python3.11.x                 |
-| 7.1.0      | 2.1.0                   | 7.1.0 | 8.2.RC1 | Python3.8.x<br/>Python3.9.x<br/>Python3.10.x<br/>Python3.11.x                 | 
-| 7.1.0      | 2.5.1 / 2.6.0           | 7.1.0 | 8.2.RC1 | Python3.9.x<br/>Python3.10.x<br/>Python3.11.x                 |
-| 7.0.0      | 2.1.0 / 2.3.1 / 2.4.0  | 7.0.0 | 8.1.RC1 | Python3.8.x<br/>Python3.9.x<br/>Python3.10.x<br/>Python3.11.x                   |
-| 7.0.0      | 2.5.1                   | 7.0.0 | 8.1.RC1 | Python3.9.x<br/>Python3.10.x<br/>Python3.11.x                   | 
+| TorchAir版本 | PyTorch版本               | torch_npu版本 | CANN版本  | Python版本                                                 
+|------------|-------------------------| ----------------- |---------|----------------------------------------------------------|
+| master（主线） | 2.6.0 +                 | 在研版本 | 在研版本    | Python3.9.x / Python3.10.x / Python3.11.x / Python3.12.x | 
+| 7.3.0      | 2.6.0 / 2.7.1 / 2.8.0   | 7.3.0   | 8.5.0   | Python3.9.x / Python3.10.x / Python3.11.x                |
+| 7.3.0      | 2.9.0                   | 7.3.0   | 8.5.0   | Python3.9.x / Python3.10.x / Python3.11.x / Python3.12.x | 
+| 7.2.0      | 2.1.0                   | 7.2.0  | 8.3.RC1 | Python3.8.x / Python3.9.x / Python3.10.x / Python3.11.x  | 
+| 7.2.0      | 2.6.0 / 2.7.1 / 2.8.0   | 7.2.0  |8.3.RC1 | Python3.9.x / Python3.10.x / Python3.11.x                |
+| 7.1.0      | 2.1.0                   | 7.1.0 | 8.2.RC1 | Python3.8.x / Python3.9.x / Python3.10.x / Python3.11.x  | 
+| 7.1.0      | 2.5.1 / 2.6.0           | 7.1.0 | 8.2.RC1 | Python3.9.x / Python3.10.x / Python3.11.x                |
+| 7.0.0      | 2.1.0 / 2.3.1 / 2.4.0  | 7.0.0 | 8.1.RC1 | Python3.8.x / Python3.9.x / Python3.10.x / Python3.11.x  |
+| 7.0.0      | 2.5.1                   | 7.0.0 | 8.1.RC1 | Python3.9.x / Python3.10.x / Python3.11.x                | 
 
 <a id="hardware_support"></a>
 # 支持的型号
