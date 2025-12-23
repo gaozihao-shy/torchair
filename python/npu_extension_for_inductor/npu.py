@@ -84,7 +84,7 @@ def _get_nodes_outputs(nodes: List[BaseSchedulerNode]):
     for node in nodes:
         for output in node.outputs:
             for user in output.users:
-                if isinstance(user.node, OutputNode):
+                if isinstance(user.node, OutputNode) or user.node not in nodes:
                     buffers.append(output.node.name)
                     break
     return list(OrderedDict.fromkeys(buffers))
