@@ -16,15 +16,15 @@ def convert_npu_kronecker_quant(
 ):
     import torch_npu
     y_dtype = DataType.DT_INT32
-    if dst_dtype is  None or dst_dtype != torch_npu.float8_e8m0fnu:
+    if dst_dtype is  None or dst_dtype != torch_npu.float4_e2m1fn_x2:
         dst_dtype = torch.int32
     if clip_ratio is None:
         clip_ratio = 1.0
     dst_ge_dtype = torch_dtype_value_to_ge_type(dst_dtype)
     y, quant_scale = ge.FlatQuant(x, kronecker_p1, kronecker_p2, clip_ratio=clip_ratio, dst_dtype=dst_ge_dtype)
-    if dst_dtype == torch_npu.float8_e8m0fnu:
-        y.desc.dtype = torch_dtype_value_to_ge_proto_type(torch_npu.float8_e8m0fnu)
-        quant_scale.desc.dtype = torch_dtype_value_to_ge_proto_type(torch_npu.float4_e2m1fn_x2)
+    if dst_dtype == torch_npu.float4_e2m1fn_x2:
+        y.desc.dtype = torch_dtype_value_to_ge_proto_type(torch_npu.float4_e2m1fn_x2)
+        quant_scale.desc.dtype = torch_dtype_value_to_ge_proto_type(torch_npu.float8_e8m0fnu)
         return y, quant_scale
     dim_num = x.rank
     bit_shape = []
