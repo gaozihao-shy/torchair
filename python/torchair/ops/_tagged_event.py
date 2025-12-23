@@ -65,17 +65,13 @@ def record_tagged_stream_impl(input: torch.Tensor, tagged_stream: str):
 
 if not hasattr(getattr(torch.ops, "air"), "tagged_event_record"):
     lib.define("tagged_event_record(str tag, bool created_inside=False) -> ()")
-
     has_side_effect(torch.ops.air.tagged_event_record.default)
-
 
     @torch.library.impl(lib, "tagged_event_record", "Meta")
     def record_meta(tag: str, created_inside: bool = False):
         return None
 
-
     torch.library.impl(lib, "tagged_event_record", "CompositeExplicitAutograd")(record_impl)
-
 
     @register_fx_node_ge_converter(torch.ops.air.tagged_event_record.default)
     def convert_event_record(tag: str,
@@ -85,17 +81,13 @@ if not hasattr(getattr(torch.ops, "air"), "tagged_event_record"):
 
 if not hasattr(getattr(torch.ops, "air"), "tagged_event_wait"):
     lib.define("tagged_event_wait(str tag, bool created_inside=False) -> ()")
-
     has_side_effect(torch.ops.air.tagged_event_wait.default)
-
 
     @torch.library.impl(lib, "tagged_event_wait", "Meta")
     def wait_meta(tag: str, created_inside: bool = False):
         return None
 
-
     torch.library.impl(lib, "tagged_event_wait", "CompositeExplicitAutograd")(wait_impl)
-
 
     @register_fx_node_ge_converter(torch.ops.air.tagged_event_wait.default)
     def convert_event_wait(tag: str,
@@ -113,11 +105,9 @@ if not hasattr(getattr(torch.ops, "air"), "record_tagged_stream"):
     def record_tagged_stream_meta(input: torch.Tensor, tagged_stream: str):
         return None
 
-
     @torch.library.impl(lib, "record_tagged_stream_", "Meta")
     def record_tagged_stream_inplace_meta(input: torch.Tensor, tagged_stream: str):
         return None
-
 
     @torch.library.impl(lib, "record_tagged_stream_", "Functionalize")
     def record_tagged_stream_inplace_func(input: torch.Tensor, tagged_stream: str):
@@ -125,10 +115,8 @@ if not hasattr(getattr(torch.ops, "air"), "record_tagged_stream"):
         # so there is no need to copy the output of out-of-place op to the original input.
         torch.ops.air.record_tagged_stream(input, tagged_stream)
 
-
     torch.library.impl(lib, "record_tagged_stream", "CompositeExplicitAutograd")(record_tagged_stream_impl)
     torch.library.impl(lib, "record_tagged_stream_", "CompositeExplicitAutograd")(record_tagged_stream_impl)
-
 
     @register_fx_node_ge_converter(torch.ops.air.record_tagged_stream.default)
     def convert_record_tagged_stream(input: torch.Tensor,
