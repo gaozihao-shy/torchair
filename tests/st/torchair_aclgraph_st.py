@@ -2100,6 +2100,7 @@ class AclGraphSt(unittest.TestCase):
 
         config = torchair.CompilerConfig()
         config.mode = "reduce-overhead"
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
         config.debug.aclgraph.clone_input = False
         npu_backend = torchair.get_npu_backend(compiler_config=config)
         model = Model()
@@ -2714,6 +2715,7 @@ class AclGraphSt(unittest.TestCase):
         config = CompilerConfig()
         config.mode = "reduce-overhead"
         config.debug.aclgraph.clone_input = False
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
         aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
         class Model1(torch.nn.Module):

@@ -890,20 +890,22 @@ def reinplace(gm, *sample_args):
     """
     _FunctionalizationMetadataProp(gm).propagate(*sample_args)
 
-    # Useful debug printing
-    # def _print(x):
-    # if isinstance(x, FakeTensor):
-    # print(f'fake_result: {StorageWeakRef(x._typed_storage()).cdata}')
+    """
+    Useful debug printing
+    def _print(x):
+    if isinstance(x, FakeTensor):
+    print(f'fake_result: {StorageWeakRef(x._typed_storage()).cdata}')
 
-    # for n in gm.graph.nodes:
-    # print(n.format_node())
-    # if hasattr(n, 'meta'):
-    # print(f'node_idx: {n.meta["node_idx"]}')
-    # if 'fake_result' in n.meta:
-    # tree_map(_print, n.meta['fake_result'])
-    # if 'view_of' in n.meta:
-    # print(f'view_of: {str(n.meta["view_of"])}')
-    # print()
+    for n in gm.graph.nodes:
+    print(n.format_node())
+    if hasattr(n, 'meta'):
+    print(f'node_idx: {n.meta["node_idx"]}')
+    if 'fake_result' in n.meta:
+    tree_map(_print, n.meta['fake_result'])
+    if 'view_of' in n.meta:
+    print(f'view_of: {str(n.meta["view_of"])}')
+    print()
+    """
 
     # We need to know which nodes correspond to inputs (or their aliases)
     # so we know not to re-inplace them.
