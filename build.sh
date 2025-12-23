@@ -94,7 +94,7 @@ run_test() {
 main() {
   checkopts "$@"
 
-  PYTHON_BIN_PATH=$(which python3.8 || which python3)
+  PYTHON_BIN_PATH=$(which python3)
   export TARGET_PYTHON_PATH=${PYTHON_BIN_PATH}
   PYTHON_BIN_PATH=${PYTHON_BIN_PATH} bash ${TORCHAIR_ROOT}/configure
 
