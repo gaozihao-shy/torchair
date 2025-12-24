@@ -18,6 +18,7 @@ from torchair._ge_concrete_graph.ge_ir_pb2 import DataType as ProtoDataType
 DTYPE_MAP = {
     torch_npu.float4_e2m1: 296,
     torch_npu.float4_e1m2: 297,
+    torch.int8: 1,
 }
 Y_RANK = 2
 def fill_empty_tensorlist(input_data, desired_dtype):
@@ -134,7 +135,8 @@ def conveter_npu_grouped_matmul_swiglu_quant_v2(
                                         tuning_config=tuning_config
                                        )
     y.desc.dtype = torch_dtype_value_to_ge_proto_type(quant_dtype)
-    y_scale.desc.dtype = ProtoDataType.DT_FLOAT8_E8M0
+    if quant_dtype != DTYPE_MAP[torch.int8]:
+        y_scale.desc.dtype = ProtoDataType.DT_FLOAT8_E8M0
     if quant_dtype in (DTYPE_MAP[torch_npu.float4_e2m1], DTYPE_MAP[torch_npu.float4_e1m2]): # output is mxfp4
         y = pack_mxfp4_tensor_to_uint8(y)
     return y, y_scale
