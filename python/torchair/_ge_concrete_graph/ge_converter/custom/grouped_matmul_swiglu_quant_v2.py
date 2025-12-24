@@ -15,6 +15,11 @@ from torchair._ge_concrete_graph.supported_declaration import _TypedTensor, F32,
 from torchair._ge_concrete_graph.utils import dtype_promote
 from torchair._ge_concrete_graph.ge_ir_pb2 import DataType as ProtoDataType
 
+DTYPE_MAP = {
+    torch_npu.float4_e2m1: 296,
+    torch_npu.float4_e1m2: 297,
+}
+Y_RANK = 2
 def fill_empty_tensorlist(input_data, desired_dtype):
     if input_data is None:
         return [ge.Fill([0], ge.Cast(0., dst_type=desired_dtype))]
@@ -51,7 +56,7 @@ def convert_tensorlist_to_mxfp4(x: Tensor, weight: List[Tensor], x_dtype, weight
     return x_new, w_list
 
 def pack_mxfp4_tensor_to_uint8(y: Tensor) -> Tensor:
-    dim_num = y.rank
+    dim_num = Y_RANK
     bit_shape = []
     for _ in range(dim_num - 1):
         bit_shape.append(1)
@@ -130,6 +135,6 @@ def conveter_npu_grouped_matmul_swiglu_quant_v2(
                                        )
     y.desc.dtype = torch_dtype_value_to_ge_proto_type(quant_dtype)
     y_scale.desc.dtype = ProtoDataType.DT_FLOAT8_E8M0
-    if quant_dtype in (296, 297): # output is mxfp4
+    if quant_dtype in (DTYPE_MAP[torch_npu.float4_e2m1], DTYPE_MAP[torch_npu.float4_e1m2]): # output is mxfp4
         y = pack_mxfp4_tensor_to_uint8(y)
     return y, y_scale
