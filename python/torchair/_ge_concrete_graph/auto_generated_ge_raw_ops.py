@@ -82049,6 +82049,7 @@ def RecurrentGatedDeltaRule(
 
     return out, stateOut
 
+
 # This api is auto-generated from IR GroupedMatmulSwigluQuant
 @auto_convert_to_tensor([False, False, False, True, True, True, False, False], 
                         [False, False, False, False, False, False, True, True])
@@ -82141,6 +82142,8 @@ def GroupedMatmulSwigluQuantV2(x: Tensor,
         .output("y", "DT_INT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_FLOAT4_E2M1, DT_FLOAT4_E1M2")\
         .output("y_scale", "DT_FLOAT, DT_FLOAT8_E8M0")
     )
+
+    
 # This api is auto-generated from IR AddRmsNormDynamicQuant
 @auto_convert_to_tensor([False, False, False, False, False, False], 
                         [False, False, False, True, True, True])
