@@ -262,7 +262,7 @@ class AclConcreteGraph(ConcreteGraphBase):
         if not self.config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass:
             logger.debug("Start to process reinplace inplaceable ops fx pass for graph: %s", self.fx_graph_name)
             from torchair._acl_concrete_graph.graph_pass import _reinplace_inplaceable_ops_pass
-            _reinplace_inplaceable_ops_pass(self.fx_graph, *sample_args)
+            _reinplace_inplaceable_ops_pass(self.fx_graph, multi_stream_enabled, *sample_args)
             observer.dump_gm(self.fx_graph, "graph_after_reinplace_inplaceable_ops_pass")
 
         from torchair._acl_concrete_graph.acl_graph import replace_dynamic_workspace_ops, _find_mutated_user_inputs

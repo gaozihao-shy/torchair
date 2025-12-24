@@ -9,12 +9,6 @@ import torch
 from torch import fx
 from torch.fx import GraphModule
 from torch.fx.experimental.symbolic_shapes import GuardOnDataDependentSymNode
-from torch.fx.passes.reinplace import (_FunctionalizationMetadataProp,
-                                       _get_view_inverse_node_usages,
-                                       _get_all_later_node_usages,
-                                       _maybe_get_inplace_op,
-                                       _is_view_op,
-                                       _VIEW_INVERSE_MAP)
 from torch.multiprocessing.reductions import StorageWeakRef
 from torch._subclasses.fake_tensor import FakeTensor
 from torch.utils import _pytree as pytree
@@ -39,6 +33,46 @@ try:
     from torch.utils._ordered_set import OrderedSet
 except Exception:
     logger.debug("function[OrderedSet] is not support on torch < 2.6")
+
+# try to import necessary tools from pytorch for reinplace
+(
+    _FunctionalizationMetadataProp,
+    _get_view_inverse_node_usages,
+    _get_all_later_node_usages,
+    _maybe_get_inplace_op,
+    _is_view_op,
+    _VIEW_INVERSE_MAP,
+    reinplace, # Torch reinplace
+) = (None,) * 7
+
+_HAS_INTERNAL_REINPLACE_TOOL = False  # flag which indicates whether torchair _reinplace with multi-stream is available
+_HAS_REINPLACE_BASE = False  # flag which indicates whether torch reinplace is available
+
+try:
+    from torch.fx.passes.reinplace import (
+        _FunctionalizationMetadataProp,
+        _get_view_inverse_node_usages,
+        _get_all_later_node_usages,
+        _maybe_get_inplace_op,
+        _is_view_op,
+        _VIEW_INVERSE_MAP,
+        reinplace
+    )
+    _HAS_INTERNAL_REINPLACE_TOOL = True
+    _HAS_REINPLACE_BASE = True
+except ImportError as e:
+    logger.debug(
+        f"Can not import tool functions from torch.fx.passes.reinplace (Torch {torch.__version__}), "
+        f"_reinplace with multi-stream is not available, with error: {e}"
+        f"try to import reinplace from torch."
+    )
+    try:
+        from torch.fx.passes.reinplace import reinplace
+        _HAS_REINPLACE_BASE = True
+    except ImportError:
+        logger.error(f"can not import reinplace from torch.fx.passes.reinplace (Torch {torch.__version__}), "
+                     f"reinplace is not avaliable")
+        
 
 aten = torch.ops.aten
 # Operators that don't depend on the tensor data
@@ -470,7 +504,7 @@ def _mutated_input_reinplace(gm: GraphModule) -> GraphModule:
         graph.erase_node(node)
 
 
-def _reinplace_inplaceable_ops_pass(gm: GraphModule, *sample_args):
+def _reinplace_inplaceable_ops_pass(gm: GraphModule, multi_stream_enabled: bool, *sample_args):
     """
     Given a fx.GraphModule, modifies it to perform "reinplacing". Just call torch.fx.passes.reinplace.
     Note: this pass can not deal with mutated inputs.
@@ -478,8 +512,22 @@ def _reinplace_inplaceable_ops_pass(gm: GraphModule, *sample_args):
     original_gm = gm
     try:
         logger.debug("[_reinplace_inplaceable_ops_pass]processing reinplace_inplaceable_ops_pass for graph: %s", id(gm))
-        gm = reinplace(gm, *sample_args)
-        logger.debug("End to process reinplace inplaceable ops fx pass for graph: %s", id(gm))
+        if multi_stream_enabled:
+            if _HAS_INTERNAL_REINPLACE_TOOL:
+                gm = _reinplace(gm, *sample_args)
+            else:
+                logger.warning_once(f"Skipped fx_pass torch.fx.passes.reinplace for unsupported fx graph {id(gm)}."
+                                    f"multi-stream is not supported by torch.fx.passes.reinplace.")
+                return original_gm
+        else:
+            if _HAS_REINPLACE_BASE:
+                gm = reinplace(gm, *sample_args)
+                logger.debug("[_reinplace_inplaceable_ops_pass]processing reinplace_inplaceable_ops_pass "
+                             "without multi-stream for graph: %s", id(gm))
+            else:
+                logger.warning_once(f"[_reinplace_inplaceable_ops_pass]Skipped: No reinplace implementation available.")
+                return original_gm
+        logger.debug("[_reinplace_inplaceable_ops_pass]End to process reinplace pass for graph: %s", id(gm))
     except NotImplementedError:
         raise
     except Exception as exception:
@@ -682,7 +730,7 @@ def _core_limit_handle_scope_exit(node: torch.fx.Node, gm: torch.fx.GraphModule,
         gm.graph.erase_node(node)
 
 
-def reinplace(gm, *sample_args):
+def _reinplace(gm, *sample_args):
     """
     Stream-aware reinplace pass.
 
@@ -920,8 +968,8 @@ def reinplace(gm, *sample_args):
         )
     }
 
-    # We also need to know for a given node, what are all of its aliasing nodes. Map from storage -> all nodes aliasing that storage
-    storage_to_nodes: Dict[StorageWeakRef, Set[torch.fx.Node]] = defaultdict(set)
+    # We also need to know for a given node, what are all of its aliasing nodes.
+    storage_to_nodes: dict[StorageWeakRef, set[torch.fx.Node]] = defaultdict(set)
     for n in gm.graph.nodes:
         if "fake_result" in n.meta:
             # Tree-mapping because some ops can return lists of tensors.
@@ -1088,9 +1136,9 @@ def reinplace(gm, *sample_args):
                 for node_to_update in nodes_to_update:
     
                     def replace_arg(a):
-                        return new if a == old else a
-                    
-                    
+                        if a == old:
+                            return new
+                        return a
                     
                     # First, replace usages of "b" with "a"
                     node_to_update.args = tree_map_only(
