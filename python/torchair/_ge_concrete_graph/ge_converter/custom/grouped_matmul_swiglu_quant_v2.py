@@ -88,7 +88,7 @@ def conveter_npu_grouped_matmul_swiglu_quant_v2(
     dequant_mode: Optional[int] = 0,
     dequant_dtype: Optional[int] = 0,
     quant_mode: Optional[int] = 0,
-    quant_dtype: Optional[int] = 0,
+    quant_dtype: Optional[int] = 1,
     group_list_type: Optional[int] = 0,
     tuning_config: Optional[List[int]] = None,
     x_dtype: Optional[int] = None,
@@ -140,6 +140,6 @@ def conveter_npu_grouped_matmul_swiglu_quant_v2(
     y.desc.dtype = torch_dtype_value_to_ge_proto_type(quant_dtype)
     if quant_dtype != DTYPE_MAP[torch.int8]:
         y_scale.desc.dtype = ProtoDataType.DT_FLOAT8_E8M0
-    if quant_dtype in (DTYPE_MAP[torch_npu.float4_e2m1], DTYPE_MAP[torch_npu.float4_e1m2]): # output is mxfp4
+    if quant_dtype in (DTYPE_MAP[torch_npu.float4_e2m1], DTYPE_MAP[torch_npu.float4_e1m2]):
         y = pack_mxfp4_tensor_to_uint8(y)
     return y, y_scale
