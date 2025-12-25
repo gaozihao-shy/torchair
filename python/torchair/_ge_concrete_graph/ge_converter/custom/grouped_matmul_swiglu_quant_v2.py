@@ -106,9 +106,9 @@ def conveter_npu_grouped_matmul_swiglu_quant_v2(
     weight_assist_matrix = fill_empty_tensorlist(weight_assist_matrix, DataType.DT_FLOAT)
     transpose_weight = False
     x_dtype_weight_dtype_has_value = False
-    if  x_dtype is not None and weight_dtype is not None:
+    if x_dtype is not None and weight_dtype is not None:
         x_dtype_weight_dtype_has_value = True
-    if  x_dtype_weight_dtype_has_value and is_mxfp4(x_dtype) and is_mxfp4(weight_dtype):
+    if x_dtype_weight_dtype_has_value and is_mxfp4(x_dtype) and is_mxfp4(weight_dtype):
         x, weight = convert_tensorlist_to_mxfp4(x, weight, x_dtype, weight_dtype)
     if weight_scale_dtype is not None:
         weight_scale[0] = ge.Bitcast(weight_scale[0], type=torch_dtype_value_to_ge_type(weight_scale_dtype))
