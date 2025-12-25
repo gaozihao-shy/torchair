@@ -82065,7 +82065,7 @@ def GroupedMatmulSwigluQuantV2(x: Tensor,
                                dequant_mode: int = 0,
                                dequant_dtype: int = 0,
                                quant_mode: int = 0,
-                               quant_dtype: int = 0,
+                               quant_dtype: int = 1,
                                transpose_weight: bool = False,
                                group_list_type: int = 0,
                                tuning_config: List[int] = [0],
@@ -82143,7 +82143,7 @@ def GroupedMatmulSwigluQuantV2(x: Tensor,
         .output("y_scale", "DT_FLOAT, DT_FLOAT8_E8M0")
     )
 
-    
+
 # This api is auto-generated from IR AddRmsNormDynamicQuant
 @auto_convert_to_tensor([False, False, False, False, False, False], 
                         [False, False, False, True, True, True])
