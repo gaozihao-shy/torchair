@@ -21,11 +21,15 @@ DTYPE_MAP = {
     torch.int8: 1,
 }
 Y_RANK = 2
+
+
 def fill_empty_tensorlist(input_data, desired_dtype):
     if input_data is None:
         return [ge.Fill([0], ge.Cast(0., dst_type=desired_dtype))]
     else:
         return input_data
+
+
 def convert_tensorlist_to_mxfp4_item(input_data: Tensor, x_dtype, trans):
     FP4_IN_INT8 = 2
     x_ge_dtype = 0
@@ -105,7 +109,7 @@ def conveter_npu_grouped_matmul_swiglu_quant_v2(
     x_dtype_weight_dtype_has_value = False
     if x_dtype is not None and weight_dtype is not None:
         x_dtype_weight_dtype_has_value = True
-    if x_dtype_weight_dtype_has_value and is_mxfp4(x_dtype) and is_mxfp4(weight_dtype):
+    if  x_dtype_weight_dtype_has_value and is_mxfp4(x_dtype) and is_mxfp4(weight_dtype):
         x, weight = convert_tensorlist_to_mxfp4(x, weight, x_dtype, weight_dtype)
     if weight_scale_dtype is not None:
         weight_scale[0] = ge.Bitcast(weight_scale[0], type=torch_dtype_value_to_ge_type(weight_scale_dtype))
