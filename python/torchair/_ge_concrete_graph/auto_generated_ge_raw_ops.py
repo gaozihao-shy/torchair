@@ -82135,7 +82135,7 @@ def GroupedMatmulSwigluQuantV2(x: Tensor,
         .attr("dequant_mode", attr.Int(0))\
         .attr("dequant_dtype", attr.Int(0))\
         .attr("quant_mode", attr.Int(0))\
-        .attr("quant_dtype", attr.Int(0))\
+        .attr("quant_dtype", attr.Int(1))\
         .attr("transpose_weight", attr.Bool(False))\
         .attr("group_list_type", attr.Int(0))\
         .attr("tuning_config", attr.ListInt([0]))\
