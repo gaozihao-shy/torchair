@@ -30,7 +30,7 @@ def fill_empty_tensorlist(input_data, desired_dtype):
         return input_data
 
 
-def convert_tensorlist_to_mxfp4_item(input_data: Tensor, x_dtype, trans = False):
+def convert_tensorlist_to_mxfp4_item(input_data: Tensor, x_dtype, trans=False):
     FP4_IN_INT8 = 2
     x_ge_dtype = 0
     if x_dtype is not None:
