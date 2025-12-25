@@ -22,11 +22,13 @@ DTYPE_MAP = {
 }
 Y_RANK = 2
 
+
 def fill_empty_tensorlist(input_data, desired_dtype):
     if input_data is None:
         return [ge.Fill([0], ge.Cast(0., dst_type=desired_dtype))]
     else:
         return input_data
+
 
 def convert_tensorlist_to_mxfp4_item(input_data: Tensor, x_dtype, trans = False):
     FP4_IN_INT8 = 2
@@ -46,6 +48,7 @@ def convert_tensorlist_to_mxfp4_item(input_data: Tensor, x_dtype, trans = False)
         input_data = ge.Transpose(input_data, perm)
     return input_data
 
+
 def convert_tensorlist_to_mxfp4(x: Tensor, weight: List[Tensor], x_dtype, weight_dtype):
     x_new = convert_tensorlist_to_mxfp4_item(x, x_dtype)
     w_list = []
@@ -53,6 +56,7 @@ def convert_tensorlist_to_mxfp4(x: Tensor, weight: List[Tensor], x_dtype, weight
         new_w = convert_tensorlist_to_mxfp4_item(w_item, weight_dtype)
         w_list.append(new_w)
     return x_new, w_list
+
 
 def pack_mxfp4_tensor_to_uint8(y: Tensor) -> Tensor:
     dim_num = Y_RANK
@@ -67,6 +71,7 @@ def pack_mxfp4_tensor_to_uint8(y: Tensor) -> Tensor:
                                         concat_dim=0, N=2)
     y = ge.Bitcast(ge.Reshape(y, y_shape_int4_2bit), type=DataType.DT_UINT8)
     return ge.Reshape(y, y_shape_uint8)
+
 
 def is_mxfp4(dtype):
     return dtype == torch_npu.float4_e2m1fn_x2 or dtype == torch_npu.float4_e1m2fn_x2
@@ -101,7 +106,7 @@ def conveter_npu_grouped_matmul_swiglu_quant_v2(
     weight_assist_matrix = fill_empty_tensorlist(weight_assist_matrix, DataType.DT_FLOAT)
     transpose_weight = False
     x_dtype_weight_dtype_has_value = False
-    if x_dtype is not None and weight_dtype is not None:
+    if  x_dtype is not None and weight_dtype is not None:
         x_dtype_weight_dtype_has_value = True
     if  x_dtype_weight_dtype_has_value and is_mxfp4(x_dtype) and is_mxfp4(weight_dtype):
         x, weight = convert_tensorlist_to_mxfp4(x, weight, x_dtype, weight_dtype)
