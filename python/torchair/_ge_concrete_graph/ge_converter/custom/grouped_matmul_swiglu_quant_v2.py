@@ -28,7 +28,7 @@ def fill_empty_tensorlist(input_data, desired_dtype):
     else:
         return input_data
 
-def convert_tensorlist_to_mxfp4_item(input_data: Tensor, x_dtype, trans):
+def convert_tensorlist_to_mxfp4_item(input_data: Tensor, x_dtype, trans = False):
     FP4_IN_INT8 = 2
     x_ge_dtype = 0
     if x_dtype is not None:
@@ -47,11 +47,10 @@ def convert_tensorlist_to_mxfp4_item(input_data: Tensor, x_dtype, trans):
     return input_data
 
 def convert_tensorlist_to_mxfp4(x: Tensor, weight: List[Tensor], x_dtype, weight_dtype):
-    x_new = convert_tensorlist_to_mxfp4_item(x, x_dtype, False)
+    x_new = convert_tensorlist_to_mxfp4_item(x, x_dtype)
     w_list = []
     for w_item in weight:
-        trans_weight = x.symsize[-1] == w_item.symsize[-2]
-        new_w = convert_tensorlist_to_mxfp4_item(w_item, weight_dtype, trans_weight)
+        new_w = convert_tensorlist_to_mxfp4_item(w_item, weight_dtype)
         w_list.append(new_w)
     return x_new, w_list
 
