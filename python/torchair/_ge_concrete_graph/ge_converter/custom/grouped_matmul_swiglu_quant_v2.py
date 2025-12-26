@@ -3,8 +3,9 @@ from typing import (
     Union, overload, Optional
 )
 
+from typing import Optional
+from typing import List
 import torch
-import torch_npu
 from torch import Generator, contiguous_format, inf, strided, SymInt
 from torch.types import Device, Number, _bool, _complex, _device, _dtype, _float, _int, _layout, _qscheme, _size
 from torchair._ge_concrete_graph import ge_apis as ge
@@ -100,6 +101,11 @@ def conveter_npu_grouped_matmul_swiglu_quant_v2(
     x_scale_dtype: Optional[int] = None,
     meta_outputs: TensorSpec = None
 ):
+    try:
+        import torch_npu
+    except ImportError as e:
+        raise RuntimeError("Couldn't import torch_npu. When the CompilerConfig.mode is reduce-overhead, "
+                           "it is necessary to use torch_npu.npu.NPUGraph(), so importing torch_npu is essential. ") from e
     tuning_config = tuning_config or [0]
     weight_assist_matrix = fill_empty_tensorlist(weight_assist_matrix, DataType.DT_FLOAT)
     transpose_weight = False
