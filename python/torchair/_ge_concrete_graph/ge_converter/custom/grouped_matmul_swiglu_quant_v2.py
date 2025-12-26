@@ -71,6 +71,11 @@ def pack_mxfp4_tensor_to_uint8(y: Tensor) -> Tensor:
 
 
 def is_mxfp4(dtype):
+    try:
+        import torch_npu
+    except ImportError as e:
+        raise RuntimeError("Couldn't import torch_npu. When the CompilerConfig.mode is reduce-overhead, "
+                           "it is necessary to use torch_npu.npu.NPUGraph(), so importing torch_npu is essential. ") from e
     return dtype == torch_npu.float4_e2m1fn_x2 or dtype == torch_npu.float4_e1m2fn_x2
 
 
