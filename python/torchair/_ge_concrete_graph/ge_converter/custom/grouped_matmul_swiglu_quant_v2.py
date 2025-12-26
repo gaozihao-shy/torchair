@@ -20,6 +20,7 @@ TORCH_INT8 = 1
 FLOAT4_E2M1 = 296
 FLOAT4_E1M2 = 297
 
+
 def fill_empty_tensorlist(input_data, desired_dtype):
     if input_data is None:
         return [ge.Fill([0], ge.Cast(0., dst_type=desired_dtype))]
