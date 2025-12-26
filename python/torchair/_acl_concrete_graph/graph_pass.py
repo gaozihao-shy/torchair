@@ -10,10 +10,6 @@ import torch
 from torch import fx
 from torch.fx import GraphModule
 from torch.fx.experimental.symbolic_shapes import GuardOnDataDependentSymNode
-from torch.multiprocessing.reductions import StorageWeakRef
-from torch._subclasses.fake_tensor import FakeTensor
-from torch.utils import _pytree as pytree
-from torch.utils._pytree import tree_map_only
 
 from torchair.core.utils import logger
 
@@ -43,13 +39,20 @@ except Exception:
     _maybe_get_inplace_op,
     _is_view_op,
     _VIEW_INVERSE_MAP,
-    reinplace, # Torch reinplace
-) = (None,) * 7
+    StorageWeakRef,
+    FakeTensor,
+    pytree,
+    tree_map_only,
+) = (None,) * 10
 
-_HAS_INTERNAL_REINPLACE_TOOL = False  # flag which indicates whether torchair _reinplace with multi-stream is available
-_HAS_REINPLACE_BASE = False  # flag which indicates whether torch reinplace is available
+# flag which indicates whether torchair reinplace_with_multi_stream_check with multi-stream is available
+_HAS_INTERNAL_REINPLACE_TOOL = False
 
 try:
+    from torch.multiprocessing.reductions import StorageWeakRef
+    from torch._subclasses.fake_tensor import FakeTensor
+    from torch.utils import _pytree as pytree
+    from torch.utils._pytree import tree_map_only
     from torch.fx.passes.reinplace import (
         _FunctionalizationMetadataProp,
         _get_view_inverse_node_usages,
@@ -57,22 +60,13 @@ try:
         _maybe_get_inplace_op,
         _is_view_op,
         _VIEW_INVERSE_MAP,
-        reinplace
     )
     _HAS_INTERNAL_REINPLACE_TOOL = True
-    _HAS_REINPLACE_BASE = True
 except ImportError as e:
     logger.debug(
         f"Can not import tool functions from torch.fx.passes.reinplace (Torch {torch.__version__}), "
-        f"_reinplace with multi-stream is not available, with error: {e}"
-        f"try to import reinplace from torch."
+        f"reinplace_with_multi_stream_check is not available, with error: {e}"
     )
-    try:
-        from torch.fx.passes.reinplace import reinplace
-        _HAS_REINPLACE_BASE = True
-    except ImportError:
-        logger.error(f"can not import reinplace from torch.fx.passes.reinplace (Torch {torch.__version__}), "
-                     f"reinplace is not avaliable")
         
 
 aten = torch.ops.aten
@@ -107,7 +101,7 @@ def check_multi_stream_for_multi_reinplace(node: torch.fx.Node) -> bool:
           we need to verify that all inputs support reinplaces under multiple streams
     """
     from torchair._acl_concrete_graph.utils import ReinplaceStreamChecker
-    checker = ReinplaceStreamChecker(inplaceable_npu_ops)
+    checker = ReinplaceStreamChecker()
     return checker.check_multi_reinplace(node)
 
 
@@ -513,21 +507,12 @@ def _reinplace_inplaceable_ops_pass(gm: GraphModule, multi_stream_enabled: bool,
     original_gm = copy.deepcopy(gm)
     try:
         logger.debug("[_reinplace_inplaceable_ops_pass]processing reinplace_inplaceable_ops_pass for graph: %s", id(gm))
-        if multi_stream_enabled:
-            if _HAS_INTERNAL_REINPLACE_TOOL:
-                gm = _reinplace(gm, *sample_args)
-            else:
-                logger.warning_once(f"Skipped fx_pass torch.fx.passes.reinplace for unsupported fx graph {id(gm)}."
-                                    f"multi-stream is not supported by torch.fx.passes.reinplace.")
-                return original_gm
+        if _HAS_INTERNAL_REINPLACE_TOOL:
+            gm = reinplace_with_multi_stream_check(gm, *sample_args)
         else:
-            if _HAS_REINPLACE_BASE:
-                gm = reinplace(gm, *sample_args)
-                logger.debug("[_reinplace_inplaceable_ops_pass]processing reinplace_inplaceable_ops_pass "
-                             "without multi-stream for graph: %s", id(gm))
-            else:
-                logger.warning_once(f"[_reinplace_inplaceable_ops_pass]Skipped: No reinplace implementation available.")
-                return original_gm
+            logger.warning_once(f"Skipped fx_pass _reinplace_inplaceable_ops_pass for unsupported fx graph {id(gm)}."
+                                f"Reinplace_with_multi_stream_check is not supported.")
+            return original_gm
         logger.debug("[_reinplace_inplaceable_ops_pass]End to process reinplace pass for graph: %s", id(gm))
     except NotImplementedError:
         raise
@@ -537,7 +522,7 @@ def _reinplace_inplaceable_ops_pass(gm: GraphModule, multi_stream_enabled: bool,
                                " solutions: 1. upgrade torch version(>=2.5.0); 2. disable pass config by setting: "
                                "config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass=True") from exception
         else:
-            logger.warning_once(f"Skipped fx_pass torch.fx.passes.reinplace for unsupported fx graph {id(gm)}.")
+            logger.warning_once(f"Skipped fx_pass _reinplace_inplaceable_ops_pass for unsupported fx graph {id(gm)}.")
             return original_gm
     return gm
 
@@ -731,7 +716,7 @@ def _core_limit_handle_scope_exit(node: torch.fx.Node, gm: torch.fx.GraphModule,
         gm.graph.erase_node(node)
 
 
-def _reinplace(gm, *sample_args):
+def reinplace_with_multi_stream_check(gm, *sample_args):
     """
     Stream-aware reinplace pass.
 
@@ -1055,6 +1040,7 @@ def _reinplace(gm, *sample_args):
             can_reinplace = (
                 len(later_node_usages - later_view_inverse_node_usages) == 0
             )
+            # [TORCHAIR] Do multi-stream check.
             check_stream = check_multi_stream_for_single_reinplace(node)
             if not can_reinplace or not check_stream:
                 continue

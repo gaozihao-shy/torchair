@@ -245,7 +245,7 @@ def _is_copy_node(node: Node) -> bool:
 
 
 def get_inplace_op_mutated_input_users(
-    original_node_or_arg: Union[Node, List[Node]],
+    original_node: Union[Node, List[Node]],
     mutated_input_indices: Union[Node, List[int]],
 ) -> Union[List[Node], List[List[Node]]]:
     """
@@ -256,10 +256,10 @@ def get_inplace_op_mutated_input_users(
     (including indirect users through intermediate nodes).
 
     Args:
-        original_node_or_arg: The original functionalized node that will be reinplaced,
+        original_node: The original functionalized node that will be reinplaced,
                               or the mutated argument node for auto_functionalize.
         mutated_input_indices: List of indices pointing to which inputs will be mutated.
-                               If None, original_node_or_arg is treated as a single node
+                               If None, original_node is treated as a single node
                                and its users are returned.
 
     Returns:
@@ -271,7 +271,6 @@ def get_inplace_op_mutated_input_users(
         return _collect_single_node_users(mutated_input_indices)
     
     # Handle multiple nodes case (for regular reinplace checks)
-    original_node = original_node_or_arg
     all_inputs_users = []
     
     for idx in mutated_input_indices:
@@ -324,16 +323,17 @@ def _collect_single_node_users(input_node: Node) -> List[Node]:
 class ReinplaceStreamChecker:
     """Unified handler for reinplace operation stream checking."""
     
-    def __init__(self, inplaceable_npu_ops: Optional[dict] = None):
-        self.inplaceable_npu_ops = inplaceable_npu_ops or {}
-    
+    def __init__(self):
+        pass
+
     def check_single_reinplace(self, node: torch.fx.Node) -> bool:
         """Check stream consistency for single-input reinplace operations."""
         return self._check_reinplace_streams(node, [0])
     
     def check_multi_reinplace(self, node: torch.fx.Node) -> bool:
         """Check stream consistency for multi-input reinplace operations."""
-        inplace_op = self.inplaceable_npu_ops.get(node.target)
+        from torchair._acl_concrete_graph.graph_pass import inplaceable_npu_ops
+        inplace_op = inplaceable_npu_ops.get(node.target)
         if inplace_op is None:
             return False
         return self._check_reinplace_streams(node, inplace_op.mutated_arg)
