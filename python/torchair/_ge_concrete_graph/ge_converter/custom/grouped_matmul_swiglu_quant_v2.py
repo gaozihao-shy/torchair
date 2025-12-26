@@ -15,13 +15,7 @@ from torchair._ge_concrete_graph.supported_declaration import _TypedTensor, F32,
 from torchair._ge_concrete_graph.utils import dtype_promote
 from torchair._ge_concrete_graph.ge_ir_pb2 import DataType as ProtoDataType
 
-DTYPE_MAP = {
-    torch_npu.float4_e2m1: 296,
-    torch_npu.float4_e1m2: 297,
-    torch.int8: 1,
-}
 Y_RANK = 2
-
 
 def fill_empty_tensorlist(input_data, desired_dtype):
     if input_data is None:
@@ -125,7 +119,8 @@ def conveter_npu_grouped_matmul_swiglu_quant_v2(
             weight[0] = ge.Bitcast(weight[0], type=torch_dtype_value_to_ge_type(weight_dtype))
         weight[0].desc.dtype = torch_dtype_value_to_ge_proto_type(weight_dtype)
 
-    acl_dst_type = torch_dtype_value_to_ge_type(quant_dtype)
+    quant_dtype_acl = torch_dtype_value_to_ge_type(quant_dtype)
+    dequant_dtype_acl = torch_dtype_value_to_ge_type(dequant_dtype)
     y, y_scale = ge.GroupedMatmulSwigluQuantV2(x=x,
                                         x_scale=x_scale,
                                         group_list=group_list,
@@ -135,16 +130,16 @@ def conveter_npu_grouped_matmul_swiglu_quant_v2(
                                         bias=bias,
                                         smooth_scale=smooth_scale,
                                         dequant_mode=dequant_mode,
-                                        dequant_dtype=dequant_dtype,
+                                        dequant_dtype=dequant_dtype_acl,
                                         quant_mode=quant_mode,
-                                        quant_dtype=acl_dst_type,
+                                        quant_dtype=quant_dtype_acl,
                                         transpose_weight=transpose_weight,
                                         group_list_type=group_list_type,
                                         tuning_config=tuning_config
                                        )
     y.desc.dtype = torch_dtype_value_to_ge_proto_type(quant_dtype)
-    if quant_dtype != DTYPE_MAP[torch.int8]:
+    if quant_dtype != 1: # not torch.int8
         y_scale.desc.dtype = ProtoDataType.DT_FLOAT8_E8M0
-    if quant_dtype in (DTYPE_MAP[torch_npu.float4_e2m1], DTYPE_MAP[torch_npu.float4_e1m2]):
+    if quant_dtype in (296, 297): # torch_npu.float4_e2m1fn_x2 or torch_npu.float4_e1m2fn_x2
         y = pack_mxfp4_tensor_to_uint8(y)
     return y, y_scale
