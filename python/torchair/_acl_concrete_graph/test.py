@@ -7,7 +7,7 @@ import itertools
 
 import torch
 from torch import fx
-from torch.fx import GraphModule, Node
+from torch.fx import GraphModule
 from torch.fx.experimental.symbolic_shapes import GuardOnDataDependentSymNode
 from torch.fx.passes.reinplace import reinplace, _maybe_get_inplace_op, _is_view_op, _VIEW_INVERSE_MAP, _FunctionalizationMetadataProp
 
@@ -54,7 +54,6 @@ def reinplace(gm: torch.fx.GraphModule, *sample_args) -> torch.fx.GraphModule:
     关键修复：针对每个待修改参数下标独立校验类型是否为TensorType
     """
     # Step 0: 元信息传播（原逻辑）
-    from torch._functorch import _FunctionalizationMetadataProp
     _FunctionalizationMetadataProp(gm).propagate(*sample_args)
 
     # 构建输入存储集合（原逻辑：标记程序输入张量，不允许原地修改）
@@ -68,7 +67,7 @@ def reinplace(gm: torch.fx.GraphModule, *sample_args) -> torch.fx.GraphModule:
     }
 
     # 构建存储-节点别名映射（原逻辑）
-    storage_to_nodes: dict[StorageWeakRef, set[Node]] = defaultdict(set)
+    storage_to_nodes: dict[StorageWeakRef, set[torch.fx.Node]] = defaultdict(set)
     for n in gm.graph.nodes:
         if "fake_result" in n.meta:
             def _add_to_map(x):
@@ -93,49 +92,44 @@ def reinplace(gm: torch.fx.GraphModule, *sample_args) -> torch.fx.GraphModule:
 
         # -------------------------- 关键改造：获取待修改参数下标（单/多原地） --------------------------
         # 1. 从多原地配置读取：优先使用用户配置的mutated_arg
+        # -------------------------- 校验下标在合法范围内 --------------------------
         npu_op_config = inplaceable_npu_ops.get(node.target, None)
+        all_indices_valid = True
         if npu_op_config:
-            # 多原地：使用配置的mutated_arg，先过滤无效下标（下标不能超过schema参数长度）
-            mutated_arg_indices = [
-                idx for idx in npu_op_config.mutated_arg 
-                if 0 <= idx < len(schema.arguments)  # 补充schema参数长度校验
-            ]
+            # 多原地：使用配置的mutated_arg，任意一个下标无效则不处理
+            for idx in npu_op_config.mutated_arg:
+                if not (0 <= idx < len(schema.arguments)):
+                    all_indices_valid = False
+                    break
+            if not all_indices_valid:
+                continue
             # 执行多原地算子的额外校验
             if not npu_op_config.extra_check(node):
                 continue
+
+            mutated_arg_indices = npu_op_config.mutated_arg
         else:
             # 单原地：默认处理第一个参数（原逻辑）
             mutated_arg_indices = [0]
 
-        # -------------------------- 关键修复：过滤非TensorType的待修改参数 --------------------------
-        valid_mutated_arg_indices = []
+        # -------------------------- 校验下标对应的参数类型是TensorType --------------------------
+        all_indices_are_tensor = True
         for arg_idx in mutated_arg_indices:
             # 校验该下标对应的参数类型是否为TensorType
             arg_schema = schema.arguments[arg_idx]
-            if type(arg_schema.type) == torch.TensorType:
-                valid_mutated_arg_indices.append(arg_idx)
-            else:
-                valid_mutated_arg_indices = []
+            if type(arg_schema.type) != torch.TensorType:
+                all_indices_are_tensor = False
                 break
         # 无有效待修改参数，跳过当前节点
-        if not valid_mutated_arg_indices:
+        if not all_indices_are_tensor:
             continue
 
-        # 存储每个待修改参数对应的可删除视图逆操作节点
-        later_view_inverse_usages_list: List[Set[Node]] = []
-
-        # -------------------------- 批量处理每个有效待修改参数（核心） --------------------------
-        for arg_idx in valid_mutated_arg_indices:
-            # 再次校验：参数下标是否在node.args范围内（避免实际传参少于schema定义）
-            if arg_idx >= len(node.args):
-                continue
-            
-            # 待修改的参数节点（self_arg：原逻辑的node.args[0]扩展为任意有效下标）
-            self_arg = node.args[arg_idx]
-
-            # -------------------------- Step 1a: 元信息校验（原逻辑） --------------------------
+        input_output_map = {}
+        if len(mutated_arg_indices) == 1:
+            # 1a 这里输入输出类型大小是否一致，多原地算子不做校验，因为都是自定义算子，保持原来的逻辑
+            self_arg = node.args[0]
             self_flattened = pytree.tree_leaves(self_arg.meta["fake_result"])
-            node_flattened = pytree.tree_leaves(node.meta["fake_result"])
+            node_flattened = pytree.tree_leaves(node.meta["fake_result"])    
             self_has_wrong_metadata = False
             if len(self_flattened) == len(node_flattened):
                 for self_meta, node_meta in zip(self_flattened, node_flattened):
@@ -143,50 +137,106 @@ def reinplace(gm: torch.fx.GraphModule, *sample_args) -> torch.fx.GraphModule:
                         self_has_wrong_metadata = True
                     if self_meta.dtype != node_meta.dtype:
                         self_has_wrong_metadata = True
+                    # We also cannot re-inplace on tensors that have internal memory overlap.
+                    # e.g. torch.ones(1).expand(4, 4).add_(1)
                     if torch._debug_has_internal_overlap(self_meta) == 1:
                         self_has_wrong_metadata = True
-            # 跳过元信息不匹配且非resize的算子
+            # Here, we (optimistically) assume that a.resize(b) is valid to re-inplace,
+            # Since users should never really be calling the functional "torch.ops.aten.resize"
+            # op directly in their programs.
             if self_has_wrong_metadata and node.target != torch.ops.aten.resize.default:
                 continue
-
-            # -------------------------- Step 1b: 输入/重复参数校验（原逻辑） --------------------------
-            try:
-                self_arg_storage = StorageWeakRef(self_arg.meta["fake_result"]._typed_storage())
-            except (KeyError, AttributeError):
-                continue
-            # 跳过程序输入张量
-            if self_arg_storage in input_storages:
-                continue
-            # 跳过参数重复引用（如mul_(a,a)）
+            # 重复参数引用，自定义算子不做校验
+            # ---- Step 1c: repeated self argument ----
             if len([x for x in node.args if x is self_arg]) > 1:
+                # Step 1c:
+                # Calling stuff like aten.mul_(a, a) isn't guaranteed to be sound,
+                # so we prevent re-inplacing in this case.
                 continue
+        else:
+            n_inplace = len(mutated_arg_indices)
+            node_fake_flattened = pytree.tree_leaves(node.meta["fake_result"])   
+            total_outputs = len(node_fake_flattened)
+            # 获取输出对应的下标
+            output_indices = list(range(total_outputs - n_inplace, total_outputs))
+            # 输入和输出下标一一对应
+            input_output_map = dict(zip(mutated_arg_indices, output_indices))
+
+
+
+        # 存储每个待修改参数对应的可删除视图逆操作节点
+        inplace_op_valid = True
+        later_view_inverse_usages_list: List[Set[torch.fx.Node]] = []
+        # -------------------------- 批量处理每个有效待修改参数（核心） --------------------------
+        for arg_idx in mutated_arg_indices:
+            # 再次校验：参数下标是否在node.args范围内（避免实际传参少于schema定义）
+            if arg_idx >= len(node.args):
+                all_indices_valid = False
+                break
+            
+            # 待修改的参数节点（self_arg：原逻辑的node.args[0]扩展为任意有效下标）
+            self_arg = node.args[arg_idx]
+            # -------------------------- Step 1b: 输入/重复参数校验（原逻辑） --------------------------
+            self_arg_storage = StorageWeakRef(self_arg.meta["fake_result"]._typed_storage())
+            if self_arg_storage in input_storages:
+                all_indices_valid = False
+                break
 
             # -------------------------- Step 2: 后续使用校验（原逻辑） --------------------------
-            self_aliases = storage_to_nodes.get(self_arg_storage, set())
-            later_node_usages = _get_all_later_node_usages(self_aliases, node.meta["node_idx"])
-            later_view_inverse_node_usages = _get_view_inverse_node_usages(later_node_usages, self_aliases)
-            can_reinplace = len(later_node_usages - later_view_inverse_node_usages) == 0
+            self_aliases = storage_to_nodes[self_arg_storage]
+            # First, we find all later usages of any of the aliases of self_arg.
+            later_node_usages = _get_all_later_node_usages(
+                self_aliases, node.meta["node_idx"]
+            )
+            later_view_inverse_node_usages = _get_view_inverse_node_usages(
+                later_node_usages, self_aliases
+            )
+            can_reinplace = (
+                len(later_node_usages - later_view_inverse_node_usages) == 0
+            )
+            # TODO 多流的逻辑需要增加
             if not can_reinplace:
-                continue
+                all_indices_valid = False
+                break
             
             later_view_inverse_usages_list.append(later_view_inverse_node_usages)
 
-            # -------------------------- Step 3a: 视图逆操作处理（原逻辑） --------------------------
-            if node.target in _VIEW_INVERSE_MAP and node not in all_later_view_inverse_nodes_to_delete:
+            # ---- Step 3a: handle view_scatter ----
+            # Step 3a: Special handling for when we see *_scatter operators.
+            # When we see an operator like `b = torch.slice_scatter(a, ...)`,
+            # instead of trying to "inplace" it into a.slice_scatter_(..._),
+            # we would prefer to remove it from the graph entirely,
+            # and instead copy_() the slice directly into the larger tensor.
+            # See the description of the algorithm for a full example.
+            if (
+                node.target in _VIEW_INVERSE_MAP
+                and node not in all_later_view_inverse_nodes_to_delete
+            ):
                 view_op = _VIEW_INVERSE_MAP[node.target]
+                # Before:
+                #   base_updated = torch.ops.aten.slice_scatter.default(base, mutated_slice, args...)
+                # After:
+                #   slice = torch.ops.aten.slice.default(base, args...)
+                #   slice.copy_(mutated_slice)
                 with gm.graph.inserting_before(node):
-                    mutated_slice_node = node.args[1] if len(node.args) > 1 else None
-                    remaining_slice_args = node.args[2:] if len(node.args) > 2 else ()
-                    if mutated_slice_node is None:
-                        continue
-                    # 插入视图算子（如slice）
+                    mutated_slice_node = node.args[1]
+                    remaining_slice_args = node.args[2:]
                     slice_node = gm.graph.create_node(
-                        "call_function", view_op, (self_arg,) + tuple(remaining_slice_args), node.kwargs
+                        "call_function",
+                        view_op,
+                        (self_arg,) + tuple(remaining_slice_args),
+                        node.kwargs,
                     )
-                    # 插入copy_节点
                     gm.graph.create_node(
-                        "call_function", torch.ops.aten.copy_.default, (slice_node, mutated_slice_node), {}
+                        "call_function",
+                        torch.ops.aten.copy_.default,
+                        (
+                            slice_node,
+                            mutated_slice_node,
+                        ),
+                        {},
                     )
+                # Add the slice_scatter node to our "nodes to delete" list.
                 all_later_view_inverse_nodes_to_delete.add(node)
 
             # -------------------------- Step 3b: 普通算子原地替换（原逻辑+多原地适配） --------------------------
@@ -198,22 +248,40 @@ def reinplace(gm: torch.fx.GraphModule, *sample_args) -> torch.fx.GraphModule:
                     maybe_inplace_op = _maybe_get_inplace_op(node.target)
                 
                 if maybe_inplace_op is None:
-                    continue
+                    inplace_op_valid = False
+                    break
                 node.target = maybe_inplace_op
+            # ---- Step 4: update alias maps ----
 
-            # -------------------------- 存储别名映射更新（原逻辑） --------------------------
-            try:
-                curr_node_storage = StorageWeakRef(node.meta["fake_result"]._typed_storage())
-                storage_to_nodes[self_arg_storage].update(storage_to_nodes[curr_node_storage])
-                storage_to_nodes[curr_node_storage].update(storage_to_nodes[self_arg_storage])
-            except (KeyError, AttributeError):
-                continue
+            if not input_output_map:
+                curr_node_storage = StorageWeakRef(
+                    node.meta["fake_result"]._typed_storage()
+                )
+            else:
+                out_idx = input_output_map[arg_idx]
+                out_fake_tensor = node_fake_flattened[out_idx]
+                curr_node_storage = StorageWeakRef(
+                    out_fake_tensor._typed_storage()
+                )
 
-            # 记录可删除的视图逆操作节点
-            all_later_view_inverse_nodes_to_delete.update(later_view_inverse_node_usages)
+            storage_to_nodes[self_arg_storage].update(
+                storage_to_nodes[curr_node_storage]
+            )
+            storage_to_nodes[curr_node_storage].update(
+                storage_to_nodes[self_arg_storage]
+            )
+
+        if not all_indices_valid or not inplace_op_valid:
+            continue
+        
+        # Need to remember the view_scatter view nodes we found so we can remove them alter.
+        for usages in later_view_inverse_usages_list:
+            all_later_view_inverse_nodes_to_delete.update(
+                usages
+            )
 
         # -------------------------- Step 4: 引用替换（批量处理多参数） --------------------------
-        for idx, arg_idx in enumerate(valid_mutated_arg_indices):
+        for idx, arg_idx in enumerate(mutated_arg_indices):
             if idx >= len(later_view_inverse_usages_list):
                 continue
             # 再次校验参数下标范围
