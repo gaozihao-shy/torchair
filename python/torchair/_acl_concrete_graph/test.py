@@ -95,6 +95,7 @@ def reinplace(gm: torch.fx.GraphModule, *sample_args) -> torch.fx.GraphModule:
         # -------------------------- 校验下标在合法范围内 --------------------------
         npu_op_config = inplaceable_npu_ops.get(node.target, None)
         all_indices_valid = True
+        mutated_arg_indices = [0]
         if npu_op_config:
             # 多原地：使用配置的mutated_arg，任意一个下标无效则不处理
             for idx in npu_op_config.mutated_arg:
@@ -108,9 +109,6 @@ def reinplace(gm: torch.fx.GraphModule, *sample_args) -> torch.fx.GraphModule:
                 continue
 
             mutated_arg_indices = npu_op_config.mutated_arg
-        else:
-            # 单原地：默认处理第一个参数（原逻辑）
-            mutated_arg_indices = [0]
 
         # -------------------------- 校验下标对应的参数类型是TensorType --------------------------
         all_indices_are_tensor = True
@@ -161,7 +159,6 @@ def reinplace(gm: torch.fx.GraphModule, *sample_args) -> torch.fx.GraphModule:
             output_indices = list(range(total_outputs - n_inplace, total_outputs))
             # 输入和输出下标一一对应
             input_output_map = dict(zip(mutated_arg_indices, output_indices))
-
 
 
         # 存储每个待修改参数对应的可删除视图逆操作节点
@@ -284,7 +281,6 @@ def reinplace(gm: torch.fx.GraphModule, *sample_args) -> torch.fx.GraphModule:
         for idx, arg_idx in enumerate(mutated_arg_indices):
             if idx >= len(later_view_inverse_usages_list):
                 continue
-            # 再次校验参数下标范围
             if arg_idx >= len(node.args):
                 continue
             self_arg = node.args[arg_idx]
@@ -297,17 +293,14 @@ def reinplace(gm: torch.fx.GraphModule, *sample_args) -> torch.fx.GraphModule:
                 nodes_to_update = [
                     n for n in old.users if n.meta.get("node_idx", -1) > node.meta["node_idx"]
                 ]
-                if not nodes_to_update:
-                    continue
-
-                # 定义引用替换函数
-                def replace_arg(a):
-                    if isinstance(a, Node) and a == old:
-                        return new
-                    return a
 
                 # 替换下游节点的参数/关键字参数
                 for node_to_update in nodes_to_update:
+                    def replace_arg(a):
+                        if isinstance(a, Node) and a == old:
+                            return new
+                        return a
+
                     node_to_update.args = tree_map_only(Node, replace_arg, node_to_update.args)
                     node_to_update.kwargs = tree_map_only(Node, replace_arg, node_to_update.kwargs)
 
