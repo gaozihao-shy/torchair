@@ -79198,11 +79198,11 @@ def GroupedMatmulFinalizeRouting(x: Tensor, w: Tensor, scale: Optional[Tensor], 
                                 transpose_x: bool = False, transpose_w: bool = False, output_bs: int = 0,
                                 group_list_type=1, tuning_config=[], dependencies=[], node_name=None):
     """REG_OP(GroupedMatmulFinalizeRouting)\n
-    .INPUT(x, TensorType({DT_INT8}))\n
-    .INPUT(w, TensorType({DT_INT8, DT_INT4}))\n
-    .OPTIONAL_INPUT(scale, TensorType({DT_FLOAT, DT_INT64}))\n
-    .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT}))\n
-    .OPTIONAL_INPUT(pertoken_scale, TensorType({DT_FLOAT}))\n
+    .INPUT(x, TensorType({DT_INT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3, DT_FLOAT4_E2M1, DT_FLOAT4_E1M2}))\n
+    .INPUT(w, TensorType({DT_INT8, DT_INT4, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3, DT_FLOAT4_E2M1, DT_FLOAT4_E1M2}))\n
+    .OPTIONAL_INPUT(scale, TensorType({DT_FLOAT, DT_INT64, DT_FLOAT8_E8M0}))\n
+    .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT, DT_BF16}))\n
+    .OPTIONAL_INPUT(pertoken_scale, TensorType({DT_FLOAT, DT_FLOAT8_E8M0}))\n
     .OPTIONAL_INPUT(group_list, TensorType({DT_INT64}))\n
     .OPTIONAL_INPUT(shared_input, TensorType({DT_BF16}))\n
     .OPTIONAL_INPUT(logit, TensorType({DT_FLOAT}))\n
@@ -79258,11 +79258,11 @@ def GroupedMatmulFinalizeRouting(x: Tensor, w: Tensor, scale: Optional[Tensor], 
         outputs=outputs,
         dependencies=dependencies,
         ir=IrDef("GroupedMatmulFinalizeRouting") \
-        .input("x", "DT_INT8") \
-        .input("w", "DT_INT8, DT_INT4") \
-        .optional_input("scale", "DT_FLOAT, DT_INT64") \
-        .optional_input("bias", "DT_FLOAT") \
-        .optional_input("pertoken_scale", "DT_FLOAT") \
+        .input("x", "DT_INT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3, DT_FLOAT4_E2M1, DT_FLOAT4_E1M2") \
+        .input("w", "DT_INT8, DT_INT4, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3, DT_FLOAT4_E2M1, DT_FLOAT4_E1M2") \
+        .optional_input("scale", "DT_FLOAT, DT_INT64, DT_FLOAT8_E8M0") \
+        .optional_input("bias", "DT_FLOAT, DT_BF16") \
+        .optional_input("pertoken_scale", "DT_FLOAT, DT_FLOAT8_E8M0") \
         .optional_input("group_list", "DT_INT64") \
         .optional_input("shared_input", "DT_BF16") \
         .optional_input("logit", "DT_FLOAT") \
@@ -80119,11 +80119,11 @@ def MoeDistributeCombineV2(expand_x: Tensor, expert_ids: Tensor, assist_info_for
                            const_expert_v: Optional[Tensor], performance_info: Optional[Tensor], *, group_ep: str, ep_world_size: int, ep_rank_id: int,
                            moe_expert_num: int, group_tp: str = "", tp_world_size: int = 0, tp_rank_id: int = 0,
                            expert_shard_type: int = 0, shared_expert_num: int = 1, shared_expert_rank_num: int = 0,
-                           global_bs: int = 0, comm_quant_mode: int = 0, comm_alg: str = "", zero_expert_num: int = 0,
-                           copy_expert_num: int = 0,  const_expert_num: int = 0,
+                           global_bs: int = 0, out_dtype: int = 0, comm_quant_mode: int = 0, group_list_type: int = 0,
+                           comm_alg: str = "", zero_expert_num: int = 0, copy_expert_num: int = 0, const_expert_num: int = 0,
                            dependencies=[], node_name=None):
     """REG_OP(MoeDistributeCombineV2)\n
-    .INPUT(expand_x, TensorType({DT_BF16, DT_FLOAT16}))\n
+    .INPUT(expand_x, TensorType({DT_BF16, DT_FLOAT16, DT_INT32}))\n
     .INPUT(expert_ids, TensorType({DT_INT32}))\n
     .INPUT(assist_info_for_combine, TensorType({DT_INT32}))\n
     .INPUT(ep_send_counts, TensorType({DT_INT32}))\n
@@ -80134,12 +80134,12 @@ def MoeDistributeCombineV2(expand_x: Tensor, expert_ids: Tensor, assist_info_for
     .OPTIONAL_INPUT(weight_scale, TensorType({DT_FLOAT}))\n
     .OPTIONAL_INPUT(group_list, TensorType({DT_INT64}))\n
     .OPTIONAL_INPUT(expand_scales, TensorType({DT_FLOAT}))\n
-    .OPTIONAL_INPUT(shared_expert_x, TensorType({DT_BF16}))\n
+    .OPTIONAL_INPUT(shared_expert_x, TensorType({DT_BF16, DT_FLOAT16, DT_INT32}))\n
     .OPTIONAL_INPUT(elastic_info, TensorType({DT_INT32}))\n
-    .OPTIONAL_INPUT(ori_x, TensorType({DT_BF16, DT_FLOAT16}))\n
-    .OPTIONAL_INPUT(const_expert_alpha_1, TensorType({DT_BF16, DT_FLOAT16}))\n
-    .OPTIONAL_INPUT(const_expert_alpha_2, TensorType({DT_BF16, DT_FLOAT16}))\n
-    .OPTIONAL_INPUT(const_expert_v, TensorType({DT_BF16, DT_FLOAT16}))\n
+    .OPTIONAL_INPUT(ori_x, TensorType({DT_BF16, DT_FLOAT16, DT_INT32}))\n
+    .OPTIONAL_INPUT(const_expert_alpha_1, TensorType({DT_BF16, DT_FLOAT16, DT_INT32}))\n
+    .OPTIONAL_INPUT(const_expert_alpha_2, TensorType({DT_BF16, DT_FLOAT16, DT_INT32}))\n
+    .OPTIONAL_INPUT(const_expert_v, TensorType({DT_BF16, DT_FLOAT16, DT_INT32}))\n
     .OPTIONAL_INPUT(performance_info, TensorType({DT_INT64}))\n
     .OUTPUT(x, TensorType({DT_BF16, DT_FLOAT16}))\n
     .REQUIRED_ATTR(group_ep, String)\n
@@ -80153,7 +80153,9 @@ def MoeDistributeCombineV2(expand_x: Tensor, expert_ids: Tensor, assist_info_for
     .ATTR(shared_expert_num, Int, 1)\n
     .ATTR(shared_expert_rank_num, Int, 0)\n
     .ATTR(global_bs, Int, 0)\n
+    .ATTR(out_dtype, Int, 0)\n
     .ATTR(comm_quant_mode, Int, 0)\n
+    .ATTR(group_list_type, Int, 0)\n
     .ATTR(comm_alg, String, "")\n
     .ATTR(zero_expert_num, Int, 0)\n
     .ATTR(copy_expert_num, Int, 0)\n
@@ -80282,7 +80284,9 @@ def MoeDistributeCombineV2(expand_x: Tensor, expert_ids: Tensor, assist_info_for
     op.attr["shared_expert_num"].i = shared_expert_num
     op.attr["shared_expert_rank_num"].i = shared_expert_rank_num
     op.attr["global_bs"].i = global_bs
+    op.attr["out_dtype"].i = out_dtype
     op.attr["comm_quant_mode"].i = comm_quant_mode
+    op.attr["group_list_type"].i = group_list_type
     op.attr["comm_alg"].s = compat_as_bytes(comm_alg)
     op.attr["zero_expert_num"].i = zero_expert_num
     op.attr["copy_expert_num"].i = copy_expert_num
@@ -80731,8 +80735,8 @@ def MoeDistributeDispatchV2(x: Tensor, expert_ids: Tensor, scales: Optional[Tens
     .OPTIONAL_INPUT(expert_scales, TensorType({DT_FLOAT}))\n
     .OPTIONAL_INPUT(elastic_info, TensorType({DT_INT32}))\n
     .OPTIONAL_INPUT(performance_info, TensorType({DT_INT64}))\n
-    .OUTPUT(expand_x, TensorType({DT_BF16, DT_INT8, DT_FLOAT16}))\n
-    .OUTPUT(dynamic_scales, TensorType({DT_FLOAT}))\n
+    .OUTPUT(expand_x, TensorType({DT_BF16, DT_INT8, DT_FLOAT16, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_HIFLOAT8}))\n
+    .OUTPUT(dynamic_scales, TensorType({DT_FLOAT, DT_FLOAT8_E8M0}))\n
     .OUTPUT(expand_idx, TensorType({DT_INT32}))\n
     .OUTPUT(expert_token_nums, TensorType({DT_INT64}))\n
     .OUTPUT(ep_recv_count, TensorType({DT_INT32}))\n
@@ -80755,6 +80759,7 @@ def MoeDistributeDispatchV2(x: Tensor, expert_ids: Tensor, scales: Optional[Tens
     .ATTR(zero_expert_num, Int, 0)\n
     .ATTR(copy_expert_num, Int, 0)\n
     .ATTR(const_expert_num, Int, 0)\n
+    .ATTR(y_dtype, Int, 0)\n
     """
     op = get_default_ge_graph().op.add()
     op.type = "MoeDistributeDispatchV2"
@@ -80828,6 +80833,7 @@ def MoeDistributeDispatchV2(x: Tensor, expert_ids: Tensor, scales: Optional[Tens
     op.attr["zero_expert_num"].i = zero_expert_num
     op.attr["copy_expert_num"].i = copy_expert_num
     op.attr["const_expert_num"].i = const_expert_num
+    op.attr["y_dtype"].i = y_dtype
 
     # process outputs
     output_index = 0
@@ -82102,7 +82108,7 @@ def GroupedMatmulSwigluQuantV2(x: Tensor,
                                dequant_mode: int = 0,
                                dequant_dtype: int = 0,
                                quant_mode: int = 0,
-                               quant_dtype: int = 0,
+                               quant_dtype: int = 1,
                                transpose_weight: bool = False,
                                group_list_type: int = 0,
                                tuning_config: List[int] = [0],
@@ -82120,7 +82126,7 @@ def GroupedMatmulSwigluQuantV2(x: Tensor,
     .ATTR(dequant_mode, Int, 0)\n
     .ATTR(dequant_dtype, Int, 0)\n
     .ATTR(quant_mode, Int, 0)\n
-    .ATTR(quant_dtype, Int, 0)\n
+    .ATTR(quant_dtype, Int, 1)\n
     .ATTR(transpose_weight, Bool, false)\n
     .ATTR(group_list_type, Int, 0)\n
     .ATTR(tuning_config, ListInt, {0})\n
@@ -82161,10 +82167,10 @@ def GroupedMatmulSwigluQuantV2(x: Tensor,
         outputs=outputs,
         dependencies=dependencies,
         ir=IrDef("GroupedMatmulSwigluQuantV2")\
-        .input("x", "DT_INT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN")\
+        .input("x", "DT_INT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_FLOAT4_E2M1, DT_FLOAT4_E1M2")\
         .input("x_scale", "DT_FLOAT, DT_FLOAT8_E8M0")\
         .input("group_list", "DT_INT64")\
-        .dynamic_input("weight", "DT_INT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN")\
+        .dynamic_input("weight", "DT_INT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_FLOAT4_E2M1, DT_FLOAT4_E1M2")\
         .dynamic_input("weight_scale", "DT_FLOAT, DT_FLOAT8_E8M0")\
         .dynamic_input("weight_assist_matrix", "DT_FLOAT")\
         .optional_input("bias", "DT_FLOAT")\
@@ -82172,11 +82178,11 @@ def GroupedMatmulSwigluQuantV2(x: Tensor,
         .attr("dequant_mode", attr.Int(0))\
         .attr("dequant_dtype", attr.Int(0))\
         .attr("quant_mode", attr.Int(0))\
-        .attr("quant_dtype", attr.Int(0))\
+        .attr("quant_dtype", attr.Int(1))\
         .attr("transpose_weight", attr.Bool(False))\
         .attr("group_list_type", attr.Int(0))\
         .attr("tuning_config", attr.ListInt([0]))\
-        .output("y", "DT_INT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN")\
+        .output("y", "DT_INT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_FLOAT4_E2M1, DT_FLOAT4_E1M2")\
         .output("y_scale", "DT_FLOAT, DT_FLOAT8_E8M0")
     )
 

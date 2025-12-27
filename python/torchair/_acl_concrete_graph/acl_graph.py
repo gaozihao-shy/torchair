@@ -3,6 +3,7 @@ from typing import List, Optional, Callable, Any, Deque, Dict, Set, Tuple, Union
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 import functools
+import itertools
 import gc
 import os
 import pickle
@@ -37,12 +38,14 @@ class StaticWorkspaceReplaceFunc:
         workspace_keys (List[str]): Keys for workspace parameters.
         output_keys (List[str]): Keys for output parameters.
         updated_param_keys (List[str]): Parameters requiring updates.
+        updated_param_indices (Optional[List[int]]): Parameters indices requiring updates.
     """
     get_workspace: Callable
     out_operator: Callable
     workspace_keys: List[str]
     output_keys: List[str]
     updated_param_keys: List[str]
+    updated_param_indices: Optional[List[int]] = None
 
 
 @dataclass
@@ -58,6 +61,7 @@ class UpdatedNodeInfo:
         kwargs (Any): Keyword arguments passed to the update function.
         handle (Any): Handle to the graph task group.
         event (Any): Event signaling completion of the update.
+        updated_param_index (Optional[List[str]]): Indices of parameters being updated.
     """
     node_name: str
     updated_func: Callable
@@ -66,6 +70,24 @@ class UpdatedNodeInfo:
     kwargs: Any
     handle: Any
     event: Any
+    updated_param_index: Optional[List[str]] = None
+
+
+def is_arg_param_match_index_by_operator_schema(op, param_index_map):
+    from torch.fx.operator_schemas import get_signature_for_torch_op
+    sig = get_signature_for_torch_op(op)
+    if isinstance(sig, list) and len(sig) > 0:
+        sig = sig[0]
+    matched_count = 0
+    for sig_index, (sig_param_name, sig_param) in enumerate(sig.parameters.items()):
+        if sig_param_name in param_index_map.keys():
+            if sig_index != param_index_map[sig_param_name]:
+                return False
+            matched_count += 1
+
+    if matched_count != len(param_index_map):
+        return False
+    return True  
 
 
 _REPLACE_FUNC_MAP = {}
@@ -91,6 +113,47 @@ if hasattr(torch.ops.npu, "npu_fused_infer_attention_score_v2"):
             updated_param_keys=["actual_seq_qlen", "actual_seq_kvlen"],
         )
     })
+
+if hasattr(torch.ops.atb, "_npu_paged_attention"):
+    arg_index_map = {"context_lens": 7}
+    is_match = is_arg_param_match_index_by_operator_schema(torch.ops.atb._npu_paged_attention.default, arg_index_map)
+    if is_match:
+        _REPLACE_FUNC_MAP.update({torch.ops.atb._npu_paged_attention.default:
+            StaticWorkspaceReplaceFunc(
+                get_workspace=None,
+                out_operator=torch.ops.atb._npu_paged_attention.default,
+                workspace_keys=[],
+                output_keys=[],
+                updated_param_keys=[],
+                updated_param_indices=[7],
+            )
+        })
+    else:
+        msg = f"The index of context_lens arg parameter in the operator _npu_paged_attention" \
+                   f"prototype does not match the predefined order. " \
+                   f"Please check the arg parameter list in the corresponding operator prototype."
+        warning.warn(msg)
+
+if hasattr(torch.ops.atb, "_npu_paged_attention_splitfuse"):
+    arg_index_map = {"context_lens": 4, "seq_len": 6}
+    is_match = is_arg_param_match_index_by_operator_schema(torch.ops.atb._npu_paged_attention_splitfuse.default, 
+                                                           arg_index_map)
+    if is_match:
+        _REPLACE_FUNC_MAP.update({torch.ops.atb._npu_paged_attention_splitfuse.default:
+            StaticWorkspaceReplaceFunc(
+                get_workspace=None,
+                out_operator=torch.ops.atb._npu_paged_attention_splitfuse.default,
+                workspace_keys=[],
+                output_keys=[],
+                updated_param_keys=[],
+                updated_param_indices=[4, 6],
+            )
+        })
+    else:
+        msg = f"The index of context_lens and seq_len arg parameter in the operator _npu_paged_attention_splitfuse" \
+                   f"prototype does not match the predefined order. " \
+                   f"Please check the arg parameter list in the corresponding operator prototype."
+        warning.warn(msg)
 
 
 def is_constant(arg):
@@ -123,14 +186,19 @@ def have_sym_in_meta(node_meta):
     return False
 
 
-def get_node_all_placeholder_inputs(node, excluded_kwargs=None):
+def get_node_all_placeholder_inputs(node, excluded_kwargs=None, excluded_arg_indices=None):
     if not isinstance(node, fx.Node):
         return set()
 
     excluded_kwargs = [] if excluded_kwargs is None else excluded_kwargs
+    excluded_arg_indices = [] if excluded_arg_indices is None else excluded_arg_indices
     placeholders = set()
     processing_input_queue: Deque[Any] = deque()
-    processing_input_queue.extend(node.args)
+
+    for arg_index, arg in enumerate(node.args):
+        if arg_index not in excluded_arg_indices:
+            processing_input_queue.append(arg)
+
     for kwarg_name, kwarg_value in node.kwargs.items():
         if kwarg_name not in excluded_kwargs:
             processing_input_queue.append(kwarg_value)
@@ -156,10 +224,8 @@ def get_node_all_placeholder_inputs(node, excluded_kwargs=None):
 
 def gen_unupdate_input_func(unupdated_input_index: List):
     if len(unupdated_input_index) == 0:
-        static_key = "no_updated_input"
-
         def empty_input_key(*args: Any, **kwargs: Any):
-            return static_key
+            return "no_updated_input"
 
         return empty_input_key
 
@@ -209,11 +275,14 @@ def get_unupdated_input_fn(unupdated_sym_input_index, parameter_user_inputs, con
 
 def get_unupdated_sym_input_index(graph_module: torch.fx.GraphModule, all_sym_input_idx):
     updated_op_params = {}
+    updated_op_indices = {}
     for func_iter in _REPLACE_FUNC_MAP.values():
         if len(func_iter.workspace_keys) > 0:
             updated_op_params[func_iter.get_workspace] = func_iter.updated_param_keys
         updated_op_params[func_iter.out_operator] = func_iter.updated_param_keys
-    logger.debug("In graph[%s], all updated inputs user nodes and params: %s.", id(graph_module), updated_op_params)
+        updated_op_indices[func_iter.out_operator] = func_iter.updated_param_indices
+    logger.debug("In graph[%s], all updated inputs user nodes params: %s, arg indices: %s", id(graph_module), 
+                 updated_op_params, updated_op_indices)
 
     unupdated_sym_input_index = set()
     data_idx = -1
@@ -244,7 +313,9 @@ def get_unupdated_sym_input_index(graph_module: torch.fx.GraphModule, all_sym_in
                 the_unupdated_user = user_node
                 break
             unupdated_inputs = get_node_all_placeholder_inputs(user_node,
-                                                               excluded_kwargs=updated_op_params[user_node.target])
+                                                               excluded_kwargs=updated_op_params[user_node.target],
+                                                               excluded_arg_indices=updated_op_indices.get(
+                                                                user_node.target, None))
             if node in unupdated_inputs:
                 the_unupdated_user = user_node
                 break
@@ -272,7 +343,7 @@ def get_unupdated_sym_input_index(graph_module: torch.fx.GraphModule, all_sym_in
     return unupdated_sym_input_index
 
 
-def get_update_ruler(node, updated_param_keys, placeholder_nodes):
+def get_update_ruler(node, updated_param_keys, updated_arg_indices, placeholder_nodes):
     update_rulers = {}
     for kwarg_name, kwarg_value in node.kwargs.items():
         if kwarg_name not in updated_param_keys:
@@ -298,7 +369,22 @@ def get_update_ruler(node, updated_param_keys, placeholder_nodes):
 
         if have_sym_in_param:
             update_rulers[kwarg_name] = update_ruler
-    return update_rulers
+
+    updated_arg_indices = [] if updated_arg_indices is None else updated_arg_indices
+    update_arg_index_map = {}
+    for arg_index, arg in enumerate(node.args):
+        if arg_index not in updated_arg_indices:
+            continue
+        update_ruler = []
+        if arg in placeholder_nodes:
+            input_index = placeholder_nodes.index(arg)
+            update_ruler.append(("index", input_index))
+            update_rulers[arg_index] = update_ruler
+            update_arg_index_map[arg_index] = input_index
+            logger.debug("Current node name[%s] need to update args, args name[%s] gen value ruler[%s].",
+                     node.name, arg.name, update_ruler)
+
+    return update_rulers, update_arg_index_map
 
 
 def gen_updated_input_func(ops_update_rulers: Dict):
@@ -308,17 +394,37 @@ def gen_updated_input_func(ops_update_rulers: Dict):
 
         return func
 
+    resolve_op_rulers, index_op_rulers = classify_update_rulers(ops_update_rulers)
+
     def func(*args: Any, **kwargs: Any):
         all_update_dict = {}
-        for op_name, rulers in ops_update_rulers.items():
+        for op_name, rulers in resolve_op_rulers.items():
             op_update_dict = {}
             for param_name, ruler in rulers.items():
                 param_list = [args[iter[1]] if iter[0] == "index" else iter[1] for iter in ruler]
                 op_update_dict[param_name] = param_list
             all_update_dict[op_name] = op_update_dict
+
+        for op_name, index in index_op_rulers.items():
+            all_update_dict[op_name] = all_update_dict.get(index)
         return all_update_dict
 
     return func
+
+
+def classify_update_rulers(ops_update_rulers):
+    resolve_op_rulers = {}
+    index_op_rulers = {}
+    sig_op_dict = {}
+    for op_name, ops_rulers in ops_update_rulers.items():
+        ruler_sig = str(ops_rulers)
+        if ruler_sig not in sig_op_dict:
+            resolve_op_rulers[op_name] = ops_rulers
+            sig_op_dict[ruler_sig] = op_name
+        else:
+            index_op_rulers[op_name] = sig_op_dict[ruler_sig]
+
+    return resolve_op_rulers, index_op_rulers
 
 
 def get_updated_ops_rulers_param(graph_module: torch.fx.GraphModule, meta_inputs: List):
@@ -331,24 +437,37 @@ def get_updated_ops_rulers_param(graph_module: torch.fx.GraphModule, meta_inputs
             f'the recorded meta inputs {len(meta_inputs)} do not match.')
 
     updated_dict = {}
+    updated_arg_indices = {}
     for func_iter in _REPLACE_FUNC_MAP.values():
         updated_dict[func_iter.out_operator] = func_iter.updated_param_keys
-    logger.debug("In graph[%s], try to update node type and param: %s.", id(graph_module), updated_dict)
+        updated_arg_indices[func_iter.out_operator] = func_iter.updated_param_indices
+    logger.debug("In graph[%s], try to update node type param: %s, arg indices: %s", id(graph_module), updated_dict,
+                 updated_arg_indices)
 
     ops_update_rulers = {}
+    ops_update_index_map = {}
     for node in graph_module.graph.nodes:
-        if node.target not in updated_dict.keys():
+        if node.target not in updated_dict.keys() or node.target not in updated_arg_indices.keys():
             continue
 
-        update_rulers = get_update_ruler(node, updated_dict[node.target], placeholder_nodes)
+        update_rulers, update_arg_index_map = get_update_ruler(node, updated_dict[node.target], updated_arg_indices[node.target], 
+                                        placeholder_nodes)
         if len(update_rulers) > 0:
             ops_update_rulers[node.name] = update_rulers
+            ops_update_index_map[node.name] = update_arg_index_map
     logger.debug("All need to be updated param[%s] in graph[%s] .", ops_update_rulers, id(graph_module))
 
     need_updated_ops: Dict[str, List] = {}  # k: op_name, v: updated_param_name_list
     for op_name, update_rulers in ops_update_rulers.items():
-        updated_params = [param_name for param_name, _ in update_rulers.items()]
-        need_updated_ops[op_name] = updated_params
+        arg_index_params = []
+        kwarg_params = []
+        for param_name, _ in update_rulers.items():
+            if param_name in ops_update_index_map.get(op_name, {}).keys():
+                arg_index_params.append(param_name)
+            else:
+                kwarg_params.append(param_name)
+        need_updated_ops[op_name] = kwarg_params
+        need_updated_ops[f"arg_index_{op_name}"] = arg_index_params
     logger.debug(" In graph[%s] all need to be updated node names[%s] param names[%s].",
                  id(graph_module), need_updated_ops.keys(), need_updated_ops.values())
 
@@ -423,9 +542,9 @@ class CapturedGraphUpdateAndReplay(nn.Module):
             logger.info(f"Update the stream for parameter, replay stream id: {replay_stream_id}, "
                         f"update stream id: {self.__class__._update_stream.stream_id}.")
 
-        updated_kwargs = self._updated_input_func(*args, **kwargs)
-        logger.debug("In AclGraph running, all updated op_name and param: %s.", updated_kwargs)
-        if len(updated_kwargs) == 0:
+        updated_params = self._updated_input_func(*args, **kwargs)
+        logger.debug("In AclGraph running, all updated op_name and param: %s.", updated_params)
+        if len(updated_params) == 0:
             return
 
         with torch.npu.stream(self.__class__._update_stream):
@@ -433,7 +552,9 @@ class CapturedGraphUpdateAndReplay(nn.Module):
                 torch.npu.graph_task_update_begin(self.__class__._update_stream, node_info.handle)
                 node_kwargs = dict(node_info.kwargs)
                 for key in node_info.updated_param_name:
-                    node_kwargs[key] = updated_kwargs[node_info.node_name][key]
+                    node_kwargs[key] = updated_params[node_info.node_name][key]
+                for key in node_info.updated_param_index:
+                    node_info.args[key] = updated_params[node_info.node_name][key][0]
                 node_info.updated_func(*node_info.args, **node_kwargs)
                 torch.npu.graph_task_update_end(self.__class__._update_stream)
                 self.__class__._update_stream.record_event(node_info.event)
@@ -474,13 +595,16 @@ def construct_fx_node_shape(ori_shape: List, sym_inputs: dict, graph_id: int) ->
     empty_shape = []
     for dim in ori_shape:
         if is_constant(dim):
+            # only for real constant value
             empty_shape.append(dim)
-        elif isinstance(dim.node.expr, sympy.Symbol):
+        elif isinstance(dim.node.expr, sympy.Symbol) or str(dim.node.expr).isdigit():
+            # for single symbol or number symbol, such as: s0, sym(5)
             if dim.node.expr not in sym_inputs.keys():
                 raise RuntimeError(f'Unexpected sym output shape {dim} '
                                    f'which is not in all sym inputs dict {sym_inputs} of graph[{graph_id}].')
             empty_shape.append(sym_inputs[dim.node.expr])
         else:
+            # only for sym expr, such as: 32*(s0//32)
             if graph_id not in _GLOBAL_SYM_EXPR_2_NODE_MAP.keys():
                 _GLOBAL_SYM_EXPR_2_NODE_MAP[graph_id] = {}  # init node map of current graph graph id
 
@@ -506,8 +630,9 @@ def construct_and_add_output(node: fx.Node, graph_module: fx.GraphModule, kwargs
                              sym_inputs: dict) -> fx.Node:
     registered_outputs_len = len(_REPLACE_FUNC_MAP[node.target].output_keys)
     if registered_outputs_len == 0:
-        raise RuntimeError(f"Current node[{node.target}] do not have outputs in registered info, "
-                           f"skip construct and add outputs.", )
+        logger.debug("Current node[%s] do not have outputs in registered info, no need to construct and add outputs.",
+                     node.target)
+        return None
 
     meta_outputs = node.meta['val']
     if not isinstance(meta_outputs, (tuple, list)):
@@ -555,6 +680,9 @@ def replace_dynamic_workspace_ops(graph_module: fx.GraphModule, meta_inputs: Lis
     erase_nodes = []
     for node in graph_module.graph.nodes:
         if node.target not in _REPLACE_FUNC_MAP.keys():
+            continue
+
+        if len(_REPLACE_FUNC_MAP[node.target].output_keys) == 0:
             continue
 
         if not hasattr(node, "meta") or 'val' not in node.meta:
@@ -693,6 +821,8 @@ class AclGraph(object):
         self._input_base_format = None
         self._userinput_ref_with_output: Dict[int, List] = {}
 
+        self._userinput_ref_data_ptr = {}
+
     def __call__(self, *args, **kwargs):
         # get graph_key and capture
         fn_key = self.compile(*args, **kwargs)
@@ -703,8 +833,7 @@ class AclGraph(object):
                 return self.fx_run_eagerly(*args, **kwargs)
 
         # input process
-        with record_function("process_input"):
-            self.process_input(fn_key, *args)
+        self.process_input(fn_key, *args)
 
         # run/replay
         with record_function("acl_graph_replay"):
@@ -880,17 +1009,6 @@ class AclGraph(object):
     def get_stale_list_from_weakref(self):
         # get alive stale outputs depending on num of graph key
         stale_storage_set = set()
-        if len(self._graphs_meta) == 1:
-            (last_graph_key,) = self._graphs_meta.keys()
-            for output_ref in self._graphs_meta[last_graph_key].outputs_weakref:
-                ref = output_ref()
-                if ref is None or not isinstance(ref, torch.Tensor):
-                    continue
-                if ref.untyped_storage()._cdata in self.userinput_ref_with_output_storages_ptr:
-                    continue
-                stale_storage_set.add(ref.untyped_storage()._cdata)
-            return list(stale_storage_set)
-
         for key, _ in self._graphs_meta.items():
             if self._graphs_meta[key].outputs_weakref is None:
                 continue
@@ -954,7 +1072,9 @@ class AclGraph(object):
         
         for ref_idx in self._userinput_ref_with_output.keys():
             self.graphs_meta[graph_key].captured_userinput_ref_with_output.setdefault(ref_idx, args[ref_idx])
+            self._userinput_ref_data_ptr.setdefault(ref_idx, args[ref_idx].data_ptr())
             self.userinput_ref_with_output_storages_ptr.add(args[ref_idx].untyped_storage()._cdata)
+        self.graphs_meta[graph_key].captured_output_idx_ref_with_userinput = set(itertools.chain(*self._userinput_ref_with_output.values()))
 
         logger.debug('No find captured AclGraph{id: %s} of fx_graph %s with graph key {%s}, and start to capture it.',
                      id(self.graph[graph_key]), self.name, graph_key)
@@ -1106,30 +1226,49 @@ class AclGraph(object):
         # This ensures that input memory allocation does not claim memory blocks occupied by outputs (from the same
         # or other graphs). Thus, reconstructing input memory will not corrupt the outputs of the current or
         # other graphs.
-        with timer(f"{self.name} process inputs reconstruct inputs"):
-            if self.config.get('clone_input', "1") == "1":
-                # When a memory pool is shared among aclgraph instances (from the same or different FX graphs),
-                # resetting the memory state before input reconstruction is unnecessary. Safety is guaranteed
-                # by the runtime constraint that only one aclgraph executes at a time. Since inputs are
-                # assigned before each replay and destroyed afterwards, there is no risk of state conflict.
-                reconstructed_inputs = self._graphs_meta[graph_key].userinputs_metatensor
-            else:
-                # Use retained_userinputs and userinput_ref_with_output if clone_input is set to False.
-                reconstructed_inputs = self._graphs_meta[graph_key].retained_userinputs
-            reconstructed_inputs.update(self._graphs_meta[graph_key].captured_userinput_ref_with_output or {})
-                 
-        # foreach copy
+
         dst_tensors = []
         src_tensors = []
-        with timer(f"{self.name} process inputs foreach copy"):
-            for input_name, input_idx in self._user_inputs_mapping.items():
-                if input_name in self._mutated_user_inputs:
-                    continue
-                capture_input = reconstructed_inputs[input_idx]
+        graph_meta = self._graphs_meta[graph_key]
+
+        if self.config.get('clone_input', "1") == "1":
+            # When a memory pool is shared among aclgraph instances (from the same or different FX graphs),
+            # resetting the memory state before input reconstruction is unnecessary. Safety is guaranteed
+            # by the runtime constraint that only one aclgraph executes at a time. Since inputs are
+            # assigned before each replay and destroyed afterwards, there is no risk of state conflict.
+            reconstructed_inputs = self._graphs_meta[graph_key].userinputs_metatensor
+
+            # [mark need_to_copy] if clone input no need to compare data_ptr, mark as need_to_copy
+            for input_idx, capture_input in reconstructed_inputs.items():
                 replay_arg = args[input_idx]
-                if capture_input.data_ptr() != replay_arg.data_ptr():
+                dst_tensors.append(capture_input)
+                src_tensors.append(replay_arg)
+        else:
+            # Use retained_userinputs and userinput_ref_with_output if clone_input is set to False.
+            reconstructed_inputs = self._graphs_meta[graph_key].retained_userinputs
+
+            # [mark need_to_copy] if dont clone input, compare inputs-no-ref(neither parameter, mutated nor alias)
+            for input_idx in graph_meta.userinputs_meta.keys():
+                capture_input_data_ptr = graph_meta.userinputs_meta[input_idx].data_ptr
+                replay_arg = args[input_idx]
+                if capture_input_data_ptr != replay_arg.data_ptr():
+                    capture_input = reconstructed_inputs[input_idx]
                     dst_tensors.append(capture_input)
                     src_tensors.append(replay_arg)
+
+        reconstructed_inputs.update(self._graphs_meta[graph_key].captured_userinput_ref_with_output or {})
+
+        # [mark need_to_copy] if input is an alias of output, always compare data_ptr
+        for input_idx in self._userinput_ref_with_output.keys():
+            capture_input_data_ptr = self._userinput_ref_data_ptr[input_idx]
+            replay_arg = args[input_idx]
+            if capture_input_data_ptr != replay_arg.data_ptr():
+                capture_input = reconstructed_inputs[input_idx]
+                dst_tensors.append(capture_input)
+                src_tensors.append(replay_arg)
+                 
+        # foreach copy
+        with timer(f"{self.name} process inputs foreach copy"):
             if len(dst_tensors) > 1:
                 if self._input_base_format is None:
                     if is_inputs_base_format(dst_tensors) and is_inputs_base_format(src_tensors):
@@ -1159,6 +1298,14 @@ class AclGraph(object):
                 return True
         return False
 
+    def set_stale_storages_ptr_exclude_ref_userinputs(self, retained_outputs: List, graph_key: str):
+        self.stale_storages_ptr = set()
+        output_idx_ref_with_userinput = self._graphs_meta[graph_key].captured_output_idx_ref_with_userinput
+        for idx, retained_output in enumerate(retained_outputs):
+            if idx not in output_idx_ref_with_userinput and \
+                    isinstance(retained_output, torch.Tensor):
+                self.stale_storages_ptr.add(retained_output.untyped_storage()._cdata)
+
     def reconstruct_outputs(self, graph_key: str) -> List:
         """
         Reconstruct output tensors according to their saved metadata.
@@ -1172,6 +1319,7 @@ class AclGraph(object):
             logger.debug('When config.debug.aclgraph.disable_mempool_reuse_in_same_fx is True, '
                          'no mempool reuse in fx_graph %s for graph key{%s}, all the outputs are retained.',
                          self.name, graph_key)
+            self.set_stale_storages_ptr_exclude_ref_userinputs(self._graphs_meta[graph_key].retained_outputs, graph_key)
             return self._graphs_meta[graph_key].retained_outputs
 
         if len(self.graphs_meta) == 1:
@@ -1179,6 +1327,7 @@ class AclGraph(object):
             logger.debug('When mempool reuse is enabled in fx_graph %s for graph key{%s} '
                          'and there is only one graph meta captured, all the outputs are retained.',
                          self.name, graph_key)
+            self.set_stale_storages_ptr_exclude_ref_userinputs(self._graphs_meta[graph_key].retained_outputs, graph_key)
             return self._graphs_meta[graph_key].retained_outputs
 
         if len(self._graphs_meta[graph_key].outputs_meta) != len(self._graphs_meta[graph_key].outputs_weakref):
@@ -1192,6 +1341,7 @@ class AclGraph(object):
             logger.debug('All output tensors weak ref are valid, '
                          'no need to reconstruct output tensors for fx_graph %s with graph key{%s}.',
                          self.name, graph_key)
+            self.set_stale_storages_ptr_exclude_ref_userinputs(ret, graph_key)
             return ret
 
         # reconstructing step 1: set alive output of last execution to stale storage.
@@ -1285,10 +1435,12 @@ class AclGraph(object):
         # Graph outputs may be freed by user, we just get tensor that still alive after last execution.
         stale_storage_set = set()
         for key, _ in self._graphs_meta.items():
-            for output_ref in self._graphs_meta[key].outputs_weakref:
+            idx_ref_with_userinput = self._graphs_meta[key].captured_output_idx_ref_with_userinput
+            for idx, output_ref in enumerate(self._graphs_meta[key].outputs_weakref):
                 ref = output_ref()
                 if ref is not None and isinstance(ref, torch.Tensor) and \
-                        ref.untyped_storage()._cdata in self.stale_storages_ptr:
+                        ref.untyped_storage()._cdata in self.stale_storages_ptr and \
+                        idx not in idx_ref_with_userinput:
                     stale_storage_set.add(ref.untyped_storage()._cdata)
         other_graph_stale_storages = list(stale_storage_set)
 
