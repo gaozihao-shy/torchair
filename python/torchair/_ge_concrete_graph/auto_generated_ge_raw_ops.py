@@ -79022,10 +79022,10 @@ def FlatQuant(
     op.input_desc.add().CopyFrom(kronecker_p2.desc)
     op.input_desc[-1].name = "kronecker_p2"
 
-
     # process attrs
     op.attr["clip_ratio"].f = clip_ratio
-    op.attr["dst_dtype"].f = dst_dtype
+    if dst_dtype is not None :
+        op.attr["dst_dtype"].f = dst_dtype
     # process outputs
     output_index = 0
     op.output_desc.add().name = "out"
