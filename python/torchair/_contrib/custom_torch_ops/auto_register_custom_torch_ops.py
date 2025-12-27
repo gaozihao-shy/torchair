@@ -22,6 +22,10 @@ m.define("npu_dequant_swiglu_quant(Tensor x, *, Tensor? weight_scale=None, Tenso
           bool activate_left=False, int quant_mode=0, int? dst_type=None, int? round_mode=None, \
           int? activate_dim=None, int swiglu_mode=0, float clamp_limit=7.0, float glu_alpha=1.702, \
           float glu_bias=1.0) -> (Tensor, Tensor)")
+m.define("npu_qkv_rms_norm_rope_cache(Tensor qkv, Tensor q_gamma, Tensor k_gamma, Tensor cos, Tensor sin, \
+          Tensor index, Tensor q_out, Tensor k_cache, Tensor v_cache, *, Tensor? k_scale=None, Tensor? v_scale=None, \
+          Tensor? k_offset=None, Tensor? v_offset=None, int[] qkv_size=[], int[] head_nums=[], float epsilon=1e-6, \
+          str cache_mode='PA_NZ', bool is_output_qkv=False) -> (Tensor, Tensor, Tensor, Tensor, Tensor, Tensor)")
 
 
 @impl(m, "npu_tome_merge", "PrivateUse1")
@@ -149,3 +153,31 @@ def npu_dequant_swiglu_quant_meta(x, *, weight_scale=None, activation_scale=None
     
     return (torch.empty(y_size, dtype=output_dtype, device=x.device),
             torch.empty(scale_size, dtype=torch.float32, device=x.device))
+
+@impl(m, "npu_qkv_rms_norm_rope_cache", "Meta")
+def npu_qkv_rms_norm_rope_cache_meta(qkv, q_gamma, k_gamma, cos, sin, index, q_out, k_cache, v_cache, *, k_scale=None,
+                                        v_scale=None, k_offset=None, v_offset=None, qkv_size=[], head_nums=[], epsilon=1e-6,
+                                        cache_mode='PA_NZ', is_output_qkv=False):
+    if qkv.dim() != 2:
+        raise RuntimeError("2D tensor expected for input qkv")
+    if q_gamma.dim() != 1:
+        raise RuntimeError("1D tensor expected for input q_gamma")
+    if k_gamma.dim() != 1:
+        raise RuntimeError("1D tensor expected for input k_gamma")
+    if cos.dim() != 2:
+        raise RuntimeError("2D tensor expected for input cos")
+    if sin.dim() != 2:
+        raise RuntimeError("2D tensor expected for input sin")
+    q_out_proto_size = []
+    k_cache_proto_size = []
+    v_cache_proto_size = []
+    q_out_proto_size.append(qkv.size(0))
+    k_cache_proto_size.append(qkv.size(0))
+    v_cache_proto_size.append(qkv.size(0))
+    q_out_proto_size.append(head_nums[0] * qkv_size[3])
+    k_cache_proto_size.append(head_nums[1] * qkv_size[3])
+    v_cache_proto_size.append(head_nums[2] * qkv_size[3])
+    return (torch.empty_like(q_out), torch.empty_like(k_cache), torch.empty_like(v_cache),
+            torch.empty(q_out_proto_size, dtype=qkv.dtype, device=qkv.device),
+            torch.empty(k_cache_proto_size, dtype=qkv.dtype, device=qkv.device),
+            torch.empty(v_cache_proto_size, dtype=qkv.dtype, device=qkv.device))
