@@ -283,7 +283,6 @@ class AclConcreteGraph(ConcreteGraphBase):
         # replace core limit call function nodes with torch_npu api
         replace_core_limit_nodes(self.fx_graph)
         observer.dump_gm(self.fx_graph, "graph_after_replace_core_limit_nodes")
-        
 
         logger.debug('after graph optimization, graph is %s', self.fx_graph.graph)
 
