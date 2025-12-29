@@ -8,22 +8,22 @@ from torch._C._distributed_c10d import ProcessGroup
 from torchair._ge_concrete_graph import ge_apis as ge
 from torchair._ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter
 from torchair._ge_concrete_graph.hcom_utils import get_group_name_and_record
-from torchair._ge_concrete_graph.utils import dtype_promote, normalize_reduceop_type
-from torchair.ge._ge_graph import Tensor, dont_prune_me
+from torchair.ge._ge_graph import Tensor
 
 from .hcom_allreduce import npu_define_lib
 
 op_send = npu_define_lib.define(
-    "_send(Tensor input_tensor, int? dst, int[] ranks, str pg_tag, int tag, int? group_dst=None) -> None")
+    "_send(Tensor input_tensor, int? dst, int[] ranks, str pg_tag, int tag, int? group_dst=None, int[] shape) -> None")
 
 
 def send_npu(
         tensor: torch.Tensor,
         dst: Optional[int] = None,
-        ranks: List[int] = [],
+        ranks: List[int] = None,
         pg_tag: str = "",
         tag: int = 0,
         group_dst: Optional[int] = None,
+        shape: List[int] = None,
 ):
     group = c10d._find_or_create_pg_by_ranks_and_tag(pg_tag, ranks, len(ranks))
     c10d.send(tensor, dst, group, tag, group_dst=group_dst)
@@ -33,10 +33,11 @@ def send_npu(
 def send_meta(
         tensor: torch.Tensor,
         dst: Optional[int] = None,
-        ranks: List[int] = [],
+        ranks: List[int] = None,
         pg_tag: str = "",
         tag: int = 0,
         group_dst: Optional[int] = None,
+        shape: List[int] = None,
 ):
     return None
 
@@ -49,10 +50,11 @@ npu_define_lib.impl(op_send, send_npu, 'PrivateUse1')
 def convert_send(
         tensor: Tensor,
         dst: Optional[int] = None,
-        ranks: List[int] = [],
+        ranks: List[int] = None,
         pg_tag: str = "",
         tag: int = 0,
         group_dst: Optional[int] = None,
+        shape: List[int] = None,
         meta_outputs: Any = None,
 ):
     group_name = get_group_name_and_record(pg_tag, ranks, len(ranks))
@@ -76,23 +78,24 @@ def npu_send_patch_dist(
     rank_list = torch.distributed.get_process_group_ranks(group)
     pg_tag = c10d._get_group_tag(group)
 
-    torch.ops.npu_define._send(tensor, dst, rank_list, pg_tag, tag, group_dst)
+    torch.ops.npu_define._send(tensor, dst, rank_list, pg_tag, tag, group_dst, tensor.shape)
 
 
 has_side_effect(torch.ops.npu_define._send.default)
 
 
 op_recv = npu_define_lib.define(
-    "_recv(Tensor out_tensor, int? src, int[] ranks, str pg_tag, int tag, int? group_src=None) -> Tensor")
+    "_recv(Tensor out_tensor, int? src, int[] ranks, str pg_tag, int tag, int? group_src=None, int[] shape) -> Tensor")
 
 
 def recv_npu(
         output_tensor: torch.Tensor,
         src: Optional[int] = None,
-        ranks: List[int] = [],
+        ranks: List[int] = None,
         pg_tag: str = "",
         tag: int = 0,
         group_src: Optional[int] = None,
+        shape: List[int] = None,
 ):
     pg = c10d._find_or_create_pg_by_ranks_and_tag(pg_tag, ranks, len(ranks))
     c10d.recv(output_tensor, src, group=pg, tag=tag, group_src=group_src)
@@ -102,10 +105,11 @@ def recv_npu(
 def recv_meta(
         tensor: torch.Tensor,
         src: Optional[int] = None,
-        ranks: List[int] = [],
+        ranks: List[int] = None,
         pg_tag: str = "",
         tag: int = 0,
         group_src: Optional[int] = None,
+        shape: List[int] = None,
 ):
     out_size = list(tensor.size())
     return tensor.new_empty(out_size)
@@ -119,10 +123,11 @@ npu_define_lib.impl(op_recv, recv_npu, 'PrivateUse1')
 def convert_recv(
         tensor: Tensor,
         src: Optional[int] = None,
-        ranks: List[int] = [],
+        ranks: List[int] = None,
         pg_tag: str = "",
         tag: int = 0,
         group_src: Optional[int] = None,
+        shape: List[int] = None,
         meta_outputs: Any = None,
 ):
     group_name = get_group_name_and_record(pg_tag, ranks, len(ranks))
@@ -147,5 +152,5 @@ def npu_recv_patch_dist(
     rank_list = torch.distributed.get_process_group_ranks(group)
     pg_tag = c10d._get_group_tag(group)
 
-    out = torch.ops.npu_define._recv(out_tensor, src, rank_list, pg_tag, tag, group_src)
+    out = torch.ops.npu_define._recv(out_tensor, src, rank_list, pg_tag, tag, group_src, out_tensor.shape)
     out_tensor.copy_(out)
