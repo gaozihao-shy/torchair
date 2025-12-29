@@ -52,6 +52,8 @@ class AclGraphSt(unittest.TestCase):
         self.original_torch_npu_module = patch_torch_npu_module(self.stub_module)
         from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
         self.call_bak = AclConcreteGraph.__call__
+        from torchair.npu_fx_compiler import _CompiledFxGraph
+        self.cfg_call_bak = _CompiledFxGraph.__call__
         return super().setUp()
 
     def tearDown(self) -> None:
@@ -60,6 +62,8 @@ class AclGraphSt(unittest.TestCase):
         sys.modules['torch_npu'] = self.original_torch_npu_module
         from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
         AclConcreteGraph.__call__ = self.call_bak
+        from torchair.npu_fx_compiler import _CompiledFxGraph
+        _CompiledFxGraph.__call__ = self.cfg_call_bak
         return super().tearDown()
 
     def test_aclgraph_capture_and_replay(self):
@@ -3026,6 +3030,129 @@ class AclGraphSt(unittest.TestCase):
             f"Expect that warning 'recompiled, set torch._logging.set_logs(recompiles=True) for details'"
             f"not found in logs: {stdout.getvalue()}"
         )
+
+    def test_aclgraph_scope_with_post_pass(self):
+        import functools
+        from typing import Callable
+
+        class Network(torch.nn.Module):
+            def __init__(self):
+                super(Network, self).__init__()
+                self.relu = torch.nn.ReLU()
+
+            def forward(self, x, y, z):
+                sqrt_01 = torch.sqrt(x)
+                softmax_01 = torch.softmax(sqrt_01, dim=-1)
+                abs_01 = torch.abs(softmax_01)
+                split_01, split_02 = torch.split(abs_01, split_size_or_sections=[6, 6], dim=0)
+                matmul_01 = torch.matmul(split_01, y)
+                add_01 = torch.add(split_02, matmul_01)
+                concat_01 = torch.cat([add_01, z], dim=0)
+                relu_01 = self.relu(concat_01)
+                transpose_01 = torch.transpose(relu_01, 0, 1)
+                return transpose_01
+
+        def parallel_abs_sub_1(gm, example_inputs, config: torchair.CompilerConfig):
+            fx_graph = gm.graph
+            for node in fx_graph.nodes:
+                if node.op == "call_function" and node.target == torch.ops.aten.sqrt.default:
+                    with fx_graph.inserting_before(node):
+                        fx_graph.call_function(torch.ops.air.scope_enter.default, args=(
+                            ["_user_stream_label"], ["stream0"]))
+
+                if node.op == "call_function" and node.target == torch.ops.aten.add.Tensor:
+                    with fx_graph.inserting_after(node):
+                        fx_graph.call_function(
+                            torch.ops.air.scope_exit.default, args=())
+
+        def parallel_abs_sub_2(gm, example_inputs, config: torchair.CompilerConfig):
+            fx_graph = gm.graph
+            for node in fx_graph.nodes:
+                if node.op == "call_function" and node.target == torch.ops.aten._softmax.default:
+                    with fx_graph.inserting_before(node):
+                        fx_graph.call_function(torch.ops.air.scope_enter.default, args=(
+                            ["_user_stream_label"], ["stream1"]))
+
+                if node.op == "call_function" and node.target == torch.ops.aten.split_with_sizes.default:
+                    with fx_graph.inserting_after(node):
+                        fx_graph.call_function(torch.ops.air.scope_exit.default, args=())
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.aclgraph.clone_input = False
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        config.post_grad_custom_pre_pass = parallel_abs_sub_1  # parallel_abs_sub将在torchair优化原生fx图前执行
+        config.post_grad_custom_post_pass = parallel_abs_sub_2 # parallel_abs_sub将在torchair优化原生fx图后执
+        npu_backend = torchair.get_npu_backend(compiler_config=config)
+
+        # 以下结果为大模型推理结果
+        input0 = torch.randn(12, 6, dtype=torch.float32)
+        input1 = torch.randn(6, 6, dtype=torch.float32)
+        input2 = torch.randn(12, 6, dtype=torch.float32)
+
+        npu_mode = Network()
+
+        fx_forward = """def forward(*args, node_info=[], is_capturing: bool = False):
+    arg0_1, arg1_1, arg2_1 = args
+    global _GLOBAL_USER_TAG_TO_STREAM
+
+    tagged_event_record_default = torch.ops.air.tagged_event_record.default('graph_1_arg0_1', True)
+    scope_enter_default = torch.ops.air.scope_enter.default(['_user_stream_label'], ['stream0'], need_execute = True)
+    with torch.npu.stream(_GLOBAL_USER_TAG_TO_STREAM['stream0']):
+        tagged_event_wait_default = torch.ops.air.tagged_event_wait.default('graph_1_arg0_1', True)
+        sqrt = torch.ops.aten.sqrt.default(arg0_1);  arg0_1 = None
+        scope_enter_default_1 = torch.ops.air.scope_enter.default(['_user_stream_label'], ['stream1'], need_execute = True)
+        with torch.npu.stream(_GLOBAL_USER_TAG_TO_STREAM['stream1']):
+            tagged_event_wait_default_1 = torch.ops.air.tagged_event_wait.default('graph_1_arg0_1', True)
+            _softmax = torch.ops.aten._softmax.default(sqrt, -1, False);  sqrt = None
+            abs_1 = torch.ops.aten.abs.default(_softmax);  _softmax = None
+            split_with_sizes = torch.ops.aten.split_with_sizes.default(abs_1, [6, 6]);  abs_1 = None
+            tagged_event_record_default_1 = torch.ops.air.tagged_event_record.default('graph_1_scope_exit_default_1', True)
+            scope_exit_default_1 = torch.ops.air.scope_exit.default(need_execute = True)
+        getitem = split_with_sizes[0]
+        getitem_1 = split_with_sizes[1];  split_with_sizes = None
+        mm = torch.ops.aten.mm.default(getitem, arg1_1);  getitem = arg1_1 = None
+        add = torch.ops.aten.add.Tensor(getitem_1, mm);  getitem_1 = mm = None
+        tagged_event_record_default_2 = torch.ops.air.tagged_event_record.default('graph_1_scope_exit_default', True)
+        scope_exit_default = torch.ops.air.scope_exit.default(need_execute = True)
+    cat = torch.ops.aten.cat.default([add, arg2_1]);  add = arg2_1 = None
+    relu = torch.ops.aten.relu.default(cat);  cat = None
+    transpose = torch.ops.aten.transpose.int(relu, 0, 1);  relu = None
+    tagged_event_wait_default_2 = torch.ops.air.tagged_event_wait.default('graph_1_scope_exit_default_1', True)
+    tagged_event_wait_default_3 = torch.ops.air.tagged_event_wait.default('graph_1_scope_exit_default', True)
+    return (transpose,)
+        """
+
+        def wrapper_call(original_method: Callable, fx_forward) -> Callable:
+            @functools.wraps(original_method)
+            def wrapped_method(self, *args, **kwargs):
+                fx_forward_actual = self.runner.fx_forward
+                try:
+                    # 创建测试用例实例进行断言
+                    test_case = unittest.TestCase()
+                    test_case.maxDiff = None
+                    test_case.assertMultiLineEqual(fx_forward_actual.strip(), fx_forward.strip())
+                    logger.debug("fx_forward is correct.")
+                except AssertionError as e:
+                    # 显示详细的差异信息
+                    logger.debug(f"fx_forward is incorrect. e:{e}")
+                # 执行原始逻辑
+                result = original_method(self, *args, **kwargs)
+                return result
+            return wrapped_method
+
+        from torchair.npu_fx_compiler import _CompiledFxGraph
+        _CompiledFxGraph.__call__ = wrapper_call(_CompiledFxGraph.__call__, fx_forward)
+
+        npu_mode = torch.compile(npu_mode, fullgraph=True, backend=npu_backend, dynamic=False)
+
+        with capture_logger() as stdout:
+            npu_mode(input0, input1, input2)
+
+        self.assertTrue(
+            "fx_forward is correct." in stdout.getvalue(),
+            f"Expect that 'fx_forward is correct.'"
+            f"not found in logs: {stdout.getvalue()}")
 
 
 if __name__ == '__main__':
