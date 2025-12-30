@@ -335,7 +335,9 @@ def infer_and_gen_sym_shape(target, args, kwargs, ge_outputs, ops):
         infer_sym_shape(op, syms_ctx)
 
         inputs_str = ', '.join([str(syms_ctx[input_name]) for input_name in op.input])
-        outputs_str = ', '.join([str(syms_ctx[ge.Tensor(op, i).tensor]) for i in range(len(op.output_desc))])
+        outputs_str = ', '.join([str(syms_ctx[ge.Tensor(op, i).tensor]) 
+                                 if ge.Tensor(op, i).tensor in syms_ctx else 'UndefinedTensor()' 
+                                 for i in range(len(op.output_desc))])
 
         logger.debug(f"Infer {op.name}({op.type}): {inputs_str} -> {outputs_str}")
 
@@ -358,7 +360,16 @@ def infer_and_gen_sym_shape(target, args, kwargs, ge_outputs, ops):
         if is_builtin_ge_op(op):
             continue
         inputs = [syms_ctx[input_name] for input_name in op.input]
-        output_sym_tensors = [syms_ctx[ge.Tensor(op, i).tensor] for i in range(len(op.output_desc))]
+        output_sym_tensors = []
+        for i in range(len(op.output_desc)):
+            if ge.Tensor(op, i).tensor in syms_ctx:
+                output_sym_tensors.append(syms_ctx[ge.Tensor(op, i).tensor])
+            elif op.output_desc[i].name in [input_desc.name for input_desc in op.input_desc]:
+                # 获取ref输入对应的输出
+                ref_input_index = [input_desc.name for input_desc in op.input_desc].index(op.output_desc[i].name)
+                output_sym_tensors.append(syms_ctx[op.input[ref_input_index]])
+            else:
+                raise RuntimeError(f"Can't find output:{op.output_desc[i]} of op:{op.name} in syms_ctx")
 
         if not all([t.is_defined_sym_tensor() for t in output_sym_tensors]):
             continue
