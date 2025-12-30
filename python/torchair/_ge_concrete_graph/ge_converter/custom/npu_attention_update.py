@@ -8,5 +8,4 @@ def conveter_npu_attention_update_default(
         update_type: int,
         meta_outputs: TensorSpec = None):
 
-    sp = len(lse)
-    return ge.AttentionUpdate(lse, local_out, update_type=update_type, sp=sp)
+    return ge.AttentionUpdate(lse, local_out, update_type=update_type)
