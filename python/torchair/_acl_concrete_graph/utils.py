@@ -229,10 +229,11 @@ def is_op_input_base_format(tensor) -> bool:
         logger.info(f'The internal format will only be enabled in a torch npu env.'
                     'When there is no torch_npu in the env, skip internal format check.')
         return False
-    torch_npu_module = sys.modules['torch_npu']
-    npu_format = torch_npu_module.get_npu_format(tensor)
-    if npu_format not in _BASE_FORMAT_GET:
-        return False
+    if tensor.is_npu:
+        torch_npu_module = sys.modules['torch_npu']
+        npu_format = torch_npu_module.get_npu_format(tensor)
+        if npu_format not in _BASE_FORMAT_GET:
+            return False
     return True
 
 
