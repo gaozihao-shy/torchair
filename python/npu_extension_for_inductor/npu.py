@@ -602,6 +602,7 @@ class NPUScheduling(BaseScheduling):
     def __init__(self, scheduler):
         super().__init__(scheduler)
         self._fuse_judge = TritonScheduling(scheduler)
+        self._kernel_cache: Dict[str, NPUKernel] = dict()
 
     def can_fuse_vertical(self, node1: BaseSchedulerNode, node2: BaseSchedulerNode):
         return self._fuse_judge.can_fuse_vertical(node1, node2) and False
@@ -636,14 +637,24 @@ class NPUScheduling(BaseScheduling):
         logging.debug("Generating kernel for fused:\n%s", "\n".join(comments))
         kernel = NPUKernel(nodes, comments=comments).tracing_asc()
 
+        list(map(kernel.args.input, kernel.fused_graph.inputs))
+        list(map(kernel.args.output, kernel.fused_graph.outputs))
+        arg_defs, call_args, precompile_args, arg_types = kernel.args.python_argdefs()
+        used_sizes = list(kernel.fused_graph.size_vars)
+        call_args.extend(used_sizes)
+
+        cache_hint = kernel.fused_graph.codegen("cache_hint").getvalue()
+        cache_kernel = self._kernel_cache.get(cache_hint, None)
+        if cache_kernel is not None:
+            logging.debug("Reuse cached kernel %s for %s", cache_kernel.kernel_name, kernel.kernel_name)
+            wrapper.writeline(wrapper.wrap_kernel_call(cache_kernel.kernel_name, [str(v) for v in call_args]))
+            return
+
         wrapper.header.splice("\n\n")
         wrapper.header.splice(kernel.codegen())
 
-        arg_defs, call_args, precompile_args, arg_types = kernel.args.python_argdefs()
-
-        used_sizes = list(kernel.fused_graph.size_vars)
-        call_args.extend(used_sizes)
         wrapper.writeline(wrapper.wrap_kernel_call(kernel.kernel_name, [str(v) for v in call_args]))
+        self._kernel_cache[cache_hint] = kernel
 
         from torch._inductor import config
         if config.trace.enabled:
