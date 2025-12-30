@@ -78990,7 +78990,7 @@ def FlatQuant(
     kronecker_p1: Tensor,
     kronecker_p2: Tensor, *,
     clip_ratio: float = 1.000000,
-    dst_dtype: int = None,
+    dst_dtype: int = 3,
     dependencies=[],
     node_name=None):
     """REG_OP(FlatQuant)\n
@@ -78998,7 +78998,7 @@ def FlatQuant(
     .INPUT(kronecker_p1, TensorType({DT_FLOAT16, DT_BF16}))\n
     .INPUT(kronecker_p2, TensorType({DT_FLOAT16, DT_BF16}))\n
     .ATTR(clip_ratio, Float, 1.000000)\n
-    .ATTR(dst_type, int, DT_INT4)\n
+    .ATTR(dst_type, int, DT_INT32)\n
     .OUTPUT(out, TensorType({DT_INT4}))\n
     .OUTPUT(quant_scale, TensorType({DT_FLOAT32}))\n
     """
@@ -79024,8 +79024,7 @@ def FlatQuant(
 
     # process attrs
     op.attr["clip_ratio"].f = clip_ratio
-    if dst_dtype is not None :
-        op.attr["dst_dtype"].f = dst_dtype
+    op.attr["dst_dtype"].i = dst_dtype
     # process outputs
     output_index = 0
     op.output_desc.add().name = "out"
@@ -80726,7 +80725,7 @@ def MoeDistributeDispatchV2(x: Tensor, expert_ids: Tensor, scales: Optional[Tens
                             moe_expert_num: int, group_tp: str = "", tp_world_size: int = 0, tp_rank_id: int = 0,
                             expert_shard_type: int = 0, shared_expert_num: int = 1, shared_expert_rank_num: int = 0,
                             quant_mode: int = 0, global_bs: int = 0, expert_token_nums_type: int = 1,
-                            comm_alg: str = "", zero_expert_num: int = 0, copy_expert_num: int = 0, const_expert_num: int = 0, dependencies=[], node_name=None):
+                            comm_alg: str = "", zero_expert_num: int = 0, copy_expert_num: int = 0, const_expert_num: int = 0, y_dtype: int = 0, dependencies=[], node_name=None):
     """REG_OP(MoeDistributeDispatchV2)\n
     .INPUT(x, TensorType({DT_BF16, DT_FLOAT16}))\n
     .INPUT(expert_ids, TensorType({DT_INT32}))\n
