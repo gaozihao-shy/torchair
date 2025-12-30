@@ -3,6 +3,8 @@ import warnings
 import subprocess
 from pathlib import Path
 import datetime
+import hashlib 
+import shutil 
 
 import torch
 import torch.distributed as dist
@@ -12,6 +14,7 @@ from torchair.core.utils import logger
 
 _uninstall_paths = []
 _local_gloo_groups = None
+_COMPILED_OP_SET = set()
 
 
 def compile_static_kernel(fx_func, *args, build_dir=None, **kwargs):
@@ -42,8 +45,12 @@ def compile_static_kernel(fx_func, *args, build_dir=None, **kwargs):
 
     opcompile_dirs = [d for d in result_root.iterdir() if d.is_dir() and d.name.endswith("_opcompile")]
     if opcompile_dirs:
-        chosen_dir = opcompile_dirs[0]
-        logger.debug(f"Using opcompile directory: {chosen_dir}")
+        static_compile_dir = get_static_compile_dir(opcompile_dirs[0])
+        if not any(static_compile_dir.iterdir()):
+            logger.debug(f"No uncompiled operators found in {static_compile_dir}")
+            return
+        chosen_dir = static_compile_dir
+        logger.debug(f"Using static compile directory: {chosen_dir}")
     else:
         debug_dirs = [d for d in result_root.iterdir() if d.is_dir() and d.name.endswith("_debug")]
         if not debug_dirs:
@@ -279,3 +286,34 @@ def safe_resolve_output_dir(build_dir: str):
         raise RuntimeError(f"failed to create output directory {result_root}: {e}") from e
 
     return result_root
+
+
+def get_static_compile_dir(opcompile_dir: Path) -> Path:
+    result_root = opcompile_dir.parent
+    static_compile_dir = result_root / f"{os.getpid()}_static_compile"
+    try:
+        static_compile_dir.mkdir(exist_ok=True)
+    except (PermissionError, OSError) as e:
+        raise RuntimeError(f"failed to create static compiled directory {result_root}: {e}") from e
+    
+    op_files = [f for f in opcompile_dir.iterdir() if f.is_file() and f.suffix == ".json"]
+    for op_json in op_files:
+        op_hash = get_op_hash(op_json)
+        if op_hash not in _COMPILED_OP_SET:
+            try:
+                shutil.copy2(op_json, static_compile_dir / op_json.name)
+            except Exception as e:
+                logger.error(f"Failed to copy {op_json} to {static_compile_dir}: {e}")
+                continue
+            _COMPILED_OP_SET.add(op_hash)
+        else:
+            logger.debug(f"operator defined in {op_json.name} was already compiled, skipping static compilation.")
+    return static_compile_dir
+
+
+def get_op_hash(op_json: Path, algo: str = "sha256") -> str:
+    """
+    Compute a content hash for an operator JSON file.
+    """
+    data = op_json.read_bytes()
+    return hashlib.new(algo, data).hexdigest()
