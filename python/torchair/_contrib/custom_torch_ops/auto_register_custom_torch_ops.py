@@ -23,6 +23,7 @@ m.define("npu_dequant_swiglu_quant(Tensor x, *, Tensor? weight_scale=None, Tenso
           int? activate_dim=None, int swiglu_mode=0, float clamp_limit=7.0, float glu_alpha=1.702, \
           float glu_bias=1.0) -> (Tensor, Tensor)")
 
+
 @impl(m, "npu_tome_merge", "PrivateUse1")
 def plug_npu_tome_merge(
         token_a: torch.Tensor,
