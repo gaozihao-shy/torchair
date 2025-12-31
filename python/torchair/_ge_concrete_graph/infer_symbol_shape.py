@@ -361,15 +361,15 @@ def infer_and_gen_sym_shape(target, args, kwargs, ge_outputs, ops):
             continue
         inputs = [syms_ctx[input_name] for input_name in op.input]
         output_sym_tensors = []
-        for i in range(len(op.output_desc)):
+        for i, output_desc in enumerate(op.output_desc):
             if ge.Tensor(op, i).tensor in syms_ctx:
                 output_sym_tensors.append(syms_ctx[ge.Tensor(op, i).tensor])
-            elif op.output_desc[i].name in [input_desc.name for input_desc in op.input_desc]:
+            elif output_desc.name in [input_desc.name for input_desc in op.input_desc]:
                 # 获取ref输入对应的输出
-                ref_input_index = [input_desc.name for input_desc in op.input_desc].index(op.output_desc[i].name)
+                ref_input_index = [input_desc.name for input_desc in op.input_desc].index(output_desc.name)
                 output_sym_tensors.append(syms_ctx[op.input[ref_input_index]])
             else:
-                raise RuntimeError(f"Can't find output:{op.output_desc[i]} of op:{op.name} in syms_ctx")
+                raise RuntimeError(f"Can't find output:{output_desc.name} of op:{op.name} in syms_ctx") 
 
         if not all([t.is_defined_sym_tensor() for t in output_sym_tensors]):
             continue
