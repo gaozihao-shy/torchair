@@ -43834,6 +43834,44 @@ def RotaryPositionEmbedding(x: Tensor, cos: Tensor, sin: Tensor, *, mode: int = 
         .output("y", "DT_FLOAT16, DT_FLOAT, DT_BFLOAT16")
     )
 
+# This api is auto-generated from IR MatrixTransformRope
+@auto_convert_to_tensor([False, False, False], [False, False, False])
+def MatrixTransformRope(x: Tensor, cos: Tensor, sin: Tensor, rotate: Tensor, *, dependencies = [], node_name = None):
+    """REG_OP(MatrixTransformRope)\n
+.INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BFLOAT16}))\n
+.INPUT(cos, TensorType({DT_FLOAT16, DT_FLOAT, DT_BFLOAT16}))\n
+.INPUT(sin, TensorType({DT_FLOAT16, DT_FLOAT, DT_BFLOAT16}))\n
+.INPUT(rotate, TensorType({DT_FLOAT16, DT_FLOAT, DT_BFLOAT16}))\n
+.OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BFLOAT16}))\n
+.ATTR(mode, Int, 0)\n
+"""
+
+    # process inputs
+    inputs = {
+        "x": x,
+        "cos": cos,
+        "sin": sin,
+        "rotate": rotate,
+    }
+
+    # process outputs
+    outputs = [
+    "y",
+    ]
+
+    return ge_op(
+        op_type="MatrixTransformRope",
+        inputs=inputs,
+        outputs=outputs,
+        dependencies=dependencies,
+        ir=IrDef("MatrixTransformRope") \
+        .input("x", "DT_FLOAT16, DT_FLOAT, DT_BFLOAT16") \
+        .input("cos", "DT_FLOAT16, DT_FLOAT, DT_BFLOAT16") \
+        .input("sin", "DT_FLOAT16, DT_FLOAT, DT_BFLOAT16") \
+        .input("rotate", "DT_FLOAT16, DT_FLOAT, DT_BFLOAT16") \
+        .output("y", "DT_FLOAT16, DT_FLOAT, DT_BFLOAT16")
+    )
+
 
 # This api is auto-generated from IR RotaryPositionEmbeddingGrad
 @auto_convert_to_tensor([False, False, False, False], [False, False, False, False])
