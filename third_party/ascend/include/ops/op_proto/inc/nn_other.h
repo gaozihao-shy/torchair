@@ -69,6 +69,34 @@ REG_OP(RotaryMulGrad)
  * @li x: A 4D tensor which rotary position embedding is applied, format supports ND, and data type must be float16, float or bfloat16.
  * @li cos: A 4D tensor which is "cos" in rotary position embedding, format supports ND, data type must be the same as "x", and shape must be the same as "sin".
  * @li sin: A 4D tensor which is "sin" in rotary position embedding, format supports ND, data type must be the same as "x", and shape must be the same as "cos".
+ * @li rotate: A 2D tensor which is the transformation matrix for position transformation of the "x" in rotary position embedding, format supports ND, data type must be the same as "x", both dimensions are the same and equal to the last dimension of "x".
+ * @par Outputs:
+ * y: A 4D tensor which is the result of rotary position embedding, format supports ND, data type must be the same as "x", and shape must be the same as "x".
+ * @attention Constraints:
+ * Let (B, S, N, D) represents the shape of the 4-D input "x". Under this representation, the shape constraints of each parameter can be described as follows:
+ * @li The D of "x", "cos", "sin", "rotate" and "y" must be equal.
+ * @li B, S, N of "cos" and "sin" must meet one of the following four conditions:
+ *  - B, S, N are 1, means the shape is (1, 1, 1, D).
+ *  - B, S, N are the same as that of "x", means the shape is (B, S, N, D).
+ *  - One of S and N is 1, the remaining one dimension and B are the same as that of "x", means the shape is (B, 1, N, D) or (B, S, 1, D).
+ *  - Two of B, S and N are 1, the remaining one dimension is the same as that of "x", means the shape is (1, 1, N, D), (1, S, 1, D) or (B, 1, 1, D).
+ * @li The shape for rotate should be (D, D).
+ * Rotate does not support back propagation.
+ */
+REG_OP(MatrixTransformRope)
+    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BFLOAT16}))
+    .INPUT(cos, TensorType({DT_FLOAT16, DT_FLOAT, DT_BFLOAT16}))
+    .INPUT(sin, TensorType({DT_FLOAT16, DT_FLOAT, DT_BFLOAT16}))
+    .INPUT(rotate, TensorType({DT_FLOAT16, DT_FLOAT, DT_BFLOAT16}))
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BFLOAT16}))
+    .OP_END_FACTORY_REG(MatrixTransformRope)
+
+/**
+ * @brief Apply rotary position embedding for a single tensor.
+ * @par Inputs:
+ * @li x: A 4D tensor which rotary position embedding is applied, format supports ND, and data type must be float16, float or bfloat16.
+ * @li cos: A 4D tensor which is "cos" in rotary position embedding, format supports ND, data type must be the same as "x", and shape must be the same as "sin".
+ * @li sin: A 4D tensor which is "sin" in rotary position embedding, format supports ND, data type must be the same as "x", and shape must be the same as "cos".
  * @par Outputs:
  * y: A 4D tensor which is the result of rotary position embedding, format supports ND, data type must be the same as "x", and shape must be the same as "x".
  * @par Attributes:
