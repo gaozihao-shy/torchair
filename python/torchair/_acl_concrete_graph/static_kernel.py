@@ -62,7 +62,7 @@ def compile_static_kernel(fx_func, *args, build_dir=None, **kwargs):
         "-p", str(chosen_dir),
         "-v", _torchair.GetSocName(),
         "-l", "info",
-        "-j", "4",
+        "-j", _compute_opc_compile_jobs(),
         "-o", str(result_root),
     ]
     try:
@@ -279,3 +279,30 @@ def safe_resolve_output_dir(build_dir: str):
         raise RuntimeError(f"failed to create output directory {result_root}: {e}") from e
 
     return result_root
+
+
+def _compute_opc_compile_jobs():
+    num_cpus = os.cpu_count() or 1
+    default = 16
+    if _is_single_card():
+        number_of_devices = 1
+    else:
+        try:
+            number_of_devices = int(os.environ['LOCAL_WORLD_SIZE'])
+        except KeyError as e:
+            raise RuntimeError(f"missing environment variable {e.args[0]}, cannot compute opc compile jobs") from e
+        except ValueError as e:
+            raise RuntimeError("environment variables LOCAL_WORLD_SIZE must be integers") from e
+        except Exception as e:
+            logger.warning(f"get LOCAL_WORLD_SIZE failed: {e}")
+
+        if number_of_devices <= 0:
+            raise RuntimeError("LOCAL_WORLD_SIZE must be > 0")
+    try:
+        jobs = int(num_cpus // int(number_of_devices))
+    except (ZeroDivisionError, TypeError, ValueError):
+        return str(default)
+
+    if jobs < 1 or jobs > num_cpus:
+        return default
+    return str(jobs)
