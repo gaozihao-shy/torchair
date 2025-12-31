@@ -283,7 +283,7 @@ def safe_resolve_output_dir(build_dir: str):
 
 def _compute_opc_compile_jobs():
     num_cpus = os.cpu_count() or 1
-    default = 4
+    default = 16
     if _is_single_card():
         number_of_devices = 1
     else:
