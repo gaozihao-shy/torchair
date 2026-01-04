@@ -663,7 +663,8 @@ class _NpuFxCompiler:
 
                     return self.runner(*args, **kwargs)
 
-            if self.config.experimental_config.aclgraph._aclnn_static_shape_kernel:
+            if self.config.experimental_config.aclgraph._aclnn_static_shape_kernel and \
+                self.config.mode.value == "reduce-overhead":
                 all_sym_index = list(set(concrete_graph._all_sym_input_idx.values()))
                 all_sym_index.sort()
                 return _StaticKernelRunner(

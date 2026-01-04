@@ -1,5 +1,7 @@
 __all__ = []
 
+from typing import Optional
+
 from torchair.configs._option_base import OptionValue, IntRangeValue, StrOptionValue
 from torchair.configs._option_base import NpuBaseConfig
 
@@ -56,9 +58,11 @@ class _AclGraphExperimentalConfig(NpuBaseConfig):
 
         super(_AclGraphExperimentalConfig, self).__init__()
 
-    def as_dict(self):
+    def as_dict(self, mode: Optional[str] = "max-autotune"):
         global_aclgraph_experimental_options = {}
         local_aclgraph_experimental_options = {}
+        if mode == "max-autotune":
+            return local_aclgraph_experimental_options, global_aclgraph_experimental_options
 
         # The parameters "_aclnn_static_shape_kernel"and "_aclnn_static_shape_kernel_build_dir" will be ignored
         # if the "_aclnn_static_shape_kernel" parameter is set to False("0").
