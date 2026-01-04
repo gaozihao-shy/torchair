@@ -146,6 +146,16 @@ if hasattr(torch.ops.npu, "npu_mla_prolog_v3"):
             )
     })
 
+if hasattr(torch.ops.npu, "npu_add_rms_norm_v2"):
+    inplaceable_npu_ops.update({
+        torch.ops.npu.npu_add_rms_norm_v2_functional.default:
+            InplaceableNpuOp(
+                inplace_op=torch.ops.npu.npu_add_rms_norm_v2.default,
+                mutated_arg=[0, 1],
+                extra_check=check_multi_stream_for_multi_reinplace,
+            )
+    })
+
 
 def get_storage(t: torch.Tensor) -> int:
     return t.untyped_storage()._cdata
@@ -974,34 +984,38 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
         if node.op != "call_function":
             continue
         
-        # ===================== 统一识别算子类型并构建参数列表 =====================
-        mutated_args = []  # [(参数标识, 参数节点), ...]
-        input_output_map = {}  # {参数标识: 输出下标}
+        # Identify operator type and build mutated arguments list.
+        # This unified identification step supports:
+        # - Single inplace ops (original logic)
+        # - Custom multi-inplace ops (configured in inplaceable_npu_ops)
+        # - Auto-functionalized ops v1/v2 (from functionalization pass)
+        mutated_args = []  # [(arg_key, arg_node), ...] where arg_key is index or name
+        input_output_map = {}  # {arg_key: output_index} mapping input args to output positions
         stream_check_func = None
         is_auto_func = False
         is_multi_inplace = False
         npu_op_config = None
         
-        # 1. 自动函数化算子 v2
+        # (1) Auto-functionalized operator v2
+        # For auto_functionalized_v2, output structure is (*out, *all_bases_new_update)
+        # where out is the original op's output, and all_bases_new_update contains
+        # updated versions of all base tensors (including None placeholders).
+        # The base at index i in all_bases corresponds to output at size(out) + i.
         if node.target == auto_func_v2_target:
             is_auto_func = True
             all_bases = node.kwargs.get("_all_bases", [])
             if not all_bases:
                 continue
+            # Only process fx.Node bases (skip None placeholders)
             mutated_arg_indices = [i for i, base in enumerate(all_bases) if isinstance(base, fx.Node)]
             mutated_args = [(i, all_bases[i]) for i in mutated_arg_indices]
             
-            # 输入输出映射：对于 auto_functionalized_v2，输出结构是 (*out, *all_bases_new_update)
-            # 其中 out 是原始操作的输出，all_bases_new_update 是所有 bases 的更新版本
-            # base 在 all_bases 中的索引 i 对应的输出位置是 size(out) + i
-            # 即输出在最后 len(all_bases) 个位置，按 all_bases 的顺序
-            # 注意：即使某些 base 不是 fx.Node，输出位置仍然按照 all_bases 的完整索引计算
+            # Build input-output mapping.
+            # Output positions are calculated using the full length of all_bases
+            # (including None placeholders) to maintain index consistency.
             node_flattened = pytree.tree_leaves(node.meta["fake_result"])
             total_outputs = len(node_flattened)
-            n_all_bases = len(all_bases)
-            # 输出在最后 n_all_bases 个位置（对应所有 bases 的更新版本，包括非 fx.Node 的）
-            # 对于每个 mutated_arg_index，对应的输出位置是 size(out) + mutated_arg_index
-            # 其中 size(out) = total_outputs - n_all_bases
+            n_all_bases = len(all_bases)  # Includes None placeholders
             base_output_start = total_outputs - n_all_bases
             input_output_map = {
                 idx: base_output_start + idx
@@ -1010,7 +1024,11 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
             
             stream_check_func = lambda n, arg: check_multi_stream_for_auto_functionalize(n, arg)
         
-        # 2. 自动函数化算子 v1
+        # (2) Auto-functionalized operator v1
+        # For auto_functionalized v1, output structure is similar to v2:
+        # outputs are in the last n_inplace positions, corresponding to updated
+        # versions of mutable arguments. Note that tensors_to_clone already filters
+        # None values, so mutated_kwargs order matches output positions.
         elif node.target == auto_func_v1_target:
             is_auto_func = True
             from torch._higher_order_ops.auto_functionalize import get_mutable_args
@@ -1019,31 +1037,29 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
             mutated_kwargs = [t for t in tensors_to_clone if node.kwargs.get(t) is not None]
             mutated_args = [(name, node.kwargs[name]) for name in mutated_kwargs]
             
-            # 输入输出映射：对于 auto_functionalized，输出结构类似 v2
-            # 输出在最后 n_inplace 个位置，对应所有可变参数的更新版本
-            # 注意：对于 v1，tensors_to_clone 已经过滤了 None，所以 mutated_kwargs 的顺序
-            # 对应输出在最后 n_inplace 个位置的顺序
+            # Build input-output mapping using argument names.
             node_flattened = pytree.tree_leaves(node.meta["fake_result"])
             total_outputs = len(node_flattened)
             n_inplace = len(mutated_kwargs)
-            # 输出在最后 n_inplace 个位置
             output_indices = list(range(total_outputs - n_inplace, total_outputs))
             input_output_map = dict(zip(mutated_kwargs, output_indices))
             
             stream_check_func = lambda n, arg: check_multi_stream_for_auto_functionalize(n, arg)
         
-        # 3. 自定义多原地算子
+        # (3) Custom multi-inplace operator
+        # For custom multi-inplace ops, output structure is (*out, *mutated_args_new)
+        # where outputs for mutated args are in the last n_inplace positions.
         elif node.target in inplaceable_npu_ops:
             is_multi_inplace = True
             npu_op_config = inplaceable_npu_ops[node.target]
             mutated_arg_indices = npu_op_config.mutated_arg
             
-            # 基础校验：下标合法性
+            # Validate argument indices
             if not all(0 <= idx < len(node.args) for idx in mutated_arg_indices):
                 continue
             mutated_args = [(idx, node.args[idx]) for idx in mutated_arg_indices]
             
-            # 输入输出映射：输出在最后 n_inplace 个位置
+            # Build input-output mapping.
             node_flattened = pytree.tree_leaves(node.meta["fake_result"])
             total_outputs = len(node_flattened)
             n_inplace = len(mutated_arg_indices)
@@ -1052,7 +1068,7 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
             
             stream_check_func = lambda n, arg: npu_op_config.extra_check(n)
         
-        # 4. 单原地算子（原始逻辑）
+        # (4) Single inplace operator (original logic)
         elif isinstance(node.target, torch._ops.OpOverload):
             if len(node.target._schema.arguments) < 1:
                 continue
@@ -1061,29 +1077,32 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
             
             self_arg = node.args[0]
             mutated_args = [(0, self_arg)]
-            input_output_map = {0: 0}
+            input_output_map = {0: 0}  # For single inplace, input and output are at same position
             stream_check_func = lambda n, arg: check_multi_stream_for_single_reinplace(n)
         
-        # 无有效mutated参数，跳过
+        # Skip if no valid mutated arguments or no stream check function
         if not mutated_args or not stream_check_func:
             continue
         
-        # ===================== Step 1 & 2: 初始校验和别名后续使用校验（合并循环） =====================
-        # Step 1c: 无重复参数检查（多原地算子，在循环外部检查）
+        # Step 1 & 2: Initial validation and alias usage checks (merged loop)
+        # For multi-inplace ops, check for duplicate arguments before the loop
         if is_multi_inplace:
             unique_args = set(arg for _, arg in mutated_args)
             if len(unique_args) != len(mutated_args):
-                continue  # 跳过整个节点
+                continue  # Skip node if duplicate arguments
         
         skip_node = False
-        can_reinplace_per_arg = {}  # {参数标识: 是否可以reinplace}
+        can_reinplace_per_arg = {}  # {arg_key: bool} tracks reinplaceability per argument
         later_view_inverse_usages_list = []
         
         for arg_key, mutated_arg in mutated_args:
-            # ========== Step 1: 初始校验（仅对非自动函数化算子） ==========
+            # Step 1: Initial validation (only for non-auto-functionalized ops)
+            # For auto-functionalized ops, we defer these checks to Step 2 to support
+            # partial reinplace (where some args can be reinplaced while others cannot).
             if not is_auto_func:
-                # Step 1a: 元数据校验
-                # 注意：此步骤会检查 fake_result 是否存在，后续步骤可以直接使用
+                # Step 1a: Metadata validation
+                # Check that fake_result exists and is a FakeTensor.
+                # This validation ensures we can safely access fake_result in later steps.
                 if "fake_result" not in mutated_arg.meta:
                     skip_node = True
                     break
@@ -1108,8 +1127,8 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
                     skip_node = True
                     break
                 
-                # Step 1b: 不修改程序输入
-                # 注意：fake_result 已经在 Step 1a 中检查过，这里直接使用
+                # Step 1b: Don't mutate program inputs
+                # Note: fake_result is guaranteed to exist from Step 1a
                 mutated_arg_storage = StorageWeakRef(
                     mutated_arg.meta["fake_result"]._typed_storage()
                 )
@@ -1117,21 +1136,21 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
                     skip_node = True
                     break
                 
-                # Step 1c: 重复参数检查（单原地算子）
-                # 注意：此检查不依赖于 fake_result，可以独立进行
+                # Step 1c: Repeat argument check (single inplace only)
+                # Note: This check doesn't depend on fake_result and can be done independently
                 if not is_multi_inplace:
-                    # 单原地算子：检查 self 参数是否在 args 中重复
+                    # For single inplace ops, check if self arg appears multiple times in args
                     if len([x for x in node.args if x is mutated_arg]) > 1:
                         skip_node = True
                         break
             
-            # ========== Step 2: 别名后续使用校验（流感知） ==========
-            # 自动函数化算子的基础检查（统一在这里处理，支持部分参数 reinplace）
-            # 对于非自动函数化算子，这些检查已经在 Step 1 中完成
+            # Step 2: Alias usage and stream-aware validation
+            # For auto-functionalized ops, perform basic checks here to support partial reinplace.
+            # For non-auto-functionalized ops, these checks were already done in Step 1.
             if is_auto_func:
                 if "fake_result" not in mutated_arg.meta:
                     can_reinplace_per_arg[arg_key] = False
-                    later_view_inverse_usages_list.append(set())
+                    later_view_inverse_usages_list.append(set())  # Maintain list length for index alignment
                     continue
                 if not isinstance(mutated_arg.meta["fake_result"], FakeTensor):
                     can_reinplace_per_arg[arg_key] = False
@@ -1146,43 +1165,47 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
                     later_view_inverse_usages_list.append(set())
                     continue
             
-            # 获取存储引用
-            # 对于非自动函数化算子，fake_result 已经在 Step 1 中验证过，这里直接获取
-            # 对于自动函数化算子，fake_result 已经在上面检查过，这里直接获取
+            # Get storage reference.
+            # For non-auto-functionalized ops, fake_result was validated in Step 1.
+            # For auto-functionalized ops, fake_result was validated above.
             mutated_arg_storage = StorageWeakRef(
                 mutated_arg.meta["fake_result"]._typed_storage()
             )
             aliases = storage_to_nodes[mutated_arg_storage]
             
-            # 获取后续别名使用
+            # Get all later node usages of aliases
             later_node_usages = _get_all_later_node_usages(
                 aliases, node.meta["node_idx"]
             )
+            # Get view inverse node usages (scatter ops that can be safely removed)
             later_view_inverse_node_usages = _get_view_inverse_node_usages(
                 later_node_usages, aliases
             )
             
+            # Can reinplace if there are no later usages (excluding view inverse nodes)
             can_reinplace = (
                 len(later_node_usages - later_view_inverse_node_usages) == 0
             )
             
-            # 多流检查
+            # Multi-stream check
             check_stream = stream_check_func(node, mutated_arg)
             can_reinplace_per_arg[arg_key] = can_reinplace and check_stream
             later_view_inverse_usages_list.append(later_view_inverse_node_usages)
         
-        # 对于非自动函数化算子，如果 Step 1 检查失败，跳过整个节点
+        # For non-auto-functionalized ops, skip node if Step 1 validation failed
         if skip_node:
             continue
         
-        # 对于非自动函数化算子，需要所有参数都满足条件
+        # For non-auto-functionalized ops, all arguments must satisfy conditions
         if not is_auto_func:
             can_reinplace_all = all(can_reinplace_per_arg.values())
             if not can_reinplace_all:
                 continue
         
-        # ===================== Step 3: 执行原地替换 =====================
-        # Step 3a: 处理 view_scatter（仅对单原地算子）
+        # Step 3: Perform inplace replacement
+        # Step 3a: Handle view_scatter ops (single inplace only)
+        # Special handling for view_scatter operators like slice_scatter, select_scatter, etc.
+        # Instead of inplacing the scatter op, we remove it and use copy_ directly on the view.
         if (
             not is_auto_func
             and not is_multi_inplace
@@ -1208,7 +1231,8 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
                 )
             all_later_view_inverse_nodes_to_delete.add(node)
         
-        # Step 3b: 替换为原地算子
+        # Step 3b: Replace with inplace operator
+        # For auto-functionalized ops, don't replace here (deferred to decomposition phase).
         elif not is_auto_func:
             if is_multi_inplace and npu_op_config:
                 node.target = npu_op_config.inplace_op
@@ -1218,32 +1242,34 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
                     continue
                 node.target = maybe_inplace_op
         
-        # ===================== Step 4: 更新别名映射和引用 =====================
-        # 重新获取 node_flattened（可能在 Step 3 中被修改）
+        # Step 4: Update alias mappings and node references
+        # Re-fetch node_flattened (may have been modified in Step 3)
         node_flattened = pytree.tree_leaves(node.meta["fake_result"])
         
         for idx, (arg_key, mutated_arg) in enumerate(mutated_args):
-            # 对于自动函数化算子，只更新可以 reinplace 的参数
+            # For auto-functionalized ops, only update arguments that can be reinplaced
             if is_auto_func and not can_reinplace_per_arg.get(arg_key, False):
                 continue
             
-            # Step 4.1: 更新存储映射
+            # Step 4.1: Update storage mappings
+            # After reinplacing, the storage of mutated_arg and the output should be merged.
             mutated_arg_storage = StorageWeakRef(
                 mutated_arg.meta["fake_result"]._typed_storage()
             )
             
-            # 获取对应的输出存储
+            # Get corresponding output storage using input_output_map
             if arg_key in input_output_map and input_output_map[arg_key] < len(node_flattened):
                 out_idx = input_output_map[arg_key]
                 curr_node_storage = StorageWeakRef(
                     node_flattened[out_idx]._typed_storage()
                 )
             else:
-                # 回退：使用第一个输出
+                # Fallback: use first output
                 curr_node_storage = StorageWeakRef(
                     node_flattened[0]._typed_storage()
                 )
             
+            # Merge storage mappings (bidirectional update)
             storage_to_nodes[mutated_arg_storage].update(
                 storage_to_nodes[curr_node_storage]
             )
@@ -1251,7 +1277,12 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
                 storage_to_nodes[mutated_arg_storage]
             )
             
-            # Step 4.2: 替换后续节点引用（仅对非自动函数化算子）
+            # Step 4.2: Replace references in later nodes (non-auto-functionalized ops only)
+            # After reinplacing, we need to update all later nodes that use the old output
+            # to use the input argument instead. This includes:
+            # - The node itself (original output)
+            # - View inverse nodes (scatter ops that will be deleted)
+            # For auto-functionalized ops, reference replacement is deferred to decomposition phase.
             if not is_auto_func and idx < len(later_view_inverse_usages_list):
                 later_view_inverse_node_usages = later_view_inverse_usages_list[idx]
                 for old in itertools.chain([node], later_view_inverse_node_usages):
@@ -1274,7 +1305,9 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
                             torch.fx.Node, replace_arg, node_to_update.kwargs
                         )
                         
-                        # 更新视图算子的存储映射
+                        # Update storage mappings for view ops
+                        # If node_to_update is a view op that shares storage with old,
+                        # we need to update the storage mapping to point to new.
                         old_flattened_res = pytree.tree_leaves(old.meta["fake_result"])
                         node_flattened_res = pytree.tree_leaves(
                             node_to_update.meta["fake_result"]
@@ -1311,11 +1344,12 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
                                 storage_to_nodes[node_ref]
                             )
         
-        # 记录待删除的视图逆操作节点
+        # Record view inverse nodes to delete
         for usages in later_view_inverse_usages_list:
             all_later_view_inverse_nodes_to_delete.update(usages)
         
-        # 自动函数化算子：记录需要 clone 的参数
+        # Auto-functionalized ops: record arguments that need to be cloned
+        # Arguments that cannot be reinplaced will be cloned in the decomposition phase.
         if is_auto_func:
             tensors_to_clone = [
                 k for k, v in mutated_args

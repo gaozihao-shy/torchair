@@ -10,7 +10,7 @@ import _privateuse1_backend
 import torchair
 from torchair.configs.compiler_config import CompilerConfig
 from torchair.core.utils import logger
-from torchair._acl_concrete_graph.graph_pass import _mutated_input_reinplace
+from torchair._acl_concrete_graph.graph_pass import _mutated_input_reinplace, reinplace_with_multi_stream_check
 from torchair_st_stub_aclgraph_utils import (
     StubNpu,
     patch_ops_npu_module,
@@ -572,6 +572,374 @@ class AclGraphSt(unittest.TestCase):
             
             self.assertEqual(num_reinplacing_failures(), 0)
             self.assertEqual(miss_inplaced_bytes(), 0)
+
+    @unittest.skipIf(torch.__version__ < "2.2", "torch._functionalize_replace is unsupported when torch < 2.2")
+    def test_multi_reinplace_intermediate_no_later_usage(self):
+        """Multi Reinplace 中间节点 - 所有 mutated args 无后续使用（成功）"""
+        from torchair_st_stub_aclgraph_utils import register_custom_ops
+        from torchair_st_utils import capture_logger
+        from packaging import version
+        register_custom_ops()
+
+        def f(x):
+            # Create intermediate tensors. Using inplace version which will be functionalized
+            # to functional version, then reinplace_with_multi_stream_check will try to
+            # convert it back to inplace version.
+            a = torch.empty_like(x)
+            b = torch.empty_like(x)
+            ret = torch.ops.custom.sin_cos_inplace(x, a, b)
+            return ret  # a and b have no later usage
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.run_eagerly = True
+        if version.parse(torch.__version__) < version.parse("2.5.1"):
+            config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+
+        model = torch.compile(f, backend=aclgraph_backend, dynamic=True)
+        x = torch.randn([3])
+        with capture_logger() as stdout:
+            model(x)
+        
+        # Verify multi-stream check passes
+        log_output = stdout.getvalue()
+        self.assertTrue(
+            "[multi_stream_multi_reinplace]" in log_output and
+            "check no multi stream users success for reinplace" in log_output,
+            f"Expected multi-stream check success log, got: {log_output}"
+        )
+
+    @unittest.skipIf(torch.__version__ < "2.2", "torch._functionalize_replace is unsupported when torch < 2.2")
+    def test_multi_reinplace_intermediate_cross_stream_fail(self):
+        """Multi Reinplace 中间节点 - mutated args 跨流使用（失败）"""
+        from torchair_st_stub_aclgraph_utils import register_custom_ops
+        from torchair_st_utils import capture_logger
+        from packaging import version
+        register_custom_ops()
+
+        def f(x):
+            a = torch.empty_like(x)
+            b = torch.empty_like(x)
+            ret = torch.ops.custom.sin_cos_inplace(x, a, b)
+            with torchair.scope.npu_stream_switch('1', 3):
+                a_use = a + 1.0  # a used in stream1
+            with torchair.scope.npu_stream_switch('2', 3):
+                b_use = b + 1.0  # b used in stream2
+            return ret, a_use, b_use
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.run_eagerly = True
+        if version.parse(torch.__version__) < version.parse("2.5.1"):
+            config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+
+        model = torch.compile(f, backend=aclgraph_backend, dynamic=True)
+        x = torch.randn([3])
+        with capture_logger() as stdout:
+            model(x)
+        
+        # Verify multi-stream check fails due to cross-stream usage
+        log_output = stdout.getvalue()
+        self.assertTrue(
+            "[multi_stream_multi_reinplace]" in log_output and
+            "check no multi stream users failed for reinplace" in log_output,
+            f"Expected multi-stream check failure log, got: {log_output}"
+        )
+
+    # Removed: test_multi_reinplace_intermediate_has_later_usage_fail
+    # Replaced by: test_multi_reinplace_intermediate_has_later_usage_fail_direct (using make_fx + direct call)
+
+    # Removed: test_auto_functionalize_v2_intermediate_no_later_usage
+    # Replaced by: test_auto_functionalize_v2_intermediate_no_later_usage_direct (using make_fx + direct call)
+
+    @unittest.skipIf(torch.__version__ < "2.6", "torch.ops.higher_order.auto_functionalized_v2 is unsupported when torch < 2.6")
+    def test_auto_functionalize_v2_intermediate_cross_stream_fail(self):
+        """Auto Functionalize v2 中间节点 - 跨流使用（失败）"""
+        from torchair_st_utils import capture_logger
+        from packaging import version
+
+        def f(x):
+            out = torch.empty_like(x)
+            _, new_out = auto_functionalized_v2(
+                torch.ops.custom.sin.default,
+                x=x,
+                _result_base_index=0,
+                _result_size=(3,),
+                _result_stride=(1,),
+                _result_storage_offset=0,
+                _all_bases=[out],
+            )
+            with torchair.scope.npu_stream_switch('1', 3):
+                out_use = out + 1.0  # out used in stream1
+            with torchair.scope.npu_stream_switch('2', 3):
+                new_out_use = new_out + 1.0  # new_out used in stream2
+            return new_out, out_use, new_out_use
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.run_eagerly = True
+        if version.parse(torch.__version__) < version.parse("2.5.1"):
+            config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+
+        model = torch.compile(f, backend=aclgraph_backend, dynamic=True)
+        x = torch.randn(3)
+        with capture_logger() as stdout:
+            model(x)
+        
+        # Verify multi-stream check fails due to cross-stream usage
+        log_output = stdout.getvalue()
+        self.assertTrue(
+            "[multi_stream_auto_functionalize]" in log_output and
+            "check no multi stream users failed for reinplace" in log_output,
+            f"Expected auto_functionalize multi-stream check failure log, got: {log_output}"
+        )
+
+    @unittest.skipIf(torch.__version__ < "2.2", "torch._functionalize_replace is unsupported when torch < 2.2")
+    @unittest.skipIf(not hasattr(torch.ops.npu, "npu_add_rms_norm_v2"), "npu_add_rms_norm_v2 is not available")
+    def test_npu_add_rms_norm_v2_intermediate_no_later_usage(self):
+        """自定义多原地算子 npu_add_rms_norm_v2 - 所有 mutated args 无后续使用（成功）"""
+        from torchair_st_utils import capture_logger
+        from packaging import version
+
+        def f(x1, x2, gamma):
+            # Create intermediate tensors. Using inplace version which will be functionalized
+            # to functional version. mutated_arg=[0,1] means args[0] and args[1] (a1 and a2) are mutated.
+            a1 = x1.clone()
+            a2 = x2.clone()
+            ret = torch.ops.npu.npu_add_rms_norm_v2.default(a1, a2, gamma)
+            return ret  # a1 and a2 have no later usage
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.run_eagerly = True
+        if version.parse(torch.__version__) < version.parse("2.5.1"):
+            config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+
+        model = torch.compile(f, backend=aclgraph_backend, dynamic=True)
+        x1 = torch.randn([2, 3]).to(torch.float16)
+        x2 = torch.randn([2, 3]).to(torch.float16)
+        gamma = torch.randn([3]).to(torch.float16)
+        with capture_logger() as stdout:
+            model(x1, x2, gamma)
+        
+        # Verify multi-stream check passes
+        log_output = stdout.getvalue()
+        self.assertTrue(
+            "[multi_stream_multi_reinplace]" in log_output and
+            "check no multi stream users success for reinplace" in log_output,
+            f"Expected multi-stream check success log, got: {log_output}"
+        )
+
+    @unittest.skipIf(torch.__version__ < "2.2", "torch._functionalize_replace is unsupported when torch < 2.2")
+    @unittest.skipIf(not hasattr(torch.ops.npu, "npu_add_rms_norm_v2"), "npu_add_rms_norm_v2 is not available")
+    def test_npu_add_rms_norm_v2_intermediate_cross_stream_fail(self):
+        """自定义多原地算子 npu_add_rms_norm_v2 - mutated args 跨流使用（失败）"""
+        from torchair_st_utils import capture_logger
+        from packaging import version
+
+        def f(x1, x2, gamma):
+            a1 = x1.clone()
+            a2 = x2.clone()
+            ret = torch.ops.npu.npu_add_rms_norm_v2.default(a1, a2, gamma)
+            with torchair.scope.npu_stream_switch('1', 3):
+                a1_use = a1 + 1.0  # a1 used in stream1
+            with torchair.scope.npu_stream_switch('2', 3):
+                a2_use = a2 + 1.0  # a2 used in stream2
+            return ret, a1_use, a2_use
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.run_eagerly = True
+        if version.parse(torch.__version__) < version.parse("2.5.1"):
+            config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+
+        model = torch.compile(f, backend=aclgraph_backend, dynamic=True)
+        x1 = torch.randn([2, 3]).to(torch.float16)
+        x2 = torch.randn([2, 3]).to(torch.float16)
+        gamma = torch.randn([3]).to(torch.float16)
+        with capture_logger() as stdout:
+            model(x1, x2, gamma)
+        
+        # Verify multi-stream check fails due to cross-stream usage
+        log_output = stdout.getvalue()
+        self.assertTrue(
+            "[multi_stream_multi_reinplace]" in log_output and
+            "check no multi stream users failed for reinplace" in log_output,
+            f"Expected multi-stream check failure log, got: {log_output}"
+        )
+
+    # Removed: test_multi_reinplace_intermediate_different_streams_fail
+    # This test case duplicates test_multi_reinplace_intermediate_cross_stream_fail
+    # Both test the same scenario: different mutated args used in different streams
+
+    @unittest.skipIf(torch.__version__ < "2.6", "torch.ops.higher_order.auto_functionalized_v2 is unsupported when torch < 2.6")
+    def test_auto_functionalize_v2_intermediate_has_later_usage_fail(self):
+        """Auto Functionalize v2 中间节点 - base 有后续使用（失败）- 直接调用验证"""
+        def f(x):
+            out = torch.empty_like(x)
+            _, new_out = auto_functionalized_v2(
+                torch.ops.custom.sin.default,
+                x=x,
+                _result_base_index=0,
+                _result_size=(3,),
+                _result_stride=(1,),
+                _result_storage_offset=0,
+                _all_bases=[out],
+            )
+            # out has later usage, so reinplace should fail for this base
+            out_use = out + 1.0
+            return new_out, out_use
+
+        x = torch.randn(3)
+        gm = make_fx(f, tracing_mode="fake")(x)
+        reinplace_with_multi_stream_check(gm, x)
+        
+        # Verify that auto_functionalized_v2 node still exists and has only_clone_these_tensors metadata
+        auto_func_node = None
+        for node in gm.graph.nodes:
+            if node.target == torch.ops.higher_order.auto_functionalized_v2:
+                auto_func_node = node
+                break
+        
+        self.assertIsNotNone(auto_func_node, "auto_functionalized_v2 node should exist")
+        self.assertIn("only_clone_these_tensors", auto_func_node.meta,
+                     "auto_functionalized_v2 node should have only_clone_these_tensors metadata")
+        # The base 'out' should be in only_clone_these_tensors because it has later usage
+        only_clone = auto_func_node.meta.get("only_clone_these_tensors", [])
+        self.assertGreater(len(only_clone), 0,
+                          "only_clone_these_tensors should not be empty (out has later usage)")
+
+    @unittest.skipIf(torch.__version__ < "2.6", "torch.ops.higher_order.auto_functionalized_v2 is unsupported when torch < 2.6")
+    def test_auto_functionalize_v2_intermediate_no_later_usage_direct(self):
+        """Auto Functionalize v2 中间节点 - 无后续使用（成功）- 直接调用验证"""
+        def f(x):
+            out = torch.empty_like(x)
+            _, new_out = auto_functionalized_v2(
+                torch.ops.custom.sin.default,
+                x=x,
+                _result_base_index=0,
+                _result_size=(3,),
+                _result_stride=(1,),
+                _result_storage_offset=0,
+                _all_bases=[out],
+            )
+            return new_out  # out has no later usage
+
+        x = torch.randn(3)
+        gm = make_fx(f, tracing_mode="fake")(x)
+        reinplace_with_multi_stream_check(gm, x)
+        
+        # Verify that auto_functionalized_v2 node exists and only_clone_these_tensors should be empty
+        # (all bases can be reinplaced)
+        auto_func_node = None
+        for node in gm.graph.nodes:
+            if node.target == torch.ops.higher_order.auto_functionalized_v2:
+                auto_func_node = node
+                break
+        
+        self.assertIsNotNone(auto_func_node, "auto_functionalized_v2 node should exist")
+        # If all bases can be reinplaced, only_clone_these_tensors should be empty or not exist
+        only_clone = auto_func_node.meta.get("only_clone_these_tensors", [])
+        self.assertEqual(len(only_clone), 0,
+                        f"only_clone_these_tensors should be empty (all bases can be reinplaced), got {only_clone}")
+
+    @unittest.skipIf(torch.__version__ < "2.6", "torch.ops.higher_order.auto_functionalized is unsupported when torch < 2.6")
+    @unittest.skipIf(auto_functionalized is None, "auto_functionalized (v1) is not available")
+    def test_auto_functionalize_v1_intermediate_no_later_usage_direct(self):
+        """Auto Functionalize v1 中间节点 - 无后续使用（成功）- 直接调用验证"""
+        def f(x):
+            out = torch.empty_like(x)
+            _, new_out = auto_functionalized(torch.ops.custom.sin.default, x=x, result=out)
+            return new_out  # out has no later usage
+
+        x = torch.randn(3)
+        gm = make_fx(f, tracing_mode="fake")(x)
+        reinplace_with_multi_stream_check(gm, x)
+        
+        # Verify that auto_functionalized (v1) node exists and only_clone_these_tensors should be empty
+        # (all bases can be reinplaced)
+        auto_func_node = None
+        for node in gm.graph.nodes:
+            if node.target == torch.ops.higher_order.auto_functionalized:
+                auto_func_node = node
+                break
+        
+        self.assertIsNotNone(auto_func_node, "auto_functionalized (v1) node should exist")
+        # If all bases can be reinplaced, only_clone_these_tensors should be empty or not exist
+        only_clone = auto_func_node.meta.get("only_clone_these_tensors", [])
+        self.assertEqual(len(only_clone), 0,
+                        f"only_clone_these_tensors should be empty (all bases can be reinplaced), got {only_clone}")
+
+    @unittest.skipIf(torch.__version__ < "2.6", "torch.ops.higher_order.auto_functionalized is unsupported when torch < 2.6")
+    @unittest.skipIf(auto_functionalized is None, "auto_functionalized (v1) is not available")
+    def test_auto_functionalize_v1_intermediate_has_later_usage_fail(self):
+        """Auto Functionalize v1 中间节点 - base 有后续使用（失败）- 直接调用验证"""
+        def f(x):
+            out = torch.empty_like(x)
+            _, new_out = auto_functionalized(torch.ops.custom.sin.default, x=x, result=out)
+            # out has later usage, so reinplace should fail for this base
+            out_use = out + 1.0
+            return new_out, out_use
+
+        x = torch.randn(3)
+        gm = make_fx(f, tracing_mode="fake")(x)
+        reinplace_with_multi_stream_check(gm, x)
+        
+        # Verify that auto_functionalized (v1) node still exists and has only_clone_these_tensors metadata
+        auto_func_node = None
+        for node in gm.graph.nodes:
+            if node.target == torch.ops.higher_order.auto_functionalized:
+                auto_func_node = node
+                break
+        
+        self.assertIsNotNone(auto_func_node, "auto_functionalized (v1) node should exist")
+        self.assertIn("only_clone_these_tensors", auto_func_node.meta,
+                     "auto_functionalized (v1) node should have only_clone_these_tensors metadata")
+        # The base 'out' should be in only_clone_these_tensors because it has later usage
+        only_clone = auto_func_node.meta.get("only_clone_these_tensors", [])
+        self.assertGreater(len(only_clone), 0,
+                          "only_clone_these_tensors should not be empty (out has later usage)")
+
+
+    @unittest.skipIf(torch.__version__ < "2.2", "torch._functionalize_replace is unsupported when torch < 2.2")
+    def test_single_reinplace_intermediate_cross_stream_fail(self):
+        """Single Reinplace 中间节点 - 跨流使用（失败）"""
+        from torchair_st_utils import capture_logger
+        from packaging import version
+
+        def f(x):
+            a = x.clone()
+            b = a.add(1.0)
+            with torchair.scope.npu_stream_switch('1', 3):
+                a_use1 = a + 2.0  # a used in stream1
+            with torchair.scope.npu_stream_switch('2', 3):
+                a_use2 = a + 3.0  # a used in stream2
+            return b, a_use1, a_use2
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.run_eagerly = True
+        if version.parse(torch.__version__) < version.parse("2.5.1"):
+            config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+
+        model = torch.compile(f, backend=aclgraph_backend, dynamic=True)
+        x = torch.randn([3])
+        with capture_logger() as stdout:
+            model(x)
+        
+        # Verify multi-stream check fails due to cross-stream usage
+        log_output = stdout.getvalue()
+        self.assertTrue(
+            "[multi_stream_single_reinplace]" in log_output and
+            "check no multi stream users failed for reinplace" in log_output,
+            f"Expected single reinplace multi-stream check failure log, got: {log_output}"
+        )
 
 
 if __name__ == '__main__':
