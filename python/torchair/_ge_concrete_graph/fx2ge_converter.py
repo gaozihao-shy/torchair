@@ -701,8 +701,8 @@ def _has_no_scalar(target):
 def _alias_is_write(target):
     alias_list = []
     for i in range(len(target._schema.arguments)):
-        if target._schema.arguments[1].alias_info is not None:
-            if target._schema.arguments[1].alias_info.is_write:
+        if target._schema.arguments[i].alias_info is not None:
+            if target._schema.arguments[i].alias_info.is_write:
                 alias_list.append(i)
     return alias_list
 
