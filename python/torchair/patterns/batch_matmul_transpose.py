@@ -16,78 +16,114 @@ def _pattern_extra_check(match: Match) -> bool:
     Checks if all nodes in the same stream.
     Checks whether the K/N size of the npu_transpose_batchmatmul operation is divisible by 128
     """
-    non_default_streams = set()
-    has_default = False
+    def _check_stream(match: Match) -> bool:
+        non_default_streams = set()
+        has_default = False
 
-    for node in match.nodes:
-        if node.op == "call_function":
-            current_stream = node.meta.get("stream_label")
-            if current_stream is None:
-                has_default = True
-            else:
-                non_default_streams.add(current_stream)
-                if len(non_default_streams) > 1:
-                    logger.debug(
-                        f"Cross-stream operation detected in pattern match for npu_transpose_batchmatmul. "
-                        f"Multiple streams found: {non_default_streams}. "
-                        f"Fusion is not supported for cross-stream operations."
-                    )
-                    return False
-        if node.target == torch.ops.aten.bmm.default:
-            kn = 2 # K/N
-            for i, arg in enumerate(node.args):
-                input_arg = arg.meta.get("val")
-                if not isinstance(input_arg, torch.Tensor):
-                    return False
-                if input_arg.dtype not in [torch.bfloat16, torch.float16, torch.float32]:
-                    logger.debug(
-                        f"input type detected in pattern match for npu_transpose_batchmatmul."
-                        f"input{i} dtype: {input_arg.dtype}. "
-                        f"Fusion is not supported because data types not in [torch.bfloat16, torch.float16, torch.float32]."
-                    )
-                    return False
-                if input_arg.shape[kn] % 128 != 0: # the K/N input of the npu_transpose_batchmatmul must be divisible by 128
-                    logger.debug(
-                        f"input size detected in pattern match for npu_transpose_batchmatmul."
-                        f"input{i} dtype: {input_arg.shape}. "
-                        f"Fusion is not supported because the K/N input of the npu_transpose_batchmatmul must be divisible by 128."
-                    )
-                    return False
-        if node.target == torch.ops.aten.view.default:
-            input_shape = node.args[0].meta.get("val").shape
-            output_shape = node.meta.get("val").shape
-            if input_shape != output_shape:
+        for node in match.nodes:
+            if node.op == "call_function":
+                current_stream = node.meta.get("stream_label")
+                if current_stream is None:
+                    has_default = True
+                else:
+                    non_default_streams.add(current_stream)
+                    if len(non_default_streams) > 1:
+                        logger.debug(
+                            f"Cross-stream operation detected in pattern match for npu_transpose_batchmatmul. "
+                            f"Multiple streams found: {non_default_streams}. "
+                            f"Fusion is not supported for cross-stream operations."
+                        )
+                        return False
+
+        if has_default and len(non_default_streams) > 0:
+            logger.debug(
+                f"Cross-stream operation detected in pattern match for npu_transpose_batchmatmul. "
+                f"Multiple streams found: {non_default_streams}. "
+                f"Fusion is not supported for cross-stream operations."
+            )
+            return False
+
+        return True
+
+    def _check_input_tensor(node: torch.fx.Node) -> bool:
+        kn = 2  # K/N
+        for i, arg in enumerate(node.args):
+            input_arg = arg.meta.get("val")
+            if not isinstance(input_arg, torch.Tensor):
+                return False
+
+            if input_arg.dtype not in [torch.bfloat16, torch.float16, torch.float32]:
                 logger.debug(
-                    f"input and output size detected in pattern match for npu_transpose_batchmatmul."
-                    f"input size: {input_shape}, output size: {output_shape}. "
+                    f"input type detected in pattern match for npu_transpose_batchmatmul."
+                    f"input{i} dtype: {input_arg.dtype}. "
+                    f"Fusion is not supported because data types not in [torch.bfloat16, torch.float16, torch.float32]."
                 )
                 return False
 
-    if has_default and len(non_default_streams) > 0:
-        logger.debug(
-            f"Cross-stream operation detected in pattern match for npu_transpose_batchmatmul. "
-            f"Multiple streams found: {non_default_streams}. "
-            f"Fusion is not supported for cross-stream operations."
-        )
+            if input_arg.shape[kn] % 128 != 0:  # the K/N input of the npu_transpose_batchmatmul must be divisible by 128
+                logger.debug(
+                    f"input size detected in pattern match for npu_transpose_batchmatmul."
+                    f"input{i} size: {input_arg.shape}. "
+                    f"Fusion is not supported because the K/N input of the npu_transpose_batchmatmul must be divisible by 128."
+                )
+                return False
+
+        return True
+
+    if not _check_stream(match):
         return False
+
+    for node in match.nodes:
+        if node.target == torch.ops.aten.bmm.default:
+            if not _check_input_tensor(node):
+                return False
+        if node.target == torch.ops.aten.view.default:
+            input_tensor = node.args[0].meta.get("val")
+            output_tensor = node.meta.get("val")
+            if input_tensor is None or output_tensor is None:
+                return False
+
+            if input_tensor.shape != output_tensor.shape:
+                logger.debug(
+                    f"input and output size detected in pattern match for npu_transpose_batchmatmul."
+                    f"input size: {input_tensor.shape}, output size: {output_tensor.shape}. "
+                )
+                return False
 
     return True
 
 
-def search_fn(x1, x2):
-    pass
-
-def replace_fn(x1, x2):
-    output = torch.ops.npu.npu_transpose_batchmatmul.default(x1, x2)
-    return output
-
-
-@functools.lru_cache(None)
-def _register_batchmatmultranspose_pattern(pattern_pass_manager: _PatternPassManager):
+def _register_pattern_for_bmm_transpose(pattern_pass_manager: _PatternPassManager, build_search_pattern):
     if 'torch_npu' not in sys.modules:
         logger.info(f'The batchmatmultranspose fusion will only be enabled in a torch npu env.'
                     'When there is no torch_npu in the env, skip fusion.')
         return
+
+    def search_fn(x1, x2):
+        pass
+
+    # For scenarios in long-cat networks, replace the operator
+    # combination of btachmatmultranspose with the npu_transpose_batchmatmul operator
+    def replace_fn(x1, x2):
+        output = torch.ops.npu.npu_transpose_batchmatmul.default(x1, x2)
+        return output
+
+    fake_mode = FakeTensorMode()
+    with fake_mode:
+        # sizes/values don't actually matter for initial trace
+        # once we get a possible match we re-trace with the actual values and verify the match still holds
+        input_tensor = functools.partial(torch.empty, (1, 1, 1), device="npu", dtype=torch.float16)
+        pattern_pass_manager.register_pattern(
+            search_fn=search_fn,
+            replace_fn=replace_fn,
+            example_inputs=(input_tensor(), input_tensor()),
+            extra_check=_pattern_extra_check,
+            search_fn_pattern=build_search_pattern()
+        )
+
+
+@functools.lru_cache(None)
+def _register_batchmatmultranspose_pattern(pattern_pass_manager: _PatternPassManager):
     def _build_search_pattern():
         """
         The search matching pattern equivalent to the operator combination in search_fn:
@@ -101,33 +137,19 @@ def _register_batchmatmultranspose_pattern(pattern_pass_manager: _PatternPassMan
             torch.ops.aten.transpose.int,
             CallFunction(
                 torch.ops.aten.bmm.default,
-                KeywordArg('x1'),
-                KeywordArg('x2'),
+                KeywordArg("x1"),
+                KeywordArg("x2"),
             ),
             Ignored(),
             Ignored()
         )
         return output
 
-    fake_mode = FakeTensorMode()
-    with fake_mode:
-        # sizes/values don't actually matter for initial trace
-        # once we get a possible match we re-trace with the actual values and verify the match still holds
-        input_tensor = functools.partial(torch.empty, (1, 1, 1), device="npu", dtype=torch.float16)
-        pattern_pass_manager.register_pattern(
-            search_fn=search_fn,
-            replace_fn=replace_fn,
-            example_inputs=(input_tensor(), input_tensor()),
-            extra_check=_pattern_extra_check,
-            search_fn_pattern=_build_search_pattern()
-        )
+    _register_pattern_for_bmm_transpose(pattern_pass_manager, _build_search_pattern)
+
 
 @functools.lru_cache(None)
 def _register_batchmatmultranspose_pattern1(pattern_pass_manager: _PatternPassManager):
-    if 'torch_npu' not in sys.modules:
-        logger.info(f'The batchmatmultranspose fusion will only be enabled in a torch npu env.'
-                    'When there is no torch_npu in the env, skip fusion.')
-        return
     def _build_search_pattern():
         """
         The search matching pattern equivalent to the operator combination in search_fn:
@@ -140,8 +162,8 @@ def _register_batchmatmultranspose_pattern1(pattern_pass_manager: _PatternPassMa
         """
         bmm_output = CallFunction(
             torch.ops.aten.bmm.default,
-            KeywordArg('x1'),
-            KeywordArg('x2')
+            KeywordArg("x1"),
+            KeywordArg("x2")
         )
 
         reshape_output = CallFunction(
@@ -158,15 +180,4 @@ def _register_batchmatmultranspose_pattern1(pattern_pass_manager: _PatternPassMa
         )
         return output
 
-    fake_mode = FakeTensorMode()
-    with fake_mode:
-        # sizes/values don't actually matter for initial trace
-        # once we get a possible match we re-trace with the actual values and verify the match still holds
-        input_tensor = functools.partial(torch.empty, (1, 1, 1), device="npu", dtype=torch.float16)
-        pattern_pass_manager.register_pattern(
-            search_fn=search_fn,
-            replace_fn=replace_fn,
-            example_inputs=(input_tensor(), input_tensor()),
-            extra_check=_pattern_extra_check,
-            search_fn_pattern=_build_search_pattern()
-        )
+    _register_pattern_for_bmm_transpose(pattern_pass_manager, _build_search_pattern)
