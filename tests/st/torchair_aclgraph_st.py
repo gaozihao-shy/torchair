@@ -14,14 +14,16 @@ from torchair.configs.compiler_config import CompilerConfig
 from torchair.core.utils import logger
 from torchair.inference._cache_compiler import CompiledModel, ModelCacheSaver
 from torchair._acl_concrete_graph.utils import reconstruct_args_kwargs, WeakRef, LazyMessage
+
 from torchair_st_stub_aclgraph_utils import (
     StubNpu,
     patch_ops_npu_module,
     patch_torch_point_npu_module,
     patch_torch_npu_module,
     forbidden_attr,
+    register_custom_ops,
 )
-from torchair_st_utils import capture_logger, generate_faked_module
+from torchair_st_utils import capture_logger, capture_warnings, generate_faked_module, register_is_npu
 
 
 logger.setLevel(logging.DEBUG)
@@ -34,101 +36,6 @@ torch.utils.rename_privateuse1_backend("npu")
 torch._register_device_module('npu', generate_faked_module())
 
 
-### register npu custom ops
-def custom_infer_meta(data, other):
-    torch._check(data.dim() == 4, lambda: "data rank must be 4")
-
-    out_dim0 = (data.size(0) + 8) // 2
-    out_dim1 = (data.size(1) * data.size(1)) // data.size(0)
-    out_dim2 = data.size(2) - 1
-    out_dim3 = data.size(3)
-    tmp_out = torch.empty([out_dim0, out_dim1, out_dim2, out_dim3], dtype=data.dtype, device=data.device)
-    return tmp_out
-
-
-def custom_infer_npu(data, other):
-    torch._check(data.dim() == 4, lambda: "data rank must be 4")
-
-    out_dim0 = (data.size(0) + 8) // 2
-    out_dim1 = (data.size(1) * data.size(1)) // data.size(0)
-    out_dim2 = data.size(2) - 1
-    out_dim3 = data.size(3)
-    tmp_out = torch.randn([out_dim0, out_dim1, out_dim2, out_dim3], dtype=data.dtype, device=data.device)
-    return tmp_out
-
-
-def custom_infer_out_meta(data, other, *, out):
-    return out
-
-
-### register npu custom ops for testing reinplace fx pass with multiple inplace args
-def sin_cos_inplace_meta(x, out_sin, out_cos):
-    return torch.empty_like(x)
-
-
-def sin_cos_inplace(x: torch.Tensor, out_sin: torch.Tensor, out_cos: torch.Tensor) -> torch.Tensor:
-    out_sin.sin_()
-    out_cos.cos_()
-    return x + 1
-
-
-def sin_cos_functional_meta(x, out_sin, out_cos):
-    return torch.empty_like(x), torch.empty_like(x), torch.empty_like(x)
-
-
-def sin_cos_functional(x: torch.Tensor, sin: torch.Tensor, cos: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-    sin_clone = sin.clone()
-    cos_clone = cos.clone()
-    res = torch.ops.custom.sin_cos_inplace(x, sin_clone, cos_clone)
-    return res, sin_clone, cos_clone
-
-
-def custom_infer_out_npu(data, other, *, out):
-    out.fill_(1)
-    return out
-
-
-lib = torch.library.Library("custom", "FRAGMENT")
-
-if not hasattr(torch.ops.custom, "custom_infer"):
-    lib.define("custom_infer(Tensor data, Tensor other) -> Tensor")
-    torch.library.impl(lib, "custom_infer", "Meta")(custom_infer_meta)
-    torch.library.impl(lib, "custom_infer", "CompositeExplicitAutograd")(custom_infer_npu)
-
-if not hasattr(torch.ops.custom, "custom_infer.out"):
-    lib.define("custom_infer.out(Tensor data, Tensor other, *, Tensor(a!) out) -> Tensor(a!)")
-    torch.library.impl(lib, "custom_infer.out", "Meta")(custom_infer_out_meta)
-    torch.library.impl(lib, "custom_infer.out", "CompositeExplicitAutograd")(custom_infer_out_npu)
-
-if not hasattr(torch.ops.custom, "sin_cos_inplace"):
-    lib.define("sin_cos_inplace(Tensor x, Tensor(a!) out_sin, Tensor(b!) out_cos) -> Tensor")
-    torch.library.impl(lib, "sin_cos_inplace", "Meta")(sin_cos_inplace_meta)
-    torch.library.impl(lib, "sin_cos_inplace", "CompositeExplicitAutograd")(sin_cos_inplace)
-    lib.define("sin_cos_functional(Tensor x, Tensor out_sin, Tensor out_cos) -> (Tensor, Tensor, Tensor)")
-    torch.library.impl(lib, "sin_cos_functional", "Meta")(sin_cos_functional_meta)
-    torch.library.impl(lib, "sin_cos_functional", "CompositeExplicitAutograd")(sin_cos_functional)
-
-    @torch.library.impl(lib, "sin_cos_inplace", "Functionalize")
-    def sin_cos_inplace_(x, sin, cos):
-        torch._sync(x)
-        torch._sync(sin)
-        torch._sync(cos)
-        x_wrap = torch._from_functional_tensor(x)
-        sin_wrap = torch._from_functional_tensor(sin)
-        cos_wrap = torch._from_functional_tensor(cos)
-        with torch._C._ExcludeDispatchKeyGuard(
-                torch._C.DispatchKeySet(torch._C.DispatchKey.Functionalize)
-        ):
-            res, sin_out, cos_out = torch.ops.custom.sin_cos_functional(x_wrap, sin_wrap, cos_wrap)
-        torch._functionalize_replace(sin, sin_out)
-        torch._functionalize_replace(cos, cos_out)
-        torch._functionalize_commit_update(sin)
-        torch._functionalize_commit_update(cos)
-        torch._sync(sin)
-        torch._sync(cos)
-        return res
-
-
 class AclGraphSt(unittest.TestCase):
     def __init__(self, methodName='runTest'):
         super().__init__(methodName)
@@ -136,6 +43,8 @@ class AclGraphSt(unittest.TestCase):
         self.original_torch_point_npu_module = None
         self.original_torch_npu_module = None
         self.stub_module = StubNpu()
+        register_custom_ops()
+        register_is_npu()
 
     def setUp(self) -> None:
         self.original_npu_module = patch_ops_npu_module(self.stub_module)
@@ -170,6 +79,7 @@ class AclGraphSt(unittest.TestCase):
         config = CompilerConfig()
         config.mode = "reduce-overhead"
         config.debug.aclgraph.clone_input = False
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
         aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
         model = torch.compile(Model(), backend=aclgraph_backend, dynamic=False)
@@ -177,6 +87,7 @@ class AclGraphSt(unittest.TestCase):
         for i in range(2):
             model(x)
 
+    @unittest.skipIf(torch.__version__ < "2.5", "reinplace is unsupported when torch < 2.5")
     def test_aclgraph_capture_and_replay_keep_inference_input_mutations_true(self):
         class Model(torch.nn.Module):
             def __init__(self):
@@ -226,6 +137,7 @@ class AclGraphSt(unittest.TestCase):
         config = CompilerConfig()
         config.mode = "reduce-overhead"
         config.debug.aclgraph.clone_input = False
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
         config.experimental_config.keep_inference_input_mutations = False
         aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
@@ -554,6 +466,7 @@ class AclGraphSt(unittest.TestCase):
         config = CompilerConfig()
         config.mode = "reduce-overhead"
         config.debug.aclgraph.clone_input = False
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
         aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
         model = Model()
         opt_model = torch.compile(model, backend=aclgraph_backend, fullgraph=True, dynamic=False)
@@ -593,13 +506,12 @@ class AclGraphSt(unittest.TestCase):
             f"Expected no DEBUG log 'Try to capture node names[tagged_event_wait_default_3] "
             f"type[air.tagged_event_wait.default]' in logs: {cm.output}")
 
-
-
     def test_npu_stream_switch_with_tagged_event(self):
         from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
         config = CompilerConfig()
         config.mode = "reduce-overhead"
         config.debug.aclgraph.clone_input = False
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
         aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
         ext_event1 = torchair.ops.npu_create_tagged_event(tag="66")
         ext_event2 = torchair.ops.npu_create_tagged_event(tag="77")
@@ -651,6 +563,7 @@ class AclGraphSt(unittest.TestCase):
         from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
         config = CompilerConfig()
         config.mode = "reduce-overhead"
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
         config.debug.aclgraph.clone_input = False
         aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
@@ -703,14 +616,12 @@ class AclGraphSt(unittest.TestCase):
                 pass
         self.assertTrue("current_stream = torchair_st_stub_aclgraph_utils_current_stream()" in stdout.getvalue())
 
-
-
-
     def test_npu_stream_switch_with_super_kernel_scope_with_nest_scope(self):
         from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
         config = CompilerConfig()
         config.mode = "reduce-overhead"
         config.debug.aclgraph.clone_input = False
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
         aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
         class Model(torch.nn.Module):
@@ -783,6 +694,7 @@ class AclGraphSt(unittest.TestCase):
         config_view = CompilerConfig()
         config_view.mode = "reduce-overhead"
         config_view.debug.aclgraph.clone_input = False
+        config_view.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
         npu_backend_view = torchair.get_npu_backend(compiler_config=config_view)
         model = torch.compile(model, backend=npu_backend_view, dynamic=False)
         in1 = torch.randn(2, 2)
@@ -819,6 +731,7 @@ class AclGraphSt(unittest.TestCase):
 
         config_view = CompilerConfig()
         config_view.mode = "reduce-overhead"
+        config_view.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
         npu_backend_view = torchair.get_npu_backend(compiler_config=config_view)
         model = torch.compile(func, backend=npu_backend_view, dynamic=False)
 
@@ -831,6 +744,7 @@ class AclGraphSt(unittest.TestCase):
         )
         torch.Tensor.record_stream = origin
 
+    @unittest.skipIf(torch.__version__ < "2.5", "reinplace is unsupported when torch < 2.5")
     def test_reinplace_pass_disblabled_with_multi_stream(self):
         class Model(torch.nn.Module):
             def __init__(self):
@@ -862,11 +776,12 @@ class AclGraphSt(unittest.TestCase):
             f"Expected DEBUG log 'call_function[target=torch.ops.aten.add_.Tensor]' in logs: {cm.output}"
         )
 
-        self.assertFalse(
+        self.assertTrue(
             any("call_function[target=torch.ops.aten.mul_.Tensor]" in log for log in cm.output),
             f"Expected DEBUG log 'call_function[target=torch.ops.aten.mul_.Tensor]' in logs: {cm.output}"
         )
 
+    @unittest.skipIf(torch.__version__ < "2.5", "reinplace is unsupported when torch < 2.5")
     def test_aclgraph_capture_and_replay_keep_inference_input_mutations_true_default_enable_reinplace_pass(self):
         class Model(torch.nn.Module):
             def __init__(self):
@@ -933,6 +848,7 @@ class AclGraphSt(unittest.TestCase):
             f"Expected DEBUG log 'processing reinplace_input_mutated_ops_pass' in logs: {cm.output}"
         )
 
+    @unittest.skipIf(torch.__version__ < "2.5", "reinplace is unsupported when torch < 2.5")
     def test_aclgraph_keep_inference_input_mutations_true_disable_mutated_input_pass_with_slice(self):
         class Model(torch.nn.Module):
             def __init__(self):
@@ -963,6 +879,7 @@ class AclGraphSt(unittest.TestCase):
             f"Expected DEBUG log 'processing reinplace_inplaceable_ops_pass' in logs: {cm.output}"
         )
 
+    @unittest.skipIf(torch.__version__ < "2.5", "reinplace is unsupported when torch < 2.5")
     def test_aclgraph_capture_and_replay_keep_inference_input_mutations_true_disable_reinplace_mutated_input(self):
         class Model(torch.nn.Module):
             def __init__(self):
@@ -1045,6 +962,7 @@ class AclGraphSt(unittest.TestCase):
             f"not found in logs: {cm.output}"
         )
 
+    @unittest.skipIf(torch.__version__ < "2.5", "reinplace is unsupported when torch < 2.5")
     def test_aclgraph_capture_and_replay_keep_inference_input_mutations_false_enable_reinplace_ops(self):
         class Model(torch.nn.Module):
             def __init__(self):
@@ -1125,6 +1043,7 @@ class AclGraphSt(unittest.TestCase):
         config = CompilerConfig()
         config.mode = "reduce-overhead"
         config.debug.aclgraph.clone_input = False
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
         config.debug.graph_dump.type = "py"
         npu_backend = torchair.get_npu_backend(compiler_config=config)
 
@@ -1619,6 +1538,7 @@ class AclGraphSt(unittest.TestCase):
         config = CompilerConfig()
         config.mode = "reduce-overhead"
         config.debug.aclgraph.clone_input = False
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
         config.experimental_config.aclgraph._aclnn_static_shape_kernel = True
         config.experimental_config.aclgraph._aclnn_static_shape_kernel_build_dir = ".."
         aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
@@ -1748,6 +1668,7 @@ class AclGraphSt(unittest.TestCase):
         config = CompilerConfig()
         config.mode = "reduce-overhead"
         config.debug.aclgraph.clone_input = False
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
         aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
         ext_event1 = torchair.ops.npu_create_tagged_event(tag="666666")
         ext_event2 = torchair.ops.npu_create_tagged_event(tag="777777")
@@ -1798,6 +1719,7 @@ class AclGraphSt(unittest.TestCase):
         config = CompilerConfig()
         config.mode = "reduce-overhead"
         config.debug.aclgraph.clone_input = False
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
         aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
         model = torch.compile(Model(), backend=aclgraph_backend, dynamic=False)
 
@@ -2026,7 +1948,7 @@ class AclGraphSt(unittest.TestCase):
         with capture_logger() as stdout:
             model(x)
         captured_output = stdout.getvalue()
-        self.assertTrue("The current AclGraph needs to be recaptured" in captured_output)
+        self.assertFalse("The current AclGraph needs to be recaptured" in captured_output)
 
         with self.assertLogs(logger, level="DEBUG") as cm:
             model(x)
@@ -2178,6 +2100,7 @@ class AclGraphSt(unittest.TestCase):
 
         config = torchair.CompilerConfig()
         config.mode = "reduce-overhead"
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
         config.debug.aclgraph.clone_input = False
         npu_backend = torchair.get_npu_backend(compiler_config=config)
         model = Model()
@@ -2231,6 +2154,7 @@ class AclGraphSt(unittest.TestCase):
         config = torchair.CompilerConfig()
         config.mode = "reduce-overhead"
         config.debug.aclgraph.clone_input = False
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
         npu_backend = torchair.get_npu_backend(compiler_config=config)
         model = Model()
         opt_model = torch.compile(model, backend=npu_backend, dynamic=False)
@@ -2282,6 +2206,7 @@ class AclGraphSt(unittest.TestCase):
         config = torchair.CompilerConfig()
         config.mode = "reduce-overhead"
         config.debug.aclgraph.clone_input = False
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
         npu_backend = torchair.get_npu_backend(compiler_config=config)
         model = Model()
         opt_model = torch.compile(model, backend=npu_backend, dynamic=False)
@@ -2333,7 +2258,6 @@ class AclGraphSt(unittest.TestCase):
                     sub = torch.sub(add1, mm)
                 return sub
 
-
         config = CompilerConfig()
         config.mode = "reduce-overhead"
         config.debug.aclgraph.clone_input = False
@@ -2347,18 +2271,8 @@ class AclGraphSt(unittest.TestCase):
         model(x)
         self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
 
-    def update_inplaceable_npu_ops(self):
-        from torchair._acl_concrete_graph.graph_pass import inplaceable_npu_ops, InplaceableNpuOp
-        inplaceable_npu_ops.update({
-            torch.ops.custom.sin_cos_functional.default: InplaceableNpuOp(
-                torch.ops.custom.sin_cos_inplace.default, [1, 2]
-            ),
-        })
-
     @unittest.skipIf(torch.__version__ < "2.2", "torch._functionalize_replace is unsupported when torch < 2.2")
     def test_multi_mutated_input(self):
-        self.update_inplaceable_npu_ops()
-
         def f(x, out_sin, out_cos):
             return torch.ops.custom.sin_cos_inplace.default(x, out_sin, out_cos)
 
@@ -2379,8 +2293,6 @@ class AclGraphSt(unittest.TestCase):
 
     @unittest.skipIf(torch.__version__ < "2.2", "torch._functionalize_replace is unsupported when torch < 2.2")
     def test_multi_mutated_input_with_view_before(self):
-        self.update_inplaceable_npu_ops()
-
         def f(x, out_sin, out_cos):
             sin_view = out_sin.view(-1, 1)
             y = torch.ops.custom.sin_cos_inplace.default(x, sin_view, out_cos)
@@ -2404,8 +2316,6 @@ class AclGraphSt(unittest.TestCase):
 
     @unittest.skipIf(torch.__version__ < "2.2", "torch._functionalize_replace is unsupported when torch < 2.2")
     def test_multi_mutated_input_with_view_after(self):
-        self.update_inplaceable_npu_ops()
-
         def f(x, out_sin, out_cos):
             y = torch.ops.custom.sin_cos_inplace.default(x, out_sin, out_cos)
             sin_view = out_sin.view(-1, 1)
@@ -2555,7 +2465,6 @@ class AclGraphSt(unittest.TestCase):
             "aot_forward_graph_after_post_grad_custom_pre_pass.txt",
             "aot_forward_graph_after_optimize_noop_ops.txt",
             "aot_forward_graph_after_recover_view_inplace_pattern.txt",
-            "aot_forward_graph_after_optimize_sym_input.txt",
             "aot_forward_graph_after_apply_pattern_passes.txt",
             "aot_forward_graph_after_view_to_reshape.txt",
             "aot_forward_graph_after_post_grad_custom_post_pass.txt",
@@ -2563,9 +2472,9 @@ class AclGraphSt(unittest.TestCase):
             "aot_forward_graph_after_apply_event_record.txt",
             "aot_forward_graph_after_eliminate_dead_code.txt",
             "aot_forward_graph_after_reinplace_inplaceable_ops_pass.txt",
-            "aot_forward_graph_after_replace_dynamic_workspace_ops.txt",
             "aot_forward_graph_after_reinplace_input_mutated_ops.txt",
             "aot_forward_graph_after_decompose_auto_functionalized.txt",
+            "aot_forward_graph_after_replace_dynamic_workspace_ops.txt",
             "aot_forward_graph_after_replace_core_limit_nodes.txt",
         ]
 
@@ -2574,7 +2483,6 @@ class AclGraphSt(unittest.TestCase):
             "aot_backward_graph_after_post_grad_custom_pre_pass.txt",
             "aot_backward_graph_after_optimize_noop_ops.txt",
             "aot_backward_graph_after_recover_view_inplace_pattern.txt",
-            "aot_backward_graph_after_optimize_sym_input.txt",
             "aot_backward_graph_after_apply_pattern_passes.txt",
             "aot_backward_graph_after_view_to_reshape.txt",
             "aot_backward_graph_after_post_grad_custom_post_pass.txt",
@@ -2582,9 +2490,9 @@ class AclGraphSt(unittest.TestCase):
             "aot_backward_graph_after_apply_event_record.txt",
             "aot_backward_graph_after_eliminate_dead_code.txt",
             "aot_backward_graph_after_reinplace_inplaceable_ops_pass.txt",
-            "aot_backward_graph_after_replace_dynamic_workspace_ops.txt",
             "aot_backward_graph_after_reinplace_input_mutated_ops.txt",
             "aot_backward_graph_after_decompose_auto_functionalized.txt",
+            "aot_backward_graph_after_replace_dynamic_workspace_ops.txt",
             "aot_backward_graph_after_replace_core_limit_nodes.txt",
         ]
 
@@ -2687,15 +2595,14 @@ class AclGraphSt(unittest.TestCase):
             "aot_forward_graph_after_post_grad_custom_pre_pass.txt",
             "aot_forward_graph_after_optimize_noop_ops.txt",
             "aot_forward_graph_after_recover_view_inplace_pattern.txt",
-            "aot_forward_graph_after_optimize_sym_input.txt",
             "aot_forward_graph_after_apply_pattern_passes.txt",
             "aot_forward_graph_after_view_to_reshape.txt",
             "aot_forward_graph_after_post_grad_custom_post_pass.txt",
             "aot_forward_graph_after_apply_event_closure_with_multi_stream.txt",
             "aot_forward_graph_after_apply_event_record.txt",
             "aot_forward_graph_after_eliminate_dead_code.txt",
-            "aot_forward_graph_after_replace_dynamic_workspace_ops.txt",
             "aot_forward_graph_after_reinplace_input_mutated_ops.txt",
+            "aot_forward_graph_after_replace_dynamic_workspace_ops.txt",
             "aot_forward_graph_after_replace_core_limit_nodes.txt",
         ]
 
@@ -2704,15 +2611,14 @@ class AclGraphSt(unittest.TestCase):
             "aot_backward_graph_after_post_grad_custom_pre_pass.txt",
             "aot_backward_graph_after_optimize_noop_ops.txt",
             "aot_backward_graph_after_recover_view_inplace_pattern.txt",
-            "aot_backward_graph_after_optimize_sym_input.txt",
             "aot_backward_graph_after_apply_pattern_passes.txt",
             "aot_backward_graph_after_view_to_reshape.txt",
             "aot_backward_graph_after_post_grad_custom_post_pass.txt",
             "aot_backward_graph_after_apply_event_closure_with_multi_stream.txt",
             "aot_backward_graph_after_apply_event_record.txt",
             "aot_backward_graph_after_eliminate_dead_code.txt",
-            "aot_backward_graph_after_replace_dynamic_workspace_ops.txt",
             "aot_backward_graph_after_reinplace_input_mutated_ops.txt",
+            "aot_backward_graph_after_replace_dynamic_workspace_ops.txt",
             "aot_backward_graph_after_replace_core_limit_nodes.txt",
         ]
 
@@ -2809,6 +2715,7 @@ class AclGraphSt(unittest.TestCase):
         config = CompilerConfig()
         config.mode = "reduce-overhead"
         config.debug.aclgraph.clone_input = False
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
         aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
         class Model1(torch.nn.Module):
@@ -2961,12 +2868,12 @@ class AclGraphSt(unittest.TestCase):
         captured_output = stdout.getvalue()
         self.assertTrue("needs to be recaptured" in captured_output)
 
-        # same graph with parameters changed, need to rerecapture
+        # same graph with parameters changed, do not need to rerecapture
         with capture_logger() as stdout:
             model.linear.weight.data = b
             res5 = model(x_, c)
         captured_output = stdout.getvalue()
-        self.assertTrue("needs to be recaptured" in captured_output)
+        self.assertFalse("needs to be recaptured" in captured_output)
 
         # deleter res5 to make weakref None
         del res5
@@ -3036,10 +2943,88 @@ class AclGraphSt(unittest.TestCase):
 
         with self.assertLogs(logger, level="DEBUG") as cm:
             model(x)
-        self.assertTrue(
+        self.assertFalse(
             any("The current AclGraph needs to be recaptured" in log for log in cm.output),
-            f"Expected DEBUG 'The current AclGraph needs to be recaptured'"
+            f"Not Expected DEBUG 'The current AclGraph needs to be recaptured'"
+            f"found in logs: {cm.output}"
+        )
+
+    def test_aclgraph_not_assert_size_stride_empty_tensor(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x):
+                x = x + x
+                return x
+
+        model = Model()
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.aclgraph.clone_input = False
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+
+        model = torch.compile(model, backend=aclgraph_backend, dynamic=True)
+        x = torch.randn([0, 512, 1, 64])
+        with self.assertLogs(logger, level="DEBUG") as cm:
+            model(x)
+        self.assertFalse(
+            any("assert_size_stride(args[" in log for log in cm.output),
+            f"Expect that DEBUG 'assert_size_stride(args['"
             f"not found in logs: {cm.output}"
+        )
+
+    def test_aclgraph_cache_recompile_with_warning(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.linear1 = torch.nn.Linear(2, 2)
+                self.linear2 = torch.nn.Linear(2, 2)
+                self.cached_prompt = torchair.inference.cache_compile(self.prompt, config=config)
+
+            def forward(self, x, is_prompt):
+                return self.cached_prompt(x, is_prompt)
+
+            def _forward(self, x, is_prompt):
+                ln1 = self.linear1(x)
+                ln2 = ln1
+                if is_prompt:
+                    ln2 = self.linear2(x)
+                return ln1 + ln2
+
+            def prompt(self, x, is_prompt):
+                return self._forward(x, is_prompt)
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.aclgraph.clone_input = False
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+
+        model = Model()
+
+        prompt_cache_bin = CompiledModel.get_cache_bin(model.prompt, config=config)
+        ModelCacheSaver.remove_cache(os.path.abspath(os.path.dirname(prompt_cache_bin)))
+
+        x = torch.randn([3, 2])
+
+        prompt_cache_dir = os.path.abspath(os.path.dirname(prompt_cache_bin))
+
+        self.assertFalse(os.path.exists(prompt_cache_dir))
+        model(x, True)
+        self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
+        with capture_warnings() as stdout:
+            model(x, False)
+        self.assertFalse(os.path.exists(prompt_cache_dir))  # recompile
+        self.assertTrue(
+            "UserWarning: Skip cache as" in stdout.getvalue(),
+            f"Expect that UserWarning 'UserWarning: Skip cache as'"
+            f"not found in logs: {stdout.getvalue()}"
+        )
+        self.assertTrue(
+            "recompiled, set torch._logging.set_logs(recompiles=True) for details" in stdout.getvalue(),
+            f"Expect that warning 'recompiled, set torch._logging.set_logs(recompiles=True) for details'"
+            f"not found in logs: {stdout.getvalue()}"
         )
 
 

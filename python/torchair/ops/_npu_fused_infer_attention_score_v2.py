@@ -37,8 +37,8 @@ def _npu_fused_infer_attention_score_v2(*args, **kwargs):
 
 
 def npu_fused_infer_attention_score_v2_impl(*args, **kwargs):
-    raise NotImplementedError("eager mode of torchair.ops.npu_fused_infer_attention_score_v2 is not supported, " +
-                              "use graph mode or torch_npu.npu_fused_infer_attention_score_v2!")
+    raise NotImplementedError("torchair.ops.npu_fused_infer_attention_score_v2 does not support eager mode or reduce-overhead mode, " +
+                              "support using max-autotune mode or torch_npu.npu_fused_infer_attention_score_v2!")
 
 
 torch.library.impl(lib, "npu_fused_infer_attention_score_v2", "CPU")(npu_fused_infer_attention_score_v2_impl)
@@ -152,6 +152,8 @@ def convert_npu_npu_fused_infer_attention_score_v2_tensor(
             dequant_scale_value_ge_dtype = torch_dtype_value_to_ge_type(dequant_scale_value_dtype)
             dequant_scale_value = ge.Bitcast(dequant_scale_value, type=dequant_scale_value_ge_dtype)
 
+    if query is not None and query_dtype == torch_npu.hifloat8:
+        query = ge.Bitcast(query, type=DataType.DT_HIFLOAT8)
     if key is not None and key_dtype == torch_npu.hifloat8:
         key = ge.Bitcast(key, type=DataType.DT_HIFLOAT8)
     if value is not None and value_dtype == torch_npu.hifloat8:

@@ -17,6 +17,7 @@ from torchair.configs.inference_config import _InferenceConfig
 from torchair.configs.experimental_config import _ExperimentalConfig
 from torchair.configs.ge_config import _GEConfig
 from torchair.configs.aclgraph_config import _AclGraphConfig
+from torchair.configs.npugraphex_config import _NpuGraphExConfig
 from torchair.core.utils import logger
 
 
@@ -34,6 +35,7 @@ class CompilerConfig(NpuBaseConfig):
         self.inference_config = _InferenceConfig()
         self.ge_config = _GEConfig()
         self.aclgraph_config = _AclGraphConfig()
+        self.npugraphex_config = _NpuGraphExConfig()
         self.mode = OptionValue("max-autotune", ["max-autotune", "reduce-overhead"])
         self.post_grad_custom_pre_pass = CallableValue(None)
         self.post_grad_custom_post_pass = CallableValue(None)
@@ -61,7 +63,7 @@ class CompilerConfig(NpuBaseConfig):
 unsupport_geconfig_list = [("debug.aclgraph.disable_reinplace_input_mutated_ops_pass", [True]),
     ("experimental_config.aclgraph._aclnn_static_shape_kernel", [True]),
     ("experimental_config.aclgraph._aclnn_static_shape_kernel_build_dir", []),
-    ("debug.aclgraph.clone_input", [True]),
+    ("debug.aclgraph.clone_input", [False]),
     ("debug.aclgraph.disable_reinplace_inplaceable_ops_pass", [True])]
 unsupport_aclgraphconfig_list = [("inference_config.dynamic_gears_merge_policy", ["product"]), \
     ("debug.fx_summary.type", ["csv"]), ("dump_config.enable_dump", [True]), \
