@@ -273,14 +273,63 @@ def get_inplace_op_mutated_input_users(
     # Handle multiple nodes case (for regular reinplace checks)
     all_inputs_users = []
     
-    for idx in mutated_input_indices:
-        if idx >= len(original_node.args):
-            logger.warning("Input index %d out of range for node %s", idx, original_node.name)
-            continue
+    # For multi-reinplace intermediate nodes, we need to find users of getitem nodes
+    # because functionalized ops output getitem(functional_op, output_index) instead of using inputs directly
+    # For intermediate nodes (not graph inputs), the actual usage is through getitem(functional_op, output_index)
+    # We need to calculate output indices and find corresponding getitem nodes
+    if len(mutated_input_indices) > 1:
+        # Calculate output indices: for multi-reinplace ops, outputs are at the last n positions
+        # We need to get total_outputs from node.meta["fake_result"]
+        try:
+            from torch.utils import _pytree as pytree
+            node_flattened = pytree.tree_leaves(original_node.meta.get("fake_result", []))
+            total_outputs = len(node_flattened)
+            n_inplace = len(mutated_input_indices)
+            output_indices = list(range(total_outputs - n_inplace, total_outputs))
+            input_output_map = dict(zip(mutated_input_indices, output_indices))
+        except Exception:
+            # Fallback: use original logic if we can't calculate output indices
+            input_output_map = {}
+        
+        for idx in mutated_input_indices:
+            if idx >= len(original_node.args):
+                logger.warning("Input index %d out of range for node %s", idx, original_node.name)
+                all_inputs_users.append([])
+                continue
             
-        input_node = original_node.args[idx]
-        users = _collect_single_node_users(input_node)
-        all_inputs_users.append(users)
+            users = []
+            input_node = original_node.args[idx]
+            
+            # First, collect direct users of input node (excluding the functional op itself)
+            # This handles cases where input is used directly (e.g., before functionalization)
+            for user in input_node.users:
+                if user != original_node:  # Exclude the functional op itself
+                    users.append(user)
+            
+            # For intermediate nodes, find getitem nodes that extract the corresponding output
+            # This is the key fix: functionalized multi-reinplace ops use getitem to access outputs
+            if idx in input_output_map:
+                output_idx = input_output_map[idx]
+                # Find getitem(original_node, output_idx) nodes and collect their users
+                for user in original_node.users:
+                    if user.target == operator.getitem and len(user.args) > 1:
+                        getitem_output_idx = user.args[1]
+                        if getitem_output_idx == output_idx:
+                            # This getitem corresponds to this input, collect its users
+                            for getitem_user in user.users:
+                                users.append(getitem_user)
+            
+            all_inputs_users.append(users)
+    else:
+        # Single reinplace case, use original logic
+        for idx in mutated_input_indices:
+            if idx >= len(original_node.args):
+                logger.warning("Input index %d out of range for node %s", idx, original_node.name)
+                continue
+                
+            input_node = original_node.args[idx]
+            users = _collect_single_node_users(input_node)
+            all_inputs_users.append(users)
     
     return all_inputs_users
 
