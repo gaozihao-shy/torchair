@@ -10,6 +10,7 @@ from torch._inductor.codegen.common import register_backend_for_device
 from torch._inductor.scheduler import Scheduler
 from torch._ops import OpOverload, OpOverloadPacket
 from npu_extension_for_inductor.npu import NPUScheduling, NpuWrapperCodeGen
+import npu_extension_for_inductor.config as config
 
 register_backend_for_device("npu", NPUScheduling, NpuWrapperCodeGen)
 if os.getenv("ASCIR_NOT_READY", None) == "1":
