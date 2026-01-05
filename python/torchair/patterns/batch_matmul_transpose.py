@@ -72,8 +72,10 @@ def _pattern_extra_check(match: Match) -> bool:
 
     return True
 
+
 def search_fn(x1, x2):
     pass
+
 
 # For scenarios in long-cat networks, replace the operator
 # combination of btachmatmultranspose with the npu_transpose_batchmatmul operator
@@ -81,12 +83,14 @@ def replace_fn(x1, x2):
     output = torch.ops.npu.npu_transpose_batchmatmul.default(x1, x2)
     return output
 
+
 @functools.lru_cache(None)
 def _register_batchmatmultranspose_pattern(pattern_pass_manager: _PatternPassManager):
     if 'torch_npu' not in sys.modules:
         logger.info(f'The batchmatmultranspose fusion will only be enabled in a torch npu env.'
                     'When there is no torch_npu in the env, skip fusion.')
         return
+
     def _build_search_pattern():
         """
         The search matching pattern equivalent to the operator combination in search_fn:
@@ -121,12 +125,14 @@ def _register_batchmatmultranspose_pattern(pattern_pass_manager: _PatternPassMan
             search_fn_pattern=_build_search_pattern()
         )
 
+
 @functools.lru_cache(None)
 def _register_batchmatmultranspose_pattern1(pattern_pass_manager: _PatternPassManager):
     if 'torch_npu' not in sys.modules:
         logger.info(f'The batchmatmultranspose fusion will only be enabled in a torch npu env.'
                     'When there is no torch_npu in the env, skip fusion.')
         return
+
     def _build_search_pattern():
         """
         The search matching pattern equivalent to the operator combination in search_fn:
