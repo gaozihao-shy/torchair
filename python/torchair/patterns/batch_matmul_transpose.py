@@ -49,7 +49,7 @@ def _pattern_extra_check(match: Match) -> bool:
                 if input_arg.shape[kn] % 128 != 0: # the K/N input of the npu_transpose_batchmatmul must be divisible by 128
                     logger.debug(
                         f"input size detected in pattern match for npu_transpose_batchmatmul."
-                        f"input{i} dtype: {input_arg.shape}. "
+                        f"input{i} size: {input_arg.shape}. "
                         f"Fusion is not supported because the K/N input of the npu_transpose_batchmatmul must be divisible by 128."
                     )
                     return False
@@ -74,20 +74,22 @@ def _pattern_extra_check(match: Match) -> bool:
     return True
 
 
-def search_fn(x1, x2):
-    pass
-
-def replace_fn(x1, x2):
-    output = torch.ops.npu.npu_transpose_batchmatmul.default(x1, x2)
-    return output
-
-
 @functools.lru_cache(None)
 def _register_batchmatmultranspose_pattern(pattern_pass_manager: _PatternPassManager):
     if 'torch_npu' not in sys.modules:
         logger.info(f'The batchmatmultranspose fusion will only be enabled in a torch npu env.'
                     'When there is no torch_npu in the env, skip fusion.')
         return
+
+    def search_fn(x1, x2):
+        pass
+
+    # For scenarios in long-cat networks, replace the operator
+    # combination of btachmatmultranspose with the npu_transpose_batchmatmul operator
+    def replace_fn(x1, x2):
+        output = torch.ops.npu.npu_transpose_batchmatmul.default(x1, x2)
+        return output
+
     def _build_search_pattern():
         """
         The search matching pattern equivalent to the operator combination in search_fn:
@@ -101,8 +103,8 @@ def _register_batchmatmultranspose_pattern(pattern_pass_manager: _PatternPassMan
             torch.ops.aten.transpose.int,
             CallFunction(
                 torch.ops.aten.bmm.default,
-                KeywordArg('x1'),
-                KeywordArg('x2'),
+                KeywordArg("x1"),
+                KeywordArg("x2"),
             ),
             Ignored(),
             Ignored()
@@ -122,12 +124,23 @@ def _register_batchmatmultranspose_pattern(pattern_pass_manager: _PatternPassMan
             search_fn_pattern=_build_search_pattern()
         )
 
+
 @functools.lru_cache(None)
 def _register_batchmatmultranspose_pattern1(pattern_pass_manager: _PatternPassManager):
     if 'torch_npu' not in sys.modules:
         logger.info(f'The batchmatmultranspose fusion will only be enabled in a torch npu env.'
                     'When there is no torch_npu in the env, skip fusion.')
         return
+
+    def search_fn(x1, x2):
+        pass
+
+    # For scenarios in long-cat networks, replace the operator
+    # combination of btachmatmultranspose with the npu_transpose_batchmatmul operator
+    def replace_fn(x1, x2):
+        output = torch.ops.npu.npu_transpose_batchmatmul.default(x1, x2)
+        return output
+
     def _build_search_pattern():
         """
         The search matching pattern equivalent to the operator combination in search_fn:
@@ -140,8 +153,8 @@ def _register_batchmatmultranspose_pattern1(pattern_pass_manager: _PatternPassMa
         """
         bmm_output = CallFunction(
             torch.ops.aten.bmm.default,
-            KeywordArg('x1'),
-            KeywordArg('x2')
+            KeywordArg("x1"),
+            KeywordArg("x2")
         )
 
         reshape_output = CallFunction(

@@ -1465,6 +1465,283 @@ class AclgraphTest(unittest.TestCase):
         npu_mode = torch.compile(npu_mode, fullgraph=True, backend=npu_backend, dynamic=False)
         npu_mode(input0, input1, input2)
 
+    @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
+    def test_pattern_pass_batch_matmul_transpose_for_aclgraph(self):
+        class DsModel(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x1, x2):
+                output = torch.matmul(x1, x2).transpose(1, 0)
+                return output
+
+
+        npu_config = torchair.CompilerConfig()
+        npu_config.mode = "reduce-overhead"
+        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
+        model = DsModel()
+        model_compile = torch.compile(model, backend=npu_backend)
+
+        x1 = torch.randn(64, 4, 512, dtype=torch.float16, device='npu')
+        x2 = torch.randn(64, 512, 128, dtype=torch.float16, device='npu')
+
+        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
+            model_compile(x1, x2)
+
+        self.assertTrue(
+            any("target: npu.npu_transpose_batchmatmul.default" in log for log in cm.output),
+            f"Expected DEBUG log 'target: npu.npu_transpose_batchmatmul.default' in logs: {cm.output}"
+        )
+
+    @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
+    def test_pattern_pass_batch_matmul_transpose_for_ge(self):
+        class DsModel(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x1, x2):
+                output = torch.matmul(x1, x2).transpose(1, 0)
+                return output
+
+        npu_config = torchair.CompilerConfig()
+        npu_config.mode = "max-autotune"
+        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
+        model = DsModel()
+        model_compile = torch.compile(model, backend=npu_backend)
+
+        x1 = torch.randn(64, 4, 512, dtype=torch.float16, device='npu')
+        x2 = torch.randn(64, 512, 128, dtype=torch.float16, device='npu')
+
+        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
+            model_compile(x1, x2)
+
+        self.assertTrue(
+            any("target: npu.npu_transpose_batchmatmul.default" in log for log in cm.output),
+            f"Expected DEBUG log 'target: npu.npu_transpose_batchmatmul.default' in logs: {cm.output}"
+        )
+
+    @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
+    def test_close_pattern_pass_batch_matmul_transpose_for_aclgraph(self):
+        class DsModel(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x1, x2):
+                output = torch.matmul(x1, x2).transpose(1, 0)
+                return output
+
+        npu_config = torchair.CompilerConfig()
+        npu_config.mode = "reduce-overhead"
+        npu_config.experimental_config.pattern_fusion_pass = False
+        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
+        model = DsModel()
+        model_compile = torch.compile(model, backend=npu_backend)
+
+        x1 = torch.randn(64, 4, 512, dtype=torch.float16, device='npu')
+        x2 = torch.randn(64, 512, 128, dtype=torch.float16, device='npu')
+
+        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
+            model_compile(x1, x2)
+
+        self.assertFalse(
+            any("target: npu.npu_transpose_batchmatmul.default" in log for log in cm.output),
+            f"Expected no DEBUG log 'target: npu.npu_transpose_batchmatmul.default' in logs: {cm.output}"
+        )
+
+    @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
+    def test_close_pattern_pass_batch_matmul_transpose_for_ge(self):
+        class DsModel(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x1, x2):
+                output = torch.matmul(x1, x2).transpose(1, 0)
+                return output
+
+        npu_config = torchair.CompilerConfig()
+        npu_config.mode = "max-autotune"
+        npu_config.experimental_config.pattern_fusion_pass = False
+        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
+        model = DsModel()
+        model_compile = torch.compile(model, backend=npu_backend)
+
+        x1 = torch.randn(64, 4, 512, dtype=torch.float16, device='npu')
+        x2 = torch.randn(64, 512, 128, dtype=torch.float16, device='npu')
+
+        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
+            model_compile(x1, x2)
+
+        self.assertFalse(
+            any("target: npu.npu_transpose_batchmatmul.default" in log for log in cm.output),
+            f"Expected no DEBUG log 'target: npu.npu_transpose_batchmatmul.default' in logs: {cm.output}"
+        )
+
+    @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
+    def test_pattern_pass_batch_matmul_transpose_for_aclgraph_with_multistream(self):
+        class DsModel2(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x1, x2):
+                y = torch.matmul(x1, x2)
+                with torchair.scope.npu_stream_switch('2', 3):
+                    output = torch.transpose(y, 1, 0)
+                return output
+
+
+        npu_config = torchair.CompilerConfig()
+        npu_config.mode = "reduce-overhead"
+        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
+        model = DsModel2()
+        model_compile = torch.compile(model, backend=npu_backend)
+
+        x1 = torch.randn(64, 4, 512, dtype=torch.float16, device='npu')
+        x2 = torch.randn(64, 512, 128, dtype=torch.float16, device='npu')
+
+        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
+            model_compile(x1, x2)
+
+        self.assertFalse(
+            any("target: npu.npu_transpose_batchmatmul.default" in log for log in cm.output),
+            f"Expected DEBUG log 'target: npu.npu_transpose_batchmatmul.default' in logs: {cm.output}"
+        )
+
+    @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
+    def test_close_pattern_pass_batch_matmul_transpose_for_aclgraph_KN(self):
+        class DsModel(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x1, x2):
+                output = torch.matmul(x1, x2).transpose(1, 0)
+                return output
+
+        npu_config = torchair.CompilerConfig()
+        npu_config.mode = "reduce-overhead"
+        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
+        model = DsModel()
+        model_compile = torch.compile(model, backend=npu_backend)
+
+        x1 = torch.randn(64, 4, 511, dtype=torch.float16, device='npu')
+        x2 = torch.randn(64, 511, 128, dtype=torch.float16, device='npu')
+
+        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
+            model_compile(x1, x2)
+
+        self.assertFalse(
+            any("target: npu.npu_transpose_batchmatmul.default" in log for log in cm.output),
+            f"Expected no DEBUG log 'target: npu.npu_transpose_batchmatmul.default' in logs: {cm.output}"
+        )
+
+    @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
+    def test_close_pattern_pass_batch_matmul_transpose_for_ge_KN(self):
+        class DsModel(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x1, x2):
+                output = torch.matmul(x1, x2).transpose(1, 0)
+                return output
+
+        npu_config = torchair.CompilerConfig()
+        npu_config.mode = "max-autotune"
+        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
+        model = DsModel()
+        model_compile = torch.compile(model, backend=npu_backend)
+
+        x1 = torch.randn(64, 4, 511, dtype=torch.float16, device='npu')
+        x2 = torch.randn(64, 511, 128, dtype=torch.float16, device='npu')
+
+        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
+            model_compile(x1, x2)
+
+        self.assertFalse(
+            any("target: npu.npu_transpose_batchmatmul.default" in log for log in cm.output),
+            f"Expected no DEBUG log 'target: npu.npu_transpose_batchmatmul.default' in logs: {cm.output}"
+        )
+
+    @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
+    def test_close_pattern_pass_batch_matmul_transpose_for_ge_type(self):
+        class DsModel(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x1, x2):
+                output = torch.matmul(x1, x2).transpose(1, 0)
+                return output
+
+        npu_config = torchair.CompilerConfig()
+        npu_config.mode = "max-autotune"
+        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
+        model = DsModel()
+        model_compile = torch.compile(model, backend=npu_backend)
+
+        x1 = torch.randn(64, 4, 512, dtype=torch.float64, device='npu')
+        x2 = torch.randn(64, 512, 128, dtype=torch.float64, device='npu')
+
+        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
+            model_compile(x1, x2)
+
+        self.assertFalse(
+            any("target: npu.npu_transpose_batchmatmul.default" in log for log in cm.output),
+            f"Expected no DEBUG log 'target: npu.npu_transpose_batchmatmul.default' in logs: {cm.output}"
+        )
+
+    @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
+    def test_close_pattern_pass_batch_matmul_transpose_for_aclgraph_view(self):
+        class DsModel(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x1, x2):
+                output = torch.matmul(x1, x2).transpose(0, 1)
+                return output
+
+        npu_config = torchair.CompilerConfig()
+        npu_config.mode = "reduce-overhead"
+        npu_config.experimental_config.remove_noop_ops = False
+        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
+        model = DsModel()
+        model_compile = torch.compile(model, backend=npu_backend)
+
+        x1 = torch.randn(64, 4, 512, dtype=torch.float16, device='npu')
+        x2 = torch.randn(64, 512, 128, dtype=torch.float16, device='npu')
+
+        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
+            model_compile(x1, x2)
+
+        self.assertTrue(
+            any("target: npu.npu_transpose_batchmatmul.default" in log for log in cm.output),
+            f"Expected no DEBUG log 'target: npu.npu_transpose_batchmatmul.default' in logs: {cm.output}"
+        )
+
+    @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
+    def test_close_pattern_pass_batch_matmul_transpose_for_ge_view(self):
+        class DsModel(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x1, x2):
+                output = torch.matmul(x1, x2).transpose(0, 1)
+                return output
+
+        npu_config = torchair.CompilerConfig()
+        npu_config.mode = "max-autotune"
+        npu_config.experimental_config.remove_noop_ops = False
+        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
+        model = DsModel()
+        model_compile = torch.compile(model, backend=npu_backend)
+
+        x1 = torch.randn(64, 4, 512, dtype=torch.float16, device='npu')
+        x2 = torch.randn(64, 512, 128, dtype=torch.float16, device='npu')
+
+        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
+            model_compile(x1, x2)
+
+        self.assertTrue(
+            any("target: npu.npu_transpose_batchmatmul.default" in log for log in cm.output),
+            f"Expected no DEBUG log 'target: npu.npu_transpose_batchmatmul.default' in logs: {cm.output}"
+        )
 
 if __name__ == '__main__':
     unittest.main()
