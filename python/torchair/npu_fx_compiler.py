@@ -787,6 +787,19 @@ def _npu_backend(gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor],
     
     if compiler_config is None:
         compiler_config = CompilerConfig()
+
+    if (
+        compiler_config.mode.value == "max-autotune"
+        and hasattr(torch.ops.npu_define, "_send")
+        and hasattr(torch.ops.npu_define, "_recv")
+       ):
+        count = sum(1 for node in gm.graph.nodes \
+            if node.target == torch.ops.npu_define._send or node.target == torch.ops.npu_define._recv)
+        if count > 1 and compiler_config.experimental_config.topology_sorting_strategy.value != "StableRDFS":
+            compiler_config.experimental_config.topology_sorting_strategy = "StableRDFS"
+            logger.warning("when use torch.distributed.send and torch.distributed.recv,"
+                           " topology_sorting_strategy should be set to StableRDFS")
+    
     compiler = get_compiler(compiler_config)
 
     if os.getenv("TORCH_COMPILE_DEBUG", "0") == "1":
