@@ -244,6 +244,33 @@ def _is_copy_node(node: Node) -> bool:
     )
 
 
+def _get_getitem_users_for_output(node: Node, output_idx: int, min_node_idx: Optional[int] = None) -> List[Node]:
+    """
+    Get all users of getitem nodes that extract a specific output index from a node.
+    
+    For multi-reinplace intermediate nodes, functionalized ops use getitem to access outputs.
+    This function finds all getitem(node, output_idx) nodes and returns their users.
+    
+    Args:
+        node: The functionalized node whose outputs are accessed via getitem
+        output_idx: The output index to find getitem nodes for
+        min_node_idx: Optional minimum node index to filter users (only include users with node_idx > min_node_idx)
+    
+    Returns:
+        List of user nodes of the getitem nodes
+    """
+    users = []
+    for user in node.users:
+        if user.target == operator.getitem and len(user.args) > 1:
+            getitem_output_idx = user.args[1]
+            if getitem_output_idx == output_idx:
+                # This getitem extracts the output corresponding to output_idx
+                for getitem_user in user.users:
+                    if min_node_idx is None or getitem_user.meta.get("node_idx", -1) > min_node_idx:
+                        users.append(getitem_user)
+    return users
+
+
 def get_inplace_op_mutated_input_users(
     original_node: Union[Node, List[Node]],
     mutated_input_indices: Union[Node, List[int]],
@@ -311,13 +338,8 @@ def get_inplace_op_mutated_input_users(
             if idx in input_output_map:
                 output_idx = input_output_map[idx]
                 # Find getitem(original_node, output_idx) nodes and collect their users
-                for user in original_node.users:
-                    if user.target == operator.getitem and len(user.args) > 1:
-                        getitem_output_idx = user.args[1]
-                        if getitem_output_idx == output_idx:
-                            # This getitem corresponds to this input, collect its users
-                            for getitem_user in user.users:
-                                users.append(getitem_user)
+                getitem_users = _get_getitem_users_for_output(original_node, output_idx)
+                users.extend(getitem_users)
             
             all_inputs_users.append(users)
     else:

@@ -1177,6 +1177,17 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
             later_node_usages = _get_all_later_node_usages(
                 aliases, node.meta["node_idx"]
             )
+            
+            # For multi-inplace intermediate nodes, also check getitem nodes that extract outputs
+            # because functionalized ops use getitem to access outputs, and these getitem nodes
+            # should be considered as aliases for the purpose of usage checking
+            if is_multi_inplace and not is_auto_func and arg_key in input_output_map:
+                output_idx = input_output_map[arg_key]
+                # Find getitem(node, output_idx) nodes and add their users to later_node_usages
+                from torchair._acl_concrete_graph.utils import _get_getitem_users_for_output
+                getitem_users = _get_getitem_users_for_output(node, output_idx, node.meta["node_idx"])
+                later_node_usages.update(getitem_users)
+            
             # Get view inverse node usages (scatter ops that can be safely removed)
             later_view_inverse_node_usages = _get_view_inverse_node_usages(
                 later_node_usages, aliases
