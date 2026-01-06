@@ -593,7 +593,7 @@ class AclGraphSt(unittest.TestCase):
             self.assertEqual(num_reinplacing_failures(), 0)
             self.assertEqual(miss_inplaced_bytes(), 0)
 
-        def test_multi_reinplace_intermediate_no_later_usage(self):
+    def test_multi_reinplace_intermediate_no_later_usage(self):
         register_custom_ops()
 
         def f(x):
@@ -617,10 +617,13 @@ class AclGraphSt(unittest.TestCase):
         # Verify multi-stream check passes
         log_output = stdout.getvalue()
         self.assertTrue(
-            "Node[sin_cos_functional] arg_index[1] check reinplace is True, check multi-stream is True" in log_output
+            "Node[sin_cos_functional] check multi-stream is True" in log_output
         )
         self.assertTrue(
-            "Node[sin_cos_functional] arg_index[2] check reinplace is True, check multi-stream is True" in log_output
+            "Node[sin_cos_functional] arg_index[1] check reinplace is True" in log_output
+        )
+        self.assertTrue(
+            "Node[sin_cos_functional] arg_index[2] check reinplace is True" in log_output
         )
 
     def test_multi_reinplace_intermediate_has_later_usage(self):
@@ -648,10 +651,13 @@ class AclGraphSt(unittest.TestCase):
         # Verify multi-stream check passes
         log_output = stdout.getvalue()
         self.assertTrue(
-            "Node[sin_cos_functional] arg_index[1] check reinplace is True, check multi-stream is True" in log_output
+            "Node[sin_cos_functional] check multi-stream is True" in log_output
         )
         self.assertTrue(
-            "Node[sin_cos_functional] arg_index[2] check reinplace is False, check multi-stream is True" in log_output
+            "Node[sin_cos_functional] arg_index[1] check reinplace is True" in log_output
+        )
+        self.assertTrue(
+            "Node[sin_cos_functional] arg_index[2] check reinplace is False" in log_output
         )
 
     def test_multi_reinplace_intermediate_cross_stream_fail(self):
@@ -679,7 +685,12 @@ class AclGraphSt(unittest.TestCase):
         # Verify multi-stream check fails due to cross-stream usage
         log_output = stdout.getvalue()
         self.assertTrue(
+            "Node[sin_cos_functional] check multi-stream is False" in log_output
+        )
+        self.assertFalse(
             "Node[sin_cos_functional] arg_index[1] check reinplace is False, check multi-stream is False" in log_output
         )
+
+
 if __name__ == '__main__':
     unittest.main()
