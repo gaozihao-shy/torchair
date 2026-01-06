@@ -688,7 +688,7 @@ class AclGraphSt(unittest.TestCase):
             "Node[sin_cos_functional] check multi-stream is False" in log_output
         )
         self.assertFalse(
-            "Node[sin_cos_functional] arg_index[1] check reinplace is False, check multi-stream is False" in log_output
+            "Node[sin_cos_functional] arg_index[1] check reinplace is False" in log_output
         )
 
 

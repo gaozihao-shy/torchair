@@ -1023,8 +1023,8 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
         # - Single inplace ops (original logic)
         # - Custom multi-inplace ops (configured in inplaceable_npu_ops)
         # Note: Auto-functionalized ops are handled by decompose_auto_functionalized in fx2acl_converter.py
-        mutated_args = []  # [(arg_key, arg_node), ...] where arg_key is index
-        input_output_map = {}  # {arg_key: output_index} mapping input args to output positions
+        mutated_args = []
+        input_output_map = {}
         check_stream = False
         is_multi_inplace = False
         npu_op_config = None
@@ -1041,8 +1041,7 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
             if not all(0 <= idx < len(node.args) for idx in mutated_arg_indices):
                 continue
             mutated_args = [(idx, node.args[idx]) for idx in mutated_arg_indices]
-            
-            # Build input-output mapping.
+
             node_flattened = pytree.tree_leaves(node.meta["fake_result"])
             total_outputs = len(node_flattened)
             n_inplace = len(mutated_arg_indices)
@@ -1078,7 +1077,7 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
         skip_node = False
         later_view_inverse_usages_list = []
         
-        for arg_key, mutated_arg in mutated_args:
+        for arg_index, mutated_arg in mutated_args:
             # Step 1: Initial validation
             # Step 1a: Metadata validation
             # Check that fake_result exists and is a FakeTensor.
@@ -1140,8 +1139,8 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
             # For multi-inplace intermediate nodes, also check getitem nodes that extract outputs
             # because functionalized ops use getitem to access outputs, and these getitem nodes
             # should be considered as aliases for the purpose of usage checking
-            if is_multi_inplace and arg_key in input_output_map:
-                output_idx = input_output_map[arg_key]
+            if is_multi_inplace and arg_index in input_output_map:
+                output_idx = input_output_map[arg_index]
                 # Find getitem(node, output_idx) nodes and add their users to later_node_usages
                 from torchair._acl_concrete_graph.utils import _get_getitem_users_for_output
                 getitem_users = _get_getitem_users_for_output(node, output_idx, node.meta["node_idx"])
@@ -1158,7 +1157,7 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
             )
             
             # Multi-stream check
-            logger.debug("Node[%s] arg_index[%s] check reinplace is %s", node.name, arg_key, can_reinplace)
+            logger.debug("Node[%s] arg_index[%s] check reinplace is %s", node.name, arg_index, can_reinplace)
             if not can_reinplace:
                 skip_node = True
                 break
@@ -1207,10 +1206,9 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
                 node.target = maybe_inplace_op
         
         # Step 4: Update alias mappings and node references
-        # Re-fetch node_flattened (may have been modified in Step 3)
         node_flattened = pytree.tree_leaves(node.meta["fake_result"])
         
-        for idx, (arg_key, mutated_arg) in enumerate(mutated_args):
+        for idx, (arg_index, mutated_arg) in enumerate(mutated_args):
             # Step 4.1: Update storage mappings
             # After reinplacing, the storage of mutated_arg and the output should be merged.
             mutated_arg_storage = StorageWeakRef(
@@ -1218,8 +1216,8 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
             )
             
             # Get corresponding output storage using input_output_map
-            if arg_key in input_output_map and input_output_map[arg_key] < len(node_flattened):
-                out_idx = input_output_map[arg_key]
+            if arg_index in input_output_map and input_output_map[arg_index] < len(node_flattened):
+                out_idx = input_output_map[arg_index]
                 curr_node_storage = StorageWeakRef(
                     node_flattened[out_idx]._typed_storage()
                 )
