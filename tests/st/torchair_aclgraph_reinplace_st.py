@@ -17,6 +17,7 @@ from torchair_st_stub_aclgraph_utils import (
     patch_ops_npu_module,
     patch_torch_point_npu_module,
     patch_torch_npu_module,
+    register_custom_ops
 )
 from torchair_st_utils import generate_faked_module
 
@@ -676,7 +677,7 @@ class AclGraphSt(unittest.TestCase):
             "Node[sin_cos_functional] check multi-stream is False" in log_output
         )
         self.assertFalse(
-            "Node[sin_cos_functional] arg_index[1] check reinplace is False, check multi-stream is False" in log_output
+            "Node[sin_cos_functional] arg_index[1] check reinplace is False" in log_output
         )
 
 
