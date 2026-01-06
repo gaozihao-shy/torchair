@@ -20,7 +20,7 @@ from torchair_st_stub_aclgraph_utils import (
     patch_torch_npu_module,
     register_custom_ops
 )
-from torchair_st_utils import generate_faked_module
+from torchair_st_utils import capture_logger, generate_faked_module
 
 logger.setLevel(logging.DEBUG)
 
