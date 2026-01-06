@@ -977,8 +977,6 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
     
     # inplace-ify functional ops, subject to the constraints written below.
     all_later_view_inverse_nodes_to_delete = set()
-    auto_func_v2_target = getattr(torch.ops.higher_order, "auto_functionalized_v2", None)
-    auto_func_v1_target = getattr(torch.ops.higher_order, "auto_functionalized", None)
     
     for node in gm.graph.nodes:
         if node.op != "call_function":
@@ -988,68 +986,17 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
         # This unified identification step supports:
         # - Single inplace ops (original logic)
         # - Custom multi-inplace ops (configured in inplaceable_npu_ops)
-        # - Auto-functionalized ops v1/v2 (from functionalization pass)
-        mutated_args = []  # [(arg_key, arg_node), ...] where arg_key is index or name
+        # Note: Auto-functionalized ops are handled by decompose_auto_functionalized in fx2acl_converter.py
+        mutated_args = []  # [(arg_key, arg_node), ...] where arg_key is index
         input_output_map = {}  # {arg_key: output_index} mapping input args to output positions
         stream_check_func = None
-        is_auto_func = False
         is_multi_inplace = False
         npu_op_config = None
         
-        # (1) Auto-functionalized operator v2
-        # For auto_functionalized_v2, output structure is (*out, *all_bases_new_update)
-        # where out is the original op's output, and all_bases_new_update contains
-        # updated versions of all base tensors (including None placeholders).
-        # The base at index i in all_bases corresponds to output at size(out) + i.
-        if node.target == auto_func_v2_target:
-            is_auto_func = True
-            all_bases = node.kwargs.get("_all_bases", [])
-            if not all_bases:
-                continue
-            # Only process fx.Node bases (skip None placeholders)
-            mutated_arg_indices = [i for i, base in enumerate(all_bases) if isinstance(base, fx.Node)]
-            mutated_args = [(i, all_bases[i]) for i in mutated_arg_indices]
-            
-            # Build input-output mapping.
-            # Output positions are calculated using the full length of all_bases
-            # (including None placeholders) to maintain index consistency.
-            node_flattened = pytree.tree_leaves(node.meta["fake_result"])
-            total_outputs = len(node_flattened)
-            n_all_bases = len(all_bases)  # Includes None placeholders
-            base_output_start = total_outputs - n_all_bases
-            input_output_map = {
-                idx: base_output_start + idx
-                for idx in mutated_arg_indices
-            }
-            
-            stream_check_func = lambda n, arg: check_multi_stream_for_auto_functionalize(n, arg)
-        
-        # (2) Auto-functionalized operator v1
-        # For auto_functionalized v1, output structure is similar to v2:
-        # outputs are in the last n_inplace positions, corresponding to updated
-        # versions of mutable arguments. Note that tensors_to_clone already filters
-        # None values, so mutated_kwargs order matches output positions.
-        elif node.target == auto_func_v1_target:
-            is_auto_func = True
-            from torch._higher_order_ops.auto_functionalize import get_mutable_args
-            _mutable_op = node.args[0]
-            tensors_to_clone, _ = get_mutable_args(_mutable_op)
-            mutated_kwargs = [t for t in tensors_to_clone if node.kwargs.get(t) is not None]
-            mutated_args = [(name, node.kwargs[name]) for name in mutated_kwargs]
-            
-            # Build input-output mapping using argument names.
-            node_flattened = pytree.tree_leaves(node.meta["fake_result"])
-            total_outputs = len(node_flattened)
-            n_inplace = len(mutated_kwargs)
-            output_indices = list(range(total_outputs - n_inplace, total_outputs))
-            input_output_map = dict(zip(mutated_kwargs, output_indices))
-            
-            stream_check_func = lambda n, arg: check_multi_stream_for_auto_functionalize(n, arg)
-        
-        # (3) Custom multi-inplace operator
+        # (1) Custom multi-inplace operator
         # For custom multi-inplace ops, output structure is (*out, *mutated_args_new)
         # where outputs for mutated args are in the last n_inplace positions.
-        elif node.target in inplaceable_npu_ops:
+        if node.target in inplaceable_npu_ops:
             is_multi_inplace = True
             npu_op_config = inplaceable_npu_ops[node.target]
             mutated_arg_indices = npu_op_config.mutated_arg
@@ -1068,7 +1015,7 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
             
             stream_check_func = lambda n, arg: npu_op_config.extra_check(n)
         
-        # (4) Single inplace operator (original logic)
+        # (2) Single inplace operator (original logic)
         elif isinstance(node.target, torch._ops.OpOverload):
             if len(node.target._schema.arguments) < 1:
                 continue
@@ -1092,82 +1039,57 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
                 continue  # Skip node if duplicate arguments
         
         skip_node = False
-        can_reinplace_per_arg = {}  # {arg_key: bool} tracks reinplaceability per argument
         later_view_inverse_usages_list = []
         
         for arg_key, mutated_arg in mutated_args:
-            # Step 1: Initial validation (only for non-auto-functionalized ops)
-            # For auto-functionalized ops, we defer these checks to Step 2 to support
-            # partial reinplace (where some args can be reinplaced while others cannot).
-            if not is_auto_func:
-                # Step 1a: Metadata validation
-                # Check that fake_result exists and is a FakeTensor.
-                # This validation ensures we can safely access fake_result in later steps.
-                if "fake_result" not in mutated_arg.meta:
+            # Step 1: Initial validation
+            # Step 1a: Metadata validation
+            # Check that fake_result exists and is a FakeTensor.
+            # This validation ensures we can safely access fake_result in later steps.
+            if "fake_result" not in mutated_arg.meta:
+                skip_node = True
+                break
+            if not isinstance(mutated_arg.meta["fake_result"], FakeTensor):
+                skip_node = True
+                break
+            
+            self_flattened = pytree.tree_leaves(mutated_arg.meta["fake_result"])
+            node_flattened = pytree.tree_leaves(node.meta["fake_result"])
+            self_has_wrong_metadata = False
+            
+            if len(self_flattened) == len(node_flattened):
+                for self_meta, node_meta in zip(self_flattened, node_flattened):
+                    if self_meta.numel() != node_meta.numel():
+                        self_has_wrong_metadata = True
+                    if self_meta.dtype != node_meta.dtype:
+                        self_has_wrong_metadata = True
+                    if torch._debug_has_internal_overlap(self_meta) == 1:
+                        self_has_wrong_metadata = True
+            
+            if self_has_wrong_metadata and node.target != torch.ops.aten.resize.default:
+                skip_node = True
+                break
+            
+            # Step 1b: Don't mutate program inputs
+            # Note: fake_result is guaranteed to exist from Step 1a
+            mutated_arg_storage = StorageWeakRef(
+                mutated_arg.meta["fake_result"]._typed_storage()
+            )
+            if mutated_arg_storage in input_storages:
+                skip_node = True
+                break
+            
+            # Step 1c: Repeat argument check (single inplace only)
+            # Note: This check doesn't depend on fake_result and can be done independently
+            if not is_multi_inplace:
+                # For single inplace ops, check if self arg appears multiple times in args
+                if len([x for x in node.args if x is mutated_arg]) > 1:
                     skip_node = True
                     break
-                if not isinstance(mutated_arg.meta["fake_result"], FakeTensor):
-                    skip_node = True
-                    break
-                
-                self_flattened = pytree.tree_leaves(mutated_arg.meta["fake_result"])
-                node_flattened = pytree.tree_leaves(node.meta["fake_result"])
-                self_has_wrong_metadata = False
-                
-                if len(self_flattened) == len(node_flattened):
-                    for self_meta, node_meta in zip(self_flattened, node_flattened):
-                        if self_meta.numel() != node_meta.numel():
-                            self_has_wrong_metadata = True
-                        if self_meta.dtype != node_meta.dtype:
-                            self_has_wrong_metadata = True
-                        if torch._debug_has_internal_overlap(self_meta) == 1:
-                            self_has_wrong_metadata = True
-                
-                if self_has_wrong_metadata and node.target != torch.ops.aten.resize.default:
-                    skip_node = True
-                    break
-                
-                # Step 1b: Don't mutate program inputs
-                # Note: fake_result is guaranteed to exist from Step 1a
-                mutated_arg_storage = StorageWeakRef(
-                    mutated_arg.meta["fake_result"]._typed_storage()
-                )
-                if mutated_arg_storage in input_storages:
-                    skip_node = True
-                    break
-                
-                # Step 1c: Repeat argument check (single inplace only)
-                # Note: This check doesn't depend on fake_result and can be done independently
-                if not is_multi_inplace:
-                    # For single inplace ops, check if self arg appears multiple times in args
-                    if len([x for x in node.args if x is mutated_arg]) > 1:
-                        skip_node = True
-                        break
             
             # Step 2: Alias usage and stream-aware validation
-            # For auto-functionalized ops, perform basic checks here to support partial reinplace.
-            # For non-auto-functionalized ops, these checks were already done in Step 1.
-            if is_auto_func:
-                if "fake_result" not in mutated_arg.meta:
-                    can_reinplace_per_arg[arg_key] = False
-                    later_view_inverse_usages_list.append(set())  # Maintain list length for index alignment
-                    continue
-                if not isinstance(mutated_arg.meta["fake_result"], FakeTensor):
-                    can_reinplace_per_arg[arg_key] = False
-                    later_view_inverse_usages_list.append(set())
-                    continue
-                
-                mutated_arg_storage = StorageWeakRef(
-                    mutated_arg.meta["fake_result"]._typed_storage()
-                )
-                if mutated_arg_storage in input_storages:
-                    can_reinplace_per_arg[arg_key] = False
-                    later_view_inverse_usages_list.append(set())
-                    continue
-            
             # Get storage reference.
-            # For non-auto-functionalized ops, fake_result was validated in Step 1.
-            # For auto-functionalized ops, fake_result was validated above.
+            # fake_result was validated in Step 1.
             mutated_arg_storage = StorageWeakRef(
                 mutated_arg.meta["fake_result"]._typed_storage()
             )
@@ -1181,7 +1103,7 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
             # For multi-inplace intermediate nodes, also check getitem nodes that extract outputs
             # because functionalized ops use getitem to access outputs, and these getitem nodes
             # should be considered as aliases for the purpose of usage checking
-            if is_multi_inplace and not is_auto_func and arg_key in input_output_map:
+            if is_multi_inplace and arg_key in input_output_map:
                 output_idx = input_output_map[arg_key]
                 # Find getitem(node, output_idx) nodes and add their users to later_node_usages
                 from torchair._acl_concrete_graph.utils import _get_getitem_users_for_output
@@ -1200,26 +1122,21 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
             
             # Multi-stream check
             check_stream = stream_check_func(node, mutated_arg)
-            can_reinplace_per_arg[arg_key] = can_reinplace and check_stream
+            if not (can_reinplace and check_stream):
+                skip_node = True
+                break
             later_view_inverse_usages_list.append(later_view_inverse_node_usages)
         
-        # For non-auto-functionalized ops, skip node if Step 1 validation failed
+        # Skip node if Step 1 validation failed or any argument doesn't satisfy conditions
         if skip_node:
             continue
-        
-        # For non-auto-functionalized ops, all arguments must satisfy conditions
-        if not is_auto_func:
-            can_reinplace_all = all(can_reinplace_per_arg.values())
-            if not can_reinplace_all:
-                continue
         
         # Step 3: Perform inplace replacement
         # Step 3a: Handle view_scatter ops (single inplace only)
         # Special handling for view_scatter operators like slice_scatter, select_scatter, etc.
         # Instead of inplacing the scatter op, we remove it and use copy_ directly on the view.
         if (
-            not is_auto_func
-            and not is_multi_inplace
+            not is_multi_inplace
             and node.target in _VIEW_INVERSE_MAP
             and node not in all_later_view_inverse_nodes_to_delete
         ):
@@ -1243,8 +1160,7 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
             all_later_view_inverse_nodes_to_delete.add(node)
         
         # Step 3b: Replace with inplace operator
-        # For auto-functionalized ops, don't replace here (deferred to decomposition phase).
-        elif not is_auto_func:
+        else:
             if is_multi_inplace and npu_op_config:
                 node.target = npu_op_config.inplace_op
             else:
@@ -1258,10 +1174,6 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
         node_flattened = pytree.tree_leaves(node.meta["fake_result"])
         
         for idx, (arg_key, mutated_arg) in enumerate(mutated_args):
-            # For auto-functionalized ops, only update arguments that can be reinplaced
-            if is_auto_func and not can_reinplace_per_arg.get(arg_key, False):
-                continue
-            
             # Step 4.1: Update storage mappings
             # After reinplacing, the storage of mutated_arg and the output should be merged.
             mutated_arg_storage = StorageWeakRef(
@@ -1288,13 +1200,12 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
                 storage_to_nodes[mutated_arg_storage]
             )
             
-            # Step 4.2: Replace references in later nodes (non-auto-functionalized ops only)
+            # Step 4.2: Replace references in later nodes
             # After reinplacing, we need to update all later nodes that use the old output
             # to use the input argument instead. This includes:
             # - The node itself (original output)
             # - View inverse nodes (scatter ops that will be deleted)
-            # For auto-functionalized ops, reference replacement is deferred to decomposition phase.
-            if not is_auto_func and idx < len(later_view_inverse_usages_list):
+            if idx < len(later_view_inverse_usages_list):
                 later_view_inverse_node_usages = later_view_inverse_usages_list[idx]
                 for old in itertools.chain([node], later_view_inverse_node_usages):
                     new = mutated_arg
@@ -1358,15 +1269,6 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
         # Record view inverse nodes to delete
         for usages in later_view_inverse_usages_list:
             all_later_view_inverse_nodes_to_delete.update(usages)
-        
-        # Auto-functionalized ops: record arguments that need to be cloned
-        # Arguments that cannot be reinplaced will be cloned in the decomposition phase.
-        if is_auto_func:
-            tensors_to_clone = [
-                k for k, v in mutated_args
-                if not can_reinplace_per_arg.get(k, False)
-            ]
-            node.meta["only_clone_these_tensors"] = tensors_to_clone
 
     # ---- Step 5: delete eliminated view_scatter nodes ----
     # Need to take care not to delete any of these nodes until after *all* modifications
