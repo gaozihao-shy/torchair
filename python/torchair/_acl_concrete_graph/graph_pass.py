@@ -994,7 +994,7 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
         # Note: Auto-functionalized ops are handled by decompose_auto_functionalized in fx2acl_converter.py
         mutated_args = []  # [(arg_key, arg_node), ...] where arg_key is index
         input_output_map = {}  # {arg_key: output_index} mapping input args to output positions
-        stream_check_func = None
+        check_stream = False
         is_multi_inplace = False
         npu_op_config = None
         
@@ -1018,7 +1018,7 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
             output_indices = list(range(total_outputs - n_inplace, total_outputs))
             input_output_map = dict(zip(mutated_arg_indices, output_indices))
             
-            stream_check_func = lambda n, arg: npu_op_config.extra_check(n)
+            check_stream = npu_op_config.extra_check(node)
         
         # (2) Single inplace operator (original logic)
         elif isinstance(node.target, torch._ops.OpOverload):
@@ -1030,10 +1030,11 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
             self_arg = node.args[0]
             mutated_args = [(0, self_arg)]
             input_output_map = {0: 0}  # For single inplace, input and output are at same position
-            stream_check_func = lambda n, arg: check_multi_stream_for_single_reinplace(n)
+            check_stream = check_multi_stream_for_single_reinplace(node)
         
+        logger.debug("Node[%s] check multi-stream is %s", node.name, check_stream)
         # Skip if no valid mutated arguments or no stream check function
-        if not mutated_args or not stream_check_func:
+        if not mutated_args or not check_stream:
             continue
         
         # Step 1 & 2: Initial validation and alias usage checks (merged loop)
@@ -1126,10 +1127,8 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
             )
             
             # Multi-stream check
-            check_stream = stream_check_func(node, mutated_arg)
-            logger.debug("Node[%s] arg_index[%s] check reinplace is %s, check multi-stream is %s",
-                         node.name, arg_key, can_reinplace, check_stream)
-            if not (can_reinplace and check_stream):
+            logger.debug("Node[%s] arg_index[%s] check reinplace is %s", node.name, arg_key, can_reinplace)
+            if not can_reinplace:
                 skip_node = True
                 break
             later_view_inverse_usages_list.append(later_view_inverse_node_usages)
