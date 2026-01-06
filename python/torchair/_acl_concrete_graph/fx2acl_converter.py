@@ -1,20 +1,13 @@
+import warnings
 from collections import OrderedDict
 from contextlib import contextmanager
-from dataclasses import dataclass, asdict
-from typing import List, Optional, Callable, Any, Dict, Tuple, Union
-import functools
-import logging
-import sys
-import warnings
-import sympy
+from typing import List, Any, Dict, Tuple, Union
 
+import sympy
 import torch
-from torch import fx
-from torch._subclasses.fake_tensor import is_fake
-from torch.fx.node import Argument, Target
-from torch.profiler import record_function
-from torch.types import Device, Number
 from packaging import version
+from torch import fx
+from torch.fx.node import Argument, Target
 
 try:
     from torch._dynamo.allowed_functions import is_builtin_callable
@@ -25,7 +18,6 @@ from torchair.configs.compiler_config import CompilerConfig
 from torchair.core._concrete_graph import ConcreteGraphBase, ValuePack
 from torchair.core.utils import logger
 from torchair._utils.path_manager import PathManager
-from torchair._utils.graph_transform_observer import GraphTransformObserver
 from torchair._acl_concrete_graph.acl_graph import AclGraph, AclGraphCacheInfo, is_sym
 from torchair._acl_concrete_graph.acl_graph_cache_utils import SerializableGraphModule
 from torchair._acl_concrete_graph.graph_pass import apply_event_closure_with_multi_stream
@@ -56,7 +48,7 @@ class AclConcreteGraph(ConcreteGraphBase):
     """
 
     def __init__(self, config: CompilerConfig, name="graph", pool=None, stream=None,
-                 capture_error_mode: str = "global", num_warmup_iters=0):
+                 capture_error_mode: str = "global", num_warmup_iters=0, mutated_user_inputs=None):
         try:
             import torch_npu
         except ImportError as e:
@@ -79,7 +71,8 @@ class AclConcreteGraph(ConcreteGraphBase):
             num_warmup_iters=num_warmup_iters,
             fx_graph_name=name,
             user_inputs_mapping=OrderedDict(),
-            parameter_user_inputs=[]
+            parameter_user_inputs=[],
+            mutated_user_inputs=mutated_user_inputs
         )
         self._tensor_constant_dict = {}
         self._serialized_gm = None
@@ -259,33 +252,30 @@ class AclConcreteGraph(ConcreteGraphBase):
         logger.debug('after graph eliminate_dead_code, graph is %s', self.fx_graph.graph)
         observer.dump_gm(self.fx_graph, "graph_after_eliminate_dead_code")
 
-        if not (multi_stream_enabled or self.config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass):
+        if not self.config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass:
             logger.debug("Start to process reinplace inplaceable ops fx pass for graph: %s", self.fx_graph_name)
             from torchair._acl_concrete_graph.graph_pass import _reinplace_inplaceable_ops_pass
-            _reinplace_inplaceable_ops_pass(self.fx_graph, *sample_args)
+            _reinplace_inplaceable_ops_pass(self.fx_graph, multi_stream_enabled, *sample_args)
             observer.dump_gm(self.fx_graph, "graph_after_reinplace_inplaceable_ops_pass")
-
-        from torchair._acl_concrete_graph.acl_graph import replace_dynamic_workspace_ops, _find_mutated_user_inputs
-        replace_dynamic_workspace_ops(self.fx_graph, self._meta_inputs)
-        observer.dump_gm(self.fx_graph, "graph_after_replace_dynamic_workspace_ops")
 
         # Note: this will modify mutated input ops in fx graph, should be executed LAST.
         if not self.config.debug.aclgraph.disable_reinplace_input_mutated_ops_pass:
             logger.debug("Start to process reinplace input mutated ops fx pass for graph: %s", self.fx_graph_name)
             from torchair._acl_concrete_graph.graph_pass import _reinplace_input_mutated_ops
-            _reinplace_input_mutated_ops(self.fx_graph, multi_stream_enabled)
+            _reinplace_input_mutated_ops(self.fx_graph)
             observer.dump_gm(self.fx_graph, "graph_after_reinplace_input_mutated_ops")
             if decompose_auto_functionalized is not None:
                 decompose_auto_functionalized(self.fx_graph.graph)
                 observer.dump_gm(self.fx_graph, "graph_after_decompose_auto_functionalized")
 
+        from torchair._acl_concrete_graph.acl_graph import replace_dynamic_workspace_ops
+        replace_dynamic_workspace_ops(self.fx_graph, self._meta_inputs)
+        observer.dump_gm(self.fx_graph, "graph_after_replace_dynamic_workspace_ops")
+
         # replace core limit call function nodes with torch_npu api
         replace_core_limit_nodes(self.fx_graph)
         observer.dump_gm(self.fx_graph, "graph_after_replace_core_limit_nodes")
-        
-        # find mutated inputs after graph optimization passes
-        self._aclgraph_cache_info.mutated_user_inputs = _find_mutated_user_inputs(self.fx_graph)
-        logger.debug('find mutated user inputs: %s', self._aclgraph_cache_info.mutated_user_inputs)
+
         logger.debug('after graph optimization, graph is %s', self.fx_graph.graph)
 
         if self.config.debug.graph_dump.enabled:
@@ -378,7 +368,11 @@ class AclConcreteGraph(ConcreteGraphBase):
 
         # Lazy check for int/sym inputs
         if isinstance(meta_outputs, torch.Tensor):
-            if isinstance(meta_outputs, torch.nn.Parameter) or hasattr(meta_outputs, "_dynamo_static_input_type"):
+            if (
+                hasattr(meta_outputs, "_dynamo_static_input_type")
+                or hasattr(meta_outputs, "_torchair_is_parameter")
+                or isinstance(meta_outputs, torch.nn.Parameter)
+            ):
                 self._aclgraph_cache_info.parameter_user_inputs.append(len(self._meta_inputs) - 1)
             else:
                 self._aclgraph_cache_info.user_inputs_mapping.setdefault(target, len(self._meta_inputs) - 1)
@@ -556,6 +550,8 @@ class AclConcreteGraph(ConcreteGraphBase):
         input_code = IndentedBuffer()
 
         for idx, meta in self._all_meta_tensor_input.items():
+            if meta.numel() == 0:
+                continue
             input_code.writelines([f'assert_size_stride(args[{idx}], {tuple(meta.shape)}, {meta.stride()})'])
 
         return input_code.getvalue()
@@ -634,7 +630,7 @@ class AclConcreteGraph(ConcreteGraphBase):
                         need_update = True
                         break
                 for k, v in stream_scope_enter_nodes_dict.items():
-                    if k in line:
+                    if f"{k} = " in line:
                         forward_code.writeline(line.strip())
                         forward_code.writeline(f"with torch.npu.stream(_GLOBAL_USER_TAG_TO_STREAM['{v}']):")
                         # To make forward_code indent
@@ -646,7 +642,7 @@ class AclConcreteGraph(ConcreteGraphBase):
                         need_update = True
                         break
                 for k in stream_scope_exit_nodes_list:
-                    if k in line:
+                    if f"{k} = " in line:
                         forward_code.writeline(line.strip())
                         # To make forward_code dedent
                         if hasattr(forward_code, "do_unindent"):
@@ -695,6 +691,7 @@ class AclConcreteGraph(ConcreteGraphBase):
                         node_name="{node.name}",
                         updated_func=torch.ops.{node.target},
                         updated_param_name={need_updated_ops[node.name]},
+                        updated_param_index={need_updated_ops[f"arg_index_{node.name}"]},
                         args=node_args,
                         kwargs=node_kwargs,
                         handle=handle_{node.name},

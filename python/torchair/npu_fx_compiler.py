@@ -116,7 +116,7 @@ def _trace_print(f):
 class _NpuGraphConverter(Interpreter):
     """
     Interpreter for collect npu graph meta from fx graph, such as sym of output, input shape ranges, etc.
-    
+
     This class extends the Torch FX Interpreter to collect metadata necessary for constructing
     NPU computation graphs, such as symbolic shapes and input/output specifications.
     """
@@ -317,7 +317,7 @@ def _optimize_fx(graph_module: torch.fx.GraphModule, config: CompilerConfig, obs
         observer.apply_gm_pass(_optimize_sym_input, "optimize_sym_input")
 
     if config.experimental_config.pattern_fusion_pass:
-        observer.apply_gm_pass(_apply_pattern_passes, "apply_pattern_passes")   
+        observer.apply_gm_pass(_apply_pattern_passes, "apply_pattern_passes")
 
     observer.apply_gm_pass(_view_to_reshape, "view_to_reshape")
 
@@ -392,7 +392,7 @@ def _optimize_sym_input(graph_module: torch.fx.GraphModule, example_inputs=None,
 
 def _valid_graph(graph_module):
     """
-    After enabling users custom pass, it is necessary to perform checks here 
+    After enabling users custom pass, it is necessary to perform checks here
     to prevent users from introducing illegal graph modifications through these custom passes.
     """
 
@@ -415,7 +415,7 @@ def _valid_graph(graph_module):
                                f"The parameters for these torch.ops.air.scope_enter calls are:{args_list}. "
                                f"Please check your code or your post_grad_custom_pre_pass post_grad_custom_post_pass!")
 
-    _check_scope_enter_exit(graph_module) 
+    _check_scope_enter_exit(graph_module)
 
 
 @dataclasses.dataclass
@@ -587,6 +587,11 @@ class _NpuFxCompiler:
         # generate different concrete graph based on config
         with no_dispatch():
             mutable_gm = copy.deepcopy(gm)
+
+        from torchair._utils.graph_utils import _find_mutated_user_inputs
+        mutated_user_inputs = _find_mutated_user_inputs(mutable_gm)
+        logger.debug('find mutated user inputs: %s', mutated_user_inputs)
+
         if self.config.mode.value == "max-autotune":
             from torchair._ge_concrete_graph.fx2ge_converter import GeConcreteGraph
             graph = GeConcreteGraph(self.config, name="graph_" + str(_next_unique_graph_id()))
@@ -594,7 +599,8 @@ class _NpuFxCompiler:
             from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
             graph = AclConcreteGraph(self.config,
                                      name="graph_" + str(_next_unique_graph_id()),
-                                     pool=self.config.aclgraph_config.use_custom_pool)
+                                     pool=self.config.aclgraph_config.use_custom_pool,
+                                     mutated_user_inputs=mutated_user_inputs)
         else:
             raise ValueError(f"Unsupported npu backend mode: {self.config.mode.value}.")
 
@@ -608,7 +614,7 @@ class _NpuFxCompiler:
 
         if self.config.debug.graph_dump.enabled and not self.config.export.export_mode:
             concrete_graph.dump(self.config.debug.graph_dump.full_path(f"dynamo_original_graph_{_GLOBAL_GRAPH_ID}"))
-        
+
         # optimize different concrete graph for ge or acl.
         concrete_graph.optimize_graph_without_runtime(*example_inputs, observer=observer)
 
@@ -621,35 +627,49 @@ class _NpuFxCompiler:
 
             class _StaticKernelRunner:
                 def __init__(self, graph_module: torch.fx.GraphModule, kernel_path: str,
-                             sym_input_index: List[int]) -> None:
+                             sym_index: List[int], sym_value_range: int, sym_input_index: List[int]) -> None:
                     self.runner = graph_module
                     self.kernel_path = kernel_path
+                    self.checked_sym_index = sym_index
+                    self.checked_sym_value_range = sym_value_range
                     self.sym_input_index = sym_input_index
                     self.sym_input_name = [f"input_{idx}" for idx in sym_input_index]
-                    self.compiled_shape = []
+                    self.compiled_shape = set()
 
                 def __call__(self, *args: Any, **kwargs: Any) -> Any:
-                    cur_sym_value = [args[idx] for idx in self.sym_input_index]
+                    cur_sym_value = tuple([args[idx] for idx in self.sym_input_index])
                     # Even if there are no symbols in the current FX graph, the following judgment can still work.
                     # [] in [[]] is still valid, no need to add special processing for static fx graph.
                     if cur_sym_value not in self.compiled_shape:
-                        # try to compile static shape kernel
-                        self.compiled_shape.append(cur_sym_value)
-                        logger.info('Start to compile static shape kernel for fx graph %s, '
-                                    'all symbol input indices and values are %s.',
-                                    id(self.runner), dict(zip(self.sym_input_name, cur_sym_value)))
-                        from torchair._acl_concrete_graph.static_kernel import compile_static_kernel
-                        compile_static_kernel(self.runner, *args, build_dir=self.kernel_path, **kwargs)
+                        if self.checked_sym_value_range is None or \
+                                (self.checked_sym_index < len(self.sym_input_index) and cur_sym_value[
+                                    self.checked_sym_index] in self.checked_sym_value_range):
+                            # try to compile static shape kernel
+                            self.compiled_shape.add(cur_sym_value)
+                            logger.info('Start to compile static shape kernel for fx graph %s, '
+                                        'all symbol input indices and values are %s.',
+                                        id(self.runner), dict(zip(self.sym_input_name, cur_sym_value)))
+                            from torchair._acl_concrete_graph.static_kernel import compile_static_kernel
+                            compile_static_kernel(self.runner, *args, build_dir=self.kernel_path, **kwargs)
+                        else:
+                            logger.info('Skip compile static shape kernel for fx graph %s, '
+                                        'all symbol input indices and values are %s. '
+                                        'The specified sym index is %s and the specified sym value range is %s.',
+                                        id(self.runner), dict(zip(self.sym_input_name, cur_sym_value)),
+                                        self.checked_sym_index, self.checked_sym_value_range)
 
                     return self.runner(*args, **kwargs)
 
-            if self.config.experimental_config.aclgraph._aclnn_static_shape_kernel:
+            if self.config.experimental_config.aclgraph._aclnn_static_shape_kernel and \
+                self.config.mode.value == "reduce-overhead":
                 # Only trigger static shape kernel compilation
                 # when some symbol changed that have not been used for updates, not all symbol.
                 all_sym_index = [x[0] for x in concrete_graph._aclgraph_cache_info.unupdated_sym_input_index if x[1]]
                 return _StaticKernelRunner(
                     graph.fx_graph,
                     self.config.experimental_config.aclgraph._aclnn_static_shape_kernel_build_dir.value,
+                    int(self.config.experimental_config.aclgraph._aclnn_static_shape_kernel_sym_index.value),
+                    self.config.experimental_config.aclgraph._aclnn_static_shape_kernel_sym_value_range.value,
                     all_sym_index
                 )
 
@@ -688,7 +708,27 @@ def _get_partition_fn(compiler_config: CompilerConfig):
     return default_partition
 
 
-def _wrap_compiler(compiler: Callable, compiler_config: CompilerConfig):
+def _mark_static_inputs_attr(example_inputs, num_example_inputs):
+    if torch.__version__ >= '2.4.0':
+        # Length of example_inputs may differ between Dynamo and AOT compilation stages.
+        aot_num_example_inputs = len(example_inputs)
+        fixed = torch._inductor.utils.num_fw_fixed_arguments(
+            num_example_inputs, aot_num_example_inputs
+        )
+        from torch._inductor.compile_fx import get_static_input_idxs
+        static_input_idxs = get_static_input_idxs(fixed)
+        for i in static_input_idxs:
+            if i < aot_num_example_inputs and isinstance(example_inputs[i], torch.Tensor):
+                setattr(example_inputs[i], "_torchair_is_parameter", True)
+            else:
+                logger.debug("The [%s] input is not a tensor/out of index, cannot set static attr.", i)
+        logger.debug("After AOT, mark %s parameters as static inputs.", len(static_input_idxs))
+    else:
+        logger.warning_once(f"Mark torch.nn.Parameters as static inputs can avoid extra copying, "
+                            f"however it may not work in torch < 2.4.0, please upgrade torch version.")
+
+
+def _wrap_compiler(compiler: Callable, compiler_config: CompilerConfig, num_example_inputs):
     @functools.wraps(compiler)
     def wrapped_compiler(
             gm: torch.fx.GraphModule,
@@ -697,6 +737,7 @@ def _wrap_compiler(compiler: Callable, compiler_config: CompilerConfig):
     ):
         if is_inference and compiler_config.experimental_config.npu_fx_pass:
             _npu_joint_graph_passes(gm)
+        _mark_static_inputs_attr(example_inputs, num_example_inputs=num_example_inputs)
         return compiler(gm, example_inputs)
 
     @functools.wraps(compiler)
@@ -706,6 +747,7 @@ def _wrap_compiler(compiler: Callable, compiler_config: CompilerConfig):
     ):
         if compiler_config.experimental_config.npu_fx_pass:
             _npu_joint_graph_passes(gm)
+        _mark_static_inputs_attr(example_inputs, num_example_inputs=num_example_inputs)
         return compiler(gm, example_inputs)
 
     fw_compiler = functools.partial(wrapped_compiler, is_inference=False)
@@ -765,7 +807,7 @@ def _npu_backend(gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor],
     Returns:
         Any: Compiled graph runner.
     """
-    
+
     if compiler_config is None:
         compiler_config = CompilerConfig()
     _process_kwargs_options(compiler_config, kwargs)
@@ -775,7 +817,9 @@ def _npu_backend(gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor],
         folder_path = DebugContext.next_path()
         dump_fx_safety(gm, os.path.join(folder_path, "dynamo_out_graph.txt"))
 
-    fw_compiler, inference_compiler, joint_compiler = _wrap_compiler(compiler, compiler_config)
+    num_example_inputs = len(example_inputs)
+
+    fw_compiler, inference_compiler, joint_compiler = _wrap_compiler(compiler, compiler_config, num_example_inputs)
 
     inputs_custom_attr = _get_inputs_custom_attr(example_inputs)
     fw_compiler = _set_inputs_custom_attr_to_compiler(fw_compiler, inputs_custom_attr)

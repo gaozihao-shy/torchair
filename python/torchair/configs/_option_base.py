@@ -2,7 +2,7 @@
 import os
 import re
 
-from typing import Callable
+from typing import Callable, Optional
 
 from torchair._utils.error_code import pretty_error_msg
 
@@ -53,7 +53,7 @@ class IntRangeValue(OptionValue):
         super().__init__(default)
         self.__min = value_min
         self.__max = value_max
-    
+
     @property
     def value(self):
         return super().value
@@ -65,6 +65,29 @@ class IntRangeValue(OptionValue):
         if v < self.__min or v > self.__max:
             raise ValueError(f'Please set value in [{self.__min}' + ', '
                              + f'{self.__max}], {str(v)} is out of range.')
+        self._value = v
+
+
+class IntListValue(OptionValue):
+    def __init__(self, default=None):
+        if default is not None and not isinstance(default, (list, tuple)):
+            raise TypeError(f"default must be None or list, got {type(default)}")
+
+        super().__init__(default, optional=None)
+
+    @property
+    def value(self):
+        return self._value
+
+    @value.setter
+    def value(self, v):
+        if v is not None and not isinstance(v, (list, tuple)):
+            raise TypeError(f"the set value must be None or list, got {type(v)}")
+
+        v = [] if v is None else v
+        if not all(isinstance(val, int) for val in v):
+            raise TypeError(f"the set value must be int list, got list type: {[type(val) for val in v]}")
+
         self._value = v
 
 
@@ -191,7 +214,7 @@ class NpuBaseConfig:
         else:
             super().__setattr__(key, value)
 
-    def as_dict(self):
+    def as_dict(self, mode: Optional[str] = "max-autotune"):
         """Return updated local options and global options in dictionary format"""
         local_options = {}
         global_options = {}
@@ -208,7 +231,7 @@ class NpuBaseConfig:
                 elif isinstance(v, OptionValue) and v.value is not None:
                     local_options.update({k: v.value})
                 elif isinstance(v, NpuBaseConfig):
-                    local_option, global_option = v.as_dict()
+                    local_option, global_option = v.as_dict(mode)
                     local_options.update(local_option)
                     global_options.update(global_option)
         return local_options, global_options

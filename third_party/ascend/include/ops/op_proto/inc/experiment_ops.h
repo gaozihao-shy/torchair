@@ -2162,7 +2162,7 @@ REG_OP(MoeInitRouting)
                                1(compute tokens count), which in dropPad scenario. Default: false.
  * @li expert_tokens_num_flag: Optional parameter. Type is:Bool. The value is true (compute tokens) or
                                false(do not compute tokens), which in dropPad scenario. Default: false.
- * @li quant_mode: Optional parameter. Type is:Int. The value is -1(no quant) or 0(static quant) or 1(dynamic quant). Default: 0.
+ * @li quant_mode: Optional parameter. Type is:Int. The value is in [-1(unquant), 0(static), 1(dynamic), 2(fp8_e5m2), 3(fp8_e4m3fn)] of quant mode. Default: -1.
  * @li active_expert_range: Optional parameter. Type is:ListInt. Like [expert_start, expert_end].
                             expert_start must be greater than or equal to 0, expert_end must be less than or equal to 10240,
                             expert_start must be less than expert_end.
@@ -2173,10 +2173,10 @@ REG_OP(MoeInitRoutingV3)
     .INPUT(expert_idx, TensorType({DT_INT32}))
     .OPTIONAL_INPUT(scale, TensorType({DT_FLOAT}))
     .OPTIONAL_INPUT(offset, TensorType({DT_FLOAT}))
-    .OUTPUT(expanded_x, TensorType({DT_INT8, DT_FLOAT16, DT_FLOAT, DT_BF16}))
+    .OUTPUT(expanded_x, TensorType({DT_INT8, DT_FLOAT16, DT_FLOAT, DT_BF16, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN}))
     .OUTPUT(expanded_row_idx, TensorType({DT_INT32}))
     .OUTPUT(expert_tokens_count_or_cumsum, TensorType({DT_INT64}))
-    .OUTPUT(expanded_scale, TensorType({DT_FLOAT}))
+    .OUTPUT(expanded_scale, TensorType({DT_FLOAT, DT_FLOAT8_E8M0}))
     .ATTR(active_num, Int, -1)
     .ATTR(expert_capacity, Int, -1)
     .ATTR(expert_num, Int, -1)
@@ -3689,7 +3689,7 @@ REG_OP(KvRmsNormRopeCache)
     .OUTPUT(k_rope, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .OUTPUT(c_kv, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .ATTR(epsilon, Float, 1e-5)
-    .ATTR(cache_mode, String, 'Norm')
+    .ATTR(cache_mode, String, "Norm")
     .ATTR(is_output_kv, Bool, false)
     .OP_END_FACTORY_REG(KvRmsNormRopeCache)
 
@@ -3841,6 +3841,34 @@ REG_OP(ClippedSwiglu)
     .ATTR(bias, Float, 1.0)
     .ATTR(interleaved, Bool, true)
     .OP_END_FACTORY_REG(ClippedSwiglu)
+
+
+/**
+* @brief  Function AttentionUpdate.
+
+* @par Inputs:
+* Two inputs, including:
+* @li lse: Tensor list. Type is float32. The input of lse.
+* @li go: Tensor list. Type is float32, float16, bfloat16. The input of attentionout.
+
+* @par Outputs:
+* Two outputs, including:
+* @li output: A tensor. Type is float32, float16, bfloat16.
+* @li lse_m: A tensor. Type is float32.  
+
+* @par Attributes:
+* Two attributes, including:
+* @li update_type: An int. The update type, value is 0 or 1. 0 means the output of lse_m is invalid, 1 means valid.
+* @li sp: An int. The sp num, value is [1..16].
+*/
+REG_OP(AttentionUpdate)
+    .DYNAMIC_INPUT(lse, TensorType({DT_FLOAT}))
+    .DYNAMIC_INPUT(go, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .OUTPUT(output, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .OUTPUT(lse_m, TensorType({DT_FLOAT}))
+    .REQUIRED_ATTR(update_type, Int)
+    .REQUIRED_ATTR(sp, Int)
+    .OP_END_FACTORY_REG(AttentionUpdate)
 
 
 /**
