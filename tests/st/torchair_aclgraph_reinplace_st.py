@@ -1,6 +1,7 @@
 import sys
 import logging
 import unittest
+from packaging import version
 
 import torch
 import torch._inductor.config as inductor_config
@@ -582,6 +583,7 @@ class AclGraphSt(unittest.TestCase):
             self.assertEqual(num_reinplacing_failures(), 0)
             self.assertEqual(miss_inplaced_bytes(), 0)
 
+    @unittest.skipIf(torch.__version__ < "2.2", "torch._functionalize_replace is unsupported when torch < 2.2")
     def test_multi_reinplace_intermediate_no_later_usage(self):
         register_custom_ops()
 
@@ -615,6 +617,7 @@ class AclGraphSt(unittest.TestCase):
             "Node[sin_cos_functional] arg_index[2] check reinplace is True" in log_output
         )
 
+    @unittest.skipIf(torch.__version__ < "2.2", "torch._functionalize_replace is unsupported when torch < 2.2")
     def test_multi_reinplace_intermediate_has_later_usage(self):
         register_custom_ops()
 
@@ -649,6 +652,7 @@ class AclGraphSt(unittest.TestCase):
             "Node[sin_cos_functional] arg_index[2] check reinplace is False" in log_output
         )
 
+    @unittest.skipIf(torch.__version__ < "2.2", "torch._functionalize_replace is unsupported when torch < 2.2")
     def test_multi_reinplace_intermediate_cross_stream_fail(self):
         register_custom_ops()
         def f(x):
