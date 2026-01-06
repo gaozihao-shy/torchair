@@ -789,6 +789,7 @@ class AclGraph(object):
         self._userinput_ref_with_output: Dict[int, List] = {}
 
         self._userinput_ref_data_ptr = {}
+        self._userinput_cpu_tensor_data_ptr = {}
 
     def __call__(self, *args, **kwargs):
         # get graph_key and capture
@@ -1027,6 +1028,7 @@ class AclGraph(object):
                                                  captured_parameter={},
                                                  captured_mutated_inputs={},
                                                  captured_userinput_ref_with_output={},
+                                                 captured_cpu_inputs={},
                                                  )
         # record the parameter address
         for parameter_idx in self._parameter_user_inputs:
@@ -1037,6 +1039,7 @@ class AclGraph(object):
             if input_name in self._mutated_user_inputs:
                 self.graphs_meta[graph_key].captured_mutated_inputs.setdefault(input_idx, args[input_idx].data_ptr())
         
+        # record data_ptr and cdata of userinputs which are alias of outputs
         for ref_idx in self._userinput_ref_with_output.keys():
             self.graphs_meta[graph_key].captured_userinput_ref_with_output.setdefault(ref_idx, args[ref_idx])
             self._userinput_ref_data_ptr.setdefault(ref_idx, args[ref_idx].data_ptr())
@@ -1106,6 +1109,21 @@ class AclGraph(object):
                 if input_idx in self._userinput_ref_with_output.keys():
                     continue
                 if isinstance(args_list[input_idx], torch.Tensor):
+                    # DO NOT clone cpu tensor
+                    if args_list[input_idx].is_cpu:
+                        logger.warning("During the capture process of aclgraph, "
+                                       "the presence of CPU tensors is detected. "
+                                       "The clone_inputmechanism does not copy CPU tensor inputs. "
+                                       "Furthermore, when performing capture with CPU tensor inputs, "
+                                       "aclgraphcannot effectively capture operators (tasks) that "
+                                       "have CPU tensors as inputs, which may lead to "
+                                       "unexpected results during replay. "
+                                       "It is recommended to use CPU tensors with caution in this context.")
+                        self.graphs_meta[graph_key].captured_cpu_inputs.setdefault(input_idx, args_list[input_idx])
+                        # use self._userinput_cpu_tensor_data_ptr to record cpu tensors' data_ptr,
+                        # update data_ptr if recaptured.
+                        self._userinput_cpu_tensor_data_ptr[input_idx] = args_list[input_idx].data_ptr()
+                        continue
                     weak_ref = WeakRef(None)
                     # If clone_input is set to True, each user input will have a unique data pointer, preventing
                     # sharing between inputs. For capture, the original data_ptr in args_list[input_idx] is swapped
@@ -1141,12 +1159,13 @@ class AclGraph(object):
                              )
 
         logger.debug('AclGraph{id: %s} of fx_graph %s with graph key {%s}, has {%s} parameters and {%s} mutated_inputs,'
-                     ' and {%s} input alias, '
+                     ' and {%s} input alias, {%s} cpu tensors, '
                      'all the input meta info are %s.',
                      id(self.graph[graph_key]), self.name, graph_key,
                      len(self.graphs_meta[graph_key].captured_parameter.keys()),
                      len(self.graphs_meta[graph_key].captured_mutated_inputs.keys()),
                      len(self.graphs_meta[graph_key].captured_userinput_ref_with_output.keys()),
+                     len(self.graphs_meta[graph_key].captured_cpu_inputs.keys()),
                      self._graphs_meta[graph_key].userinputs_meta)
         logger.info('Success to capture fx_graph %s for graph key{%s}. '
                     'Start to run AclGraph{id: %s} with the updated node num {%s}.',
@@ -1224,10 +1243,20 @@ class AclGraph(object):
                     src_tensors.append(replay_arg)
 
         reconstructed_inputs.update(self._graphs_meta[graph_key].captured_userinput_ref_with_output or {})
+        reconstructed_inputs.update(self._graphs_meta[graph_key].captured_cpu_inputs or {})
 
         # [mark need_to_copy] if input is an alias of output, always compare data_ptr
         for input_idx in self._userinput_ref_with_output.keys():
             capture_input_data_ptr = self._userinput_ref_data_ptr[input_idx]
+            replay_arg = args[input_idx]
+            if capture_input_data_ptr != replay_arg.data_ptr():
+                capture_input = reconstructed_inputs[input_idx]
+                dst_tensors.append(capture_input)
+                src_tensors.append(replay_arg)
+
+        # [mark need_to_copy] if input is a cpu tensor, always compare data_ptr
+        for input_idx in self._graphs_meta[graph_key].captured_cpu_inputs.keys():
+            capture_input_data_ptr = self._userinput_cpu_tensor_data_ptr[input_idx]
             replay_arg = args[input_idx]
             if capture_input_data_ptr != replay_arg.data_ptr():
                 capture_input = reconstructed_inputs[input_idx]
