@@ -100,6 +100,7 @@ class GraphMeta:
     captured_userinput_ref_with_output: Dict[int, int] = field(default_factory=dict)
     retained_userinputs: Dict[int, Any] = field(default_factory=dict)
     captured_output_idx_ref_with_userinput: Set[int] = field(default_factory=set)
+    captured_cpu_inputs: Dict[int, Any] = field(default_factory=dict)
     retained_outputs: List[torch.Tensor] = None
 
 
