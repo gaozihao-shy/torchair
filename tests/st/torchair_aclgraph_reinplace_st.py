@@ -581,6 +581,93 @@ class AclGraphSt(unittest.TestCase):
             self.assertEqual(num_reinplacing_failures(), 0)
             self.assertEqual(miss_inplaced_bytes(), 0)
 
+        def test_multi_reinplace_intermediate_no_later_usage(self):
+        register_custom_ops()
 
+        def f(x):
+            a = torch.empty_like(x)
+            b = torch.empty_like(x)
+            ret = torch.ops.custom.sin_cos_inplace(x, a, b)
+            return ret  # a and b have no later usage
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.run_eagerly = True
+        if version.parse(torch.__version__) < version.parse("2.5.1"):
+            config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+
+        model = torch.compile(f, backend=aclgraph_backend, dynamic=True)
+        x = torch.randn([3])
+        with capture_logger() as stdout:
+            model(x)
+        
+        # Verify multi-stream check passes
+        log_output = stdout.getvalue()
+        self.assertTrue(
+            "Node[sin_cos_functional] arg_index[1] check reinplace is True, check multi-stream is True" in log_output
+        )
+        self.assertTrue(
+            "Node[sin_cos_functional] arg_index[2] check reinplace is True, check multi-stream is True" in log_output
+        )
+
+    def test_multi_reinplace_intermediate_has_later_usage(self):
+        register_custom_ops()
+
+        def f(x):
+            a = torch.empty_like(x)
+            b = torch.empty_like(x)
+            ret = torch.ops.custom.sin_cos_inplace(x, a, b)
+            b_use = b + 1.0
+            return ret, b_use  # a have no later usage
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.run_eagerly = True
+        if version.parse(torch.__version__) < version.parse("2.5.1"):
+            config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+
+        model = torch.compile(f, backend=aclgraph_backend, dynamic=True)
+        x = torch.randn([3])
+        with capture_logger() as stdout:
+            model(x)
+        
+        # Verify multi-stream check passes
+        log_output = stdout.getvalue()
+        self.assertTrue(
+            "Node[sin_cos_functional] arg_index[1] check reinplace is True, check multi-stream is True" in log_output
+        )
+        self.assertTrue(
+            "Node[sin_cos_functional] arg_index[2] check reinplace is False, check multi-stream is True" in log_output
+        )
+
+    def test_multi_reinplace_intermediate_cross_stream_fail(self):
+        register_custom_ops()
+        def f(x):
+            a = torch.empty_like(x)
+            b = torch.empty_like(x)
+            ret = torch.ops.custom.sin_cos_inplace(x, a, b)
+            with torchair.scope.npu_stream_switch('1', 3):
+                a_use = a + 1.0  # a used in stream1
+            return ret, a_use
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.run_eagerly = True
+        if version.parse(torch.__version__) < version.parse("2.5.1"):
+            config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+
+        model = torch.compile(f, backend=aclgraph_backend, dynamic=True)
+        x = torch.randn([3])
+        with capture_logger() as stdout:
+            model(x)
+        
+        # Verify multi-stream check fails due to cross-stream usage
+        log_output = stdout.getvalue()
+        self.assertTrue(
+            "Node[sin_cos_functional] arg_index[1] check reinplace is False, check multi-stream is False" in log_output
+        )
 if __name__ == '__main__':
     unittest.main()
