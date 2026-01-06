@@ -45,11 +45,11 @@ def compile_static_kernel(fx_func, *args, build_dir=None, **kwargs):
 
     opcompile_dirs = [d for d in result_root.iterdir() if d.is_dir() and d.name.endswith("_opcompile")]
     if opcompile_dirs:
-        static_compile_dir = get_static_compile_dir(opcompile_dirs[0])
-        if not any(static_compile_dir.iterdir()):
-            logger.debug(f"Static compilation skipped: no uncompiled operators in {static_compile_dir}")
+        compile_dir = get_compile_dir(opcompile_dirs[0])
+        if not any(compile_dir.iterdir()):
+            logger.debug(f"Static compilation skipped: no operators in {compile_dir}")
             return
-        chosen_dir = static_compile_dir
+        chosen_dir = compile_dir
         logger.debug(f"Using compile directory: {chosen_dir}")
     else:
         debug_dirs = [d for d in result_root.iterdir() if d.is_dir() and d.name.endswith("_debug")]
@@ -305,14 +305,14 @@ def _compute_opc_compile_jobs():
         return str(default)
 
 
-def get_static_compile_dir(opcompile_dir: Path) -> Path:
+def get_compile_dir(opcompile_dir: Path) -> Path:
     result_root = opcompile_dir.parent
-    static_compile_dir = result_root / f"{os.getpid()}_static_compile"
+    opcompile_selected_dir = result_root / f"{os.getpid()}_opcompile_selected"
     try:
-        static_compile_dir.mkdir(exist_ok=True)
+        opcompile_selected_dir.mkdir(exist_ok=True)
     except Exception as e:
-        logger.warning(f"Failed to create static compile directory {static_compile_dir}: {e}")
-        logger.warning(f"Fallback to opcompile directory {opcompile_dir}")
+        logger.warning(f"Failed to create directory {opcompile_selected_dir}: {e}")
+        logger.warning(f"Fallback to opcompile directory: {opcompile_dir}")
         return opcompile_dir
     
     op_files = [f for f in opcompile_dir.iterdir() if f.is_file() and f.suffix == ".json"]
@@ -320,15 +320,15 @@ def get_static_compile_dir(opcompile_dir: Path) -> Path:
         op_hash = get_op_hash(op_json)
         if op_hash not in _COMPILED_OP_SET:
             try:
-                shutil.copy2(op_json, static_compile_dir / op_json.name)
+                shutil.copy2(op_json, opcompile_selected_dir / op_json.name)
             except Exception as e:
-                logger.warning(f"Failed to copy {op_json} to {static_compile_dir}: {e}")
-                logger.warning(f"Fallback to opcompile directory {opcompile_dir}")
+                logger.warning(f"Failed to copy {op_json} to {opcompile_selected_dir}: {e}")
+                logger.warning(f"Fallback to opcompile directory: {opcompile_dir}")
                 return opcompile_dir
             _COMPILED_OP_SET.add(op_hash)
         else:
             logger.debug(f"Operator described in {op_json.name} was already compiled, skipping static compilation.")
-    return static_compile_dir
+    return opcompile_selected_dir
 
 
 def get_op_hash(op_json: Path, algo: str = "sha256") -> str:
