@@ -1205,11 +1205,11 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
                     continue
                 node.target = maybe_inplace_op
         
-        # Step 4: Update alias mappings and node references
+        # Step 4: Update alias maps and node references
         node_flattened = pytree.tree_leaves(node.meta["fake_result"])
         
         for idx, (arg_index, mutated_arg) in enumerate(mutated_args):
-            # Step 4.1: Update storage mappings
+            # Step 4.1: Update storage maps
             # After reinplacing, the storage of mutated_arg and the output should be merged.
             mutated_arg_storage = StorageWeakRef(
                 mutated_arg.meta["fake_result"]._typed_storage()
@@ -1227,7 +1227,7 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
                     node_flattened[0]._typed_storage()
                 )
             
-            # Merge storage mappings (bidirectional update)
+            # Merge storage maps
             storage_to_nodes[mutated_arg_storage].update(
                 storage_to_nodes[curr_node_storage]
             )
@@ -1262,9 +1262,9 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
                             torch.fx.Node, replace_arg, node_to_update.kwargs
                         )
                         
-                        # Update storage mappings for view ops
+                        # Update storage maps for view ops
                         # If node_to_update is a view op that shares storage with old,
-                        # we need to update the storage mapping to point to new.
+                        # we need to update the storage maps to point to new.
                         old_flattened_res = pytree.tree_leaves(old.meta["fake_result"])
                         node_flattened_res = pytree.tree_leaves(
                             node_to_update.meta["fake_result"]
