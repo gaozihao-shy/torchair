@@ -593,8 +593,7 @@ class AclGraphSt(unittest.TestCase):
             self.assertEqual(num_reinplacing_failures(), 0)
             self.assertEqual(miss_inplaced_bytes(), 0)
 
-    @unittest.skipIf(torch.__version__ < "2.2", "torch._functionalize_replace is unsupported when torch < 2.2")
-    def test_multi_reinplace_intermediate_no_later_usage(self):
+        def test_multi_reinplace_intermediate_no_later_usage(self):
         register_custom_ops()
 
         def f(x):
@@ -603,44 +602,6 @@ class AclGraphSt(unittest.TestCase):
             ret = torch.ops.custom.sin_cos_inplace(x, a, b)
             return ret  # a and b have no later usage
 
-        def assert_reinplace_success(graph_before, graph_after):
-            """Verify that sin_cos_functional was replaced with sin_cos_inplace"""
-            functional_op_found_before = False
-            functional_op_found_after = False
-            inplace_op_found_after = False
-            
-            # Check graph before reinplace
-            for node in graph_before.graph.nodes:
-                if node.op == "call_function":
-                    if hasattr(torch.ops.custom, "sin_cos_functional"):
-                        if node.target == torch.ops.custom.sin_cos_functional.default:
-                            functional_op_found_before = True
-                            break
-            
-            # Check graph after reinplace
-            for node in graph_after.graph.nodes:
-                if node.op == "call_function":
-                    if hasattr(torch.ops.custom, "sin_cos_functional"):
-                        if node.target == torch.ops.custom.sin_cos_functional.default:
-                            functional_op_found_after = True
-                    if node.target == torch.ops.custom.sin_cos_inplace.default:
-                        inplace_op_found_after = True
-            
-            # Verify reinplace happened
-            if functional_op_found_before:
-                self.assertFalse(
-                    functional_op_found_after,
-                    "sin_cos_functional should be replaced with inplace version"
-                )
-                self.assertTrue(
-                    inplace_op_found_after,
-                    "sin_cos_inplace should exist in the graph after reinplace"
-                )
-
-        # Setup wrapper
-        from torchair._acl_concrete_graph import graph_pass
-        graph_pass._reinplace_inplaceable_ops_pass = create_reinplace_pass_wrapper(assert_reinplace_success)
-
         config = CompilerConfig()
         config.mode = "reduce-overhead"
         config.debug.run_eagerly = True
@@ -650,9 +611,18 @@ class AclGraphSt(unittest.TestCase):
 
         model = torch.compile(f, backend=aclgraph_backend, dynamic=True)
         x = torch.randn([3])
-        model(x)
+        with capture_logger() as stdout:
+            model(x)
+        
+        # Verify multi-stream check passes
+        log_output = stdout.getvalue()
+        self.assertTrue(
+            "Node[sin_cos_functional] arg_index[1] check reinplace is True, check multi-stream is True" in log_output
+        )
+        self.assertTrue(
+            "Node[sin_cos_functional] arg_index[2] check reinplace is True, check multi-stream is True" in log_output
+        )
 
-    @unittest.skipIf(torch.__version__ < "2.2", "torch._functionalize_replace is unsupported when torch < 2.2")
     def test_multi_reinplace_intermediate_has_later_usage(self):
         register_custom_ops()
 
@@ -661,41 +631,7 @@ class AclGraphSt(unittest.TestCase):
             b = torch.empty_like(x)
             ret = torch.ops.custom.sin_cos_inplace(x, a, b)
             b_use = b + 1.0
-            return ret, b_use  # a have no later usage, b has later usage
-
-        def assert_partial_reinplace(graph_before, graph_after):
-            """Verify that only arg_index[1] (a) was reinplaced, arg_index[2] (b) was not"""
-            functional_op_found_before = False
-            functional_op_found_after = False
-            inplace_op_found_after = False
-            
-            # Check graph before reinplace
-            for node in graph_before.graph.nodes:
-                if node.op == "call_function":
-                    if hasattr(torch.ops.custom, "sin_cos_functional"):
-                        if node.target == torch.ops.custom.sin_cos_functional.default:
-                            functional_op_found_before = True
-                            break
-            
-            # Check graph after reinplace
-            for node in graph_after.graph.nodes:
-                if node.op == "call_function":
-                    if hasattr(torch.ops.custom, "sin_cos_functional"):
-                        if node.target == torch.ops.custom.sin_cos_functional.default:
-                            functional_op_found_after = True
-                    if node.target == torch.ops.custom.sin_cos_inplace.default:
-                        inplace_op_found_after = True
-            
-            # Since b has later usage, functional op should still exist
-            if functional_op_found_before:
-                self.assertTrue(
-                    functional_op_found_after,
-                    "sin_cos_functional should still exist because b has later usage"
-                )
-
-        # Setup wrapper
-        from torchair._acl_concrete_graph import graph_pass
-        graph_pass._reinplace_inplaceable_ops_pass = create_reinplace_pass_wrapper(assert_partial_reinplace)
+            return ret, b_use  # a have no later usage
 
         config = CompilerConfig()
         config.mode = "reduce-overhead"
@@ -706,9 +642,18 @@ class AclGraphSt(unittest.TestCase):
 
         model = torch.compile(f, backend=aclgraph_backend, dynamic=True)
         x = torch.randn([3])
-        model(x)
+        with capture_logger() as stdout:
+            model(x)
+        
+        # Verify multi-stream check passes
+        log_output = stdout.getvalue()
+        self.assertTrue(
+            "Node[sin_cos_functional] arg_index[1] check reinplace is True, check multi-stream is True" in log_output
+        )
+        self.assertTrue(
+            "Node[sin_cos_functional] arg_index[2] check reinplace is False, check multi-stream is True" in log_output
+        )
 
-    @unittest.skipIf(torch.__version__ < "2.2", "torch._functionalize_replace is unsupported when torch < 2.2")
     def test_multi_reinplace_intermediate_cross_stream_fail(self):
         register_custom_ops()
         def f(x):
@@ -719,38 +664,6 @@ class AclGraphSt(unittest.TestCase):
                 a_use = a + 1.0  # a used in stream1
             return ret, a_use
 
-        def assert_reinplace_failed(graph_before, graph_after):
-            """Verify that reinplace failed due to cross-stream usage"""
-            functional_op_found_before = False
-            functional_op_found_after = False
-            
-            # Check graph before reinplace
-            for node in graph_before.graph.nodes:
-                if node.op == "call_function":
-                    if hasattr(torch.ops.custom, "sin_cos_functional"):
-                        if node.target == torch.ops.custom.sin_cos_functional.default:
-                            functional_op_found_before = True
-                            break
-            
-            # Check graph after reinplace
-            for node in graph_after.graph.nodes:
-                if node.op == "call_function":
-                    if hasattr(torch.ops.custom, "sin_cos_functional"):
-                        if node.target == torch.ops.custom.sin_cos_functional.default:
-                            functional_op_found_after = True
-                            break
-            
-            # Since reinplace failed due to cross-stream usage, functional op should still exist
-            if functional_op_found_before:
-                self.assertTrue(
-                    functional_op_found_after,
-                    "sin_cos_functional should still exist because reinplace failed due to cross-stream usage"
-                )
-
-        # Setup wrapper
-        from torchair._acl_concrete_graph import graph_pass
-        graph_pass._reinplace_inplaceable_ops_pass = create_reinplace_pass_wrapper(assert_reinplace_failed)
-
         config = CompilerConfig()
         config.mode = "reduce-overhead"
         config.debug.run_eagerly = True
@@ -760,8 +673,13 @@ class AclGraphSt(unittest.TestCase):
 
         model = torch.compile(f, backend=aclgraph_backend, dynamic=True)
         x = torch.randn([3])
-        model(x)
-
-
+        with capture_logger() as stdout:
+            model(x)
+        
+        # Verify multi-stream check fails due to cross-stream usage
+        log_output = stdout.getvalue()
+        self.assertTrue(
+            "Node[sin_cos_functional] arg_index[1] check reinplace is False, check multi-stream is False" in log_output
+        )
 if __name__ == '__main__':
     unittest.main()
