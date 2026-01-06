@@ -1466,5 +1466,40 @@ class AclgraphTest(unittest.TestCase):
         npu_mode(input0, input1, input2)
 
 
+    def test_aclgraph_clone_input_with_cpu_tensor(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x):
+                x1=x[0]+29
+                x2=x[1]*2
+                return x1,x2
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.aclgraph.clone_input = True
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        npu_backend = torchair.get_npu_backend(compiler_config=config)
+
+        input1 = torch.randn(1024,1024,dtype=torch.float16)
+        input2 = torch.randn(1024,1024,dtype=torch.float16)
+        input_list = []
+        
+        model = Model()
+        model = torch.compile(model, backend=npu_backend, dynamic=False)
+        input_list.append(input1)
+        input_list.append(input2)
+
+        with self.assertLogs(logger, level="DEBUG") as cm:
+            model(input_list)
+
+        self.assertTrue(
+            any("2} cpu tensors" in log for log in cm.output),
+            f"Expected DEBUG '2 cpu tensors'"
+            f"not found in logs: {cm.output}"
+        )
+
+
 if __name__ == '__main__':
     unittest.main()
