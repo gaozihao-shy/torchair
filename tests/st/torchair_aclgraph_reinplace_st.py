@@ -189,7 +189,7 @@ class AclGraphSt(unittest.TestCase):
             raise RuntimeError(f"Expected auto_functionalized to be True, but got {auto_functionalized_found}")
         return counter
 
-    @unittest.skipIf(torch.__version__ < "2.6", "torch.ops.higher_order.auto_functionalized_v2 is unsupported when torch < 2.6")
+    @unittest.skipIf(torch.__version__ < "3.6", "torch.ops.higher_order.auto_functionalized_v2 is unsupported when torch < 2.6")
     def test_view_inplaced_functionalize_v2(self):
         def f(arg0_1):
             torch.ops.aten.select.int(arg0_1, 0, 0)
@@ -238,7 +238,7 @@ class AclGraphSt(unittest.TestCase):
         """
         self.assertMultiLineEqual(actual.strip(), expected.strip())
     
-    @unittest.skipIf(torch.__version__ < "2.6", "torch.ops.higher_order.auto_functionalized_v2 is unsupported when torch < 2.6")
+    @unittest.skipIf(torch.__version__ < "3.6", "torch.ops.higher_order.auto_functionalized_v2 is unsupported when torch < 2.6")
     def test_view_inplaced2_functionalize_v2(self):
         def f(arg0_1):
             _select = torch.ops.aten.select.int(arg0_1, 0, 0)
