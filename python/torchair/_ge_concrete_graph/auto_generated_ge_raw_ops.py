@@ -82497,6 +82497,10 @@ def QuantBatchMatmulV4(x1: Tensor, x2: Tensor, bias: Optional[Tensor], x1_scale:
 
     return y
 
+# This api is auto-generated from IR
+@auto_convert_to_tensor([False, False, False, False, False, False], [False, False, False, False, False, True])
+def QuantBatchMatmulInplaceAdd([False, False, False, False, False], [False, False, False, False, True]):
+    
 
 # This api is auto-generated from IR QuantGroupedMatmulInplaceAdd
 @auto_convert_to_tensor([False, False, False, False, False, False], [False, False, False, False, False, True])
