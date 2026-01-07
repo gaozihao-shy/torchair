@@ -797,7 +797,7 @@ def _process_send_recv(gm, compiler_config):
         not hasattr(torch.ops.npu_define, "_send")
         or not hasattr(torch.ops.npu_define, "_recv")
        ):
-       return
+        return
 
     count = sum(1 for node in gm.graph.nodes \
         if node.target == torch.ops.npu_define._send or node.target == torch.ops.npu_define._recv)
