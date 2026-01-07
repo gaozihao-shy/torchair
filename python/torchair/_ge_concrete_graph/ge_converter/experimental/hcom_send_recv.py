@@ -8,7 +8,7 @@ from torch._C._distributed_c10d import ProcessGroup
 from torchair._ge_concrete_graph import ge_apis as ge
 from torchair._ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter
 from torchair._ge_concrete_graph.hcom_utils import get_group_name_and_record
-from torchair.ge._ge_graph import Tensor
+from torchair.ge._ge_graph import Tensor, dont_prune_me
 
 from .hcom_allreduce import npu_define_lib
 
@@ -134,6 +134,7 @@ def convert_recv(
     group = c10d._find_or_create_pg_by_ranks_and_tag(pg_tag, ranks, len(ranks))
     src_rank = c10d._canonicalize_group_rank(group, src, group_src)
     op = ge.HcomReceive(group=group_name, src_rank=src_rank, sr_tag=tag, shape=tensor.symsize, dtype=tensor.dtype)
+    dont_prune_me(op)
     return op
 
 
@@ -154,3 +155,6 @@ def npu_recv_patch_dist(
 
     out = torch.ops.npu_define._recv(out_tensor, src, rank_list, pg_tag, tag, group_src, out_tensor.shape)
     out_tensor.copy_(out)
+
+
+has_side_effect(torch.ops.npu_define._recv.default)

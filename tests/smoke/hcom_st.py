@@ -633,6 +633,27 @@ class HcomTest(unittest.TestCase):
         compile_result = opt_mod(x, tensor_list)
         results.append(ori_result.equal(compile_result))
         dist.destroy_process_group()
+
+    @classmethod
+    def _test_send_recv_aclgraph(cls, rank, world_size, init_pg, dynamic, results):
+        torch.npu.set_device(rank)
+        init_pg(rank, world_size)
+        group = torch.distributed.new_group(ranks=[0, 1])
+        x = torch.ones(2, 2, dtype=torch.int64).to(
+            "npu:" + str(rank)) + 1 + 2 * rank
+        tensor_list = torch.zeros(
+            2, 2, dtype=torch.int64).to("npu:" + str(rank))
+        mod = SendAndRecv(rank, group)
+        mod = mod.to("npu:" + str(rank))
+        ori_result = mod(x, tensor_list)
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        npu_backend = torchair.get_npu_backend(compiler_config=config)  
+        opt_mod = torch.compile(mod, dynamic=dynamic,
+                                fullgraph=True, backend=npu_backend)
+        compile_result = opt_mod(x, tensor_list)
+        results.append(ori_result.equal(compile_result))
+        dist.destroy_process_group()    
     
     def _test_multiprocess(self, f, init_pg, world_size, dynamic):
         ctx = mp.get_context('spawn')
@@ -908,17 +929,29 @@ class HcomTest(unittest.TestCase):
                                                        HcomTest._init_dist_hccl_with_patch, world_size, False)
         for result in results_dynamic_true:
             self.assertTrue(result)
+
         results_dynamic_true = self._test_multiprocess(HcomTest._test_send_recv_no_same_size,
                                                        HcomTest._init_dist_hccl_with_patch, world_size, False)
         for result in results_dynamic_true:
             self.assertTrue(result)
-        
+
+        results_dynamic_true = self._test_multiprocess(HcomTest._test_send_recv_aclgraph,
+                                                       HcomTest._init_dist_hccl_with_patch, world_size, False)
+        for result in results_dynamic_true:
+            self.assertTrue(result)
+
         results_dynamic_false = self._test_multiprocess(HcomTest._test_send_recv,
                                                        HcomTest._init_dist_hccl_with_patch, world_size, True)
         for result in results_dynamic_false:
             self.assertTrue(result)
+
         results_dynamic_false = self._test_multiprocess(HcomTest._test_send_recv_no_same_size,
-                                                       HcomTest._init_dist_hccl_with_patch, world_size, True),
+                                                       HcomTest._init_dist_hccl_with_patch, world_size, True)
+        for result in results_dynamic_false:
+            self.assertTrue(result)
+
+        results_dynamic_false = self._test_multiprocess(HcomTest._test_send_recv_aclgraph,
+                                                       HcomTest._init_dist_hccl_with_patch, world_size, True)
         for result in results_dynamic_false:
             self.assertTrue(result)
 
