@@ -78,6 +78,10 @@ def convert_npu_mm_all_reduce_base(
         group_size = (group_m << 32) + (group_n << 16) + group_k
 
     shape_multiples = 2
+    is_a16w4 = False
+    if (x2.dtype == DataType.DT_INT32 and antiquant_scale is not None):
+        shape_multiples = 8
+        is_a16w4 = True
     if (x1.rank < 2):
         raise RuntimeError("Input x1 dimension can't be less than 2, actual x1 dimension is " + str(x1.rank) + ".")
     if (x2.rank < 2):
@@ -94,9 +98,14 @@ def convert_npu_mm_all_reduce_base(
         else:
             x1 = ge.Bitcast(x1, type=x1_ge_dtype)
         x1.desc.dtype = torch_dtype_value_to_ge_proto_type(x1_dtype)
-    if x2_dtype is not None:
-        x2_ge_dtype = torch_dtype_value_to_ge_type(x2_dtype)
-        if x2_dtype == torch_npu.float4_e2m1fn_x2 or x2_dtype == torch_npu.float4_e1m2fn_x2:
+    if x2_dtype is not None or is_a16w4:
+        if is_a16w4:
+            x2_ge_dtype = DataType.DT_INT4
+        else:
+            x2_ge_dtype = torch_dtype_value_to_ge_type(x2_dtype)
+        if is_a16w4 or \
+           (x2_dtype is not None and \
+            (x2_dtype == torch_npu.float4_e2m1fn_x2 or x2_dtype == torch_npu.float4_e1m2fn_x2)):
             perm = [i for i in range(x2.rank)]
             perm[-2], perm[-1] = perm[-1], perm[-2]
             const_x2 = ge.Const([1] * (x2.rank - 1) + [shape_multiples])
@@ -110,7 +119,8 @@ def convert_npu_mm_all_reduce_base(
                 x2 = ge.Transpose(x2, perm)
         else:
             x2 = ge.Bitcast(x2, type=x2_ge_dtype)
-        x2.desc.dtype = torch_dtype_value_to_ge_proto_type(x2_dtype)
+        if x2_dtype is not None:
+            x2.desc.dtype = torch_dtype_value_to_ge_proto_type(x2_dtype)
     if dequant_scale_dtype is not None:
         dequant_scale = ge.Bitcast(dequant_scale, type=torch_dtype_value_to_ge_type(dequant_scale_dtype))
         dequant_scale.desc.dtype = torch_dtype_value_to_ge_proto_type(dequant_scale_dtype)
