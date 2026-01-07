@@ -1030,7 +1030,7 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
         npu_op_config = None
         
         # (1) Custom multi-inplace operator
-        # For custom multi-inplace ops, output structure is (*out, *mutated_args_new)
+        # For custom multi-inplace ops, output structure of it's functinal ops is (*out, *mutated_args_new)
         # where outputs for mutated args are in the last n_inplace positions.
         if node.target in inplaceable_npu_ops:
             is_multi_inplace = True
@@ -1067,70 +1067,58 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
         if not mutated_args or not check_stream:
             continue
         
-        # Step 1 & 2: Initial validation and alias usage checks (merged loop)
-        # For multi-inplace ops, check for duplicate arguments before the loop
-        if is_multi_inplace:
-            unique_args = set(arg for _, arg in mutated_args)
-            if len(unique_args) != len(mutated_args):
-                continue  # Skip node if duplicate arguments
-        
         skip_node = False
         later_view_inverse_usages_list = []
         
         for arg_index, mutated_arg in mutated_args:
-            # Step 1: Initial validation
-            # Step 1a: Metadata validation
-            # Check that fake_result exists and is a FakeTensor.
-            # This validation ensures we can safely access fake_result in later steps.
-            if "fake_result" not in mutated_arg.meta:
-                skip_node = True
-                break
-            if not isinstance(mutated_arg.meta["fake_result"], FakeTensor):
-                skip_node = True
-                break
+            if not is_multi_inplace:
+                # ---- Step 1a: metadata checks ----	 
+                # Step 1a: Check that the self argument we're attempting to reinplace 
+                # has the same size/stride as the output. 
+                # For example, we shouldn't try to reinplace torch.add(scalar_tensor, larger_tensor) 
+                # As it would require resizing scalar_tensor. 
+                # (We could potentially swizzle this into larger_tensor.add_(scalar_tensor), 
+                # this is probably an optimization to revisit later).
+                self_flattened = pytree.tree_leaves(mutated_arg.meta["fake_result"])
+                node_flattened = pytree.tree_leaves(node.meta["fake_result"])
+                self_has_wrong_metadata = False
+                
+                if len(self_flattened) == len(node_flattened):
+                    for self_meta, node_meta in zip(self_flattened, node_flattened):
+                        if self_meta.numel() != node_meta.numel():
+                            self_has_wrong_metadata = True
+                        if self_meta.dtype != node_meta.dtype:
+                            self_has_wrong_metadata = True
+                        # We also cannot re-inplace on tensors that have internal memory overlap. 
+                        # e.g. torch.ones(1).expand(4, 4).add_(1)
+                        if torch._debug_has_internal_overlap(self_meta) == 1:
+                            self_has_wrong_metadata = True
+                # Here, we (optimistically) assume that a.resize(b) is valid to re-inplace,	 
+                # Since users should never really be calling the functional "torch.ops.aten.resize" 
+                # op directly in their programs.
+                if self_has_wrong_metadata and node.target != torch.ops.aten.resize.default:
+                    skip_node = True
+                    break
+
+                # ---- Step 1c: repeated self argument ----
+                if len([x for x in node.args if x is mutated_arg]) > 1:
+                    # Step 1c:	 
+                    # Calling stuff like aten.mul_(a, a) isn't guaranteed to be sound,	 
+                    # so we prevent re-inplacing in this case.
+                    skip_node = True
+                    break
             
-            self_flattened = pytree.tree_leaves(mutated_arg.meta["fake_result"])
-            node_flattened = pytree.tree_leaves(node.meta["fake_result"])
-            self_has_wrong_metadata = False
-            
-            if len(self_flattened) == len(node_flattened):
-                for self_meta, node_meta in zip(self_flattened, node_flattened):
-                    if self_meta.numel() != node_meta.numel():
-                        self_has_wrong_metadata = True
-                    if self_meta.dtype != node_meta.dtype:
-                        self_has_wrong_metadata = True
-                    if torch._debug_has_internal_overlap(self_meta) == 1:
-                        self_has_wrong_metadata = True
-            
-            if self_has_wrong_metadata and node.target != torch.ops.aten.resize.default:
-                skip_node = True
-                break
-            
-            # Step 1b: Don't mutate program inputs
-            # Note: fake_result is guaranteed to exist from Step 1a
+            # ---- Step 1b: do not mutate program inputs ----	 
+            # Step 1b: ensure that the op we're trying to re-inplace isn't a program input
             mutated_arg_storage = StorageWeakRef(
                 mutated_arg.meta["fake_result"]._typed_storage()
             )
             if mutated_arg_storage in input_storages:
                 skip_node = True
                 break
-            
-            # Step 1c: Repeat argument check (single inplace only)
-            # Note: This check doesn't depend on fake_result and can be done independently
-            if not is_multi_inplace:
-                # For single inplace ops, check if self arg appears multiple times in args
-                if len([x for x in node.args if x is mutated_arg]) > 1:
-                    skip_node = True
-                    break
-            
-            # Step 2: Alias usage and stream-aware validation
-            # Get storage reference.
-            # fake_result was validated in Step 1.
-            mutated_arg_storage = StorageWeakRef(
-                mutated_arg.meta["fake_result"]._typed_storage()
-            )
+
+            # ---- Step 2: find later aliasing usages (stream-aware) ----
             aliases = storage_to_nodes[mutated_arg_storage]
-            
             # Get all later node usages of aliases
             later_node_usages = _get_all_later_node_usages(
                 aliases, node.meta["node_idx"]
@@ -1167,7 +1155,7 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
         if skip_node:
             continue
         
-        # Step 3: Perform inplace replacement
+        # ---- Step 3a: handle view_scatter ----
         # Step 3a: Handle view_scatter ops (single inplace only)
         # Special handling for view_scatter operators like slice_scatter, select_scatter, etc.
         # Instead of inplacing the scatter op, we remove it and use copy_ directly on the view.
@@ -1205,7 +1193,7 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
                     continue
                 node.target = maybe_inplace_op
         
-        # Step 4: Update alias maps and node references
+        # ---- Step 4: update alias maps ----
         node_flattened = pytree.tree_leaves(node.meta["fake_result"])
         
         for idx, (arg_index, mutated_arg) in enumerate(mutated_args):
