@@ -211,7 +211,7 @@ class AclConcreteGraph(ConcreteGraphBase):
         """
         return self.graph.compile(*args, **kwargs)
 
-    def optimize_graph_without_runtime(self, *sample_args, observer=None):
+    def optimize_graph_without_runtime(self, *sample_args, observer=None, aot_gm=None):
         """
         Optimizes the computation graph without relying on runtime information.
         This includes passes like re-inplacing in-place operations and dynamic workspace handling.
@@ -219,7 +219,7 @@ class AclConcreteGraph(ConcreteGraphBase):
         Args:
             *sample_args: Sample input arguments for tracing and optimization.
         """
-
+        from torchair._utils.graph_utils import compare_fxgraph_diff, _compare_fxgraph_diff
         logger.debug('before graph optimization, graph is %s', self.fx_graph.graph)
         if self.config.aclgraph_config.use_custom_pool is not None:
             # When a custom memory pool is provided by the user, avoid reusing it within the same FX graph
@@ -233,7 +233,8 @@ class AclConcreteGraph(ConcreteGraphBase):
         # _stream_scope_enter_nodes_dict is initilized as an empty dict,
         # _stream_scope_exit_nodes_list is initialized as an empty list. Both of them will not be None.
         multi_stream_enabled, _stream_scope_enter_nodes_dict, _stream_scope_exit_nodes_list = \
-        apply_event_closure_with_multi_stream(self.fx_graph, self.fx_graph_name,
+        compare_fxgraph_diff(apply_event_closure_with_multi_stream, "apply_event_closure_with_multi_stream",
+                             self.fx_graph, self.fx_graph_name,
                                               self._aclgraph_cache_info.tagged_event_names,
                                               self._aclgraph_cache_info.user_stream_label)
         observer.dump_gm(self.fx_graph, "graph_after_apply_event_closure_with_multi_stream")
@@ -241,42 +242,44 @@ class AclConcreteGraph(ConcreteGraphBase):
         logger.debug('after apply_stream_event_closure optimization, '
                      'multi_stream_enabled is %s, graph is %s.', multi_stream_enabled, self.fx_graph.graph)
 
-        apply_event_record(self.fx_graph)
+        compare_fxgraph_diff(apply_event_record, "apply_event_record", self.fx_graph)
         observer.dump_gm(self.fx_graph, "graph_after_apply_event_record")
 
         # graph optimization passes here
         # Note: this pass need sample args to run in FakeTensor mode, any pass modifies ops without meta registration
         # should run after it.
 
-        self.fx_graph.graph.eliminate_dead_code()
+        compare_fxgraph_diff(self.fx_graph.graph.eliminate_dead_code, "eliminate_dead_code")
         logger.debug('after graph eliminate_dead_code, graph is %s', self.fx_graph.graph)
         observer.dump_gm(self.fx_graph, "graph_after_eliminate_dead_code")
 
         if not self.config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass:
             logger.debug("Start to process reinplace inplaceable ops fx pass for graph: %s", self.fx_graph_name)
             from torchair._acl_concrete_graph.graph_pass import _reinplace_inplaceable_ops_pass
-            _reinplace_inplaceable_ops_pass(self.fx_graph, multi_stream_enabled, *sample_args)
+            compare_fxgraph_diff(_reinplace_inplaceable_ops_pass, "reinplace_inplaceable_ops_pass", self.fx_graph, multi_stream_enabled, *sample_args)
             observer.dump_gm(self.fx_graph, "graph_after_reinplace_inplaceable_ops_pass")
 
         # Note: this will modify mutated input ops in fx graph, should be executed LAST.
         if not self.config.debug.aclgraph.disable_reinplace_input_mutated_ops_pass:
             logger.debug("Start to process reinplace input mutated ops fx pass for graph: %s", self.fx_graph_name)
             from torchair._acl_concrete_graph.graph_pass import _reinplace_input_mutated_ops
-            _reinplace_input_mutated_ops(self.fx_graph)
+            compare_fxgraph_diff(_reinplace_input_mutated_ops, "reinplace_input_mutated_ops", self.fx_graph)
+            # _reinplace_input_mutated_ops(self.fx_graph)
             observer.dump_gm(self.fx_graph, "graph_after_reinplace_input_mutated_ops")
             if decompose_auto_functionalized is not None:
-                decompose_auto_functionalized(self.fx_graph.graph)
+                compare_fxgraph_diff(decompose_auto_functionalized, "decompose_auto_functionalized", self.fx_graph.graph)
                 observer.dump_gm(self.fx_graph, "graph_after_decompose_auto_functionalized")
 
         from torchair._acl_concrete_graph.acl_graph import replace_dynamic_workspace_ops
-        replace_dynamic_workspace_ops(self.fx_graph, self._meta_inputs)
+        compare_fxgraph_diff(replace_dynamic_workspace_ops, "replace_dynamic_workspace_ops", self.fx_graph, self._meta_inputs)
         observer.dump_gm(self.fx_graph, "graph_after_replace_dynamic_workspace_ops")
 
         # replace core limit call function nodes with torch_npu api
-        replace_core_limit_nodes(self.fx_graph)
+        compare_fxgraph_diff(replace_core_limit_nodes, "replace_core_limit_nodes", self.fx_graph)
         observer.dump_gm(self.fx_graph, "graph_after_replace_core_limit_nodes")
 
         logger.debug('after graph optimization, graph is %s', self.fx_graph.graph)
+        _compare_fxgraph_diff(aot_gm, self.fx_graph, "npugraph_ex")
 
         if self.config.debug.graph_dump.enabled:
             self.dump(self.config.debug.graph_dump.full_path(f"dynamo_optimized_{self.fx_graph_name}"))

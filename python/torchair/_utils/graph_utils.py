@@ -1,12 +1,16 @@
 __all__ = []
 
+import copy
 import functools
 import logging
 import os
 import warnings
+import time
+from collections import Counter
 from typing import List, Optional, Callable, Any, Dict, Tuple, Union
 
 import torch
+from networkx.algorithms.assortativity.correlation import degree_assortativity_coefficient
 from torch import fx
 from torch.fx import Graph, GraphModule, Node
 
@@ -113,3 +117,148 @@ def _find_mutated_user_inputs(gm: fx.GraphModule):
                 inplace_node_args_list.append(node.args[idx].name)
 
     return [arg for arg in inplace_node_args_list if arg in placeholder_args]
+
+def run_with_timing_if_debug(func: Callable, *args, **kwargs):
+    if logger.isEnabledFor(logging.DEBUG):
+        start_time = time.perf_counter()
+        result = func(*args, **kwargs)
+        cost_time = time.perf_counter() - start_time
+        logger.debug(f"Time cost for function ({func.__name__}) is {cost_time:.10f}s.")
+        return result
+    else:
+        return func(*args, **kwargs)
+
+
+# def compare_fxgraph_diff_decorator(fx_pass_name=None, graph_module_pos=0):
+#     def decorator(pass_func):
+#         def wrapped(*args, **kwargs):
+#             if logger.isEnabledFor(logging.DEBUG):
+#                 gm = args[graph_module_pos] if graph_module_pos < len(args) else None
+#                 before_gm = copy.deepcopy(gm) if gm is not None and isinstance(gm, GraphModule) else None
+#                 before_time = time.perf_counter()
+#                 result = pass_func(*args, **kwargs)
+#                 pass_cost_time = time.perf_counter() - before_time
+#                 compare_fxgraph_diff(before_gm, gm, fx_pass_name, pass_cost_time)
+#                 return result
+#             return pass_func(*args, **kwargs)
+#         return wrapped
+#     return decorator
+
+def compare_fxgraph_diff(pass_func: Callable, fx_pass_name: str, *args, **kwargs):
+    if logger.isEnabledFor(logging.DEBUG):
+        from torch.utils._mode_utils import no_dispatch
+        gm = next((arg for arg in args if isinstance(arg, GraphModule)), None)
+        with no_dispatch():
+            before_gm = copy.deepcopy(gm) if gm is not None else None
+        before_time = time.perf_counter()
+        result = pass_func(*args, **kwargs)
+        pass_cost_time = time.perf_counter() - before_time
+        _compare_fxgraph_diff(before_gm, gm, fx_pass_name, pass_cost_time)
+        return result
+    else:
+        return pass_func(*args, **kwargs)
+
+def _compare_fxgraph_diff(before: GraphModule, after: GraphModule, fx_pass_name: str, pass_cost_time=0.0) -> None:
+    if before is None or after is None:
+        logger.warning("before or after is None, skip compare fxgraph differences.")
+        return
+
+    before_info = _get_node_info(list(before.graph.nodes))
+    after_info = _get_node_info(list(after.graph.nodes))
+
+    headers = ["name", "cnt(before)", "cnt(after)", "diff"]
+
+    # node name diff
+    removed_names = list(set(before_info['node_names']) - set(after_info['node_names']))
+    added_names = list(set(after_info['node_names']) - set(before_info['node_names']))
+
+    # ops diff
+    before_ops_dict = dict(before_info['node_ops'])
+    after_ops_dict = dict(after_info['node_ops'])
+    ops_diff_str = _tabulate(_merge_diff_list(before_ops_dict, after_ops_dict), headers)
+
+    # targets diff
+    before_targets_dict = before_info['node_targets']
+    after_targets_dict = after_info['node_targets']
+    targets_diff_str = _tabulate(_merge_diff_list(before_targets_dict, after_targets_dict), headers)
+
+    logger.debug(f"after fx graph optimization by {fx_pass_name}:\n" +
+                  (f"cost {pass_cost_time:.10f}s,\n" if pass_cost_time > 0 else "") +
+                 f"before {before_info['total_count']} nodes, after {after_info['total_count']} nodes,\n"
+                 f"removed nodes: {removed_names},\n"
+                 f"added nodes: {added_names},\n"
+                 f"operations statistics:\n {ops_diff_str}\n\n"
+                 f"targets statistics:\n {targets_diff_str}")
+
+
+def _get_node_info(nodes):
+    total_count = len(nodes)
+    node_names = []
+    node_ops = []
+    node_targets = []
+    for node in nodes:
+        node_names.append(node.name)
+        node_ops.append(node.op)
+        node_targets.append(str(node.target))
+
+    return {
+        'total_count': total_count,
+        'node_names': node_names,
+        'node_ops': Counter(node_ops),
+        'node_targets': Counter(node_targets),
+    }
+
+
+def _tabulate(data: List[List], headers: Optional[List[str]] = None) -> str:
+    num_cols = max(len(row) for row in data)
+    num_cols = max(num_cols, len(headers)) if headers else num_cols
+    widths = [0] * num_cols
+
+    if headers:
+        for i, header in enumerate(headers):
+            if i < num_cols:
+                widths[i] = max(widths[i], len(str(header)))
+
+    for row in data:
+        for i, cell in enumerate(row):
+            if i < num_cols:
+                cell_str = str(cell)
+                widths[i] = max(widths[i], len(cell_str))
+
+    widths = [max(w, 2) for w in widths]
+
+    lines = []
+    if headers:
+        header_cells = []
+        for i, (header, width) in enumerate(zip(headers, widths)):
+            if i == 0:
+                header_cells.append(str(header).ljust(width))
+            else:
+                header_cells.append(str(header).rjust(width))
+        lines.append("  ".join(header_cells))
+
+        separator = ["-" * w for w in widths]
+        lines.append("  ".join(separator))
+
+    for row in data:
+        row_cells = []
+        padded_row = list(row) + [""] * (num_cols - len(row))
+        for i, (cell, width) in enumerate(zip(padded_row, widths)):
+            cell_str = str(cell)
+            if i == 0:
+                row_cells.append(cell_str.ljust(width))
+            else:
+                row_cells.append(cell_str.rjust(width))
+        lines.append("  ".join(row_cells))
+    return "\n".join(lines)
+
+
+def _merge_diff_list(before_dict, after_dict):
+    merged_diff = []
+    all_keys = set(before_dict.keys()).union(after_dict.keys())
+    for key in all_keys:
+        before_value = before_dict.get(key, 0)
+        after_value = after_dict.get(key, 0)
+        diff_item = [key, before_value, after_value, after_value - before_value]
+        merged_diff.append(diff_item)
+    return merged_diff

@@ -7,6 +7,7 @@ from torchair._ge_concrete_graph.utils import dump_graph
 from torchair.ge._ge_graph import GeGraph
 from torchair._utils.path_manager import PathManager
 from torchair.core.utils import logger
+from torchair._utils.graph_utils import compare_fxgraph_diff
 
 debug_ctx = threading.local()
 
@@ -38,7 +39,7 @@ class GraphTransformObserver:
         if enable_log:
             self._logger.debug('[%s] before [%s] execution, graph is %s', self._phase, pass_name, self.gm.graph)
             
-        res = pass_fn(self.gm, self.example_inputs, self.config)
+        res = compare_fxgraph_diff(pass_fn, pass_name,self.gm, self.example_inputs, self.config)
 
         if enable_log:
             self._logger.debug('[%s] after [%s] execution, graph is %s', self._phase, pass_name, self.gm.graph)

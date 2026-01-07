@@ -616,7 +616,7 @@ class _NpuFxCompiler:
             concrete_graph.dump(self.config.debug.graph_dump.full_path(f"dynamo_original_graph_{_GLOBAL_GRAPH_ID}"))
 
         # optimize different concrete graph for ge or acl.
-        concrete_graph.optimize_graph_without_runtime(*example_inputs, observer=observer)
+        concrete_graph.optimize_graph_without_runtime(*example_inputs, observer=observer, aot_gm=gm)
 
         if self.config.debug.run_eagerly:
             logger.warning(f'When using debug.run_eagerly=True, npu compiler will be skipped, '
