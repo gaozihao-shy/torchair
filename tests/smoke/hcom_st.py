@@ -923,6 +923,11 @@ class HcomTest(unittest.TestCase):
 
 
     def test_patch_support_send_recv(self):
+        from torch_npu.npu.utils import _is_gte_cann_version
+        is_supported_version = _is_gte_cann_version("8.6.0", module="CANN")
+        if not is_supported_version:
+            return
+
         # 只支持打patch
         world_size = 2
         results_dynamic_true = self._test_multiprocess(HcomTest._test_send_recv,
