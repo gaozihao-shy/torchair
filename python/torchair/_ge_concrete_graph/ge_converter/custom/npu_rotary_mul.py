@@ -15,11 +15,10 @@ def conveter_npu_rotary_mul_default(
     meta_outputs: TensorSpec = None
 ):
     """NB: npu::npu_rotary_mul(Tensor self, Tensor r1, Tensor r2) -> Tensor"""
+    modes = {"half": 0, "interleave": 1, "interleave-half": 3}
     if is_not_support():
         modes = {"half": 0, "interleave": 1, "quarter": 2, "interleave-half": 3}
-        if rotary_mode not in modes:
-            raise NotImplementedError("rotary_mode only support half/interleave/quarter/interleave-half now!")
-        mode = modes[rotary_mode]
-        return ge.RotaryPositionEmbedding(self, r1, r2, mode=mode)
-    else:
-        return ge.RotaryMul(self, r1, r2)
+    if rotary_mode not in modes:
+        raise NotImplementedError(f"rotary_mode only support { '/'.join(modes.keys()) } now!")
+    mode = modes[rotary_mode]
+    return ge.RotaryPositionEmbedding(self, r1, r2, mode=mode)
