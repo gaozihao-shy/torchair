@@ -805,13 +805,12 @@ def _process_send_recv(gm, compiler_config):
         return
     
     from torch_npu.npu.utils import _is_gte_cann_version
-    is_supported_version = _is_gte_cann_version("8.5.0", module="CANN")
+    is_supported_version = _is_gte_cann_version("8.6.0", module="CANN")
     if not is_supported_version:
-        logger.debug("torch.distributed.send and torch.distributed.recv are not supported in graph"
+        # current only logs
+        logger.error("torch.distributed.send and torch.distributed.recv are not supported in graph"
                     " you need upgrade cann version.")
-        return
     
-    # dynamic
     if compiler_config.mode.value != "max-autotune":
         return
     if count > 1 and compiler_config.experimental_config.topology_sorting_strategy.value != "StableRDFS":
@@ -823,6 +822,7 @@ def _process_send_recv(gm, compiler_config):
             " topology_sorting_strategy will be set to StableRDFS",
             UserWarning
         )
+
 
 def _npu_backend(gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor],
                  compiler_config: CompilerConfig = None, decompositions: Dict = {}, **kwargs):
