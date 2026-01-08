@@ -174,34 +174,6 @@ def _register_npu_ops():
     pass
 
 
-# Register npu_mla_prolog_v3
-# mutated_arg=[9, 10] means:
-#   - args[9]: kv_cache (KV cache tensor that will be mutated)
-#   - args[10]: kr_cache (KR cache tensor that will be mutated)
-@register_inplaceable_npu_op(
-    functional_op_name="npu_mla_prolog_v3_functional",
-    inplace_op_name="npu_mla_prolog_v3",
-    mutated_arg=[9, 10],
-)
-def _register_npu_mla_prolog_v3():
-    """Register npu_mla_prolog_v3 for reinplace optimization."""
-    pass
-
-
-# Register npu_add_rms_norm_v2
-# mutated_arg=[0, 1] means:
-#   - args[0]: x1 (first input tensor that will be mutated)
-#   - args[1]: x2 (second input tensor that will be mutated)
-@register_inplaceable_npu_op(
-    functional_op_name="npu_add_rms_norm_v2_functional",
-    inplace_op_name="npu_add_rms_norm_v2",
-    mutated_arg=[0, 1],
-)
-def _register_npu_add_rms_norm_v2():
-    """Register npu_add_rms_norm_v2 for reinplace optimization."""
-    pass
-
-
 def get_storage(t: torch.Tensor) -> int:
     return t.untyped_storage()._cdata
 
