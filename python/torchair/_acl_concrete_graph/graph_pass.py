@@ -146,15 +146,6 @@ def register_inplaceable_npu_op(
         inplace_op_name: Name of the inplace operator (e.g., "npu_kv_rmsnorm_rope_cache_v2")
         mutated_arg: List of argument indices that will be mutated (0-based index in args)
         extra_check: Optional stream check function (default: check_multi_stream_for_multi_reinplace)
-    
-    Example:
-        @register_inplaceable_npu_op(
-            functional_op_name="npu_add_rms_norm_v2_functional",
-            inplace_op_name="npu_add_rms_norm_v2",
-            mutated_arg=[0, 1],
-        )
-        def _register_npu_add_rms_norm_v2():
-            pass
     """
     def decorator(func):
         if hasattr(torch.ops.npu, inplace_op_name):
@@ -172,17 +163,14 @@ def register_inplaceable_npu_op(
     return decorator
 
 
-# Register npu_kv_rmsnorm_rope_cache_v2
-# mutated_arg=[5, 6] means:
-#   - args[5]: k_cache (K cache tensor that will be mutated)
-#   - args[6]: ckv_cache (CKV cache tensor that will be mutated)
-@register_inplaceable_npu_op(
-    functional_op_name="npu_kv_rmsnorm_rope_cache_v2_functional",
-    inplace_op_name="npu_kv_rmsnorm_rope_cache_v2",
-    mutated_arg=[5, 6],
-)
-def _register_npu_kv_rmsnorm_rope_cache_v2():
-    """Register npu_kv_rmsnorm_rope_cache_v2 for reinplace optimization."""
+# args[5]: k_cache, args[6]: ckv_cache
+@register_inplaceable_npu_op("npu_kv_rmsnorm_rope_cache_v2_functional", "npu_kv_rmsnorm_rope_cache_v2", mutated_arg=[5, 6])
+# args[9]: kv_cache, args[10]: kr_cache
+@register_inplaceable_npu_op("npu_mla_prolog_v3_functional", "npu_mla_prolog_v3", mutated_arg=[9, 10])
+# args[0]: x1, args[1]: x2
+@register_inplaceable_npu_op("npu_add_rms_norm_v2_functional", "npu_add_rms_norm_v2", mutated_arg=[0, 1])
+def _register_npu_ops():
+    """Register for reinplace optimization."""
     pass
 
 
