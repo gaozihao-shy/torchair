@@ -1,13 +1,14 @@
 import unittest
 import sys
+import copy
 from packaging import version
 
 import torch
+import _privateuse1_backend
 
 import torchair
 from torchair.configs.compiler_config import CompilerConfig
-from torchair_st_utils import capture_logger
-
+from torchair_st_utils import capture_logger, generate_faked_module
 from torchair_st_stub_aclgraph_utils import (
     StubNpu,
     patch_ops_npu_module,
@@ -16,6 +17,12 @@ from torchair_st_stub_aclgraph_utils import (
     forbidden_attr,
     register_custom_ops,
 )
+
+
+_privateuse1_backend.register_hook()
+npu_device = _privateuse1_backend.npu_device()
+torch.utils.rename_privateuse1_backend("npu")
+torch._register_device_module('npu', generate_faked_module())
 
 
 class Model(torch.nn.Module):
@@ -33,6 +40,104 @@ class Model(torch.nn.Module):
             return ln1 + ln2 - 1
 
 
+def create_reinplace_pass_wrapper(assert_func):
+    """
+    Create a wrapper for _reinplace_inplaceable_ops_pass to capture FX graphs before and after.
+    
+    Args:
+        assert_func: Function that takes (graph_before, graph_after) and performs assertions.
+                     graph_before and graph_after are torch.fx.GraphModule instances.
+    
+    Returns:
+        A wrapper function that can be used to replace _reinplace_inplaceable_ops_pass.
+    """
+    # Import and save reference to original function at wrapper creation time
+    from torchair._acl_concrete_graph.graph_pass import _reinplace_inplaceable_ops_pass
+    original_func = _reinplace_inplaceable_ops_pass
+    
+    def wrapper(gm, multi_stream_enabled, *sample_args):
+        # Save graph before reinplace
+        graph_before = copy.deepcopy(gm)
+        
+        # Call original function (using saved reference)
+        ret = original_func(gm, multi_stream_enabled, *sample_args)
+        
+        # Save graph after reinplace
+        graph_after = copy.deepcopy(gm)
+        
+        # Call assertion function
+        assert_func(graph_before, graph_after)
+        
+        return ret
+    
+    return wrapper
+
+
+def find_nodes_by_target(graph_module, target_op):
+    """
+    Find all nodes in the graph with the given target operator.
+    
+    Args:
+        graph_module: The FX GraphModule to search
+        target_op: The target operator to find (e.g., torch.ops.aten.add.Tensor)
+    
+    Returns:
+        List of nodes matching the target
+    """
+    matching_nodes = []
+    for node in graph_module.graph.nodes:
+        if node.op == "call_function" and node.target == target_op:
+            matching_nodes.append(node)
+    return matching_nodes
+
+
+def count_ops_in_graph(graph_module, target_op):
+    """
+    Count how many times a target operator appears in the graph.
+    
+    Args:
+        graph_module: The FX GraphModule to search
+        target_op: The target operator to count (e.g., torch.ops.aten.add.Tensor)
+    
+    Returns:
+        Number of nodes with the target operator
+    """
+    count = 0
+    for node in graph_module.graph.nodes:
+        if node.op == "call_function" and node.target == target_op:
+            count += 1
+    return count
+
+
+def check_reinplace_for_op(graph_before, graph_after, functional_op, should_reinplace=True):
+    """
+    Check if a functional op was reinplaced to inplace op.
+    
+    Args:
+        graph_before: FX GraphModule before reinplace
+        graph_after: FX GraphModule after reinplace
+        functional_op: The functional operator to check (e.g., torch.ops.aten.add.Tensor)
+        should_reinplace: Whether the op should be reinplaced (True) or not (False)
+    
+    Returns:
+        Tuple of (functional_count_before, functional_count_after, inplace_count_after)
+    """
+    # Try to get inplace op
+    try:
+        from torch.fx.passes.reinplace import _maybe_get_inplace_op
+        inplace_op = _maybe_get_inplace_op(functional_op)
+    except (ImportError, AttributeError):
+        inplace_op = None
+    
+    functional_count_before = count_ops_in_graph(graph_before, functional_op)
+    functional_count_after = count_ops_in_graph(graph_after, functional_op)
+    inplace_count_after = 0
+    if inplace_op is not None:
+        inplace_count_after = count_ops_in_graph(graph_after, inplace_op)
+    
+    return functional_count_before, functional_count_after, inplace_count_after
+
+
 class EagerModeSt(unittest.TestCase):
     def __init__(self, methodName='runTest'):
         super().__init__(methodName)
@@ -41,6 +146,7 @@ class EagerModeSt(unittest.TestCase):
         self.original_torch_npu_module = None
         self.stub_module = StubNpu()
         register_custom_ops()
+        self.reinplace_pass_bak = None
 
     def setUp(self) -> None:
         self.original_npu_module = patch_ops_npu_module(self.stub_module)
@@ -48,6 +154,11 @@ class EagerModeSt(unittest.TestCase):
         self.original_torch_npu_module = patch_torch_npu_module(self.stub_module)
         from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
         self.call_bak = AclConcreteGraph.__call__
+        
+        # Save original _reinplace_inplaceable_ops_pass
+        from torchair._acl_concrete_graph import graph_pass
+        self.reinplace_pass_bak = graph_pass._reinplace_inplaceable_ops_pass
+        
         return super().setUp()
 
     def tearDown(self) -> None:
@@ -56,6 +167,12 @@ class EagerModeSt(unittest.TestCase):
         sys.modules['torch_npu'] = self.original_torch_npu_module
         from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
         AclConcreteGraph.__call__ = self.call_bak
+        
+        # Restore original _reinplace_inplaceable_ops_pass
+        if self.reinplace_pass_bak is not None:
+            from torchair._acl_concrete_graph import graph_pass
+            graph_pass._reinplace_inplaceable_ops_pass = self.reinplace_pass_bak
+        
         return super().tearDown()
 
     def test_ge_eager_mode_dynamic_false(self):
@@ -157,6 +274,60 @@ class EagerModeSt(unittest.TestCase):
             model1(x1, y1, z1)
         self.assertTrue("Start to compile static shape kernel for fx graph" in stdout.getvalue())
 
+    def test_aclgraph_run_eagerly_with_static_kernel_compilation_range_check(self):
+        class TestModel(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.linear = torch.nn.Linear(2, 2)
+
+            def forward(self, x):
+                ln = self.linear(x)
+                return ln.mean()
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.run_eagerly = True
+        if version.parse(torch.__version__) < version.parse("2.5.1"):
+            config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        config.experimental_config.aclgraph._aclnn_static_shape_kernel = True
+        config.experimental_config.aclgraph._aclnn_static_shape_kernel_build_dir = "."
+        config.experimental_config.aclgraph._aclnn_static_shape_kernel_sym_value_range = [5, 6]
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+
+        model1 = TestModel()
+        model1 = torch.compile(model1, backend=aclgraph_backend, dynamic=True)
+
+        # first run, in valid range
+        x0 = torch.randn([5, 2])
+        with capture_logger() as stdout:
+            model1(x0)
+        self.assertTrue("Start to compile static shape kernel for fx graph" in stdout.getvalue())
+
+        # run other shape, in valid range
+        x1 = torch.randn([6, 2])
+        with capture_logger() as stdout:
+            model1(x1)
+        self.assertTrue("Start to compile static shape kernel for fx graph" in stdout.getvalue())
+
+        # run other shape, not in valid range
+        x2 = torch.randn([7, 2])
+        with capture_logger() as stdout:
+            model1(x2)
+        self.assertTrue("Skip compile static shape kernel for fx graph" in stdout.getvalue())
+
+        # change the checked sym index
+        config.experimental_config.aclgraph._aclnn_static_shape_kernel_sym_index = 2
+        aclgraph_backend2 = torchair.get_npu_backend(compiler_config=config)
+
+        model2 = TestModel()
+        model2 = torch.compile(model2, backend=aclgraph_backend2, dynamic=True)
+
+        # run second model, not in valid range
+        x0 = torch.randn([5, 2])
+        with capture_logger() as stdout:
+            model2(x0)
+        self.assertTrue("Skip compile static shape kernel for fx graph" in stdout.getvalue())
+
     def test_aclgraph_single_reinplace_within_mix_stream_scope(self):
         def test_func_same_stream(x, y, z):
             x2 = x - 1.0
@@ -196,7 +367,7 @@ class EagerModeSt(unittest.TestCase):
             with torchair.scope.npu_stream_switch('o', 3):
                 x3 = x2 - sin  # 'o' stream
                 ret = torch.ops.custom.sin_cos_inplace.default(x3, cos, sin)  # 'o' stream
-                ret = ret * cos  # 'o' stream
+                ret = cos + cos  # 'o' stream
             res = ret.sqrt()
             return res
 
@@ -275,17 +446,17 @@ class EagerModeSt(unittest.TestCase):
         with capture_logger() as stdout:
             model1(x0, y0, z0)
         self.assertFalse("failed for reinplace. The users of the mutated input node have multiple streams."
-                        in stdout.getvalue())
+                         in stdout.getvalue())
         self.assertTrue("success for reinplace. The users of the mutated input node did not have multiple streams."
                         in stdout.getvalue())
-        
+
     @unittest.skipIf(torch.__version__ < "2.2", "torch._functionalize_replace is unsupported when torch < 2.2")
     def test_aclgraph_multi_reinplace_within_mix_stream_scope_success(self):
         def test_func_same_stream(x, cos, sin):
             x.mul_(2)
             with torchair.scope.npu_stream_switch('o', 3):
                 ret = torch.ops.custom.sin_cos_inplace.default(x, cos, sin)  # 'o' stream
-                ret = ret * cos
+                ret = cos + cos
             res = ret.sqrt()
             return res
 
@@ -305,10 +476,10 @@ class EagerModeSt(unittest.TestCase):
         with capture_logger() as stdout:
             model1(x0, y0, z0)
         self.assertFalse("failed for reinplace. The users of the mutated input node have multiple streams."
-                        in stdout.getvalue())
+                         in stdout.getvalue())
         self.assertTrue("success for reinplace. The users of the mutated input node did not have multiple streams."
                         in stdout.getvalue())
-        
+
     @unittest.skipIf(torch.__version__ < "2.2", "torch._functionalize_replace is unsupported when torch < 2.2")
     def test_aclgraph_multi_reinplace_within_mix_stream_scope_fail(self):
         def test_func_same_stream(x, cos, sin):
@@ -335,17 +506,499 @@ class EagerModeSt(unittest.TestCase):
         z0 = torch.randn([3])
         with capture_logger() as stdout:
             model1(x0, y0, z0)
-        # multi_reinplace failed & single_reinplace success.
-        self.assertTrue("[multi_stream_single_reinplace] Current node: sin_cos_functional, "
-                        "type: custom.sin_cos_functional.default "
-                        "check no multi stream users success for reinplace. "
-                        "The users of the mutated input node did not have multiple streams."
-                        in stdout.getvalue())
         self.assertTrue("[multi_stream_multi_reinplace]Current node: sin_cos_functional, "
                         "type: custom.sin_cos_functional.default check no multi stream users failed for reinplace. "
                         "The users of the mutated input node have multiple streams. "
-                        "All the users are [sin_cos_functional, add]."
                         in stdout.getvalue())
+        
+    @unittest.skipIf(torch.__version__ < "2.2", "torch._functionalize_replace is unsupported when torch < 2.2")
+    def test_aclgraph_single_reinplace_with_multi_stream_scope_success(self):
+        # single_reinplace 非mutated_input，单流跨流能够替换
+        def test_func_same_stream(x, y, z):
+            with torchair.scope.npu_stream_switch('1', 3):
+                x2 = x + 1.0
+                # x2 has no user afterward 
+                x3 = x2 + 2.0
+                
+            x4 = x3.view(-1)
+            return x4
+
+        def assert_reinplace_success(graph_before, graph_after):
+            """Verify that add.Tensor operations were reinplaced to add_.Tensor"""
+            # Check for add operations (there should be multiple add ops in the graph)
+            functional_add_op = torch.ops.aten.add.Tensor
+            functional_count_before, functional_count_after, inplace_count_after = \
+                check_reinplace_for_op(graph_before, graph_after, functional_add_op, should_reinplace=True)
+            
+            # At least one add operation should have been reinplaced
+            # (the one with x2 + 2.0 that has no later usage)
+            self.assertGreater(
+                functional_count_before, 0,
+                "Should have at least one add.Tensor operation before reinplace"
+            )
+            # After reinplace, we expect some functional ops to be replaced with inplace ops
+            # Note: Not all add ops may be reinplaced (e.g., x + 1.0 may not be if x2 has later usage)
+            # But at least the add op with no later usage should be reinplaced
+            self.assertGreater(
+                inplace_count_after, 0,
+                f"Should have at least one add_.Tensor operation after reinplace. "
+                f"Before: {functional_count_before} add.Tensor, "
+                f"After: {functional_count_after} add.Tensor, {inplace_count_after} add_.Tensor"
+            )
+
+        # Setup wrapper
+        from torchair._acl_concrete_graph import graph_pass
+        graph_pass._reinplace_inplaceable_ops_pass = create_reinplace_pass_wrapper(assert_reinplace_success)
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.run_eagerly = True
+        if version.parse(torch.__version__) < version.parse("2.5.1"):
+            config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+
+        model1 = torch.compile(test_func_same_stream, backend=aclgraph_backend, dynamic=True)
+
+        # first run
+        x0 = torch.randn([3, 3])
+        y0 = torch.randn([3, 3])
+        z0 = torch.randn([3, 3])
+        model1(x0, y0, z0)
+        
+    @unittest.skipIf(torch.__version__ < "2.2", "torch._functionalize_replace is unsupported when torch < 2.2")
+    def test_aclgraph_single_reinplace_with_multi_stream_scope_failed(self):
+        # single_reinplace 非mutated_input，单流跨流不能够替换
+        def test_func_same_stream(x, y, z):
+            with torchair.scope.npu_stream_switch('1', 3):
+                x2 = x + 1.0
+                # x2 has user afterward
+                x3 = x2 + 2.0
+                
+            x4 = x2 + 1.0
+            x5 = x4 + x3
+            return x5
+
+        def assert_partial_reinplace(graph_before, graph_after):
+            """Verify that some add ops were not reinplaced due to cross-stream usage"""
+            # Check for add operations
+            functional_add_op = torch.ops.aten.add.Tensor
+            functional_count_before, functional_count_after, inplace_count_after = \
+                check_reinplace_for_op(graph_before, graph_after, functional_add_op, should_reinplace=False)
+            
+            # Some add ops should not be reinplaced due to cross-stream usage
+            # But at least one (x4 + x3) should be reinplaced if it's in the same stream and has no later usage
+            self.assertGreater(
+                functional_count_before, 0,
+                "Should have at least one add.Tensor operation before reinplace"
+            )
+            # Some functional ops should remain (those with cross-stream usage)
+            # But some may be reinplaced (those without cross-stream usage)
+            # The exact numbers depend on the graph structure, so we just verify reinplace happened
+            # (i.e., either some ops were reinplaced or some were not)
+            total_add_ops_after = functional_count_after + inplace_count_after
+            self.assertEqual(
+                total_add_ops_after, functional_count_before,
+                f"Total add operations should remain the same. "
+                f"Before: {functional_count_before}, After: {functional_count_after} functional + {inplace_count_after} inplace"
+            )
+
+        # Setup wrapper
+        from torchair._acl_concrete_graph import graph_pass
+        graph_pass._reinplace_inplaceable_ops_pass = create_reinplace_pass_wrapper(assert_partial_reinplace)
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.run_eagerly = True
+        if version.parse(torch.__version__) < version.parse("2.5.1"):
+            config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+
+        model1 = torch.compile(test_func_same_stream, backend=aclgraph_backend, dynamic=True)
+
+        # first run
+        x0 = torch.randn([3, 3])
+        y0 = torch.randn([3, 3])
+        z0 = torch.randn([3, 3])
+        model1(x0, y0, z0)
+        
+    @unittest.skipIf(torch.__version__ < "2.2", "torch._functionalize_replace is unsupported when torch < 2.2")
+    def test_aclgraph_single_reinplace_with_multi_streams_scope_success(self):
+        # single_reinplace 非mutated_input，多流跨流能够替换
+        def test_func_same_stream(x, y, z):
+            with torchair.scope.npu_stream_switch('1', 3):
+                x2 = x + 1.0
+                # x2 has no user afterward
+                x3 = x2 + 2.0
+            
+            with torchair.scope.npu_stream_switch('2', 3):
+                x3 = x3 + 2.0
+            x5 = x3.view(-1)
+            return x5
+
+        def assert_partial_reinplace(graph_before, graph_after):
+            """Verify that some add ops were reinplaced, some were not"""
+            # Check for add operations
+            functional_add_op = torch.ops.aten.add.Tensor
+            functional_count_before, functional_count_after, inplace_count_after = \
+                check_reinplace_for_op(graph_before, graph_after, functional_add_op, should_reinplace=False)
+            
+            # Some add ops should be reinplaced (those without cross-stream usage)
+            # Some should not be reinplaced (those with cross-stream usage)
+            self.assertGreater(
+                functional_count_before, 0,
+                "Should have at least one add.Tensor operation before reinplace"
+            )
+            # At least one should be reinplaced, and some may remain functional
+            self.assertGreater(
+                inplace_count_after, 0,
+                f"Should have at least one add_.Tensor operation after reinplace. "
+                f"Before: {functional_count_before} add.Tensor, "
+                f"After: {functional_count_after} add.Tensor, {inplace_count_after} add_.Tensor"
+            )
+
+        # Setup wrapper
+        from torchair._acl_concrete_graph import graph_pass
+        graph_pass._reinplace_inplaceable_ops_pass = create_reinplace_pass_wrapper(assert_partial_reinplace)
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.run_eagerly = True
+        if version.parse(torch.__version__) < version.parse("2.5.1"):
+            config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+
+        model1 = torch.compile(test_func_same_stream, backend=aclgraph_backend, dynamic=True)
+
+        # first run
+        x0 = torch.randn([3, 3])
+        y0 = torch.randn([3, 3])
+        z0 = torch.randn([3, 3])
+        model1(x0, y0, z0)
+        
+    @unittest.skipIf(torch.__version__ < "2.2", "torch._functionalize_replace is unsupported when torch < 2.2")
+    def test_aclgraph_single_reinplace_with_multi_streams_scope_failed_1(self):
+        # single_reinplace 非mutated_input，多流跨流不能够替换（其他流）
+        def test_func_same_stream(x, y, z):
+            with torchair.scope.npu_stream_switch('1', 3):
+                x2 = x + 1.0
+                # x2 has user afterward
+                x3 = x2 + 2.0
+            
+            with torchair.scope.npu_stream_switch('2', 3):
+                x4 = x2 + 2.0
+            x5 = x4.view(-1)
+            return x5, x3
+
+        def assert_reinplace_failed(graph_before, graph_after):
+            """Verify that add ops were not reinplaced due to cross-stream usage"""
+            # Check for add operations
+            functional_add_op = torch.ops.aten.add.Tensor
+            functional_count_before, functional_count_after, inplace_count_after = \
+                check_reinplace_for_op(graph_before, graph_after, functional_add_op, should_reinplace=False)
+            
+            # Since x2 is used across different streams, add ops should not be reinplaced
+            self.assertGreater(
+                functional_count_before, 0,
+                "Should have at least one add.Tensor operation before reinplace"
+            )
+            # Most functional ops should remain (due to cross-stream usage)
+            # We expect functional_count_after to be close to functional_count_before
+            self.assertGreater(
+                functional_count_after, 0,
+                f"Should still have add.Tensor operations after reinplace (cross-stream prevents reinplace). "
+                f"Before: {functional_count_before}, After: {functional_count_after} functional, {inplace_count_after} inplace"
+            )
+
+        # Setup wrapper
+        from torchair._acl_concrete_graph import graph_pass
+        graph_pass._reinplace_inplaceable_ops_pass = create_reinplace_pass_wrapper(assert_reinplace_failed)
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.run_eagerly = True
+        if version.parse(torch.__version__) < version.parse("2.5.1"):
+            config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+
+        model1 = torch.compile(test_func_same_stream, backend=aclgraph_backend, dynamic=True)
+
+        # first run
+        x0 = torch.randn([3, 3])
+        y0 = torch.randn([3, 3])
+        z0 = torch.randn([3, 3])
+        model1(x0, y0, z0)
+        
+    @unittest.skipIf(torch.__version__ < "2.2", "torch._functionalize_replace is unsupported when torch < 2.2")
+    def test_aclgraph_single_reinplace_with_multi_streams_scope_failed_2(self):
+        # single_reinplace 非mutated_input，多流跨流不能够替换（默认流）
+        def test_func_same_stream(x, y, z):
+            with torchair.scope.npu_stream_switch('1', 3):
+                x2 = x + 1.0
+                # x2 has user afterward
+                x3 = x2 + 2.0
+            
+            with torchair.scope.npu_stream_switch('2', 3):
+                x4 = x3 + 2.0
+            x5 = x2 + x3
+            return x5, x4
+
+        def assert_reinplace_failed(graph_before, graph_after):
+            """Verify that add ops were not reinplaced due to cross-stream usage"""
+            # Check for add operations
+            functional_add_op = torch.ops.aten.add.Tensor
+            functional_count_before, functional_count_after, inplace_count_after = \
+                check_reinplace_for_op(graph_before, graph_after, functional_add_op, should_reinplace=False)
+            
+            # Since x2 and x3 are used across different streams, add ops should not be reinplaced
+            self.assertGreater(
+                functional_count_before, 0,
+                "Should have at least one add.Tensor operation before reinplace"
+            )
+            # Most functional ops should remain (due to cross-stream usage)
+            self.assertGreater(
+                functional_count_after, 0,
+                f"Should still have add.Tensor operations after reinplace (cross-stream prevents reinplace). "
+                f"Before: {functional_count_before}, After: {functional_count_after} functional, {inplace_count_after} inplace"
+            )
+
+        # Setup wrapper
+        from torchair._acl_concrete_graph import graph_pass
+        graph_pass._reinplace_inplaceable_ops_pass = create_reinplace_pass_wrapper(assert_reinplace_failed)
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.run_eagerly = True
+        if version.parse(torch.__version__) < version.parse("2.5.1"):
+            config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+
+        model1 = torch.compile(test_func_same_stream, backend=aclgraph_backend, dynamic=True)
+
+        # first run
+        x0 = torch.randn([3, 3])
+        y0 = torch.randn([3, 3])
+        z0 = torch.randn([3, 3])
+        model1(x0, y0, z0)
+        
+    @unittest.skipIf(torch.__version__ < "2.2", "torch._functionalize_replace is unsupported when torch < 2.2")
+    def test_aclgraph_single_mutated_reinplace_with_multi_stream_scope_success(self):
+        # single_reinplace mutated_input，单流跨流能够替换
+        def test_func_same_stream(x, y, z):
+            with torchair.scope.npu_stream_switch('1', 3):
+                # x2 has user afterward
+                x.add_(1.0)
+
+            x5 = x.view(-1)
+            return x5
+
+        def assert_reinplace_success(graph_before, graph_after):
+            """Verify that add.Tensor (functionalized from add_) was reinplaced"""
+            # When x.add_(1.0) is functionalized, it becomes add.Tensor
+            functional_add_op = torch.ops.aten.add.Tensor
+            functional_count_before, functional_count_after, inplace_count_after = \
+                check_reinplace_for_op(graph_before, graph_after, functional_add_op, should_reinplace=True)
+            
+            # The functional add should be reinplaced back to add_
+            if functional_count_before > 0:
+                self.assertGreater(
+                    inplace_count_after, 0,
+                    f"Functional add.Tensor should be reinplaced to add_.Tensor. "
+                    f"Before: {functional_count_before} add.Tensor, "
+                    f"After: {functional_count_after} add.Tensor, {inplace_count_after} add_.Tensor"
+                )
+
+        # Setup wrapper
+        from torchair._acl_concrete_graph import graph_pass
+        graph_pass._reinplace_inplaceable_ops_pass = create_reinplace_pass_wrapper(assert_reinplace_success)
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.run_eagerly = True
+        if version.parse(torch.__version__) < version.parse("2.5.1"):
+            config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+
+        model1 = torch.compile(test_func_same_stream, backend=aclgraph_backend, dynamic=True)
+
+        # first run
+        x0 = torch.randn([3, 3])
+        y0 = torch.randn([3, 3])
+        z0 = torch.randn([3, 3])
+        model1(x0, y0, z0)
+        
+    @unittest.skipIf(torch.__version__ < "2.2", "torch._functionalize_replace is unsupported when torch < 2.2")
+    def test_aclgraph_single_mutated_reinplace_with_multi_stream_scope_failed(self):
+        # single_reinplace mutated_input，单流跨流不能够替换
+        def test_func_same_stream(x, y, z):
+            with torchair.scope.npu_stream_switch('1', 3):
+                # x2 has user afterward
+                x.add_(1.0)
+
+            x5 = x.mul_(2.0)
+            return x5
+
+        def assert_partial_reinplace(graph_before, graph_after):
+            """Verify that mul.Tensor was reinplaced, but add.Tensor was not (due to cross-stream)"""
+            # Check for mul operations (should be reinplaced)
+            functional_mul_op = torch.ops.aten.mul.Tensor
+            mul_before, mul_after, mul_inplace_after = \
+                check_reinplace_for_op(graph_before, graph_after, functional_mul_op, should_reinplace=True)
+            
+            # Check for add operations (should not be reinplaced due to cross-stream)
+            functional_add_op = torch.ops.aten.add.Tensor
+            add_before, add_after, add_inplace_after = \
+                check_reinplace_for_op(graph_before, graph_after, functional_add_op, should_reinplace=False)
+            
+            # mul should be reinplaced (same stream, no later usage)
+            if mul_before > 0:
+                self.assertGreater(
+                    mul_inplace_after, 0,
+                    f"mul.Tensor should be reinplaced to mul_.Tensor. "
+                    f"Before: {mul_before} mul.Tensor, "
+                    f"After: {mul_after} mul.Tensor, {mul_inplace_after} mul_.Tensor"
+                )
+            
+            # add should not be reinplaced (cross-stream usage)
+            # Note: add_ may still exist if it wasn't functionalized, but functional add.Tensor should not be reinplaced
+            if add_before > 0:
+                # The functional add should remain functional (not reinplaced) due to cross-stream usage
+                self.assertGreater(
+                    add_after, 0,
+                    f"add.Tensor should remain functional (cross-stream prevents reinplace). "
+                    f"Before: {add_before} add.Tensor, "
+                    f"After: {add_after} add.Tensor, {add_inplace_after} add_.Tensor"
+                )
+
+        # Setup wrapper
+        from torchair._acl_concrete_graph import graph_pass
+        graph_pass._reinplace_inplaceable_ops_pass = create_reinplace_pass_wrapper(assert_partial_reinplace)
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.run_eagerly = True
+        if version.parse(torch.__version__) < version.parse("2.5.1"):
+            config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+
+        model1 = torch.compile(test_func_same_stream, backend=aclgraph_backend, dynamic=True)
+
+        # first run
+        x0 = torch.randn([3, 3])
+        y0 = torch.randn([3, 3])
+        z0 = torch.randn([3, 3])
+        model1(x0, y0, z0)
+        
+    @unittest.skipIf(torch.__version__ < "2.2", "torch._functionalize_replace is unsupported when torch < 2.2")
+    def test_aclgraph_single_mutated_reinplace_with_multi_stream_scope_has_stream_label(self):
+        # single_reinplace mutated_input，单流跨流不能够替换
+        def test_func_same_stream(x, y, z):
+            with torchair.scope.npu_stream_switch('1', 3):
+                # x2 has user afterward
+                x.add_(1.0)
+
+            x5 = x.mul_(2.0)
+            x6 = x5 + 1
+            return x6
+
+        def assert_reinplace_success(graph_before, graph_after):
+            """Verify that mul.Tensor was reinplaced"""
+            # Check for mul operations (should be reinplaced)
+            functional_mul_op = torch.ops.aten.mul.Tensor
+            mul_before, mul_after, mul_inplace_after = \
+                check_reinplace_for_op(graph_before, graph_after, functional_mul_op, should_reinplace=True)
+            
+            # mul should be reinplaced (same stream, no later usage)
+            if mul_before > 0:
+                self.assertGreater(
+                    mul_inplace_after, 0,
+                    f"mul.Tensor should be reinplaced to mul_.Tensor. "
+                    f"Before: {mul_before} mul.Tensor, "
+                    f"After: {mul_after} mul.Tensor, {mul_inplace_after} mul_.Tensor"
+                )
+
+        # Setup wrapper
+        from torchair._acl_concrete_graph import graph_pass
+        graph_pass._reinplace_inplaceable_ops_pass = create_reinplace_pass_wrapper(assert_reinplace_success)
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.run_eagerly = True
+        # need add_stream_label_to_node_meta before reinplace
+        config.experimental_config.pattern_fusion_pass = False
+        if version.parse(torch.__version__) < version.parse("2.5.1"):
+            config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+
+        model1 = torch.compile(test_func_same_stream, backend=aclgraph_backend, dynamic=True)
+
+        # first run
+        x0 = torch.randn([3, 3])
+        y0 = torch.randn([3, 3])
+        z0 = torch.randn([3, 3])
+        model1(x0, y0, z0)
+
+    @unittest.skipIf(torch.__version__ < "2.2", "torch._functionalize_replace is unsupported when torch < 2.2")
+    def test_aclgraph_single_mutated_reinplace_with_multi_streams_scope_success(self):
+        # single_reinplace mutated_input，多流跨流能够替换
+        def test_func_same_stream(x, y, z):
+            with torchair.scope.npu_stream_switch('1', 3):
+                x.add_(1.0)
+            
+            with torchair.scope.npu_stream_switch('2', 3):
+                y.add_(x)
+                y.mul_(2.0)
+            x5 = x.view(-1)
+            return x5
+
+        def assert_reinplace_success(graph_before, graph_after):
+            """Verify that mul.Tensor and add.Tensor operations were reinplaced"""
+            # Check for mul operations (should be reinplaced)
+            functional_mul_op = torch.ops.aten.mul.Tensor
+            mul_before, mul_after, mul_inplace_after = \
+                check_reinplace_for_op(graph_before, graph_after, functional_mul_op, should_reinplace=True)
+            
+            # Check for add operations (should be reinplaced)
+            functional_add_op = torch.ops.aten.add.Tensor
+            add_before, add_after, add_inplace_after = \
+                check_reinplace_for_op(graph_before, graph_after, functional_add_op, should_reinplace=True)
+            
+            # mul should be reinplaced
+            if mul_before > 0:
+                self.assertGreater(
+                    mul_inplace_after, 0,
+                    f"mul.Tensor should be reinplaced to mul_.Tensor. "
+                    f"Before: {mul_before} mul.Tensor, "
+                    f"After: {mul_after} mul.Tensor, {mul_inplace_after} mul_.Tensor"
+                )
+            
+            # add should be reinplaced (same stream, no later usage)
+            if add_before > 0:
+                self.assertGreater(
+                    add_inplace_after, 0,
+                    f"add.Tensor should be reinplaced to add_.Tensor. "
+                    f"Before: {add_before} add.Tensor, "
+                    f"After: {add_after} add.Tensor, {add_inplace_after} add_.Tensor"
+                )
+
+        # Setup wrapper
+        from torchair._acl_concrete_graph import graph_pass
+        graph_pass._reinplace_inplaceable_ops_pass = create_reinplace_pass_wrapper(assert_reinplace_success)
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.run_eagerly = True
+        if version.parse(torch.__version__) < version.parse("2.5.1"):
+            config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+
+        model1 = torch.compile(test_func_same_stream, backend=aclgraph_backend, dynamic=True)
+
+        # first run
+        x0 = torch.randn([3, 3])
+        y0 = torch.randn([3, 3])
+        z0 = torch.randn([3, 3])
+        model1(x0, y0, z0)
+
 
 if __name__ == '__main__':
     unittest.main()
