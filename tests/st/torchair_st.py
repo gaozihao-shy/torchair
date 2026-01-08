@@ -3,13 +3,15 @@ import os
 import shutil
 import sys
 import contextlib
+import json
+from pathlib import Path
 
 import torch
 import unittest
 import time
 import logging
 from torch.library import Library, impl
-
+os.environ['TNG_LOG_LEVEL'] = '0'
 import torchair
 from torchair.core.utils import logger
 from torchair.core._backend import TorchNpuGraph
@@ -24,7 +26,7 @@ from torchair.core._backend import initialize_graph_engine, finalize_graph_engin
 from torchair._ge_concrete_graph.utils import _append_real_input_shape
 from torchair_st_utils import capture_stdout, generate_faked_module
 
-os.environ['TNG_LOG_LEVEL'] = '0'
+
 logger.setLevel(logging.DEBUG)
 
 config = CompilerConfig()
@@ -2950,6 +2952,68 @@ class TorchairSt(unittest.TestCase):
         -----------------------------------------------
         """
         self.assertTrue(all("Stream Allocation Summary" not in log for log in cm.output))
+
+
+    def test_ge_data_dump(self):
+        class Network(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.relu = torch.nn.ReLU()
+            
+            def forward(self, data1):
+                relu_01 = self.relu(data1)
+                reshape_01 = torch.reshape(relu_01, (1, 32, 1, 128))
+                softmax_01 = torch.nn.functional.softmax(reshape_01, dim=1)
+                sqrt_01 = torch.sqrt(softmax_01)
+                relu_02 = self.relu(sqrt_01)
+                square_01 = torch.square(relu_02)
+                with torchair.scope.data_dump():
+                    add_01 = torch.add(square_01, square_01)
+                    relu_03= self.relu(sqrt_01)
+                return add_01, relu_03
+            
+        input0 = torch.randn(1, 4, 8, 128, dtype=torch.float16)
+        config = torchair.CompilerConfig()
+        config.dump_config.enable_dump = True
+        config.dump_config.dump_layer = " Test1 Test2 Test3 "
+        npu_backend = torchair.get_npu_backend(compiler_config=config)
+        npu_mode = Network()
+        npu_mode = torch.compile(npu_mode, fullgraph=True, backend=npu_backend, dynamic=False)
+        npu_mode(input0)
+
+        dump_dir = Path.cwd() / "ge_dump_data_json"
+        timeout_s = 10.0
+        poll_interval = 0.25
+        deadline = time.time() + timeout_s
+        matched_files = []
+	    
+        while time.time() < deadline:
+            if dump_dir.exists() and dump_dir.is_dir():
+                matched_files = sorted(dump_dir.glob("dump_options_*.json"), key=lambda p: p.stat().st_mtime)
+                if matched_files:
+                    break
+            time.sleep(poll_interval)
+	    
+        assert matched_files, f"No dump_options_*.json found in {dump_dir} after {timeout_s} seconds"
+	    
+        latest = matched_files[-1]
+        with latest.open("r", encoding="utf-8") as f:
+            data = json.load(f)
+	    
+        found_layers = set()
+        dump_obj = data.get("dump", {})
+        dump_list = dump_obj.get("dump_list", [])
+        for entry in dump_list:
+            layers = entry.get("layer")
+            if isinstance(layers, list):
+                for l in layers:
+                    if isinstance(l, str):
+                        found_layers.add(l)
+
+        expected = {"Test1", "Test2", "Test3"}
+
+        missing = expected - found_layers
+        assert not missing, f"Missing expected dump layers in {latest}: {missing}. Found layers: {sorted(found_layers)}"
 
 
 if __name__ == '__main__':

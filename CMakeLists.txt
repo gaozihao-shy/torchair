@@ -55,6 +55,7 @@ include(${CMAKE_CURRENT_LIST_DIR}/cmake/hccl/module.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/cmake/pytorch/module.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/cmake/torch_npu/module.cmake)
 include_directories(${CMAKE_CURRENT_LIST_DIR}/third_party/secure_c/include)
+include_directories(${CMAKE_CURRENT_LIST_DIR}/third_party/nlohmann/include)
 
 if(NOT EXISTS "${CMAKE_CURRENT_LIST_DIR}/third_party/secure_c/include")
     message(FATAL_ERROR "Please execute 'git submodule update --init --recursive' to download and update third-party libraries!")
