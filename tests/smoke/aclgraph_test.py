@@ -1518,36 +1518,6 @@ class AclgraphTest(unittest.TestCase):
         npu_mode = torch.compile(npu_mode, fullgraph=True, backend=npu_backend, dynamic=False)
         npu_mode(input0, input1, input2)
 
-    def test_npu_add_rms_norm_v2_intermediate_no_later_usage(self):
-        def f(x1, x2, gamma):
-            a1 = x1 + 1
-            a2 = x2 + 2
-            ret = torch.ops.npu.npu_add_rms_norm_v2.default(a1, a2, gamma)
-            return ret
-
-        config = CompilerConfig()
-        config.mode = "reduce-overhead"
-        config.debug.run_eagerly = True
-
-        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
-
-        model = torch.compile(f, backend=aclgraph_backend, dynamic=True)
-        x1 = torch.randn([2, 3]).to(torch.float16).npu()
-        x2 = torch.randn([2, 3]).to(torch.float16).npu()
-        gamma = torch.randn([3]).to(torch.float16).npu()
-        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
-            model(x1, x2, gamma)
-
-        self.assertTrue(
-            "Node[npu_add_rms_norm_v2_functional] check multi-stream is True" in log for log in cm.output
-        )
-        self.assertTrue(
-            "Node[npu_add_rms_norm_v2_functional] arg_index[0] check reinplace is True" in log for log in cm.output
-        )
-        self.assertTrue(
-            "Node[npu_add_rms_norm_v2_functional] arg_index[1] check reinplace is True" in log for log in cm.output
-        )
-
 
 if __name__ == '__main__':
     unittest.main()

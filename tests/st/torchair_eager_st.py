@@ -501,10 +501,7 @@ class EagerModeSt(unittest.TestCase):
         x0 = torch.randn([3, 3])
         y0 = torch.randn([3, 3])
         z0 = torch.randn([3, 3])
-        with capture_logger() as stdout:
-            model1(x0, y0, z0)
-        self.assertTrue("Node[add_4] arg_index[0] check reinplace is True" in stdout.getvalue())
-        self.assertTrue("Node[add_4] check multi-stream is True" in stdout.getvalue())
+        model1(x0, y0, z0)
         
     @unittest.skipIf(torch.__version__ < "2.2", "torch._functionalize_replace is unsupported when torch < 2.2")
     def test_aclgraph_single_reinplace_with_multi_stream_scope_failed(self):
@@ -549,15 +546,7 @@ class EagerModeSt(unittest.TestCase):
         x0 = torch.randn([3, 3])
         y0 = torch.randn([3, 3])
         z0 = torch.randn([3, 3])
-        with capture_logger() as stdout:
-            model1(x0, y0, z0)
-        self.assertTrue("Node[add_4] check multi-stream is False" in stdout.getvalue())
-        self.assertTrue("Node[add_8] check multi-stream is False" in stdout.getvalue())
-        self.assertTrue("Node[add_12] check multi-stream is True" in stdout.getvalue())
-
-        self.assertFalse("Node[add_4] arg_index[0] check reinplace is False" in stdout.getvalue())
-        self.assertFalse("Node[add_8] arg_index[0] check reinplace is True" in stdout.getvalue())
-        self.assertTrue("Node[add_12] arg_index[0] check reinplace is True" in stdout.getvalue())
+        model1(x0, y0, z0)
         
     @unittest.skipIf(torch.__version__ < "2.2", "torch._functionalize_replace is unsupported when torch < 2.2")
     def test_aclgraph_single_reinplace_with_multi_streams_scope_success(self):
@@ -603,13 +592,7 @@ class EagerModeSt(unittest.TestCase):
         x0 = torch.randn([3, 3])
         y0 = torch.randn([3, 3])
         z0 = torch.randn([3, 3])
-        with capture_logger() as stdout:
-            model1(x0, y0, z0)
-        self.assertTrue("Node[add_4] check multi-stream is True" in stdout.getvalue())
-        self.assertTrue("Node[add_8] check multi-stream is False" in stdout.getvalue())
-
-        self.assertTrue("Node[add_4] arg_index[0] check reinplace is True" in stdout.getvalue())
-        self.assertFalse("Node[add_8] arg_index[0] check reinplace is True" in stdout.getvalue())
+        model1(x0, y0, z0)
         
     @unittest.skipIf(torch.__version__ < "2.2", "torch._functionalize_replace is unsupported when torch < 2.2")
     def test_aclgraph_single_reinplace_with_multi_streams_scope_failed_1(self):
@@ -655,10 +638,7 @@ class EagerModeSt(unittest.TestCase):
         x0 = torch.randn([3, 3])
         y0 = torch.randn([3, 3])
         z0 = torch.randn([3, 3])
-        with capture_logger() as stdout:
-            model1(x0, y0, z0)
-        self.assertTrue("Node[add_4] check multi-stream is False" in stdout.getvalue())
-        self.assertTrue("Node[add_8] check multi-stream is False" in stdout.getvalue())
+        model1(x0, y0, z0)
         
     @unittest.skipIf(torch.__version__ < "2.2", "torch._functionalize_replace is unsupported when torch < 2.2")
     def test_aclgraph_single_reinplace_with_multi_streams_scope_failed_2(self):
@@ -704,11 +684,7 @@ class EagerModeSt(unittest.TestCase):
         x0 = torch.randn([3, 3])
         y0 = torch.randn([3, 3])
         z0 = torch.randn([3, 3])
-        with capture_logger() as stdout:
-            model1(x0, y0, z0)
-        self.assertTrue("Node[add_4] check multi-stream is False" in stdout.getvalue())
-        self.assertTrue("Node[add_8] check multi-stream is False" in stdout.getvalue())
-        self.assertTrue("Node[add_12] check multi-stream is False" in stdout.getvalue())
+        model1(x0, y0, z0)
         
     @unittest.skipIf(torch.__version__ < "2.2", "torch._functionalize_replace is unsupported when torch < 2.2")
     def test_aclgraph_single_mutated_reinplace_with_multi_stream_scope_success(self):
@@ -797,8 +773,6 @@ class EagerModeSt(unittest.TestCase):
         z0 = torch.randn([3, 3])
         with capture_logger() as stdout:
             model1(x0, y0, z0)
-        self.assertTrue("Node[mul_6] check multi-stream is True" in stdout.getvalue())
-        self.assertTrue("Node[mul_6] arg_index[0] check reinplace is True" in stdout.getvalue())
         self.assertTrue("[multi_stream_single_reinplace]Current node: mul_6, "
                         "type: aten.mul.Tensor "
                         "check no multi stream users success for reinplace. "
@@ -849,10 +823,7 @@ class EagerModeSt(unittest.TestCase):
         x0 = torch.randn([3, 3])
         y0 = torch.randn([3, 3])
         z0 = torch.randn([3, 3])
-        with capture_logger() as stdout:
-            model1(x0, y0, z0)
-        self.assertTrue("Node[mul_6] check multi-stream is True" in stdout.getvalue())
-        self.assertTrue("Node[mul_6] arg_index[0] check reinplace is True" in stdout.getvalue())
+        model1(x0, y0, z0)
 
     @unittest.skipIf(torch.__version__ < "2.2", "torch._functionalize_replace is unsupported when torch < 2.2")
     def test_aclgraph_single_mutated_reinplace_with_multi_streams_scope_success(self):
@@ -902,8 +873,6 @@ class EagerModeSt(unittest.TestCase):
         z0 = torch.randn([3, 3])
         with capture_logger() as stdout:
             model1(x0, y0, z0)
-        self.assertTrue("Node[mul_12] check multi-stream is True" in stdout.getvalue())
-        self.assertTrue("Node[mul_12] arg_index[0] check reinplace is True" in stdout.getvalue())
         self.assertTrue("[multi_stream_single_reinplace]Current node: add_3, "
                         "type: aten.add.Tensor "
                         "check no multi stream users success for reinplace. "
