@@ -127,7 +127,6 @@ class InplaceableNpuOp:
 
 inplaceable_npu_ops: Dict[Callable[..., Any], InplaceableNpuOp] = {}
 
-
 def register_inplaceable_npu_op(
     functional_op_name: str,
     inplace_op_name: str,
@@ -135,48 +134,83 @@ def register_inplaceable_npu_op(
     extra_check: Callable[[torch.fx.Node], bool] = check_multi_stream_for_multi_reinplace,
 ):
     """
-    Register a multi-inplace NPU operator for reinplace optimization.
+    Decorator to register a multi-inplace NPU operator.
+    
+    This decorator registers a functional operator and its corresponding inplace operator
+    for reinplace optimization. The mutated_arg indices specify which arguments (0-based)
+    will be mutated by the inplace operation.
     
     Args:
         functional_op_name: Name of the functional operator (e.g., "npu_kv_rmsnorm_rope_cache_v2_functional")
         inplace_op_name: Name of the inplace operator (e.g., "npu_kv_rmsnorm_rope_cache_v2")
         mutated_arg: List of argument indices that will be mutated (0-based index in args)
         extra_check: Optional stream check function (default: check_multi_stream_for_multi_reinplace)
+    
+    Example:
+        @register_inplaceable_npu_op(
+            functional_op_name="npu_add_rms_norm_v2_functional",
+            inplace_op_name="npu_add_rms_norm_v2",
+            mutated_arg=[0, 1],
+        )
+        def _register_npu_add_rms_norm_v2():
+            pass
     """
-    if hasattr(torch.ops.npu, inplace_op_name):
-        functional_op = getattr(torch.ops.npu, functional_op_name, None)
-        inplace_op = getattr(torch.ops.npu, inplace_op_name, None)
-        if functional_op is not None and inplace_op is not None:
-            functional_op_default = getattr(functional_op, "default", functional_op)
-            inplace_op_default = getattr(inplace_op, "default", inplace_op)
-            inplaceable_npu_ops[functional_op_default] = InplaceableNpuOp(
-                inplace_op=inplace_op_default,
-                mutated_arg=mutated_arg,
-                extra_check=extra_check,
-            )
+    def decorator(func):
+        if hasattr(torch.ops.npu, inplace_op_name):
+            functional_op = getattr(torch.ops.npu, functional_op_name, None)
+            inplace_op = getattr(torch.ops.npu, inplace_op_name, None)
+            if functional_op is not None and inplace_op is not None:
+                functional_op_default = getattr(functional_op, "default", functional_op)
+                inplace_op_default = getattr(inplace_op, "default", inplace_op)
+                inplaceable_npu_ops[functional_op_default] = InplaceableNpuOp(
+                    inplace_op=inplace_op_default,
+                    mutated_arg=mutated_arg,
+                    extra_check=extra_check,
+                )
+        return func
+    return decorator
 
 
-# npu_kv_rmsnorm_rope_cache_v2(Tensor kv, Tensor gamma, Tensor cos, Tensor sin, Tensor index, 
-#                              Tensor(a!) k_cache, Tensor(b!) ckv_cache, *,...)
-# Inplace args: [5]k_cache, [6]ckv_cache
-register_inplaceable_npu_op("npu_kv_rmsnorm_rope_cache_v2_functional", "npu_kv_rmsnorm_rope_cache_v2", mutated_arg=[5, 6])
-# npu_mla_prolog_v3(Tensor token_x, Tensor weight_dq, Tensor weight_uq_qr, Tensor weight_uk, Tensor weight_dkv_kr, Tensor rmsnorm_gamma_cq, 
-#                   Tensor rmsnorm_gamma_ckv, Tensor rope_sin, Tensor rope_cos, Tensor(a!) kv_cache, Tensor(b!) kr_cache, *, ...)
-# Inplace args: [9]kv_cache, [10]kr_cache
-register_inplaceable_npu_op("npu_mla_prolog_v3_functional", "npu_mla_prolog_v3", mutated_arg=[9, 10])
-# npu_add_rms_norm_v2(Tensor(a!) x1, Tensor(b!) x2, Tensor gamma, float epsilon=1e-06)
-# Inplace args: [0]x1, [1]x2
-register_inplaceable_npu_op("npu_add_rms_norm_v2_functional", "npu_add_rms_norm_v2", mutated_arg=[0, 1])
+# Register npu_kv_rmsnorm_rope_cache_v2
+# mutated_arg=[5, 6] means:
+#   - args[5]: k_cache (K cache tensor that will be mutated)
+#   - args[6]: ckv_cache (CKV cache tensor that will be mutated)
+@register_inplaceable_npu_op(
+    functional_op_name="npu_kv_rmsnorm_rope_cache_v2_functional",
+    inplace_op_name="npu_kv_rmsnorm_rope_cache_v2",
+    mutated_arg=[5, 6],
+)
+def _register_npu_kv_rmsnorm_rope_cache_v2():
+    """Register npu_kv_rmsnorm_rope_cache_v2 for reinplace optimization."""
+    pass
 
-if hasattr(torch.ops.npu, "npu_add_rms_norm_v2"):
-    inplaceable_npu_ops.update({
-        torch.ops.npu.npu_add_rms_norm_v2_functional.default:
-            InplaceableNpuOp(
-                inplace_op=torch.ops.npu.npu_add_rms_norm_v2.default,
-                mutated_arg=[0, 1],
-                extra_check=check_multi_stream_for_multi_reinplace,
-            )
-    })
+
+# Register npu_mla_prolog_v3
+# mutated_arg=[9, 10] means:
+#   - args[9]: kv_cache (KV cache tensor that will be mutated)
+#   - args[10]: kr_cache (KR cache tensor that will be mutated)
+@register_inplaceable_npu_op(
+    functional_op_name="npu_mla_prolog_v3_functional",
+    inplace_op_name="npu_mla_prolog_v3",
+    mutated_arg=[9, 10],
+)
+def _register_npu_mla_prolog_v3():
+    """Register npu_mla_prolog_v3 for reinplace optimization."""
+    pass
+
+
+# Register npu_add_rms_norm_v2
+# mutated_arg=[0, 1] means:
+#   - args[0]: x1 (first input tensor that will be mutated)
+#   - args[1]: x2 (second input tensor that will be mutated)
+@register_inplaceable_npu_op(
+    functional_op_name="npu_add_rms_norm_v2_functional",
+    inplace_op_name="npu_add_rms_norm_v2",
+    mutated_arg=[0, 1],
+)
+def _register_npu_add_rms_norm_v2():
+    """Register npu_add_rms_norm_v2 for reinplace optimization."""
+    pass
 
 
 def get_storage(t: torch.Tensor) -> int:
