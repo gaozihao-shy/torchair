@@ -1137,7 +1137,6 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
             and node not in all_later_view_inverse_nodes_to_delete
         ):
             view_op = _VIEW_INVERSE_MAP[node.target]
-            self_arg = mutated_args[0][1]
             # Before:
             #   base_updated = torch.ops.aten.slice_scatter.default(base, mutated_slice, args...)
             # After:
@@ -1149,7 +1148,7 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
                 slice_node = gm.graph.create_node(
                     "call_function",
                     view_op,
-                    (self_arg,) + tuple(remaining_slice_args),
+                    (mutated_args[0][1],) + tuple(remaining_slice_args),
                     node.kwargs,
                 )
                 gm.graph.create_node(
@@ -1211,6 +1210,7 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
             if idx >= len(later_view_inverse_usages_list):
                 continue
             later_view_inverse_node_usages = later_view_inverse_usages_list[idx]
+            # Need to remember the view_scatter view nodes we found so we can remove them alter.
             all_later_view_inverse_nodes_to_delete.update(
                 later_view_inverse_node_usages
             )
@@ -1224,6 +1224,7 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
                     n for n in old.users if n.meta["node_idx"] > node.meta["node_idx"]
                 ]
                 for node_to_update in nodes_to_update:
+
                     def replace_arg(a):
                         if a == old:
                             return new
