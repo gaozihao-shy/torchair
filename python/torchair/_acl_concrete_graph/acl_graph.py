@@ -542,7 +542,8 @@ class CapturedGraphUpdateAndReplay(nn.Module):
             logger.info(f"Update the stream for parameter, replay stream id: {replay_stream_id}, "
                         f"update stream id: {self.__class__._update_stream.stream_id}.")
 
-        updated_params = self._updated_input_func(*args, **kwargs)
+        from torchair._utils.graph_utils import run_with_timing_if_debug
+        updated_params = run_with_timing_if_debug(self._updated_input_func, "get updated params",*args, **kwargs)
         logger.debug("In AclGraph running, all updated op_name and param: %s.", updated_params)
         if len(updated_params) == 0:
             return
@@ -800,7 +801,8 @@ class AclGraph(object):
                 return self.fx_run_eagerly(*args, **kwargs)
 
         # input process
-        self.process_input(fn_key, *args)
+        from torchair._utils.graph_utils import run_with_timing_if_debug
+        run_with_timing_if_debug(self.process_input, "process input", fn_key, *args)
 
         # run/replay
         with record_function("acl_graph_replay"):
@@ -922,11 +924,13 @@ class AclGraph(object):
 
         saved_acl_graph = None
         # get graph key based on unupdated sym input shape or value
-        graph_key = self._unupdated_input_func(*args, **kwargs)
+        from torchair._utils.graph_utils import run_with_timing_if_debug
+        graph_key = run_with_timing_if_debug(self._unupdated_input_func, "generate graph_key", *args, **kwargs)
         if graph_key in self._graphs_meta.keys():
             logger.info('Find captured AclGraph{id: %s} of fx_graph %s with graph key {%s}.',
                         id(self.graph[graph_key]), self.name, graph_key)
             if self.is_need_to_recapture(graph_key, *args):
+                torch._dynamo.utils.counters["npugraph_ex"][self._fx_graph_name + "_" + graph_key + "_recapture"] += 1
                 logger.debug('The current AclGraph needs to be recaptured for fx_graph %s with graph key {%s}.',
                              self.name, graph_key)
                 # save graph_meta, release resources after recapture
@@ -968,6 +972,7 @@ class AclGraph(object):
 
         # Start capture aclgraph instance when the graph key have not been compiled.
         self.compile_for_graph_key(graph_key, *args, **kwargs)
+        torch._dynamo.utils.counters["npugraph_ex"][self._fx_graph_name + "_captured"] += 1
         if saved_acl_graph is not None:
             saved_acl_graph.reset()
 

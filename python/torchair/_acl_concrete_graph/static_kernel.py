@@ -8,7 +8,6 @@ import torch
 import torch.distributed as dist
 from torchair.core import _torchair
 from torchair.core.utils import logger
-from torchair._utils.graph_utils import run_with_timing_if_debug
 
 
 _uninstall_paths = []
@@ -28,6 +27,7 @@ def compile_static_kernel(fx_func, *args, build_dir=None, **kwargs):
     warnings.warn("Starting static kernel compilation")
     result_root = safe_resolve_output_dir(build_dir)
 
+    from torchair._utils.graph_utils import run_with_timing_if_debug
     # 1.执行单算子，用于生成算子信息json
     run_with_timing_if_debug(_fx_func_run, "execute single operator", args, fx_func, kwargs, result_root)
 

@@ -169,7 +169,7 @@ def _compare_fxgraph_diff(before: GraphModule, after: GraphModule, fx_pass_name:
     after_targets_dict = after_info['node_targets']
     targets_diff_str = _tabulate(_merge_diff_list(before_targets_dict, after_targets_dict), headers)
 
-    logger.debug(f"after fx graph optimization by {fx_pass_name}:\n" +
+    logger.debug(f"after fx graph pass({fx_pass_name}) optimization:\n" +
                   (f"    cost {pass_cost_time:.10f}s,\n" if pass_cost_time > 0 else "") +
                  f"    before {before_info['total_count']} nodes, after {after_info['total_count']} nodes,\n"
                  f"    removed nodes: {removed_names},\n"
