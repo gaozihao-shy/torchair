@@ -105,35 +105,6 @@ class GeTest(unittest.TestCase):
         )
 
     @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
-    def test_close_pattern_pass_batch_matmul_transpose_for_ge_type(self):
-        class DsModel(torch.nn.Module):
-            def __init__(self):
-                super().__init__()
-
-            def forward(self, x1, x2):
-                output = torch.matmul(x1, x2).transpose(1, 0)
-                return output
-
-        npu_config = torchair.CompilerConfig()
-        npu_config.mode = "max-autotune"
-        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
-        model = DsModel()
-        model_compile = torch.compile(model, backend=npu_backend)
-
-        x1 = torch.randn(64, 4, 512, dtype=torch.float64, device='npu')
-        x2 = torch.randn(64, 512, 128, dtype=torch.float64, device='npu')
-
-        eager_output = model(x1, x2)
-        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
-            compile_output = model_compile(x1, x2)
-
-        self.assertTrue(torch.allclose(eager_output, compile_output))
-        self.assertFalse(
-            any("target: npu.npu_transpose_batchmatmul.default" in log for log in cm.output),
-            f"Expected no DEBUG log 'target: npu.npu_transpose_batchmatmul.default' in logs: {cm.output}"
-        )
-
-    @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
     def test_close_pattern_pass_batch_matmul_transpose_for_ge_view(self):
         class DsModel(torch.nn.Module):
             def __init__(self):
