@@ -1163,8 +1163,7 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
         # and instead copy_() the slice directly into the larger tensor.
         # See the description of the algorithm for a full example.
         if (
-            not is_multi_inplace
-            and node.target in _VIEW_INVERSE_MAP
+            node.target in _VIEW_INVERSE_MAP
             and node not in all_later_view_inverse_nodes_to_delete
         ):
             view_op = _VIEW_INVERSE_MAP[node.target]
