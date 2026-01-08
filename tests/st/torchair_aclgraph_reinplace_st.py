@@ -1,7 +1,6 @@
 import sys
 import logging
 import unittest
-import copy
 from packaging import version
 
 import torch
@@ -21,7 +20,7 @@ from torchair_st_stub_aclgraph_utils import (
     patch_torch_npu_module,
     register_custom_ops
 )
-from torchair_st_utils import capture_logger, generate_faked_module
+from torchair_st_utils import create_reinplace_pass_wrapper, generate_faked_module
 
 logger.setLevel(logging.DEBUG)
 
@@ -102,39 +101,6 @@ def boo(x):
 @torch.library.impl(lib, "boo", "Meta")
 def boo(x):
     pass
-
-
-def create_reinplace_pass_wrapper(assert_func):
-    """
-    Create a wrapper for _reinplace_inplaceable_ops_pass to capture FX graphs before and after.
-    
-    Args:
-        assert_func: Function that takes (graph_before, graph_after) and performs assertions.
-                     graph_before and graph_after are torch.fx.GraphModule instances.
-    
-    Returns:
-        A wrapper function that can be used to replace _reinplace_inplaceable_ops_pass.
-    """
-    # Import and save reference to original function at wrapper creation time
-    from torchair._acl_concrete_graph.graph_pass import _reinplace_inplaceable_ops_pass
-    original_func = _reinplace_inplaceable_ops_pass
-    
-    def wrapper(gm, multi_stream_enabled, *sample_args):
-        # Save graph before reinplace
-        graph_before = copy.deepcopy(gm)
-        
-        # Call original function
-        ret = original_func(gm, multi_stream_enabled, *sample_args)
-        
-        # Save graph after reinplace
-        graph_after = copy.deepcopy(gm)
-        
-        # Call assertion function
-        assert_func(graph_before, graph_after)
-        
-        return ret
-    
-    return wrapper
 
 
 class AclGraphSt(unittest.TestCase):
