@@ -8,7 +8,7 @@ from torch._inductor.pattern_matcher import Match, CallFunction, KeywordArg, Ign
 from torch._subclasses.fake_tensor import FakeTensorMode
 
 from torchair.core.utils import logger
-from torchair.patterns.pattern_pass_manager import _PatternPassManager
+from torchair.patterns.pattern_pass_manager import _PatternPassManager, _check_pattern_stream
 
 
 def _pattern_extra_check(match: Match) -> bool:
@@ -16,34 +16,7 @@ def _pattern_extra_check(match: Match) -> bool:
     Checks if all nodes in the same stream.
     Checks whether the K/N size of the npu_transpose_batchmatmul operation is divisible by 128
     """
-    def _check_stream(match: Match) -> bool:
-        non_default_streams = set()
-        has_default = False
-
-        for node in match.nodes:
-            if node.op == "call_function":
-                current_stream = node.meta.get("stream_label")
-                if current_stream is None:
-                    has_default = True
-                else:
-                    non_default_streams.add(current_stream)
-                    if len(non_default_streams) > 1:
-                        logger.debug(
-                            f"Cross-stream operation detected in pattern match for npu_transpose_batchmatmul. "
-                            f"Multiple streams found: {non_default_streams}. "
-                            f"Fusion is not supported for cross-stream operations."
-                        )
-                        return False
-
-        if has_default and len(non_default_streams) > 0:
-            logger.debug(
-                f"Cross-stream operation detected in pattern match for npu_transpose_batchmatmul. "
-                f"Multiple streams found: {non_default_streams}. "
-                f"Fusion is not supported for cross-stream operations."
-            )
-            return False
-
-        return True
+    from torch._inductor.fx_passes.post_grad import same_meta
 
     def _check_input_tensor(node: torch.fx.Node) -> bool:
         kn = 2  # K/N
@@ -70,7 +43,7 @@ def _pattern_extra_check(match: Match) -> bool:
 
         return True
 
-    if not _check_stream(match):
+    if not _check_pattern_stream(match, "npu_transpose_batchmatmul"):
         return False
 
     for node in match.nodes:
@@ -78,15 +51,11 @@ def _pattern_extra_check(match: Match) -> bool:
             if not _check_input_tensor(node):
                 return False
         if node.target == torch.ops.aten.view.default:
-            input_tensor = node.args[0].meta.get("val")
-            output_tensor = node.meta.get("val")
-            if input_tensor is None or output_tensor is None:
-                return False
-
-            if input_tensor.shape != output_tensor.shape:
+            input_node = node.args[0]
+            output_node = node
+            if not same_meta(input_node, output_node):
                 logger.debug(
                     f"input and output size detected in pattern match for npu_transpose_batchmatmul."
-                    f"input size: {input_tensor.shape}, output size: {output_tensor.shape}. "
                 )
                 return False
 
@@ -123,7 +92,7 @@ def _register_pattern_for_bmm_transpose(pattern_pass_manager: _PatternPassManage
 
 
 @functools.lru_cache(None)
-def _register_batchmatmultranspose_pattern(pattern_pass_manager: _PatternPassManager):
+def _register_batchmatmultranspose_pattern(pattern_pass_manager: _PatternPassManager, transpose_input1, transpose_input2):
     def _build_search_pattern():
         """
         The search matching pattern equivalent to the operator combination in search_fn:
@@ -140,8 +109,8 @@ def _register_batchmatmultranspose_pattern(pattern_pass_manager: _PatternPassMan
                 KeywordArg("x1"),
                 KeywordArg("x2"),
             ),
-            Ignored(),
-            Ignored()
+            transpose_input1,
+            transpose_input2
         )
         return output
 
@@ -149,7 +118,7 @@ def _register_batchmatmultranspose_pattern(pattern_pass_manager: _PatternPassMan
 
 
 @functools.lru_cache(None)
-def _register_batchmatmultranspose_pattern1(pattern_pass_manager: _PatternPassManager):
+def _register_batchmatmultranspose_pattern1(pattern_pass_manager: _PatternPassManager, transpose_input1, transpose_input2):
     def _build_search_pattern():
         """
         The search matching pattern equivalent to the operator combination in search_fn:
@@ -175,9 +144,17 @@ def _register_batchmatmultranspose_pattern1(pattern_pass_manager: _PatternPassMa
         output = CallFunction(
             torch.ops.aten.transpose.int,
             reshape_output,
-            Ignored(),
-            Ignored()
+            transpose_input1,
+            transpose_input2
         )
         return output
 
     _register_pattern_for_bmm_transpose(pattern_pass_manager, _build_search_pattern)
+
+
+@functools.lru_cache(None)
+def _register_batchmatmultranspose_patterns(pattern_pass_manager: _PatternPassManager):
+    _register_batchmatmultranspose_pattern(pattern_pass_manager, 0, 1)
+    _register_batchmatmultranspose_pattern(pattern_pass_manager, 1, 0)
+    _register_batchmatmultranspose_pattern1(pattern_pass_manager, 0, 1)
+    _register_batchmatmultranspose_pattern1(pattern_pass_manager, 1, 0)
