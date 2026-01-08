@@ -423,5 +423,40 @@ class TorchairSt(unittest.TestCase):
         )
 
 
+    def test_data_dump(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, in1, in2):
+                with torchair.scope.data_dump():
+                    mm_result = torch.mm(in1, in2)
+                return mm_result
+
+        def wrapper_call(func):
+            def wrapper(*args, **kwargs):
+                assert len(args) > 0
+                graph = args[0].graph
+                mm_op = None
+                for op in graph.op:
+                    if 'MatMul' in op.name:
+                        mm_op = op
+                attr1 = mm_op.attr["_enable_data_dump"].s
+                self.assertTrue(attr1 == b'True')
+                ret = func(*args, **kwargs)
+                return ret
+            return wrapper
+        bak_optimization = GeConcreteGraph.optimize_graph_without_runtime
+        GeConcreteGraph.optimize_graph_without_runtime = wrapper_call(GeConcreteGraph.optimize_graph_without_runtime)
+        model = Model()
+        config_view = CompilerConfig()
+        npu_backend_view = torchair.get_npu_backend(compiler_config=config_view)
+        model = torch.compile(model, backend=npu_backend_view, dynamic=False)
+        in1 = torch.randn(2, 2)
+        in2 = torch.randn(2, 2)
+        model(in1, in2)
+        GeConcreteGraph.optimize_graph_without_runtime = bak_optimization
+
+
 if __name__ == '__main__':
     unittest.main()
