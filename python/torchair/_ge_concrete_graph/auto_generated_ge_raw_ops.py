@@ -81299,9 +81299,9 @@ def QkvRmsNormRopeCache(qkv: Tensor,
                         k_offset: Optional[Tensor],
                         v_offset: Optional[Tensor],
                         *,
-                        qkv_size: List[int] = [],
-                        head_nums: List[int] = [],
-                        epsilon: float = 1e-6,
+                        qkv_size: List[int],
+                        head_nums: List[int],
+                        epsilon: float = 0.000001,
                         cache_mode: str = 'PA_NZ',
                         is_output_qkv: bool = False,
                         dependencies=[],
@@ -81331,123 +81331,76 @@ def QkvRmsNormRopeCache(qkv: Tensor,
     .ATTR(epsilon, Float, 1e-6)\n
     .ATTR(cache_mode, String, "PA_NZ")\n
     .ATTR(is_output_qkv, Bool, false)\n
-    .OP_END_FACTORY_REG(QkvRmsNormRopeCache)\n
     """
 
-    op = get_default_ge_graph().op.add()
-    op.type = "QkvRmsNormRopeCache"
-    op.name = next_unique_name(node_name, "QkvRmsNormRopeCache")
-
-    # process dependices
-    for dependency in dependencies:
-        op.input.append(dependency.controller)
-
     # process inputs
-    # REQUIRED 
-    op.input.append(qkv.tensor)
-    op.input_desc.add().CopyFrom(qkv.desc)
-    op.input_desc[-1].name = "qkv"
+    inputs = {
+        "qkv": qkv,
+        "q_gamma": q_gamma,
+        "k_gamma": k_gamma,
+        "cos": cos,
+        "sin": sin,
+        "index": index,
+        "q_out": q_out,
+        "k_cache": k_cache,
+        "v_cache": v_cache,
+        "k_scale": k_scale,
+        "v_scale": v_scale,
+        "k_offset": k_offset,
+        "v_offset": v_offset,
+    }
 
-    op.input.append(q_gamma.tensor)
-    op.input_desc.add().CopyFrom(q_gamma.desc)
-    op.input_desc[-1].name = "q_gamma"
-
-    op.input.append(k_gamma.tensor)
-    op.input_desc.add().CopyFrom(k_gamma.desc)
-    op.input_desc[-1].name = "k_gamma"
-
-    op.input.append(cos.tensor)
-    op.input_desc.add().CopyFrom(cos.desc)
-    op.input_desc[-1].name = "cos"
-
-    op.input.append(sin.tensor)
-    op.input_desc.add().CopyFrom(sin.desc)
-    op.input_desc[-1].name = "sin"
-
-    op.input.append(index.tensor)
-    op.input_desc.add().CopyFrom(index.desc)
-    op.input_desc[-1].name = "index"
-
-    op.input.append(q_out.tensor)
-    op.input_desc.add().CopyFrom(q_out.desc)
-    op.input_desc[-1].name = "q_out"
-
-    op.input.append(k_cache.tensor)
-    op.input_desc.add().CopyFrom(k_cache.desc)
-    op.input_desc[-1].name = "k_cache"
-
-    op.input.append(v_cache.tensor)
-    op.input_desc.add().CopyFrom(v_cache.desc)
-    op.input_desc[-1].name = "v_cache"
-
-    # OPTIONAL
-    if k_scale is not None:
-        op.input.append(k_scale.tensor)
-        op.input_desc.add().CopyFrom(k_scale.desc)
-        op.input_desc[-1].name = "k_scale"
-    else:
-        op.input.append('')
-        op.input_desc.add().CopyFrom(get_invalid_desc())
-        op.input_desc[-1].name = "k_scale"
-
-    if v_scale is not None:
-        op.input.append(v_scale.tensor)
-        op.input_desc.add().CopyFrom(v_scale.desc)
-        op.input_desc[-1].name = "v_scale"
-    else:
-        op.input.append('')
-        op.input_desc.add().CopyFrom(get_invalid_desc())
-        op.input_desc[-1].name = "v_scale"
-
-    if k_offset is not None:
-        op.input.append(k_offset.tensor)
-        op.input_desc.add().CopyFrom(k_offset.desc)
-        op.input_desc[-1].name = "k_offset"
-    else:
-        op.input.append('')
-        op.input_desc.add().CopyFrom(get_invalid_desc())
-        op.input_desc[-1].name = "k_offset"
-
-    if v_offset is not None:
-        op.input.append(v_offset.tensor)
-        op.input_desc.add().CopyFrom(v_offset.desc)
-        op.input_desc[-1].name = "v_offset"
-    else:
-        op.input.append('')
-        op.input_desc.add().CopyFrom(get_invalid_desc())
-        op.input_desc[-1].name = "v_offset"
-        
     # process attrs
-    op.attr["qkv_size"].list.val_type = 2
-    op.attr["qkv_size"].list.i.extend(qkv_size)
-    op.attr["head_nums"].list.val_type = 2
-    op.attr["head_nums"].list.i.extend(head_nums)
-    op.attr["epsilon"].f = epsilon
-    op.attr["cache_mode"].s = compat_as_bytes(cache_mode)
-    op.attr["is_output_qkv"].b = is_output_qkv
+    attrs = {
+        "qkv_size": attr.ListInt(qkv_size),
+        "head_nums": attr.ListInt(head_nums),
+        "epsilon": attr.Float(epsilon),
+        "cache_mode": attr.Str(cache_mode),
+        "is_output_qkv": attr.Bool(is_output_qkv),
+    }
 
     # process outputs
-    output_index = 0
-    op.output_desc.add().name = "q_out"
-    q_out = Tensor(op, output_index)
-    output_index += 1
-    op.output_desc.add().name = "k_cache"
-    k_cache = Tensor(op, output_index)
-    output_index += 1
-    op.output_desc.add().name = "v_cache"
-    v_cache = Tensor(op, output_index)
-    output_index += 1
-    op.output_desc.add().name = "q_out_before_quant"
-    q_out_before_quant = Tensor(op, output_index)
-    output_index += 1
-    op.output_desc.add().name = "k_out_before_quant"
-    k_out_before_quant = Tensor(op, output_index)
-    output_index += 1
-    op.output_desc.add().name = "v_out_before_quant"
-    v_out_before_quant = Tensor(op, output_index)
-    output_index += 1
+    outputs = [
+    "q_out",
+    "k_cache",
+    "v_cache",
+    "q_out_before_quant",
+    "k_out_before_quant",
+    "v_out_before_quant",
+    ]
 
-    return q_out, k_cache, v_cache, q_out_before_quant, k_out_before_quant, v_out_before_quant
+    return ge_op(
+        op_type="QkvRmsNormRopeCache",
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
+        dependencies=dependencies,
+        ir=IrDef("QkvRmsNormRopeCache") \
+        .input("qkv", "DT_FLOAT16, DT_BF16") \
+        .input("q_gamma", "DT_FLOAT16, DT_BF16") \
+        .input("k_gamma", "DT_FLOAT16, DT_BF16") \
+        .input("cos", "DT_FLOAT16, DT_BF16") \
+        .input("sin", "DT_FLOAT16, DT_BF16") \
+        .input("index", "DT_INT64") \
+        .input("q_out", "DT_FLOAT16, DT_BF16") \
+        .input("k_cache", "DT_FLOAT16, DT_BF16, DT_INT8") \
+        .input("v_cache", "DT_FLOAT16, DT_BF16, DT_INT8") \
+        .optional_input("k_scale", "DT_FLOAT") \
+        .optional_input("v_scale", "DT_FLOAT") \
+        .optional_input("k_offset", "DT_FLOAT") \
+        .optional_input("v_offset", "DT_FLOAT") \
+        .required_attr("qkv_size", attr.ListInt) \
+        .required_attr("head_nums", attr.ListInt) \
+        .attr("epsilon", attr.Float(0.000001)) \
+        .attr("cache_mode", attr.Str("PA_NZ")) \
+        .attr("is_output_qkv", attr.Bool(False)) \
+        .output("q_out", "DT_FLOAT16, DT_BF16") \
+        .output("k_cache", "DT_FLOAT16, DT_BF16, DT_INT8") \
+        .output("v_cache", "DT_FLOAT16, DT_BF16, DT_INT8") \
+        .output("q_out_before_quant", "DT_FLOAT16, DT_BF16") \
+        .output("k_out_before_quant", "DT_FLOAT16, DT_BF16") \
+        .output("v_out_before_quant", "DT_FLOAT16, DT_BF16")
+    )
 
 
 # This api is auto-generated from IR InterleaveRope

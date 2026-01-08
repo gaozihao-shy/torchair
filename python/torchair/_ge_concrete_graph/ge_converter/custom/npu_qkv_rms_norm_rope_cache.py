@@ -12,13 +12,12 @@ def conveter_npu_qkv_rms_norm_rope_cache_default(
     q_out: Tensor,
     k_cache: Tensor,
     v_cache: Tensor,
-    *,
     k_scale: Optional[Tensor] = None,
     v_scale: Optional[Tensor] = None,
     k_offset: Optional[Tensor] = None,
     v_offset: Optional[Tensor] = None,
-    qkv_size: List[int] = [],
-    head_nums: List[int] = [],
+    qkv_size: List[int],
+    head_nums: List[int],
     epsilon: float = 1e-6,
     cache_mode: str = 'PA_NZ',
     is_output_qkv: bool = False,
@@ -40,13 +39,12 @@ def conveter_npu_qkv_rms_norm_rope_cache_functional_default(
     q_out: Tensor,
     k_cache: Tensor,
     v_cache: Tensor,
-    *,
     k_scale: Optional[Tensor] = None,
     v_scale: Optional[Tensor] = None,
     k_offset: Optional[Tensor] = None,
     v_offset: Optional[Tensor] = None,
-    qkv_size: List[int] = [],
-    head_nums: List[int] = [],
+    qkv_size: List[int],
+    head_nums: List[int],
     epsilon: float = 1e-6,
     cache_mode: str = 'PA_NZ',
     is_output_qkv: bool = False,
@@ -54,8 +52,8 @@ def conveter_npu_qkv_rms_norm_rope_cache_functional_default(
 ):
     """
     func: npu_qkv_rms_norm_rope_cache_functional(Tensor qkv, Tensor q_gamma, Tensor k_gamma, Tensor cos, Tensor sin, Tensor index, 
-                                                Tensor q_out, Tensor k_cache, Tensor v_cache, *, Tensor? k_scale=None, Tensor? v_scale=None, 
-                                                Tensor? k_offset=None, Tensor? v_offset=None, int[] qkv_size=[], int[] head_nums=[], 
+                                                Tensor q_out, Tensor k_cache, Tensor v_cache, Tensor? k_scale=None, Tensor? v_scale=None, 
+                                                Tensor? k_offset=None, Tensor? v_offset=None, int[4] qkv_size, int[3] head_nums, 
                                                 float epsilon=1e-6, str cache_mode='PA_NZ', bool is_output_qkv=False) -> (Tensor, Tensor, Tensor, Tensor, Tensor, Tensor)
     """
     # 保证非原地算子的输入不会被修改
