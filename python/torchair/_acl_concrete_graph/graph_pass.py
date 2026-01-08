@@ -1067,6 +1067,7 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
                 # op directly in their programs.
                 if self_has_wrong_metadata and node.target != torch.ops.aten.resize.default:
                     skip_node = True
+                    logger.debug("Node[%s] has self_has_wrong_metadata, skip reinplace", node.name)
                     break
 
                 # ---- Step 1c: repeated self argument ----
@@ -1075,6 +1076,7 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
                     # Calling stuff like aten.mul_(a, a) isn't guaranteed to be sound,	 
                     # so we prevent re-inplacing in this case.
                     skip_node = True
+                    logger.debug("Node[%s] has repeated self argument, skip reinplace", node.name)
                     break
             
             # ---- Step 1b: do not mutate program inputs ----	 
@@ -1084,6 +1086,7 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
             )
             if self_arg_storage in input_storages:
                 skip_node = True
+                logger.debug("Node[%s] arg_index[%s] mutate program inputs, skip reinplace", node.name, arg_index)
                 break
             self_aliases = storage_to_nodes[self_arg_storage]
             # ---- Step 2: find later aliasing usages (stream-aware) ----
@@ -1179,7 +1182,7 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
         # up to date here, but I'm not sure how easy it is to do.
         # Maybe it's fine to wait until the end of the pass to update it.
         node_flattened = pytree.tree_leaves(node.meta["fake_result"])
-        
+        logger.debug("Node[%s] can reinplace, start to update alias maps", node.name)
         for idx, (arg_index, self_arg) in enumerate(mutated_args):
             # Step 4.1: Update storage maps
             # After reinplacing, the storage of self_arg and the output should be merged.
@@ -1208,6 +1211,10 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
             if idx >= len(later_view_inverse_usages_list):
                 continue
             later_view_inverse_node_usages = later_view_inverse_usages_list[idx]
+            all_later_view_inverse_nodes_to_delete.update(
+                later_view_inverse_node_usages
+            )
+
             # Step 4:
             # Now that we've replaced b = a.foo() with a.foo_(),
             # We need to replace any later usages of "b" with "a"
@@ -1216,7 +1223,6 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
                 nodes_to_update = [
                     n for n in old.users if n.meta["node_idx"] > node.meta["node_idx"]
                 ]
-                
                 for node_to_update in nodes_to_update:
                     def replace_arg(a):
                         if a == old:
@@ -1236,7 +1242,7 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
                     node_flattened_res = pytree.tree_leaves(
                         node_to_update.meta["fake_result"]
                     )
-                    
+    
                     old_res_storage = {
                         StorageWeakRef(x._typed_storage())
                         for x in old_flattened_res
@@ -1281,10 +1287,6 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
                         storage_to_nodes[new_ref].update(
                             storage_to_nodes[node_ref]
                         )
-        
-        # Record view inverse nodes to delete
-        for usages in later_view_inverse_usages_list:
-            all_later_view_inverse_nodes_to_delete.update(usages)
 
     # ---- Step 5: delete eliminated view_scatter nodes ----
     # Need to take care not to delete any of these nodes until after *all* modifications
