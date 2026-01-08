@@ -2952,5 +2952,33 @@ class TorchairSt(unittest.TestCase):
         self.assertTrue(all("Stream Allocation Summary" not in log for log in cm.output))
 
 
+    def test_ge_data_dump(self):
+        class Network(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.relu = torch.nn.ReLU()
+            
+            def forward(self, data1):
+                relu_01 = self.relu(data1)
+                reshape_01 = torch.reshape(relu_01, (1, 32, 1, 128))
+                softmax_01 = torch.nn.functional.softmax(reshape_01, dim=1)
+                sqrt_01 = torch.sqrt(softmax_01)
+                relu_02 = self.relu(sqrt_01)
+                square_01 = torch.square(relu_02)
+                with torchair.scope.data_dump():
+                    add_01 = torch.add(square_01, square_01)
+                    relu_03= self.relu(sqrt_01)
+                return add_01, relu_03
+            
+        input0 = torch.randn(1, 4, 8, 128, dtype=torch.float16)
+        config = torchair.CompilerConfig()
+        config.dump_config.enable_dump = True
+        config.dump_config.dump_layer = " Test1 Test2 Test3 "
+        npu_backend = torchair.get_npu_backend(compiler_config=config)
+        npu_mode = Network()
+        npu_mode = torch.compile(npu_mode, fullgraph=True, backend=npu_backend, dynamic=False)
+        npu_mode(input0)
+
+
 if __name__ == '__main__':
     unittest.main()
