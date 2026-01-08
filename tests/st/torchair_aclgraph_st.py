@@ -3026,6 +3026,31 @@ class AclGraphSt(unittest.TestCase):
             f"Expect that warning 'recompiled, set torch._logging.set_logs(recompiles=True) for details'"
             f"not found in logs: {stdout.getvalue()}"
         )
+    
+    def test_aclgraph_core_limit_with_static_kernel(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x):
+                with torchair.scope.limit_core_num(12, 24):
+                    output = torch.square(x)
+                return output
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.experimental_config.aclgraph._aclnn_static_shape_kernel = True
+
+        model = Model()
+
+        x = torch.randn([5, 5])
+
+        model(x)
+        with capture_warnings() as stdout:
+            model(x)
+        self.assertTrue(
+            "UserWarning: When both static shape kernel and core limit are enabled" in stdout.getvalue()
+        )
 
 
 if __name__ == '__main__':
