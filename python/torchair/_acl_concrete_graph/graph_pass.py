@@ -1039,7 +1039,7 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
         skip_node = False
         later_view_inverse_usages_list = []
         
-        for arg_index, mutated_arg in mutated_args:
+        for arg_index, self_arg in mutated_args:
             if not is_multi_inplace:
                 # ---- Step 1a: metadata checks ----	 
                 # Step 1a: Check that the self argument we're attempting to reinplace 
@@ -1048,7 +1048,7 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
                 # As it would require resizing scalar_tensor. 
                 # (We could potentially swizzle this into larger_tensor.add_(scalar_tensor), 
                 # this is probably an optimization to revisit later).
-                self_flattened = pytree.tree_leaves(mutated_arg.meta["fake_result"])
+                self_flattened = pytree.tree_leaves(self_arg.meta["fake_result"])
                 node_flattened = pytree.tree_leaves(node.meta["fake_result"])
                 self_has_wrong_metadata = False
                 
@@ -1070,7 +1070,7 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
                     break
 
                 # ---- Step 1c: repeated self argument ----
-                if len([x for x in node.args if x is mutated_arg]) > 1:
+                if len([x for x in node.args if x is self_arg]) > 1:
                     # Step 1c:	 
                     # Calling stuff like aten.mul_(a, a) isn't guaranteed to be sound,	 
                     # so we prevent re-inplacing in this case.
@@ -1079,18 +1079,17 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
             
             # ---- Step 1b: do not mutate program inputs ----	 
             # Step 1b: ensure that the op we're trying to re-inplace isn't a program input
-            mutated_arg_storage = StorageWeakRef(
-                mutated_arg.meta["fake_result"]._typed_storage()
+            self_arg_storage = StorageWeakRef(
+                self_arg.meta["fake_result"]._typed_storage()
             )
-            if mutated_arg_storage in input_storages:
+            if self_arg_storage in input_storages:
                 skip_node = True
                 break
-
+            self_aliases = storage_to_nodes[self_arg_storage]
             # ---- Step 2: find later aliasing usages (stream-aware) ----
-            aliases = storage_to_nodes[mutated_arg_storage]
-            # Get all later node usages of aliases
+            # First, we find all later usages of any of the aliases of self_arg.
             later_node_usages = _get_all_later_node_usages(
-                aliases, node.meta["node_idx"]
+                self_aliases, node.meta["node_idx"]
             )
             
             # For multi-inplace intermediate nodes, also check getitem nodes that extract outputs
@@ -1105,15 +1104,13 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
             
             # Get view inverse node usages (scatter ops that can be safely removed)
             later_view_inverse_node_usages = _get_view_inverse_node_usages(
-                later_node_usages, aliases
+                later_node_usages, self_aliases
             )
-            
-            # Can reinplace if there are no later usages (excluding view inverse nodes)
+
             can_reinplace = (
                 len(later_node_usages - later_view_inverse_node_usages) == 0
             )
-            
-            # Multi-stream check
+
             logger.debug("Node[%s] arg_index[%s] check reinplace is %s", node.name, arg_index, can_reinplace)
             if not can_reinplace:
                 skip_node = True
@@ -1125,9 +1122,12 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
             continue
         
         # ---- Step 3a: handle view_scatter ----
-        # Step 3a: Handle view_scatter ops (single inplace only)
-        # Special handling for view_scatter operators like slice_scatter, select_scatter, etc.
-        # Instead of inplacing the scatter op, we remove it and use copy_ directly on the view.
+        # Step 3a: Special handling for when we see *_scatter operators.
+        # When we see an operator like `b = torch.slice_scatter(a, ...)`,
+        # instead of trying to "inplace" it into a.slice_scatter_(..._),
+        # we would prefer to remove it from the graph entirely,
+        # and instead copy_() the slice directly into the larger tensor.
+        # See the description of the algorithm for a full example.
         if (
             not is_multi_inplace
             and node.target in _VIEW_INVERSE_MAP
@@ -1135,6 +1135,11 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
         ):
             view_op = _VIEW_INVERSE_MAP[node.target]
             self_arg = mutated_args[0][1]
+            # Before:
+            #   base_updated = torch.ops.aten.slice_scatter.default(base, mutated_slice, args...)
+            # After:
+            #   slice = torch.ops.aten.slice.default(base, args...)
+            #   slice.copy_(mutated_slice)
             with gm.graph.inserting_before(node):
                 mutated_slice_node = node.args[1]
                 remaining_slice_args = node.args[2:]
@@ -1147,29 +1152,39 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
                 gm.graph.create_node(
                     "call_function",
                     torch.ops.aten.copy_.default,
-                    (slice_node, mutated_slice_node),
+                    (
+                        slice_node, 
+                        mutated_slice_node,
+                    ),
                     {},
                 )
+            # Add the slice_scatter node to our "nodes to delete" list.
             all_later_view_inverse_nodes_to_delete.add(node)
-        
-        # Step 3b: Replace with inplace operator
+
         else:
             if is_multi_inplace and npu_op_config:
                 node.target = npu_op_config.inplace_op
             else:
+                # Step 3b: Check to see if this operator has an inplace variant.
                 maybe_inplace_op = _maybe_get_inplace_op(node.target)
                 if maybe_inplace_op is None:
                     continue
+                # And if so, replace it with its inplace variant.
                 node.target = maybe_inplace_op
-        
         # ---- Step 4: update alias maps ----
+        # At this point, 'storage_to_nodes' will be stale.
+        # Now that we're inplacing `b = foo(a)`, we need to effectively
+        # union together the dict values for b and a's storage.
+        # Hmm... morally I think we also want to keep the `fake_result` metadata
+        # up to date here, but I'm not sure how easy it is to do.
+        # Maybe it's fine to wait until the end of the pass to update it.
         node_flattened = pytree.tree_leaves(node.meta["fake_result"])
         
-        for idx, (arg_index, mutated_arg) in enumerate(mutated_args):
+        for idx, (arg_index, self_arg) in enumerate(mutated_args):
             # Step 4.1: Update storage maps
-            # After reinplacing, the storage of mutated_arg and the output should be merged.
-            mutated_arg_storage = StorageWeakRef(
-                mutated_arg.meta["fake_result"]._typed_storage()
+            # After reinplacing, the storage of self_arg and the output should be merged.
+            self_arg_storage = StorageWeakRef(
+                self_arg.meta["fake_result"]._typed_storage()
             )
             
             # Get corresponding output storage using input_output_map
@@ -1179,84 +1194,93 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
                     node_flattened[out_idx]._typed_storage()
                 )
             else:
-                # Fallback: use first output
                 curr_node_storage = StorageWeakRef(
                     node_flattened[0]._typed_storage()
                 )
-            
-            # Merge storage maps
-            storage_to_nodes[mutated_arg_storage].update(
+
+            storage_to_nodes[self_arg_storage].update(
                 storage_to_nodes[curr_node_storage]
             )
             storage_to_nodes[curr_node_storage].update(
-                storage_to_nodes[mutated_arg_storage]
+                storage_to_nodes[self_arg_storage]
             )
-            
-            # Step 4.2: Replace references in later nodes
-            # After reinplacing, we need to update all later nodes that use the old output
-            # to use the input argument instead. This includes:
-            # - The node itself (original output)
-            # - View inverse nodes (scatter ops that will be deleted)
-            if idx < len(later_view_inverse_usages_list):
-                later_view_inverse_node_usages = later_view_inverse_usages_list[idx]
-                for old in itertools.chain([node], later_view_inverse_node_usages):
-                    new = mutated_arg
-                    nodes_to_update = [
-                        n for n in old.users
-                        if n.meta["node_idx"] > node.meta["node_idx"]
-                    ]
+
+            if idx >= len(later_view_inverse_usages_list):
+                continue
+            later_view_inverse_node_usages = later_view_inverse_usages_list[idx]
+            # Step 4:
+            # Now that we've replaced b = a.foo() with a.foo_(),
+            # We need to replace any later usages of "b" with "a"
+            for old in itertools.chain([node], later_view_inverse_node_usages):
+                new = self_arg
+                nodes_to_update = [
+                    n for n in old.users if n.meta["node_idx"] > node.meta["node_idx"]
+                ]
+                
+                for node_to_update in nodes_to_update:
+                    def replace_arg(a):
+                        if a == old:
+                            return new
+                        return a
                     
-                    for node_to_update in nodes_to_update:
-                        def replace_arg(a):
-                            if a == old:
-                                return new
-                            return a
-                        
-                        node_to_update.args = tree_map_only(
-                            torch.fx.Node, replace_arg, node_to_update.args
-                        )
-                        node_to_update.kwargs = tree_map_only(
-                            torch.fx.Node, replace_arg, node_to_update.kwargs
-                        )
-                        
-                        # Update storage maps for view ops
-                        # If node_to_update is a view op that shares storage with old,
-                        # we need to update the storage maps to point to new.
-                        old_flattened_res = pytree.tree_leaves(old.meta["fake_result"])
-                        node_flattened_res = pytree.tree_leaves(
-                            node_to_update.meta["fake_result"]
-                        )
-                        
-                        old_res_storage = {
+                    # First, replace usages of "b" with "a"
+                    node_to_update.args = tree_map_only(
+                        torch.fx.Node, replace_arg, node_to_update.args
+                    )
+                    node_to_update.kwargs = tree_map_only(
+                        torch.fx.Node, replace_arg, node_to_update.kwargs
+                    )
+                    
+                    # Second, update our storage_to_nodes data structure.
+                    old_flattened_res = pytree.tree_leaves(old.meta["fake_result"])
+                    node_flattened_res = pytree.tree_leaves(
+                        node_to_update.meta["fake_result"]
+                    )
+                    
+                    old_res_storage = {
+                        StorageWeakRef(x._typed_storage())
+                        for x in old_flattened_res
+                        if isinstance(x, FakeTensor)
+                    }
+                    node_res_storage = {
+                        StorageWeakRef(x._typed_storage())
+                        for x in node_flattened_res
+                        if isinstance(x, FakeTensor)
+                    }
+                    
+                    # This will happen if we're updating a view op, e.g.
+                    # e.g. replacing
+                    #     x = view(old)
+                    #     x = view(new)
+                    # When that happens, we need to make sure to keep our
+                    # storage mapping up to date.
+                    #
+                    # We're checking for len(...) == 1 here because all view ops are guaranteed to return either a single tensor,
+                    # or multiple tensors that all share the same storage.
+                    # We can't just check equality because we might encounter FX nodes that return zero tensor outputs.
+                    if (
+                        len(old_res_storage) == 1
+                        and len(node_res_storage) == 1
+                        and old_res_storage == node_res_storage
+                    ):
+                        new_flattened_res = pytree.tree_leaves(new.meta["fake_result"])
+                        new_res_storage = {
                             StorageWeakRef(x._typed_storage())
-                            for x in old_flattened_res
+                            for x in new_flattened_res
                             if isinstance(x, FakeTensor)
                         }
-                        node_res_storage = {
-                            StorageWeakRef(x._typed_storage())
-                            for x in node_flattened_res
-                            if isinstance(x, FakeTensor)
-                        }
-                        
-                        if (
-                            len(old_res_storage) == 1
-                            and len(node_res_storage) == 1
-                            and old_res_storage == node_res_storage
-                        ):
-                            new_flattened_res = pytree.tree_leaves(new.meta["fake_result"])
-                            new_res_storage = {
-                                StorageWeakRef(x._typed_storage())
-                                for x in new_flattened_res
-                                if isinstance(x, FakeTensor)
-                            }
-                            (new_ref,) = new_res_storage
-                            (node_ref,) = node_res_storage
-                            storage_to_nodes[node_ref].update(
-                                storage_to_nodes[new_ref]
-                            )
-                            storage_to_nodes[new_ref].update(
-                                storage_to_nodes[node_ref]
-                            )
+                        (new_ref,) = new_res_storage
+                        (node_ref,) = node_res_storage
+                        # Technically, "old_ref" and all its aliases will remain
+                        # in our mapping.
+                        # That should be fine though, since we deleted "old"
+                        # from the graph at this point.
+                        storage_to_nodes[node_ref].update(
+                            storage_to_nodes[new_ref]
+                        )
+                        storage_to_nodes[new_ref].update(
+                            storage_to_nodes[node_ref]
+                        )
         
         # Record view inverse nodes to delete
         for usages in later_view_inverse_usages_list:
