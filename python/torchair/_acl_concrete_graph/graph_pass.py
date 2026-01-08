@@ -127,6 +127,7 @@ class InplaceableNpuOp:
 
 inplaceable_npu_ops: Dict[Callable[..., Any], InplaceableNpuOp] = {}
 
+
 def register_inplaceable_npu_op(
     functional_op_name: str,
     inplace_op_name: str,
