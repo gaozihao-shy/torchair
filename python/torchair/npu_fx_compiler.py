@@ -334,11 +334,10 @@ def _optimize_noop_ops(graph_module: torch.fx.GraphModule, example_inputs=None, 
                        " the module torch._inductor.fx_passes.post_grad.remove_noop_ops exists")
     else:
         remove_noop_ops(graph_module.graph)
-        logger.debug("After removing noop ops, graph is %s", graph_module.graph)
 
 
 def _optimize_sym_input(graph_module: torch.fx.GraphModule, example_inputs=None, config=None):
-    logger.debug('before sym input optimization, graph is %s', graph_module.graph)
+    logger.debug('begin sym input optimization for graph: %s', id(graph_module.graph))
     sym_input_list = []
     tensor_input_list = []
     data_idx = -1

@@ -220,7 +220,7 @@ class AclConcreteGraph(ConcreteGraphBase):
             *sample_args: Sample input arguments for tracing and optimization.
         """
         from torchair._utils.graph_utils import compare_fxgraph_diff, _compare_fxgraph_diff
-        logger.debug('before graph optimization, graph is %s', self.fx_graph.graph)
+        logger.debug('begin graph optimization for graph: %s', id(self.fx_graph.graph))
         if self.config.aclgraph_config.use_custom_pool is not None:
             # When a custom memory pool is provided by the user, avoid reusing it within the same FX graph
             # or across multiple FX graphs. Enabling reuse would lead to stale storage persisting across
@@ -240,7 +240,7 @@ class AclConcreteGraph(ConcreteGraphBase):
         observer.dump_gm(self.fx_graph, "graph_after_apply_event_closure_with_multi_stream")
 
         logger.debug('after apply_stream_event_closure optimization, '
-                     'multi_stream_enabled is %s, graph is %s.', multi_stream_enabled, self.fx_graph.graph)
+                     'multi_stream_enabled is %s.', multi_stream_enabled)
 
         compare_fxgraph_diff(apply_event_record, "apply_event_record", self.fx_graph)
         observer.dump_gm(self.fx_graph, "graph_after_apply_event_record")
@@ -250,7 +250,6 @@ class AclConcreteGraph(ConcreteGraphBase):
         # should run after it.
 
         compare_fxgraph_diff(self.fx_graph.graph.eliminate_dead_code, "eliminate_dead_code")
-        logger.debug('after graph eliminate_dead_code, graph is %s', self.fx_graph.graph)
         observer.dump_gm(self.fx_graph, "graph_after_eliminate_dead_code")
 
         if not self.config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass:

@@ -118,31 +118,17 @@ def _find_mutated_user_inputs(gm: fx.GraphModule):
 
     return [arg for arg in inplace_node_args_list if arg in placeholder_args]
 
-def run_with_timing_if_debug(func: Callable, *args, **kwargs):
+
+def run_with_timing_if_debug(func: Callable, phase_name, *args, **kwargs):
     if logger.isEnabledFor(logging.DEBUG):
         start_time = time.perf_counter()
         result = func(*args, **kwargs)
         cost_time = time.perf_counter() - start_time
-        logger.debug(f"Time cost for function ({func.__name__}) is {cost_time:.10f}s.")
+        logger.debug(f"the operation of phase [{phase_name}](function name: {func.__name__}) cost {cost_time:.10f}s.")
         return result
     else:
         return func(*args, **kwargs)
 
-
-# def compare_fxgraph_diff_decorator(fx_pass_name=None, graph_module_pos=0):
-#     def decorator(pass_func):
-#         def wrapped(*args, **kwargs):
-#             if logger.isEnabledFor(logging.DEBUG):
-#                 gm = args[graph_module_pos] if graph_module_pos < len(args) else None
-#                 before_gm = copy.deepcopy(gm) if gm is not None and isinstance(gm, GraphModule) else None
-#                 before_time = time.perf_counter()
-#                 result = pass_func(*args, **kwargs)
-#                 pass_cost_time = time.perf_counter() - before_time
-#                 compare_fxgraph_diff(before_gm, gm, fx_pass_name, pass_cost_time)
-#                 return result
-#             return pass_func(*args, **kwargs)
-#         return wrapped
-#     return decorator
 
 def compare_fxgraph_diff(pass_func: Callable, fx_pass_name: str, *args, **kwargs):
     if logger.isEnabledFor(logging.DEBUG):
@@ -157,6 +143,7 @@ def compare_fxgraph_diff(pass_func: Callable, fx_pass_name: str, *args, **kwargs
         return result
     else:
         return pass_func(*args, **kwargs)
+
 
 def _compare_fxgraph_diff(before: GraphModule, after: GraphModule, fx_pass_name: str, pass_cost_time=0.0) -> None:
     if before is None or after is None:
@@ -183,12 +170,12 @@ def _compare_fxgraph_diff(before: GraphModule, after: GraphModule, fx_pass_name:
     targets_diff_str = _tabulate(_merge_diff_list(before_targets_dict, after_targets_dict), headers)
 
     logger.debug(f"after fx graph optimization by {fx_pass_name}:\n" +
-                  (f"cost {pass_cost_time:.10f}s,\n" if pass_cost_time > 0 else "") +
-                 f"before {before_info['total_count']} nodes, after {after_info['total_count']} nodes,\n"
-                 f"removed nodes: {removed_names},\n"
-                 f"added nodes: {added_names},\n"
-                 f"operations statistics:\n {ops_diff_str}\n\n"
-                 f"targets statistics:\n {targets_diff_str}")
+                  (f"    cost {pass_cost_time:.10f}s,\n" if pass_cost_time > 0 else "") +
+                 f"    before {before_info['total_count']} nodes, after {after_info['total_count']} nodes,\n"
+                 f"    removed nodes: {removed_names},\n"
+                 f"    added nodes: {added_names},\n"
+                 f"    operations statistics:\n {ops_diff_str}\n\n"
+                 f"    targets statistics:\n {targets_diff_str}")
 
 
 def _get_node_info(nodes):
@@ -209,7 +196,7 @@ def _get_node_info(nodes):
     }
 
 
-def _tabulate(data: List[List], headers: Optional[List[str]] = None) -> str:
+def _tabulate(data: List[List], headers: Optional[List[str]] =None, indentation_symbol: str=" "*4) -> str:
     num_cols = max(len(row) for row in data)
     num_cols = max(num_cols, len(headers)) if headers else num_cols
     widths = [0] * num_cols
@@ -228,6 +215,7 @@ def _tabulate(data: List[List], headers: Optional[List[str]] = None) -> str:
     widths = [max(w, 2) for w in widths]
 
     lines = []
+    column_padding_symbol = " "*2
     if headers:
         header_cells = []
         for i, (header, width) in enumerate(zip(headers, widths)):
@@ -235,10 +223,10 @@ def _tabulate(data: List[List], headers: Optional[List[str]] = None) -> str:
                 header_cells.append(str(header).ljust(width))
             else:
                 header_cells.append(str(header).rjust(width))
-        lines.append("  ".join(header_cells))
+        lines.append(indentation_symbol + column_padding_symbol.join(header_cells))
 
         separator = ["-" * w for w in widths]
-        lines.append("  ".join(separator))
+        lines.append(indentation_symbol + column_padding_symbol.join(separator))
 
     for row in data:
         row_cells = []
@@ -249,7 +237,7 @@ def _tabulate(data: List[List], headers: Optional[List[str]] = None) -> str:
                 row_cells.append(cell_str.ljust(width))
             else:
                 row_cells.append(cell_str.rjust(width))
-        lines.append("  ".join(row_cells))
+        lines.append(indentation_symbol + column_padding_symbol.join(row_cells))
     return "\n".join(lines)
 
 
