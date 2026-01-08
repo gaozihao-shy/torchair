@@ -545,5 +545,47 @@ std::vector<bool> Split(const std::string &str, char pattern) {
   }
   return res_vec;
 }
+
+std::optional<std::string> GetOptFromGeOptions(
+    const std::map<ge::AscendString, ge::AscendString> &ge_options,
+    std::string_view key) {
+  for (const auto &p : ge_options) {
+    const char *k = p.first.GetString();
+    if (!k) continue;
+    if (std::string_view(k) == key) {
+      const char *v = p.second.GetString();
+      if (!v) return std::nullopt;
+      return std::string(v);
+    }
+  }
+  return std::nullopt;
+}
+
+std::vector<std::string> SplitTrim(std::string_view sv) {
+  std::vector<std::string> out;
+  size_t n = sv.size(), i = 0;
+  while (i < n) {
+    while (i < n && std::isspace(static_cast<unsigned char>(sv[i]))) ++i;
+    if (i >= n) break;
+    size_t j = i;
+    while (j < n && !std::isspace(static_cast<unsigned char>(sv[j]))) ++j;
+    out.emplace_back(std::string(sv.substr(i, j - i)));
+    i = j;
+  }
+  return out;
+}
+
+std::string MakeTimestamp() {
+  using namespace std::chrono;
+  auto now = system_clock::now();
+  auto ms = duration_cast<milliseconds>(now.time_since_epoch()) % 1000;
+  std::time_t t = system_clock::to_time_t(now);
+  std::tm tm_time;
+  if (localtime_r(&t, &tm_time) == nullptr) return {};
+  std::ostringstream oss;
+  oss << std::put_time(&tm_time, "%Y%m%d_%H%M%S") << "_"
+      << std::setw(3) << std::setfill('0') << ms.count();
+  return oss.str();
+}
 }  // namespace tng
 
