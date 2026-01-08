@@ -2,6 +2,7 @@
 #include <chrono>
 #include <future>
 #include <utility>
+#include <nlohmann/json.hpp>
 
 #include "checker.h"
 #include "logger.h"
@@ -19,6 +20,14 @@
 namespace {
 std::unique_ptr<ge::Session> global_ge_session = nullptr;
 void *libge_runner_handle = nullptr;
+std::optional<nlohmann::json> g_cached_dump_root;
+constexpr std::array<std::pair<std::string_view, std::string_view>, 5> dump_mappings = {{
+  {"ge.exec.dumpPath", "dump_path"},
+  {"ge.exec.dumpMode", "dump_mode"},
+  {"ge.exec.dumpData", "dump_data"},
+  {"ge.exec.dumpLayer", "layer"},
+  {"ge.quant_dumpable", "quant_dumpable"}
+}};
 
 bool IsGraphNeedLogChannel(const ge::Graph &graph) {
   const static std::string kPrintV2OpType = "PrintV2";
@@ -29,6 +38,100 @@ bool IsGraphNeedLogChannel(const ge::Graph &graph) {
     }
   }
   return false;
+}
+
+std::vector<std::string> GetNodesWithEnableDump(const ge::Graph &graph) {
+  std::vector<std::string> result;
+  const ge::AscendString enable_dump_attr_name = "_enable_data_dump";
+  for (auto &node : graph.GetAllNodes()) {
+    ge::AscendString attr_value("True");
+    if (node.GetAttr(enable_dump_attr_name, attr_value) == ge::GRAPH_SUCCESS) {
+      ge::AscendString op_type("");
+      if (node.GetType(op_type) == ge::GRAPH_SUCCESS) {
+        result.push_back(std::string(op_type.GetString()));
+      }
+    }
+  }
+  return result;
+}
+
+std::optional<std::filesystem::path> GenerateDumpOptionsJson(
+  const std::map<ge::AscendString, ge::AscendString> &ge_options,
+  const ge::Graph &graph) {
+  bool any_present = false;
+  for (const auto &m : dump_mappings) {
+    if (auto v = tng::GetOptFromGeOptions(ge_options, m.first); v && !v->empty()) { any_present = true; break; }
+  }
+  if (!any_present) {
+    TNG_LOG(INFO) << "No dump options found in ge_options; skip writing dump_options.json";
+    return std::nullopt;
+  }
+
+  ge::AscendString name = "";
+  graph.GetName(name);
+  nlohmann::json model_entry = { {"model_name", name.GetString()} };
+
+  auto graph_nodes = GetNodesWithEnableDump(graph);
+  std::unordered_set<std::string> uniq_layers;
+  if (auto v = tng::GetOptFromGeOptions(ge_options, "ge.exec.dumpLayer"); v && !v->empty()) {
+    for (auto &s : tng::SplitTrim(*v)) uniq_layers.insert(s);
+  }
+  for (auto &s : graph_nodes) uniq_layers.insert(s);
+  if (!uniq_layers.empty()) {
+    model_entry["layer"] = nlohmann::json::array();
+    for (auto &s : uniq_layers) model_entry["layer"].push_back(s);
+  }
+
+  // 合并到全局缓存：若缓存存在则追加，否则按 ge_options 构建并缓存
+  if (g_cached_dump_root.has_value()) {
+    auto &cached = *g_cached_dump_root;
+    if (!cached.contains("dump") || !cached["dump"].is_object()) {
+      cached["dump"] = nlohmann::json::object();
+    }
+    auto &dump = cached["dump"];
+    if (!dump.contains("dump_list") || !dump["dump_list"].is_array()) {
+      dump["dump_list"] = nlohmann::json::array();
+    }
+    dump["dump_list"].push_back(model_entry);
+  } else {
+    nlohmann::json dump;
+    for (const auto &m : dump_mappings) {
+      if (m.first == "ge.exec.dumpLayer") continue;
+      if (auto v = tng::GetOptFromGeOptions(ge_options, m.first); v && !v->empty()) {
+        dump[std::string(m.second)] = *v;
+      }
+    }
+    dump["dump_list"] = nlohmann::json::array({ model_entry });
+    nlohmann::json root;
+    root["dump"] = std::move(dump);
+    g_cached_dump_root = std::move(root);
+  }
+
+  const std::filesystem::path dir_path = std::filesystem::current_path() / "ge_dump_data_json";
+  std::error_code ec;
+  std::filesystem::create_directories(dir_path, ec);
+  if (ec) {
+    TNG_LOG(ERROR) << "Failed to create or access directory " << dir_path.string() << " : " << ec.message();
+    return std::nullopt;
+  }
+
+  std::string timestamp = tng::MakeTimestamp();
+  if (timestamp.empty()) {
+    TNG_LOG(ERROR) << "Failed to generate timestamp";
+    return std::nullopt;
+  }
+  std::filesystem::path out_path = dir_path / ("dump_options_" + timestamp + ".json");
+
+  try {
+    std::ofstream ofs(out_path);
+    ofs.exceptions(std::ofstream::failbit | std::ofstream::badbit);
+    ofs << g_cached_dump_root->dump(4);
+    TNG_LOG(INFO) << "Dump options written to " << out_path.string();
+    return out_path;
+  } catch (const std::ios_base::failure &e) {
+    TNG_LOG(ERROR) << "Failed to write dump options to " << out_path.string() << ": " << e.what();
+    return std::nullopt;
+  }
 }
 }  // namespace
 
@@ -57,12 +160,14 @@ Status Session::Initialize(const std::map<std::string, std::string> &options) {
       continue;
     }
     if (option.first == "ge_dump_with_acl_config") {
-      TNG_RETURN_IF_ERROR(AclDumpConfigInit(option.second));
+      TNG_RETURN_IF_ERROR(AclDumpConfigInit(option.second, aclmd_initialized_));
       aclmd_initialized_ = true;
       continue;
     }
     ge_options[option.first.c_str()] = option.second.c_str();
   }
+
+  ge_options_ = ge_options;
 
   auto iter = ge_options.find(ge::AscendString(ge::OPTION_EXEC_DEVICE_ID));
   TNG_ASSERT(iter != ge_options.end(), "Device id is not specified when initializing GE");
@@ -178,6 +283,13 @@ Status Session::AddGraph(uint32_t id, const ge::Graph &graph,
 
   if (IsGraphNeedLogChannel(graph)) {
     TNG_RETURN_IF_ERROR(StartStdoutChannel(device_index_));
+  }
+
+  if (auto p = GenerateDumpOptionsJson(ge_options_, graph)) {
+    TNG_RETURN_IF_ERROR(AclDumpConfigInit(p->string(), aclmd_initialized_));
+    aclmd_initialized_ = true;
+  } else {
+    TNG_LOG(INFO) << "No dump JSON generated";
   }
 
   TNG_ASSERT_GE_OK(global_ge_session->AddGraph(id, graph, options));
@@ -340,10 +452,12 @@ Status Session::GeGetRegisteredIrDef(const char *op_type,
   return Status::Success();
 }
 
-Status Session::AclDumpConfigInit(const std::string &dump_path) {
-  auto dump_ret = aclmdlInitDump();
-  TNG_ASSERT(dump_ret == ACL_ERROR_NONE, "Fail in acl init dump, return %d", dump_ret);
-  dump_ret = aclmdlSetDump(const_cast<char *>(dump_path.c_str()));
+Status Session::AclDumpConfigInit(const std::string &dump_path, bool need_init) {
+  if (!need_init) {
+    auto init_ret = aclmdlInitDump();
+    TNG_ASSERT(init_ret == ACL_ERROR_NONE, "Fail in acl init dump, return %d", init_ret);
+  }
+  auto dump_ret = aclmdlSetDump(const_cast<char *>(dump_path.c_str()));
   TNG_ASSERT(dump_ret == ACL_ERROR_NONE, "Fail in acl set dump, return %d", dump_ret);
   TNG_LOG(DEBUG) << "Success to config aclmd dump";
   return Status::Success();
