@@ -3859,7 +3859,7 @@ REG_OP(ClippedSwiglu)
 * @par Attributes:
 * Two attributes, including:
 * @li update_type: An int. The update type, value is 0 or 1. 0 means the output of lse_m is invalid, 1 means valid.
-* @li sp: An int. The sp num, value is [1..16].
+* @li sp: An int. The sp num, value is [1, 16].
 */
 REG_OP(AttentionUpdate)
     .DYNAMIC_INPUT(lse, TensorType({DT_FLOAT}))
