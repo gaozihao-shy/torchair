@@ -653,7 +653,7 @@ class HcomTest(unittest.TestCase):
                                 fullgraph=True, backend=npu_backend)
         compile_result = opt_mod(x, tensor_list)
         results.append(ori_result.equal(compile_result))
-        dist.destroy_process_group()    
+        dist.destroy_process_group()
     
     def _test_multiprocess(self, f, init_pg, world_size, dynamic):
         ctx = mp.get_context('spawn')
