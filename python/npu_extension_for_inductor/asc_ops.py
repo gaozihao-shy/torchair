@@ -251,3 +251,28 @@ def store(value):
     op = Op("Store")
     op.x = value
     return op.y
+
+
+@asc_ops
+def bitwise_and(x1, x2):
+    op = Op("BitwiseAnd")
+    op.x1 = x1
+    op.x2 = x2
+    return op.y
+
+
+@asc_ops
+def where(x1, x2, x3):
+    op = Op("Where")
+    op.x1 = x1
+    op.x2 = x2
+    op.x3 = x3
+    return op.y
+
+
+@asc_ops
+def eq(x1, x2):
+    op = Op("Eq")
+    op.x1 = x1
+    op.x2 = x2
+    return op.y

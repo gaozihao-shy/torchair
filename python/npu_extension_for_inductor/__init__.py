@@ -6,6 +6,7 @@ import re
 
 from torch._inductor.lowering import lowerings
 from torch._inductor.lowering import fallback_handler
+from torch._inductor.codegen import cpu_device_op_overrides
 from torch._inductor.codegen.common import register_backend_for_device
 from torch._inductor.scheduler import Scheduler
 from torch._ops import OpOverload, OpOverloadPacket

@@ -7,94 +7,17 @@ from npu_extension_for_inductor.common.utils import StrRep
 from torch._inductor.virtualized import V
 
 
-class AscSymbol:
-    def __init__(self, sym):
-        if isinstance(sym, AscSymbol):
-            sym = sym.sym
-        if not isinstance(sym, (sympy.Symbol, sympy.Expr)):
-            sym = sympy.Symbol(str(sym))
-        self.sym = sym
-
-    def __mul__(self, other):
-        return AscSymbol(self.sym * AscSymbol._as_symbol(other))
-
-    def __rmul__(self, other):
-        return self * other
-
-    def __add__(self, other):
-        return AscSymbol(self.sym + AscSymbol._as_symbol(other))
-
-    def __radd__(self, other):
-        return self + other
-
-    def __sub__(self, other):
-        return AscSymbol(self.sym - AscSymbol._as_symbol(other))
-
-    def __rsub__(self, other):
-        return self - other
-
-    def __truediv__(self, other):
-        return AscSymbol(self.sym / AscSymbol._as_symbol(other))
-
-    def __rtruediv__(self, other):
-        return AscSymbol(other) / self
-
-    def __floordiv__(self, other):
-        return AscSymbol(self.sym // AscSymbol._as_symbol(other))
-
-    def __rfloordiv__(self, other):
-        return AscSymbol(other) // self
-
-    def __mod__(self, other):
-        return AscSymbol(self.sym % AscSymbol._as_symbol(other))
-
-    def __rmod__(self, other):
-        return self % other
-
-    def __pow__(self, power, modulo=None):
-        return AscSymbol(self.sym ** AscSymbol._as_symbol(power))
-
-    def __neg__(self):
-        return AscSymbol(-self.sym)
-
-    def __str__(self):
-        return str(self.sym)
-
-    def __repr__(self):
-        return repr(self.sym)
-
-    @staticmethod
-    def _as_symbol(obj):
-        if isinstance(obj, AscSymbol):
-            return obj.sym
-        return sympy.Symbol(f"{obj}")
-
-
 class AscExpr:
     def __init__(self, expr: sympy.Expr):
         if not isinstance(expr, (sympy.Expr, sympy.Symbol)):
             expr = sympy.Symbol(str(expr))
         self.expr = sympy.simplify(expr)
 
-        stubs = {str(v): AscSymbol(v) for v in self.expr.free_symbols}
-        try:
-            self.asc_expr = AscSymbol(eval(str(self.expr), stubs))
-        except NameError:
-            self.asc_expr = AscSymbol(self.expr)
-
     def __str__(self):
-        return str(self.asc_expr)
+        return str(self.expr).replace('//', '/')
 
     def __repr__(self):
-        return repr(self.asc_expr)
-
-    def expand_pow(self):
-        def expand(node):
-            if node.is_Pow and node.exp.is_Integer and node.exp > 1:
-                return sympy.Symbol('*'.join([node.base.name] * node.exp))
-            return node
-
-        return AscExpr(self.expr.replace(lambda e: e.is_Pow, expand))
+        return repr(self.expr).replace('//', '/')
 
 
 class Loop:
