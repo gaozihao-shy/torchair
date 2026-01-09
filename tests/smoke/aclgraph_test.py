@@ -1521,12 +1521,18 @@ class AclgraphTest(unittest.TestCase):
         class DsModel2(torch.nn.Module):
             def __init__(self):
                 super().__init__()
+                self.event1 = torchair.ops.npu_create_tagged_event(tag="66")
+                self.event2 = torchair.ops.npu_create_tagged_event(tag="77")
 
             def forward(self, x1, x2):
                 y = torch.matmul(x1, x2)
+                torchair.ops.npu_tagged_event_record(self.event1)
                 with torchair.scope.npu_stream_switch('2', 3):
-                    torchair.ops.wait([y])
+                    torchair.ops.npu_tagged_event_wait(self.event1)
                     output = torch.transpose(y, 1, 0)
+                    torchair.ops.npu_tagged_event_record(self.event2)
+                    torchair.ops.npu_record_tagged_stream(output, '2')
+                torchair.ops.npu_tagged_event_wait(self.event2)
                 return output
 
         npu_config = torchair.CompilerConfig()
