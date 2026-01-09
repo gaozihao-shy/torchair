@@ -931,32 +931,32 @@ class HcomTest(unittest.TestCase):
         # 只支持打patch
         world_size = 2
         results_dynamic_true = self._test_multiprocess(HcomTest._test_send_recv,
-                                                       HcomTest._init_dist_hccl_with_patch, world_size, False)
+                                                       HcomTest._init_dist_hccl_without_patch, world_size, False)
         for result in results_dynamic_true:
             self.assertTrue(result)
 
         results_dynamic_true = self._test_multiprocess(HcomTest._test_send_recv_no_same_size,
-                                                       HcomTest._init_dist_hccl_with_patch, world_size, False)
+                                                       HcomTest._init_dist_hccl_without_patch, world_size, False)
         for result in results_dynamic_true:
             self.assertTrue(result)
 
         results_dynamic_true = self._test_multiprocess(HcomTest._test_send_recv_aclgraph,
-                                                       HcomTest._init_dist_hccl_with_patch, world_size, False)
+                                                       HcomTest._init_dist_hccl_without_patch, world_size, False)
         for result in results_dynamic_true:
             self.assertTrue(result)
 
         results_dynamic_false = self._test_multiprocess(HcomTest._test_send_recv,
-                                                       HcomTest._init_dist_hccl_with_patch, world_size, True)
+                                                       HcomTest._init_dist_hccl_without_patch, world_size, True)
         for result in results_dynamic_false:
             self.assertTrue(result)
 
         results_dynamic_false = self._test_multiprocess(HcomTest._test_send_recv_no_same_size,
-                                                       HcomTest._init_dist_hccl_with_patch, world_size, True)
+                                                       HcomTest._init_dist_hccl_without_patch, world_size, True)
         for result in results_dynamic_false:
             self.assertTrue(result)
 
         results_dynamic_false = self._test_multiprocess(HcomTest._test_send_recv_aclgraph,
-                                                       HcomTest._init_dist_hccl_with_patch, world_size, True)
+                                                       HcomTest._init_dist_hccl_without_patch, world_size, True)
         for result in results_dynamic_false:
             self.assertTrue(result)
 
