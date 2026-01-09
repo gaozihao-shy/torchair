@@ -12,6 +12,7 @@ def conveter_npu_qkv_rms_norm_rope_cache_default(
     q_out: Tensor,
     k_cache: Tensor,
     v_cache: Tensor,
+    *,
     k_scale: Optional[Tensor] = None,
     v_scale: Optional[Tensor] = None,
     k_offset: Optional[Tensor] = None,
@@ -39,6 +40,7 @@ def conveter_npu_qkv_rms_norm_rope_cache_functional_default(
     q_out: Tensor,
     k_cache: Tensor,
     v_cache: Tensor,
+    *,
     k_scale: Optional[Tensor] = None,
     v_scale: Optional[Tensor] = None,
     k_offset: Optional[Tensor] = None,
@@ -52,7 +54,7 @@ def conveter_npu_qkv_rms_norm_rope_cache_functional_default(
 ):
     """
     func: npu_qkv_rms_norm_rope_cache_functional(Tensor qkv, Tensor q_gamma, Tensor k_gamma, Tensor cos, Tensor sin, Tensor index, 
-                                                Tensor q_out, Tensor k_cache, Tensor v_cache, Tensor? k_scale=None, Tensor? v_scale=None, 
+                                                Tensor q_out, Tensor k_cache, Tensor v_cache, *, Tensor? k_scale=None, Tensor? v_scale=None, 
                                                 Tensor? k_offset=None, Tensor? v_offset=None, int[4] qkv_size, int[3] head_nums, 
                                                 float epsilon=1e-6, str cache_mode='PA_NZ', bool is_output_qkv=False) -> (Tensor, Tensor, Tensor, Tensor, Tensor, Tensor)
     """
