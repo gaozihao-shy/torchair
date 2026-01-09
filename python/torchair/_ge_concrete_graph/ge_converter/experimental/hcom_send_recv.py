@@ -9,12 +9,13 @@ from torchair._ge_concrete_graph import ge_apis as ge
 from torchair._ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter
 from torchair._ge_concrete_graph.hcom_utils import get_group_name_and_record
 from torchair.ge._ge_graph import Tensor, dont_prune_me
-from torchair.core.utils import logger
 
 from .hcom_allreduce import npu_define_lib
 
+# added the 'shape' parameter because dynamic shape is not supported
 op_send = npu_define_lib.define(
-    "_send(Tensor input_tensor, int? dst, int[] ranks, str pg_tag, int tag, int? group_dst=None, int[] shape) -> None")
+    "_send(Tensor input_tensor, int? dst, int[] ranks, str pg_tag,"
+    "int tag, int? group_dst=None, int[]? shape=None) -> None")
 
 
 def send_npu(
@@ -79,16 +80,18 @@ def npu_send_patch_dist(
     rank_list = torch.distributed.get_process_group_ranks(group)
     pg_tag = c10d._get_group_tag(group)
 
-    global _static_shape
-    shape = tensor.shape if _static_shape else []
+    # used for static shape
+    shape = tensor.shape
     torch.ops.npu_define._send(tensor, dst, rank_list, pg_tag, tag, group_dst, shape)
 
 
 has_side_effect(torch.ops.npu_define._send.default)
 
 
+# added the 'shape' parameter because dynamic shape is not supported
 op_recv = npu_define_lib.define(
-    "_recv(Tensor out_tensor, int? src, int[] ranks, str pg_tag, int tag, int? group_src=None, int[] shape) -> Tensor")
+    "_recv(Tensor out_tensor, int? src, int[] ranks, str pg_tag,"
+    "int tag, int? group_src=None, int[]? shape=None) -> Tensor")
 
 
 def recv_npu(
@@ -136,60 +139,30 @@ def convert_recv(
     group_name = get_group_name_and_record(pg_tag, ranks, len(ranks))
     group = c10d._find_or_create_pg_by_ranks_and_tag(pg_tag, ranks, len(ranks))
     src_rank = c10d._canonicalize_group_rank(group, src, group_src)
-    logger.warning_once(
-        "when using max-autotune mode,"
-        " torch.distributed.send and torch.distributed.recv do not support dynamic shape"
-    )
-    op = ge.HcomReceive(group=group_name, src_rank=src_rank, sr_tag=tag, shape=tensor.symsize, dtype=tensor.dtype)
+    op = ge.HcomReceive(group=group_name, src_rank=src_rank, sr_tag=tag, shape=shape, dtype=tensor.dtype)
     dont_prune_me(op)
     return op
 
 
 def npu_recv_patch_dist(
-        out_tensor: torch.Tensor,
+        tensor: torch.Tensor,
         src: Optional[int] = None,
         group: Optional[ProcessGroup] = None,
         tag: int = 0,
         group_src: Optional[int] = None,
 ):
     if not torch.distributed._functional_collectives._are_we_tracing():
-        return c10d.recv(out_tensor, src, group, tag, group_src)
+        return c10d.recv(tensor, src, group, tag, group_src)
     
     if group is None:
         group = c10d._world.default_pg
     rank_list = torch.distributed.get_process_group_ranks(group)
     pg_tag = c10d._get_group_tag(group)
 
-    global _static_shape
-    shape = out_tensor.shape if _static_shape else []
-    out = torch.ops.npu_define._recv(out_tensor, src, rank_list, pg_tag, tag, group_src, shape)
-    out_tensor.copy_(out)
+    # used for static shape
+    shape = tensor.shape
+    out = torch.ops.npu_define._recv(tensor, src, rank_list, pg_tag, tag, group_src, shape)
+    tensor.copy_(out)
 
 
 has_side_effect(torch.ops.npu_define._recv.default)
-
-
-_send_recv_patched = False
-_static_shape = False
-
-
-def init_send_recv_patch():
-    global _send_recv_patched
-    _send_recv_patched = True
-
-    # default to support dynamic shape
-    global _static_shape
-    _static_shape = False
-
-    torch.distributed.send = npu_send_patch_dist
-    torch.distributed.recv = npu_recv_patch_dist
-
-
-def send_recv_patch_config(compiler_config):
-    global _send_recv_patched
-    if not _send_recv_patched:
-        return
-
-    # GE only support static shape
-    global _static_shape
-    _static_shape = compiler_config.mode.value == "max-autotune"

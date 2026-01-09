@@ -54,7 +54,6 @@ from torchair._utils.graph_transform_observer import GraphTransformObserver, dum
     wrap_debug_compilers, DebugContext, get_phase_path
 from torchair.inference._gear_utils import get_dim_gears, set_dim_gears, guard_gears_shape
 from torchair.patterns.pattern_util import _apply_pattern_passes
-from torchair._ge_concrete_graph.ge_converter.experimental.hcom_send_recv import send_recv_patch_config
 
 aten = torch.ops.aten
 
@@ -806,10 +805,11 @@ def _process_send_recv(gm, compiler_config):
         return
     
     from torch_npu.npu.utils import _is_gte_cann_version
+    # depends on hccl version
     is_supported_version = _is_gte_cann_version("8.6.0", module="CANN")
     if not is_supported_version:
         # current only logs
-        logger.error("torch.distributed.send and torch.distributed.recv are not supported in graph"
+        logger.error("torch.distributed.send and torch.distributed.recv are not supported in graph,"
                     " you need upgrade cann version.")
     
     if compiler_config.mode.value != "max-autotune":
@@ -889,7 +889,6 @@ def get_npu_backend(*, compiler_config: CompilerConfig = None, custom_decomposit
     """
     if compiler_config is None:
         compiler_config = CompilerConfig()
-    send_recv_patch_config(compiler_config)
     _check_config_support(compiler_config)
     decompositions = get_npu_default_decompositions()
     decompositions.update(custom_decompositions)

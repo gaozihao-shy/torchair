@@ -55,7 +55,6 @@ def patch_for_hcom():
     from torchair._ge_concrete_graph.ge_converter.experimental.hcom_broadcast import npu_broadcast_patch_dist
     from torchair._ge_concrete_graph.ge_converter.experimental.hcom_alltoall import (npu_all_to_all_single_patch_dist,
                                                                                      npu_all_to_all_patch_dist)
-    from torchair._ge_concrete_graph.ge_converter.experimental.hcom_send_recv import init_send_recv_patch
     patch_for_deepspeed_allreduce()
     torch.distributed.all_reduce = npu_allreduce_patch_dist
     torch.distributed.all_gather = npu_all_gather_patch_dist
@@ -63,7 +62,6 @@ def patch_for_hcom():
     torch.distributed.broadcast = npu_broadcast_patch_dist
     torch.distributed.all_to_all_single = npu_all_to_all_single_patch_dist
     torch.distributed.all_to_all = npu_all_to_all_patch_dist
-    init_send_recv_patch()
 
     if torch.__version__ < "2.3.1":
         if 'torch_npu' not in sys.modules:
