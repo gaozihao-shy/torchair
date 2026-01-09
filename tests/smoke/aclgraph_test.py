@@ -1525,6 +1525,7 @@ class AclgraphTest(unittest.TestCase):
             def forward(self, x1, x2):
                 y = torch.matmul(x1, x2)
                 with torchair.scope.npu_stream_switch('2', 3):
+                    torchair.ops.wait([y])
                     output = torch.transpose(y, 1, 0)
                 return output
 
