@@ -13,7 +13,7 @@ from torchair.patterns.pattern_pass_manager import _PatternPassManager, _check_p
 
 
 def _pattern_extra_check_stream(match: Match) -> bool:
-    if not _check_pattern_stream(match, "addrmsnormdynamicquant"):
+    if not _check_pattern_stream(match, "Addrmsnormdynamicquant"):
         return False
 
     return True

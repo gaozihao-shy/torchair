@@ -16,7 +16,7 @@ def _pattern_extra_check(match: Match) -> bool:
     """
     Checks if all nodes in the same stream.
     """
-    if not _check_pattern_stream(match, "addrmsnormcast"):
+    if not _check_pattern_stream(match, "Addrmsnormcast"):
         return False
 
     return _check_view_shape(match)
