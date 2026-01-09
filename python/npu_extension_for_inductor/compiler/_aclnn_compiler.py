@@ -1,5 +1,6 @@
 import contextlib
 import functools
+import fcntl
 import hashlib
 import logging
 import os
@@ -9,6 +10,7 @@ import tempfile
 import subprocess
 from typing import Dict
 from dataclasses import dataclass
+from pathlib import Path
 
 import torch
 from torch._inductor.codegen.common import IndentedBuffer
@@ -304,6 +306,18 @@ class NpuContext:
             self.tmp_resource.cleanup()
 
 
+@contextlib.contextmanager
+def file_lock(lock_path: Path):
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+
+    with open(lock_path, 'w') as f:
+        fcntl.flock(f.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+
+
 def compile_ascendc(artifacts: Dict, lib_dir: str, asserts_base: str = None, force_unknow_arg=False,
                     force_rebuild=False):
     kernel_spec = FusedKernelSpec(**artifacts)
@@ -325,7 +339,10 @@ def compile_ascendc(artifacts: Dict, lib_dir: str, asserts_base: str = None, for
         else:
             logging.warning("Cache file %s for %s has been manual changed!", cache_file, target)
 
-    with NpuContext() as ctx:
+    with NpuContext() as ctx, file_lock(Path(lib_dir) / "compile.lock"):
+        if not force_rebuild and os.path.exists(lib_kernel) and os.path.exists(lib_wrapper):
+            return
+
         jit_command = setup_asc_jit_command(ctx, kernel_spec, output_file=lib_kernel, graph_name=kernel_spec.name,
                                             force_unknown=force_unknow_arg, config_file=pgo_tiling_config_file)
         save_asserts(kernel_spec.name, jit_command, 'asc_kernel.py', asserts_base)
