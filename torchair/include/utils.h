@@ -79,6 +79,14 @@ Status AssembleDataAndShapeToGe(const at::Tensor &tensor, gert::Tensor &ge_tenso
 Status GeDtypeToAtDtype(const ge::DataType &ge_dtype, c10::ScalarType &dtype);
 
 std::vector<int64_t> GetDims(const gert::Shape &shape);
+
+std::optional<std::string> GetOptFromGeOptions(
+    const std::map<ge::AscendString, ge::AscendString> &ge_options,
+    std::string_view key);
+
+std::vector<std::string> SplitTrim(std::string_view sv);
+
+std::string MakeTimestamp();
 }  // namespace tng
 
 #endif  // TORCH_AIR_TORCH_AIR_CONCRETE_GRAPH_UTILS_H_

@@ -10,6 +10,7 @@
 #include "tng_status.h"
 #include "ge/ge_api.h"
 #include "ge/ge_allocator.h"
+#include "utils.h"
 
 namespace tng {
 using GeSessionLoadGraphFunc = decltype(GeSessionLoadGraph);
@@ -84,7 +85,7 @@ class Session {
     return get_ge_func_;
   }
 
-  Status AclDumpConfigInit(const std::string &dump_path);
+  Status AclDumpConfigInit(const std::string &dump_path, bool need_init);
 
   Status AclDumpConfigFinalize();
 
@@ -102,6 +103,7 @@ class Session {
   GeFastExecuteGraphFunc *fast_execute_graph_async_ = nullptr;
   GeGetRegisteredIrDefFunc *get_registered_ir_def_ = nullptr;
   GeGetStringInfosFunc *get_string_infos_ = nullptr;
+  std::map<ge::AscendString, ge::AscendString> ge_options_;
 };
 }  // namespace tng
 

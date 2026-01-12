@@ -423,5 +423,26 @@ class TorchairSt(unittest.TestCase):
         )
 
 
+    def test_ge_data_dump(self):
+        class Network(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+            
+            def forward(self, data0):
+                add_01 = torch.add(data0, data0)
+                with torchair.scope.data_dump():
+                    add_02 = torch.add(data0, data0)
+                return add_01, add_02
+            
+        input0 = torch.randn(2, 2)
+        config = torchair.CompilerConfig()
+        config.dump_config.enable_dump = True
+        config.dump_config.dump_layer = " Test1 Test2 Test3 "
+        npu_backend = torchair.get_npu_backend(compiler_config=config)
+        npu_mode = Network()
+        npu_mode = torch.compile(npu_mode, backend=npu_backend, dynamic=False)
+        npu_mode(input0)
+
+
 if __name__ == '__main__':
     unittest.main()
