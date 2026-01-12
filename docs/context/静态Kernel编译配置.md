@@ -59,9 +59,9 @@
 
     
     | 参数名 | 说明 |
-| --- | --- |
-| _aclnn_static_shape_kernel | 布尔类型，是否开启静态Kernel编译 。<br>- False（默认值）：默认关闭。<br>- True：开启静态Kernel编译 。 |
-| _aclnn_static_shape_kernel_build_dir | 字符串类型，配置编译产物路径，默认为当前执行脚本的同级目录。<br>说明： 请确保该参数指定的路径确实存在，并且运行用户具有读、写操作权限。 |
+    | --- | --- |
+    | _aclnn_static_shape_kernel | 布尔类型，是否开启静态Kernel编译 。<br>- False（默认值）：默认关闭。<br>- True：开启静态Kernel编译 。 |
+    | _aclnn_static_shape_kernel_build_dir | 字符串类型，配置编译产物路径，默认为当前执行脚本的同级目录。<br>说明： 请确保该参数指定的路径确实存在，并且运行用户具有读、写操作权限。 |
 
 ## 产物说明
 
