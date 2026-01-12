@@ -1,11 +1,26 @@
 __all__ = []
 
 from functools import lru_cache
+import json
+from pathlib import Path
+from typing import Dict, Any, Optional, Set, List
 import logging
 import sys
 import os
 import threading
 from datetime import datetime
+
+
+g_cached_dump_root: Optional[Dict[str, Any]] = None
+
+DUMP_MAPPINGS = [
+    ("ge.exec.dumpPath", "dump_path"),
+    ("ge.exec.dumpMode", "dump_mode"),
+    ("ge.exec.dumpData", "dump_data"),
+    ("ge.exec.dumpLayer", "layer"),
+    ("ge.exec.dumpStep", "dump_step"),
+    ("ge.quant_dumpable", "quant_dumpable"),
+]
 
 
 def _create_debug_log_paths():
@@ -77,3 +92,78 @@ logger = _get_logger(
     file=_torchair_debug_log_path,
     level=logging.DEBUG if os.getenv("TORCH_COMPILE_DEBUG") == "1" else logging.ERROR
 )
+
+
+def set_dump_options_json(ge_options: Dict[str, Any], ge_graph) -> Optional[Path]:
+    """
+    根据 ge_options 与 torchair.scope.data_dump 生成 dump_options_*.json。
+    """
+    global g_cached_dump_root
+
+    any_present = False
+    for key, _ in DUMP_MAPPINGS:
+        v = ge_options.get(key)
+        if v is not None and str(v).strip():
+            any_present = True
+            break
+    if not any_present:
+        logger.info("No dump options found in ge_options; skip writing dump_options.json")
+        return None
+
+    model_name = getattr(ge_graph, "name", "") or ""
+    model_entry: Dict[str, Any] = {"model_name": model_name}
+
+    graph_nodes: List[str] = []
+    for op in getattr(ge_graph, "op", []):
+        try:
+            attr_map = getattr(op, "attr", {})
+            if "_enable_data_dump" in attr_map:
+                val = attr_map["_enable_data_dump"]
+                s = getattr(val, "s", val)
+                if isinstance(s, (bytes, bytearray)):
+                    s = s.decode(errors="ignore")
+                if str(s) == "True":
+                    op_type = getattr(op, "type", None) or getattr(op, "name", None)
+                    if op_type is not None:
+                        graph_nodes.append(str(op_type))
+        except Exception:
+            continue
+
+    uniq_layers: Set[str] = set()
+    dump_layer_val = ge_options.get("ge.exec.dumpLayer")
+    if dump_layer_val:
+        for part in (p.strip() for p in str(dump_layer_val).split(" ") if p.strip()):
+            uniq_layers.add(part)
+    for n in graph_nodes:
+        uniq_layers.add(n)
+    if uniq_layers:
+        model_entry["layer"] = list(uniq_layers)
+
+    if g_cached_dump_root is not None:
+        cached = g_cached_dump_root
+        if "dump" not in cached or not isinstance(cached["dump"], dict):
+            cached["dump"] = {}
+        dump_obj = cached["dump"]
+        if "dump_list" not in dump_obj or not isinstance(dump_obj["dump_list"], list):
+            dump_obj["dump_list"] = []
+        dump_obj["dump_list"].append(model_entry)
+    else:
+        dump_obj: Dict[str, Any] = {}
+        for key, mapped in DUMP_MAPPINGS:
+            if key == "ge.exec.dumpLayer":
+                continue
+            value = ge_options.get(key)
+            if value is not None and str(value).strip():
+                dump_obj[mapped] = str(value)
+        dump_obj["dump_list"] = [model_entry]
+        g_cached_dump_root = {"dump": dump_obj}
+
+    dir_path = Path.cwd() / "ge_dump_data_json"
+    dir_path.mkdir(parents=True, exist_ok=True)
+    timestamp = datetime.now().strftime("%Y%m%d%H%M%S%f")
+    out_path = dir_path / f"dump_options_{timestamp}.json"
+    with out_path.open("w", encoding="utf-8") as ofs:
+        json.dump(g_cached_dump_root, ofs, indent=4, ensure_ascii=False)
+    logger.info("Dump options written to %s", str(out_path))
+    from torchair.core import _torchair
+    _torchair.AclmdlSetDump(str(out_path))
