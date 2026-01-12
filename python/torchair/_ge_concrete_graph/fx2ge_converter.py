@@ -838,7 +838,7 @@ class GeConcreteGraph(ConcreteGraphBase):
         self._scope_attr_ctx = threading.local()        
         self._muti_stream_op_order = defaultdict(list)
         self._wait_control_edges = defaultdict(list)         
-        _, global_compile_options = self._normalize_ge_option()
+        _, global_compile_options, ge_data_dump_options = self._normalize_ge_option()
         initialize_graph_engine(global_compile_options)
 
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
@@ -875,9 +875,9 @@ class GeConcreteGraph(ConcreteGraphBase):
             raise ExportSuccess("export graph over")
 
         if not self._is_compiled:
-            local_compile_options, global_compile_options = self._normalize_ge_option()
+            local_compile_options, global_compile_options, ge_data_dump_options = self._normalize_ge_option()
             initialize_graph_engine(global_compile_options)
-            self.graph.load(local_compile_options)
+            self.graph.load(local_compile_options, ge_data_dump_options)
 
         if self.should_auto_tune:
             self.auto_tune(inputs)
@@ -1051,9 +1051,12 @@ class GeConcreteGraph(ConcreteGraphBase):
         else:
             head.writelines(['', f'serialized_graph = {self.graph.SerializeToString()}'])
         head.writelines(['', f'global_compile_options = {{}}'])
-        local_compile_options, global_compile_options = self._normalize_ge_option()
+        local_compile_options, global_compile_options, ge_data_dump_options = self._normalize_ge_option()
         for k, v in global_compile_options.items():
             head.writeline(f'global_compile_options["{k}"] = "{v}"')
+        head.writeline(f'ge_data_dump_options = {{}}')
+        for k, v in ge_data_dump_options.items():
+            head.writeline(f'ge_data_dump_options["{k}"] = "{v}"')
         head.writeline(f'local_compile_options = {{}}')
         for k, v in local_compile_options.items():
             head.writeline(f'local_compile_options["{k}"] = "{v}"')
@@ -1086,7 +1089,7 @@ class GeConcreteGraph(ConcreteGraphBase):
                 kernel.splice(assert_code)
                 kernel.writelines(['_update_constplaceholder_attr_from_inputs(ge_graph, args)',
                                    '_update_internal_format_from_inputs(ge_graph, ge_inputs)',
-                                   'ge_graph.load(local_compile_options, create_pg=False)',
+                                   'ge_graph.load(local_compile_options, ge_data_dump_options, create_pg=False)',
                                    'ge_graph.compile()'])
 
             kernel.writeline('')
@@ -1467,6 +1470,21 @@ class GeConcreteGraph(ConcreteGraphBase):
         local_compile_options, global_compile_options = self.config.as_dict()
         global_compile_options["ge.exec.staticMemoryPolicy"] = "2"
         global_compile_options["ge.opSelectImplmode"] = "high_precision"
+        dump_keys = [
+            "ge.exec.enableDump",
+            "ge.exec.dumpPath",
+            "ge.exec.dumpMode",
+            "ge.quant_dumpable",
+            "ge.exec.dumpStep",
+            "ge.exec.dumpLayer",
+            "ge.exec.dumpData",
+        ]
+        ge_data_dump_options = {
+            k: global_compile_options.pop(k)
+            for k in dump_keys
+            if k in global_compile_options
+        }
+
         logger.info("global compile options:")
         for k, v in global_compile_options.items():
             logger.info(f"  {k}: {v}")
@@ -1501,7 +1519,7 @@ class GeConcreteGraph(ConcreteGraphBase):
         for k, v in local_compile_options.items():
             logger.info(f"  {k}: {v}")
 
-        return local_compile_options, global_compile_options
+        return local_compile_options, global_compile_options, ge_data_dump_options
 
     @staticmethod
     def _codegen_input(all_input_names, all_sym_input, input_func_list, enable_cache=False):
