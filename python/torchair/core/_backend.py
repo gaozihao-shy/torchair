@@ -11,7 +11,7 @@ from typing import Dict, List
 import torch
 from torchair._acl_concrete_graph.static_kernel import uninstall_static_kernel
 from torchair._utils.error_code import pretty_error_msg
-from torchair.core.utils import logger
+from torchair.core.utils import logger, set_dump_options_json
 from torchair._ge_concrete_graph.utils import _get_input_shape
 from torchair._ge_concrete_graph.utils import _get_output_shapes
 from . import _torchair
@@ -112,6 +112,7 @@ class TorchNpuGraph(_torchair.TorchNpuGraphBase):
     def load(self, ge_graph, options=None):
         """Load the graph"""
         options = {} if options is None else options
+        set_dump_options_json(_GLOBAL_COMPILE_OPTION, ge_graph)
         input_placements = ge_graph.attr["_input_placements"].list.i
         output_dtypes = ge_graph.attr["_output_dtypes"].list.i
         executor_type = ge_graph.attr["_executor_type"].i
