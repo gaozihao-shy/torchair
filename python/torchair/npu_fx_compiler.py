@@ -439,7 +439,7 @@ class _CompiledFxGraph:
     def __call__(self, *args, **kwargs):
 
         if self.run_kernel is None:
-            if self.config is not None and self.config.mode.value == "reduce-overhead":
+            if self.config is not None and self.config.mode.value in ["reduce-overhead", "npugraph_ex"]:
                 py_code = self.get_code()
                 if not isinstance(py_code, str):
                     self.run_kernel = py_code
@@ -491,7 +491,7 @@ class _CompiledFxGraph:
             logger.warning(f'There are some configurations that cannot be supported by codegen, skipping codegen.')
             return self.runner
         logger.debug('Codegen for %s successfully, code:\n%s.', self.runner.graph.name, py_code)
-        if self.config.mode.value == "reduce-overhead":
+        if self.config.mode.value in ["reduce-overhead", "npugraph_ex"]:
             _dump_run_codegen(py_code)
         return py_code
 
@@ -543,7 +543,7 @@ class _NpuFxCompiler:
         if int(self.config.export.experimental.enable_lite_export.value):
             from torchair._ge_concrete_graph.ge_converter import lite
 
-        if self.config.debug.fx_summary.enabled and self.config.mode.value == "reduce-overhead":
+        if self.config.debug.fx_summary.enabled and self.config.mode.value in ["reduce-overhead", "npugraph_ex"]:
             logger.warning(f"The fx_summary csv files will not be generated in reduce-overhead mode.")
 
         observer = GraphTransformObserver(gm, example_inputs, self.config)
@@ -594,7 +594,7 @@ class _NpuFxCompiler:
         if self.config.mode.value == "max-autotune":
             from torchair._ge_concrete_graph.fx2ge_converter import GeConcreteGraph
             graph = GeConcreteGraph(self.config, name="graph_" + str(_next_unique_graph_id()))
-        elif self.config.mode.value == "reduce-overhead":
+        elif self.config.mode.value in ["reduce-overhead", "npugraph_ex"]:
             from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
             graph = AclConcreteGraph(self.config,
                                      name="graph_" + str(_next_unique_graph_id()),
@@ -660,7 +660,7 @@ class _NpuFxCompiler:
                     return self.runner(*args, **kwargs)
 
             if self.config.experimental_config.aclgraph._aclnn_static_shape_kernel and \
-                self.config.mode.value == "reduce-overhead":
+                    self.config.mode.value in ["reduce-overhead", "npugraph_ex"]:
                 # Only trigger static shape kernel compilation
                 # when some symbol changed that have not been used for updates, not all symbol.
                 all_sym_index = [x[0] for x in concrete_graph._aclgraph_cache_info.unupdated_sym_input_index if x[1]]
@@ -792,6 +792,39 @@ def _set_inputs_custom_attr_to_compiler(compiler: Callable, inputs_custom_attr: 
     return _warp_custom_attr_compiler
 
 
+def _process_send_recv(gm, compiler_config):
+    if (
+        not hasattr(torch.ops.npu_define, "_send")
+        or not hasattr(torch.ops.npu_define, "_recv")
+       ):
+        return
+
+    count = sum(1 for node in gm.graph.nodes \
+        if node.target == torch.ops.npu_define._send or node.target == torch.ops.npu_define._recv)
+    if count == 0:
+        return
+    
+    from torch_npu.npu.utils import _is_gte_cann_version
+    # depends on hccl version
+    is_supported_version = _is_gte_cann_version("8.6.0", module="CANN")
+    if not is_supported_version:
+        # current only logs
+        logger.error("torch.distributed.send and torch.distributed.recv are not supported in graph,"
+                    " you need upgrade cann version.")
+    
+    if compiler_config.mode.value != "max-autotune":
+        return
+    if count > 1 and compiler_config.experimental_config.topology_sorting_strategy.value != "StableRDFS":
+        compiler_config.experimental_config.topology_sorting_strategy = "StableRDFS"
+        import warnings
+        warnings.filterwarnings("once", category=UserWarning)
+        warnings.warn(
+            "when using max-autotune mode and including torch.distributed.send and torch.distributed.recv,"
+            " topology_sorting_strategy will be set to StableRDFS",
+            UserWarning
+        )
+
+
 def _npu_backend(gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor],
                  compiler_config: CompilerConfig = None, decompositions: Dict = {}, **kwargs):
     """
@@ -809,6 +842,7 @@ def _npu_backend(gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor],
 
     if compiler_config is None:
         compiler_config = CompilerConfig()
+    _process_send_recv(gm, compiler_config)
     _process_kwargs_options(compiler_config, kwargs)
     compiler = get_compiler(compiler_config)
 
