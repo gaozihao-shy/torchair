@@ -3,6 +3,7 @@ import functools
 import os
 import torch
 import re
+import sys
 
 from torch._inductor.lowering import lowerings
 from torch._inductor.lowering import fallback_handler
@@ -13,10 +14,20 @@ from torch._ops import OpOverload, OpOverloadPacket
 from npu_extension_for_inductor.npu import NPUScheduling, NpuWrapperCodeGen
 import npu_extension_for_inductor.config as config
 
-register_backend_for_device("npu", NPUScheduling, NpuWrapperCodeGen)
+try:
+    import torch_npu
+    if hasattr(torch_npu, '_inductor'):
+        raise ImportError("torch_npu._inductor already registered, cannot register npu_extension_for_inductor")
+    sys.modules['torch_npu._inductor'] = None
+
+    register_backend_for_device("npu", NPUScheduling, NpuWrapperCodeGen)
+    from torch._inductor.decomposition import decompositions
+    decompositions.clear()
+except ImportError:
+    pass
+
 if os.getenv("ASCIR_NOT_READY", None) == "1":
     register_backend_for_device("cpu", NPUScheduling, NpuWrapperCodeGen)
-
 
 class LowerSummary:
     def __init__(self, fn):
