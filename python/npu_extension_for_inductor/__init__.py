@@ -66,11 +66,10 @@ class LowerSummary:
 
     def save(self):
         for key, count in self.lowered_ops.items():
-            print(f"Lowered {key}: {count}", flush=True)
+            print(f"Lowered {count}x {key}", flush=True)
 
         for key, count in self.fallback_ops.items():
-            print(f"Fallback {key}: {count}", flush=True)
-
+            print(f"Fallback {count}x {key}", flush=True)
 
 _summary = LowerSummary()
 atexit.register(lambda: _summary.save())
