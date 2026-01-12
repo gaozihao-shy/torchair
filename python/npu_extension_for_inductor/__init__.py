@@ -90,7 +90,17 @@ def patch_fn(model, fn):
     return decorator
 
 
-_lowering_whitelist: Dict[OpOverload, Tuple[Tuple[torch.dtype], Tuple[torch.dtype]]] = dict()
+def exclude(*args):
+    return tuple(tuple(args), tuple(args))
+
+
+def alltypes():
+    return ((), ())
+
+
+_lowering_whitelist: Dict[OpOverload, Tuple[Tuple[torch.dtype], Tuple[torch.dtype]]] = {
+    # todo: torch.ops.aten.add.Tensor: exclude(torch.float16, torch.int64),
+}
 
 
 @patch_fn(torch._inductor.graph, "fallback_node_due_to_unsupported_type")
@@ -105,20 +115,20 @@ def _fallback_node_due_to_unsupported_type(node: torch.fx.Node, allow_cpu_inputs
             _summary.fallback(node, f"DONT_LOWERING_ME={_done_lowering_me} active")
             return True
 
-        support_input_dtypes, support_output_dtypes = _lowering_whitelist.get(node.target, (None, None))
-        if support_input_dtypes:
+        unsupport_input_dtypes, unsupport_output_dtypes = _lowering_whitelist.get(node.target, alltypes())
+        if unsupport_input_dtypes:
             in_nodes = [n for n in pytree.arg_tree_leaves(*node.args, **node.kwargs) if isinstance(n, torch.fx.Node)]
             in_metas = get_node_meta(in_nodes)
             for meta in in_metas:
-                if isinstance(meta, torch._subclasses.FakeTensor) and meta.dtype not in support_input_dtypes:
-                    _summary.fallback(node, f"input dtype {meta.dtype} not in {support_input_dtypes}")
+                if isinstance(meta, torch._subclasses.FakeTensor) and meta.dtype in unsupport_input_dtypes:
+                    _summary.fallback(node, f"input dtype {meta.dtype} not in {unsupport_input_dtypes}")
                     return True
 
-        if support_output_dtypes:
+        if unsupport_output_dtypes:
             out_metas = get_node_meta([node])
             for meta in out_metas:
-                if isinstance(meta, torch._subclasses.FakeTensor) and meta.dtype not in support_output_dtypes:
-                    _summary.fallback(node, f"output dtype {meta.dtype} not in {support_output_dtypes}")
+                if isinstance(meta, torch._subclasses.FakeTensor) and meta.dtype in unsupport_output_dtypes:
+                    _summary.fallback(node, f"output dtype {meta.dtype} not in {unsupport_output_dtypes}")
                     return True
 
         fallback = orig_fn(node, allow_cpu_inputs=allow_cpu_inputs)
