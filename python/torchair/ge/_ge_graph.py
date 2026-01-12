@@ -767,7 +767,7 @@ class GeGraph(object):
     def SerializeToString(self):
         return self._model.SerializeToString()
 
-    def load(self, options, *, create_pg=False):
+    def load(self, options, ge_data_dump_options, *, create_pg=False):
         if create_pg and len(self.used_process_group) != 0:
             rank = torch.distributed.get_rank()
             created_group = {}
@@ -793,7 +793,7 @@ class GeGraph(object):
                                  f'replace it with new_group_name {new_group_name}.')
                 op.attr["group"].s = compat_as_bytes(created_group[group_name])
 
-        self._executor.load(self, options)
+        self._executor.load(self, options, ge_data_dump_options)
 
     def compile(self):
         self._executor.compile()
