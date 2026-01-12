@@ -4,7 +4,9 @@ import os
 import torch
 import re
 import sys
+from typing import Dict, Tuple, List
 
+import torch.utils._pytree as pytree
 from torch._inductor.lowering import lowerings
 from torch._inductor.lowering import fallback_handler
 from torch._inductor.codegen import cpu_device_op_overrides
@@ -29,57 +31,49 @@ except ImportError:
 if os.getenv("ASCIR_NOT_READY", None) == "1":
     register_backend_for_device("cpu", NPUScheduling, NpuWrapperCodeGen)
 
+
+def get_node_meta(nodes: List[torch.fx.Node]):
+    nodes = [nodes] if isinstance(nodes, torch.fx.Node) else nodes
+    metas = []
+    for n in nodes:
+        if 'val' not in n.meta:
+            continue
+        metas.extend(pytree.tree_leaves(n.meta['val']))
+    return metas
+
+
 class LowerSummary:
-    def __init__(self, fn):
-        self.fn = fn
+    def __init__(self):
         self.lowered_ops = dict()
         self.fallback_ops = dict()
 
-    def add_lowered(self, aten_op):
-        self.lowered_ops[aten_op] = self.lowered_ops.get(aten_op, 0) + 1
+    def _node_key(self, node: torch.fx.Node):
+        in_nodes = [n for n in pytree.arg_tree_leaves(*node.args, **node.kwargs) if isinstance(n, torch.fx.Node)]
+        input_metas = ','.join([f'Tensor({m.dtype}, {m.shape}, {m.device})' if isinstance(
+            m, torch.Tensor) else str(m) for m in get_node_meta(in_nodes)])
+        out_metas = ','.join([f'Tensor({m.dtype}, {m.shape}, {m.device})' if isinstance(
+            m, torch.Tensor) else str(m) for m in get_node_meta([node])])
+        key = f"{node.target}({input_metas}) -> ({out_metas})"
+        return key
 
-    def add_fallback(self, aten_op):
-        self.fallback_ops[aten_op] = self.fallback_ops.get(aten_op, 0) + 1
+    def lowered(self, node: torch.fx.Node):
+        key = self._node_key(node)
+        self.lowered_ops[key] = self.lowered_ops.get(key, 0) + 1
+
+    def fallback(self, node: torch.fx.Node, reason):
+        key = self._node_key(node) + f"  # reason: {reason}"
+        self.fallback_ops[key] = self.fallback_ops.get(key, 0) + 1
 
     def save(self):
-        with open(self.fn, "w") as f:
-            for aten_op, count in self.lowered_ops.items():
-                f.write(f"{aten_op}: {count}\n")
-                print(f"Lowered {aten_op}: {count}", flush=True)
+        for key, count in self.lowered_ops.items():
+            print(f"Lowered {key}: {count}", flush=True)
 
-            for aten_op, count in self.fallback_ops.items():
-                f.write(f"Fallback {aten_op}: {count}\n")
-                print(f"Fallback {aten_op}: {count}", flush=True)
+        for key, count in self.fallback_ops.items():
+            print(f"Fallback {key}: {count}", flush=True)
 
 
-LOWER_SUMMARY = LowerSummary("lower_summary.txt")
-atexit.register(lambda: LOWER_SUMMARY.save())
-
-
-def _wrap_npu(aten_fn, f):
-    @functools.wraps(f)
-    def wrapper(*args, **kwargs):
-        LOWER_SUMMARY.add_lowered(aten_fn)
-        return f(*args, **kwargs)
-
-    return wrapper
-
-
-def _wrap_fallback(aten_fn):
-    def wrapper(*args, **kwargs):
-        LOWER_SUMMARY.add_fallback(aten_fn)
-        return fallback_handler(aten_fn, add_to_fallback_set=False)(*args, **kwargs)
-
-    return wrapper
-
-
-_done_lowering_me = os.getenv("DONT_LOWERING_ME", None)
-
-for op, lower_fn in lowerings.items():
-    if _done_lowering_me and re.compile(_done_lowering_me).match(str(op)):
-        lowerings[op] = _wrap_fallback(op)
-    else:
-        lowerings[op] = _wrap_npu(op, lower_fn)
+_summary = LowerSummary()
+atexit.register(lambda: _summary.save())
 
 
 def patch_fn(model, fn):
@@ -94,3 +88,44 @@ def patch_fn(model, fn):
         return inner
 
     return decorator
+
+
+_lowering_whitelist: Dict[OpOverload, Tuple[Tuple[torch.dtype], Tuple[torch.dtype]]] = dict()
+
+
+@patch_fn(torch._inductor.graph, "fallback_node_due_to_unsupported_type")
+def _fallback_node_due_to_unsupported_type(node: torch.fx.Node, allow_cpu_inputs=True, *, orig_fn=None):
+    if isinstance(node.target, (torch._ops.OpOverload, torch._ops.HigherOrderOperator)):
+        if _lowering_whitelist and node.target not in _lowering_whitelist:
+            _summary.fallback(node, "not in lowering whitelist")
+            return True
+
+        _done_lowering_me = os.getenv("DONT_LOWERING_ME", None)
+        if _done_lowering_me and re.compile(_done_lowering_me).match(str(node.target)):
+            _summary.fallback(node, f"DONT_LOWERING_ME={_done_lowering_me} active")
+            return True
+
+        support_input_dtypes, support_output_dtypes = _lowering_whitelist.get(node.target, (None, None))
+        if support_input_dtypes:
+            in_nodes = [n for n in pytree.arg_tree_leaves(*node.args, **node.kwargs) if isinstance(n, torch.fx.Node)]
+            in_metas = get_node_meta(in_nodes)
+            for meta in in_metas:
+                if isinstance(meta, torch._subclasses.FakeTensor) and meta.dtype not in support_input_dtypes:
+                    _summary.fallback(node, f"input dtype {meta.dtype} not in {support_input_dtypes}")
+                    return True
+
+        if support_output_dtypes:
+            out_metas = get_node_meta([node])
+            for meta in out_metas:
+                if isinstance(meta, torch._subclasses.FakeTensor) and meta.dtype not in support_output_dtypes:
+                    _summary.fallback(node, f"output dtype {meta.dtype} not in {support_output_dtypes}")
+                    return True
+
+        fallback = orig_fn(node, allow_cpu_inputs=allow_cpu_inputs)
+        if fallback:
+            _summary.fallback(node, "torch._inductor.lowering.fallback_node_due_to_unsupported_type")
+        else:
+            _summary.lowered(node)
+        return fallback
+
+    return orig_fn(node, allow_cpu_inputs=allow_cpu_inputs)
