@@ -38,8 +38,8 @@ class GraphTransformObserver:
         if enable_log:
             self._logger.debug('[%s] before [%s] execution, graph is %s', self._phase, pass_name, self.gm.graph)
 
-        from torchair._utils.graph_utils import compare_fxgraph_diff
-        res = compare_fxgraph_diff(pass_fn, pass_name,self.gm, self.example_inputs, self.config)
+        from torchair._utils.graph_utils import compare_fxgraph_diff_if_debug
+        res = compare_fxgraph_diff_if_debug(pass_fn, pass_name, self.gm, self.example_inputs, self.config)
 
         if enable_log:
             self._logger.debug('[%s] after [%s] execution, graph is %s', self._phase, pass_name, self.gm.graph)

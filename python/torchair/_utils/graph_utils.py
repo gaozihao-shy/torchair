@@ -130,7 +130,7 @@ def run_with_timing_if_debug(func: Callable, phase_name, *args, **kwargs):
         return func(*args, **kwargs)
 
 
-def compare_fxgraph_diff(pass_func: Callable, fx_pass_name: str, *args, **kwargs):
+def compare_fxgraph_diff_if_debug(pass_func: Callable, fx_pass_name: str, *args, **kwargs):
     if logger.isEnabledFor(logging.DEBUG):
         from torch.utils._mode_utils import no_dispatch
         gm = next((arg for arg in args if isinstance(arg, GraphModule)), None)
