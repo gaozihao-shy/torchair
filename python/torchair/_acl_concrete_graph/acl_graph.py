@@ -930,7 +930,7 @@ class AclGraph(object):
             logger.info('Find captured AclGraph{id: %s} of fx_graph %s with graph key {%s}.',
                         id(self.graph[graph_key]), self.name, graph_key)
             if self.is_need_to_recapture(graph_key, *args):
-                torch._dynamo.utils.counters["npugraph_ex"][self._fx_graph_name + "_" + graph_key + "_recapture"] += 1
+                torch._dynamo.utils.counters["npugraph_ex"]["recapture_" + self._fx_graph_name + "_" + graph_key] += 1
                 logger.debug('The current AclGraph needs to be recaptured for fx_graph %s with graph key {%s}.',
                              self.name, graph_key)
                 # save graph_meta, release resources after recapture
@@ -972,7 +972,7 @@ class AclGraph(object):
 
         # Start capture aclgraph instance when the graph key have not been compiled.
         self.compile_for_graph_key(graph_key, *args, **kwargs)
-        torch._dynamo.utils.counters["npugraph_ex"][self._fx_graph_name + "_captured"] += 1
+        torch._dynamo.utils.counters["npugraph_ex"]["capture_" + self._fx_graph_name] += 1
         if saved_acl_graph is not None:
             saved_acl_graph.reset()
 
