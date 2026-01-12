@@ -545,5 +545,67 @@ std::vector<bool> Split(const std::string &str, char pattern) {
   }
   return res_vec;
 }
+
+std::optional<std::string> GetOptFromGeOptions(
+  const std::map<ge::AscendString, ge::AscendString> & ge_options,
+  std::string_view key) {
+  for (std::map<ge::AscendString, ge::AscendString>::const_iterator it = ge_options.begin();
+       it != ge_options.end();
+       ++it) {
+    const char * k = it->first.GetString();
+    if (k == nullptr) {
+      continue;
+    }
+    std::string_view kv(k);
+    if (kv == key) {
+      const char * v = it->second.GetString();
+      if (v == nullptr) {
+        return std::nullopt;
+      }
+      std::string result(v);
+      return result;
+    }
+  }
+  return std::nullopt;
+}
+
+std::vector<std::string> SplitTrim(std::string_view sv) {
+  std::vector<std::string> out;
+  size_t n = sv.size();
+  size_t i = 0;
+
+  while (i < n) {
+    while ((i < n) && (std::isspace(static_cast<unsigned char>(sv[i])) != 0)) {
+      i = i + 1;
+    }
+    if (i >= n) {
+      break;
+    }
+    size_t j = i;
+    while ((j < n) && (std::isspace(static_cast<unsigned char>(sv[j])) == 0)) {
+      j = j + 1;
+    }
+    std::string token(sv.substr(i, j - i));
+    out.push_back(token);
+    i = j;
+  }
+  return out;
+}
+
+std::string MakeTimestamp() {
+  std::chrono::system_clock::time_point now = std::chrono::system_clock::now();
+  std::chrono::milliseconds ms = 
+    std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()) % std::chrono::milliseconds(1000);
+  std::time_t t = std::chrono::system_clock::to_time_t(now);
+  std::tm tm_time;
+  if (localtime_r(&t, &tm_time) == nullptr) {
+    return std::string();
+  }
+  std::ostringstream oss;
+  oss << "ts";
+  oss << std::put_time(&tm_time, "%Y%m%d_%H%M%S");
+  oss << std::setw(3) << std::setfill('0') << ms.count();
+  return oss.str();
+}
 }  // namespace tng
 
