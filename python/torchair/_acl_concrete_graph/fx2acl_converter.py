@@ -278,7 +278,7 @@ class AclConcreteGraph(ConcreteGraphBase):
         observer.dump_gm(self.fx_graph, "graph_after_replace_core_limit_nodes")
 
         logger.debug('after graph optimization, graph is %s', self.fx_graph.graph)
-        _compare_fxgraph_diff(aot_gm, self.fx_graph, "npugraph_ex")
+        _compare_fxgraph_diff(aot_gm, self.fx_graph, "all npugraph_ex pass")
 
         if self.config.debug.graph_dump.enabled:
             self.dump(self.config.debug.graph_dump.full_path(f"dynamo_optimized_{self.fx_graph_name}"))

@@ -972,7 +972,6 @@ class AclGraph(object):
 
         # Start capture aclgraph instance when the graph key have not been compiled.
         self.compile_for_graph_key(graph_key, *args, **kwargs)
-        torch._dynamo.utils.counters["npugraph_ex"]["capture_" + self._fx_graph_name] += 1
         if saved_acl_graph is not None:
             saved_acl_graph.reset()
 
@@ -1033,6 +1032,8 @@ class AclGraph(object):
                                                  captured_mutated_inputs={},
                                                  captured_userinput_ref_with_output={},
                                                  )
+        # record the captured cnt
+        torch._dynamo.utils.counters["npugraph_ex"]["capture_" + self._fx_graph_name] = len(self._graphs_meta)
         # record the parameter address
         for parameter_idx in self._parameter_user_inputs:
             self.graphs_meta[graph_key].captured_parameter.setdefault(parameter_idx, args[parameter_idx].data_ptr())
