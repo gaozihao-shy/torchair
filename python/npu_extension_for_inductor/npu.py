@@ -46,10 +46,6 @@ class ASCBuffer:
     def asc_size(self):
         return [AscExpr(s) for s in self.size]
 
-    @property
-    def asc_dtype(self):
-        return TypeUtils.torch_to_asc(self.dtype)
-
     def bind(self, src: _Tensor) -> _Tensor:
         src.op.set_private_attr(f'layout.device', self.device)
         src.op.set_private_attr(f'layout.dtype', self.dtype)
@@ -425,11 +421,20 @@ class NPUKernel(Kernel):
         data, loop = self._load_buffer(name, self._index_to_loop(index, sizes=sizes))
         offset = loop.zero_offset_()
         road = self._get_view_road(loop, DenseLoop(axis=loop.axis, size=sizes))
+
+        dtype = self.get_asc_buffer(name).dtype
         if len(road) == 0:
             logging.debug("Road for %s from %s to %s is dense", index, loop, self.contiguous_loop)
-            return ir.load(data, offset=offset, loop=loop)
+            load = ir.load(data, offset=offset, loop=loop)
+            if dtype == torch.bfloat16:
+                load = ir.cast(load, dst=torch.float32)
+            return load
+
         loop = road[0].src
         load = ir.load(data, offset=offset, loop=loop)
+        if dtype == torch.bfloat16:
+            load = ir.cast(load, dst=torch.float32)
+
         logging.info("Road for %s from %s to %s", index, loop, self.contiguous_loop)
         for op in road:
             logging.info("  %s from %s to %s", op.kind, op.src, op.dst)
@@ -437,6 +442,9 @@ class NPUKernel(Kernel):
         return load
 
     def store(self, name, index, value, mode=None):
+        if self.get_asc_buffer(name).dtype == torch.bfloat16:
+            value = ir.cast(value, dst=torch.float32)
+            value = ir.cast(value, dst=torch.bfloat16)
         store = ir.store(value, loop=self._index_to_loop(index))
         self._store_buffer(name, store)
         self.cse.store_cache.pop(name)  # Inductor cse always cache value, but we don't want to cache it
@@ -450,7 +458,9 @@ class NPUKernel(Kernel):
     def store_reduction(self, name, index, reduction: _Tensor):
         reduce_dims, loop = self._get_reduce_dims_and_loop(index)
         reduction.as_loop(loop)
-
+        if self.get_asc_buffer(name).dtype == torch.bfloat16:
+            reduction = ir.cast(reduction, dst=torch.float32)
+            reduction = ir.cast(reduction, dst=torch.bfloat16)
         store = ir.store(reduction, loop=loop)
         self._store_buffer(name, store)
         self.cse.store_cache.pop(name)  # Inductor cse always cache value, but we don't want to cache it
@@ -489,18 +499,18 @@ class NPUKernel(Kernel):
         exist_tensor = self.graph.get_input_tensor(name)
         if exist_tensor is not None:
             return exist_tensor
-        return buf.bind(self.graph.input(name, buf.asc_dtype))
+        return buf.bind(self.graph.input(name, buf.dtype))
 
     def _load_buffer(self, name, loop: Loop):
         buf: ASCBuffer = self.get_asc_buffer(name)
         exist_tensor = self.graph.get_input_tensor(name)
         if exist_tensor is not None:
             return exist_tensor, loop
-        return buf.bind(self.graph.input(name, buf.asc_dtype)), loop
+        return buf.bind(self.graph.input(name, buf.dtype)), loop
 
     def _store_buffer(self, name, src):
         buf: ASCBuffer = self.get_asc_buffer(name)
-        return buf.bind(self.graph.output(name, buf.asc_dtype, src=src))
+        return buf.bind(self.graph.output(name, buf.dtype, src=src))
 
     def _get_reduce_dims_and_loop(self, index: sympy.Expr):
         loop = self._index_to_loop(index)
