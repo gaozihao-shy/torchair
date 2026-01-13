@@ -124,7 +124,7 @@ def run_with_timing_if_debug(func: Callable, phase_name, *args, **kwargs):
         start_time = time.perf_counter()
         result = func(*args, **kwargs)
         cost_time = time.perf_counter() - start_time
-        logger.debug(f"the operation of phase [{phase_name}](function name: {func.__name__}) cost {cost_time:.10f}s.")
+        logger.debug(f"The operation of phase [{phase_name}](function name: {func.__name__}) cost {cost_time:.10f}s.")
         return result
     else:
         return func(*args, **kwargs)
@@ -134,44 +134,41 @@ def compare_fxgraph_diff_if_debug(pass_func: Callable, fx_pass_name: str, *args,
     if logger.isEnabledFor(logging.DEBUG):
         from torch.utils._mode_utils import no_dispatch
         gm = next((arg for arg in args if isinstance(arg, GraphModule)), None)
-        with no_dispatch():
-            before_gm = copy.deepcopy(gm) if gm is not None else None
+        before_node_info = _get_node_info(list(gm.graph.nodes)) if gm is not None else None
         before_time = time.perf_counter()
         result = pass_func(*args, **kwargs)
         pass_cost_time = time.perf_counter() - before_time
-        _compare_fxgraph_diff(before_gm, gm, fx_pass_name, pass_cost_time)
+        after_node_info = _get_node_info(list(gm.graph.nodes))
+        _compare_fxgraph_diff(before_node_info, after_node_info, fx_pass_name, pass_cost_time)
         return result
     else:
         return pass_func(*args, **kwargs)
 
 
-def _compare_fxgraph_diff(before: GraphModule, after: GraphModule, fx_pass_name: str, pass_cost_time=0.0) -> None:
-    if before is None or after is None:
-        logger.warning("before or after is None, skip compare fxgraph differences.")
+def _compare_fxgraph_diff(before_node_info: Dict, after_node_info: Dict, fx_pass_name: str, pass_cost_time=0.0) -> None:
+    if before_node_info is None or after_node_info is None:
+        logger.warning("The before_node_info or after_node_info is None, skip compare fxgraph differences.")
         return
-
-    before_info = _get_node_info(list(before.graph.nodes))
-    after_info = _get_node_info(list(after.graph.nodes))
 
     headers = ["name", "cnt(before)", "cnt(after)", "diff"]
 
     # node name diff
-    removed_names = list(set(before_info['node_names']) - set(after_info['node_names']))
-    added_names = list(set(after_info['node_names']) - set(before_info['node_names']))
+    removed_names = list(set(before_node_info['node_names']) - set(after_node_info['node_names']))
+    added_names = list(set(after_node_info['node_names']) - set(before_node_info['node_names']))
 
     # ops diff
-    before_ops_dict = dict(before_info['node_ops'])
-    after_ops_dict = dict(after_info['node_ops'])
+    before_ops_dict = dict(before_node_info['node_ops'])
+    after_ops_dict = dict(after_node_info['node_ops'])
     ops_diff_str = _tabulate(_merge_diff_list(before_ops_dict, after_ops_dict), headers)
 
     # targets diff
-    before_targets_dict = before_info['node_targets']
-    after_targets_dict = after_info['node_targets']
+    before_targets_dict = before_node_info['node_targets']
+    after_targets_dict = after_node_info['node_targets']
     targets_diff_str = _tabulate(_merge_diff_list(before_targets_dict, after_targets_dict), headers)
 
-    logger.debug(f"after fx graph pass({fx_pass_name}) optimization:\n" +
+    logger.debug(f"After fx graph pass({fx_pass_name}) optimization:\n" +
                   (f"    cost {pass_cost_time:.10f}s,\n" if pass_cost_time > 0 else "") +
-                 f"    before {before_info['total_count']} nodes, after {after_info['total_count']} nodes,\n"
+                 f"    before {before_node_info['total_count']} nodes, after {after_node_info['total_count']} nodes,\n"
                  f"    removed nodes: {removed_names},\n"
                  f"    added nodes: {added_names},\n"
                  f"    operations statistics:\n {ops_diff_str}\n\n"
@@ -186,7 +183,7 @@ def _get_node_info(nodes):
     for node in nodes:
         node_names.append(node.name)
         node_ops.append(node.op)
-        node_targets.append(str(node.target))
+        node_targets.append(node.target)
 
     return {
         'total_count': total_count,
@@ -243,6 +240,9 @@ def _tabulate(data: List[List], headers: Optional[List[str]] =None, indentation_
 
 def _merge_diff_list(before_dict, after_dict):
     merged_diff = []
+    sum_before = sum(before_dict.values())
+    sum_after = sum(after_dict.values())
+    merged_diff.append(["total", sum_before, sum_after, sum_after - sum_before])
     all_keys = set(before_dict.keys()).union(after_dict.keys())
     for key in all_keys:
         before_value = before_dict.get(key, 0)

@@ -32,7 +32,7 @@ def compile_static_kernel(fx_func, *args, build_dir=None, **kwargs):
 
     from torchair._utils.graph_utils import run_with_timing_if_debug
     # 1.执行单算子，用于生成算子信息json
-    run_with_timing_if_debug(_fx_func_run, "execute single operator", args, fx_func, kwargs, result_root)
+    run_with_timing_if_debug(_fx_func_run, "[static kernel] execute single operator", args, fx_func, kwargs, result_root)
 
     opcompile_dirs = [d for d in result_root.iterdir() if d.is_dir() and d.name.endswith("_opcompile")]
     if opcompile_dirs:
@@ -64,14 +64,14 @@ def compile_static_kernel(fx_func, *args, build_dir=None, **kwargs):
         "-o", str(result_root),
     ]
     try:
-        res = run_with_timing_if_debug(subprocess.run, "static compile", cmd, check=True, capture_output=True, text=True)
+        res = run_with_timing_if_debug(subprocess.run, "[static kernel] static compile", cmd, check=True, capture_output=True, text=True)
         logger.debug(f"execute op_compiler, msg: {res.stdout}")
     except subprocess.CalledProcessError as e:
         logger.warning(f"execute op_compiler error, msg: {e.stderr}")
         return
 
     # 3.安装静态kernel run包
-    run_with_timing_if_debug(install_and_sync_run_pkgs, "install static kernel run pkgs", result_root)
+    run_with_timing_if_debug(install_and_sync_run_pkgs, "[static kernel] install static kernel run pkgs", result_root)
 
 
 def _fx_func_run(args, fx_func, kwargs, result_root):

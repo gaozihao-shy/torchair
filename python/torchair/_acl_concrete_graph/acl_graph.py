@@ -17,6 +17,7 @@ from torch import nn
 from torch.fx import Node, Proxy
 from torch.fx.node import Argument, Target
 from torch.profiler import record_function
+from torch._dynamo.utils import counters
 
 from torchair.core.utils import logger
 from torchair.scope._scope_attr import guard_with_user_stream_scope
@@ -930,7 +931,7 @@ class AclGraph(object):
             logger.info('Find captured AclGraph{id: %s} of fx_graph %s with graph key {%s}.',
                         id(self.graph[graph_key]), self.name, graph_key)
             if self.is_need_to_recapture(graph_key, *args):
-                torch._dynamo.utils.counters["npugraph_ex"]["recapture_" + self._fx_graph_name + "_" + graph_key] += 1
+                counters["npugraph_ex"]["recapture_by_mutated_input_changed" + self.name] += 1
                 logger.debug('The current AclGraph needs to be recaptured for fx_graph %s with graph key {%s}.',
                              self.name, graph_key)
                 # save graph_meta, release resources after recapture
@@ -968,10 +969,14 @@ class AclGraph(object):
             logger.warning(warn_msg)
             self._fallback_to_eager = True
             self.reset_captured_graph()
+            counters["npugraph_ex"]["capture_d" + self.name] = 0
+            counters["npugraph_ex"]["recapture_by_mutated_input_changed" + self.name] = 0
             return "fallback_to_eager"
 
         # Start capture aclgraph instance when the graph key have not been compiled.
         self.compile_for_graph_key(graph_key, *args, **kwargs)
+        logger.debug(f'For graph {self.name} : the count of captures is {counters["npugraph_ex"]["capture_d" + self.name]}, '
+                     f'and count of recaptures caused by mutated inputs changed is {counters["npugraph_ex"]["recapture_by_mutated_input_changed" + self.name]}')
         if saved_acl_graph is not None:
             saved_acl_graph.reset()
 
@@ -1033,7 +1038,7 @@ class AclGraph(object):
                                                  captured_userinput_ref_with_output={},
                                                  )
         # record the captured cnt
-        torch._dynamo.utils.counters["npugraph_ex"]["capture_" + self._fx_graph_name] = len(self._graphs_meta)
+        counters["npugraph_ex"]["capture_d" + self.name] = len(self._graphs_meta)
         # record the parameter address
         for parameter_idx in self._parameter_user_inputs:
             self.graphs_meta[graph_key].captured_parameter.setdefault(parameter_idx, args[parameter_idx].data_ptr())

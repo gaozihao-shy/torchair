@@ -278,7 +278,10 @@ class AclConcreteGraph(ConcreteGraphBase):
         observer.dump_gm(self.fx_graph, "graph_after_replace_core_limit_nodes")
 
         logger.debug('after graph optimization, graph is %s', self.fx_graph.graph)
-        _compare_fxgraph_diff(aot_gm, self.fx_graph, "all npugraph_ex pass")
+        from torchair._utils.graph_utils import _get_node_info
+        before_node_info = _get_node_info(aot_gm)
+        after_node_info = _get_node_info(self.fx_graph)
+        _compare_fxgraph_diff(before_node_info, after_node_info, "all npugraph_ex pass")
 
         if self.config.debug.graph_dump.enabled:
             self.dump(self.config.debug.graph_dump.full_path(f"dynamo_optimized_{self.fx_graph_name}"))
