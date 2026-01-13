@@ -7,14 +7,9 @@ import sys
 from typing import Dict, Tuple, List
 
 import torch.utils._pytree as pytree
-from torch._inductor.lowering import lowerings
-from torch._inductor.lowering import fallback_handler
-from torch._inductor.codegen import cpu_device_op_overrides
 from torch._inductor.codegen.common import register_backend_for_device
-from torch._inductor.scheduler import Scheduler
-from torch._ops import OpOverload, OpOverloadPacket
+from torch._ops import OpOverload
 from npu_extension_for_inductor.npu import NPUScheduling, NpuWrapperCodeGen
-import npu_extension_for_inductor.config as config
 
 try:
     import torch_npu
@@ -23,6 +18,7 @@ try:
     sys.modules['torch_npu._inductor'] = None
 
     register_backend_for_device("npu", NPUScheduling, NpuWrapperCodeGen)
+    from torch._inductor.codegen import cpu_device_op_overrides
     from torch._inductor.decomposition import decompositions
     decompositions.clear()
 except ImportError:
@@ -44,6 +40,7 @@ def get_node_meta(nodes: List[torch.fx.Node]):
 
 class LowerSummary:
     def __init__(self):
+        self.enabled = os.getenv("TORCH_COMPILE_DEBUG", "0") == "1"
         self.lowered_ops = dict()
         self.fallback_ops = dict()
 
@@ -57,19 +54,27 @@ class LowerSummary:
         return key
 
     def lowered(self, node: torch.fx.Node):
+        if not self.enabled:
+            return
         key = self._node_key(node)
         self.lowered_ops[key] = self.lowered_ops.get(key, 0) + 1
 
     def fallback(self, node: torch.fx.Node, reason):
+        if not self.enabled:
+            return
         key = self._node_key(node) + f"  # reason: {reason}"
         self.fallback_ops[key] = self.fallback_ops.get(key, 0) + 1
 
     def save(self):
+        if not self.enabled:
+            return
+
         for key, count in self.lowered_ops.items():
             print(f"Lowered {count}x {key}", flush=True)
 
         for key, count in self.fallback_ops.items():
             print(f"Fallback {count}x {key}", flush=True)
+
 
 _summary = LowerSummary()
 atexit.register(lambda: _summary.save())
@@ -120,14 +125,14 @@ def _fallback_node_due_to_unsupported_type(node: torch.fx.Node, allow_cpu_inputs
             in_metas = get_node_meta(in_nodes)
             for meta in in_metas:
                 if isinstance(meta, torch._subclasses.FakeTensor) and meta.dtype in unsupport_input_dtypes:
-                    _summary.fallback(node, f"input dtype {meta.dtype} not in {unsupport_input_dtypes}")
+                    _summary.fallback(node, f"input dtype {meta.dtype} in {unsupport_input_dtypes}")
                     return True
 
         if unsupport_output_dtypes:
             out_metas = get_node_meta([node])
             for meta in out_metas:
                 if isinstance(meta, torch._subclasses.FakeTensor) and meta.dtype in unsupport_output_dtypes:
-                    _summary.fallback(node, f"output dtype {meta.dtype} not in {unsupport_output_dtypes}")
+                    _summary.fallback(node, f"output dtype {meta.dtype} in {unsupport_output_dtypes}")
                     return True
 
         fallback = orig_fn(node, allow_cpu_inputs=allow_cpu_inputs)
