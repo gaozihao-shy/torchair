@@ -1,3 +1,4 @@
+import logging
 import warnings
 from collections import OrderedDict
 from contextlib import contextmanager
@@ -248,8 +249,15 @@ class AclConcreteGraph(ConcreteGraphBase):
         # graph optimization passes here
         # Note: this pass need sample args to run in FakeTensor mode, any pass modifies ops without meta registration
         # should run after it.
-
-        compare_fxgraph_diff_if_debug(self.fx_graph.graph.eliminate_dead_code, "eliminate_dead_code")
+        before_node_info = None
+        if logger.isEnabledFor(logging.DEBUG):
+            from torchair._utils.graph_utils import _get_node_info
+            before_node_info = _get_node_info(self.fx_graph.graph.nodes)
+        self.fx_graph.graph.eliminate_dead_code()
+        if logger.isEnabledFor(logging.DEBUG):
+            from torchair._utils.graph_utils import _get_node_info
+            after_node_info = _get_node_info(self.fx_graph.graph.nodes)
+            _compare_fxgraph_diff(before_node_info, after_node_info, "eliminate_dead_code")
         observer.dump_gm(self.fx_graph, "graph_after_eliminate_dead_code")
 
         if not self.config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass:
@@ -278,10 +286,11 @@ class AclConcreteGraph(ConcreteGraphBase):
         observer.dump_gm(self.fx_graph, "graph_after_replace_core_limit_nodes")
 
         logger.debug('after graph optimization, graph is %s', self.fx_graph.graph)
-        from torchair._utils.graph_utils import _get_node_info
-        before_node_info = _get_node_info(aot_gm)
-        after_node_info = _get_node_info(self.fx_graph)
-        _compare_fxgraph_diff(before_node_info, after_node_info, "all npugraph_ex pass")
+        if logger.isEnabledFor(logging.DEBUG):
+            from torchair._utils.graph_utils import _get_node_info
+            before_node_info = _get_node_info(aot_gm.graph.nodes)
+            after_node_info = _get_node_info(self.fx_graph.graph.nodes)
+            _compare_fxgraph_diff(before_node_info, after_node_info, "all npugraph_ex pass")
 
         if self.config.debug.graph_dump.enabled:
             self.dump(self.config.debug.graph_dump.full_path(f"dynamo_optimized_{self.fx_graph_name}"))

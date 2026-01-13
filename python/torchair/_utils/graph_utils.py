@@ -176,6 +176,7 @@ def _compare_fxgraph_diff(before_node_info: Dict, after_node_info: Dict, fx_pass
 
 
 def _get_node_info(nodes):
+    import types
     total_count = len(nodes)
     node_names = []
     node_ops = []
@@ -183,7 +184,7 @@ def _get_node_info(nodes):
     for node in nodes:
         node_names.append(node.name)
         node_ops.append(node.op)
-        node_targets.append(node.target)
+        node_targets.append(node._pretty_print_target(node.target))
 
     return {
         'total_count': total_count,
