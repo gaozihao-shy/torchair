@@ -232,9 +232,10 @@ class ASCGraph:
         var_name = var_name or self.name
         graph = IndentedBuffer()
         # Head graph define
-        graph.writeline(f"'''")
-        graph.splice(str(self.hint_str))
-        graph.writeline(f"'''")
+        if var_name != "cache_hint":
+            graph.writeline(f"'''")
+            graph.splice(str(self.hint_str))
+            graph.writeline(f"'''")
         graph.writeline(f"{var_name} = ascir.HintGraph('{var_name}')")
         # Size var and axis
         self.size_vars = sorted(list(self.size_vars))
