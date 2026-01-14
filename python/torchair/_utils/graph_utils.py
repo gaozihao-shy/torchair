@@ -118,17 +118,23 @@ def _find_mutated_user_inputs(gm: fx.GraphModule):
 
     return [arg for arg in inplace_node_args_list if arg in placeholder_args]
 
-
-def run_with_timing_if_debug(func: Callable, phase_name, *args, **kwargs):
-    if logger.isEnabledFor(logging.DEBUG):
-        start_time = time.perf_counter()
-        result = func(*args, **kwargs)
-        cost_time = time.perf_counter() - start_time
-        logger.debug(f"The operation of phase [{phase_name}](function name: {func.__name__}) cost {cost_time:.10f}s.")
-        return result
-    else:
-        return func(*args, **kwargs)
-
+def run_with_timing_if_debug(phase_name: str = None):
+    def decorator(func):
+        def wrapper(*args, **kwargs):
+            effective_phase_name = phase_name if phase_name is not None else func.__name__
+            if logger.isEnabledFor(logging.DEBUG):
+                start_time = time.perf_counter()
+                result = func(*args, **kwargs)
+                cost_time = time.perf_counter() - start_time
+                logger.debug(
+                    f"The operation of phase [{effective_phase_name}](function name: {func.__name__}) cost {cost_time:.10f}s.")
+                return result
+            else:
+                return func(*args, **kwargs)
+        import functools
+        functools.update_wrapper(wrapper, func)
+        return wrapper
+    return decorator
 
 def compare_fxgraph_diff_if_debug(pass_func: Callable, fx_pass_name: str, *args, **kwargs):
     if logger.isEnabledFor(logging.DEBUG):

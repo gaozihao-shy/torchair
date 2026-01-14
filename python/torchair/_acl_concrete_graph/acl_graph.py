@@ -22,6 +22,7 @@ from torch._dynamo.utils import counters
 from torchair.core.utils import logger
 from torchair.scope._scope_attr import guard_with_user_stream_scope
 from torchair._utils.graph_transform_observer import DebugContext
+from torchair._utils.graph_utils import run_with_timing_if_debug
 from torchair._acl_concrete_graph.utils import reconstruct_args_kwargs, timer, is_inputs_base_format
 from torchair._acl_concrete_graph.utils import (debug_mem_state, LazyMessage, WeakRef, GraphMeta, get_tensor_metadata,
                                                 reconstruct_from_tensor_metadata, reconstruct_args_kwargs)
@@ -256,6 +257,7 @@ def gen_unupdate_input_func(unupdated_input_index: List):
     return gen_unupdated_input_key
 
 
+@run_with_timing_if_debug("[npugraph_ex] generate graph_key")
 def get_unupdated_input_fn(unupdated_sym_input_index, parameter_user_inputs, config):
     enable_parameter_frozen = "frozen_parameter" in config.keys() and config["frozen_parameter"] == "1"
     if enable_parameter_frozen or parameter_user_inputs is None or len(parameter_user_inputs) == 0:
@@ -476,6 +478,7 @@ def get_updated_ops_rulers_param(graph_module: torch.fx.GraphModule, meta_inputs
     return ops_update_rulers, need_updated_ops
 
 
+@run_with_timing_if_debug("[npugraph_ex] get updated params")
 def get_updated_ops_fn(ops_update_rulers):
     # no need to check all sym input must be in updated param indexes.
     return gen_updated_input_func(ops_update_rulers)
@@ -543,8 +546,7 @@ class CapturedGraphUpdateAndReplay(nn.Module):
             logger.info(f"Update the stream for parameter, replay stream id: {replay_stream_id}, "
                         f"update stream id: {self.__class__._update_stream.stream_id}.")
 
-        from torchair._utils.graph_utils import run_with_timing_if_debug
-        updated_params = run_with_timing_if_debug(self._updated_input_func, "get updated params",*args, **kwargs)
+        updated_params = self._updated_input_func(*args, **kwargs)
         logger.debug("In AclGraph running, all updated op_name and param: %s.", updated_params)
         if len(updated_params) == 0:
             return
@@ -802,8 +804,7 @@ class AclGraph(object):
                 return self.fx_run_eagerly(*args, **kwargs)
 
         # input process
-        from torchair._utils.graph_utils import run_with_timing_if_debug
-        run_with_timing_if_debug(self.process_input, "process input", fn_key, *args)
+        self.process_input(fn_key, *args)
 
         # run/replay
         with record_function("acl_graph_replay"):
@@ -925,8 +926,7 @@ class AclGraph(object):
 
         saved_acl_graph = None
         # get graph key based on unupdated sym input shape or value
-        from torchair._utils.graph_utils import run_with_timing_if_debug
-        graph_key = run_with_timing_if_debug(self._unupdated_input_func, "generate graph_key", *args, **kwargs)
+        graph_key = self._unupdated_input_func(*args, **kwargs)
         if graph_key in self._graphs_meta.keys():
             logger.info('Find captured AclGraph{id: %s} of fx_graph %s with graph key {%s}.',
                         id(self.graph[graph_key]), self.name, graph_key)
@@ -969,13 +969,13 @@ class AclGraph(object):
             logger.warning(warn_msg)
             self._fallback_to_eager = True
             self.reset_captured_graph()
-            counters["npugraph_ex"]["capture_d" + self.name] = 0
-            counters["npugraph_ex"]["recapture_by_mutated_input_changed" + self.name] = 0
+            counters["npugraph_ex"]["captured_" + self.name] = 0
+            counters["npugraph_ex"]["recapture_due_to_mutated_input_change" + self.name] = 0
             return "fallback_to_eager"
 
         # Start capture aclgraph instance when the graph key have not been compiled.
         self.compile_for_graph_key(graph_key, *args, **kwargs)
-        logger.debug(f'For graph {self.name} : the count of captures is {counters["npugraph_ex"]["capture_d" + self.name]}, '
+        logger.debug(f'For graph {self.name} : the count of captures is {counters["npugraph_ex"]["captured_" + self.name]}, '
                      f'and count of recaptures caused by mutated inputs changed is {counters["npugraph_ex"]["recapture_by_mutated_input_changed" + self.name]}')
         if saved_acl_graph is not None:
             saved_acl_graph.reset()
@@ -1038,7 +1038,7 @@ class AclGraph(object):
                                                  captured_userinput_ref_with_output={},
                                                  )
         # record the captured cnt
-        counters["npugraph_ex"]["capture_d" + self.name] = len(self._graphs_meta)
+        counters["npugraph_ex"]["captured_" + self.name] = len(self._graphs_meta)
         # record the parameter address
         for parameter_idx in self._parameter_user_inputs:
             self.graphs_meta[graph_key].captured_parameter.setdefault(parameter_idx, args[parameter_idx].data_ptr())
@@ -1191,6 +1191,7 @@ class AclGraph(object):
 
         return captured_outputs
 
+    @run_with_timing_if_debug("[npugraph_ex] process input")
     def process_input(self, graph_key, *args: Any):
         # reconstruct inputs
         # Does it has to enable_mempool_reuse when reuse inputs? - No
