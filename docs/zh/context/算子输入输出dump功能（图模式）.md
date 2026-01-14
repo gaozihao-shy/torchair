@@ -240,3 +240,33 @@ opt_model = torch.compile(model, backend=npu_backend)
 ## 解析dump数据文件
 
 dump文件无法通过文本工具直接查看其内容，建议先将dump文件转换为numpy格式文件，再通过numpy官方提供的能力转为txt文档进行查看。详细操作指导请参考《CANN 精度调试工具用户指南》中“查看dump数据文件”章节。
+
+## 使用torchair.scope.data_dump()接口dump
+按照如下示例可以配合config.dump_config.dump_layer来在脚本中配置需要dump的算子，即dump add和sub算子：
+```python
+import torch
+import torchair
+import logging
+from torchair import logger
+logger.setLevel(logging.DEBUG)
+
+class Network(torch.nn.Module):
+    def __init__(self):
+        super().__init__()
+
+    def forward(self, data0, data1):
+        add_01 = torch.add(data0, data1)
+        with torchair.scope.data_dump():
+            sub_01 = torch.sub(data0, data1)
+        return add_01, sub_01
+
+input0 = torch.randn(2, 2, dtype=torch.float16).npu()
+input1 = torch.randn(2, 2, dtype=torch.float16).npu()
+config = torchair.CompilerConfig()
+config.dump_config.enable_dump = True
+config.dump_config.dump_layer = " Add "
+npu_backend = torchair.get_npu_backend(compiler_config=config)
+npu_mode = Network().npu()
+npu_mode = torch.compile(npu_mode, fullgraph=True, backend=npu_backend, dynamic=False)
+npu_out = npu_mode(input0, input1)
+```
