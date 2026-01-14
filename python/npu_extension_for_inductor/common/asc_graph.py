@@ -123,7 +123,7 @@ class _Op(_Track):
 
 
 class ASCGraph:
-    def __init__(self, *, name="graph"):
+    def __init__(self, *, name="graph", hint_str=None):
         super().__init__()
         self.name = name
         self._op_count: Dict[str:int] = defaultdict(lambda: 0)
@@ -138,6 +138,7 @@ class ASCGraph:
         self.unsupported_ops: Set[str] = set()
         self.fallback_ops: Set[str] = set()
         self._current_loop: Optional[DenseLoop] = None
+        self.hint_str = hint_str
 
     @property
     def unsupported_reason(self):
@@ -231,6 +232,9 @@ class ASCGraph:
         var_name = var_name or self.name
         graph = IndentedBuffer()
         # Head graph define
+        graph.writeline(f"'''")
+        graph.splice(str(self.hint_str))
+        graph.writeline(f"'''")
         graph.writeline(f"{var_name} = ascir.HintGraph('{var_name}')")
         # Size var and axis
         self.size_vars = sorted(list(self.size_vars))

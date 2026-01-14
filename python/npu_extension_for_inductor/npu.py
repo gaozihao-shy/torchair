@@ -177,12 +177,13 @@ class NPUKernel(Kernel):
         return name
 
     @contextlib.contextmanager
-    def new_subgraph(self, free_symbols: Set[str], asc_axis: List[sympy.Symbol], asc_axis_range: List[sympy.Expr]):
+    def new_subgraph(self, free_symbols: Set[str], asc_axis: List[sympy.Symbol], asc_axis_range: List[sympy.Expr], *,
+                     hint_str=None):
         if not asc_axis:
             asc_axis = [sympy.Symbol("z0")]
             asc_axis_range = [1]
         loop = DenseLoop(axis=asc_axis, size=asc_axis_range)
-        self._subgraphs.append(ASCGraph(name=f"graph{len(self._subgraphs)}"))
+        self._subgraphs.append(ASCGraph(name=f"graph{len(self._subgraphs)}", hint_str=hint_str))
         self.graph.set_current_loop(loop)
         for axis, axis_range in zip(asc_axis, asc_axis_range):
             self.graph.axis(axis.name, axis_range)
@@ -215,7 +216,8 @@ class NPUKernel(Kernel):
                     asc_axis.append(var_to_asc_axis[var])
                     asc_axis_range.append(V.graph.sizevars.simplify(body.var_ranges[var]))
 
-                with self.set_current_node(node), self.new_subgraph(sorted(free_symbols), asc_axis, asc_axis_range):
+                with self.set_current_node(node), self.new_subgraph(sorted(free_symbols), asc_axis, asc_axis_range,
+                                                                    hint_str='\n'.join(_node_label(node))):
                     node.run(*axis_indexings)
                     logging.info(f"{self.graph.name} reads {self.graph.inputs} and writes {self.graph.outputs}")
 
@@ -591,7 +593,7 @@ def _node_comment(node: Union[BaseSchedulerNode, List[BaseSchedulerNode]]):
 def _node_label(node: SchedulerNode):
     lines = [f"<Node %{node.node.name}% body>:"]
     lines.extend(_node_comment(node))
-    lines.extend(node._body.debug_str().split("\n"))
+    lines.extend(node.debug_str().split("\n"))
     lines = [l for l in lines if l]
     return lines
 
