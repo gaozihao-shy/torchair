@@ -23,7 +23,6 @@ from torch._inductor.utils import get_kernel_metadata, get_fused_kernel_name
 from torch._inductor.virtualized import V
 from torch._inductor.codegen.common import IndentedBuffer, Kernel
 from npu_extension_for_inductor.common.symbols import AscExpr, Loop, DenseLoop
-from npu_extension_for_inductor.common.utils import TypeUtils
 from npu_extension_for_inductor.common.asc_graph import _Tensor, _Scalar
 from npu_extension_for_inductor import asc_ops as ir
 from npu_extension_for_inductor.asc_overrides import NPUOverrides

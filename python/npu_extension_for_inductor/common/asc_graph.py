@@ -1,6 +1,7 @@
 import sympy
 from collections import defaultdict
 import itertools
+import torch
 from typing import Dict, List, Set, Any, Optional
 
 from torch._inductor.utils import IndentedBuffer
@@ -8,7 +9,7 @@ from torch._inductor.codegen.common import CSEVariable
 from torch._inductor.virtualized import V
 from torch.utils._sympy.value_ranges import ValueRanges
 from npu_extension_for_inductor.common.symbols import Loop, AscExpr, DenseLoop
-from npu_extension_for_inductor.common.utils import StrRep, TypeUtils
+from npu_extension_for_inductor.common.utils import StrRep
 from npu_extension_for_inductor.common.symbols import Loop
 
 
@@ -45,9 +46,6 @@ class _Tensor(CSEVariable):
         self.op: _Op = v.parent
         self._v = v
 
-    def set_dtype(self, dtype):
-        self._v.dtype = TypeUtils.torch_to_asc(dtype)
-
     def as_loop(self, loop: Loop):
         self._v.axis = loop.asc_axis
         self._v.size = loop.asc_size
@@ -83,6 +81,12 @@ class _Op(_Track):
         self.__dict__['_op'] = type
         self.__dict__['private_attrs'] = {}
 
+    @staticmethod
+    def as_asc_attr(v):
+        if isinstance(v, torch.dtype):
+            return str(v).replace('torch.', 'ascir.dtypes.').replace('bool', 'uint8').replace('bfloat16', 'bf16')
+        return repr(v)
+
     @property
     def op_type(self):
         return self._op
@@ -114,7 +118,7 @@ class _Op(_Track):
         buffer = IndentedBuffer()
         buffer.writeline(f"{self.name} = ascir.ops.{self._op}('{graph}/{self.name}', {graph})")
         for k, v in self.attrs.items():
-            buffer.writeline(f"{k} = {repr(v)}")
+            buffer.writeline(f"{k} = {self.as_asc_attr(v)}")
         return buffer.getvalue()
 
 

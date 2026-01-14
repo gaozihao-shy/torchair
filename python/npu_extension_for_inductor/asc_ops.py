@@ -1,7 +1,6 @@
 from typing import List
 import torch
 from torch._inductor.virtualized import V
-from npu_extension_for_inductor.common.utils import TypeUtils
 from npu_extension_for_inductor.common.asc_graph import _Tensor, _Op, ASCGraph
 
 
@@ -19,8 +18,6 @@ class _AscOpWrapper:
             tensor.as_loop(loop)
 
     def __call__(self, *args, loop=None, **kwargs):
-        args = [TypeUtils.torch_to_asc(arg) if isinstance(arg, torch.dtype) else arg for arg in args]
-        kwargs = {k: TypeUtils.torch_to_asc(v) if isinstance(v, torch.dtype) else v for k, v in kwargs.items()}
         graph: ASCGraph = V.kernel.graph
         cache_key = f"{self._op}({args},{loop},{kwargs})"
         if cache_key in graph.op_cache:

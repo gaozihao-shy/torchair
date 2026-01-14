@@ -77,21 +77,6 @@ class StrRep:
         return self.value == value
 
 
-class TypeUtils:
-    @classmethod
-    def torch_to_acl(cls, dtype):
-        return _torch_type_to_type(dtype, "acl")
-
-    @classmethod
-    def torch_to_asc(cls, dtype):
-        if dtype is None or not isinstance(dtype, torch.dtype):
-            return dtype
-        type_str = str(dtype).split('torch.')[-1]
-        type_str = 'uint8' if type_str == 'bool' else type_str  # bool is uint8 in asc
-        type_str = 'bf16' if type_str == 'bfloat16' else type_str  # bfloat16 is bf16 in asc
-        return StrRep(f"ascir.dtypes.{type_str}", type_str)
-
-
 def camel_to_snake(name):
     s1 = re.sub('(.)([A-Z][a-z]+)', r'\1_\2', name)
     return re.sub('([a-z0-9])([A-Z])', r'\1_\2', s1).lower()

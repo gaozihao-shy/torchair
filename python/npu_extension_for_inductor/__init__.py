@@ -8,6 +8,7 @@ from typing import Dict, Tuple, List
 
 import torch.utils._pytree as pytree
 from torch._inductor.codegen.common import register_backend_for_device
+from torch._inductor import graph as torch__inductor_graph
 from torch._ops import OpOverload
 from npu_extension_for_inductor.npu import NPUScheduling, NpuWrapperCodeGen
 
@@ -109,7 +110,7 @@ _lowering_whitelist: Dict[OpOverload, Tuple[Tuple[torch.dtype], Tuple[torch.dtyp
 }
 
 
-@patch_fn(torch._inductor.graph, "fallback_node_due_to_unsupported_type")
+@patch_fn(torch__inductor_graph, "fallback_node_due_to_unsupported_type")
 def _fallback_node_due_to_unsupported_type(node: torch.fx.Node, allow_cpu_inputs=True, *, orig_fn=None):
     if isinstance(node.target, (torch._ops.OpOverload, torch._ops.HigherOrderOperator)):
         if _lowering_whitelist and node.target not in _lowering_whitelist:
