@@ -228,13 +228,13 @@ class ASCGraph:
         from npu_extension_for_inductor.common.debug import make_graph_dot
         return make_graph_dot(self)
 
-    def codegen(self, var_name=None) -> IndentedBuffer:
+    def codegen(self, var_name=None, with_hint=False) -> IndentedBuffer:
         var_name = var_name or self.name
         graph = IndentedBuffer()
         # Head graph define
-        if var_name != "cache_hint":
+        if with_hint and self.hint_str is not None:
             graph.writeline(f"'''")
-            graph.splice(str(self.hint_str))
+            graph.splice(self.hint_str)
             graph.writeline(f"'''")
         graph.writeline(f"{var_name} = ascir.HintGraph('{var_name}')")
         # Size var and axis
@@ -282,7 +282,7 @@ class FusedASCGraph:
 
         for graph in self._subgraphs:
             fused_graph.writeline(f"# {'-' * 20 + graph.name + '-' * 20}")
-            graph_def = graph.codegen(f'{graph.name}_hint')
+            graph_def = graph.codegen(f'{graph.name}_hint', with_hint=var_name != "cache_hint")
             fused_graph.splice(graph_def)
 
         fused_graph.writeline(f"# {'-' * 20 + var_name + '-' * 20}")

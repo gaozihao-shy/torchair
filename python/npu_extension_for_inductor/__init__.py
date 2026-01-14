@@ -4,6 +4,7 @@ import os
 import torch
 import re
 import sys
+import itertools
 from typing import Dict, Tuple, List
 
 import torch.utils._pytree as pytree
@@ -122,17 +123,26 @@ def _fallback_node_due_to_unsupported_type(node: torch.fx.Node, allow_cpu_inputs
             _summary.fallback(node, f"DONT_LOWERING_ME={_done_lowering_me} active")
             return True
 
+        in_nodes = [n for n in pytree.arg_tree_leaves(*node.args, **node.kwargs) if isinstance(n, torch.fx.Node)]
+        in_metas = get_node_meta(in_nodes)
+        out_metas = get_node_meta([node])
+
+        for meta in itertools.chain(in_metas, out_metas):
+            if not isinstance(meta, torch._subclasses.FakeTensor):
+                continue
+            for expr in itertools.chain(meta.shape, meta.stride()):
+                if any([v in str(expr) for v in ('ModularIndex', 'Max', 'Min')]):
+                    _summary.fallback(node, f"unsupported shape/stride expr {expr} with ['ModularIndex', 'Max', 'Min']")
+                    return True
+
         unsupport_input_dtypes, unsupport_output_dtypes = _lowering_whitelist.get(node.target, alltypes())
         if unsupport_input_dtypes:
-            in_nodes = [n for n in pytree.arg_tree_leaves(*node.args, **node.kwargs) if isinstance(n, torch.fx.Node)]
-            in_metas = get_node_meta(in_nodes)
             for meta in in_metas:
                 if isinstance(meta, torch._subclasses.FakeTensor) and meta.dtype in unsupport_input_dtypes:
                     _summary.fallback(node, f"input dtype {meta.dtype} in {unsupport_input_dtypes}")
                     return True
 
         if unsupport_output_dtypes:
-            out_metas = get_node_meta([node])
             for meta in out_metas:
                 if isinstance(meta, torch._subclasses.FakeTensor) and meta.dtype in unsupport_output_dtypes:
                     _summary.fallback(node, f"output dtype {meta.dtype} in {unsupport_output_dtypes}")
