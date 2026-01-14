@@ -114,12 +114,12 @@ def async_compile(executor: Optional[AsyncCompile], artifacts: Dict[str, str]):
     launcher = _get_wrapper_lib(artifacts)
     asserts_base = _get_asserts_base()
     if config.compile_threads > 1 and executor is not None:
-        logging.info("Async compile for %s", launcher)
+        logging.debug("Async compile for %s", launcher)
         future = executor.process_pool().submit(_aclnn_compiler.compile_ascendc,
                                                 artifacts, os.path.dirname(launcher), asserts_base)
         return _AscendcFeature(future, launcher)
     else:
-        logging.info("Sync compile for %s", launcher)
+        logging.debug("Sync compile for %s", launcher)
         _aclnn_compiler.compile_ascendc(artifacts, os.path.dirname(launcher), asserts_base)
         return _NpuInductorKernel(launcher)
 
@@ -130,7 +130,7 @@ def async_compile_pgo(executor: Optional[AsyncCompile], artifacts: Dict[str, str
     launcher = _get_pgo_lib(artifacts)
     asserts_base = _get_asserts_base()
 
-    logging.info("PGO compile for %s", launcher)
+    logging.debug("PGO compile for %s", launcher)
     _aclnn_compiler.compile_ascendc(artifacts, os.path.dirname(launcher), asserts_base, True, True)
     return _NpuInductorPgo(launcher)
 

@@ -219,7 +219,7 @@ class NPUKernel(Kernel):
                 with self.set_current_node(node), self.new_subgraph(sorted(free_symbols), asc_axis, asc_axis_range,
                                                                     hint_str='\n'.join(_node_label(node))):
                     node.run(*axis_indexings)
-                    logging.info(f"{self.graph.name} reads {self.graph.inputs} and writes {self.graph.outputs}")
+                    logging.debug(f"{self.graph.name} reads {self.graph.inputs} and writes {self.graph.outputs}")
 
         if hasattr(self, 'removed_buffers') and hasattr(V.graph, 'removed_buffers'):
             V.graph.removed_buffers |= self.removed_buffers
@@ -436,9 +436,9 @@ class NPUKernel(Kernel):
         if dtype == torch.bfloat16:
             load = ir.cast(load, dst=torch.float32)
 
-        logging.info("Road for %s from %s to %s", index, loop, self.contiguous_loop)
+        logging.debug("Road for %s from %s to %s", index, loop, self.contiguous_loop)
         for op in road:
-            logging.info("  %s from %s to %s", op.kind, op.src, op.dst)
+            logging.debug("  %s from %s to %s", op.kind, op.src, op.dst)
             load = getattr(ir, op.kind)(load, loop=op.dst)
         return load
 
