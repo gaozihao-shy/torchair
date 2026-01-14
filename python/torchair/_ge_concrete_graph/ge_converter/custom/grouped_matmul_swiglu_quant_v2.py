@@ -19,6 +19,7 @@ TORCH_INT8 = 1
 FLOAT4_E2M1 = 296
 FLOAT4_E1M2 = 297
 
+# 将ir转成ge图  HI8需要做转化，从uint8转成HFI8，直接复用。
 
 def fill_empty_tensorlist(input_data, desired_dtype):
     if input_data is None:

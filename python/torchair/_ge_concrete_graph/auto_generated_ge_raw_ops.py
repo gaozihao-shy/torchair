@@ -82149,6 +82149,7 @@ def RecurrentGatedDeltaRule(
     return out, stateOut
 
 
+# 增加新的类型
 # This api is auto-generated from IR GroupedMatmulSwigluQuant
 @auto_convert_to_tensor([False, False, False, True, True, True, False, False],
                         [False, False, False, False, False, False, True, True])
@@ -82223,11 +82224,11 @@ def GroupedMatmulSwigluQuantV2(x: Tensor,
         outputs=outputs,
         dependencies=dependencies,
         ir=IrDef("GroupedMatmulSwigluQuantV2")\
-        .input("x", "DT_INT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_FLOAT4_E2M1, DT_FLOAT4_E1M2")\
+        .input("x", "DT_INT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_FLOAT4_E2M1, DT_FLOAT4_E1M2, DT_HIFLOAT8")\
         .input("x_scale", "DT_FLOAT, DT_FLOAT8_E8M0")\
         .input("group_list", "DT_INT64")\
-        .dynamic_input("weight", "DT_INT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_FLOAT4_E2M1, DT_FLOAT4_E1M2")\
-        .dynamic_input("weight_scale", "DT_FLOAT, DT_FLOAT8_E8M0")\
+        .dynamic_input("weight", "DT_INT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_FLOAT4_E2M1, DT_FLOAT4_E1M2, DT_HIFLOAT8")\
+        .dynamic_input("weight_scale", "DT_FLOAT, DT_FLOAT8_E8M0, DT_BFLOAT16, DT_FLOAT16")\
         .dynamic_input("weight_assist_matrix", "DT_FLOAT")\
         .optional_input("bias", "DT_FLOAT")\
         .optional_input("smooth_scale", "DT_FLOAT")\
@@ -82238,7 +82239,7 @@ def GroupedMatmulSwigluQuantV2(x: Tensor,
         .attr("transpose_weight", attr.Bool(False))\
         .attr("group_list_type", attr.Int(0))\
         .attr("tuning_config", attr.ListInt([0]))\
-        .output("y", "DT_INT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_FLOAT4_E2M1, DT_FLOAT4_E1M2")\
+        .output("y", "DT_INT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_FLOAT4_E2M1, DT_FLOAT4_E1M2, DT_HIFLOAT8")\
         .output("y_scale", "DT_FLOAT, DT_FLOAT8_E8M0")
     )
 
