@@ -117,7 +117,6 @@ typedef int64_t (*LaunchFuncType)({', '.join(launch_signature)});
 typedef int64_t (*PGOTilingFuncType)({', '.join(pgo_tiling_signature)});
 static TilingFuncType tiling_fn = reinterpret_cast<TilingFuncType>(GetFunc("AutofuseTiling"));
 static LaunchFuncType launch_fn = reinterpret_cast<LaunchFuncType>(GetFunc("AutofuseLaunch"));
-static PGOTilingFuncType pgo_tiling_fn = reinterpret_cast<PGOTilingFuncType>(GetFunc("PgoAutofuseTiling"));
 const static bool pgo_enable = std::getenv("EXPERIMENTAL_AUTOFUSE_PGO") != nullptr;
 
 extern "C" int wrapper({signature}) {{
@@ -125,13 +124,17 @@ extern "C" int wrapper({signature}) {{
     uint32_t workspace_size = 0;
     uint32_t block_dim = 0;
     int64_t result = 0;
-    if (tiling_fn == nullptr || launch_fn == nullptr || ((pgo_tiling_fn == nullptr) && pgo_enable)) {{
+    if (tiling_fn == nullptr || launch_fn == nullptr) {{
         if (tiling_fn == nullptr) std::cerr << "{graph.name} kernel tiling func not found" << std::endl;
         if (launch_fn == nullptr) std::cerr << "{graph.name} kernel launch func not found" << std::endl;
-        if (pgo_tiling_fn == nullptr) std::cerr << "{graph.name} kernel pgo tiling func not found" << std::endl;
         return -1;
     }}
     if (pgo_enable) {{
+        static PGOTilingFuncType pgo_tiling_fn = reinterpret_cast<PGOTilingFuncType>(GetFunc("AutofuseTilingWithConfig"));
+        if (pgo_tiling_fn == nullptr) {{
+            std::cerr << "{graph.name} kernel pgo tiling func not found" << std::endl;
+            return -1;
+        }}
         result = pgo_tiling_fn((char *)config_file, {', '.join(tiling_args + ["&tiling_data", "&workspace_size", "&block_dim", "nullptr"])});
     }} else {{
         result = tiling_fn({', '.join(tiling_args + ["&tiling_data", "&workspace_size", "&block_dim", "nullptr"])});
@@ -300,7 +303,7 @@ void UserBufferRequest(uint8_t **buffer, size_t *size, size_t *maxNumRecords) {{
 }}
 
 void UserBufferComplete(uint8_t *buffer, size_t size, size_t validSize) {{
-    DLOG() << "[mspti] UserBufferComplete, address: " << reinterpret_cast<uintptr_t>(buffer) << ", size: " << size 
+    DLOG() << "[mspti] UserBufferComplete, address: " << reinterpret_cast<uintptr_t>(buffer) << ", size: " << size
     << ", valid size: " << validSize << std::endl;
     if (validSize > 0) {{
         msptiActivity *pRecord = NULL;
@@ -347,10 +350,10 @@ int ProfilingBatchProcess({', '.join(pgo_signature)}, uint32_t workspace_size, s
     g_profiling_map.clear();
     msptiSubscriberHandle subscriber;
     SetUpMspti(&subscriber);
-    
+
     static int64_t count = 0;
     count++;
-    
+
     int64_t result = 0;
     for (auto it = begin; it != end; ++it) {{
         it->best_perf = DBL_MAX;
@@ -364,7 +367,7 @@ int ProfilingBatchProcess({', '.join(pgo_signature)}, uint32_t workspace_size, s
             }}
         }}
     }}
-    
+
     result = aclrtSynchronizeStream(stream);
     if (result != 0) {{
         std::cerr << "[PGO] {graph.name} ProfilingBatchProcess sync stream failed" << std::endl;
@@ -372,19 +375,19 @@ int ProfilingBatchProcess({', '.join(pgo_signature)}, uint32_t workspace_size, s
         return -1;
     }}
     TearDownMspti(&subscriber);
-    
+
     int flush_count = 0;
     while (g_profiling_map.size() < batch_size * loop && flush_count < max_flush_times) {{
         flush_count++;
         std::this_thread::sleep_for(std::chrono::milliseconds(10 * flush_count));
         msptiActivityFlushAll(1);
     }}
-    
+
     if (g_profiling_map.size() != batch_size * loop) {{
         std::cerr << "[PGO] {graph.name} map size " << g_profiling_map.size() << " not equals to loop * batch_size " << batch_size * loop << std::endl;
         return -1;
     }}
-    
+
     auto it = g_profiling_map.begin();
     for (uint64_t i = 0; i < batch_size; ++i) {{
         int total_duration = 0;
@@ -488,7 +491,7 @@ extern "C" int pgo({signature}) {{
         if (wrapper_fn == nullptr) std::cerr << "[PGO] {graph.name} wrapper func not found" << std::endl;
         return -1;
     }}
-    
+
     stream = GetStream(stream);
     if (stream == nullptr) {{
         std::cerr << "{graph.name} kernel get stream failed" << std::endl;
