@@ -102,14 +102,14 @@ GE图模式在Stream级控核的基础上还提供了全局级别控核（Sessio
 
 - **计算算子**：
 - Ascend C算子：AI Core、AI Vector算子控核生效，AI CPU算子不生效。
-    
+  
 - TBE算子：AI Vector算子控核生效。
-    
+  
 - ATB算子：控核不生效。
-    
+  
 - **通信算子**：
 - HCCL算子：AI Vector算子控核生效，AI CPU算子不生效。
-    
+  
 - MC2算子：AI Vector算子控核生效。
 
 ### aclgraph与静态Kernel共同使能

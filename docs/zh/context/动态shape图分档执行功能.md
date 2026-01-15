@@ -63,7 +63,7 @@
 
 2.  （可选）在模型脚本中设置动态分档的组合模式。<a name="li2"></a>
 
-    通过[torchair.get\_npu\_backend](get_npu_backend.md)中compiler\_config配置，示例如下，仅供参考不支持直接拷贝运行，参数介绍参见下表。
+    通过[torchair.get\_npu\_backend](get_npu_backend.md)中compiler\_config配置，示例如下，仅供参考不支持直接拷贝运行，参数说明如下表。
 
     ```
     import torch_npu, torchair

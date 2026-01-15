@@ -35,7 +35,7 @@
 1.  用户自行分析模型脚本中需要指定核数的算子。
 2. 配置全局核数。
 
-   该功能通过[torchair.get\_npu\_backend](get_npu_backend.md)中compiler\_config配置来指定全局核数，示例如下，参数介绍参见下表。
+   该功能通过[torchair.get\_npu\_backend](get_npu_backend.md)中compiler\_config配置来指定全局核数，示例如下，参数说明如下表。
 
    ```python
    import torch_npu, torchair

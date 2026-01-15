@@ -41,7 +41,7 @@
 
     \$\{local\_world\_size\}表示单机上实际运行的进程数，取值是自然数。
 
-2.  通过[torchair.get\_npu\_backend](get_npu_backend.md)中compiler\_config配置本功能，示例如下，仅供参考不支持直接拷贝运行，参数介绍参见下表。
+2.  通过[torchair.get\_npu\_backend](get_npu_backend.md)中compiler\_config配置本功能，示例如下，仅供参考不支持直接拷贝运行，参数说明如下表。
 
     ```python
     import torch_npu, torchair

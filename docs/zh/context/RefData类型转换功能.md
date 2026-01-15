@@ -16,7 +16,7 @@
 
 -   **对于在线推理场景**
 
-    先使用torch.compile进行图编译，再进行图执行。此场景下需通过[torchair.get\_npu\_backend](get_npu_backend.md)中compiler\_config配置，示例如下，仅供参考不支持直接拷贝运行，参数介绍参见下表。
+    先使用torch.compile进行图编译，再进行图执行。此场景下需通过[torchair.get\_npu\_backend](get_npu_backend.md)中compiler\_config配置，示例如下，仅供参考不支持直接拷贝运行，参数说明如下表。
 
     ```python
     import torch_npu

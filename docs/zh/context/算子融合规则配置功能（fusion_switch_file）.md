@@ -74,7 +74,7 @@
 
 2.  使能算子融合规则配置文件。
 
-    该配置文件通过[torchair.get\_npu\_backend](get_npu_backend.md)中compiler\_config参数配置生效，示例如下，参数介绍参见下表。
+    该配置文件通过[torchair.get\_npu\_backend](get_npu_backend.md)中compiler\_config参数配置生效，示例如下，参数说明如下表。
 
     ```python
     import torch_npu, torchair
