@@ -1,5 +1,6 @@
 __all__ = []
 
+
 class _NpuGraphExConfig:
     """
     Config for NpuGraphEx option
