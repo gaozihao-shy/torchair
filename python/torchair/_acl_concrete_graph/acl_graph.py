@@ -970,14 +970,12 @@ class AclGraph(object):
             logger.warning(warn_msg)
             self._fallback_to_eager = True
             self.reset_captured_graph()
-            counters["npugraph_ex"]["captured_" + self.name] = 0
-            counters["npugraph_ex"]["recapture_due_to_mutated_input_change_" + self.name] = 0
             return "fallback_to_eager"
 
         # Start capture aclgraph instance when the graph key have not been compiled.
         self.compile_for_graph_key(graph_key, *args, **kwargs)
         logger.debug(f'For graph {self.name} : the count of captures is {counters["npugraph_ex"]["captured_" + self.name]}, '
-                     f'and count of recaptures caused by mutated inputs changed is {counters["npugraph_ex"]["recapture_by_mutated_input_changed" + self.name]}')
+                     f'and count of recaptures caused by mutated inputs changed is {counters["npugraph_ex"]["recapture_due_to_mutated_input_change_" + self.name]}')
         if saved_acl_graph is not None:
             saved_acl_graph.reset()
 
@@ -1002,6 +1000,8 @@ class AclGraph(object):
         logger.info('Current fx_graph %s memory pool is %s. Before reset, the current memory state is {%s}.',
                     self.name, self.pool, LazyMessage(debug_mem_state))
 
+        counters["npugraph_ex"].pop("captured_" + self.name, None)
+        counters["npugraph_ex"].pop("recapture_due_to_mutated_input_change_" + self.name, None)
         for _, graph_meta in self._graphs_meta.items():
             graph_meta.acl_graph.reset()
         self._graphs_meta = {}

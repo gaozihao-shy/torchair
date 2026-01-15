@@ -26,6 +26,10 @@ from torchair._acl_concrete_graph.graph_pass import apply_event_record, replace_
 
 try:
     from torch._inductor.fx_passes.post_grad import decompose_auto_functionalized
+    from torchair._utils.graph_utils import debug_compare_fx_graphs
+    @debug_compare_fx_graphs("decompose_auto_functionalized")
+    def _optimize_decompose_auto_functionalized(fx_graph: fx.GraphModule):
+        return decompose_auto_functionalized(fx_graph.graph)
 except ImportError:
     decompose_auto_functionalized = None
     logger.debug("function[decompose_auto_functionalized] is not support on torch < 2.6")
@@ -220,7 +224,7 @@ class AclConcreteGraph(ConcreteGraphBase):
         Args:
             *sample_args: Sample input arguments for tracing and optimization.
         """
-        from torchair._utils.graph_utils import apply_debug_fx_graph_comparison, _compare_fx_graphs
+        from torchair._utils.graph_utils import _compare_fx_graphs
         logger.debug('begin graph optimization for graph: %s', id(self.fx_graph.graph))
         if self.config.aclgraph_config.use_custom_pool is not None:
             # When a custom memory pool is provided by the user, avoid reusing it within the same FX graph
@@ -271,8 +275,7 @@ class AclConcreteGraph(ConcreteGraphBase):
             _reinplace_input_mutated_ops(self.fx_graph)
             observer.dump_gm(self.fx_graph, "graph_after_reinplace_input_mutated_ops")
             if decompose_auto_functionalized is not None:
-                decompose_auto_functionalized_wrapped = apply_debug_fx_graph_comparison(decompose_auto_functionalized, pass_name="decompose_auto_functionalized")
-                decompose_auto_functionalized_wrapped(self.fx_graph.graph)
+                _optimize_decompose_auto_functionalized(self.fx_graph)
                 observer.dump_gm(self.fx_graph, "graph_after_decompose_auto_functionalized")
 
         from torchair._acl_concrete_graph.acl_graph import replace_dynamic_workspace_ops
