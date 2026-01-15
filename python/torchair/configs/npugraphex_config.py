@@ -26,7 +26,7 @@ class _NpuGraphExConfig:
         # More mapping relationships can be extended here
     }
 
-    def invert_bool(slef, x):
+    def invert_bool(self, x):
         if isinstance(x, bool):
             return not x
         if isinstance(x, int) and x in (0, 1):
