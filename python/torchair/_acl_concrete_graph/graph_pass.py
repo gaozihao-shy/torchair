@@ -677,6 +677,7 @@ def _insert_record_nodes(graph_module, node, wait_record_dic):
                 wait_record_dic[wait_node] = node
     return new_args
 
+
 @compare_fxgraph_diff_if_debug("replace_core_limit_nodes")
 def replace_core_limit_nodes(gm: torch.fx.GraphModule):
     # use stack to handle nested scope declarations
