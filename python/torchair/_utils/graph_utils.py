@@ -119,8 +119,9 @@ def _find_mutated_user_inputs(gm: fx.GraphModule):
     return [arg for arg in inplace_node_args_list if arg in placeholder_args]
 
 
-def run_with_timing_if_debug(phase_name: str = None):
+def debug_time(phase_name: str = None):
     def decorator(func):
+        @functools.wraps(func)
         def wrapper(*args, **kwargs):
             if logger.isEnabledFor(logging.DEBUG):
                 effective_phase_name = phase_name if phase_name is not None else func.__name__
@@ -132,29 +133,26 @@ def run_with_timing_if_debug(phase_name: str = None):
                 return result
             else:
                 return func(*args, **kwargs)
-        import functools
-        functools.update_wrapper(wrapper, func)
         return wrapper
     return decorator
 
 
-def compare_fxgraph_diff_if_debug(pass_name: str = None):
+def debug_compare_fx_graphs(pass_name: str = None):
     def decorator(pass_fn):
+        @functools.wraps(pass_fn)
         def wrapper(*args, **kwargs):
             if logger.isEnabledFor(logging.DEBUG):
-                return _execute_with_fxgraph_comparison(pass_fn, pass_name, args, kwargs)
+                return _execute_with_fxgraph_comparison(pass_fn, pass_name, *args, **kwargs)
             return pass_fn(*args, **kwargs)
-        import functools
-        functools.update_wrapper(wrapper, pass_fn)
         return wrapper
     return decorator
 
 
-def wrap_compare_fxgraph_diff_if_debug(pass_fn: Callable, pass_name: str = None):
+def apply_debug_fx_graph_comparison(pass_fn: Callable, pass_name: str = None):
     @functools.wraps(pass_fn)
     def wrapper_compare(*args, **kwargs):
         if logger.isEnabledFor(logging.DEBUG):
-            return _execute_with_fxgraph_comparison(pass_fn, pass_name, args, kwargs)
+            return _execute_with_fxgraph_comparison(pass_fn, pass_name, *args, **kwargs)
         return pass_fn(*args, **kwargs)
     return wrapper_compare
 
@@ -167,11 +165,11 @@ def _execute_with_fxgraph_comparison(pass_fn: Callable, pass_name: str, *args, *
     result = pass_fn(*args, **kwargs)
     pass_cost_time = time.perf_counter() - before_time
     after_node_info = _get_node_info(list(gm.graph.nodes))
-    _compare_fxgraph_diff(before_node_info, after_node_info, effective_fx_pass_name, pass_cost_time)
+    _compare_fx_graphs(before_node_info, after_node_info, effective_fx_pass_name, pass_cost_time)
     return result
 
 
-def _compare_fxgraph_diff(before_node_info: Dict, after_node_info: Dict, pass_name: str, pass_cost_time=0.0) -> None:
+def _compare_fx_graphs(before_node_info: Dict, after_node_info: Dict, pass_name: str, pass_cost_time=0.0) -> None:
     if before_node_info is None or after_node_info is None:
         logger.warning("The before_node_info or after_node_info is None, skip compare fxgraph differences.")
         return
@@ -202,7 +200,6 @@ def _compare_fxgraph_diff(before_node_info: Dict, after_node_info: Dict, pass_na
 
 
 def _get_node_info(nodes):
-    import types
     total_count = len(nodes)
     node_names = []
     node_ops = []

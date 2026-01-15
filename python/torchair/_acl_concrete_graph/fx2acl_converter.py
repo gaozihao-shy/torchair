@@ -220,7 +220,7 @@ class AclConcreteGraph(ConcreteGraphBase):
         Args:
             *sample_args: Sample input arguments for tracing and optimization.
         """
-        from torchair._utils.graph_utils import wrap_compare_fxgraph_diff_if_debug, _compare_fxgraph_diff
+        from torchair._utils.graph_utils import apply_debug_fx_graph_comparison, _compare_fx_graphs
         logger.debug('begin graph optimization for graph: %s', id(self.fx_graph.graph))
         if self.config.aclgraph_config.use_custom_pool is not None:
             # When a custom memory pool is provided by the user, avoid reusing it within the same FX graph
@@ -255,7 +255,7 @@ class AclConcreteGraph(ConcreteGraphBase):
         self.fx_graph.graph.eliminate_dead_code()
         if logger.isEnabledFor(logging.DEBUG):
             after_node_info = _get_node_info(self.fx_graph.graph.nodes)
-            _compare_fxgraph_diff(before_node_info, after_node_info, "eliminate_dead_code")
+            _compare_fx_graphs(before_node_info, after_node_info, "eliminate_dead_code")
         observer.dump_gm(self.fx_graph, "graph_after_eliminate_dead_code")
 
         if not self.config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass:
@@ -271,7 +271,7 @@ class AclConcreteGraph(ConcreteGraphBase):
             _reinplace_input_mutated_ops(self.fx_graph)
             observer.dump_gm(self.fx_graph, "graph_after_reinplace_input_mutated_ops")
             if decompose_auto_functionalized is not None:
-                decompose_auto_functionalized_wrapped = wrap_compare_fxgraph_diff_if_debug(decompose_auto_functionalized, pass_name="decompose_auto_functionalized")
+                decompose_auto_functionalized_wrapped = apply_debug_fx_graph_comparison(decompose_auto_functionalized, pass_name="decompose_auto_functionalized")
                 decompose_auto_functionalized_wrapped(self.fx_graph.graph)
                 observer.dump_gm(self.fx_graph, "graph_after_decompose_auto_functionalized")
 
@@ -288,7 +288,7 @@ class AclConcreteGraph(ConcreteGraphBase):
             from torchair._utils.graph_utils import _get_node_info
             before_node_info = _get_node_info(aot_gm.graph.nodes)
             after_node_info = _get_node_info(self.fx_graph.graph.nodes)
-            _compare_fxgraph_diff(before_node_info, after_node_info, "all npugraph_ex pass")
+            _compare_fx_graphs(before_node_info, after_node_info, "all npugraph_ex pass")
 
         if self.config.debug.graph_dump.enabled:
             self.dump(self.config.debug.graph_dump.full_path(f"dynamo_optimized_{self.fx_graph_name}"))

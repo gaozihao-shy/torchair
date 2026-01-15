@@ -10,7 +10,7 @@ import torch
 import torch.distributed as dist
 from torchair.core import _torchair
 from torchair.core.utils import logger
-from torchair._utils.graph_utils import run_with_timing_if_debug
+from torchair._utils.graph_utils import debug_time
 
 
 _uninstall_paths = []
@@ -74,13 +74,13 @@ def compile_static_kernel(fx_func, *args, build_dir=None, **kwargs):
     install_and_sync_run_pkgs(result_root)
 
 
-@run_with_timing_if_debug("[static kernel] static compile")
+@debug_time("[static kernel] static compile")
 def static_compile(cmd):
     res = subprocess.run(cmd, check=True, capture_output=True, text=True)
     return res
 
 
-@run_with_timing_if_debug("[static kernel] execute single operator")
+@debug_time("[static kernel] execute single operator")
 def _fx_func_run(args, fx_func, kwargs, result_root):
     _torchair.AclopStartDumpArgs(1, str(result_root))
     try:
@@ -190,7 +190,7 @@ def destroy_local_gloo_groups():
     logger.debug("cleared _local_gloo_groups")
 
 
-@run_with_timing_if_debug("[static kernel] install static kernel run pkgs")
+@debug_time("[static kernel] install static kernel run pkgs")
 def install_and_sync_run_pkgs(result_root: Path):
     # 1. 检查是多卡还是单卡
     if _is_single_card():

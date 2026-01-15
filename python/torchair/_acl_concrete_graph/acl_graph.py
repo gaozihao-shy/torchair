@@ -22,7 +22,7 @@ from torch._dynamo.utils import counters
 from torchair.core.utils import logger
 from torchair.scope._scope_attr import guard_with_user_stream_scope
 from torchair._utils.graph_transform_observer import DebugContext
-from torchair._utils.graph_utils import run_with_timing_if_debug, compare_fxgraph_diff_if_debug
+from torchair._utils.graph_utils import debug_time, debug_compare_fx_graphs
 from torchair._acl_concrete_graph.utils import reconstruct_args_kwargs, timer, is_inputs_base_format
 from torchair._acl_concrete_graph.utils import (debug_mem_state, LazyMessage, WeakRef, GraphMeta, get_tensor_metadata,
                                                 reconstruct_from_tensor_metadata, reconstruct_args_kwargs)
@@ -257,7 +257,7 @@ def gen_unupdate_input_func(unupdated_input_index: List):
     return gen_unupdated_input_key
 
 
-@run_with_timing_if_debug("[npugraph_ex] generate graph_key")
+@debug_time("[npugraph_ex overhead] generate graph_key")
 def get_unupdated_input_fn(unupdated_sym_input_index, parameter_user_inputs, config):
     enable_parameter_frozen = "frozen_parameter" in config.keys() and config["frozen_parameter"] == "1"
     if enable_parameter_frozen or parameter_user_inputs is None or len(parameter_user_inputs) == 0:
@@ -478,7 +478,7 @@ def get_updated_ops_rulers_param(graph_module: torch.fx.GraphModule, meta_inputs
     return ops_update_rulers, need_updated_ops
 
 
-@run_with_timing_if_debug("[npugraph_ex] get updated params")
+@debug_time("[npugraph_ex overhead] get updated params")
 def get_updated_ops_fn(ops_update_rulers):
     # no need to check all sym input must be in updated param indexes.
     return gen_updated_input_func(ops_update_rulers)
@@ -668,7 +668,7 @@ def construct_and_add_output(node: fx.Node, graph_module: fx.GraphModule, kwargs
     return output_node
 
 
-@compare_fxgraph_diff_if_debug("replace_dynamic_workspace_ops")
+@debug_compare_fx_graphs("replace_dynamic_workspace_ops")
 def replace_dynamic_workspace_ops(graph_module: fx.GraphModule, meta_inputs: List):
     logger.debug("Start to replace dynamic workspace ops to static workspace for ops[%s] in graph[%s].",
                  _REPLACE_FUNC_MAP.keys(), id(graph_module))
@@ -1192,7 +1192,7 @@ class AclGraph(object):
 
         return captured_outputs
 
-    @run_with_timing_if_debug("[npugraph_ex] process input")
+    @debug_time("[npugraph_ex overhead] process input")
     def process_input(self, graph_key, *args: Any):
         # reconstruct inputs
         # Does it has to enable_mempool_reuse when reuse inputs? - No
