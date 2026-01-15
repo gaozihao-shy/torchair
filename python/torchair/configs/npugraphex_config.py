@@ -1,13 +1,5 @@
 __all__ = []
 
-
-def invert_bool(x):
-    if isinstance(x, bool):
-        return not x
-    if isinstance(x, int) and x in (0, 1):
-        return 1 if x == 0 else 0
-    return x
-
 class _NpuGraphExConfig:
     """
     Config for NpuGraphEx option
@@ -32,6 +24,14 @@ class _NpuGraphExConfig:
         
         # More mapping relationships can be extended here
     }
+
+    @staticmethod
+    def invert_bool(x):
+        if isinstance(x, bool):
+            return not x
+        if isinstance(x, int) and x in (0, 1):
+            return 1 if x == 0 else 0
+        return x
 
     OPTIONS_TO_CONFIG_TRANSFORMATIONS = {
         "inplace_pass": invert_bool,
