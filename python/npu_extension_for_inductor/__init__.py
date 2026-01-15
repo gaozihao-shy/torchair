@@ -13,6 +13,9 @@ from torch._inductor import graph as torch__inductor_graph
 from torch._ops import OpOverload
 from npu_extension_for_inductor.npu import NPUScheduling, NpuWrapperCodeGen
 
+prims = torch.ops.prims
+aten = torch.ops.aten
+
 try:
     import torch_npu
     if hasattr(torch_npu, '_inductor'):
@@ -24,7 +27,9 @@ try:
     from torch._inductor import config
     config.unroll_reductions_threshold = 1  # disable unroll reductions
     from torch._inductor.decomposition import decompositions
-    decompositions.clear()
+    decompositions = {
+        k: v for k, v in decompositions.items() if k in {aten._to_copy.default}
+    }
 except ImportError:
     pass
 
@@ -107,7 +112,52 @@ def alltypes():
 
 
 _lowering_whitelist: Dict[OpOverload, Tuple[Tuple[torch.dtype], Tuple[torch.dtype]]] = {
-    # todo: torch.ops.aten.add.Tensor: exclude(torch.float16, torch.int64),
+    aten.sub.Tensor: exclude(torch.int64),
+    aten.abs.Tensor: exclude(torch.int64),
+    aten.ge.Scalar: exclude(torch.int64),
+    aten.le.Scalar: exclude(torch.int64),
+    aten.gt.Scalar: exclude(torch.int64),
+    aten.lt.Scalar: exclude(torch.int64),
+    aten.mul.Tensor: exclude(torch.int64),
+    aten.bitwise_and.Tensor: exclude(torch.int64),
+    aten.pow.Tensor_Scalar: exclude(torch.int64),
+    aten.add.Tensor: exclude(torch.int64),
+    aten.eq.Tensor: exclude(torch.int64),
+    aten.ne.Tensor: exclude(torch.int64),
+    aten.div.Tensor: exclude(torch.int64),
+    aten.rsqrt.Tensor: exclude(torch.int64),
+    aten.sqrt.Tensor: exclude(torch.int64),
+    aten.full.default: exclude(torch.int64),
+    aten.sigmoid.default: exclude(torch.int64),
+    aten.new_empty.default: exclude(torch.int64),
+
+    aten.sum.dim_IntList: exclude(torch.int64),
+    aten.mean.dim: exclude(torch.int64),
+    aten.max.dim: exclude(torch.int64),
+    aten.min.dim: exclude(torch.int64),
+
+    aten.unsqueeze.default: exclude(torch.int64),
+    aten.reshape.default: exclude(torch.int64),
+    aten.squeeze.dim: exclude(torch.int64),
+    aten.permute.default: exclude(torch.int64),
+
+    aten.select.int: exclude(torch.int64),
+    aten.slice.Tensor: exclude(torch.int64),
+    aten._unsafe_view.default: exclude(torch.int64),
+    aten.detach.default: exclude(torch.int64),
+    aten.remainder.Scalar: exclude(torch.int64),
+    aten.clone.default: exclude(torch.int64),
+
+    aten.t.default: exclude(torch.int64),
+    aten.transpose.int: exclude(torch.int64),
+    aten.zero_like.default: exclude(torch.int64),
+    aten._to_copy.default: exclude(torch.int64),
+    aten.arange.default: exclude(torch.int64),
+    aten.copy.default: exclude(torch.int64),
+    aten.expand.default: exclude(torch.int64),
+    aten.floor_divide.default: exclude(torch.int64),
+
+    prims.convert_element_type.default: exclude(torch.int64),
 }
 
 
