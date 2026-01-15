@@ -25,11 +25,25 @@
 
 ## 使用方法
 
-为了解决上述场景，我们提供了单算子模式、GE图模式、aclgraph模式下的控核能力。注意：多流场景下使用控核时，任意两条流使用的核总数不能超过当前设备核的总数。
+为了解决上述场景，我们提供了单算子模式、GE图模式、aclgraph模式下的控核能力。
+
+注意：在多流集合通信卡死场景下使用控核时，任意两条流配置的核总数不要超过当前设备核的总数。
 
 ### Eager模式
 
-单算子控核接口如下，支持对算子进行device级的控核：
+单算子使用场景下，支持对算子进行进程级级和stream级的控核。
+
+进程级控核：
+```python
+# 获取指定Device上的device资源限制
+torch.npu.get_device_limit(device) -> Dict
+
+# 设置指定Device的Device资源限制
+torch.npu.set_device_limit(device, cube_num=-1, vector_num=-1) -> None
+```
+
+
+stream级控核：
 
 ```python
 # 获取指定Stream的device资源限制
@@ -69,7 +83,7 @@ with torchair.scope.limit_core_num(op_aicore_num: int, op_vector_num: int )
 使用如上with语句块，语句块内的算子均会使用入参指定的核数。
 
 - op_aicore_num：表示算子运行时的最大AI Core核数，取值范围为[1, max_aicore]。
-- op_vectorcore_num：表示算子运行时的最大 Core核数，取值范围为[1, max_vectorcore]。
+- op_vectorcore_num：表示算子运行时的最大AI Vector核数，取值范围为[1, max_vectorcore]。
 其中max_aicore和max_vectorcore表示设备的实际aicore、vectorcore核数。
 
 调用示例：
