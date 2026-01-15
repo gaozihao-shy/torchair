@@ -118,16 +118,17 @@ def _find_mutated_user_inputs(gm: fx.GraphModule):
 
     return [arg for arg in inplace_node_args_list if arg in placeholder_args]
 
+
 def run_with_timing_if_debug(phase_name: str = None):
     def decorator(func):
         def wrapper(*args, **kwargs):
-            effective_phase_name = phase_name if phase_name is not None else func.__name__
             if logger.isEnabledFor(logging.DEBUG):
+                effective_phase_name = phase_name if phase_name is not None else func.__name__
                 start_time = time.perf_counter()
                 result = func(*args, **kwargs)
                 cost_time = time.perf_counter() - start_time
                 logger.debug(
-                    f"The operation of phase [{effective_phase_name}](function name: {func.__name__}) cost {cost_time:.10f}s.")
+                    f"The operation of {effective_phase_name} phase (function name: {func.__name__}) cost {cost_time:.10f}s.")
                 return result
             else:
                 return func(*args, **kwargs)
@@ -136,22 +137,41 @@ def run_with_timing_if_debug(phase_name: str = None):
         return wrapper
     return decorator
 
-def compare_fxgraph_diff_if_debug(pass_func: Callable, fx_pass_name: str, *args, **kwargs):
-    if logger.isEnabledFor(logging.DEBUG):
-        from torch.utils._mode_utils import no_dispatch
-        gm = next((arg for arg in args if isinstance(arg, GraphModule)), None)
-        before_node_info = _get_node_info(list(gm.graph.nodes)) if gm is not None else None
-        before_time = time.perf_counter()
-        result = pass_func(*args, **kwargs)
-        pass_cost_time = time.perf_counter() - before_time
-        after_node_info = _get_node_info(list(gm.graph.nodes))
-        _compare_fxgraph_diff(before_node_info, after_node_info, fx_pass_name, pass_cost_time)
-        return result
-    else:
-        return pass_func(*args, **kwargs)
+
+def compare_fxgraph_diff_if_debug(pass_name: str = None):
+    def decorator(pass_fn):
+        def wrapper(*args, **kwargs):
+            if logger.isEnabledFor(logging.DEBUG):
+                return _execute_with_fxgraph_comparison(pass_fn, pass_name, args, kwargs)
+            return pass_fn(*args, **kwargs)
+        import functools
+        functools.update_wrapper(wrapper, pass_fn)
+        return wrapper
+    return decorator
 
 
-def _compare_fxgraph_diff(before_node_info: Dict, after_node_info: Dict, fx_pass_name: str, pass_cost_time=0.0) -> None:
+def wrap_compare_fxgraph_diff_if_debug(pass_fn: Callable, pass_name: str = None):
+    @functools.wraps(pass_fn)
+    def wrapper_compare(*args, **kwargs):
+        if logger.isEnabledFor(logging.DEBUG):
+            return _execute_with_fxgraph_comparison(pass_fn, pass_name, args, kwargs)
+        return pass_fn(*args, **kwargs)
+    return wrapper_compare
+
+
+def _execute_with_fxgraph_comparison(pass_fn: Callable, pass_name: str, *args, **kwargs):
+    effective_fx_pass_name = pass_name if pass_name is not None else pass_fn.__name__
+    gm = next((arg for arg in args if isinstance(arg, GraphModule)), None)
+    before_node_info = _get_node_info(list(gm.graph.nodes)) if gm is not None else None
+    before_time = time.perf_counter()
+    result = pass_fn(*args, **kwargs)
+    pass_cost_time = time.perf_counter() - before_time
+    after_node_info = _get_node_info(list(gm.graph.nodes))
+    _compare_fxgraph_diff(before_node_info, after_node_info, effective_fx_pass_name, pass_cost_time)
+    return result
+
+
+def _compare_fxgraph_diff(before_node_info: Dict, after_node_info: Dict, pass_name: str, pass_cost_time=0.0) -> None:
     if before_node_info is None or after_node_info is None:
         logger.warning("The before_node_info or after_node_info is None, skip compare fxgraph differences.")
         return
@@ -172,8 +192,8 @@ def _compare_fxgraph_diff(before_node_info: Dict, after_node_info: Dict, fx_pass
     after_targets_dict = after_node_info['node_targets']
     targets_diff_str = _tabulate(_merge_diff_list(before_targets_dict, after_targets_dict), headers)
 
-    logger.debug(f"After fx graph pass({fx_pass_name}) optimization:\n" +
-                  (f"    cost {pass_cost_time:.10f}s,\n" if pass_cost_time > 0 else "") +
+    logger.debug(f"After fx graph pass({pass_name}) optimization:\n" +
+                 (f"    cost {pass_cost_time:.10f}s,\n" if pass_cost_time > 0 else "") +
                  f"    before {before_node_info['total_count']} nodes, after {after_node_info['total_count']} nodes,\n"
                  f"    removed nodes: {removed_names},\n"
                  f"    added nodes: {added_names},\n"

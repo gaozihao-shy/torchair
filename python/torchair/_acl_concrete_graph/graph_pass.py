@@ -13,6 +13,7 @@ from torch.fx.experimental.symbolic_shapes import GuardOnDataDependentSymNode
 
 from torchair.core.utils import logger
 from torchair.configs.compiler_config import CompilerConfig
+from torchair._utils.graph_utils import compare_fxgraph_diff_if_debug
 
 try:
     from torch._C._dynamo.guards import compute_overlapping_tensors
@@ -521,6 +522,7 @@ def _mutated_input_reinplace(gm: GraphModule) -> GraphModule:
         graph.erase_node(node)
 
 
+@compare_fxgraph_diff_if_debug("reinplace_inplaceable_ops_pass")
 def _reinplace_inplaceable_ops_pass(gm: GraphModule, multi_stream_enabled: bool, *sample_args):
     """
     Given a fx.GraphModule, modifies it to perform "reinplacing". Just call torch.fx.passes.reinplace.
@@ -554,6 +556,7 @@ def _reinplace_inplaceable_ops_pass(gm: GraphModule, multi_stream_enabled: bool,
     return gm
 
 
+@compare_fxgraph_diff_if_debug("reinplace_input_mutated_ops")
 def _reinplace_input_mutated_ops(gm: GraphModule):
     """
     Given a fx.GraphModule, modifies it to perform "reinplacing", mutating the nodes of the graph.
@@ -586,6 +589,7 @@ def _create_event_by_name(name: str):
             logger.debug(f"[Multi-stream] Created new event {new_event} with key '{name}'.")
 
 
+@compare_fxgraph_diff_if_debug("apply_event_closure_with_multi_stream")
 def apply_event_closure_with_multi_stream(graph_module: fx.GraphModule, graph_name: str, tagged_event_names: List[str],
                                           user_stream_label: Set[str]):
     stream_scope_enter_nodes = []
@@ -650,6 +654,7 @@ def apply_event_closure_with_multi_stream(graph_module: fx.GraphModule, graph_na
     return len(stream_scope_enter_nodes) > 0, stream_scope_enter_nodes_dict, stream_scope_exit_nodes_list
 
 
+@compare_fxgraph_diff_if_debug("apply_event_record")
 def apply_event_record(graph_module: fx.GraphModule):
     wait_record_dic = {}
     for node in graph_module.graph.nodes:
@@ -675,6 +680,7 @@ def _insert_record_nodes(graph_module, node, wait_record_dic):
     return new_args
 
 
+@compare_fxgraph_diff_if_debug("replace_core_limit_nodes")
 def replace_core_limit_nodes(gm: torch.fx.GraphModule, config: CompilerConfig):
     # use stack to handle nested scope declarations
     scope_enter_stack = []

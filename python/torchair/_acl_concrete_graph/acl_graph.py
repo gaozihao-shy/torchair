@@ -22,7 +22,7 @@ from torch._dynamo.utils import counters
 from torchair.core.utils import logger
 from torchair.scope._scope_attr import guard_with_user_stream_scope
 from torchair._utils.graph_transform_observer import DebugContext
-from torchair._utils.graph_utils import run_with_timing_if_debug
+from torchair._utils.graph_utils import run_with_timing_if_debug, compare_fxgraph_diff_if_debug
 from torchair._acl_concrete_graph.utils import reconstruct_args_kwargs, timer, is_inputs_base_format
 from torchair._acl_concrete_graph.utils import (debug_mem_state, LazyMessage, WeakRef, GraphMeta, get_tensor_metadata,
                                                 reconstruct_from_tensor_metadata, reconstruct_args_kwargs)
@@ -668,6 +668,7 @@ def construct_and_add_output(node: fx.Node, graph_module: fx.GraphModule, kwargs
     return output_node
 
 
+@compare_fxgraph_diff_if_debug("replace_dynamic_workspace_ops")
 def replace_dynamic_workspace_ops(graph_module: fx.GraphModule, meta_inputs: List):
     logger.debug("Start to replace dynamic workspace ops to static workspace for ops[%s] in graph[%s].",
                  _REPLACE_FUNC_MAP.keys(), id(graph_module))
@@ -931,7 +932,7 @@ class AclGraph(object):
             logger.info('Find captured AclGraph{id: %s} of fx_graph %s with graph key {%s}.',
                         id(self.graph[graph_key]), self.name, graph_key)
             if self.is_need_to_recapture(graph_key, *args):
-                counters["npugraph_ex"]["recapture_by_mutated_input_changed" + self.name] += 1
+                counters["npugraph_ex"]["recapture_due_to_mutated_input_change_" + self.name] += 1
                 logger.debug('The current AclGraph needs to be recaptured for fx_graph %s with graph key {%s}.',
                              self.name, graph_key)
                 # save graph_meta, release resources after recapture
@@ -970,7 +971,7 @@ class AclGraph(object):
             self._fallback_to_eager = True
             self.reset_captured_graph()
             counters["npugraph_ex"]["captured_" + self.name] = 0
-            counters["npugraph_ex"]["recapture_due_to_mutated_input_change" + self.name] = 0
+            counters["npugraph_ex"]["recapture_due_to_mutated_input_change_" + self.name] = 0
             return "fallback_to_eager"
 
         # Start capture aclgraph instance when the graph key have not been compiled.
