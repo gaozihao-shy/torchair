@@ -12,6 +12,14 @@ def check_input_dtype(x, grad_output, weight):
         raise TypeError("weight dtype does not support 8-bit data types.")
 
 
+def _set_attr_tensor2list(attr):
+    logger.warning_once("torch.ops.aten.convolution_backward does not support dynamic graph scenarios where "
+        "attributes [stride/dilation/padding/output_padding] is of Tensor type, instead attributes is converted to List type.")
+    attr = attr._meta
+    attr = [int(a) for a in attr]
+    return attr
+
+
 def conv3d_backward_input_nocheck(x: Tensor, grad: Tensor, weight: Tensor, stride: List[int], padding: List[int],
                                   dilation: List[int], groups: int):
     strides = [1, 1, stride[0], stride[1], stride[2]]
@@ -239,15 +247,13 @@ def conveter_aten_convolution_backward_default(
 ):
     """NB: aten::convolution_backward(Tensor grad_output, Tensor input, Tensor weight, SymInt[]? bias_sizes, int[] stride, SymInt[] padding, int[] dilation, bool transposed, SymInt[] output_padding, int groups, bool[3] output_mask) -> (Tensor, Tensor, Tensor)"""
     if isinstance(padding, Tensor):
-        logger.error("torch.ops.aten.convolution_backward does not support dynamic graph scenarios where the padding"
-            " of a certain dimension is greater than 0 or padding is of Tensor type.")
-        raise NotImplementedError("torch.ops.aten.convolution_backward.default ge converter is not implement "
-                                "when padding is tensor.")
+        padding = _set_attr_tensor2list(padding)
+    if isinstance(dilation, Tensor):
+        dilation = _set_attr_tensor2list(dilation)
+    if isinstance(stride, Tensor):
+        stride = _set_attr_tensor2list(stride)
     if isinstance(output_padding, Tensor):
-        logger.error("torch.ops.aten.convolution_backward does not support dynamic graph scenarios where the "
-            "output_padding of a certain dimension is greater than 0 or output_padding is of Tensor type.")
-        raise NotImplementedError("torch.ops.aten.convolution_backward.default ge converter is not implement "
-                                "when output_padding is tensor.")
+        output_padding = _set_attr_tensor2list(output_padding)
     grad, weight = dtype_promote(grad_output, weight, target_dtype=x.dtype)
 
     dim = x.rank
