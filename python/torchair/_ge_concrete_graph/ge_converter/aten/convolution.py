@@ -192,15 +192,15 @@ def conveter_aten_convolution_default(
 ):
     """NB: aten::convolution(Tensor input, Tensor weight, Tensor? bias, int[] stride, SymInt[] padding, int[] dilation, bool transposed, SymInt[] output_padding, int groups) -> Tensor"""
     if isinstance(padding, Tensor):
-        logger.error("torch.ops.aten.convolution does not support dynamic graph scenarios where the padding"
-            " of a certain dimension is greater than 0 or padding is of Tensor type.")
-        raise NotImplementedError("torch.ops.aten.convolution.default ge converter is not implement "
-                                  "when padding is tensor.")
+        padding = padding._meta
+        logger.warning_once("torch.ops.aten.convolution does not support dynamic graph scenarios where the padding"
+            "is of Tensor type, instead padding is converted to List type.")
+    if isinstance(dilation, Tensor):
+        dilation = dilation._meta
+    if isinstance(stride, Tensor):
+        stride = stride._meta
     if isinstance(output_padding, Tensor):
-        logger.error("torch.ops.aten.convolution does not support dynamic graph scenarios where the output_padding"
-            " of a certain dimension is greater than 0 or output_padding is of Tensor type.")
-        raise NotImplementedError("torch.ops.aten.convolution.default ge converter is not implement "
-                                  "when output_padding is tensor.")
+        output_padding = output_padding._meta
     if bias is not None and x.dtype != DataType.DT_HIFLOAT8:
         bias = dtype_promote(bias, target_dtype=meta_outputs.dtype)
     x, weight = dtype_promote(x, weight, target_dtype=meta_outputs.dtype)

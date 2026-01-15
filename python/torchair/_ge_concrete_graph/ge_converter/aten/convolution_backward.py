@@ -239,15 +239,15 @@ def conveter_aten_convolution_backward_default(
 ):
     """NB: aten::convolution_backward(Tensor grad_output, Tensor input, Tensor weight, SymInt[]? bias_sizes, int[] stride, SymInt[] padding, int[] dilation, bool transposed, SymInt[] output_padding, int groups, bool[3] output_mask) -> (Tensor, Tensor, Tensor)"""
     if isinstance(padding, Tensor):
-        logger.error("torch.ops.aten.convolution_backward does not support dynamic graph scenarios where the padding"
-            " of a certain dimension is greater than 0 or padding is of Tensor type.")
-        raise NotImplementedError("torch.ops.aten.convolution_backward.default ge converter is not implement "
-                                "when padding is tensor.")
+        padding = padding._meta
+        logger.warning_once("torch.ops.aten.convolution_backward does not support dynamic graph scenarios where the padding"
+            "is of Tensor type, instead padding is converted to List type.")
+    if isinstance(dilation, Tensor):
+        dilation = dilation._meta
+    if isinstance(stride, Tensor):
+        stride = stride._meta
     if isinstance(output_padding, Tensor):
-        logger.error("torch.ops.aten.convolution_backward does not support dynamic graph scenarios where the "
-            "output_padding of a certain dimension is greater than 0 or output_padding is of Tensor type.")
-        raise NotImplementedError("torch.ops.aten.convolution_backward.default ge converter is not implement "
-                                "when output_padding is tensor.")
+        output_padding = output_padding._meta
     grad, weight = dtype_promote(grad_output, weight, target_dtype=x.dtype)
 
     dim = x.rank
