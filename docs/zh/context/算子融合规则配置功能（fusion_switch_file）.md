@@ -98,7 +98,7 @@
     export TNG_LOG_LEVEL=0
     ```
 
-    若配置正确，在日志信息中搜索“ge.fusionSwitchFile**:**”关键字，可以看见类似的打印信息。
+    若配置正确，在日志信息中搜索“ge.fusionSwitchFile”关键字，可以看见类似的打印信息。
 
     ```bash
     concrete_graph/session.cpp:28   ge.fusionSwitchFile: /home/test/fusion_switch.cfg

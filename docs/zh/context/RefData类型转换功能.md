@@ -29,11 +29,10 @@
     ```
 
     **表 1**  参数说明
-
     
     | 参数名 | 说明 |
-| --- | --- |
-| enable_ref_data | 构图过程中是否将输入数据类型转换为RefData类型。<br>- False（默认值）：不转换为RefData类型。<br>- True：转换为RefData类型。 |
+	| --- | --- |
+	| enable_ref_data | 构图过程中是否将输入数据类型转换为RefData类型。<br>- False（默认值）：不转换为RefData类型。<br>- True：转换为RefData类型。 |
 
 ## 使用示例
 
