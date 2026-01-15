@@ -21,24 +21,38 @@
 
 ## 使用方法
 
-为解决上述问题，torch_npu提供了单算子（Eager）模式、GE图模式、aclgraph模式下的控核能力。注意，多流场景下使用控核时，任意两条流使用的核总数不能超过当前设备核的总数。
+为解决上述问题，torch_npu提供了单算子（Eager）模式、GE图模式、aclgraph模式下的控核能力。
+
+注意，多流场景下使用控核时，任意两条流使用的核总数不能超过当前设备核的总数。
 
 ### Eager模式
 
-单算子控核接口如下，支持对算子进行Device级的控核。
+单算子使用场景下，支持对算子进行进程级和Stream级的控核。
 
-```python
-# 获取指定Stream的device资源限制
-torch.npu.get_stream_limit(stream) -> Dict
+- 进程级控核
 
-# 设置指定Stream的Device资源限制
-torch.npu.set_stream_limit(stream, cube_num=-1, vector_num=-1) -> None
+    ```python
+    # 获取指定Device上的device资源限制
+    torch.npu.get_device_limit(device) -> Dict
 
-# 重置指定Stream的Device资源限制
-torch.npu.reset_stream_limit(stream) -> None
-```
+    # 设置指定Device的Device资源限制
+    torch.npu.set_device_limit(device, cube_num=-1, vector_num=-1) -> None
+    ```
 
-接口调用示例如下：
+- Stream级控核
+
+    ```python
+    # 获取指定Stream的device资源限制
+    torch.npu.get_stream_limit(stream) -> Dict
+
+    # 设置指定Stream的Device资源限制
+    torch.npu.set_stream_limit(stream, cube_num=-1, vector_num=-1) -> None
+
+    # 重置指定Stream的Device资源限制
+    torch.npu.reset_stream_limit(stream) -> None
+    ```
+
+以Stream级控核为例，示例代码如下：
 
 ```python
 import torch
@@ -64,8 +78,8 @@ with torchair.scope.limit_core_num(op_aicore_num: int, op_vector_num: int )
 
 使用如上with语句块，语句块内的算子均使用入参指定核数。
 
-- op_aicore_num：表示算子运行时的最大AI Core核数，取值范围为[1, max_aicore]。
-- op_vectorcore_num：表示算子运行时的最大 Core核数，取值范围为[1, max_vectorcore]。
+- op_aicore_num：表示算子运行时的最大AI Core数，取值范围为[1, max_aicore]。
+- op_vectorcore_num：表示算子运行时的最大Vector Core数，取值范围为[1, max_vectorcore]。
 
 其中max_aicore和max_vectorcore表示设备的实际AI Core、Vector Core数，具体示例如下：
 
