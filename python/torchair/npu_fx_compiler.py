@@ -328,7 +328,7 @@ def _optimize_fx(graph_module: torch.fx.GraphModule, config: CompilerConfig, obs
 
     post_func = config.post_grad_custom_post_pass.value
     if post_func is not None:
-        observer.apply_gm_pass(debug_compare_fx_graphs(post_func, pass_name = "post_grad_custom_post_pass"),
+        observer.apply_gm_pass(debug_compare_fx_graphs(post_func, pass_name="post_grad_custom_post_pass"),
                                "post_grad_custom_post_pass", enable_log=True)
     logger.debug('after fx graph optimization, graph is %s', graph_module.graph)
     return graph_module

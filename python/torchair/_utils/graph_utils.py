@@ -157,8 +157,7 @@ def debug_time(func: Optional[Callable] = None, *, phase_name: Optional[str] = N
                 start_time = time.perf_counter()
                 result = func(*args, **kwargs)
                 cost_time = time.perf_counter() - start_time
-                logger.debug(
-                    f"The operation of {effective_phase_name} phase (function name: {func.__name__}) cost {cost_time:.10f}s.")
+                logger.debug("The operation of %s phase (function name: %s) cost %.10fs.", effective_phase_name, func.__name__, cost_time)
                 return result
             else:
                 return func(*args, **kwargs)
@@ -284,7 +283,7 @@ def _get_node_info(nodes):
     }
 
 
-def _tabulate(data: List[List], headers: Optional[List[str]] =None, indentation_symbol: str=" "*4) -> str:
+def _tabulate(data: List[List], headers: Optional[List[str]] = None, indentation_symbol: str=" " * 4) -> str:
     num_cols = max(len(row) for row in data)
     num_cols = max(num_cols, len(headers)) if headers else num_cols
     widths = [0] * num_cols
@@ -303,7 +302,7 @@ def _tabulate(data: List[List], headers: Optional[List[str]] =None, indentation_
     widths = [max(w, 2) for w in widths]
 
     lines = []
-    column_padding_symbol = " "*2
+    column_padding_symbol = " " * 2
     if headers:
         header_cells = []
         for i, (header, width) in enumerate(zip(headers, widths)):

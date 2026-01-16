@@ -906,8 +906,8 @@ class AclGraph(object):
                 compile_static_kernel(self.fx_forward, *args, build_dir=path, **kwargs)
 
             self._unupdated_input_func = debug_time(get_unupdated_input_fn(self._unupdated_sym_input_index, self._parameter_user_inputs, self.config),
-                                                    phase_name = "[npugraph_ex overhead] generate graph_key")
-            self._updated_input_func = debug_time(get_updated_ops_fn(self._ops_update_rulers), phase_name = "[npugraph_ex overhead] get updated params")
+                                                    phase_name="[npugraph_ex overhead] generate graph_key")
+            self._updated_input_func = debug_time(get_updated_ops_fn(self._ops_update_rulers), phase_name="[npugraph_ex overhead] get updated params")
             self._captured = True
 
             # In the current version, the initialization of mem pool requires an explicit call to capture.
@@ -1191,7 +1191,7 @@ class AclGraph(object):
 
         return captured_outputs
 
-    @debug_time(phase_name = "[npugraph_ex overhead] process input")
+    @debug_time(phase_name="[npugraph_ex overhead] process input")
     def process_input(self, graph_key, *args: Any):
         # reconstruct inputs
         # Does it has to enable_mempool_reuse when reuse inputs? - No
