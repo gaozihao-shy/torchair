@@ -27,7 +27,7 @@ from torchair._acl_concrete_graph.graph_pass import apply_event_record, replace_
 try:
     from torch._inductor.fx_passes.post_grad import decompose_auto_functionalized
     from torchair._utils.graph_utils import debug_compare_fx_graphs
-    @debug_compare_fx_graphs("decompose_auto_functionalized")
+    @debug_compare_fx_graphs(pass_name="decompose_auto_functionalized")
     def _optimize_decompose_auto_functionalized(fx_graph: fx.GraphModule):
         return decompose_auto_functionalized(fx_graph.graph)
 except ImportError:

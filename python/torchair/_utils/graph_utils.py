@@ -6,6 +6,7 @@ import logging
 import os
 import warnings
 import time
+from bdb import effective
 from collections import Counter
 from typing import List, Optional, Callable, Any, Dict, Tuple, Union
 
@@ -119,12 +120,43 @@ def _find_mutated_user_inputs(gm: fx.GraphModule):
     return [arg for arg in inplace_node_args_list if arg in placeholder_args]
 
 
-def debug_time(phase_name: str = None):
-    def decorator(func):
+def debug_time(func: Optional[Callable] = None, *, phase_name: Optional[str] = None):
+    """
+    A decorator / helper function that measures the execution time of another function.
+    The timing is performed only when logging level is set to DEBUG.
+
+    Args:
+        func (Optional[Callable], optional): The function to be decorated/wrapped.
+                                            If provided, it means this function is used as a helper function.
+        phase_name (Optional[str], optional): The custom name to log for this timing phase.
+                                              If not provided, the function's own name (__name__) will be used.
+                                              Must be passed as a keyword argument.
+
+    Returns:
+        Callable: If used as a decorator (@debug_time(...)), returns the decorator function.
+                  If used as a helper function (debug_time(func, ...)), returns the wrapped function.
+
+    Usage:
+        # As a decorator with a custom name
+        @debug_time(phase_name="My Custom Phase")
+        def my_function():
+            pass
+
+        # As a decorator using the function's name
+        @debug_time()
+        def another_function():
+            pass
+
+        # As a helper function
+        def original_func():
+            pass
+        timed_func = debug_time(original_func, phase_name="Helper Phase Name")
+    """
+    def _make_wrapper(func, effective_phase_name):
         @functools.wraps(func)
         def wrapper(*args, **kwargs):
             if logger.isEnabledFor(logging.DEBUG):
-                effective_phase_name = phase_name if phase_name is not None else func.__name__
+
                 start_time = time.perf_counter()
                 result = func(*args, **kwargs)
                 cost_time = time.perf_counter() - start_time
@@ -134,39 +166,77 @@ def debug_time(phase_name: str = None):
             else:
                 return func(*args, **kwargs)
         return wrapper
+
+    def decorator(func: Callable):
+        effective_phase_name = phase_name if phase_name is not None else func.__name__
+        return _make_wrapper(func, effective_phase_name)
+
+    if func is not None:
+        effective_phase_name = phase_name if phase_name is not None else func.__name__
+        return _make_wrapper(func, effective_phase_name)
     return decorator
 
 
-def debug_compare_fx_graphs(pass_name: str = None):
-    def decorator(pass_fn):
-        @functools.wraps(pass_fn)
+def debug_compare_fx_graphs(pass_fn: Optional[Callable] = None, *, pass_name: Optional[str] = None):
+    """
+    A decorator / helper function that compares the FX graph after a pass optimization,
+    and logging the differences including node counts, names, operations (ops), and targets.
+    The comparison and timing are performed only when logging level is DEBUG.
+
+    Args:
+        pass_fn (Optional[Callable], optional): The function to be decorated/wrapped.
+                                               If provided, it means this function is used as a helper function.
+        pass_name (Optional[str], optional): The custom name to identify this pass in logs.
+                                             If not provided, the function's own name (__name__) will be used.
+                                             Must be passed as a keyword argument.
+
+    Returns:
+        Callable: If used as a decorator (@debug_compare_fx_graphs(...)), returns the decorator function.
+                  If used as a helper function (debug_compare_fx_graphs(func, ...)), returns the wrapped function.
+
+    Usage:
+        # As a decorator with a custom name
+        @debug_compare_fx_graphs(pass_name="My Custom Pass")
+        def my_pass_function(gm: GraphModule):
+            # ... perform modifications on gm ...
+            return gm
+
+        # As a decorator using the function's name
+        @debug_compare_fx_graphs()
+        def another_pass_function(gm: GraphModule):
+            # ...
+            return gm
+
+        # As a helper function
+        def original_pass_func(gm: GraphModule):
+            # ...
+            return gm
+        wrapped_pass_func = debug_compare_fx_graphs(original_pass_func, pass_name="Helper Pass Name")
+    """
+    def _make_wrapper(func, effective_name):
+        @functools.wraps(func)
         def wrapper(*args, **kwargs):
             if logger.isEnabledFor(logging.DEBUG):
-                return _execute_with_fxgraph_comparison(pass_fn, pass_name, *args, **kwargs)
-            return pass_fn(*args, **kwargs)
+                gm = next((arg for arg in args if isinstance(arg, GraphModule)), None)
+                before_node_info = _get_node_info(list(gm.graph.nodes)) if gm is not None else None
+                before_time = time.perf_counter()
+                result = func(*args, **kwargs)
+                pass_cost_time = time.perf_counter() - before_time
+                after_node_info = _get_node_info(list(gm.graph.nodes))
+                _compare_fx_graphs(before_node_info, after_node_info, effective_name, pass_cost_time)
+                return result
+            else:
+                return func(*args, **kwargs)
         return wrapper
+
+    def decorator(func: Callable):
+        effective_name = pass_name if pass_name is not None else func.__name__
+        return _make_wrapper(func, effective_name)
+
+    if pass_fn is not None:
+        effective_name = pass_name if pass_name is not None else pass_fn.__name__
+        return _make_wrapper(pass_fn, effective_name)
     return decorator
-
-
-def apply_debug_fx_graph_comparison(pass_fn: Callable, pass_name: str = None):
-    @functools.wraps(pass_fn)
-    def wrapper_compare(*args, **kwargs):
-        if logger.isEnabledFor(logging.DEBUG):
-            return _execute_with_fxgraph_comparison(pass_fn, pass_name, *args, **kwargs)
-        return pass_fn(*args, **kwargs)
-    return wrapper_compare
-
-
-def _execute_with_fxgraph_comparison(pass_fn: Callable, pass_name: str, *args, **kwargs):
-    effective_fx_pass_name = pass_name if pass_name is not None else pass_fn.__name__
-    gm = next((arg for arg in args if isinstance(arg, GraphModule)), None)
-    before_node_info = _get_node_info(list(gm.graph.nodes)) if gm is not None else None
-    before_time = time.perf_counter()
-    result = pass_fn(*args, **kwargs)
-    pass_cost_time = time.perf_counter() - before_time
-    after_node_info = _get_node_info(list(gm.graph.nodes))
-    _compare_fx_graphs(before_node_info, after_node_info, effective_fx_pass_name, pass_cost_time)
-    return result
 
 
 def _compare_fx_graphs(before_node_info: Dict, after_node_info: Dict, pass_name: str, pass_cost_time=0.0) -> None:
