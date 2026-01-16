@@ -1,17 +1,14 @@
 __all__ = []
 
-import copy
 import functools
 import logging
 import os
 import warnings
 import time
-from bdb import effective
 from collections import Counter
 from typing import List, Optional, Callable, Any, Dict, Tuple, Union
 
 import torch
-from networkx.algorithms.assortativity.correlation import degree_assortativity_coefficient
 from torch import fx
 from torch.fx import Graph, GraphModule, Node
 
