@@ -256,13 +256,24 @@ def _compare_fx_graphs(before_node_info: Dict, after_node_info: Dict, pass_name:
     after_targets_dict = after_node_info['node_targets']
     targets_diff_str = _tabulate(_merge_diff_list(before_targets_dict, after_targets_dict), headers)
 
-    logger.debug(f"After fx graph pass({pass_name}) optimization:\n" +
-                 (f"    cost {pass_cost_time:.10f}s,\n" if pass_cost_time > 0 else "") +
-                 f"    before {before_node_info['total_count']} nodes, after {after_node_info['total_count']} nodes,\n"
-                 f"    removed nodes: {removed_names},\n"
-                 f"    added nodes: {added_names},\n"
-                 f"    operations statistics:\n {ops_diff_str}\n\n"
-                 f"    targets statistics:\n {targets_diff_str}")
+    cost_line = f"    cost {pass_cost_time:.10f}s,\n" if pass_cost_time > 0 else ""
+    logger.debug(
+        "After fx graph pass(%s) optimization:\n"
+        "%s"
+        "    before %d nodes, after %d nodes,\n"
+        "    removed nodes: %s,\n"
+        "    added nodes: %s,\n"
+        "    operations statistics:\n %s\n\n"
+        "    targets statistics:\n %s",
+        pass_name,
+        cost_line,
+        before_node_info["total_count"],
+        after_node_info["total_count"],
+        removed_names,
+        added_names,
+        ops_diff_str,
+        targets_diff_str
+    )
 
 
 def _get_node_info(nodes):
@@ -283,7 +294,7 @@ def _get_node_info(nodes):
     }
 
 
-def _tabulate(data: List[List], headers: Optional[List[str]] = None, indentation_symbol: str=" " * 4) -> str:
+def _tabulate(data: List[List], headers: Optional[List[str]] = None, indentation_symbol: str = " " * 4) -> str:
     num_cols = max(len(row) for row in data)
     num_cols = max(num_cols, len(headers)) if headers else num_cols
     widths = [0] * num_cols
