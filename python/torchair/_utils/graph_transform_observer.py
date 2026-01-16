@@ -42,7 +42,7 @@ class GraphTransformObserver:
 
         if enable_log:
             self._logger.debug('[%s] after [%s] execution, graph is %s', self._phase, pass_name, self.gm.graph)
-            
+
         if not self._dump_enabled:
             return res
         self.dump_gm(self.gm, "graph_after_" + pass_name)
