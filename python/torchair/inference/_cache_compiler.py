@@ -398,21 +398,14 @@ class CacheBackend:
 
     def __call__(self, gm: torch.fx.GraphModule, inputs: List[torch.Tensor], *args):
         self.saver.save_reserved_params(gm)
-        from torchair.npu_fx_compiler import _get_inputs_custom_attr, _set_inputs_custom_attr_to_compiler
-        num_example_inputs = len(inputs)
-        self.fw_compiler = _wrap_compiler(self.fw_compiler, num_example_inputs, self.config)
-        self.inputs_custom_attr = _get_inputs_custom_attr(inputs)
-
+        from torchair.npu_fx_compiler import _get_compiler_ready, _process_send_recv
+        _process_send_recv(gm, self.config)
+        self.compiler._updaet_config(self.config)
         decompositions = get_npu_default_decompositions()
         decompositions.update(self.custom_decompositions)
         add_npu_patch(decompositions, self.config)
-        if os.getenv("TORCH_COMPILE_DEBUG", "0") == "1":
-            folder_path = DebugContext.next_path()
-            dump_fx_safety(gm, os.path.join(folder_path, "dynamo_out_graph.txt"))
-        _set_inputs_custom_attr_to_compiler(self.fw_compiler, self.inputs_custom_attr)
-        self.fw_compiler = wrap_compiler_phase(self.fw_compiler, "forward")
-        return aot_module_simplified(gm, inputs, self.fw_compiler, self.bw_compiler,
-                                     decompositions=decompositions, keep_inference_input_mutations=True)
+        return _get_compiler_ready(gm, self.fw_compiler, inputs, self.config, decompositions,
+                                   is_cache=True, bw_compiler=self.bw_compiler)
 
     def fw_compiler(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor]):
         from torchair.npu_fx_compiler import _set_inputs_custom_attr
