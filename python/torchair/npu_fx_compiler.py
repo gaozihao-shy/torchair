@@ -51,7 +51,7 @@ from torchair._utils.custom_aot_functions import aot_module_simplified_joint
 from torchair._utils import add_npu_patch, get_npu_default_decompositions
 from torchair._utils.error_code import pretty_error_msg
 from torchair._utils.graph_transform_observer import GraphTransformObserver, dump_fx_safety, \
-    wrap_debug_compilers, DebugContext, get_phase_path
+    wrap_debug_compilers, DebugContext, get_phase_path, wrap_compiler_phase
 from torchair.inference._gear_utils import get_dim_gears, set_dim_gears, guard_gears_shape
 from torchair.patterns.pattern_util import _apply_pattern_passes
 
@@ -677,6 +677,9 @@ class _NpuFxCompiler:
 
         return concrete_graph
 
+    def _updaet_config(self, compiler_config: CompilerConfig):
+        self.config = compiler_config
+
 
 def get_compiler(compiler_config: CompilerConfig = None):
     """
@@ -730,7 +733,7 @@ def _mark_static_inputs_attr(example_inputs, num_example_inputs, compiler_config
                             f"however it may not work in torch < 2.4.0, please upgrade torch version.")
 
 
-def _wrap_compiler(compiler: Callable, compiler_config: CompilerConfig, num_example_inputs):
+def _wrap_compiler(compiler: Callable, compiler_config: CompilerConfig, num_example_inputs, type: str="forward"):
     @functools.wraps(compiler)
     def wrapped_compiler(
             gm: torch.fx.GraphModule,
@@ -752,10 +755,13 @@ def _wrap_compiler(compiler: Callable, compiler_config: CompilerConfig, num_exam
         _mark_static_inputs_attr(example_inputs, num_example_inputs=num_example_inputs, compiler_config=compiler_config)
         return compiler(gm, example_inputs)
 
-    fw_compiler = functools.partial(wrapped_compiler, is_inference=False)
-    inference_compiler = functools.partial(wrapped_compiler, is_inference=True)
-    return fw_compiler, inference_compiler, joint_compiler
-
+    if type == "forward":
+        _wrapped_compiler = functools.partial(wrapped_compiler, is_inference=False)
+    elif type == "inference":
+        _wrapped_compiler = functools.partial(wrapped_compiler, is_inference=True)
+    else:
+        _wrapped_compiler = joint_compiler
+    return _wrapped_compiler
 
 def _get_inputs_custom_attr(example_inputs: List[torch.Tensor]):
     inputs_attr = {}
@@ -849,34 +855,7 @@ def _npu_backend(gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor],
     _process_kwargs_options(compiler_config, kwargs)
     compiler = get_compiler(compiler_config)
 
-    if os.getenv("TORCH_COMPILE_DEBUG", "0") == "1":
-        folder_path = DebugContext.next_path()
-        dump_fx_safety(gm, os.path.join(folder_path, "dynamo_out_graph.txt"))
-
-    num_example_inputs = len(example_inputs)
-
-    fw_compiler, inference_compiler, joint_compiler = _wrap_compiler(compiler, compiler_config, num_example_inputs)
-
-    inputs_custom_attr = _get_inputs_custom_attr(example_inputs)
-    fw_compiler = _set_inputs_custom_attr_to_compiler(fw_compiler, inputs_custom_attr)
-    inference_compiler = _set_inputs_custom_attr_to_compiler(inference_compiler, inputs_custom_attr)
-
-    partition_fn = _get_partition_fn(compiler_config)
-
-    fw_compiler, compiler, inference_compiler, joint_compiler = wrap_debug_compilers(
-        fw_compiler, compiler, inference_compiler, joint_compiler)
-
-    if compiler_config.experimental_config.aot_config_enable_joint_graph:
-        output_loss_index = int(compiler_config.experimental_config.aot_config_output_loss_index.value)
-        return aot_module_simplified_joint(gm, example_inputs,
-                                           compiler=joint_compiler, decompositions=decompositions,
-                                           output_loss_index=output_loss_index)
-
-    keep_inference_input_mutations = bool(compiler_config.experimental_config.keep_inference_input_mutations)
-    return aot_module_simplified(gm, example_inputs, fw_compiler=fw_compiler, bw_compiler=compiler,
-                                 decompositions=decompositions, partition_fn=partition_fn,
-                                 keep_inference_input_mutations=keep_inference_input_mutations,
-                                 inference_compiler=inference_compiler)
+    return get_compiler_ready(gm, compiler, example_inputs, compiler_config, decompositions, is_cache=False)
 
 
 def get_npu_backend(*, compiler_config: CompilerConfig = None, custom_decompositions: Dict = {}):
@@ -925,3 +904,48 @@ def _compile_py_code(py_code: str):
     ge_mod = ModuleType('ge_mod')
     exec(compile(py_code, '<string>', 'exec'), ge_mod.__dict__, ge_mod.__dict__)
     return ge_mod
+
+
+def get_compiler_ready(gm: torch.fx.GraphModule, compiler: _NpuFxCompiler, example_inputs: List[torch.Tensor],
+                       compiler_config: CompilerConfig = None, decompositions: Dict = {}, is_cache: bool=False,
+                       bw_compiler=None, **kwargs):
+    # Debug
+    if os.getenv("TORCH_COMPILE_DEBUG", "0") == "1":
+        folder_path = DebugContext.next_path()
+        dump_fx_safety(gm, os.path.join(folder_path, "dynamo_out_graph.txt"))
+    # _wrap_compiler
+    num_example_inputs = len(example_inputs)
+
+    fw_compiler = _wrap_compiler(compiler, compiler_config, num_example_inputs, "forward")
+    if not is_cache:
+        inference_compiler = _wrap_compiler(compiler, compiler_config, num_example_inputs, "inference")
+        joint_compiler = _wrap_compiler(compiler, compiler_config, num_example_inputs, "joint")
+    # get attr
+    inputs_custom_attr = _get_inputs_custom_attr(example_inputs)
+    # set attr
+    fw_compiler = _set_inputs_custom_attr_to_compiler(fw_compiler, inputs_custom_attr)
+    if not is_cache:
+        inference_compiler = _set_inputs_custom_attr_to_compiler(inference_compiler, inputs_custom_attr)
+    if not is_cache:
+        partition_fn = _get_partition_fn(compiler_config)
+    # wrap debug compiler
+    fw_compiler = wrap_compiler_phase(fw_compiler, "forward")
+    if not is_cache:
+        compiler = wrap_compiler_phase(compiler, "backward")
+        inference_compiler = wrap_compiler_phase(inference_compiler, "forward")
+        joint_compiler = wrap_compiler_phase(joint_compiler, "joint")
+    # aot_module_simplified
+    if not is_cache:
+        if compiler_config.experimental_config.aot_config_enable_joint_graph:
+            output_loss_index = int(compiler_config.experimental_config.aot_config_output_loss_index.value)
+            return aot_module_simplified_joint(gm, example_inputs,
+                                            compiler=joint_compiler, decompositions=decompositions,
+                                            output_loss_index=output_loss_index)
+        keep_inference_input_mutations = bool(compiler_config.experimental_config.keep_inference_input_mutations)
+        return aot_module_simplified(gm, example_inputs, fw_compiler=fw_compiler, bw_compiler=compiler,
+                                    decompositions=decompositions, partition_fn=partition_fn,
+                                    keep_inference_input_mutations=keep_inference_input_mutations,
+                                    inference_compiler=inference_compiler)
+
+    return aot_module_simplified(gm, example_inputs, fw_compiler, bw_compiler,
+                                     decompositions=decompositions, keep_inference_input_mutations=True)
