@@ -9,8 +9,3 @@ def codegen_kernel_def(graph: FusedASCGraph) -> str:
 def codegen_cpp_wrapper(graph: FusedASCGraph) -> str:
     from ._asc_codegen import codegen_cpp_wrapper as _codegen_cpp_wrapper
     return _codegen_cpp_wrapper(graph)
-
-
-def codegen_pgo_def(graph: FusedASCGraph) -> str:
-    from ._asc_codegen import codegen_pgo_def as _codegen_pgo_def
-    return _codegen_pgo_def(graph)

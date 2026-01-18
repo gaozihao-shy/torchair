@@ -94,7 +94,6 @@ class NPUKernel(Kernel):
         super().__init__()
         self._comments: List[str] = comments
         self._kernel_def = IndentedBuffer()
-        self._pgo_def = IndentedBuffer()
         self._subgraphs: List[ASCGraph] = []
         self._indirect_to_scalar: Dict[str, _Scalar] = dict()
         self._current_loop = None
@@ -260,21 +259,6 @@ class NPUKernel(Kernel):
 
         return self._kernel_def.getvalue()
 
-    def codegen_pgo(self):
-        fused_graph = self.fused_graph
-        # 对于输出复用输入的场景，可能出现多个asc graph上的buffer（Data/Output）对应同一个python kernel入参的情况，
-        # outer是python kernel层的入参名，而inputs/outputs，则是asc graph上的buffer名，也对应rt层kernel的args
-        fused_graph.inputs_outer = [self.args.input(read) for read in fused_graph.inputs]
-        fused_graph.outputs_outer = [self.args.output(write) for write in fused_graph.outputs]
-        # 这里的args，对应python kernel的入参，而第二个返回，是在output code call函数中，调用python kernel时传入的参数
-        arg_defs, call_args, precompile_args, arg_types = self.args.python_argdefs()
-        fused_graph.args = [arg.name for arg in precompile_args]
-
-        self._pgo_def.clear()
-        from npu_extension_for_inductor import codegen as npu_codegen
-        self._pgo_def.splice(f"{fused_graph.name}_artifacts['pgo'] = '''{npu_codegen.codegen_pgo_def(fused_graph)}'''")
-        return self._pgo_def.getvalue()
-
     def record_summary(self, nodes, model_path=None):
         for i, graph in enumerate(self._subgraphs):
             loop_body = _node_label(nodes[i]) if i < len(nodes) else ""
@@ -329,101 +313,6 @@ class NPUKernel(Kernel):
                 becnhmark_code.writeline(f"{self.kernel_name}({', '.join(call_args)})")
                 becnhmark_code.writeline(f"torch.npu.synchronize()")
             f.write(becnhmark_code.getvalue())
-
-    def pgo(self, nodes, file_path=None):
-        file_path = file_path if file_path else f"./{self.kernel_name}_pgo.py"
-        if not self._kernel_def.getvalue():
-            self.codegen()
-        if not self._pgo_def.getvalue():
-            self.codegen_pgo()
-        seen_symbols, used_buffers = self._get_seen_symbols(nodes)
-
-        with open(file_path, "w") as f:
-            pgo_code = IndentedBuffer()
-            pgo_code.splice(self._kernel_def)
-            pgo_code.writelines(["\n"] * 2)
-            pgo_code.splice(self._pgo_def)
-            pgo_code.writelines(["\n"] * 2)
-            pgo_code.writeline("def compile():")
-            with pgo_code.indent():
-                pgo_code.writeline(
-                    "from npu_extension_for_inductor.compiler import async_compile_pgo as async_compile_ascendc")
-                pgo_code.writeline(
-                    f"{self.kernel_name}_pgo = async_compile_ascendc(globals().get('async_compile_pgo', None), "
-                    f"{self.fused_graph.name}_artifacts)"
-                )
-            pgo_code.writelines(["\n"] * 2)
-            pgo_code.writeline("def run(device_id: int = 0):")
-            with pgo_code.indent():
-                pgo_code.writeline("import torch")
-                pgo_code.writeline("import torch_npu")
-                pgo_code.writeline("from npu_extension_for_inductor.compiler import get_lib_dir")
-                pgo_code.writeline("from torch._dynamo.testing import rand_strided")
-                pgo_code.writeline("import os")
-                pgo_code.writeline("from npu_extension_for_inductor.compiler import get_pgo_kernel")
-                pgo_code.writeline(f"{self.kernel_name}_pgo = get_pgo_kernel({self.fused_graph.name}_artifacts)")
-                pgo_code.writeline("torch_npu.npu.set_device(f'npu:{device_id}')")
-                symbols_to_init = self._get_symbols_hints(seen_symbols)
-                for k in sorted(symbols_to_init.keys()):
-                    pgo_code.writeline(f"{k} = {symbols_to_init[k]}")
-                for buffer in used_buffers:
-                    layout = V.graph.get_buffer(buffer).layout
-                    pgo_code.writeline(
-                        f"{buffer} = rand_strided({tuple(layout.size)}, {tuple(layout.stride)}, "
-                        f"device=f'npu:{{device_id}}', dtype={layout.dtype})")
-                call_args = used_buffers + [str(v) for v in self.fused_graph.size_vars]
-                ascend_dir = os.path.dirname(os.getenv("ASCEND_OPP_PATH", "/usr/local/Ascend/latest/opp"))
-                mspti_lib_path = os.path.join(ascend_dir, "tools/mspti/lib64/libmspti.so")
-                pgo_code.writeline(f"import os")
-                pgo_code.writeline(f"os.environ['LD_PRELOAD'] = '{mspti_lib_path}'")
-                pgo_code.writeline(f"torch.npu.synchronize()")
-                pgo_code.writeline(f"{self.kernel_name}_pgo({', '.join(call_args)})")
-                pgo_code.writeline(f"torch.npu.synchronize()")
-                pgo_code.writeline(f"del os.environ['LD_PRELOAD']")
-                pgo_code.writeline(f"print('PGO调优完成', flush = True)")
-                pgo_code.writeline(f"lib_dir = get_lib_dir({self.fused_graph.name}_artifacts)")
-                pgo_code.writeline(f"# 删除kernel.so 触发正常执行重编译")
-                pgo_code.writeline(f'os.remove(os.path.join(lib_dir, "kernel.so"))')
-            pgo_code.writelines(["\n"] * 2)
-            pgo_code.writeline("if __name__ == '__main__':")
-            with pgo_code.indent():
-                pgo_code.writeline("import argparse")
-                pgo_code.writeline(
-                    "parser = argparse.ArgumentParser("
-                    "description='PGO code for NPU kernel, support compile and run')"
-                )
-                pgo_code.writeline(
-                    "parser.add_argument("
-                    "'action', choices=['compile', 'run'], nargs='?', "
-                    "help='Action: compile/run, omit for compile and run'"
-                    ")"
-                )
-                pgo_code.writeline(
-                    "parser.add_argument("
-                    "'-d', '--device_id', type=int, default=0, "
-                    "help='Device ID to run on'"
-                    ")"
-                )
-                pgo_code.writeline("args = parser.parse_args()")
-                pgo_code.writeline("if args.action == 'compile':")
-                with pgo_code.indent():
-                    pgo_code.writeline("compile()")
-                pgo_code.writeline("elif args.action == 'run':")
-                with pgo_code.indent():
-                    pgo_code.writeline("run(device_id=args.device_id)")
-                pgo_code.writeline("else:")
-                with pgo_code.indent():
-                    pgo_code.writeline("compile()")
-                    pgo_code.writeline("run(device_id=args.device_id)")
-            content = pgo_code.getvalue()
-            import re
-            pattern = (
-                f"{self.kernel_name} = async_compile_ascendc(globals().get('async_compile', None), "
-                f"{self.fused_graph.name}_artifacts)"
-            )
-            escape_pattern = f"^{re.escape(pattern)}$"
-            content = re.sub(escape_pattern, "", content, flags=re.MULTILINE)
-            f.write(content)
 
     def load(self, name: str, index: sympy.Expr):
         sizes = self.contiguous_loop.size
@@ -678,7 +567,6 @@ class NPUScheduling(BaseScheduling):
         from torch._inductor import config
         if config.trace.enabled:
             kernel.benchmark(nodes, V.debug.filename(f"{kernel.kernel_name}/benchmark.py"))
-            kernel.pgo(nodes, V.debug.filename(f"{kernel.kernel_name}/pgo.py"))
             kernel.view_dot(nodes, V.debug.filename(f"{kernel.kernel_name}/graph.svg"))
             kernel.record_summary(nodes, V.debug.filename(f"{kernel.kernel_name}/fuse_summary.csv"))
 

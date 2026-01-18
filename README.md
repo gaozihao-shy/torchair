@@ -9,6 +9,7 @@
 > 仅编译，生成的whl包位于output目录
 
 # 环境说明
+
 基于torch2.9版本
 
 # CPU验证
@@ -43,7 +44,8 @@ print(out)
 ### 输出说明
 
 #### 打屏
-  ```
+
+```
   [STUB]Tiling for asc0000_autofused_add_mul_sum s77 = 128
   [WRAPPER] block_dim: 24
   [WRAPPER] stream: 0x123
@@ -60,10 +62,13 @@ print(out)
   [STUB]Launch for asc0000_autofused_add_mul_sum workspace = 0x456
   [STUB]Launch for asc0000_autofused_add_mul_sum block_dim = 24
   [STUB]Launch for asc0000_autofused_add_mul_sum stream = 0x123
-  ```
+```
+
 #### Dump文件
+
 位于执行目录下的torch_compile_debug目录中，结构如下：
-  ```bash
+
+```bash
 
   .
   ├── torchdynamo
@@ -77,8 +82,7 @@ print(out)
           │   ├── benchmark.py # 性能测试代码
           │   ├── fuse_summary.csv # 融合统计
           │   ├── graph.svg # ascir计算图可视化
-          │   ├── inductor_wrapper.cpp # npu调用封装代码
-          │   └── pgo.py # 自动调优相关代码
+          │   └── inductor_wrapper.cpp # npu调用封装代码
           ├── fx_graph_readable.py
           ├── fx_graph_runnable.py
           ├── fx_graph_transformed.py
@@ -86,7 +90,7 @@ print(out)
           ├── ir_post_fusion.txt
           ├── ir_pre_fusion.txt
           └── output_code.py
-  ```
+```
 
 # 环境变量说明
 
