@@ -251,9 +251,8 @@ class ASCGraph:
 
 
 class FusedASCGraph:
-    def __init__(self, *, subgraphs: List[ASCGraph], outputs: List[str], name=None):
+    def __init__(self, *, subgraphs: List[ASCGraph], outputs: List[str]):
         super().__init__()
-        self.name = name or f"Fused_{'_'.join([g.name for g in subgraphs])}"
         self._subgraphs: List[ASCGraph] = subgraphs
         buffer_writes = sum([g.outputs for g in subgraphs], [])
         buffer_reads = sum([g.inputs for g in subgraphs], [])
@@ -268,6 +267,10 @@ class FusedASCGraph:
         self.outputs_outer: List[str] = []  # 输出地址对应的外部fbuffer名，多个地址可能对应一个外部buffer
         self.args: List[str] = []  # 外部buffer的传参顺序
 
+        self.cpp_wrapper: Optional[str] = None  # kernel的cpp_wrapper代码，相同的图结构可能对应不同的cpp_wrapper（inplace导致）
+        self.asc_graph: Optional[str] = None  # kernel的asc_graph代码
+        self.name: Optional[str] = None  # kernel的唯一名称
+
     @property
     def subgraphs(self):
         return self._subgraphs
@@ -276,8 +279,7 @@ class FusedASCGraph:
         from npu_extension_for_inductor.common.debug import make_fused_graph_dot
         return make_fused_graph_dot(self)
 
-    def codegen(self, var_name=None) -> IndentedBuffer:
-        var_name = var_name or self.name
+    def codegen(self, var_name) -> IndentedBuffer:
         fused_graph = IndentedBuffer()
 
         for graph in self._subgraphs:

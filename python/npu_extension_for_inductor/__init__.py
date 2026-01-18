@@ -10,7 +10,7 @@ from typing import Dict, Tuple, List
 import torch.utils._pytree as pytree
 from torch._inductor.codegen.common import register_backend_for_device
 from torch._inductor import graph as torch__inductor_graph
-from torch._ops import OpOverload
+from torch._ops import OpOverload, OpOverloadPacket
 from npu_extension_for_inductor.npu import NPUScheduling, NpuWrapperCodeGen
 
 prims = torch.ops.prims
@@ -26,10 +26,14 @@ try:
     from torch._inductor.codegen import cpu_device_op_overrides
     from torch._inductor import config
     config.unroll_reductions_threshold = 1  # disable unroll reductions
+    from torch._inductor.runtime.hints import DeviceProperties
+    DeviceProperties.multi_processor_count = 0  # disable multi processor count
     from torch._inductor.decomposition import decompositions
-    decompositions = {
+    decompositions_whitelist = {
         k: v for k, v in decompositions.items() if k in {aten._to_copy.default}
     }
+    decompositions.clear()
+    decompositions.update(decompositions_whitelist)
 except ImportError:
     pass
 
@@ -104,7 +108,7 @@ def patch_fn(model, fn):
 
 
 def exclude(*args):
-    return tuple(tuple(args), tuple(args))
+    return tuple(args), tuple(args)
 
 
 def alltypes():
@@ -113,7 +117,7 @@ def alltypes():
 
 _lowering_whitelist: Dict[OpOverload, Tuple[Tuple[torch.dtype], Tuple[torch.dtype]]] = {
     aten.sub.Tensor: exclude(torch.int64),
-    aten.abs.Tensor: exclude(torch.int64),
+    aten.abs.default: exclude(torch.int64),
     aten.ge.Scalar: exclude(torch.int64),
     aten.le.Scalar: exclude(torch.int64),
     aten.gt.Scalar: exclude(torch.int64),
@@ -125,8 +129,8 @@ _lowering_whitelist: Dict[OpOverload, Tuple[Tuple[torch.dtype], Tuple[torch.dtyp
     aten.eq.Tensor: exclude(torch.int64),
     aten.ne.Tensor: exclude(torch.int64),
     aten.div.Tensor: exclude(torch.int64),
-    aten.rsqrt.Tensor: exclude(torch.int64),
-    aten.sqrt.Tensor: exclude(torch.int64),
+    aten.rsqrt.default: exclude(torch.int64),
+    aten.sqrt.default: exclude(torch.int64),
     aten.full.default: exclude(torch.int64),
     aten.sigmoid.default: exclude(torch.int64),
     aten.new_empty.default: exclude(torch.int64),
@@ -150,7 +154,7 @@ _lowering_whitelist: Dict[OpOverload, Tuple[Tuple[torch.dtype], Tuple[torch.dtyp
 
     aten.t.default: exclude(torch.int64),
     aten.transpose.int: exclude(torch.int64),
-    aten.zero_like.default: exclude(torch.int64),
+    aten.zeros_like.default: exclude(torch.int64),
     aten._to_copy.default: exclude(torch.int64),
     aten.arange.default: exclude(torch.int64),
     aten.copy.default: exclude(torch.int64),

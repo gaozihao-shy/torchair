@@ -318,8 +318,7 @@ def file_lock(lock_path: Path):
             fcntl.flock(f.fileno(), fcntl.LOCK_UN)
 
 
-def compile_ascendc(artifacts: Dict, lib_dir: str, asserts_base: str = None, force_unknow_arg=False,
-                    force_rebuild=False):
+def compile_ascendc(artifacts: Dict, lib_dir: str, asserts_base: str = None, *, force_unknow=False):
     kernel_spec = FusedKernelSpec(**artifacts)
     os.makedirs(lib_dir, exist_ok=True)
 
@@ -329,7 +328,7 @@ def compile_ascendc(artifacts: Dict, lib_dir: str, asserts_base: str = None, for
     pgo_tiling_config_file = os.path.join(lib_dir, f"config.txt")
 
     def cache_command(cache_file, content, func, target):
-        if not os.path.exists(cache_file) or not os.path.exists(target) or force_rebuild:
+        if not os.path.exists(cache_file) or not os.path.exists(target):
             save_manual_asserts(cache_file, content)
             logging.info("Compiling %s", target)
             func(content)
@@ -340,11 +339,11 @@ def compile_ascendc(artifacts: Dict, lib_dir: str, asserts_base: str = None, for
             logging.warning("Cache file %s for %s has been manual changed!", cache_file, target)
 
     with NpuContext() as ctx, file_lock(Path(lib_dir) / "compile.lock"):
-        if not force_rebuild and os.path.exists(lib_kernel) and os.path.exists(lib_wrapper):
+        if os.path.exists(lib_kernel) and os.path.exists(lib_wrapper):
             return
 
         jit_command = setup_asc_jit_command(ctx, kernel_spec, output_file=lib_kernel, graph_name=kernel_spec.name,
-                                            force_unknown=force_unknow_arg, config_file=pgo_tiling_config_file)
+                                            force_unknown=force_unknow, config_file=pgo_tiling_config_file)
         save_asserts(kernel_spec.name, jit_command, 'asc_kernel.py', asserts_base)
         with load_compiler(kernel_spec.name):
             cache_command(os.path.join(lib_dir, 'asc_kernel.py'), jit_command, build_ascend_lib, lib_kernel)

@@ -1,12 +1,11 @@
 import os
 import sys
 import itertools
-from types import ModuleType
-from typing import Union
+from typing import Dict
 
 import torch
 from torch._inductor.codegen.common import IndentedBuffer
-from npu_extension_for_inductor.common.asc_graph import ASCGraph, FusedASCGraph
+from npu_extension_for_inductor.common.asc_graph import FusedASCGraph
 from npu_extension_for_inductor.common.debug import save_asserts
 from npu_extension_for_inductor.common.utils import camel_to_snake
 from npu_extension_for_inductor.common.utils import load_autofuser
@@ -42,11 +41,7 @@ class SymArg(KernelArg):
         super().__init__(name, "int64_t")
 
 
-def codegen_kernel_def(graph: FusedASCGraph, var_name=None) -> str:
-    var_name = var_name or graph.name
-    kernel_def = IndentedBuffer()
-    graph_fn = graph.name
-
+def codegen_kernel_def(graph: FusedASCGraph) -> Dict[str, str]:
     graph_py_code = IndentedBuffer()
     graph_py_code.splice(f"from autofuse.pyautofuse import ascir")
     graph_py_code.splice(f'from autofuse.pyautofuse import Autofuser, AutofuserOptions')
@@ -65,24 +60,13 @@ def codegen_kernel_def(graph: FusedASCGraph, var_name=None) -> str:
     artifacts['tiling_def'] = local_vars.get('tiling_def')
     artifacts['host_impl'] = local_vars.get('host_impl')
     artifacts['device_impl'] = local_vars.get('device_impl')
-    artifacts['cpp_wrapper'] = codegen_cpp_wrapper(graph)
-
-    if not all(v.strip() for v in artifacts.values()):
-        raise RuntimeError(f"Failed to generate artifacts for kernel {graph.name}: {artifacts}")
-
-    kernel_def.writeline(f"{graph_fn}_artifacts = {{}}")
-    for k, v in artifacts.items():
-        kernel_def.splice(f"{graph_fn}_artifacts['{k}'] = '''{v}'''")
-    kernel_def.writeline(
-        f"{var_name} = async_compile_ascendc(globals().get('async_compile', None), {graph_fn}_artifacts)")
-
-    return kernel_def.getvalue()
+    return artifacts
 
 
 def codegen_cpp_wrapper(graph: FusedASCGraph):
     wrapper = IndentedBuffer()
-    inputs = [TensorArg(v) for v in graph.inputs]
-    outputs = [TensorArg(v) for v in graph.outputs]
+    inputs = [TensorArg(f"asc_input{v}") for v in range(len(graph.inputs))]
+    outputs = [TensorArg(f"asc_output{v}") for v in range(len(graph.outputs))]
     symbols = [SymArg(str(v)) for v in graph.size_vars]
     stream = StreamArg("stream")
     tiling_dtype = f"AutofuseTilingData"
@@ -90,9 +74,9 @@ def codegen_cpp_wrapper(graph: FusedASCGraph):
     all_args = [TensorArg(v) for v in graph.args] + symbols + [stream]
     signature = ', '.join([v.signature for v in all_args])
     buffer_assign = ''
-    for in_name, out_name in zip(graph.inputs + graph.outputs, graph.inputs_outer + graph.outputs_outer):
-        buffer_assign += f'\n    auto *{in_name} = {out_name};'
-        buffer_assign += f'\n    DLOG() << "{in_name}: " << {in_name} << std::endl;'
+    for in_arg, out_name in zip(inputs + outputs, graph.inputs_outer + graph.outputs_outer):
+        buffer_assign += f'\n    auto *{in_arg.name} = {out_name};'
+        buffer_assign += f'\n    DLOG() << "{in_arg.name}: " << {in_arg.name} << std::endl;'
 
     tiling_args = [v.name for v in symbols]
     tiling_signature = [v.signature for v in symbols]

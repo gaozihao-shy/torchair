@@ -131,7 +131,7 @@ def async_compile_pgo(executor: Optional[AsyncCompile], artifacts: Dict[str, str
     asserts_base = _get_asserts_base()
 
     logging.debug("PGO compile for %s", launcher)
-    _aclnn_compiler.compile_ascendc(artifacts, os.path.dirname(launcher), asserts_base, True, True)
+    _aclnn_compiler.compile_ascendc(artifacts, os.path.dirname(launcher), asserts_base, force_unknow=True)
     return _NpuInductorPgo(launcher)
 
 

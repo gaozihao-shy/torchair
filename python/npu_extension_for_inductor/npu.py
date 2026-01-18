@@ -2,6 +2,7 @@ from collections import OrderedDict
 import dataclasses
 import itertools
 import contextlib
+import hashlib
 import logging
 import os
 from typing import List, Iterable, Dict, Union, Set, Optional
@@ -92,8 +93,6 @@ class NPUKernel(Kernel):
     def __init__(self, nodes: List[BaseSchedulerNode], *, comments=None):
         super().__init__()
         self._comments: List[str] = comments
-        self._kernel = NPUKernel.next_kernel_name(nodes)
-        self.kernel_name = self._kernel
         self._kernel_def = IndentedBuffer()
         self._pgo_def = IndentedBuffer()
         self._subgraphs: List[ASCGraph] = []
@@ -111,8 +110,8 @@ class NPUKernel(Kernel):
 
     @property
     def fused_graph(self):
-        assert len(self._subgraphs) > 0, "Graph is not initialized"
-        return FusedASCGraph(subgraphs=self._subgraphs, outputs=self._outputs, name=self._kernel)
+        assert self._fused_graph is not None, "Fused graph is not initialized"
+        return self._fused_graph
 
     @property
     def contiguous_loop(self):
@@ -170,12 +169,6 @@ class NPUKernel(Kernel):
         logging.debug("Finally transposed order is %s with score %s", min_transpose_order, min_score)
         return min_transpose_order
 
-    @classmethod
-    def next_kernel_name(cls, nodes: List[BaseSchedulerNode]):
-        name = f"asc{cls._index:04d}_auto{get_fused_kernel_name(nodes, 'original_aten')}"
-        cls._index += 1
-        return name
-
     @contextlib.contextmanager
     def new_subgraph(self, free_symbols: Set[str], asc_axis: List[sympy.Symbol], asc_axis_range: List[sympy.Expr], *,
                      hint_str=None):
@@ -226,6 +219,22 @@ class NPUKernel(Kernel):
         if hasattr(self, 'inplaced_to_remove') and hasattr(V.graph, 'inplaced_to_remove'):
             V.graph.inplaced_to_remove |= self.inplaced_to_remove
 
+        self._fused_graph = FusedASCGraph(subgraphs=self._subgraphs, outputs=self._outputs)
+        # 对于输出复用输入的场景，可能出现多个asc graph上的buffer（Data/Output）对应同一个python kernel入参的情况，
+        # outer是python kernel层的入参名，而inputs/outputs，则是asc graph上的buffer名，也对应rt层kernel的args
+        self._fused_graph.inputs_outer = [self.args.input(read) for read in self._fused_graph.inputs]
+        self._fused_graph.outputs_outer = [self.args.output(write) for write in self._fused_graph.outputs]
+        # 这里的args，对应python kernel签名的入参名字，也是wrapper签名中的入参名字。
+        # 而第二个返回，是在output code call函数中，调用python kernel时传入的参数，也就是实际buffer的名字。
+        arg_defs, call_args, precompile_args, arg_types = self.args.python_argdefs()
+        self._fused_graph.args = [arg.name for arg in precompile_args]
+
+        from npu_extension_for_inductor import codegen as npu_codegen
+        self._fused_graph.cpp_wrapper = npu_codegen.codegen_cpp_wrapper(self._fused_graph)
+        self._fused_graph.asc_graph = self._fused_graph.codegen("cache_hint").getvalue()
+        md5 = hashlib.md5(f"{self._fused_graph.asc_graph}_{self._fused_graph.cpp_wrapper}".encode()).hexdigest()
+        self._fused_graph.name = f"auto{get_fused_kernel_name(self._nodes, 'original_aten')}_{md5}"
+
         return self
 
     def get_asc_buffer(self, name):
@@ -236,19 +245,19 @@ class NPUKernel(Kernel):
         return self._asc_buffer[name]
 
     def codegen(self):
-        fused_graph = self.fused_graph
-        # 对于输出复用输入的场景，可能出现多个asc graph上的buffer（Data/Output）对应同一个python kernel入参的情况，
-        # outer是python kernel层的入参名，而inputs/outputs，则是asc graph上的buffer名，也对应rt层kernel的args
-        fused_graph.inputs_outer = [self.args.input(read) for read in fused_graph.inputs]
-        fused_graph.outputs_outer = [self.args.output(write) for write in fused_graph.outputs]
-        # 这里的args，对应python kernel签名的入参名字，也是wrapper签名中的入参名字。
-        # 而第二个返回，是在output code call函数中，调用python kernel时传入的参数，也就是实际buffer的名字。
-        arg_defs, call_args, precompile_args, arg_types = self.args.python_argdefs()
-        fused_graph.args = [arg.name for arg in precompile_args]
-
         self._kernel_def.clear()
         from npu_extension_for_inductor import codegen as npu_codegen
-        self._kernel_def.splice(npu_codegen.codegen_kernel_def(fused_graph, self._kernel))
+        artifacts = npu_codegen.codegen_kernel_def(self.fused_graph)
+        artifacts['cpp_wrapper'] = npu_codegen.codegen_cpp_wrapper(self.fused_graph)
+        if not all(v.strip() for v in artifacts.values()):
+            raise RuntimeError(f"Failed to generate artifacts for kernel {self.kernel_name}: {artifacts}")
+
+        self._kernel_def.writeline(f"{self.kernel_name}_artifacts = {{}}")
+        for k, v in artifacts.items():
+            self._kernel_def.splice(f"{self.kernel_name}_artifacts['{k}'] = '''{v}'''")
+        self._kernel_def.writeline(
+            f"{self.kernel_name} = async_compile_ascendc(globals().get('async_compile', None), {self.kernel_name}_artifacts)")
+
         return self._kernel_def.getvalue()
 
     def codegen_pgo(self):
@@ -291,7 +300,7 @@ class NPUKernel(Kernel):
             logging.warning("Unable to save dot for kernel %s as graphviz inner error", self.kernel_name)
 
     def benchmark(self, nodes, file_path=None):
-        file_path = file_path if file_path else f"./{self._kernel}_benchmark.py"
+        file_path = file_path if file_path else f"./{self.kernel_name}_benchmark.py"
         if not self._kernel_def.getvalue():
             self.codegen()
         seen_symbols, used_buffers = self._get_seen_symbols(nodes)
@@ -322,7 +331,7 @@ class NPUKernel(Kernel):
             f.write(becnhmark_code.getvalue())
 
     def pgo(self, nodes, file_path=None):
-        file_path = file_path if file_path else f"./{self._kernel}_pgo.py"
+        file_path = file_path if file_path else f"./{self.kernel_name}_pgo.py"
         if not self._kernel_def.getvalue():
             self.codegen()
         if not self._pgo_def.getvalue():
@@ -626,7 +635,7 @@ class NPUScheduling(BaseScheduling):
 
     def get_backend_features(self, device: torch.device) -> OrderedSet[BackendFeature]:
         # define supported backend features
-        return OrderedSet([BackendFeature.REDUCE_TO_SINGLE_ELEMENT])
+        return OrderedSet([BackendFeature.REDUCE_TO_SINGLE_ELEMENT, BackendFeature.INPLACE_BUFFERS])
 
     def codegen_template(
             self, template_node: SchedulerNode, epilogue_nodes: List[SchedulerNode]
@@ -648,13 +657,12 @@ class NPUScheduling(BaseScheduling):
         logging.debug("Generating kernel for fused:\n%s", "\n".join(comments))
         kernel = NPUKernel(nodes, comments=comments).tracing_asc()
 
-        list(map(kernel.args.input, kernel.fused_graph.inputs))
-        list(map(kernel.args.output, kernel.fused_graph.outputs))
         arg_defs, call_args, precompile_args, arg_types = kernel.args.python_argdefs()
         used_sizes = list(kernel.fused_graph.size_vars)
         call_args.extend(used_sizes)
 
-        cache_hint = kernel.fused_graph.codegen("cache_hint").getvalue()
+        kernel.kernel_name = kernel.fused_graph.name
+        cache_hint = kernel.kernel_name
         cache_kernel = self._kernel_cache.get(cache_hint, None)
         if cache_kernel is not None:
             logging.debug("Reuse cached kernel %s for %s", cache_kernel.kernel_name, kernel.kernel_name)
