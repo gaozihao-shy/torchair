@@ -20,7 +20,7 @@ def _apply_pattern_passes(graph_module: torch.fx.GraphModule, example_inputs=Non
     _register_addrmsnormdynamicquant_pattern(pattern_pass_manager)
     _register_addrmsnormdynamicquant_pattern2(pattern_pass_manager)
     _register_addrmsnormcast_pattern(pattern_pass_manager)
-    if config.mode.value == "reduce-overhead":
+    if config.mode.value != "max-autotune":
         _register_batchmatmultranspose_patterns(pattern_pass_manager)
 
     # Set stream labels for all nodes before pattern pass
