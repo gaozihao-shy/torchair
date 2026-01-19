@@ -3210,10 +3210,11 @@ class AclGraphSt(unittest.TestCase):
         y1 = torch.randn([10, 32])
         with self.assertLogs(logger, level="INFO") as cm:
             opt_model(x1, y1)
-        self.assertEqual(counters["npugraph_ex"]["captured_graph_1"], 1)
+        from torchair.npu_fx_compiler import _GLOBAL_GRAPH_ID as graph_1_id
+        self.assertEqual(counters["npugraph_ex"][f"captured_graph_{graph_1_id}"], 1)
         self.assertFalse(
-            any("For graph graph_1 : the count of captures is" in log for log in cm.output),
-            f"Not Expect that DEBUG 'For graph graph_1 : the count of captures is'"
+            any(f"For graph graph_{graph_1_id} : the count of captures is" in log for log in cm.output),
+            f"Not Expect that DEBUG 'For graph graph_{graph_1_id} : the count of captures is'"
             f"found in logs: {cm.output}"
         )
         self.assertFalse(
@@ -3227,8 +3228,9 @@ class AclGraphSt(unittest.TestCase):
         y2 = torch.randn([20, 32])
         with self.assertLogs(logger, level="DEBUG") as cm:
             opt_model(x2, y2)
-        self.assertEqual(counters["npugraph_ex"]["captured_graph_1"], 1)
-        self.assertEqual(counters["npugraph_ex"]["captured_graph_2"], 1)
+        from torchair.npu_fx_compiler import _GLOBAL_GRAPH_ID as graph_2_id
+        self.assertEqual(counters["npugraph_ex"][f"captured_graph_{graph_1_id}"], 1)
+        self.assertEqual(counters["npugraph_ex"][f"captured_graph_{graph_2_id}"], 1)
 
         # weigth data change, capture graph2 with graph_key2
         b = torch.zeros([32,32])
@@ -3237,29 +3239,28 @@ class AclGraphSt(unittest.TestCase):
         opt_model.linear.weight.data = b
         with self.assertLogs(logger, level="DEBUG") as cm:
             opt_model(x3, y3)
-        self.assertEqual(counters["npugraph_ex"]["captured_graph_1"], 1)
-        self.assertEqual(counters["npugraph_ex"]["captured_graph_2"], 2)
+        self.assertEqual(counters["npugraph_ex"][f"captured_graph_{graph_1_id}"], 1)
+        self.assertEqual(counters["npugraph_ex"][f"captured_graph_{graph_2_id}"], 2)
 
         # mutated input change, recapture graph2 with graph_key2
         x4 = torch.randn([20, 32])
         y4 = torch.randn([20, 32])
         with self.assertLogs(logger, level="DEBUG") as cm:
             opt_model(x4, y4)
-        self.assertEqual(counters["npugraph_ex"]["captured_graph_1"], 1)
-        self.assertEqual(counters["npugraph_ex"]["captured_graph_2"], 2)
-        self.assertEqual(counters["npugraph_ex"]["recapture_due_to_mutated_input_change_graph_2"], 1)
+        self.assertEqual(counters["npugraph_ex"][f"captured_graph_{graph_1_id}"], 1)
+        self.assertEqual(counters["npugraph_ex"][f"captured_graph_{graph_2_id}"], 2)
+        self.assertEqual(counters["npugraph_ex"][f"recapture_due_to_mutated_input_change_graph_{graph_2_id}"], 1)
 
-        logger.setLevel(logging.DEBUG)
         # mutated input change, recapture graph2 with graph_key2 again
         x5 = torch.randn([20, 32])
         y5 = torch.randn([20, 32])
         with self.assertLogs(logger, level="DEBUG") as cm5:
             opt_model(x5, y5)
-        self.assertEqual(counters["npugraph_ex"]["captured_graph_1"], 1)
-        self.assertEqual(counters["npugraph_ex"]["captured_graph_2"], 2)
-        self.assertEqual(counters["npugraph_ex"]["recapture_due_to_mutated_input_change_graph_2"], 2)
+        self.assertEqual(counters["npugraph_ex"][f"captured_graph_{graph_1_id}"], 1)
+        self.assertEqual(counters["npugraph_ex"][f"captured_graph_{graph_2_id}"], 2)
+        self.assertEqual(counters["npugraph_ex"][f"recapture_due_to_mutated_input_change_graph_{graph_2_id}"], 2)
         self.assertTrue(
-            any("For graph graph_2 : the count of captures is 2" in log for log in cm5.output),
+            any(f"For graph graph_{graph_2_id} : the count of captures is 2" in log for log in cm5.output),
             f"Expect that DEBUG 'For graph graph_2 : the count of captures is 2'"
             f"not found in logs: {cm5.output}"
         )
@@ -3295,9 +3296,9 @@ class AclGraphSt(unittest.TestCase):
         with self.assertLogs(logger, level="DEBUG") as cm:
             opt_model(x6, y6)
             opt_model(x6, y7)
-        self.assertEqual(counters["npugraph_ex"]["captured_graph_1"], 1)
-        self.assertEqual(counters["npugraph_ex"]["captured_graph_2"], 0)
-        self.assertEqual(counters["npugraph_ex"]["recapture_due_to_mutated_input_change_graph_2"], 0)
+        self.assertEqual(counters["npugraph_ex"][f"captured_graph_{graph_1_id}"], 1)
+        self.assertEqual(counters["npugraph_ex"][f"captured_graph_{graph_2_id}"], 0)
+        self.assertEqual(counters["npugraph_ex"][f"recapture_due_to_mutated_input_change_graph_{graph_2_id}"], 0)
 
     def test_debug_compare_fx_graphs(self):
         class Network(torch.nn.Module):
