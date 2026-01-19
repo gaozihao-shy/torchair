@@ -341,13 +341,17 @@ Status Session::GeGetRegisteredIrDef(const char *op_type,
 }
 
 Status Session::AclDumpConfigInit(const std::string &dump_path) {
-  auto dump_ret = aclmdlInitDump();
-  TNG_ASSERT(dump_ret == ACL_ERROR_NONE, "Fail in acl init dump, return %d", dump_ret);
-  dump_ret = aclmdlSetDump(const_cast<char *>(dump_path.c_str()));
+  if (!aclmd_initialized_) {
+    auto init_ret = aclmdlInitDump();
+    TNG_ASSERT(init_ret == ACL_ERROR_NONE, "Fail in acl init dump, return %d", init_ret);
+    aclmd_initialized_ = true;
+  }
+  auto dump_ret = aclmdlSetDump(const_cast<char *>(dump_path.c_str()));
   TNG_ASSERT(dump_ret == ACL_ERROR_NONE, "Fail in acl set dump, return %d", dump_ret);
   TNG_LOG(DEBUG) << "Success to config aclmd dump";
   return Status::Success();
 }
+
 
 Status Session::AclDumpConfigFinalize() {
   auto dump_ret = aclmdlFinalizeDump();
