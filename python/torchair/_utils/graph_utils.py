@@ -153,7 +153,6 @@ def debug_time(func: Optional[Callable] = None, *, phase_name: Optional[str] = N
         @functools.wraps(func)
         def wrapper(*args, **kwargs):
             if logger.isEnabledFor(logging.DEBUG):
-
                 start_time = time.perf_counter()
                 result = func(*args, **kwargs)
                 cost_time = time.perf_counter() - start_time
@@ -215,10 +214,19 @@ def debug_compare_fx_graphs(pass_fn: Optional[Callable] = None, *, pass_name: Op
             if logger.isEnabledFor(logging.DEBUG):
                 gm = next((arg for arg in args if isinstance(arg, GraphModule)), None)
                 before_node_info = _get_node_info(list(gm.graph.nodes)) if gm is not None else None
+                # case for self.fx_graph.graph.eliminate_dead_code
+                gh = None
+                if gm is None:
+                    gh = getattr(func, '__self__', None)
+                    before_node_info = _get_node_info(list(gh.nodes)) if gh is not None else None
+
                 before_time = time.perf_counter()
                 result = func(*args, **kwargs)
                 pass_cost_time = time.perf_counter() - before_time
-                after_node_info = _get_node_info(list(gm.graph.nodes))
+
+                after_node_info = _get_node_info(list(gm.graph.nodes)) if gm is not None else None
+                if gm is None:
+                    after_node_info = _get_node_info(list(gh.nodes)) if gh is not None else None
                 _compare_fx_graphs(before_node_info, after_node_info, effective_name, pass_cost_time)
                 return result
             else:

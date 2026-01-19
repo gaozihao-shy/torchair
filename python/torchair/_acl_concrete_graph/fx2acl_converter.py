@@ -253,14 +253,8 @@ class AclConcreteGraph(ConcreteGraphBase):
         # graph optimization passes here
         # Note: this pass need sample args to run in FakeTensor mode, any pass modifies ops without meta registration
         # should run after it.
-        before_node_info = None
-        from torchair._utils.graph_utils import _get_node_info
-        if logger.isEnabledFor(logging.DEBUG):
-            before_node_info = _get_node_info(self.fx_graph.graph.nodes)
-        self.fx_graph.graph.eliminate_dead_code()
-        if logger.isEnabledFor(logging.DEBUG):
-            after_node_info = _get_node_info(self.fx_graph.graph.nodes)
-            _compare_fx_graphs(before_node_info, after_node_info, "eliminate_dead_code")
+        _wrap_eliminate_dead_code = debug_compare_fx_graphs(self.fx_graph.graph.eliminate_dead_code, pass_name="eliminate_dead_code")
+        _wrap_eliminate_dead_code()
         observer.dump_gm(self.fx_graph, "graph_after_eliminate_dead_code")
 
         if not self.config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass:
