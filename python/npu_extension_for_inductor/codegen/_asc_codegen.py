@@ -119,6 +119,7 @@ extern "C" int wrapper({signature}) {{
         return -1;
     }}
 
+    DLOG() << "Launch args for {graph.name}:" << std::endl;
     DLOG() << "block_dim: " << block_dim << std::endl;
     DLOG() << "stream: " << current_stream << std::endl;
     DLOG() << "workspace_size: " << workspace_size << std::endl;

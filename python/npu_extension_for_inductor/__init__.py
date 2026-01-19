@@ -5,7 +5,7 @@ import torch
 import re
 import sys
 import itertools
-from typing import Dict, Tuple, List
+from typing import Dict, Tuple, List, Union
 
 import torch.utils._pytree as pytree
 from torch._inductor.codegen.common import register_backend_for_device
@@ -108,67 +108,83 @@ def patch_fn(model, fn):
 
 
 def exclude(*args):
-    return tuple(args), tuple(args)
+    return tuple(args)
 
 
-def alltypes():
-    return ((), ())
+class _LoweringGuard:
+    _datas: Dict[OpOverload, Tuple[Tuple[torch.dtype], Tuple[torch.dtype]]] = {}
+
+    @classmethod
+    def has(cls, op: OpOverload):
+        return op in cls._datas.keys()
+
+    @classmethod
+    def dtypes_unsupport(cls, op: OpOverload):
+        return cls._datas.get(op)
+
+    @classmethod
+    def support(cls, ops: Union[OpOverload, OpOverloadPacket, Tuple[OpOverload]],
+                unsupport_in_dtypes: Tuple[torch.dtype],
+                unsupport_out_dtypes: Tuple[torch.dtype] = None):
+        unsupport_out_dtypes = unsupport_out_dtypes if unsupport_out_dtypes is not None else unsupport_in_dtypes
+        if isinstance(ops, OpOverloadPacket):
+            ops = [getattr(ops, overload) for overload in ops.overloads()]
+        elif isinstance(ops, OpOverload):
+            ops = [ops]
+        for op in ops:
+            cls._datas[op] = (unsupport_in_dtypes, unsupport_out_dtypes)
 
 
-_lowering_whitelist: Dict[OpOverload, Tuple[Tuple[torch.dtype], Tuple[torch.dtype]]] = {
-    aten.sub.Tensor: exclude(torch.int64),
-    aten.abs.default: exclude(torch.int64),
-    aten.ge.Scalar: exclude(torch.int64),
-    aten.le.Scalar: exclude(torch.int64),
-    aten.gt.Scalar: exclude(torch.int64),
-    aten.lt.Scalar: exclude(torch.int64),
-    aten.mul.Tensor: exclude(torch.int64),
-    aten.bitwise_and.Tensor: exclude(torch.int64),
-    aten.pow.Tensor_Scalar: exclude(torch.int64),
-    aten.add.Tensor: exclude(torch.int64),
-    aten.eq.Tensor: exclude(torch.int64),
-    aten.ne.Tensor: exclude(torch.int64),
-    aten.div.Tensor: exclude(torch.int64),
-    aten.rsqrt.default: exclude(torch.int64),
-    aten.sqrt.default: exclude(torch.int64),
-    aten.full.default: exclude(torch.int64),
-    aten.sigmoid.default: exclude(torch.int64),
-    aten.new_empty.default: exclude(torch.int64),
+_LoweringGuard.support(aten.sub, exclude(torch.int64))
+_LoweringGuard.support(aten.abs, exclude(torch.int64))
+_LoweringGuard.support(aten.ge, exclude(torch.int64))
+_LoweringGuard.support(aten.le, exclude(torch.int64))
+_LoweringGuard.support(aten.gt, exclude(torch.int64))
+_LoweringGuard.support(aten.lt, exclude(torch.int64))
+_LoweringGuard.support(aten.mul, exclude(torch.int64))
+_LoweringGuard.support(aten.bitwise_and, exclude(torch.int64))
+_LoweringGuard.support(aten.pow, exclude(torch.int64))
+_LoweringGuard.support(aten.add, exclude(torch.int64))
+_LoweringGuard.support(aten.eq, exclude(torch.int64))
+_LoweringGuard.support(aten.ne, exclude(torch.int64))
+_LoweringGuard.support(aten.div, exclude(torch.int64))
+_LoweringGuard.support(aten.rsqrt, exclude(torch.int64))
+_LoweringGuard.support(aten.sqrt, exclude(torch.int64))
+_LoweringGuard.support(aten.floor_divide, exclude(torch.int64))
+_LoweringGuard.support(prims.convert_element_type, exclude(torch.int64))
+_LoweringGuard.support(aten.sigmoid, exclude(torch.int64))
+_LoweringGuard.support(aten.new_empty, exclude(torch.int64))
 
-    aten.sum.dim_IntList: exclude(torch.int64),
-    aten.mean.dim: exclude(torch.int64),
-    aten.max.dim: exclude(torch.int64),
-    aten.min.dim: exclude(torch.int64),
+_LoweringGuard.support(aten.full, exclude(torch.int64))
+_LoweringGuard.support(aten.detach, exclude(torch.int64))
+_LoweringGuard.support(aten.clone, exclude(torch.int64))
+_LoweringGuard.support(aten.arange, exclude(torch.int64))
+_LoweringGuard.support(aten.copy, exclude(torch.int64))
 
-    aten.unsqueeze.default: exclude(torch.int64),
-    aten.reshape.default: exclude(torch.int64),
-    aten.squeeze.dim: exclude(torch.int64),
-    aten.permute.default: exclude(torch.int64),
+_LoweringGuard.support(aten.sum.dim_IntList, exclude(torch.int64))
+_LoweringGuard.support(aten.mean.dim, exclude(torch.int64))
+_LoweringGuard.support(aten.max.dim, exclude(torch.int64))
+_LoweringGuard.support(aten.min.dim, exclude(torch.int64))
 
-    aten.select.int: exclude(torch.int64),
-    aten.slice.Tensor: exclude(torch.int64),
-    aten._unsafe_view.default: exclude(torch.int64),
-    aten.detach.default: exclude(torch.int64),
-    aten.remainder.Scalar: exclude(torch.int64),
-    aten.clone.default: exclude(torch.int64),
-
-    aten.t.default: exclude(torch.int64),
-    aten.transpose.int: exclude(torch.int64),
-    aten.zeros_like.default: exclude(torch.int64),
-    aten._to_copy.default: exclude(torch.int64),
-    aten.arange.default: exclude(torch.int64),
-    aten.copy.default: exclude(torch.int64),
-    aten.expand.default: exclude(torch.int64),
-    aten.floor_divide.default: exclude(torch.int64),
-
-    prims.convert_element_type.default: exclude(torch.int64),
-}
+_LoweringGuard.support(aten.unsqueeze, exclude(torch.int64))
+_LoweringGuard.support(aten.reshape, exclude(torch.int64))
+_LoweringGuard.support(aten.squeeze, exclude(torch.int64))
+_LoweringGuard.support(aten.permute, exclude(torch.int64))
+_LoweringGuard.support(aten.select, exclude(torch.int64))
+_LoweringGuard.support(aten.slice, exclude(torch.int64))
+_LoweringGuard.support(aten._unsafe_view, exclude(torch.int64))
+_LoweringGuard.support(aten.remainder, exclude(torch.int64))
+_LoweringGuard.support(aten.t, exclude(torch.int64))
+_LoweringGuard.support(aten.transpose, exclude(torch.int64))
+_LoweringGuard.support(aten.expand, exclude(torch.int64))
+_LoweringGuard.support(aten.zeros_like, exclude(torch.int64))
+_LoweringGuard.support(aten._to_copy, exclude(torch.int64))
 
 
 @patch_fn(torch__inductor_graph, "fallback_node_due_to_unsupported_type")
 def _fallback_node_due_to_unsupported_type(node: torch.fx.Node, allow_cpu_inputs=True, *, orig_fn=None):
     if isinstance(node.target, (torch._ops.OpOverload, torch._ops.HigherOrderOperator)):
-        if _lowering_whitelist and node.target not in _lowering_whitelist:
+        if not _LoweringGuard.has(node.target):
             _summary.fallback(node, "not in lowering whitelist")
             return True
 
@@ -189,7 +205,7 @@ def _fallback_node_due_to_unsupported_type(node: torch.fx.Node, allow_cpu_inputs
                     _summary.fallback(node, f"unsupported shape/stride expr {expr} with ['ModularIndex', 'Max', 'Min']")
                     return True
 
-        unsupport_input_dtypes, unsupport_output_dtypes = _lowering_whitelist.get(node.target, alltypes())
+        unsupport_input_dtypes, unsupport_output_dtypes = _LoweringGuard.dtypes_unsupport(node.target)
         if unsupport_input_dtypes:
             for meta in in_metas:
                 if isinstance(meta, torch._subclasses.FakeTensor) and meta.dtype in unsupport_input_dtypes:
