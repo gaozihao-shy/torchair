@@ -68,15 +68,9 @@ def sub(x1, x2):
 
 
 @asc_ops
-def lt(x1, x2):
-    op = Op("Lt")
-    op.x1 = x1
-    op.x2 = x2
-    return op.y
-
-
-@asc_ops
 def ge(x1, x2):
+    x1 = cast(x1, dst=torch.float32)
+    x2 = cast(x2, dst=torch.float32)
     op = Op("Ge")
     op.x1 = x1
     op.x2 = x2
@@ -85,7 +79,49 @@ def ge(x1, x2):
 
 @asc_ops
 def gt(x1, x2):
+    x1 = cast(x1, dst=torch.float32)
+    x2 = cast(x2, dst=torch.float32)
     op = Op("Gt")
+    op.x1 = x1
+    op.x2 = x2
+    return op.y
+
+
+@asc_ops
+def le(x1, x2):
+    x1 = cast(x1, dst=torch.float32)
+    x2 = cast(x2, dst=torch.float32)
+    op = Op("Le")
+    op.x1 = x1
+    op.x2 = x2
+    return op.y
+
+
+@asc_ops
+def lt(x1, x2):
+    x1 = cast(x1, dst=torch.float32)
+    x2 = cast(x2, dst=torch.float32)
+    op = Op("Lt")
+    op.x1 = x1
+    op.x2 = x2
+    return op.y
+
+
+@asc_ops
+def eq(x1, x2):
+    x1 = cast(x1, dst=torch.float32)
+    x2 = cast(x2, dst=torch.float32)
+    op = Op("Eq")
+    op.x1 = x1
+    op.x2 = x2
+    return op.y
+
+
+@asc_ops
+def ne(x1, x2):
+    x1 = cast(x1, dst=torch.float32)
+    x2 = cast(x2, dst=torch.float32)
+    op = Op("Ne")
     op.x1 = x1
     op.x2 = x2
     return op.y
@@ -264,12 +300,4 @@ def where(x1, x2, x3):
     op.x1 = x1
     op.x2 = x2
     op.x3 = x3
-    return op.y
-
-
-@asc_ops
-def eq(x1, x2):
-    op = Op("Eq")
-    op.x1 = x1
-    op.x2 = x2
     return op.y

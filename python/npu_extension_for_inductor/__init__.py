@@ -108,7 +108,21 @@ def patch_fn(model, fn):
 
 
 def exclude(*args):
-    return tuple(args)
+    # no complex dtypes for now
+    # no torch.int64 or torch.uint16/32/64 for npu
+    # no torch.float64 for now
+    all_dtypes = {torch.int8, torch.int16, torch.int32,
+                  torch.uint8, torch.float16, torch.float32,
+                  torch.bfloat16, torch.bool}
+    return tuple(dtype for dtype in all_dtypes if dtype not in args)
+
+
+def float_dtypes():
+    return (torch.float16, torch.float32, torch.bfloat16)
+
+
+def byte_dtypes():
+    return (torch.uint8, torch.bool)
 
 
 class _LoweringGuard:
@@ -135,50 +149,59 @@ class _LoweringGuard:
             cls._datas[op] = (unsupport_in_dtypes, unsupport_out_dtypes)
 
 
-_LoweringGuard.support(aten.sub, exclude(torch.int64))
-_LoweringGuard.support(aten.abs, exclude(torch.int64))
-_LoweringGuard.support(aten.ge, exclude(torch.int64))
-_LoweringGuard.support(aten.le, exclude(torch.int64))
-_LoweringGuard.support(aten.gt, exclude(torch.int64))
-_LoweringGuard.support(aten.lt, exclude(torch.int64))
-_LoweringGuard.support(aten.mul, exclude(torch.int64))
-_LoweringGuard.support(aten.bitwise_and, exclude(torch.int64))
-_LoweringGuard.support(aten.pow, exclude(torch.int64))
-_LoweringGuard.support(aten.add, exclude(torch.int64))
-_LoweringGuard.support(aten.eq, exclude(torch.int64))
-_LoweringGuard.support(aten.ne, exclude(torch.int64))
-_LoweringGuard.support(aten.div, exclude(torch.int64))
-_LoweringGuard.support(aten.rsqrt, exclude(torch.int64))
-_LoweringGuard.support(aten.sqrt, exclude(torch.int64))
-_LoweringGuard.support(aten.floor_divide, exclude(torch.int64))
-_LoweringGuard.support(prims.convert_element_type, exclude(torch.int64))
-_LoweringGuard.support(aten.sigmoid, exclude(torch.int64))
-_LoweringGuard.support(aten.new_empty, exclude(torch.int64))
+# basic math ops
+_LoweringGuard.support(aten.add, float_dtypes())
+_LoweringGuard.support(aten.exp, float_dtypes())
+_LoweringGuard.support(aten.mul, float_dtypes())
+_LoweringGuard.support(aten.pow, float_dtypes())
+_LoweringGuard.support(aten.div, float_dtypes())
+_LoweringGuard.support(aten.rsqrt, float_dtypes())
+_LoweringGuard.support(aten.sqrt, float_dtypes())
+_LoweringGuard.support(aten.sub, float_dtypes())
+_LoweringGuard.support(aten.abs, float_dtypes())
+_LoweringGuard.support(aten.floor_divide, float_dtypes())
+_LoweringGuard.support(prims.convert_element_type, float_dtypes())
+_LoweringGuard.support(aten.sigmoid, float_dtypes())
+_LoweringGuard.support(aten.remainder, float_dtypes())
 
-_LoweringGuard.support(aten.full, exclude(torch.int64))
-_LoweringGuard.support(aten.detach, exclude(torch.int64))
-_LoweringGuard.support(aten.clone, exclude(torch.int64))
-_LoweringGuard.support(aten.arange, exclude(torch.int64))
-_LoweringGuard.support(aten.copy, exclude(torch.int64))
+# basic compare ops, support int32 as well
+_LoweringGuard.support(aten.ge, float_dtypes() + (torch.int32,))
+_LoweringGuard.support(aten.le, float_dtypes() + (torch.int32,))
+_LoweringGuard.support(aten.gt, float_dtypes() + (torch.int32,))
+_LoweringGuard.support(aten.lt, float_dtypes() + (torch.int32,))
+_LoweringGuard.support(aten.eq, float_dtypes() + (torch.int32,))
+_LoweringGuard.support(aten.ne, float_dtypes() + (torch.int32,))
 
-_LoweringGuard.support(aten.sum.dim_IntList, exclude(torch.int64))
-_LoweringGuard.support(aten.mean.dim, exclude(torch.int64))
-_LoweringGuard.support(aten.max.dim, exclude(torch.int64))
-_LoweringGuard.support(aten.min.dim, exclude(torch.int64))
+# fill and create tensor ops
+_LoweringGuard.support(aten.new_empty, float_dtypes())
+_LoweringGuard.support(aten.full, float_dtypes())
+_LoweringGuard.support(aten.detach, float_dtypes())
+_LoweringGuard.support(aten.clone, float_dtypes())
+_LoweringGuard.support(aten.arange, float_dtypes())
+_LoweringGuard.support(aten.copy, float_dtypes())
+_LoweringGuard.support(aten.zeros_like, float_dtypes())
+_LoweringGuard.support(aten._to_copy, float_dtypes())
 
-_LoweringGuard.support(aten.unsqueeze, exclude(torch.int64))
-_LoweringGuard.support(aten.reshape, exclude(torch.int64))
-_LoweringGuard.support(aten.squeeze, exclude(torch.int64))
-_LoweringGuard.support(aten.permute, exclude(torch.int64))
-_LoweringGuard.support(aten.select, exclude(torch.int64))
-_LoweringGuard.support(aten.slice, exclude(torch.int64))
-_LoweringGuard.support(aten._unsafe_view, exclude(torch.int64))
-_LoweringGuard.support(aten.remainder, exclude(torch.int64))
-_LoweringGuard.support(aten.t, exclude(torch.int64))
-_LoweringGuard.support(aten.transpose, exclude(torch.int64))
-_LoweringGuard.support(aten.expand, exclude(torch.int64))
-_LoweringGuard.support(aten.zeros_like, exclude(torch.int64))
-_LoweringGuard.support(aten._to_copy, exclude(torch.int64))
+# bitwise ops
+_LoweringGuard.support(aten.bitwise_and, byte_dtypes())
+
+# reduction ops
+_LoweringGuard.support(aten.sum.dim_IntList, float_dtypes())
+_LoweringGuard.support(aten.mean.dim, float_dtypes())
+_LoweringGuard.support(aten.max.dim, float_dtypes())
+_LoweringGuard.support(aten.min.dim, float_dtypes())
+
+# view/shape ops
+_LoweringGuard.support(aten.unsqueeze, float_dtypes())
+_LoweringGuard.support(aten.reshape, float_dtypes())
+_LoweringGuard.support(aten.squeeze, float_dtypes())
+_LoweringGuard.support(aten.permute, float_dtypes())
+_LoweringGuard.support(aten.select, float_dtypes())
+_LoweringGuard.support(aten.slice, float_dtypes())
+_LoweringGuard.support(aten._unsafe_view, float_dtypes())
+_LoweringGuard.support(aten.t, float_dtypes())
+_LoweringGuard.support(aten.transpose, float_dtypes())
+_LoweringGuard.support(aten.expand, float_dtypes())
 
 
 @patch_fn(torch__inductor_graph, "fallback_node_due_to_unsupported_type")
