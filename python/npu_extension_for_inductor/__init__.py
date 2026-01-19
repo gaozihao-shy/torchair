@@ -133,20 +133,20 @@ class _LoweringGuard:
         return op in cls._datas.keys()
 
     @classmethod
-    def dtypes_unsupport(cls, op: OpOverload):
+    def dtypes_support(cls, op: OpOverload):
         return cls._datas.get(op)
 
     @classmethod
     def support(cls, ops: Union[OpOverload, OpOverloadPacket, Tuple[OpOverload]],
-                unsupport_in_dtypes: Tuple[torch.dtype],
-                unsupport_out_dtypes: Tuple[torch.dtype] = None):
-        unsupport_out_dtypes = unsupport_out_dtypes if unsupport_out_dtypes is not None else unsupport_in_dtypes
+                support_in_dtypes: Tuple[torch.dtype],
+                support_out_dtypes: Tuple[torch.dtype] = None):
+        support_out_dtypes = support_out_dtypes if support_out_dtypes is not None else support_in_dtypes
         if isinstance(ops, OpOverloadPacket):
             ops = [getattr(ops, overload) for overload in ops.overloads()]
         elif isinstance(ops, OpOverload):
             ops = [ops]
         for op in ops:
-            cls._datas[op] = (unsupport_in_dtypes, unsupport_out_dtypes)
+            cls._datas[op] = (support_in_dtypes, support_out_dtypes)
 
 
 # basic math ops
@@ -228,18 +228,16 @@ def _fallback_node_due_to_unsupported_type(node: torch.fx.Node, allow_cpu_inputs
                     _summary.fallback(node, f"unsupported shape/stride expr {expr} with ['ModularIndex', 'Max', 'Min']")
                     return True
 
-        unsupport_input_dtypes, unsupport_output_dtypes = _LoweringGuard.dtypes_unsupport(node.target)
-        if unsupport_input_dtypes:
-            for meta in in_metas:
-                if isinstance(meta, torch._subclasses.FakeTensor) and meta.dtype in unsupport_input_dtypes:
-                    _summary.fallback(node, f"input dtype {meta.dtype} in {unsupport_input_dtypes}")
-                    return True
+        support_input_dtypes, support_output_dtypes = _LoweringGuard.dtypes_support(node.target)
+        for meta in in_metas:
+            if isinstance(meta, torch._subclasses.FakeTensor) and meta.dtype not in support_input_dtypes:
+                _summary.fallback(node, f"input dtype {meta.dtype} in {support_input_dtypes}")
+                return True
 
-        if unsupport_output_dtypes:
-            for meta in out_metas:
-                if isinstance(meta, torch._subclasses.FakeTensor) and meta.dtype in unsupport_output_dtypes:
-                    _summary.fallback(node, f"output dtype {meta.dtype} in {unsupport_output_dtypes}")
-                    return True
+        for meta in out_metas:
+            if isinstance(meta, torch._subclasses.FakeTensor) and meta.dtype not in support_output_dtypes:
+                _summary.fallback(node, f"output dtype {meta.dtype} in {support_output_dtypes}")
+                return True
 
         fallback = orig_fn(node, allow_cpu_inputs=allow_cpu_inputs)
         if fallback:

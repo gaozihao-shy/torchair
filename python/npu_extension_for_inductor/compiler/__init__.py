@@ -6,6 +6,7 @@ from typing import Dict, Callable, Optional
 from ctypes import cdll, c_size_t, c_int64, c_void_p
 from concurrent.futures import Future
 import torch
+from npu_extension_for_inductor.common import logger
 from torch._inductor.async_compile import AsyncCompile
 from . import _aclnn_compiler
 
@@ -20,10 +21,10 @@ class _NpuInductorKernel:
 
     def __call__(self, *args):
         if self.debug:
-            logging.info("Start sync previous kernel for %s", self.name)
+            logger.info("Start sync previous kernel for %s", self.name)
             self.sync()
-            logging.info("Succeed sync previous kernel for %s", self.name)
-            logging.info("Start launch kernel %s with args %s", self.name, self.args_str(args))
+            logger.info("Succeed sync previous kernel for %s", self.name)
+            logger.info("Start launch kernel %s with args %s", self.name, self.args_str(args))
 
         result = self.kernel(*[c_void_p(t.data_ptr()) if isinstance(t, torch.Tensor) else c_int64(t) for t in args],
                              self.default_stream)
@@ -31,9 +32,9 @@ class _NpuInductorKernel:
             raise RuntimeError(f"NPU kernel {self.name} execution failed({result})")
 
         if self.debug:
-            logging.info("Start sync kernel %s", self.name)
+            logger.info("Start sync kernel %s", self.name)
             self.sync()
-            logging.info("Succeed sync kernel %s", self.name)
+            logger.info("Succeed sync kernel %s", self.name)
 
     @staticmethod
     def args_str(args):
@@ -89,11 +90,11 @@ def async_compile(executor: Optional[AsyncCompile], artifacts: Dict[str, str]):
     launcher = _get_wrapper_lib(artifacts)
     asserts_base = _get_asserts_base()
     if config.compile_threads > 1 and executor is not None:
-        logging.debug("Async compile for %s", launcher)
+        logger.debug("Async compile for %s", launcher)
         future = executor.process_pool().submit(_aclnn_compiler.compile_ascendc,
                                                 artifacts, os.path.dirname(launcher), asserts_base)
         return _AscendcFeature(future, launcher)
     else:
-        logging.debug("Sync compile for %s", launcher)
+        logger.debug("Sync compile for %s", launcher)
         _aclnn_compiler.compile_ascendc(artifacts, os.path.dirname(launcher), asserts_base)
         return _NpuInductorKernel(launcher)

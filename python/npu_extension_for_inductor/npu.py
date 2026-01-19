@@ -7,6 +7,7 @@ import logging
 import os
 from typing import List, Iterable, Dict, Union, Set, Optional
 
+from npu_extension_for_inductor.common import logger
 from npu_extension_for_inductor.common.asc_graph import ASCGraph, FusedASCGraph
 from npu_extension_for_inductor.common.symbols import Axis
 from npu_extension_for_inductor.common.debug import _left_align_lines, OP_SUMMARY
@@ -146,7 +147,7 @@ class NPUKernel(Kernel):
         for sym in syms:
             symbol_to_hint[sym.name] = V.graph.sizevars.size_hint(sym, fallback=-1)
             if symbol_to_hint[sym.name] == -1:
-                logging.warning("Symbol %s has no hint", sym.name)
+                logger.warning("Symbol %s has no hint", sym.name)
         return symbol_to_hint
 
     @staticmethod
@@ -157,15 +158,15 @@ class NPUKernel(Kernel):
         for axis_vars in itertools.permutations(body.var_ranges.keys()):  # dict[axis:range]循环轴和对应的大小
             index_transposed = _get_transposed_indexing(body.indexing_exprs, axis_vars)  # dict[idx:expr]读写内存使用的index
             for idx_name, expr, score in index_transposed:
-                logging.debug("Expr %s of %s is transposed score %s under %s", expr, idx_name, score, axis_vars)
+                logger.debug("Expr %s of %s is transposed score %s under %s", expr, idx_name, score, axis_vars)
             score = sum(score for _, _, score in index_transposed)
-            logging.debug("Totally transposed indexings score %s under %s", score, axis_vars)
+            logger.debug("Totally transposed indexings score %s under %s", score, axis_vars)
             if min_score is None or score < min_score:
                 min_score = score
                 min_transpose_order = axis_vars
             if min_score == 0:
                 break
-        logging.debug("Finally transposed order is %s with score %s", min_transpose_order, min_score)
+        logger.debug("Finally transposed order is %s with score %s", min_transpose_order, min_score)
         return min_transpose_order
 
     @contextlib.contextmanager
@@ -191,7 +192,7 @@ class NPUKernel(Kernel):
     def tracing_asc(self):
         with self:
             for i, node in enumerate(self._nodes):
-                logging.debug("Codegen [%s] %s", f"{i+1}/{len(self._nodes)}", node.debug_str())
+                logger.debug("Codegen [%s] %s", f"{i+1}/{len(self._nodes)}", node.debug_str())
                 body: LoopBody = getattr(node, '_body')
 
                 free_symbols = self._get_ordered_symbol_names(node)
@@ -211,7 +212,7 @@ class NPUKernel(Kernel):
                 with self.set_current_node(node), self.new_subgraph(sorted(free_symbols), asc_axis, asc_axis_range,
                                                                     hint_str='\n'.join(_node_label(node))):
                     node.run(*axis_indexings)
-                    logging.debug(f"{self.graph.name} reads {self.graph.inputs} and writes {self.graph.outputs}")
+                    logger.debug(f"{self.graph.name} reads {self.graph.inputs} and writes {self.graph.outputs}")
 
         if hasattr(self, 'removed_buffers') and hasattr(V.graph, 'removed_buffers'):
             V.graph.removed_buffers |= self.removed_buffers
@@ -279,9 +280,9 @@ class NPUKernel(Kernel):
             svg_path = svg_path if svg_path else f"./{self.kernel_name}.svg"
             dot_graph.write_svg(svg_path)
         except ImportError:
-            logging.warning("Unable to save dot for kernel %s as pydot not installed", self.kernel_name)
+            logger.warning("Unable to save dot for kernel %s as pydot not installed", self.kernel_name)
         except AssertionError:
-            logging.warning("Unable to save dot for kernel %s as graphviz inner error", self.kernel_name)
+            logger.warning("Unable to save dot for kernel %s as graphviz inner error", self.kernel_name)
 
     def benchmark(self, nodes, file_path=None):
         file_path = file_path if file_path else f"./{self.kernel_name}_benchmark.py"
@@ -323,7 +324,7 @@ class NPUKernel(Kernel):
 
         dtype = self.get_asc_buffer(name).dtype
         if len(road) == 0:
-            logging.debug("Road for %s from %s to %s is dense", index, loop, self.contiguous_loop)
+            logger.debug("Road for %s from %s to %s is dense", index, loop, self.contiguous_loop)
             load = ir.load(data, offset=offset, loop=loop)
             if dtype == torch.bfloat16:
                 load = ir.cast(load, dst=torch.float32)
@@ -334,9 +335,9 @@ class NPUKernel(Kernel):
         if dtype == torch.bfloat16:
             load = ir.cast(load, dst=torch.float32)
 
-        logging.debug("Road for %s from %s to %s", index, loop, self.contiguous_loop)
+        logger.debug("Road for %s from %s to %s", index, loop, self.contiguous_loop)
         for op in road:
-            logging.debug("  %s from %s to %s", op.kind, op.src, op.dst)
+            logger.debug("  %s from %s to %s", op.kind, op.src, op.dst)
             load = getattr(ir, op.kind)(load, loop=op.dst)
         return load
 
@@ -543,7 +544,7 @@ class NPUScheduling(BaseScheduling):
         for comment in comments:
             wrapper.writeline(comment)
 
-        logging.debug("Generating kernel for fused:\n%s", "\n".join(comments))
+        logger.debug("Generating kernel for fused:\n%s", "\n".join(comments))
         kernel = NPUKernel(nodes, comments=comments).tracing_asc()
 
         arg_defs, call_args, precompile_args, arg_types = kernel.args.python_argdefs()
@@ -554,7 +555,7 @@ class NPUScheduling(BaseScheduling):
         cache_hint = kernel.kernel_name
         cache_kernel = self._kernel_cache.get(cache_hint, None)
         if cache_kernel is not None:
-            logging.debug("Reuse cached kernel %s for %s", cache_kernel.kernel_name, kernel.kernel_name)
+            logger.debug("Reuse cached kernel %s for %s", cache_kernel.kernel_name, kernel.kernel_name)
             wrapper.writeline(wrapper.wrap_kernel_call(cache_kernel.kernel_name, [str(v) for v in call_args]))
             return
 

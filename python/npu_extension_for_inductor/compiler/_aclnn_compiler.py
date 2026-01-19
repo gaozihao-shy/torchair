@@ -14,6 +14,7 @@ from pathlib import Path
 
 import torch
 from torch._inductor.codegen.common import IndentedBuffer
+from npu_extension_for_inductor.common import logger
 from npu_extension_for_inductor.common.debug import save_asserts
 from npu_extension_for_inductor.common.utils import load_compiler, is_kernel_need_stub
 
@@ -124,7 +125,7 @@ def _build_cpp(source_code: str, *, compile_flags, output_file):
         temp_file.flush()
         args = ["g++", "-shared", "-std=c++17", "-fPIC", "-Wall", "-O2", "-o", output_file,
                 temp_file.name] + compile_flags
-        logging.debug(' '.join(args))
+        logger.debug(' '.join(args))
         subprocess.run(args, check=True)
 
 
@@ -158,6 +159,7 @@ class NpuContext:
     def __init__(self):
         self.compile_flags = []
         self.tmp_resource = None
+        self.soc_name = None
 
     def __enter__(self):
         if os.getenv("ASCIR_NOT_READY", None) != "1" or 'torch_npu' in sys.modules:
@@ -168,6 +170,7 @@ class NpuContext:
             self.compile_flags = [f"-I{v}/include" for v in [ascend_dir, torch_dir, torch_npu_dir]]
             self.compile_flags.extend([f"-L{ascend_dir}/lib64", f"-lascendcl", f"-lnnopbase"])
             self.compile_flags.extend([f"-L{torch_npu_dir}/lib", f"-ltorch_npu"])
+            self.soc_name = torch.npu.get_device_properties().name
         else:
             from pathlib import Path
             self.tmp_resource = tempfile.TemporaryDirectory()
@@ -215,13 +218,13 @@ def compile_ascendc(artifacts: Dict, lib_dir: str, asserts_base: str = None, *, 
     def cache_command(cache_file, content, func, target):
         if not os.path.exists(cache_file) or not os.path.exists(target):
             save_manual_asserts(cache_file, content)
-            logging.info("Compiling %s", target)
+            logger.info("Compiling %s", target)
             func(content)
             return
         if is_file_content_equal(cache_file, content):
-            logging.info("Cache file %s is up to date, skip recompiling %s", cache_file, target)
+            logger.info("Cache file %s is up to date, skip recompiling %s", cache_file, target)
         else:
-            logging.warning("Cache file %s for %s has been manual changed!", cache_file, target)
+            logger.warning("Cache file %s for %s has been manual changed!", cache_file, target)
 
     with NpuContext() as ctx, file_lock(Path(lib_dir) / "compile.lock"):
         if os.path.exists(lib_kernel) and os.path.exists(lib_wrapper):

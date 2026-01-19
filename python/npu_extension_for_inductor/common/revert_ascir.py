@@ -5,6 +5,7 @@ import logging
 from typing import List
 import torch
 import sympy
+from npu_extension_for_inductor.common import logger
 from npu_extension_for_inductor.common.asc_graph import ASCGraph, _Track
 from torch._inductor.utils import IndentedBuffer
 
@@ -185,5 +186,5 @@ class AscCompilerStub:
             temp_file.write('\n'.join([tiling_def, host_tiling, op_kernel]))
             temp_file.flush()
             args = ["g++", "-shared", "-std=c++17", "-fPIC", "-Wall", "-O2", "-o", output_file, temp_file.name]
-            logging.debug(' '.join(args))
+            logger.debug(' '.join(args))
             subprocess.run(args, check=True)
