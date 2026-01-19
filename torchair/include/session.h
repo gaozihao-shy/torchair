@@ -92,7 +92,6 @@ class Session {
   Session() : initialized_(false), status_(Status::Success()){};
   std::mutex mu_;
   std::atomic_bool initialized_;
-  std::atomic_bool aclmd_initialized_ = false;
   std::atomic_bool get_ge_func_ = false;
   std::atomic_bool run_with_torch_npu_ = false;
   Status status_;

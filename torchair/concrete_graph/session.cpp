@@ -58,7 +58,6 @@ Status Session::Initialize(const std::map<std::string, std::string> &options) {
     }
     if (option.first == "ge_dump_with_acl_config") {
       TNG_RETURN_IF_ERROR(AclDumpConfigInit(option.second));
-      aclmd_initialized_ = true;
       continue;
     }
     ge_options[option.first.c_str()] = option.second.c_str();
@@ -133,9 +132,7 @@ Status Session::Finalize() {
     TNG_LOG(DEBUG) << "ACL synchronize device success in Finalize.";
   }
 
-  if (aclmd_initialized_) {
-    (void)AclDumpConfigFinalize();
-  }
+  (void)AclDumpConfigFinalize();
 
   initialized_ = false;
 
@@ -164,7 +161,6 @@ Status Session::Finalize() {
   auto ctx_ptr = (ctx_ret == ACL_ERROR_NONE) ? detect_context : nullptr;
 
   get_ge_func_ = false;
-  aclmd_initialized_ = false;
 
   TNG_LOG(DEBUG) << "After torchair finalize, got context pointer: " << ctx_ptr
                  << ", and the initialized flag is set to " << initialized_;
