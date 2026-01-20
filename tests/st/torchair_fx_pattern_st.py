@@ -486,7 +486,7 @@ class TorchairFXPatternSt(unittest.TestCase):
             graph_ = concrete_graph.fx_graph.graph
             nodes = graph_.nodes
             has_op_node = any(node.op == "call_function"
-                              and node.target.overloadpacket == torch.ops.npu.npu_transpose_batchmatmul.default for node in nodes)
+                              and node.target == torch.ops.npu.npu_transpose_batchmatmul.default for node in nodes)
             self.assertFalse(has_op_node)
 
         wrapped = enable_remove_noop_ops_pattern(Model(), assert_func)
