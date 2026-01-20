@@ -170,6 +170,7 @@ class NpuContext:
             self.compile_flags = [f"-I{v}/include" for v in [ascend_dir, torch_dir, torch_npu_dir]]
             self.compile_flags.extend([f"-L{ascend_dir}/lib64", f"-lascendcl", f"-lnnopbase"])
             self.compile_flags.extend([f"-L{torch_npu_dir}/lib", f"-ltorch_npu"])
+            torch.npu.set_device(0)  # just for detect soc name
             self.soc_name = torch.npu.get_device_properties().name
         else:
             from pathlib import Path
