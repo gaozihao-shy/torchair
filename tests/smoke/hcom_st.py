@@ -393,6 +393,22 @@ class HcomTest(unittest.TestCase):
         dist.destroy_process_group()
 
     @classmethod
+    def _test_allreduce_host_input(cls, rank, world_size, init_pg, dynamic, results):
+        torch.npu.set_device(rank)
+        init_pg(rank, world_size)
+        x = torch.randn([3, 4])
+        y = torch.randn([3, 4])
+        x_npu = x.clone().to("npu:" + str(rank))
+        y_npu = y.clone().to("npu:" + str(rank))
+        model = AllReduce()
+        ge_out = model(x_npu, y_npu)
+        model_run_by_host_input = torch.compile(model,
+                                                backend=npu_backend, dynamic=dynamic, fullgraph=True)
+        ret = model_run_by_host_input(x, y)
+        results.append(ge_out.equal(ret))
+        dist.destroy_process_group()
+
+    @classmethod
     def _test_allgather_into_tensor(cls, rank, world_size, init_pg, dynamic, results):
         torch.npu.set_device(rank)
         init_pg(rank, world_size)
@@ -814,6 +830,8 @@ class HcomTest(unittest.TestCase):
         self.assertTrue(self._test_multiprocess(HcomTest._test_allreduce,
                                                 HcomTest._init_dist_hccl_without_patch, world_size, True))
         self.assertTrue(self._test_multiprocess(HcomTest._test_allreduce,
+                                                HcomTest._init_dist_hccl_without_patch, world_size, False))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_allreduce_host_input,
                                                 HcomTest._init_dist_hccl_without_patch, world_size, False))
 
     def test_allgather(self):
