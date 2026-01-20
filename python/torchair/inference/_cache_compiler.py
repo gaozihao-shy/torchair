@@ -382,14 +382,12 @@ def _readable_inst(code):
 class CacheBackend:
     def __init__(self, config: Optional[CompilerConfig], saver: 'ModelCacheSaver', *,
                  fw_compiler: Callable = None, decompositions: dict = None, extend_config: Optional[dict] = None):
-        # check validity of config
         if config:
             _check_config_support(config)
         self.config = config or CompilerConfig()
         self.saver = saver
         self.extend_config = extend_config
         self.custom_decompositions = decompositions or {}
-        self.inputs_custom_attr: Dict[int, Dict] = dict()
         if fw_compiler is None:
             from torchair.npu_fx_compiler import get_compiler
             self.compiler = get_compiler(config)
@@ -398,19 +396,24 @@ class CacheBackend:
 
     def __call__(self, gm: torch.fx.GraphModule, inputs: List[torch.Tensor], *args):
         self.saver.save_reserved_params(gm)
-        from torchair.npu_fx_compiler import _get_compiler_ready, _process_send_recv
+        from torchair.npu_fx_compiler import (
+            get_merged_decompositions,
+            _compile_graph_with_aot,
+            _process_send_recv
+        )
         _process_send_recv(gm, self.config)
-        self.compiler._updaet_config(self.config)
-        decompositions = get_npu_default_decompositions()
-        decompositions.update(self.custom_decompositions)
-        add_npu_patch(decompositions, self.config)
-        return _get_compiler_ready(gm, self.fw_compiler, inputs, self.config, decompositions,
-                                   is_cache=True, bw_compiler=self.bw_compiler)
+
+        if hasattr(self.compiler, '_update_config'):
+             self.compiler._update_config(self.config)
+        elif hasattr(self.compiler, '_updaet_config'):
+             self.compiler._updaet_config(self.config)
+
+        decompositions = get_merged_decompositions(self.config, self.custom_decompositions)
+
+        return _compile_graph_with_aot(gm, self.fw_compiler, inputs, self.config, decompositions,
+                                       is_cache=True, bw_compiler=self.bw_compiler)
 
     def fw_compiler(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor]):
-        from torchair.npu_fx_compiler import _set_inputs_custom_attr
-        _set_inputs_custom_attr(example_inputs, self.inputs_custom_attr)
-
         # Codegen return compiled fx directly if not support codegen
         with timer(f"{self.saver.name} codegen"):
             py_code = self.compiler(gm, example_inputs).get_code(self.extend_config)
