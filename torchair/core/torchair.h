@@ -23,6 +23,7 @@
 
 #include "acl/acl_base.h"
 #include "acl/acl_op.h"
+#include "acl/acl_mdl.h"
 #include "ge/ge_api.h"
 #include "concrete_graph.h"
 #include "utils_tools.h"

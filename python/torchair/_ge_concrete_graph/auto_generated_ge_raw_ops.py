@@ -75430,35 +75430,38 @@ def Bitcast(x: Tensor, *, type: int, keep_dim: bool=False, dependencies=[], node
     """REG_OP(Bitcast)\n
 .INPUT(x, TensorType({DT_BOOL, DT_FLOAT16, DT_FLOAT, DT_INT8, DT_INT32, DT_UINT32, DT_UINT8, DT_INT64, DT_UINT64, DT_INT16, DT_UINT16, DT_DOUBLE, DT_COMPLEX64, DT_COMPLEX128, DT_QINT8, DT_QUINT8, DT_QINT16, DT_QUINT16, DT_QINT32}))\n
 .OUTPUT(y, TensorType({DT_BOOL, DT_FLOAT16, DT_FLOAT, DT_INT8, DT_INT32, DT_UINT32, DT_UINT8, DT_INT64, DT_UINT64, DT_INT16, DT_UINT16, DT_DOUBLE, DT_COMPLEX64, DT_COMPLEX128, DT_QINT8, DT_QUINT8, DT_QINT16, DT_QUINT16, DT_QINT32}))\n
-.ATTR(keep_dim, Bool, false)\n
 .REQUIRED_ATTR(type, Type)\n
+.ATTR(keep_dim, Bool, false)\n
 """
 
-    op = get_default_ge_graph().op.add()
-    op.type = "Bitcast"
-    op.name = next_unique_name(node_name, "Bitcast")
-
-    # process dependices
-    for dependency in dependencies:
-        op.input.append(dependency.controller)
-
     # process inputs
-    op.input.append(x.tensor)
-    op.input_desc.add().CopyFrom(x.desc)
-    op.input_desc[-1].name = "x"
+    inputs = {
+        "x": x,
+    }
 
     # process attrs
-    op.attr["type"].dt = type
-    op.attr["keep_dim"].b = keep_dim
+    attrs = {
+        "type": attr.DataType(type),
+        "keep_dim": attr.Bool(keep_dim),
+    }
 
     # process outputs
-    output_index = 0
-    op.output_desc.add().name = "y"
-    y = Tensor(op, output_index)
-    output_index += 1
+    outputs = [
+    "y",
+    ]
 
-    # return outputs
-    return y
+    return ge_op(
+        op_type="Bitcast",
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
+        dependencies=dependencies,
+        ir=IrDef("Bitcast") \
+        .input("x", "DT_BOOL, DT_FLOAT16, DT_FLOAT, DT_INT8, DT_INT32, DT_UINT32, DT_UINT8, DT_INT64, DT_UINT64, DT_INT16, DT_UINT16, DT_DOUBLE, DT_COMPLEX64, DT_COMPLEX128, DT_QINT8, DT_QUINT8, DT_QINT16, DT_QUINT16, DT_QINT32") \
+        .required_attr("type", attr.DataType) \
+        .attr("keep_dim", attr.Bool(False)) \
+        .output("y" , "DT_BOOL, DT_FLOAT16, DT_FLOAT, DT_INT8, DT_INT32, DT_UINT32, DT_UINT8, DT_INT64, DT_UINT64, DT_INT16, DT_UINT16, DT_DOUBLE, DT_COMPLEX64, DT_COMPLEX128, DT_QINT8, DT_QUINT8, DT_QINT16, DT_QUINT16, DT_QINT32")
+    )
 
 
 # This api is auto-generated from IR DepthwiseWeight4DTo6D
@@ -81347,6 +81350,126 @@ def KvRmsNormRopeCache(kv: Tensor,
     output_index += 1
 
     return k_cache, ckv_cache, k_rope, c_kv
+
+
+# This api is auto-generated from IR QkvRmsNormRopeCache
+@auto_convert_to_tensor([False, False, False, False, False, False, False, False, False, False, False, False, False], [False, False, False, False, False, False, False, False, False, True, True, True, True])
+def QkvRmsNormRopeCache(qkv: Tensor,
+                        q_gamma: Tensor,
+                        k_gamma: Tensor,
+                        cos: Tensor,
+                        sin: Tensor,
+                        index: Tensor,
+                        q_out: Tensor,
+                        k_cache: Tensor,
+                        v_cache: Tensor,
+                        k_scale: Optional[Tensor],
+                        v_scale: Optional[Tensor],
+                        k_offset: Optional[Tensor],
+                        v_offset: Optional[Tensor],
+                        *,
+                        qkv_size: List[int],
+                        head_nums: List[int],
+                        epsilon: float = 0.000001,
+                        cache_mode: str = 'PA_NZ',
+                        is_output_qkv: bool = False,
+                        dependencies=[],
+                        node_name=None):
+    """REG_OP(QkvRmsNormRopeCache)\n
+    .INPUT(qkv, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .INPUT(q_gamma, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .INPUT(k_gamma, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .INPUT(cos, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .INPUT(sin, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .INPUT(index, TensorType({DT_INT64}))\n
+    .INPUT(q_out, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .INPUT(k_cache, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))\n
+    .INPUT(v_cache, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))\n
+    .OPTIONAL_INPUT(k_scale, TensorType({DT_FLOAT}))\n
+    .OPTIONAL_INPUT(v_scale, TensorType({DT_FLOAT}))\n
+    .OPTIONAL_INPUT(k_offset, TensorType({DT_FLOAT}))\n
+    .OPTIONAL_INPUT(v_offset, TensorType({DT_FLOAT}))\n
+    .OUTPUT(q_out, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .OUTPUT(k_cache, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))\n
+    .OUTPUT(v_cache, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))\n
+    .OUTPUT(q_out_before_quant, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .OUTPUT(k_out_before_quant, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .OUTPUT(v_out_before_quant, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .REQUIRED_ATTR(qkv_size, ListInt)\n
+    .REQUIRED_ATTR(head_nums, ListInt)\n
+    .ATTR(epsilon, Float, 1e-6)\n
+    .ATTR(cache_mode, String, "PA_NZ")\n
+    .ATTR(is_output_qkv, Bool, false)\n
+    """
+
+    # process inputs
+    inputs = {
+        "qkv": qkv,
+        "q_gamma": q_gamma,
+        "k_gamma": k_gamma,
+        "cos": cos,
+        "sin": sin,
+        "index": index,
+        "q_out": q_out,
+        "k_cache": k_cache,
+        "v_cache": v_cache,
+        "k_scale": k_scale,
+        "v_scale": v_scale,
+        "k_offset": k_offset,
+        "v_offset": v_offset,
+    }
+
+    # process attrs
+    attrs = {
+        "qkv_size": attr.ListInt(qkv_size),
+        "head_nums": attr.ListInt(head_nums),
+        "epsilon": attr.Float(epsilon),
+        "cache_mode": attr.Str(cache_mode),
+        "is_output_qkv": attr.Bool(is_output_qkv),
+    }
+
+    # process outputs
+    outputs = [
+    "q_out",
+    "k_cache",
+    "v_cache",
+    "q_out_before_quant",
+    "k_out_before_quant",
+    "v_out_before_quant",
+    ]
+
+    return ge_op(
+        op_type="QkvRmsNormRopeCache",
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
+        dependencies=dependencies,
+        ir=IrDef("QkvRmsNormRopeCache") \
+        .input("qkv", "DT_FLOAT16, DT_BF16") \
+        .input("q_gamma", "DT_FLOAT16, DT_BF16") \
+        .input("k_gamma", "DT_FLOAT16, DT_BF16") \
+        .input("cos", "DT_FLOAT16, DT_BF16") \
+        .input("sin", "DT_FLOAT16, DT_BF16") \
+        .input("index", "DT_INT64") \
+        .input("q_out", "DT_FLOAT16, DT_BF16") \
+        .input("k_cache", "DT_FLOAT16, DT_BF16, DT_INT8") \
+        .input("v_cache", "DT_FLOAT16, DT_BF16, DT_INT8") \
+        .optional_input("k_scale", "DT_FLOAT") \
+        .optional_input("v_scale", "DT_FLOAT") \
+        .optional_input("k_offset", "DT_FLOAT") \
+        .optional_input("v_offset", "DT_FLOAT") \
+        .required_attr("qkv_size", attr.ListInt) \
+        .required_attr("head_nums", attr.ListInt) \
+        .attr("epsilon", attr.Float(0.000001)) \
+        .attr("cache_mode", attr.Str("PA_NZ")) \
+        .attr("is_output_qkv", attr.Bool(False)) \
+        .output("q_out", "DT_FLOAT16, DT_BF16") \
+        .output("k_cache", "DT_FLOAT16, DT_BF16, DT_INT8") \
+        .output("v_cache", "DT_FLOAT16, DT_BF16, DT_INT8") \
+        .output("q_out_before_quant", "DT_FLOAT16, DT_BF16") \
+        .output("k_out_before_quant", "DT_FLOAT16, DT_BF16") \
+        .output("v_out_before_quant", "DT_FLOAT16, DT_BF16")
+    )
 
 
 # This api is auto-generated from IR InterleaveRope
