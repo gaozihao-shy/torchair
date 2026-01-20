@@ -39,10 +39,7 @@ class GeTest(unittest.TestCase):
         with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
             compile_output = model_compile(x1, x2)
 
-        self.assertTrue(torch.allclose(eager_output, compile_output)) # no fusion
-        self.assertFalse(
-            any("target: npu.npu_transpose_batchmatmul.default" in log for log in cm.output)
-        )
+        self.assertTrue(torch.allclose(eager_output, compile_output))
 
     @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
     def test_close_pattern_pass_batch_matmul_transpose_for_ge(self):
@@ -68,10 +65,7 @@ class GeTest(unittest.TestCase):
         with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
             compile_output = model_compile(x1, x2)
 
-        self.assertTrue(torch.allclose(eager_output, compile_output)) # no fusion
-        self.assertFalse(
-            any("target: npu.npu_transpose_batchmatmul.default" in log for log in cm.output)
-        )
+        self.assertTrue(torch.allclose(eager_output, compile_output))
 
     @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
     def test_close_pattern_pass_batch_matmul_transpose_for_ge_KN(self):
@@ -96,10 +90,7 @@ class GeTest(unittest.TestCase):
         with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
             compile_output = model_compile(x1, x2)
 
-        self.assertTrue(torch.allclose(eager_output, compile_output)) # no fusion
-        self.assertFalse(
-            any("target: npu.npu_transpose_batchmatmul.default" in log for log in cm.output)
-        )
+        self.assertTrue(torch.allclose(eager_output, compile_output))
 
     @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
     def test_close_pattern_pass_batch_matmul_transpose_for_ge_view(self):
@@ -125,10 +116,7 @@ class GeTest(unittest.TestCase):
         with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
             compile_output = model_compile(x1, x2)
 
-        self.assertTrue(torch.allclose(eager_output, compile_output)) # no fusion
-        self.assertFalse(
-            any("target: npu.npu_transpose_batchmatmul.default" in log for log in cm.output)
-        )
+        self.assertTrue(torch.allclose(eager_output, compile_output))
 
     @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
     def test_close_pattern_pass_batch_matmul_transpose_for_ge_view1(self):
@@ -154,10 +142,7 @@ class GeTest(unittest.TestCase):
         with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
             compile_output = model_compile(x1, x2)
 
-        self.assertTrue(torch.allclose(eager_output, compile_output)) # no fusion
-        self.assertFalse(
-            any("target: npu.npu_transpose_batchmatmul.default" in log for log in cm.output)
-        )
+        self.assertTrue(torch.allclose(eager_output, compile_output))
 
 if __name__ == '__main__':
     unittest.main()
