@@ -1200,11 +1200,11 @@ class AclgraphTest(unittest.TestCase):
             _ = npu_mode2(x)
         self.assertTrue(
             any(
-                "Static compilation skipped" in log
+                "skipping static compilation" in log
                 or "Using debug directory" in log
                 for log in cm2.output
             ),
-            f"Expected DEBUG 'Static compilation skipped' or 'Using debug directory' "
+            f"Expected DEBUG 'skipping static compilation' or 'Using debug directory' "
             f"not found in logs: {cm2.output}"
         )
 
