@@ -123,21 +123,6 @@ def _depatch_user_const(code: types.CodeType):
     return code.replace(co_consts=tuple(consts))
 
 
-def _wrap_compiler(compiler: Callable, num_example_inputs, compiler_config):
-    from torchair.npu_fx_compiler import _mark_static_inputs_attr
-
-    @functools.wraps(compiler)
-    def wrapped_compiler(
-        gm: torch.fx.GraphModule,
-        example_inputs: List[torch.Tensor],
-    ):
-        # Length of example_inputs may differ between Dynamo and AOT compilation stages.
-        _mark_static_inputs_attr(example_inputs, num_example_inputs=num_example_inputs, compiler_config=compiler_config)
-        return compiler(gm, example_inputs)
-
-    return wrapped_compiler
-
-
 class CompiledModel:
     VERSION = "1.0.3"
     FILE = "compiled_module"
@@ -387,7 +372,9 @@ class CacheBackend:
         self.config = config or CompilerConfig()
         self.saver = saver
         self.extend_config = extend_config
-        self.custom_decompositions = decompositions or {}
+        # get decompositions before __call__ for distributed cases
+        from torchair.npu_fx_compiler import _get_merged_decompositions
+        self.custom_decompositions = _get_merged_decompositions(self.config, decompositions)
         if fw_compiler is None:
             from torchair.npu_fx_compiler import get_compiler
             self.compiler = get_compiler(config)
@@ -397,7 +384,6 @@ class CacheBackend:
     def __call__(self, gm: torch.fx.GraphModule, inputs: List[torch.Tensor], *args):
         self.saver.save_reserved_params(gm)
         from torchair.npu_fx_compiler import (
-            _get_merged_decompositions,
             _compile_graph_with_aot,
             _process_send_recv
         )
@@ -405,12 +391,8 @@ class CacheBackend:
 
         if hasattr(self.compiler, '_update_config'):
             self.compiler._update_config(self.config)
-        elif hasattr(self.compiler, '_updaet_config'):
-            self.compiler._updaet_config(self.config)
 
-        decompositions = _get_merged_decompositions(self.config, self.custom_decompositions)
-
-        return _compile_graph_with_aot(gm, self.fw_compiler, inputs, self.config, decompositions,
+        return _compile_graph_with_aot(gm, self.fw_compiler, inputs, self.config, self.custom_decompositions,
                                        is_cache=True, bw_compiler=self.bw_compiler)
 
     def fw_compiler(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor]):
