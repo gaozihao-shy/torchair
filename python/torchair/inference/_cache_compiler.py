@@ -27,6 +27,11 @@ import torch.distributed as dist
 from torchair.configs.compiler_config import CompilerConfig, _check_config_support
 from torchair.core.utils import logger
 from torchair.inference._gear_utils import get_dim_gears, set_dim_gears, guard_gears_shape
+from torchair.npu_fx_compiler import (
+            _get_merged_decompositions,
+            _compile_graph_with_aot,
+            _process_send_recv
+        )
 from torchair._utils import add_npu_patch, get_npu_default_decompositions
 from torchair._utils.graph_transform_observer import wrap_compiler_phase, DebugContext, dump_fx_safety
 
@@ -387,7 +392,8 @@ class CacheBackend:
         self.config = config or CompilerConfig()
         self.saver = saver
         self.extend_config = extend_config
-        self.custom_decompositions = decompositions or {}
+        # get decompositions before __call__ for distributed cases
+        self.custom_decompositions = _get_merged_decompositions(self.config, decompositions)
         if fw_compiler is None:
             from torchair.npu_fx_compiler import get_compiler
             self.compiler = get_compiler(config)
@@ -396,21 +402,12 @@ class CacheBackend:
 
     def __call__(self, gm: torch.fx.GraphModule, inputs: List[torch.Tensor], *args):
         self.saver.save_reserved_params(gm)
-        from torchair.npu_fx_compiler import (
-            _get_merged_decompositions,
-            _compile_graph_with_aot,
-            _process_send_recv
-        )
         _process_send_recv(gm, self.config)
 
         if hasattr(self.compiler, '_update_config'):
             self.compiler._update_config(self.config)
-        elif hasattr(self.compiler, '_updaet_config'):
-            self.compiler._updaet_config(self.config)
 
-        decompositions = _get_merged_decompositions(self.config, self.custom_decompositions)
-
-        return _compile_graph_with_aot(gm, self.fw_compiler, inputs, self.config, decompositions,
+        return _compile_graph_with_aot(gm, self.fw_compiler, inputs, self.config, self.custom_decompositions,
                                        is_cache=True, bw_compiler=self.bw_compiler)
 
     def fw_compiler(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor]):
