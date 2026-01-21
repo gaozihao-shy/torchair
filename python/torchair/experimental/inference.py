@@ -3,6 +3,7 @@ __all__ = ["use_internal_format_weight"]
 import sys
 import torch
 from torchair.core.utils import logger
+from torchair.core import _mdc
 
 
 _TORCH_NPU_MODULE = None
@@ -91,6 +92,10 @@ def _weight_format_cast(model: torch.nn.Module):
     for sub_module in model.children():
         if isinstance(sub_module, torch.nn.Module):
             _weight_format_cast(sub_module)
+
+def npu_format_cast_mdc(self: Tensor, acl_format: int, customize_dtype: Optional[int] = None):
+    return _mdc.NpuFormatCastMdc(self, acl_format, customize_dtype)
+
 
 
 def use_internal_format_weight(model: torch.nn.Module):

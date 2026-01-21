@@ -49,11 +49,16 @@ aclError aclrtMemcpyAsync(void *dst, size_t destMax,
     return ACL_SUCCESS;
 }
 
+
 aclError aclrtSynchronizeDevice(void) {
   return ACL_SUCCESS;
 }
 
 aclError aclrtSynchronizeStream(aclrtStream stream) {
+    return ACL_SUCCESS;
+}
+
+aclError aclrtSynchronizeStreamWithTimeout(aclrtStream stream, int32_t timeout) {
     return ACL_SUCCESS;
 }
 
