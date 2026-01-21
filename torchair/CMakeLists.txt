@@ -4,6 +4,7 @@ include_directories(${CMAKE_CURRENT_LIST_DIR}/include ${CMAKE_CURRENT_LIST_DIR}/
 add_subdirectory(abi_compat_ge_apis)
 
 file(GLOB_RECURSE SOURCES
+        ${CMAKE_CURRENT_LIST_DIR}/mdc/*.cpp
         ${CMAKE_CURRENT_LIST_DIR}/core/*.cpp
         ${CMAKE_CURRENT_LIST_DIR}/concrete_graph/*.cpp
         ${CMAKE_CURRENT_LIST_DIR}/llm_datadist/*.cpp
