@@ -168,5 +168,90 @@ class GeTest(unittest.TestCase):
         compile_output1, compile_output2 = model_compile(x1, x2, (1, 0, 2))
         self.assertTrue(torch.allclose(compile_output1, compile_output2))
 
+    @unittest.skipIf(torch.__version__ < "2.6", "update code is not support when torch < 2.6")
+    def test_inplace_input_output_option_for_remove_tensormove(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x1, x2, x3, x4, x5):
+                add = torch.add(x1, 10, out=x1)
+                mul = torch.mul(x2, 10, out=x2)
+                res1 = torch.add(add, mul)
+                res2 = x3 * 100
+                res3 = x4 + 10
+                res4 = x5 + 100
+                return res1, res2, res3, res4
+
+        npu_config = torchair.CompilerConfig()
+        npu_config.mode = "max-autotune"
+        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
+        model = Model()
+        model_compile = torch.compile(model, backend=npu_backend)
+
+        x1 = torch.randn(10, 21, dtype=torch.float16, device='npu')
+        x2 = torch.randn(10, 21, dtype=torch.float16, device='npu')
+        x3 = torch.randn(10, 23, dtype=torch.float16, device='npu')
+        x4 = torch.randn(10, 24, dtype=torch.float16, device='npu')
+        x5 = torch.randn(10, 25, dtype=torch.float16, device='npu')
+
+        eager_output1, eager_output2, eager_output3, eager_output4 = model(x1, x2, x3, x4, x5)
+        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
+            compile_output1, compile_output2, compile_output3, compile_output4 = model_compile(x1, x2, x3, x4, x5)
+
+        self.assertTrue(torch.allclose(eager_output1, compile_output1))
+        self.assertTrue(torch.allclose(eager_output2, compile_output2))
+        self.assertTrue(torch.allclose(eager_output3, compile_output3))
+        self.assertTrue(torch.allclose(eager_output4, compile_output4))
+        self.assertTrue(
+            any("ge.exec.outputReuseMemIndexes: 0,3|1,4" in log for log in cm.output),
+            f"not found in logs: {cm.output}"
+        )
+
+    @unittest.skipIf(torch.__version__ < "2.6", "update code is not support when torch < 2.6")
+    def test_inplace_input_output_option_for_remove_tensormove1(self):
+        bs = 16
+        num_head = 4
+        k_head_size = 32
+        v_head_size = 64
+        num_blocks = 2
+        lastDim_k = 16
+        block_size = 32
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, key, value, slot_mapping, key_cache, value_cache):
+                torch_npu.npu_scatter_pa_kv_cache(key, value, key_cache, value_cache, slot_mapping)
+
+        import numpy as np
+        key = np.random.randn(bs, num_head, k_head_size).astype(np.float16)
+        value = np.random.randn(bs, num_head, v_head_size).astype(np.float16)
+        key_cache = np.random.randn(num_blocks, num_head*k_head_size // lastDim_k, block_size, lastDim_k).astype(np.float16)
+        value_cache = np.zeros(num_blocks, num_head*v_head_size // lastDim_k, block_size, lastDim_k).astype(np.float16)
+        slot_mapping = np.random.choice(num_blocks * block_size, bs, replace=False).astype(np.int32)
+
+        key_npu = torch.from_numpy(key).npu()
+        value_npu = torch.from_numpy(value).npu()
+        key_cache_npu = torch.from_numpy(key_cache).npu()
+        value_cache_npu = torch.from_numpy(value_cache).npu()
+        key_cache_cast_npu = torch_npu.npu_format_cast(key_cache_npu.contiguous(), 29)
+        value_cache_cast_npu = torch_npu.npu_format_cast(value_cache_npu.contiguous(), 29)
+        slot_mapping_npu = torch.from_numpy(slot_mapping).npu()
+
+        npu_config = torchair.CompilerConfig()
+        npu_config.mode = "max-autotune"
+        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
+        model = Model()
+        model_compile = torch.compile(model, backend=npu_backend)
+
+        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
+            model_compile(key_npu, value_npu, slot_mapping_npu, key_cache_cast_npu, value_cache_cast_npu)
+
+        self.assertTrue(
+            any("ge.exec.outputReuseMemIndexes: 1,0|2,1" in log for log in cm.output),
+            f"not found in logs: {cm.output}"
+        )
+
 if __name__ == '__main__':
     unittest.main()
