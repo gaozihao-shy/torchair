@@ -57,6 +57,10 @@ aclError aclrtSynchronizeStream(aclrtStream stream) {
     return ACL_SUCCESS;
 }
 
+aclError AclrtSynchronizeStreamWithTimeout(aclrtStream stream) {
+    return ACL_SUCCESS;
+}
+
 size_t aclGetCompileoptSize(aclCompileOpt opt) {
   return COMPILE_OPT_SIZE;
 }
