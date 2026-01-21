@@ -1493,7 +1493,7 @@ class GeConcreteGraph(ConcreteGraphBase):
             local_compile_options["ge.exec.outputReuseMemIndexes"] = ",".join(str(x) for x in output_reuse_indexes)
         if self._graph_output_ref_input:
             # supports memory reuse options between input and output of the muted inplace operator
-            local_compile_options["ge.exec.outputReuseMemIndexes"] = (
+            local_compile_options["ge.exec.outputReuseInputMemIndexes"] = (
                 "|".join(f"{input_},{output_}" for output_, input_ in self._graph_output_ref_input.items())
             )
         local_compile_options["ge.deterministic"] = "1" if torch.are_deterministic_algorithms_enabled() else "0"

@@ -204,7 +204,7 @@ class GeTest(unittest.TestCase):
         self.assertTrue(torch.allclose(eager_output3, compile_output3))
         self.assertTrue(torch.allclose(eager_output4, compile_output4))
         self.assertTrue(
-            any("ge.exec.outputReuseMemIndexes: 0,3|1,4" in log for log in cm.output),
+            any("ge.exec.outputReuseInputMemIndexes: 0,3|1,4" in log for log in cm.output),
             f"not found in logs: {cm.output}"
         )
 
@@ -249,7 +249,7 @@ class GeTest(unittest.TestCase):
             model_compile(key_npu, value_npu, slot_mapping_npu, key_cache_cast_npu, value_cache_cast_npu)
 
         self.assertTrue(
-            any("ge.exec.outputReuseMemIndexes: 1,0|2,1" in log for log in cm.output),
+            any("ge.exec.outputReuseInputMemIndexes: 1,0|2,1" in log for log in cm.output),
             f"not found in logs: {cm.output}"
         )
 
