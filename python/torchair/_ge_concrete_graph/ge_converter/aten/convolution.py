@@ -202,6 +202,8 @@ def conveter_aten_convolution_default(
         stride = convert_tensor_to_list(stride)
     if isinstance(output_padding, Tensor):
         output_padding = convert_tensor_to_list(output_padding)
+    if isinstance(groups, Tensor):
+        groups = int(groups.meta)
     if bias is not None and x.dtype != DataType.DT_HIFLOAT8:
         bias = dtype_promote(bias, target_dtype=meta_outputs.dtype)
     x, weight = dtype_promote(x, weight, target_dtype=meta_outputs.dtype)

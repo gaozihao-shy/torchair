@@ -249,6 +249,8 @@ def conveter_aten_convolution_backward_default(
         stride = convert_tensor_to_list(stride)
     if isinstance(output_padding, Tensor):
         output_padding = convert_tensor_to_list(output_padding)
+    if isinstance(groups, Tensor):
+        groups = int(groups.meta)
     grad, weight = dtype_promote(grad_output, weight, target_dtype=x.dtype)
 
     dim = x.rank
