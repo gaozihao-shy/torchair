@@ -388,7 +388,7 @@ class CacheBackend:
         self.config = config or CompilerConfig()
         self.saver = saver
         self.extend_config = extend_config
-        self.custom_decompositions = self._init_decompositions(decompositions)
+        self.custom_decompositions = self._init_decompositions_and_add_npu_patch(decompositions)
         self.inputs_custom_attr: Dict[int, Dict] = dict()
         if fw_compiler is None:
             from torchair.npu_fx_compiler import get_compiler
@@ -413,7 +413,7 @@ class CacheBackend:
         return aot_module_simplified(gm, inputs, self.fw_compiler, self.bw_compiler,
                                      decompositions=self.custom_decompositions, keep_inference_input_mutations=True)
 
-    def _init_decompositions(self, custom_decompositions):
+    def _init_decompositions_and_add_npu_patch(self, custom_decompositions):
         decompositions = get_npu_default_decompositions()
         decompositions.update(custom_decompositions or {})
         add_npu_patch(decompositions, self.config)
