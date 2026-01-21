@@ -138,6 +138,22 @@ class Broadcast(torch.nn.Module):
         return x
 
 
+class SendAndRecv(torch.nn.Module):
+    def __init__(self, rank, group):
+        super().__init__()
+        self.rank = rank
+        self.group = group
+
+    def forward(self, x, y):
+        out = x
+        if self.rank == 0:
+            torch.distributed.send(x, dst = 1, group = self.group)
+        elif self.rank == 1:
+            torch.distributed.recv(y, src = 0, group = self.group)
+            out = y
+        return out
+
+
 class HcomTest(unittest.TestCase):
     @classmethod
     def _init_dist_hccl_without_patch(cls, rank, world_size):
@@ -382,15 +398,49 @@ class HcomTest(unittest.TestCase):
         init_pg(rank, world_size)
         x = torch.ones(2, 2, dtype=torch.int64).to(
             "npu:" + str(rank)) + 1 + 2 * rank
-        tensor_list = torch.zeros(
+        tensor_list_concat = torch.zeros(
             4, 2, dtype=torch.int64).to("npu:" + str(rank))
+        tensor_list_stack = torch.zeros(
+            [2, 2, 2], dtype=torch.int64).to("npu:" + str(rank))
+
         mod = AllGatherInTensor()
         mod = mod.to("npu:" + str(rank))
-        ori_result = mod(tensor_list, x)
+        ori_result_concat = mod(tensor_list_concat, x)
         opt_mod = torch.compile(mod, dynamic=dynamic,
                                 fullgraph=True, backend=npu_backend)
-        compile_result = opt_mod(tensor_list, x)
-        results.append(ori_result.equal(compile_result))
+        compile_result_concat = opt_mod(tensor_list_concat, x)
+        results.append(ori_result_concat.equal(compile_result_concat))
+
+        ori_result_stack = mod(tensor_list_stack, x)
+        compile_result_stack = opt_mod(tensor_list_stack, x)
+        results.append(ori_result_stack.equal(compile_result_stack))
+        dist.destroy_process_group()
+
+    @classmethod
+    def _test_aclgraph_allgather_into_tensor(cls, rank, world_size, init_pg, dynamic, results):
+        aclgraph_config = CompilerConfig()
+        aclgraph_config.mode = "reduce-overhead"
+        acl_backend = torchair.get_npu_backend(compiler_config=aclgraph_config)
+        torch.npu.set_device(rank)
+        init_pg(rank, world_size)
+        x = torch.ones(2, 2, dtype=torch.int64).to(
+            "npu:" + str(rank)) + 1 + 2 * rank
+        tensor_list_concat = torch.zeros(
+            4, 2, dtype=torch.int64).to("npu:" + str(rank))
+        tensor_list_stack = torch.zeros(
+            [2, 2, 2], dtype=torch.int64).to("npu:" + str(rank))
+
+        mod = AllGatherInTensor()
+        mod = mod.to("npu:" + str(rank))
+        ori_result_concat = mod(tensor_list_concat, x)
+        opt_mod = torch.compile(mod, dynamic=dynamic,
+                                fullgraph=True, backend=acl_backend)
+        compile_result_concat = opt_mod(tensor_list_concat, x)
+        results.append(ori_result_concat.equal(compile_result_concat))
+
+        ori_result_stack = mod(tensor_list_stack, x)
+        compile_result_stack = opt_mod(tensor_list_stack, x)
+        results.append(ori_result_stack.equal(compile_result_stack))
         dist.destroy_process_group()
 
     @classmethod
@@ -582,6 +632,63 @@ class HcomTest(unittest.TestCase):
         results.append(given_shape == compile_result.shape)
         dist.destroy_process_group()  
 
+    @classmethod
+    def _test_send_recv(cls, rank, world_size, init_pg, dynamic, results):
+        torch.npu.set_device(rank)
+        init_pg(rank, world_size)
+        group = torch.distributed.new_group(ranks=[0, 1])
+        x = torch.ones(2, 2, dtype=torch.int64).to(
+            "npu:" + str(rank)) + 1 + 2 * rank
+        tensor_list = torch.zeros(
+            2, 2, dtype=torch.int64).to("npu:" + str(rank))
+        mod = SendAndRecv(rank, group)
+        mod = mod.to("npu:" + str(rank))
+        ori_result = mod(x, tensor_list)
+        opt_mod = torch.compile(mod, dynamic=dynamic,
+                                fullgraph=True, backend=npu_backend)
+        compile_result = opt_mod(x, tensor_list)
+        results.append(ori_result.equal(compile_result))
+        dist.destroy_process_group()
+
+    @classmethod
+    def _test_send_recv_no_same_size(cls, rank, world_size, init_pg, dynamic, results):
+        torch.npu.set_device(rank)
+        init_pg(rank, world_size)
+        group = torch.distributed.new_group(ranks=[0, 1])
+        x = torch.ones(2, 2, dtype=torch.int64).to(
+            "npu:" + str(rank)) + 1 + 2 * rank
+        tensor_list = torch.zeros(
+            4, 1, dtype=torch.int64).to("npu:" + str(rank))
+        mod = SendAndRecv(rank, group)
+        mod = mod.to("npu:" + str(rank))
+        ori_result = mod(x, tensor_list)
+        opt_mod = torch.compile(mod, dynamic=dynamic,
+                                fullgraph=True, backend=npu_backend)
+        compile_result = opt_mod(x, tensor_list)
+        results.append(ori_result.equal(compile_result))
+        dist.destroy_process_group()
+
+    @classmethod
+    def _test_send_recv_aclgraph(cls, rank, world_size, init_pg, dynamic, results):
+        torch.npu.set_device(rank)
+        init_pg(rank, world_size)
+        group = torch.distributed.new_group(ranks=[0, 1])
+        x = torch.ones(2, 2, dtype=torch.int64).to(
+            "npu:" + str(rank)) + 1 + 2 * rank
+        tensor_list = torch.zeros(
+            2, 2, dtype=torch.int64).to("npu:" + str(rank))
+        mod = SendAndRecv(rank, group)
+        mod = mod.to("npu:" + str(rank))
+        ori_result = mod(x, tensor_list)
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        npu_backend = torchair.get_npu_backend(compiler_config=config)  
+        opt_mod = torch.compile(mod, dynamic=dynamic,
+                                fullgraph=True, backend=npu_backend)
+        compile_result = opt_mod(x, tensor_list)
+        results.append(ori_result.equal(compile_result))
+        dist.destroy_process_group()
+    
     def _test_multiprocess(self, f, init_pg, world_size, dynamic):
         ctx = mp.get_context('spawn')
         ps = []
@@ -636,7 +743,6 @@ class HcomTest(unittest.TestCase):
         self.assertTrue(self._test_multiprocess(HcomTest._test_all_to_all_single_dims_compile,
                                                 HcomTest._init_dist_hccl_with_patch, world_size, False))
 
-    @unittest.skipIf(True, "unsupported until cann support")
     @unittest.skipIf(torch.__version__ < '2.3.1', "patch needed for torch version < 2.3.1")
     def test_all_to_all_single_dims_compile_without_patch(self):
         world_size = 4
@@ -738,6 +844,21 @@ class HcomTest(unittest.TestCase):
         self.assertTrue(self._test_multiprocess(HcomTest._test_allgather_into_tensor,
                                                 HcomTest._init_dist_hccl_without_patch, world_size, True))
         self.assertTrue(self._test_multiprocess(HcomTest._test_allgather_into_tensor,
+                                                HcomTest._init_dist_hccl_without_patch, world_size, False))
+
+    def test_aclgraph_allgather_into_tensor(self):
+        world_size = 2
+        self.assertTrue(self._test_multiprocess(HcomTest._test_aclgraph_allgather_into_tensor,
+                                                HcomTest._init_dist_hccl_with_patch, world_size, True))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_aclgraph_allgather_into_tensor,
+                                                HcomTest._init_dist_hccl_with_patch, world_size, False))
+
+    @unittest.skipIf(torch.__version__ < '2.3.1', "patch needed for torch version < 2.3.1")
+    def test_aclgraph_allgather_into_tensor_without_patch(self):
+        world_size = 2
+        self.assertTrue(self._test_multiprocess(HcomTest._test_aclgraph_allgather_into_tensor,
+                                                HcomTest._init_dist_hccl_without_patch, world_size, True))
+        self.assertTrue(self._test_multiprocess(HcomTest._test_aclgraph_allgather_into_tensor,
                                                 HcomTest._init_dist_hccl_without_patch, world_size, False))
 
     def test_reduce_scatter_tensor(self):
@@ -847,6 +968,45 @@ class HcomTest(unittest.TestCase):
                                                         HcomTest._init_dist_hccl_without_patch, world_size, False)
         for result in results_dynamic_false:
             self.assertTrue(result)  
+
+
+    def test_patch_support_send_recv(self):
+        from torch_npu.npu.utils import _is_gte_cann_version
+        is_supported_version = _is_gte_cann_version("8.6.0", module="CANN")
+        if not is_supported_version:
+            return
+
+        # 只支持打patch
+        world_size = 2
+        results_dynamic_true = self._test_multiprocess(HcomTest._test_send_recv,
+                                                       HcomTest._init_dist_hccl_without_patch, world_size, False)
+        for result in results_dynamic_true:
+            self.assertTrue(result)
+
+        results_dynamic_true = self._test_multiprocess(HcomTest._test_send_recv_no_same_size,
+                                                       HcomTest._init_dist_hccl_without_patch, world_size, False)
+        for result in results_dynamic_true:
+            self.assertTrue(result)
+
+        results_dynamic_true = self._test_multiprocess(HcomTest._test_send_recv_aclgraph,
+                                                       HcomTest._init_dist_hccl_without_patch, world_size, False)
+        for result in results_dynamic_true:
+            self.assertTrue(result)
+
+        results_dynamic_false = self._test_multiprocess(HcomTest._test_send_recv,
+                                                       HcomTest._init_dist_hccl_without_patch, world_size, True)
+        for result in results_dynamic_false:
+            self.assertTrue(result)
+
+        results_dynamic_false = self._test_multiprocess(HcomTest._test_send_recv_no_same_size,
+                                                       HcomTest._init_dist_hccl_without_patch, world_size, True)
+        for result in results_dynamic_false:
+            self.assertTrue(result)
+
+        results_dynamic_false = self._test_multiprocess(HcomTest._test_send_recv_aclgraph,
+                                                       HcomTest._init_dist_hccl_without_patch, world_size, True)
+        for result in results_dynamic_false:
+            self.assertTrue(result)
 
 
 if __name__ == '__main__':

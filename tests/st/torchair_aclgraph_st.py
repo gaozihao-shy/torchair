@@ -1,7 +1,7 @@
 import logging
 import os
 import sys
-from typing import Tuple
+from typing import Tuple, List
 import unittest
 from unittest.mock import Mock
 
@@ -14,6 +14,8 @@ from torchair.configs.compiler_config import CompilerConfig
 from torchair.core.utils import logger
 from torchair.inference._cache_compiler import CompiledModel, ModelCacheSaver
 from torchair._acl_concrete_graph.utils import reconstruct_args_kwargs, WeakRef, LazyMessage
+from torchair.configs.npugraphex_config import _process_kwargs_options
+from torchair.configs._option_base import CallableValue
 
 from torchair_st_stub_aclgraph_utils import (
     StubNpu,
@@ -52,6 +54,8 @@ class AclGraphSt(unittest.TestCase):
         self.original_torch_npu_module = patch_torch_npu_module(self.stub_module)
         from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
         self.call_bak = AclConcreteGraph.__call__
+        from torchair.inference._cache_compiler import CacheBackend
+        self.cachebackend_call = CacheBackend.__call__
         return super().setUp()
 
     def tearDown(self) -> None:
@@ -60,6 +64,8 @@ class AclGraphSt(unittest.TestCase):
         sys.modules['torch_npu'] = self.original_torch_npu_module
         from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
         AclConcreteGraph.__call__ = self.call_bak
+        from torchair.inference._cache_compiler import CacheBackend
+        CacheBackend.__call__ = self.cachebackend_call
         return super().tearDown()
 
     def test_aclgraph_capture_and_replay(self):
@@ -3027,6 +3033,157 @@ class AclGraphSt(unittest.TestCase):
             f"not found in logs: {stdout.getvalue()}"
         )
 
+    @unittest.skipIf(torch.__version__ < "2.4.0", "_mark_static_inputs_attr is unsupported when torch < 2.4")
+    def test_aclgraph_cache_compile_with_parameters_in_high_version_of_torch(self):
+        from torchair.inference._cache_compiler import CacheBackend
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.aclgraph.clone_input = False
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
 
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.linear1 = torch.nn.Linear(2, 2)
+                self.cached_prompt = torchair.inference.cache_compile(self.prompt, config=config)
+
+            def forward(self, x):
+                return self.cached_prompt(x)
+
+            def _forward(self, x):
+                ln1 = self.linear1(x)
+                ln2 = ln1
+                return ln1 + ln2
+
+            def prompt(self, x):
+                return self._forward(x)
+
+        def check_inputs(inputs_custom_attr):
+            has_parameter = False
+            for i, attr in inputs_custom_attr.items():
+                for k, _ in attr.items():
+                    if k == "_torchair_is_parameter":
+                        has_parameter = True
+            assert has_parameter == True, f"expect cachebackend set '_torchair_is_parameter' attr to inputs, but None."
+
+        def decorator(call):
+            def wrapper(self, gm: torch.fx.GraphModule, inputs: List[torch.Tensor], *args):
+                ret = call(self, gm, inputs, args)
+                check_inputs(self.inputs_custom_attr)
+                return ret
+
+            return wrapper
+
+        CacheBackend.__call__ = decorator(CacheBackend.__call__)
+
+        model = Model()
+        prompt_cache_bin = CompiledModel.get_cache_bin(model.prompt, config=config)
+        ModelCacheSaver.remove_cache(os.path.abspath(os.path.dirname(prompt_cache_bin)))
+
+        x = torch.randn([3, 2])
+
+        prompt_cache_dir = os.path.abspath(os.path.dirname(prompt_cache_bin))
+
+        self.assertFalse(os.path.exists(prompt_cache_dir))
+        model(x)
+        self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
+
+    def test_npugraph_ex_process_kwargs_options(self):
+        config = CompilerConfig()
+
+        def _custom_pre_fn(gm, example_inputs, compile_config: torchair.CompilerConfig):
+            return None
+
+        def _custom_post_fn(gm, example_inputs, compile_config: torchair.CompilerConfig):
+            return None
+
+        test_kwargs = {
+            "options": {
+                "static_kernel_compile": False,
+                "inplace_pass": False,
+                "input_inplace_pass": False,
+                "remove_noop_ops": False,
+                "graph_dump_type": "pbtxt",
+                "graph_dump_path": "/test",
+                "force_eager": False,
+                "pattern_fusion_pass": False,
+                "clone_input": False,
+                "frozen_parameter": False,
+                "post_grad_custom_pre_pass": _custom_pre_fn,
+                "post_grad_custom_post_pass": _custom_post_fn,
+                "use_graph_pool": torch.npu.graph_pool_handle(),
+                "reuse_graph_pool_in_same_fx": False,
+                "capture_limit": 64,
+                "clone_output": False
+            }
+        }
+
+        _process_kwargs_options(config, test_kwargs)
+
+        assert config.experimental_config.aclgraph._aclnn_static_shape_kernel.value == '0'
+        assert config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass.value == '1'
+        assert config.debug.aclgraph.disable_reinplace_input_mutated_ops_pass.value == '1'
+        assert config.experimental_config.remove_noop_ops.value == '0'
+        assert config.debug.graph_dump.type.value == 'pbtxt'
+        assert config.debug.graph_dump.path == '/test'
+        assert config.debug.run_eagerly.value == '0'
+        assert config.experimental_config.pattern_fusion_pass.value == '0'
+        assert config.experimental_config.frozen_parameter.value == '0'
+        assert isinstance(config.post_grad_custom_pre_pass, CallableValue)
+        assert isinstance(config.post_grad_custom_post_pass, CallableValue)
+        assert config.aclgraph_config.use_custom_pool is not None
+        assert config.debug.aclgraph.disable_mempool_reuse_in_same_fx.value == '1'
+        assert config.debug.aclgraph.static_capture_size_limit.value == '64'
+        assert config.debug.aclgraph.enable_output_clone.value == '0'
+
+    def test_npugraph_ex_process_kwargs_options_invalid_option(self):
+        config = CompilerConfig()
+
+        test_kwargs = {
+            "options": {
+                "inplace_pass": 'test',
+                "input_inplace_pass": 'test',
+                "reuse_graph_pool_in_same_fx": 'test'
+            }
+        }
+
+        try:
+            _process_kwargs_options(config, test_kwargs)
+        except Exception as e:
+            assert str(e).__contains__(
+                "(type: <class 'str'>) not in optional list [True, False] (type: <class 'bool'>)")
+    
+    def test_aclgraph_core_limit_with_static_kernel(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x):
+                with torchair.scope.limit_core_num(12, 24):
+                    output = torch.square(x)
+                return output
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.experimental_config.aclgraph._aclnn_static_shape_kernel = True
+
+        model = Model()
+
+        x = torch.randn([5, 5])
+
+        import warnings
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            try:
+                model(x)
+            except ValueError as e:
+                target_warning = "When both static shape kernel and core limit are enabled"
+                messages = [str(w.message) for w in caught]
+                self.assertTrue(
+                    any(target_warning in m for m in messages),
+                    f"Expected warning '{target_warning}' not found in {messages}"
+                )        
+    
+    
 if __name__ == '__main__':
     unittest.main()
