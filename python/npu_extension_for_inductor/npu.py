@@ -515,16 +515,15 @@ class NPUScheduling(BaseScheduling):
         self._kernel_cache: Dict[str, NPUKernel] = dict()
 
     def can_fuse_vertical(self, node1: BaseSchedulerNode, node2: BaseSchedulerNode):
-        return self._fuse_judge.can_fuse_vertical(node1, node2) and False
+        return False  # disable until reliable evaluation algorithm is implemented.
 
     def can_fuse_horizontal(self, node1: BaseSchedulerNode, node2: BaseSchedulerNode):
-        return self._fuse_judge.can_fuse_horizontal(node1, node2) and False
+        return False  # disable until reliable evaluation algorithm is implemented.
 
     def group_fn(self, sizes):
         return self._fuse_judge.group_fn(sizes)
 
     def get_backend_features(self, device: torch.device) -> OrderedSet[BackendFeature]:
-        # define supported backend features
         return OrderedSet([BackendFeature.REDUCE_TO_SINGLE_ELEMENT, BackendFeature.INPLACE_BUFFERS])
 
     def codegen_template(

@@ -14,6 +14,8 @@ from torch._ops import OpOverload, OpOverloadPacket
 from npu_extension_for_inductor.npu import NPUScheduling, NpuWrapperCodeGen
 from npu_extension_for_inductor.common import logger
 
+prims = torch.ops.prims
+aten = torch.ops.aten
 
 if os.getenv("DEVELOP_ON_CPU", None) != "1":
     import torch_npu
@@ -152,8 +154,6 @@ class _LoweringGuard:
             cls._datas[op] = (support_in_dtypes, support_out_dtypes)
 
 
-prims = torch.ops.prims
-aten = torch.ops.aten
 # basic math ops
 _LoweringGuard.support(aten.add, float_dtypes())
 _LoweringGuard.support(aten.exp, float_dtypes())
