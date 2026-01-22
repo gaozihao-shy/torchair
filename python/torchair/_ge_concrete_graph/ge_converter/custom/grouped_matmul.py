@@ -252,9 +252,14 @@ def conveter_npu_npu_grouped_matmul(
     else:
         antiquant_scale = fill_empty_tensorlist(antiquant_scale, DataType.DT_FLOAT16)
         antiquant_offset = fill_empty_tensorlist(antiquant_offset, DataType.DT_FLOAT16)
-
+    perm_mx = [0,2,1,3]
+    trans = x[0].symsize[-1] == weight[0].symsize[-2]
     if antiquant_scale[0].dtype == DataType.DT_UINT8:
+        if trans:
+            antiquant_scale[0] = ge.Transpose(antiquant_scale[0], perm)
         antiquant_scale[0] = ge.Bitcast(antiquant_scale[0], type=DataType.DT_FLOAT8_E8M0)
+        if trans:
+            antiquant_scale[0] = ge.Transpose(antiquant_scale[0], perm)
         antiquant_scale[0].desc.dtype = DataType.DT_FLOAT8_E8M0
 
     y_dtype = -1
