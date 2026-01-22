@@ -24,6 +24,8 @@ try:
 
     register_backend_for_device("npu", NPUScheduling, NpuWrapperCodeGen)
     from torch._inductor.codegen import cpu_device_op_overrides
+    from torch._dynamo import config
+    config.recompile_limit = 16  # default 8 is always not enough for per-layer compile
     from torch._inductor import config
     config.unroll_reductions_threshold = 1  # disable unroll reductions
     from torch._inductor.runtime.hints import DeviceProperties

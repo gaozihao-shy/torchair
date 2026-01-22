@@ -89,12 +89,13 @@ def async_compile(executor: Optional[AsyncCompile], artifacts: Dict[str, str]):
     from npu_extension_for_inductor.common.debug import _get_asserts_base
     launcher = _get_wrapper_lib(artifacts)
     asserts_base = _get_asserts_base()
+    soc_version = torch.npu.get_device_properties().name if sys.modules.get('torch_npu') else 'unknown'
     if config.compile_threads > 1 and executor is not None:
         logger.debug("Async compile for %s", launcher)
-        future = executor.process_pool().submit(_aclnn_compiler.compile_ascendc,
-                                                artifacts, os.path.dirname(launcher), asserts_base)
+        future = executor.process_pool().submit(_aclnn_compiler.compile_ascendc, artifacts,
+                                                os.path.dirname(launcher), asserts_base, soc_version=soc_version)
         return _AscendcFeature(future, launcher)
     else:
         logger.debug("Sync compile for %s", launcher)
-        _aclnn_compiler.compile_ascendc(artifacts, os.path.dirname(launcher), asserts_base)
+        _aclnn_compiler.compile_ascendc(artifacts, os.path.dirname(launcher), asserts_base, soc_version=soc_version)
         return _NpuInductorKernel(launcher)

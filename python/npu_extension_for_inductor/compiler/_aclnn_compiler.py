@@ -159,7 +159,6 @@ class NpuContext:
     def __init__(self):
         self.compile_flags = []
         self.tmp_resource = None
-        self.soc_name = None
 
     def __enter__(self):
         if os.getenv("ASCIR_NOT_READY", None) != "1" or 'torch_npu' in sys.modules:
@@ -170,8 +169,6 @@ class NpuContext:
             self.compile_flags = [f"-I{v}/include" for v in [ascend_dir, torch_dir, torch_npu_dir]]
             self.compile_flags.extend([f"-L{ascend_dir}/lib64", f"-lascendcl", f"-lnnopbase"])
             self.compile_flags.extend([f"-L{torch_npu_dir}/lib", f"-ltorch_npu"])
-            torch.npu.set_device(0)  # just for detect soc name
-            self.soc_name = torch.npu.get_device_properties().name
         else:
             from pathlib import Path
             self.tmp_resource = tempfile.TemporaryDirectory()
@@ -209,7 +206,7 @@ def file_lock(lock_path: Path):
             fcntl.flock(f.fileno(), fcntl.LOCK_UN)
 
 
-def compile_ascendc(artifacts: Dict, lib_dir: str, asserts_base: str = None, *, force_unknow=False):
+def compile_ascendc(artifacts: Dict, lib_dir: str, asserts_base: str = None, *, soc_version, force_unknow=False):
     kernel_spec = FusedKernelSpec(**artifacts)
     os.makedirs(lib_dir, exist_ok=True)
 
@@ -232,7 +229,7 @@ def compile_ascendc(artifacts: Dict, lib_dir: str, asserts_base: str = None, *, 
             return
 
         jit_command = setup_asc_jit_command(ctx, kernel_spec, output_file=lib_kernel, graph_name=kernel_spec.name,
-                                            force_unknown=force_unknow, config_file=None)
+                                            force_unknown=force_unknow, soc_version=soc_version, config_file=None)
         save_asserts(kernel_spec.name, jit_command, 'asc_kernel.py', asserts_base)
         with load_compiler(kernel_spec.name):
             cache_command(os.path.join(lib_dir, 'asc_kernel.py'), jit_command, build_ascend_lib, lib_kernel)
