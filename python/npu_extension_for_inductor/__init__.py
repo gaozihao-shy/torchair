@@ -12,17 +12,20 @@ from torch._inductor.codegen.common import register_backend_for_device
 from torch._inductor import graph as torch__inductor_graph
 from torch._ops import OpOverload, OpOverloadPacket
 from npu_extension_for_inductor.npu import NPUScheduling, NpuWrapperCodeGen
+from npu_extension_for_inductor.common import logger
 
-prims = torch.ops.prims
-aten = torch.ops.aten
 
-try:
+if os.getenv("DEVELOP_ON_CPU", None) != "1":
     import torch_npu
     if hasattr(torch_npu, '_inductor'):
-        raise ImportError("torch_npu._inductor already registered, cannot register npu_extension_for_inductor")
+        raise ImportError("torch_npu._inductor already registered as codegen backend")
     sys.modules['torch_npu._inductor'] = None
-
     register_backend_for_device("npu", NPUScheduling, NpuWrapperCodeGen)
+else:
+    register_backend_for_device("cpu", NPUScheduling, NpuWrapperCodeGen)
+
+
+def _finetune_inductor_config():
     from torch._inductor.codegen import cpu_device_op_overrides
     from torch._dynamo import config
     config.recompile_limit = 16  # default 8 is always not enough for per-layer compile
@@ -36,11 +39,9 @@ try:
     }
     decompositions.clear()
     decompositions.update(decompositions_whitelist)
-except ImportError:
-    pass
 
-if os.getenv("ASCIR_NOT_READY", None) == "1":
-    register_backend_for_device("cpu", NPUScheduling, NpuWrapperCodeGen)
+
+_finetune_inductor_config()
 
 
 def get_node_meta(nodes: List[torch.fx.Node]):
@@ -85,10 +86,10 @@ class LowerSummary:
             return
 
         for key, count in self.lowered_ops.items():
-            print(f"Lowered {count}x {key}", flush=True)
+            logger.info(f"Lowered {count}x {key}")
 
         for key, count in self.fallback_ops.items():
-            print(f"Fallback {count}x {key}", flush=True)
+            logger.info(f"Fallback {count}x {key}")
 
 
 _summary = LowerSummary()
@@ -151,6 +152,8 @@ class _LoweringGuard:
             cls._datas[op] = (support_in_dtypes, support_out_dtypes)
 
 
+prims = torch.ops.prims
+aten = torch.ops.aten
 # basic math ops
 _LoweringGuard.support(aten.add, float_dtypes())
 _LoweringGuard.support(aten.exp, float_dtypes())

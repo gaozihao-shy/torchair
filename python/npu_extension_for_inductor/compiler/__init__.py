@@ -51,7 +51,7 @@ class _NpuInductorKernel:
 
     @staticmethod
     def sync():
-        if os.getenv("ASCIR_NOT_READY", None) != '1' or 'torch_npu' in sys.modules:
+        if os.getenv("DEVELOP_ON_CPU", None) != '1':
             torch.npu.synchronize()
 
     @staticmethod
