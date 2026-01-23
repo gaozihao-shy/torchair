@@ -18,6 +18,7 @@ Y_RANK = 2
 TORCH_INT8 = 1
 FLOAT4_E2M1 = 296
 FLOAT4_E1M2 = 297
+TORCH_HIFLOAT8 = 290
 
 # 将ir转成ge图  HI8需要做转化，从uint8转成HFI8，直接复用。
 
@@ -156,4 +157,6 @@ def conveter_npu_grouped_matmul_swiglu_quant_v2(
         y_scale.desc.dtype = ProtoDataType.DT_FLOAT8_E8M0
     if quant_dtype in (FLOAT4_E2M1, FLOAT4_E1M2): # torch_npu.float4_e2m1fn_x2 or torch_npu.float4_e1m2fn_x2
         y = pack_mxfp4_tensor_to_uint8(y)
+    if quant_dtype in (TORCH_INT8, TORCH_HIFLOAT8): 
+        y_scale.desc.dtype = ProtoDataType.DT_FLOAT
     return y, y_scale
