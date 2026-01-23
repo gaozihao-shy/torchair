@@ -575,10 +575,15 @@ class AclConcreteGraph(ConcreteGraphBase):
     def _codegen_fx_forward(self, gm: torch.fx.GraphModule, code: str, need_updated_ops: Dict,
                             stream_scope_enter_nodes_dict: Dict[str, str],
                             stream_scope_exit_nodes_list: List[str]):
+        need_to_declare_nan = False
+        import math
         for node in gm.graph.nodes:
             # Only record tensor_constants for now.
             if node.op == "get_attr" and "_constant" in node.name:
                 self._tensor_constant_dict[node.name] = node.target
+            for arg in node.args:
+                if isinstance(arg, float) and math.isnan(arg):
+                    need_to_declare_nan = True
         import re
         forward_def_match = re.search(r"def forward\(self[^)]*\):", code)
         if not forward_def_match:
@@ -608,6 +613,8 @@ class AclConcreteGraph(ConcreteGraphBase):
             core_limit_func_dic = self._codegen_fx_forward_core_limit(gm)
             if len(self._aclgraph_cache_info.user_stream_label) > 0:
                 forward_code.writeline("global _GLOBAL_USER_TAG_TO_STREAM")
+            if need_to_declare_nan:
+                forward_code.writeline("nan = float('nan')")
             for line in body:
                 need_update = False
                 for k in need_updated_ops_dict.keys():
