@@ -8,7 +8,7 @@ import os
 import subprocess
 import sys
 
-_COMPAT_TORCH_VERSION = "2.1"
+_COMPAT_TORCH_VERSION = "2.8.0"
 _PYTHON_BIN_PATH_ENV = "TARGET_PYTHON_PATH"
 
 
