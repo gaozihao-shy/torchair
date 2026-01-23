@@ -923,5 +923,6 @@ def _dump_run_codegen(py_code: str):
 
 def _compile_py_code(py_code: str):
     ge_mod = ModuleType('ge_mod')
+    ge_mod.__dict__.update({"nan": float("nan")})
     exec(compile(py_code, '<string>', 'exec'), ge_mod.__dict__, ge_mod.__dict__)
     return ge_mod
