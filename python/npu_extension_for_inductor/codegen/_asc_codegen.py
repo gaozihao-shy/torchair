@@ -1,13 +1,9 @@
-import os
-import sys
 import itertools
 from typing import Dict
 
-import torch
 from torch._inductor.codegen.common import IndentedBuffer
 from npu_extension_for_inductor.common.asc_graph import FusedASCGraph
 from npu_extension_for_inductor.common.debug import save_asserts
-from npu_extension_for_inductor.common.utils import camel_to_snake
 from npu_extension_for_inductor.common.utils import load_autofuser
 
 

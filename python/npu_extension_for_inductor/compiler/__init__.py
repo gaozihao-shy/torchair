@@ -1,9 +1,8 @@
 import os
 import sys
 import hashlib
-import logging
-from typing import Dict, Callable, Optional
-from ctypes import cdll, c_size_t, c_int64, c_void_p
+from typing import Dict, Optional
+from ctypes import cdll, c_int64, c_void_p
 from concurrent.futures import Future
 import torch
 from npu_extension_for_inductor.common import logger

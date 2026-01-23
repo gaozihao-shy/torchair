@@ -1,11 +1,7 @@
 import contextlib
 import functools
 import fcntl
-import hashlib
-import logging
 import os
-import re
-import sys
 import tempfile
 import subprocess
 from typing import Dict
