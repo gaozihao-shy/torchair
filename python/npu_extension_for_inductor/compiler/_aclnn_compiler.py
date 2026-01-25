@@ -33,6 +33,7 @@ def codegen_cpp_source(kernel_spec: FusedKernelSpec, kernel_path: str, lib_dir: 
     #include <iostream>
     #include <dlfcn.h>
     #include <cstdint>
+    #include <mutex>
     #include "torch_npu/csrc/core/npu/NPUStream.h"
     #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
     ''')

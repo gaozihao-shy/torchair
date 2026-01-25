@@ -106,6 +106,7 @@ namespace {{
     uint32_t default_block_dim = 0;
     {tiling_dtype} default_tiling_data = {{}};
 
+    std::mutex mtx;
     bool initialized = false;
 }}  // namespace
 __attribute__((destructor)) static void DeInit() {{
@@ -140,9 +141,9 @@ __attribute__((destructor)) static void DeInit() {{
 
     wrapper.splice(f'''
 extern "C" int init(const char *kernel_file) {{
+    std::lock_guard<std::mutex> lock(mtx);
     if (initialized) {{
-        std::cerr << "Kernel already initialized for {graph.name}" << std::endl;
-        return -1;
+        return 0;
     }}
     handle = dlopen(kernel_file, RTLD_NOW | RTLD_LOCAL);
     if (handle == nullptr) {{
