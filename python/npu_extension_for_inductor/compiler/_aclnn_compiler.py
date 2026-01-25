@@ -12,7 +12,7 @@ from pathlib import Path
 from torch._inductor.codegen.common import IndentedBuffer
 from npu_extension_for_inductor.common import logger
 from npu_extension_for_inductor.common.debug import save_asserts
-from npu_extension_for_inductor.common.utils import load_compiler, is_kernel_need_stub
+from npu_extension_for_inductor.common.utils import load_compiler
 
 
 @dataclass
