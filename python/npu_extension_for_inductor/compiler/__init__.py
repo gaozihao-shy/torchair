@@ -1,11 +1,13 @@
 import os
 import sys
 import hashlib
+import torch
+
 from typing import Dict, Optional
 from ctypes import cdll, c_int64, c_void_p
 from concurrent.futures import Future
-import torch
 from npu_extension_for_inductor.common import logger
+from npu_extension_for_inductor import config
 from torch._inductor.async_compile import AsyncCompile
 from . import _aclnn_compiler
 
@@ -16,10 +18,9 @@ class _NpuInductorKernel:
     def __init__(self, wrapper_lib_path):
         self.name = self.get_kernel_name(wrapper_lib_path)
         self.kernel = cdll.LoadLibrary(wrapper_lib_path).wrapper
-        self.debug = os.getenv("NPU_INDUCTOR_DEBUG_SINGLE_KERNEL", None) == '1'
 
     def __call__(self, *args):
-        if self.debug:
+        if config._sync_around_fuse_kernel:
             logger.info("Start sync previous kernel for %s", self.name)
             self.sync()
             logger.info("Succeed sync previous kernel for %s", self.name)
@@ -30,8 +31,8 @@ class _NpuInductorKernel:
         if result != 0:
             raise RuntimeError(f"NPU kernel {self.name} execution failed({result})")
 
-        if self.debug:
-            logger.info("Start sync kernel %s", self.name)
+        if config._sync_around_fuse_kernel:
+            logger.info("Start sync kernel %s with args %s", self.name, self.args_str(args))
             self.sync()
             logger.info("Succeed sync kernel %s", self.name)
 

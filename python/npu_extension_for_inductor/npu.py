@@ -1,20 +1,12 @@
-from collections import OrderedDict
 import dataclasses
 import itertools
 import contextlib
 import hashlib
-import logging
-import os
-from typing import List, Iterable, Dict, Union, Set, Optional
-
-from npu_extension_for_inductor.common import logger
-from npu_extension_for_inductor.common.asc_graph import ASCGraph, FusedASCGraph
-from npu_extension_for_inductor.common.symbols import Axis
-from npu_extension_for_inductor.common.debug import _left_align_lines, OP_SUMMARY
-
 import sympy
+import torch
 
-import torch  # noqa
+from typing import List, Dict, Union, Set
+from collections import OrderedDict
 from torch.utils._ordered_set import OrderedSet
 from torch._inductor.codegen.triton import TritonScheduling
 from torch._inductor.codegen.wrapper import PythonWrapperCodegen
@@ -24,6 +16,11 @@ from torch._inductor.scheduler import BaseSchedulerNode, BaseScheduling, Schedul
 from torch._inductor.utils import get_kernel_metadata, get_fused_kernel_name
 from torch._inductor.virtualized import V
 from torch._inductor.codegen.common import IndentedBuffer, Kernel
+
+from npu_extension_for_inductor.common import logger
+from npu_extension_for_inductor.common.asc_graph import ASCGraph, FusedASCGraph
+from npu_extension_for_inductor.common.symbols import Axis
+from npu_extension_for_inductor.common.debug import _left_align_lines, OP_SUMMARY
 from npu_extension_for_inductor.common.symbols import AscExpr, Loop, DenseLoop
 from npu_extension_for_inductor.common.asc_graph import _Tensor, _Scalar
 from npu_extension_for_inductor import asc_ops as ir

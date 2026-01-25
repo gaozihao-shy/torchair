@@ -1,6 +1,6 @@
 import itertools
-from typing import Dict
 
+from typing import Dict
 from torch._inductor.codegen.common import IndentedBuffer
 from npu_extension_for_inductor.common.asc_graph import FusedASCGraph
 from npu_extension_for_inductor.common.debug import save_asserts

@@ -1,12 +1,13 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
 import subprocess
 import tempfile
-from typing import List
 import torch
 import sympy
+
+from typing import List
+from torch._inductor.utils import IndentedBuffer
 from npu_extension_for_inductor.common import logger
 from npu_extension_for_inductor.common.asc_graph import ASCGraph, _Track
-from torch._inductor.utils import IndentedBuffer
 
 
 class AscDtypes:

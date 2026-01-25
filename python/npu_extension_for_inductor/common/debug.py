@@ -1,10 +1,10 @@
 import functools
 import operator
 import os
-from collections import defaultdict
 import contextlib
-from typing import Dict, List, Set
 
+from collections import defaultdict
+from typing import Dict, List, Set
 from npu_extension_for_inductor.common.asc_graph import ASCGraph, FusedASCGraph, _Op, _Tensor
 from npu_extension_for_inductor.common.utils import StrRep
 

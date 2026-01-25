@@ -1,9 +1,9 @@
 import sympy
-from collections import defaultdict
 import itertools
 import torch
-from typing import Dict, List, Set, Any, Optional
 
+from collections import defaultdict
+from typing import Dict, List, Set, Any, Optional
 from torch._inductor.utils import IndentedBuffer
 from torch._inductor.codegen.common import CSEVariable
 from torch._inductor.virtualized import V

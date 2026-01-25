@@ -4,11 +4,11 @@ import fcntl
 import os
 import tempfile
 import subprocess
+import torch
+
 from typing import Dict
 from dataclasses import dataclass
 from pathlib import Path
-
-import torch
 from torch._inductor.codegen.common import IndentedBuffer
 from npu_extension_for_inductor.common import logger
 from npu_extension_for_inductor.common.debug import save_asserts

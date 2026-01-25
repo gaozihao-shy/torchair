@@ -1,10 +1,10 @@
 import functools
 import operator
-from typing import List
-
 import sympy
-from npu_extension_for_inductor.common.utils import StrRep
+
+from typing import List
 from torch._inductor.virtualized import V
+from npu_extension_for_inductor.common.utils import StrRep
 
 
 class AscExpr:
