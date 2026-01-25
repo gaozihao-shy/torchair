@@ -19,7 +19,6 @@ class _NpuInductorKernel:
 
     def __init__(self, wrapper_lib_path):
         self.name = self.get_kernel_name(wrapper_lib_path)
-        validate_lib(wrapper_lib_path)
         self.kernel = cdll.LoadLibrary(wrapper_lib_path).wrapper
 
     def __call__(self, *args):
@@ -72,11 +71,6 @@ def get_lib_dir(artifacts: Dict) -> str:
     return lib_dir
 
 
-def _get_wrapper_lib(artifacts: Dict) -> str:
-    lib_dir = get_lib_dir(artifacts)
-    return os.path.join(lib_dir, "wrapper.so")
-
-
 class _AscendcFeature(Future):
     def __init__(self, future: Future, launcher: str):
         super().__init__()
@@ -94,10 +88,13 @@ def async_compile(executor: Optional[AsyncCompile], artifacts: Dict[str, str]):
     from npu_extension_for_inductor.common.utils import file_lock
     from pathlib import Path
 
-    launcher = _get_wrapper_lib(artifacts)
-    lib_dir = os.path.dirname(launcher)
+    lib_dir = get_lib_dir(artifacts)
+    launcher = os.path.join(lib_dir, "wrapper.so")
+    kernel = os.path.join(lib_dir, "kernel.so")
     with file_lock(Path(lib_dir) / "compile.lock"):
-        if os.path.exists(launcher):
+        if os.path.exists(launcher) and os.path.exists(kernel):
+            validate_lib(launcher)
+            validate_lib(kernel)
             logger.debug("Cache hint for %s", launcher)
             return _NpuInductorKernel(launcher)
 
@@ -106,9 +103,9 @@ def async_compile(executor: Optional[AsyncCompile], artifacts: Dict[str, str]):
     if config.compile_threads > 1 and executor is not None:
         logger.debug("Async compile for %s", launcher)
         future = executor.process_pool().submit(_aclnn_compiler.compile_ascendc, artifacts,
-                                                os.path.dirname(launcher), asserts_base, soc_version=soc_version)
+                                                lib_dir, asserts_base, soc_version=soc_version)
         return _AscendcFeature(future, launcher)
     else:
         logger.debug("Sync compile for %s", launcher)
-        _aclnn_compiler.compile_ascendc(artifacts, os.path.dirname(launcher), asserts_base, soc_version=soc_version)
+        _aclnn_compiler.compile_ascendc(artifacts, lib_dir, asserts_base, soc_version=soc_version)
         return _NpuInductorKernel(launcher)
