@@ -1,6 +1,5 @@
 import contextlib
 import functools
-import fcntl
 import os
 import tempfile
 import subprocess
@@ -11,9 +10,8 @@ from typing import Dict
 from dataclasses import dataclass
 from pathlib import Path
 from torch._inductor.codegen.common import IndentedBuffer
-from npu_extension_for_inductor.common import logger
 from npu_extension_for_inductor.common.debug import save_asserts
-from npu_extension_for_inductor.common.utils import load_compiler, validate_file, validate_lib
+from npu_extension_for_inductor.common.utils import load_compiler, validate_lib, file_lock
 
 
 @dataclass
@@ -195,18 +193,6 @@ class NpuContext:
             self.tmp_resource.cleanup()
 
 
-@contextlib.contextmanager
-def file_lock(lock_path: Path):
-    lock_path.parent.mkdir(parents=True, exist_ok=True)
-
-    with open(lock_path, 'w') as f:
-        fcntl.flock(f.fileno(), fcntl.LOCK_EX)
-        try:
-            yield
-        finally:
-            fcntl.flock(f.fileno(), fcntl.LOCK_UN)
-
-
 def compile_ascendc(artifacts: Dict, lib_dir: str, asserts_base: str = None, *, soc_version, force_unknow=False):
     kernel_spec = FusedKernelSpec(**artifacts)
     os.makedirs(lib_dir, exist_ok=True)
@@ -215,14 +201,13 @@ def compile_ascendc(artifacts: Dict, lib_dir: str, asserts_base: str = None, *, 
     lib_kernel = os.path.join(lib_dir, f"kernel.so")
 
     def cache_command(cache_file, content, func, target):
-        if os.path.exists(cache_file) and os.path.exists(target):
-            validate_file(cache_file)
+        if os.path.exists(target):
             validate_lib(target)
             return
+        os.remove(cache_file) if os.path.exists(cache_file) else None
         save_manual_asserts(cache_file, content)
-        validate_file(cache_file)
         func(cache_file)
-        validate_lib(target)
+        validate_lib(target, change_permissions=True)
 
     with NpuContext() as ctx, file_lock(Path(lib_dir) / "compile.lock"):
         if os.path.exists(lib_kernel) and os.path.exists(lib_wrapper):

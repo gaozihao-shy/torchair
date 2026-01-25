@@ -2,6 +2,9 @@ import re
 import sys
 import os
 import types
+import fcntl
+
+from pathlib import Path
 from contextlib import contextmanager
 
 
@@ -63,7 +66,7 @@ def load_autofuser(graph_name):
     yield from _load_stub_modules(graph_name)
 
 
-def _validate_permissions(filepath: str, perms: int) -> None:
+def _validate_permissions(filepath: str, perms: int, *, change_permissions=False) -> None:
     if os.path.islink(filepath):
         raise PermissionError(f"{filepath} must not be a symbolic link")
 
@@ -81,15 +84,30 @@ def _validate_permissions(filepath: str, perms: int) -> None:
 
     actual_perms = st.st_mode & 0o777
     if actual_perms != perms:
-        raise PermissionError(
-            f"{filepath} permissions must be {oct(perms)}, "
-            f"but got {oct(actual_perms)}"
-        )
+        if change_permissions:
+            os.chmod(filepath, perms)
+        else:
+            raise PermissionError(
+                f"{filepath} permissions must be {oct(perms)}, "
+                f"but got {oct(actual_perms)}"
+            )
 
 
-def validate_file(filepath: str) -> None:
-    _validate_permissions(filepath, 0o644)
+def validate_file(filepath: str, *, change_permissions=False) -> None:
+    _validate_permissions(filepath, 0o644, change_permissions=change_permissions)
 
 
-def validate_lib(filepath: str) -> None:
-    _validate_permissions(filepath, 0o755)
+def validate_lib(filepath: str, *, change_permissions=False) -> None:
+    _validate_permissions(filepath, 0o755, change_permissions=change_permissions)
+
+
+@contextmanager
+def file_lock(lock_path: Path):
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+
+    with open(lock_path, 'w') as f:
+        fcntl.flock(f.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(f.fileno(), fcntl.LOCK_UN)
