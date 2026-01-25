@@ -85,10 +85,7 @@ def camel_to_snake(name):
 def is_kernel_need_stub(graph_name):
     if os.getenv('DEVELOP_ON_CPU', None) == "1":
         return True
-    skip_compile_filter = os.getenv('DONT_COMPILE_ME', None)
-    if skip_compile_filter is None:
-        return False
-    return re.compile(skip_compile_filter).match(graph_name)
+    return False
 
 
 def _load_stub_modules(graph_name):

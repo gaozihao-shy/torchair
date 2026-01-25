@@ -216,11 +216,6 @@ def _fallback_node_due_to_unsupported_type(node: torch.fx.Node, allow_cpu_inputs
             _summary.fallback(node, "not in lowering whitelist")
             return True
 
-        _done_lowering_me = os.getenv("DONT_LOWERING_ME", None)
-        if _done_lowering_me and re.compile(_done_lowering_me).match(str(node.target)):
-            _summary.fallback(node, f"DONT_LOWERING_ME={_done_lowering_me} active")
-            return True
-
         in_nodes = [n for n in pytree.arg_tree_leaves(*node.args, **node.kwargs) if isinstance(n, torch.fx.Node)]
         in_metas = get_node_meta(in_nodes)
         out_metas = get_node_meta([node])
