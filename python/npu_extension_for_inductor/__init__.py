@@ -2,7 +2,6 @@ import atexit
 import functools
 import os
 import torch
-import re
 import sys
 import itertools
 from typing import Dict, Tuple, List, Union
