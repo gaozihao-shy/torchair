@@ -17,9 +17,13 @@ from . import _aclnn_compiler
 class _NpuInductorKernel:
     default_stream = c_void_p(0)
 
-    def __init__(self, wrapper_lib_path):
-        self.name = self.get_kernel_name(wrapper_lib_path)
-        self.kernel = cdll.LoadLibrary(wrapper_lib_path).wrapper
+    def __init__(self, wrapper, kernel=None):
+        kernel = kernel if kernel is not None else wrapper.replace("wrapper.so", "kernel.so")
+        self.name = self.get_kernel_name(os.path.dirname(wrapper))
+        self.dl = cdll.LoadLibrary(wrapper)
+        self.kernel = self.dl.wrapper
+        if self.dl.init(kernel.encode('utf-8')) != 0:
+            raise RuntimeError(f"NPU kernel {self.name} init failed")
 
     def __call__(self, *args):
         if config._sync_around_fuse_kernel:

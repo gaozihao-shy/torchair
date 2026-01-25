@@ -94,25 +94,101 @@ def codegen_cpp_wrapper(graph: FusedASCGraph):
     launch_signature.append(f"{tiling_dtype} *tiling_data")
 
     wrapper.splice(f'''
-typedef int64_t (*TilingFuncType)({', '.join(tiling_signature)});
-typedef int64_t (*LaunchFuncType)({', '.join(launch_signature)});
-static TilingFuncType tiling_fn = reinterpret_cast<TilingFuncType>(GetFunc("AutofuseTiling"));
-static LaunchFuncType launch_fn = reinterpret_cast<LaunchFuncType>(GetFunc("AutofuseLaunch"));
+namespace {{
+    typedef int64_t (*TilingFuncType)({', '.join(tiling_signature)});
+    typedef int64_t (*LaunchFuncType)({', '.join(launch_signature)});
+    TilingFuncType tiling_fn = nullptr;
+    LaunchFuncType launch_fn = nullptr;
+    void *handle = nullptr;
+
+    const bool static_tiling = {'true' if len(tiling_args) == 0 else 'false'};
+    uint32_t default_workspace_size = 0;
+    uint32_t default_block_dim = 0;
+    {tiling_dtype} default_tiling_data = {{}};
+
+    bool initialized = false;
+}}  // namespace
+__attribute__((destructor)) static void DeInit() {{
+    if (handle != nullptr) {{
+        dlclose(handle);
+        handle = nullptr;
+    }}
+}}
+''')
+
+    if len(tiling_args) == 0:
+        wrapper.splice(f'''
+        static int InitDefaultTiling() {{
+            if (tiling_fn == nullptr) {{
+                std::cerr << "{graph.name} kernel tiling func not found" << std::endl;
+                return -1;
+            }}
+            const int64_t result = tiling_fn({', '.join(['&default_tiling_data', '&default_workspace_size', '&default_block_dim', 'nullptr'])});
+            if (result != 0) {{
+                std::cerr << "{graph.name} kernel tiling failed" << std::endl;
+                return -1;
+            }}
+            return 0;
+        }}
+        ''')
+    else:
+        wrapper.splice(f'''
+        static int InitDefaultTiling() {{
+            return 0;
+        }}
+        ''')
+
+    wrapper.splice(f'''
+extern "C" int init(const char *kernel_file) {{
+    if (initialized) {{
+        std::cerr << "Kernel already initialized for {graph.name}" << std::endl;
+        return -1;
+    }}
+    handle = dlopen(kernel_file, RTLD_NOW | RTLD_LOCAL);
+    if (handle == nullptr) {{
+        std::cerr << "Kernel load failed for {graph.name}" << std::endl;
+        return -1;
+    }}
+    tiling_fn = reinterpret_cast<TilingFuncType>(dlsym(handle, "AutofuseTiling"));
+    if (tiling_fn == nullptr) {{
+        std::cerr << "{graph.name} kernel tiling func not found" << std::endl;
+        dlclose(handle);
+        handle = nullptr;
+        return -1;
+    }}
+    launch_fn = reinterpret_cast<LaunchFuncType>(dlsym(handle, "AutofuseLaunch"));
+    if (launch_fn == nullptr) {{
+        std::cerr << "{graph.name} kernel launch func not found" << std::endl;
+        dlclose(handle);
+        handle = nullptr;
+        return -1;
+    }}
+    if (InitDefaultTiling() != 0) {{
+        dlclose(handle);
+        handle = nullptr;
+        return -1;
+    }}
+    initialized = true;
+    return 0;
+}}
 
 extern "C" int wrapper({signature}) {{
-    {tiling_dtype} tiling_data;
-    uint32_t workspace_size = 0;
-    uint32_t block_dim = 0;
+    uint32_t workspace_size = default_workspace_size;
+    uint32_t block_dim = default_block_dim;
     int64_t result = 0;
     if (tiling_fn == nullptr || launch_fn == nullptr) {{
         if (tiling_fn == nullptr) std::cerr << "{graph.name} kernel tiling func not found" << std::endl;
         if (launch_fn == nullptr) std::cerr << "{graph.name} kernel launch func not found" << std::endl;
         return -1;
     }}
-    result = tiling_fn({', '.join(tiling_args + ["&tiling_data", "&workspace_size", "&block_dim", "nullptr"])});
-    if (result != 0) {{
-        std::cerr << "{graph.name} kernel tiling failed" << std::endl;
-        return -1;
+
+    {tiling_dtype} tiling_data = default_tiling_data;
+    if (!static_tiling) {{
+        result = tiling_fn({', '.join(tiling_args + ["&tiling_data", "&workspace_size", "&block_dim", "nullptr"])});
+        if (result != 0) {{
+            std::cerr << "{graph.name} kernel tiling failed" << std::endl;
+            return -1;
+        }}
     }}
 
     void *current_stream = GetStream(stream);
