@@ -178,7 +178,6 @@ _LoweringGuard.support(aten.ne, float_dtypes() + (torch.int32,))
 
 # fill and create tensor ops
 _LoweringGuard.support(aten.new_empty, float_dtypes())
-_LoweringGuard.support(aten.full, float_dtypes())
 _LoweringGuard.support(aten.detach, float_dtypes())
 _LoweringGuard.support(aten.clone, float_dtypes())
 _LoweringGuard.support(aten.arange, float_dtypes())

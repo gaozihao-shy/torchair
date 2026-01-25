@@ -88,6 +88,9 @@ def async_compile(executor: Optional[AsyncCompile], artifacts: Dict[str, str]):
     from torch._inductor import config
     from npu_extension_for_inductor.common.debug import _get_asserts_base
     launcher = _get_wrapper_lib(artifacts)
+    if os.path.exists(launcher):
+        logger.debug("Cache hint for %s", launcher)
+        return _NpuInductorKernel(launcher)
     asserts_base = _get_asserts_base()
     soc_version = torch.npu.get_device_properties().name if sys.modules.get('torch_npu') else 'unknown'
     if config.compile_threads > 1 and executor is not None:

@@ -4,6 +4,7 @@ import fcntl
 import os
 import tempfile
 import subprocess
+import sys
 import torch
 
 from typing import Dict
@@ -108,24 +109,28 @@ def never_change_dir(func):
 
 
 @never_change_dir
-def build_ascend_lib(jit_command):
-    from types import ModuleType
-    mod = ModuleType('build_kernel_mod')
-    exec(compile(jit_command, '<string>', 'exec'), mod.__dict__, mod.__dict__)
+def build_ascend_lib(kernel_py):
+    if os.getenv("DEVELOP_ON_CPU", None) == "1":
+        with open(kernel_py, 'r', encoding='utf-8') as f:
+            exec(f.read())
+        return
+    args = [f"{sys.executable}", kernel_py]
+    try:
+        subprocess.run(args, check=True)
+    except subprocess.CalledProcessError:
+        raise RuntimeError(f"Failed to build ascend kernel, trigger bug by following command: '{' '.join(args)}'")
 
 
 @never_change_dir
-def _build_cpp(source_code: str, *, compile_flags, output_file):
-    with tempfile.NamedTemporaryFile(suffix='.cpp', mode='w+', delete=True) as temp_file:
-        temp_file.write(source_code)
-        temp_file.flush()
-        args = ["g++", "-shared", "-std=c++17", "-fPIC", "-Wall", "-O2", "-o", output_file,
-                temp_file.name] + compile_flags
-        logger.debug(' '.join(args))
+def _build_cpp(wrapper_cpp: str, *, compile_flags, output_file):
+    args = ["g++", "-shared", "-std=c++17", "-fPIC", "-Wall", "-O2", "-o", output_file, wrapper_cpp] + compile_flags
+    try:
         subprocess.run(args, check=True)
+    except subprocess.CalledProcessError:
+        raise RuntimeError(f"Failed to build wrapper, trigger bug by following command: '{' '.join(args)}'")
 
 
-def setup_asc_jit_command(npu_ctx: 'NpuContext', spec, **kwargs):
+def setup_asc_jit_command(spec, **kwargs):
     command_args = [f'--{k}={v}' for k, v in kwargs.items()]
     py_code = IndentedBuffer()
     py_code.splice(f"from autofuse.compile_adapter import jit_compile")
@@ -210,21 +215,16 @@ def compile_ascendc(artifacts: Dict, lib_dir: str, asserts_base: str = None, *, 
     lib_kernel = os.path.join(lib_dir, f"kernel.so")
 
     def cache_command(cache_file, content, func, target):
-        if not os.path.exists(cache_file) or not os.path.exists(target):
-            save_manual_asserts(cache_file, content)
-            logger.info("Compiling %s", target)
-            func(content)
+        if os.path.exists(cache_file) and os.path.exists(target):
             return
-        if is_file_content_equal(cache_file, content):
-            logger.info("Cache file %s is up to date, skip recompiling %s", cache_file, target)
-        else:
-            logger.warning("Cache file %s for %s has been manual changed!", cache_file, target)
+        save_manual_asserts(cache_file, content)
+        func(cache_file)
 
     with NpuContext() as ctx, file_lock(Path(lib_dir) / "compile.lock"):
         if os.path.exists(lib_kernel) and os.path.exists(lib_wrapper):
             return
 
-        jit_command = setup_asc_jit_command(ctx, kernel_spec, output_file=lib_kernel, graph_name=kernel_spec.name,
+        jit_command = setup_asc_jit_command(kernel_spec, output_file=lib_kernel, graph_name=kernel_spec.name,
                                             force_unknown=force_unknow, soc_version=soc_version, config_file=None)
         save_asserts(kernel_spec.name, jit_command, 'asc_kernel.py', asserts_base)
         with load_compiler(kernel_spec.name):
