@@ -60,13 +60,14 @@ build_torchair() {
   mkdir -pv "${BUILD_PATH}"
   cp -r "${TORCHAIR_ROOT}/python" "${BUILD_PATH}"
 
-  local RELEASE_PATH="${TORCHAIR_ROOT}/output"
+  local RELEASE_PATH="${TORCHAIR_ROOT}/dist"
   mkdir -pv "${RELEASE_PATH}"
   cd "${BUILD_PATH}/python" && python3 setup.py bdist_wheel --dist-dir ${RELEASE_PATH}
 }
 
 install_torchair() {
-  local RELEASE_PATH="${TORCHAIR_ROOT}/output"
+  cd "${TORCHAIR_ROOT}"
+  local RELEASE_PATH="${TORCHAIR_ROOT}/dist"
   pip3 uninstall npu_extension_for_inductor -y
   pip3 install ${RELEASE_PATH}/*.whl --force-reinstall --no-deps
 }
