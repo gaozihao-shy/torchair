@@ -13,7 +13,7 @@ from pathlib import Path
 from torch._inductor.codegen.common import IndentedBuffer
 from npu_extension_for_inductor.common import logger
 from npu_extension_for_inductor.common.debug import save_asserts
-from npu_extension_for_inductor.common.utils import load_compiler
+from npu_extension_for_inductor.common.utils import load_compiler, validate_file, validate_lib
 
 
 @dataclass
@@ -216,12 +216,18 @@ def compile_ascendc(artifacts: Dict, lib_dir: str, asserts_base: str = None, *, 
 
     def cache_command(cache_file, content, func, target):
         if os.path.exists(cache_file) and os.path.exists(target):
+            validate_file(cache_file)
+            validate_lib(target)
             return
         save_manual_asserts(cache_file, content)
+        validate_file(cache_file)
         func(cache_file)
+        validate_lib(target)
 
     with NpuContext() as ctx, file_lock(Path(lib_dir) / "compile.lock"):
         if os.path.exists(lib_kernel) and os.path.exists(lib_wrapper):
+            validate_lib(lib_kernel)
+            validate_lib(lib_wrapper)
             return
 
         jit_command = setup_asc_jit_command(kernel_spec, output_file=lib_kernel, graph_name=kernel_spec.name,

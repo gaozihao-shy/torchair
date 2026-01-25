@@ -61,3 +61,35 @@ def load_compiler(graph_name):
 @contextmanager
 def load_autofuser(graph_name):
     yield from _load_stub_modules(graph_name)
+
+
+def _validate_permissions(filepath: str, perms: int) -> None:
+    if os.path.islink(filepath):
+        raise PermissionError(f"{filepath} must not be a symbolic link")
+
+    try:
+        st = os.stat(filepath)
+    except FileNotFoundError:
+        raise FileNotFoundError(f"{filepath} does not exist")
+
+    current_uid = os.getuid()
+    if st.st_uid != current_uid:
+        raise PermissionError(
+            f"{filepath} must be owned by the current user. "
+            f"Owned by UID {st.st_uid}, current UID {current_uid}"
+        )
+
+    actual_perms = st.st_mode & 0o777
+    if actual_perms != perms:
+        raise PermissionError(
+            f"{filepath} permissions must be {oct(perms)}, "
+            f"but got {oct(actual_perms)}"
+        )
+
+
+def validate_file(filepath: str) -> None:
+    _validate_permissions(filepath, 0o644)
+
+
+def validate_lib(filepath: str) -> None:
+    _validate_permissions(filepath, 0o755)

@@ -1,12 +1,14 @@
 import os
 import sys
 import hashlib
+import getpass
 import torch
 
 from typing import Dict, Optional
 from ctypes import cdll, c_int64, c_void_p
 from concurrent.futures import Future
 from npu_extension_for_inductor.common import logger
+from npu_extension_for_inductor.common.utils import validate_lib
 from npu_extension_for_inductor import config
 from torch._inductor.async_compile import AsyncCompile
 from . import _aclnn_compiler
@@ -17,6 +19,7 @@ class _NpuInductorKernel:
 
     def __init__(self, wrapper_lib_path):
         self.name = self.get_kernel_name(wrapper_lib_path)
+        validate_lib(wrapper_lib_path)
         self.kernel = cdll.LoadLibrary(wrapper_lib_path).wrapper
 
     def __call__(self, *args):
@@ -64,7 +67,8 @@ class _NpuInductorKernel:
 def get_lib_dir(artifacts: Dict) -> str:
     name = artifacts.get('name', 'default')
     hash_str = ''.join([v for k, v in artifacts.items() if k != 'name'])
-    lib_dir = os.path.join(os.getcwd(), ".npu_kernels", name, hashlib.md5(hash_str.encode()).hexdigest())
+    lib_dir = os.path.join(os.getcwd(), f".npu_kernels_{getpass.getuser()}",
+                           name, hashlib.md5(hash_str.encode()).hexdigest())
     return lib_dir
 
 
@@ -91,6 +95,7 @@ def async_compile(executor: Optional[AsyncCompile], artifacts: Dict[str, str]):
     if os.path.exists(launcher):
         logger.debug("Cache hint for %s", launcher)
         return _NpuInductorKernel(launcher)
+
     asserts_base = _get_asserts_base()
     soc_version = torch.npu.get_device_properties().name if sys.modules.get('torch_npu') else 'unknown'
     if config.compile_threads > 1 and executor is not None:
