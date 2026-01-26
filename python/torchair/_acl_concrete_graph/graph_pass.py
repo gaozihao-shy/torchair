@@ -1366,7 +1366,7 @@ def _has_event_sync_between(node1: fx.Node, node2: fx.Node, graph: fx.Graph) -> 
             if any(op in target_str for op in event_ops):
                 if "record" in target_str:
                     found_record = True
-                if "wait" in target_name and found_record:
+                if "wait" in target_str and found_record:
                     return True
     return False
 
@@ -1397,12 +1397,39 @@ def _check_execution_safety(input_nodes: List[fx.Node], graph: fx.Graph) -> bool
 def _clean_graph_meta_for_cache(gm: fx.GraphModule):
     """
     移除 meta 字典中无法 pickle 的本地对象、弱引用字典或闭包。
+    特别处理 val 字段，确保 Tensor 对象的 meta 不包含不可序列化内容。
     """
+    import torch
+    import pickle
+
     for node in gm.graph.nodes:
-        # 只保留 torchair 编译和运行必需的核心字段
-        # 丢弃包含 WeakValueDictionary 引用或闭包的垃圾信息
-        safe_keys = {'val', 'node_idx', 'stream_label', 'tensor_meta', 'stack_trace'}
-        node.meta = {k: v for k, v in node.meta.items() if k in safe_keys}
+        safe_meta = {}
+
+        for k, v in node.meta.items():
+            # 特别处理 val 字段：如果是 Tensor，转换为简化描述
+            if k == 'val' and isinstance(v, torch.Tensor):
+                # 创建一个简化的 Tensor 描述，避免包含复杂的内部状态
+                safe_meta[k] = {
+                    'shape': list(v.shape),
+                    'dtype': v.dtype,
+                    'device': v.device,
+                    'requires_grad': v.requires_grad,
+                    'is_leaf': v.is_leaf
+                }
+                continue
+            
+            # 对其他字段尝试序列化测试
+            try:
+                pickle.dumps(v)
+                safe_meta[k] = v
+            except (TypeError, AttributeError, pickle.PicklingError) as e:
+                # 如果无法序列化，跳过这个键值对
+                logger.debug(f"Skipping non-pickleable meta key '{k}' for node {node.name}: {e}")
+                continue
+
+        # 只保留核心字段，防止意外的复杂对象
+        core_keys = {'val', 'node_idx', 'stream_label', 'tensor_meta', 'stack_trace'}
+        node.meta = {k: v for k, v in safe_meta.items() if k in core_keys}
 
 # --- 3. 核心优化函数 ---
 
@@ -1444,14 +1471,36 @@ def optimize_cat_with_out_tensor(gm: GraphModule, **kwargs) -> GraphModule:
         out_val = node.meta['val']
         first_input = min(input_nodes, key=lambda n: n.meta.get('node_idx', 0))
         
+        # 提取形状、dtype、device（兼容 Tensor 和字典格式）
+        if isinstance(out_val, torch.Tensor):
+            out_shape = list(out_val.shape)
+            out_dtype = out_val.dtype
+            out_device = out_val.device
+        elif isinstance(out_val, dict):
+            out_shape = out_val['shape']
+            out_dtype = out_val['dtype']
+            out_device = out_val['device']
+        else:
+            continue  # 跳过不支持的格式
+        
         # A. 在第一个输入前申请整块输出内存
         with graph.inserting_before(first_input):
             out_tensor_node = graph.call_function(
                 torch.empty, 
-                args=(list(out_val.shape),),
-                kwargs={'dtype': out_val.dtype, 'device': out_val.device}
+                args=(out_shape,),
+                kwargs={'dtype': out_dtype, 'device': out_device}
             )
-            out_tensor_node.meta['val'] = out_val
+            # 不直接复制 Tensor 对象，避免弱引用问题
+            if isinstance(out_val, torch.Tensor):
+                out_tensor_node.meta['val'] = {
+                    'shape': list(out_val.shape),
+                    'dtype': out_val.dtype,
+                    'device': out_val.device,
+                    'requires_grad': out_val.requires_grad,
+                    'is_leaf': out_val.is_leaf
+                }
+            else:
+                out_tensor_node.meta['val'] = out_val
 
         current_offset = 0
         all_replaced = True
@@ -1459,7 +1508,16 @@ def optimize_cat_with_out_tensor(gm: GraphModule, **kwargs) -> GraphModule:
 
         # B. 为每个输入节点创建切片并替换算子
         for inp in input_nodes:
-            dim0_size = inp.meta['val'].shape[0]
+            # 获取 dim0 大小（兼容 Tensor 和字典格式）
+            inp_val = inp.meta.get('val')
+            if isinstance(inp_val, torch.Tensor):
+                dim0_size = inp_val.shape[0]
+            elif isinstance(inp_val, dict) and 'shape' in inp_val:
+                dim0_size = inp_val['shape'][0]
+            else:
+                all_replaced = False
+                break
+            
             start, end = current_offset, current_offset + dim0_size
             
             with graph.inserting_before(inp):
@@ -1468,7 +1526,17 @@ def optimize_cat_with_out_tensor(gm: GraphModule, **kwargs) -> GraphModule:
                     torch.ops.aten.slice.Tensor,
                     args=(out_tensor_node, 0, start, end)
                 )
-                slice_node.meta['val'] = inp.meta['val']
+                # 不直接复制 Tensor 对象，避免弱引用问题（inp_val 已在上面获取）
+                if isinstance(inp_val, torch.Tensor):
+                    slice_node.meta['val'] = {
+                        'shape': list(inp_val.shape),
+                        'dtype': inp_val.dtype,
+                        'device': inp_val.device,
+                        'requires_grad': inp_val.requires_grad,
+                        'is_leaf': inp_val.is_leaf
+                    }
+                else:
+                    slice_node.meta['val'] = inp_val
                 
                 # 替换为 .out 变体
                 out_op = _get_out_variant_op(inp.target)
@@ -1477,8 +1545,11 @@ def optimize_cat_with_out_tensor(gm: GraphModule, **kwargs) -> GraphModule:
                     args=tuple(inp.args),
                     kwargs={**inp.kwargs, 'out': slice_node}
                 )
-                # 继承必要的 meta
-                new_op_node.meta['val'] = inp.meta.get('val')
+                # 继承必要的 meta（同样避免直接复制 Tensor）
+                if isinstance(inp_val, torch.Tensor):
+                    new_op_node.meta['val'] = slice_node.meta['val']  # 使用已转换的版本
+                else:
+                    new_op_node.meta['val'] = inp_val
                 new_op_node.meta['stream_label'] = inp.meta.get('stream_label')
                 
                 temp_replacements.append((inp, new_op_node))
