@@ -1319,344 +1319,184 @@ def reinplace_with_multi_stream_check(gm, *sample_args):
     return gm
 
 
-def _check_operator_has_out_variant(op_target) -> bool:
-    """
-    检查算子是否有.out变体API
-    
-    Args:
-        op_target: 算子目标（torch._ops.OpOverload）
-    
-    Returns:
-        bool: 如果算子有.out变体则返回True，否则返回False
-    """
-    if not isinstance(op_target, torch._ops.OpOverload):
-        return False
-    
-    try:
-        op_overloadpacket = op_target.overloadpacket
-        
-        # 检查是否有.out变体
-        # 在PyTorch中，.out变体通常通过overloadpacket.out访问
-        if hasattr(op_overloadpacket, 'out'):
-            out_op = getattr(op_overloadpacket, 'out')
-            # 检查out_op是否有default overload
-            if hasattr(out_op, 'default'):
-                return True
-            # 或者out_op本身就是一个OpOverload
-            if isinstance(out_op, torch._ops.OpOverload):
-                return True
-            
-    except Exception as e:
-        logger.debug(f"Failed to check out variant for {op_target}: {e}")
-        return False
-    
-    return False
-
-
 def _get_out_variant_op(op_target):
-    """
-    获取算子的.out变体
-    
-    Args:
-        op_target: 算子目标（torch._ops.OpOverload）
-    
-    Returns:
-        torch._ops.OpOverload: .out变体算子，如果不存在则返回None
-    """
+    """获取算子的 .out 变体"""
     if not isinstance(op_target, torch._ops.OpOverload):
         return None
-    
     try:
-        op_overloadpacket = op_target.overloadpacket
-        if hasattr(op_overloadpacket, 'out'):
-            out_op = getattr(op_overloadpacket, 'out')
-            # 尝试获取default overload
-            if hasattr(out_op, 'default'):
-                return out_op.default
-            # 如果out_op本身就是一个OpOverload，直接返回
-            if isinstance(out_op, torch._ops.OpOverload):
-                return out_op
-    except Exception as e:
-        logger.debug(f"Failed to get out variant for {op_target}: {e}")
+        packet = op_target.overloadpacket
+        if hasattr(packet, 'out'):
+            out_op = getattr(packet, 'out')
+            return out_op.default if hasattr(out_op, 'default') else out_op
+    except Exception:
         return None
-    
     return None
 
-
 def _is_first_dim_concat(cat_node: fx.Node) -> bool:
-    """
-    检查cat节点是否在首轴（dim=0）进行拼接
-    
-    Args:
-        cat_node: cat节点
-    
-    Returns:
-        bool: 如果是首轴拼接则返回True
-    """
-    if cat_node.target not in (aten.cat.default, aten.cat.names):
+    """检查是否为首轴拼接"""
+    if cat_node.target not in (torch.ops.aten.cat.default, torch.ops.aten.cat.names):
         return False
-    
-    # 获取dim参数，默认为0
-    dim = 0
-    if len(cat_node.args) > 1:
-        dim = cat_node.args[1]
-    elif 'dim' in cat_node.kwargs:
-        dim = cat_node.kwargs['dim']
-    
-    # 检查是否为0（首轴）
+    dim = cat_node.args[1] if len(cat_node.args) > 1 else cat_node.kwargs.get('dim', 0)
+    # 如果 dim 是 Node，尝试从 meta 获取常量值
     if isinstance(dim, fx.Node):
-        # 如果是节点，尝试从meta中获取值
-        if 'val' in dim.meta:
-            dim = dim.meta['val']
-        else:
-            logger.debug(f"Cannot determine dim value for cat node {cat_node.name}, assuming not first dim")
-            return False
-    
+        dim = dim.meta.get('val', None)
     return dim == 0
 
+def _has_event_sync_between(node1: fx.Node, node2: fx.Node, graph: fx.Graph) -> bool:
+    """
+    针对 Ascend 场景，检查两个节点间是否存在 Record -> Wait 序列，确保跨流串行写入。
+    """
+    n1_idx = node1.meta.get('node_idx', -1)
+    n2_idx = node2.meta.get('node_idx', -1)
+    
+    # Ascend/AIR 特有的事件同步算子特征名
+    event_ops = {"record_event", "wait_event", "tagged_event_record", "tagged_event_wait"}
+    
+    found_record = False
+    for node in graph.nodes:
+        idx = node.meta.get('node_idx', -1)
+        if n1_idx < idx < n2_idx:
+            target_str = str(node.target).lower()
+            if any(op in target_str for op in event_ops):
+                if "record" in target_str:
+                    found_record = True
+                if "wait" in target_name and found_record:
+                    return True
+    return False
 
-def _check_sequential_execution(input_nodes: List[fx.Node]) -> bool:
+def _check_execution_safety(input_nodes: List[fx.Node], graph: fx.Graph) -> bool:
     """
-    检查输入节点是否按序执行（通过node_idx判断）
-    
-    Args:
-        input_nodes: 输入节点列表
-    
-    Returns:
-        bool: 如果按序执行则返回True
+    综合校验：拓扑序递增、流标签一致性或 Event 同步。
     """
-    if len(input_nodes) < 2:
-        return True
-    
-    # 获取所有节点的执行顺序（node_idx）
-    node_indices = []
-    for node in input_nodes:
-        if 'node_idx' not in node.meta:
-            logger.debug(f"Node {node.name} does not have node_idx in meta, cannot verify sequential execution")
+    for i in range(len(input_nodes) - 1):
+        n1, n2 = input_nodes[i], input_nodes[i+1]
+        
+        # 1. 拓扑序检查 (核心：node_idx 必须单调递增)
+        if n1.meta.get('node_idx', -1) >= n2.meta.get('node_idx', -1):
             return False
-        node_indices.append(node.meta['node_idx'])
-    
-    # 检查是否按序执行（node_idx递增）
-    for i in range(len(node_indices) - 1):
-        if node_indices[i] >= node_indices[i + 1]:
-            logger.debug(f"Nodes are not in sequential order: {node_indices}")
-            return False
-    
+            
+        # 2. 流安全性检查
+        s1 = n1.meta.get('stream_label')
+        s2 = n2.meta.get('stream_label')
+        
+        # 如果跨流，必须有显式同步，防止内存写入竞争（由于 Padding 存在，并行写连续地址不安全）
+        if s1 is not None and s2 is not None and s1 != s2:
+            if not _has_event_sync_between(n1, n2, graph):
+                logger.debug(f"Cross-stream cat without sync detected between {n1.name} and {n2.name}")
+                return False
     return True
 
+# --- 2. Meta 信息脱敏逻辑 (解决 Pickle 报错) ---
 
-def _check_same_stream(input_nodes: List[fx.Node]) -> bool:
+def _clean_graph_meta_for_cache(gm: fx.GraphModule):
     """
-    检查输入节点是否在同一流上
-    
-    Args:
-        input_nodes: 输入节点列表
-    
-    Returns:
-        bool: 如果在同一流上则返回True
+    移除 meta 字典中无法 pickle 的本地对象、弱引用字典或闭包。
     """
-    from torchair._utils.graph_utils import verify_nodes_on_same_stream
-    return verify_nodes_on_same_stream(input_nodes)
+    for node in gm.graph.nodes:
+        # 只保留 torchair 编译和运行必需的核心字段
+        # 丢弃包含 WeakValueDictionary 引用或闭包的垃圾信息
+        safe_keys = {'val', 'node_idx', 'stream_label', 'tensor_meta', 'stack_trace'}
+        node.meta = {k: v for k, v in node.meta.items() if k in safe_keys}
 
+# --- 3. 核心优化函数 ---
 
-def _check_event_guaranteed_order(node1: fx.Node, node2: fx.Node, graph: fx.Graph) -> bool:
-    """检查两个节点之间是否有event保证执行顺序（跨流场景）"""
-    # 同一流上不需要event
-    if node1.meta.get('stream_label') == node2.meta.get('stream_label'):
-        return True
-    
-    node1_idx = node1.meta.get('node_idx', -1)
-    node2_idx = node2.meta.get('node_idx', -1)
-    if node1_idx < 0 or node2_idx < 0 or node1_idx >= node2_idx:
-        return False
-    
-    # 检查node1和node2之间是否有event节点
-    event_ops = {
-        "air.record.default", "air.wait.default",
-        "air.tagged_event_record.default", "air.tagged_event_wait.default"
-    }
-    found_record = found_wait = False
-    
-    for node in graph.nodes:
-        node_idx = node.meta.get('node_idx', -1)
-        if not (node1_idx < node_idx < node2_idx):
-            continue
-        target_str = str(node.target)
-        if target_str in event_ops:
-            if "record" in target_str:
-                found_record = True
-            elif "wait" in target_str:
-                found_wait = True
-    
-    return found_record and found_wait
+def optimize_cat_with_out_tensor(gm: GraphModule, **kwargs) -> GraphModule:
+    """
+    基于 PyTorch FX 图优化 Concat 算子：
+    通过 .out 变体将前序算子的输出直接写入拼接后的预申请内存，实现零拷贝。
+    """
+    logger.info("[optimize_cat_with_out_tensor] Starting optimization pass.")
 
-
-def _check_cross_stream_with_event(input_nodes: List[fx.Node], graph: fx.Graph) -> bool:
-    """检查输入节点：同一流或跨流但有event保证"""
-    streams = [node.meta.get('stream_label') for node in input_nodes 
-               if hasattr(node, 'meta') and 'stream_label' in node.meta]
-    if len(streams) != len(input_nodes):
-        return False
-    
-    # 同一流直接允许
-    if len(set(streams)) == 1:
-        return True
-    
-    # 跨流场景：检查相邻节点之间是否有event保证
-    return all(_check_event_guaranteed_order(input_nodes[i], input_nodes[i + 1], graph)
-               for i in range(len(input_nodes) - 1))
-
-
-def optimize_cat_with_out_tensor(gm: GraphModule, example_inputs=None, config=None) -> GraphModule:
-    logger.info("[optimize_cat_with_out_tensor] Start processing")
-    
-    # 假设已有工具函数添加 meta 信息
-    # from torchair._utils.graph_utils import add_stream_label_to_node_meta
-    # add_stream_label_to_node_meta(gm)
-    
-    # 重新构建索引确保准确
+    # 预处理：确保 node_idx 存在且准确
     for idx, node in enumerate(gm.graph.nodes):
         node.meta['node_idx'] = idx
-        
-    graph = gm.graph
-    nodes_to_process = [] # 存储待优化信息：(cat_node, input_nodes, output_info)
 
-    # 1. 识别阶段
+    graph = gm.graph
+    nodes_to_erase = []
+    
+    # 1. 寻找可优化的 cat 节点
     for node in graph.nodes:
-        if node.op != "call_function" or node.target not in (torch.ops.aten.cat.default, torch.ops.aten.cat.names):
-            continue
-        
-        # 约束1: 首轴拼接
-        if not _is_first_dim_concat(node):
+        if node.op != "call_function" or not _is_first_dim_concat(node):
             continue
             
-        # 获取输入节点
+        # 基础条件过滤：输入必须是 List[fx.Node]
         if not node.args or not isinstance(node.args[0], (list, tuple)):
             continue
         input_nodes = [n for n in node.args[0] if isinstance(n, fx.Node)]
-        
-        # 确保所有输入都是 Node (不支持常量Tensor混合拼接) 且数量匹配
         if len(input_nodes) != len(node.args[0]) or len(input_nodes) < 2:
             continue
             
-        # 约束检查
-        if not _check_sequential_execution(input_nodes):
-            continue
-        if not _check_cross_stream_with_event(input_nodes, graph):
-            continue
-            
-        # 检查前序算子是否有 .out 变体
-        # 注意：这里我们只优化由算子生成的输入。如果是 placeholder 或 get_attr，无法使用 .out 优化
-        # 策略：只要有一个输入无法优化，整个 cat 放弃优化（避免部分拷贝带来的复杂性）
-        all_inputs_optimizable = True
-        for inp in input_nodes:
-            if inp.op != "call_function" or not _check_operator_has_out_variant(inp.target):
-                all_inputs_optimizable = False
-                break
-        if not all_inputs_optimizable:
-            continue
-
-        # 获取输出形状信息
+        # 进阶条件：meta 信息、执行序、以及 .out 变体支持情况
         if 'val' not in node.meta:
             continue
-        
+        if not _check_execution_safety(input_nodes, graph):
+            continue
+        if not all(_get_out_variant_op(n.target) for n in input_nodes):
+            continue
+
+        # 2. 执行节点替换逻辑
         out_val = node.meta['val']
-        nodes_to_process.append({
-            'cat_node': node,
-            'input_nodes': input_nodes,
-            'shape': list(out_val.shape),
-            'dtype': out_val.dtype,
-            'device': out_val.device,
-            'val': out_val
-        })
-
-    if not nodes_to_process:
-        return gm
-
-    # 2. 变换阶段
-    nodes_to_erase = []
-    
-    for item in nodes_to_process:
-        cat_node = item['cat_node']
-        input_nodes = item['input_nodes']
-        
-        # 插入点：在第一个输入算子之前
         first_input = min(input_nodes, key=lambda n: n.meta.get('node_idx', 0))
         
+        # A. 在第一个输入前申请整块输出内存
         with graph.inserting_before(first_input):
-            # A. 创建预分配的大内存 (Output Tensor)
-            # 使用 empty 而不是 zeros/randn，避免无效初始化开销
             out_tensor_node = graph.call_function(
                 torch.empty, 
-                args=(item['shape'],),
-                kwargs={'dtype': item['dtype'], 'device': item['device']}
+                args=(list(out_val.shape),),
+                kwargs={'dtype': out_val.dtype, 'device': out_val.device}
             )
-            out_tensor_node.meta['val'] = item['val']
+            out_tensor_node.meta['val'] = out_val
 
         current_offset = 0
-        success = True
-        new_nodes_created = []
+        all_replaced = True
+        temp_replacements = []
 
-        for inp_node in input_nodes:
-            # 获取当前输入的 dim=0 长度
-            if 'val' not in inp_node.meta:
-                success = False
-                break
+        # B. 为每个输入节点创建切片并替换算子
+        for inp in input_nodes:
+            dim0_size = inp.meta['val'].shape[0]
+            start, end = current_offset, current_offset + dim0_size
             
-            # 动态计算切片范围
-            dim0_size = inp_node.meta['val'].shape[0]
-            start = current_offset
-            end = current_offset + dim0_size
-            current_offset += dim0_size # 更新偏移量
-
-            with graph.inserting_before(inp_node):
-                # B. 创建切片 (View操作，无拷贝)
-                # 使用 slice(dim, start, end) 而非 select，保持 Rank 不变，匹配原算子输出形状
+            with graph.inserting_before(inp):
+                # 创建 View 切片 (aten.slice)
                 slice_node = graph.call_function(
                     torch.ops.aten.slice.Tensor,
                     args=(out_tensor_node, 0, start, end)
                 )
-                slice_node.meta['val'] = inp_node.meta['val'] # meta 信息复用
+                slice_node.meta['val'] = inp.meta['val']
                 
-                # C. 替换算子为 .out 变体
-                out_op = _get_out_variant_op(inp_node.target)
+                # 替换为 .out 变体
+                out_op = _get_out_variant_op(inp.target)
                 new_op_node = graph.call_function(
-                    out_op,
-                    args=tuple(inp_node.args),
-                    kwargs={**inp_node.kwargs, 'out': slice_node}
+                    out_op, 
+                    args=tuple(inp.args),
+                    kwargs={**inp.kwargs, 'out': slice_node}
                 )
-                # 复制关键 Meta
-                for k in ['val', 'node_idx', 'stream_label']:
-                    if k in inp_node.meta:
-                        new_op_node.meta[k] = inp_node.meta[k]
+                # 继承必要的 meta
+                new_op_node.meta['val'] = inp.meta.get('val')
+                new_op_node.meta['stream_label'] = inp.meta.get('stream_label')
                 
-                new_nodes_created.append((inp_node, new_op_node))
+                temp_replacements.append((inp, new_op_node))
+                current_offset += dim0_size
 
-        if success:
-            # D. 应用替换
-            # 关键：使用 new_op_node 替换原 input_node 的使用
-            # 这样下游节点依赖的是 calculate_op，而不是 slice 内存，防止 DCE 删除计算节点
-            for old_node, new_node in new_nodes_created:
-                old_node.replace_all_uses_with(new_node)
-                nodes_to_erase.append(old_node)
+        # C. 更新依赖关系
+        if all_replaced:
+            for old_n, new_n in temp_replacements:
+                old_n.replace_all_uses_with(new_n) # 下游节点依赖计算算子，防止 DCE
+                nodes_to_erase.append(old_n)
             
-            # cat 节点的输出即为 out_tensor_node
-            cat_node.replace_all_uses_with(out_tensor_node)
-            nodes_to_erase.append(cat_node)
-            logger.info(f"Optimized cat node {cat_node.name} with {len(input_nodes)} inputs")
-        else:
-            # 回滚机制（如果需要严格处理，这里由于是直接修改图，回滚比较复杂。
-            # 简单起见，如果前面 checks 足够严格，success 几乎总是 True）
-            # 在实际工程中，可以在这里删除刚才创建的悬空节点
-            pass
+            node.replace_all_uses_with(out_tensor_node)
+            nodes_to_erase.append(node)
+            logger.info(f"Successfully optimized cat node: {node.name}")
 
-    # 3. 清理节点
-    # 按拓扑逆序删除，避免依赖报错
+    # 3. 清理节点 (按拓扑逆序)
     for node in reversed(graph.nodes):
-        if node in nodes_to_erase:
-            if len(node.users) == 0:
-                graph.erase_node(node)
+        if node in nodes_to_erase and len(node.users) == 0:
+            graph.erase_node(node)
+
+    # 4. 解决 Pickle 报错：清理不可序列化的 meta 数据
+    _clean_graph_meta_for_cache(gm)
 
     graph.lint()
     gm.recompile()
+    
     return gm
