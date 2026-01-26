@@ -5,6 +5,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, is_dataclass
 from datetime import datetime, timezone
 import fcntl
+import functools
 import logging
 import time
 import types
@@ -103,7 +104,7 @@ def file_lock(file_descriptor, lock_type):
 def timer(prefix: str):
     start_time = time.time()
     yield
-    logger.info("%s took %.6f [s]", prefix, time.time() - start_time)
+    logger.info("%s took %.3f [s]", prefix, time.time() - start_time)
 
 
 def _patch_user_const(code: types.CodeType):
@@ -120,6 +121,21 @@ def _depatch_user_const(code: types.CodeType):
         else:
             consts.append(c)
     return code.replace(co_consts=tuple(consts))
+
+
+def _wrap_compiler(compiler: Callable, num_example_inputs, compiler_config):
+    from torchair.npu_fx_compiler import _mark_static_inputs_attr
+
+    @functools.wraps(compiler)
+    def wrapped_compiler(
+        gm: torch.fx.GraphModule,
+        example_inputs: List[torch.Tensor],
+    ):
+        # Length of example_inputs may differ between Dynamo and AOT compilation stages.
+        _mark_static_inputs_attr(example_inputs, num_example_inputs=num_example_inputs, compiler_config=compiler_config)
+        return compiler(gm, example_inputs)
+
+    return wrapped_compiler
 
 
 class CompiledModel:
@@ -212,7 +228,7 @@ class CompiledModel:
         md5 = hashlib.md5(constraint.encode()).hexdigest()
 
         suffixes = [cls_name] + trace_tag
-        if config.mode.value == "reduce-overhead":
+        if config.mode.value in ["reduce-overhead", "npugraph_ex"]:
             suffixes += ['aclgraphcache']
         if config.mode.value == "max-autotune" and ge_cache:
             suffixes += ['gecache']
@@ -382,7 +398,9 @@ class CacheBackend:
 
     def __call__(self, gm: torch.fx.GraphModule, inputs: List[torch.Tensor], *args):
         self.saver.save_reserved_params(gm)
-        from torchair.npu_fx_compiler import _get_inputs_custom_attr
+        from torchair.npu_fx_compiler import _get_inputs_custom_attr, _set_inputs_custom_attr_to_compiler
+        num_example_inputs = len(inputs)
+        self.fw_compiler = _wrap_compiler(self.fw_compiler, num_example_inputs, self.config)
         self.inputs_custom_attr = _get_inputs_custom_attr(inputs)
 
         decompositions = get_npu_default_decompositions()
@@ -391,6 +409,7 @@ class CacheBackend:
         if os.getenv("TORCH_COMPILE_DEBUG", "0") == "1":
             folder_path = DebugContext.next_path()
             dump_fx_safety(gm, os.path.join(folder_path, "dynamo_out_graph.txt"))
+        _set_inputs_custom_attr_to_compiler(self.fw_compiler, self.inputs_custom_attr)
         self.fw_compiler = wrap_compiler_phase(self.fw_compiler, "forward")
         return aot_module_simplified(gm, inputs, self.fw_compiler, self.bw_compiler,
                                      decompositions=decompositions, keep_inference_input_mutations=True)
@@ -495,8 +514,12 @@ class ModelCacheSaver:
         if self._code_id == code_id:
             return
         if self._code_id is not None:
-            logger.warning_once(
-                f"Skip cache as {self.name} recompiled, set torch._logging.set_logs(recompiles=True) for details")
+            import warnings
+            warnings.filterwarnings("once", category=UserWarning)
+            warnings.warn(
+                f"Skip cache as {self.name} recompiled, set torch._logging.set_logs(recompiles=True) for details",
+                UserWarning
+            )
             self.__class__.remove_cache(self.cache_dir)
             return
         if len(self.errors) > 0:
@@ -609,8 +632,8 @@ def cache_compile(func, *, config: Optional[CompilerConfig] = None, backend: Opt
             raise ValueError(f"Cache dir {cache_dir} must be owned by the current user ") from e
 
     if config is not None and ge_cache:
-        if config.mode.value == "reduce-overhead":
-            logger.warning_once(f"Ge_cache will not take effect when config.mode is set to reduce-overhead.")
+        if config.mode.value in ["reduce-overhead", "npugraph_ex"]:
+            logger.warning_once(f"Ge_cache will not take effect when config.mode is set to {config.mode.value}.")
 
     # Lazy trigger cache load and determine the cache directory by distributed global_rank
     return LazyCompiledModel(func, config=config, dynamic=dynamic, cache_dir=cache_dir, global_rank=global_rank,

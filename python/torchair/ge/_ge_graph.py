@@ -198,6 +198,7 @@ def torch_type_to_ge_type(dtype, m=DataType):
         ("uint32", m.DT_UINT32),
         ("uint64", m.DT_UINT64),
         ("qint16", m.DT_QINT16),
+        ("float8_e8m0fnu", m.DT_FLOAT8_E8M0)
     ]:
         if hasattr(torch, type_name) and dtype == getattr(torch, type_name):
             return ge_type
@@ -248,6 +249,8 @@ def torch_dtype_value_to_ge_type(dtype_value, m=DataType):
         return m.DT_FLOAT8_E5M2
     if dtype_value == 24:   # torch.float8_e4m3fn
         return m.DT_FLOAT8_E4M3FN
+    if dtype_value == 285:
+        return m.DT_INT4
     if dtype_value == 290:
         return m.DT_HIFLOAT8
     if dtype_value == 291:
@@ -309,6 +312,8 @@ def ge_type_to_torch_type(dtype: DataType) -> torch.dtype:
     if dtype == DataType.DT_FLOAT4_E1M2:
         return torch.uint8
     if dtype == DataType.DT_FLOAT8_E8M0:
+        if hasattr(torch, "float8_e8m0fnu"):
+            return torch.float8_e8m0fnu
         return torch.uint8
     if dtype == DataType.DT_INT4:
         return torch.quint4x2

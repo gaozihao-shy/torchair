@@ -1,6 +1,8 @@
 import os
 import time
 import logging
+import json
+from pathlib import Path
 
 import torch
 import torchair
@@ -423,129 +425,55 @@ class TorchairSt(unittest.TestCase):
         )
 
 
-    def test_profiler_trace(self):
-        class Model(torch.nn.Module):
+    def test_ge_data_dump(self):
+        class Network(torch.nn.Module):
             def __init__(self):
                 super().__init__()
+            
+            def forward(self, data0):
+                add_01 = torch.add(data0, data0)
+                with torchair.scope.data_dump():
+                    add_02 = torch.add(data0, data0)
+                return add_01, add_02
+            
+        input0 = torch.randn(2, 2)
+        config = torchair.CompilerConfig()
+        config.dump_config.enable_dump = True
+        config.dump_config.dump_layer = " Test1 Test2 Test3 "
+        npu_backend = torchair.get_npu_backend(compiler_config=config)
+        npu_mode = Network()
+        npu_mode = torch.compile(npu_mode, backend=npu_backend, dynamic=False)
+        npu_mode(input0)
 
-            def forward(self, in1, in2, in3, in4):
-                with torchair.scope.profiler_trace('index1', 'begin'):
-                    add1 = torch.add(in3, in4)
-                    cat1 = torch.cat([in1, in4], dim=1)
-                with torchair.scope.profiler_trace('index1', 'end'):
-                    cat2 = torch.cat([in1, in4], dim=1)
-                    mm1 = torch.mm(in3, in4)
-                return add1, cat1, cat2, mm1
+        dump_dir = Path.cwd() / "ge_dump_data_json"
+        matched_files = []
 
-        def wrapper_call(func):
-            def wrapper(*args, **kwargs):
-                assert len(args) > 0
-                graph = args[0].graph
-                mm_op = None
-                add_op = None
-                for op in graph.op:
-                    if 'Add' in op.name:
-                        add_op = op
-                    if 'MatMul' in op.name:
-                        mm_op = op
-                add_attr1 = add_op.attr["_profiler_trace_index"].s
-                add_attr2 = add_op.attr["_profiler_trace_pos"].s
-                self.assertEqual(add_attr1, b'index1')
-                self.assertEqual(add_attr2, b'begin')
-                mm_attr1 = mm_op.attr["_profiler_trace_index"].s
-                mm_attr2 = mm_op.attr["_profiler_trace_pos"].s
-                self.assertEqual(mm_attr1, b'index1')
-                self.assertEqual(mm_attr2, b'end')
-                ret = func(*args, **kwargs)
-                return ret
-            return wrapper
-        bak_optimization = GeConcreteGraph.optimize_graph_without_runtime
-        GeConcreteGraph.optimize_graph_without_runtime = wrapper_call(GeConcreteGraph.optimize_graph_without_runtime)
-        model = Model()
-        config_view = CompilerConfig()
-        npu_backend_view = torchair.get_npu_backend(compiler_config=config_view)
-        model = torch.compile(model, backend=npu_backend_view, dynamic=False)
-        in1 = torch.randn(2, 2)
-        in2 = torch.randn(2, 2)
-        in3 = torch.randn(2, 2)
-        in4 = torch.randn(2, 2)
-        model(in1, in2, in3, in4)
-        GeConcreteGraph.optimize_graph_without_runtime = bak_optimization
+        if dump_dir.exists():
+            matched_files = sorted(
+                dump_dir.glob("dump_options_*.json"),
+                key=lambda p: p.stat().st_mtime,
+            )
 
-
-    def test_profiler_trace_both(self):
-        class Model(torch.nn.Module):
-            def __init__(self):
-                super().__init__()
-
-            def forward(self, in1, in2, in3, in4):
-                with torchair.scope.profiler_trace('index1', 'both'):
-                    add1 = torch.add(in3, in4)
-                    cat1 = torch.cat([in1, in4], dim=1)
-                    mm1 = torch.mm(in3, in4)
-                with torchair.scope.profiler_trace('index1', 'both'):
-                    sub1 = torch.sub(in3, in4)
-                return add1, cat1, mm1, sub1
-
-        def wrapper_call(func):
-            def wrapper(*args, **kwargs):
-                assert len(args) > 0
-                graph = args[0].graph
-                mm_op = None
-                add_op = None
-                sub_op = None
-                for op in graph.op:
-                    if 'Add' in op.name:
-                        add_op = op
-                    if 'MatMul' in op.name:
-                        mm_op = op
-                    if 'Sub' in op.name:
-                        sub_op = op
-                add_attr1 = add_op.attr["_profiler_trace_index"].s
-                add_attr2 = add_op.attr["_profiler_trace_pos"].s
-                self.assertEqual(add_attr1, b'index1')
-                self.assertEqual(add_attr2, b'begin')
-                mm_attr1 = mm_op.attr["_profiler_trace_index"].s
-                mm_attr2 = mm_op.attr["_profiler_trace_pos"].s
-                self.assertEqual(mm_attr1, b'index1')
-                self.assertEqual(mm_attr2, b'end')
-                sub_attr1 = sub_op.attr["_profiler_trace_index"].s
-                sub_attr2 = sub_op.attr["_profiler_trace_pos"].s
-                self.assertEqual(sub_attr1, b'index1')
-                self.assertEqual(sub_attr2, b'both')
-                ret = func(*args, **kwargs)
-                return ret
-            return wrapper
-        bak_optimization = GeConcreteGraph.optimize_graph_without_runtime
-        GeConcreteGraph.optimize_graph_without_runtime = wrapper_call(GeConcreteGraph.optimize_graph_without_runtime)
-        model = Model()
-        config_view = CompilerConfig()
-        npu_backend_view = torchair.get_npu_backend(compiler_config=config_view)
-        model = torch.compile(model, backend=npu_backend_view, dynamic=False)
-        in1 = torch.randn(2, 2)
-        in2 = torch.randn(2, 2)
-        in3 = torch.randn(2, 2)
-        in4 = torch.randn(2, 2)
-        model(in1, in2, in3, in4)
-        GeConcreteGraph.optimize_graph_without_runtime = bak_optimization
-
-
-    def test_profiler_trace_nested(self):
-        class Model(torch.nn.Module):
-            def __init__(self):
-                super().__init__()
-
-            def forward(self, in1, in2, in3, in4):
-                with torchair.scope.profiler_trace('index1', 'end'):
-                    add1 = torch.add(in1, in2)
-                    with torchair.scope.profiler_trace('index1', 'begin'):
-                        add2 = torch.add(in3, in4)
-                return add1, add2
-
-        try:
-            model = Model()
-        except ValueError as e:
-            self.assertIn("Nested profiler_trace is not allowed", str(e))
+        assert matched_files, f"No dump_options_*.json found in {dump_dir}"
+        
+        latest = matched_files[-1]
+        with latest.open("r", encoding="utf-8") as f:
+            data = json.load(f)
+        
+        found_layers = set()
+        dump_obj = data.get("dump", {})
+        dump_list = dump_obj.get("dump_list", [])
+        for entry in dump_list:
+            layers = entry.get("layer")
+            if isinstance(layers, list):
+                for l in layers:
+                    if isinstance(l, str):
+                        found_layers.add(l)
+        
+        expected = {"Test1", "Test2", "Test3"}
+        
+        missing = expected - found_layers
+        assert not missing, f"Missing expected dump layers in {latest}: {missing}. Found layers: {sorted(found_layers)}"
 
 
 if __name__ == '__main__':

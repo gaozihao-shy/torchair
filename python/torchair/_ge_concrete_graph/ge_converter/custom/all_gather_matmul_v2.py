@@ -9,7 +9,7 @@ from torch.types import Device, Number, _bool, _complex, _device, _dtype, _float
 from torchair._ge_concrete_graph import ge_apis as ge
 from torchair._ge_concrete_graph.fx2ge_converter import declare_supported, register_fx_node_ge_converter
 from torchair.ge._ge_graph import Tensor, TensorSpec, DataType, torch_dtype_value_to_ge_proto_type, \
-    torch_dtype_value_to_ge_type, _ge_dtype_to_ge_proto_dtype
+    torch_dtype_value_to_ge_type, ge_type_to_torch_type, _ge_dtype_to_ge_proto_dtype
 from torchair._ge_concrete_graph.supported_declaration import _TypedTensor, F32, F16, F64, I32, I16, I64, I8, U8, \
     BOOL, Support
 
@@ -96,8 +96,10 @@ def convert_npu_all_gather_quant_mm(
         group_size = (group_m << 32) + (group_n << 16) + group_k
     output_dtype = self.dtype if y_dtype is None else torch_dtype_value_to_ge_type(y_dtype)
     if(self.dtype == DataType.DT_FLOAT16 or self.dtype == DataType.DT_BF16):
-        if(y_dtype != self.dtype):
-            raise RuntimeError(f"When input is float16 or bfloat16, output should be the same as input dtype.")
+        if(output_dtype != self.dtype):
+            raise RuntimeError(f"When input is float16 or bfloat16, output should be the same as input dtype."
+            f"Expected out type is {ge_type_to_torch_type(self.dtype)}, "
+            f"but got {ge_type_to_torch_type(output_dtype)}")
     if y_dtype is None:
         y_dtype = 1
     if x1_dtype is not None:

@@ -1,5 +1,5 @@
 from collections import defaultdict
-from typing import Any, Dict, List, Tuple, Union, Callable, Optional
+from typing import Any, Dict, List, Tuple, Union, Callable, Optional, Set
 from datetime import datetime
 import functools
 import threading
@@ -11,6 +11,8 @@ import time
 import os
 import warnings
 import textwrap
+import json
+from pathlib import Path
 import sympy
 from packaging import version
 
@@ -54,7 +56,7 @@ from torchair._ge_concrete_graph.hcom_utils import record_pg_to_graph, codegen_r
 from torchair._ge_concrete_graph.supported_declaration import Support
 from torchair._ge_concrete_graph.continguous_utils import guard_view_input
 from torchair._ge_concrete_graph.export_config_generete import generate_config
-from torchair._ge_concrete_graph.infer_symbol_shape import infer_and_gen_sym_shape
+from torchair._ge_concrete_graph.infer_symbol_shape import infer_and_gen_sym_shape_silent
 from torchair._utils.export_utils import make_export_graph, get_export_file_name
 from torchair._utils.graph_transform_observer import GraphTransformObserver
 from torchair.inference._gear_utils import generate_dynamic_dims_option, get_dim_gears
@@ -160,7 +162,19 @@ _SUPPORT_FORMAT_SET = {
 _DONT_EMPTY_TENSOR_OPT_OPS = {
     'npu_define.reduce_scatter_tensor_uneven.default',
     'npu_define.all_to_all_single_npu.default',
+    'npu_define.allgather_in_tensor_uneven.default',
 }
+
+g_cached_dump_root: Optional[Dict[str, Any]] = None
+
+DUMP_MAPPINGS = [
+    ("ge.exec.dumpPath", "dump_path"),
+    ("ge.exec.dumpMode", "dump_mode"),
+    ("ge.exec.dumpData", "dump_data"),
+    ("ge.exec.dumpLayer", "layer"),
+    ("ge.exec.dumpStep", "dump_step"),
+    ("ge.quant_dumpable", "quant_dumpable"),
+]
 
 
 def _add_op_to_checkpoint_map(op, fn):
@@ -698,6 +712,24 @@ def _has_no_scalar(target):
     return True
 
 
+def _alias_is_write(target):
+    alias_list = []
+    for i, arg in enumerate(target._schema.arguments):
+        if arg.alias_info is not None:
+            if arg.alias_info.is_write:
+                alias_list.append(i)
+    return alias_list
+
+
+def _ge_inplace(inputs, outputs):
+    inplace_inputs_index = []
+    ge_inputs_dict, ge_outputs_dict = dict(inputs), dict(outputs)
+    for index, key in enumerate(ge_inputs_dict.keys()):
+        if key in ge_outputs_dict.keys():
+            inplace_inputs_index.append(index)
+    return inplace_inputs_index
+
+
 def _generate_converter_code(target):
     target_name = str(target).split(".")[1]
     if target_name.split("_")[-1] == "functional":
@@ -705,19 +737,50 @@ def _generate_converter_code(target):
     target_args_name = [arg.name for arg in target._schema.arguments]
     ge_name = "".join(word.capitalize() for word in target_name.split("_"))
     (_, ge_inputs, ge_outputs, _) = _torchair.get_registered_ir_def(ge_name)
+
     need_clone = False
-    clone_code = []
-    ge_inputs_dict, ge_outputs_dict = dict(ge_inputs), dict(ge_outputs)
-    for index, key in enumerate(ge_inputs_dict.keys()):
-        if key in ge_outputs_dict.keys():
-            need_clone = True
+    need_reduce_output = False
+    alias_list = _alias_is_write(target)
+    inplace_inputs_index = _ge_inplace(ge_inputs, ge_outputs)
+    real_output = [i for i in range(len(ge_outputs))]
+    if len(alias_list) != 0 and len(alias_list) != len(inplace_inputs_index):
+        raise RuntimeError(
+            f"Failed to converter {target} to AscendIR: the number of inplace inputs for torch does not "
+            f"match the AscendIR {ge_name}, please check your torch and AscendIR registration.")
+    if len(alias_list) == 0 and len(inplace_inputs_index) != 0:
+        need_clone = True
+        clone_code = []
+        for index in inplace_inputs_index:
             clone_code.append(str(target_args_name[index]) + '= Clone(' + str(target_args_name[index]) + ')')
+    if len(alias_list) != 0 and len(alias_list) == len(inplace_inputs_index):
+        need_reduce_output = True
+        for index, _ in enumerate(alias_list):
+            real_output.remove(inplace_inputs_index[index])
+        reduce_code = "return (" + ", ".join([f"out[{n}]" for n in real_output]) + ")"
 
     imports = textwrap.dedent('''
     # Auto-generated from {target}, not edit
     from torchair._ge_concrete_graph.ge_converter.converter_utils import *
     ''').format(target=str(target))
-    if need_clone:
+    if need_reduce_output:
+        function = textwrap.dedent('''
+        @register_fx_node_ge_converter({op_name})
+        def {func_name}(
+            {params}
+        ):
+            out = custom_op(
+                {ascendir},{ascend_params}
+                )
+            {output}
+        ''').format(
+            op_name='torch.ops.' + str(target),
+            func_name='converter' + '_' + target_name,
+            params=',\n   '.join(target_args_name),
+            ascendir='"' + ''.join(word.capitalize() for word in target_name.split('_')) + '"',
+            ascend_params=", ".join(target_args_name),
+            output=reduce_code
+        )
+    elif need_clone:
         function = textwrap.dedent('''
         @register_fx_node_ge_converter({op_name})
         def {func_name}(
@@ -826,7 +889,9 @@ class GeConcreteGraph(ConcreteGraphBase):
 
         if not self._is_compiled:
             local_compile_options, global_compile_options = self._normalize_ge_option()
+            ge_data_dump_options = _get_ge_dump_options(global_compile_options) # _get_ge_dump_options must execute before initialize_graph_engine
             initialize_graph_engine(global_compile_options)
+            _set_dump_options_json(ge_data_dump_options, self._graph)
             self.graph.load(local_compile_options)
 
         if self.should_auto_tune:
@@ -1286,7 +1351,7 @@ class GeConcreteGraph(ConcreteGraphBase):
             if converter.require_meta:
                 kwargs['meta_outputs'] = meta_outputs
             ge_outputs = converter(*args, **kwargs)
-            infer_and_gen_sym_shape(target, args, kwargs, ge_outputs, graph.op[num_ops:])        
+            infer_and_gen_sym_shape_silent(target, args, kwargs, ge_outputs, graph.op[num_ops:])        
 
         self._handle_wait_control_edge(graph.op[num_ops:])        
         if meta_outputs is not None:
@@ -1575,4 +1640,106 @@ class GeConcreteGraph(ConcreteGraphBase):
             op.input.extend(control_edges)
             logger.info(f"Add record-wait generated control edges: {control_edges} to op: {op.name}")
             self._wait_control_edges[stream] = []     
+
+
+def _set_dump_options_json(ge_options: Dict[str, Any], ge_graph) -> None:
+    """
+    Generate dump_options_*.json based on ge_options and torchair.scope.data_dump.
+    """
+    global g_cached_dump_root
+
+    graph_nodes: List[str] = []
+    for op in getattr(ge_graph, "op", []):
+        attr_map = getattr(op, "attr", {})
+        if "torchair_enable_data_dump" in attr_map:
+            val = attr_map["torchair_enable_data_dump"]
+            s = getattr(val, "s", val)
+            if isinstance(s, (bytes, bytearray)):
+                s = s.decode(errors="ignore")
+            op_type = getattr(op, "type", None) or getattr(op, "name", None)
+            if op_type is not None:
+                graph_nodes.append(str(op_type))
+
+    logger.info("Collected graph_nodes for ge data dump: %s", graph_nodes)
+
+    any_present = False
+    for key, _ in DUMP_MAPPINGS:
+        v = ge_options.get(key)
+        if v is not None and str(v).strip():
+            any_present = True
+            break
+    if not any_present:
+        logger.info("No dump options found in ge_options; skip writing dump_options.json")
+        return
+
+    model_name = getattr(ge_graph, "name", "") or ""
+    model_entry: Dict[str, Any] = {"model_name": model_name}
+
+    uniq_layers: Set[str] = set()
+    dump_layer_val = ge_options.get("ge.exec.dumpLayer")
+    if dump_layer_val:
+        for part in (p.strip() for p in str(dump_layer_val).split(" ") if p.strip()):
+            uniq_layers.add(part)
+    for n in graph_nodes:
+        uniq_layers.add(n)
+    if uniq_layers:
+        model_entry["layer"] = list(uniq_layers)
+
+    if g_cached_dump_root is not None:
+        cached = g_cached_dump_root
+        if "dump" not in cached or not isinstance(cached["dump"], dict):
+            cached["dump"] = {}
+        dump_obj = cached["dump"]
+        if "dump_list" not in dump_obj or not isinstance(dump_obj["dump_list"], list):
+            dump_obj["dump_list"] = []
+        dump_obj["dump_list"].append(model_entry)
+    else:
+        dump_obj: Dict[str, Any] = {}
+        for key, mapped in DUMP_MAPPINGS:
+            if key == "ge.exec.dumpLayer":
+                continue
+            value = ge_options.get(key)
+            if value is not None and str(value).strip():
+                dump_obj[mapped] = str(value)
+        dump_obj["dump_list"] = [model_entry]
+        g_cached_dump_root = {"dump": dump_obj}
+
+    dir_path = Path.cwd() / "ge_dump_data_json"
+    dir_path.mkdir(parents=True, exist_ok=True)
+
+    world_size = 1
+    global_rank = 0
+    import torch.distributed as dist
+    if dist.is_available() and dist.is_initialized():
+        world_size = dist.get_world_size()
+        global_rank = dist.get_rank()
+
+    out_path = dir_path / f"dump_options_worldsize{world_size}_rank{global_rank}_pid{os.getpid()}.json"
+    with out_path.open("w", encoding="utf-8") as ofs:
+        json.dump(g_cached_dump_root, ofs, indent=4, ensure_ascii=False)
+    logger.info("Dump options written to %s", str(out_path))
+
+    try:
+        from torchair.core import _torchair
+        _torchair.AclmdlSetDump(str(out_path))
+    except Exception as e:
+        logger.error("AclmdlSetDump failed for %s: %s", out_path, e)
+
+
+def _get_ge_dump_options(global_compile_options):
+    dump_keys = [
+        "ge.exec.enableDump",
+        "ge.exec.dumpPath",
+        "ge.exec.dumpMode",
+        "ge.quant_dumpable",
+        "ge.exec.dumpStep",
+        "ge.exec.dumpLayer",
+        "ge.exec.dumpData",
+    ]
+    ge_data_dump_options = {
+        k: global_compile_options.pop(k)
+        for k in dump_keys
+        if k in global_compile_options
+    }
+    return ge_data_dump_options
 

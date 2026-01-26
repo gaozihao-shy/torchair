@@ -75,7 +75,7 @@ def Aipp(images: Tensor, params: Optional[Tensor], *, aipp_config_path: str="./a
 
 # This api is auto-generated from IR GeluV2
 @auto_convert_to_tensor([False], [False])
-def GeluV2(x: Tensor, *, approximate: str="none", dependencies=[], node_name=None): 
+def GeluV2(x: Tensor, *, approximate: str="none", dependencies=[], node_name=None):
     """REG_OP(GeluV2)\n
     .INPUT(x, "T")\n
     .OUTPUT(y, "T")\n
@@ -98,10 +98,10 @@ def GeluV2(x: Tensor, *, approximate: str="none", dependencies=[], node_name=Non
     ]
 
     return ge_op(
-        op_type="GeluV2", 
-        inputs = inputs, 
-        attrs = attrs, 
-        outputs = outputs, 
+        op_type="GeluV2",
+        inputs = inputs,
+        attrs = attrs,
+        outputs = outputs,
         ir=IrDef("GeluV2") \
          .input("x", "") \
          .attr("approximate", attr.Str("none")) \
@@ -111,7 +111,7 @@ def GeluV2(x: Tensor, *, approximate: str="none", dependencies=[], node_name=Non
 
 # This api is auto-generated from IR GeluGradV2
 @auto_convert_to_tensor([False, False], [False, False])
-def GeluGradV2(dy: Tensor, x: Tensor, *, approximate: str="none", dependencies=[], node_name=None): 
+def GeluGradV2(dy: Tensor, x: Tensor, *, approximate: str="none", dependencies=[], node_name=None):
     """REG_OP(GeluGradV2)\n
     .INPUT(dy, "T")\n
     .INPUT(x, "T")\n
@@ -136,10 +136,10 @@ def GeluGradV2(dy: Tensor, x: Tensor, *, approximate: str="none", dependencies=[
     ]
 
     return ge_op(
-        op_type="GeluGradV2", 
-        inputs = inputs, 
-        attrs = attrs, 
-        outputs = outputs, 
+        op_type="GeluGradV2",
+        inputs = inputs,
+        attrs = attrs,
+        outputs = outputs,
         ir=IrDef("GeluGradV2") \
          .input("dy", "") \
          .input("x", "") \
@@ -15423,7 +15423,7 @@ def TransposeBatchMatMul(x1: Tensor, x2: Tensor, bias: Optional[Tensor], scale: 
         "bias": bias,
         "scale": scale,
     }
-    
+
     # process attrs
     attrs = {
         "perm_x1": attr.ListInt(perm_x1),
@@ -15543,7 +15543,7 @@ def IndexByTensor(x: Tensor,
     # process attrs
     op.attr["indices_mask"].list.val_type = 2
     op.attr["indices_mask"].list.i.extend(indices_mask)
-    
+
     # process outputs
     output_index = 0
     op.output_desc.add().name = "y"
@@ -19216,7 +19216,7 @@ qc_qr_scale: float = 1.0, kc_scale: float = 1.0, dependencies=[], node_name=None
         op.input.append('')
         op.input_desc.add().CopyFrom(get_invalid_desc())
         op.input_desc[-1].name = "actual_seq_len"
-    
+
     if k_nope_clip_alpha is not None:
         op.input.append(k_nope_clip_alpha.tensor)
         op.input_desc.add().CopyFrom(k_nope_clip_alpha.desc)
@@ -20359,7 +20359,7 @@ def _ForeachNorm(x1: List[Tensor], scalar: Tensor, *, size_of_y: int, dependenci
         op.input.append(v.tensor)
         op.input_desc.add().CopyFrom(v.desc)
         op.input_desc[-1].name = "x" + str(i)
-    
+
     op.input.append(scalar.tensor)
     op.input_desc.add().CopyFrom(scalar.desc)
     op.input_desc[-1].name = "scalar"
@@ -24377,6 +24377,7 @@ def HcomSend(x: Tensor, *, group: str, sr_tag: int, dest_rank: int, dependencies
     op.attr["group"].s = compat_as_bytes(group)
     op.attr["sr_tag"].i = sr_tag
     op.attr["dest_rank"].i = dest_rank
+    op.attr["_force_skip_prune"].b = True # manually add to prevent pruning
 
     # process outputs
     output_index = 0
@@ -43671,7 +43672,7 @@ def RotaryMulGrad(x: Tensor, r1: Tensor, r2: Tensor, dy:  Tensor, *, need_backwa
 
     # process attrs
     op.attr["need_backward"].b = need_backward
-    
+
     # process outputs
     output_index = 0
     op.output_desc.add().name = "dx"
@@ -43793,11 +43794,12 @@ def ApplyRotaryPosEmb(query: Tensor, key: Tensor, cos: Tensor, sin: Tensor, *, l
 
 # This api is auto-generated from IR RotaryPositionEmbedding
 @auto_convert_to_tensor([False, False, False], [False, False, False])
-def RotaryPositionEmbedding(x: Tensor, cos: Tensor, sin: Tensor, *, mode: int = 0, dependencies = [], node_name = None):
+def RotaryPositionEmbedding(x: Tensor, cos: Tensor, sin: Tensor, *, mode: int = 0, rotate: Optional[Tensor] = None, dependencies = [], node_name = None):
     """REG_OP(RotaryPositionEmbedding)\n
 .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BFLOAT16}))\n
 .INPUT(cos, TensorType({DT_FLOAT16, DT_FLOAT, DT_BFLOAT16}))\n
 .INPUT(sin, TensorType({DT_FLOAT16, DT_FLOAT, DT_BFLOAT16}))\n
+.OPTIONAL_INPUT(rotate, TensorType({DT_FLOAT16, DT_FLOAT, DT_BFLOAT16}))\n
 .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BFLOAT16}))\n
 .ATTR(mode, Int, 0)\n
 """
@@ -43807,6 +43809,7 @@ def RotaryPositionEmbedding(x: Tensor, cos: Tensor, sin: Tensor, *, mode: int = 
         "x": x,
         "cos": cos,
         "sin": sin,
+        "rotate": rotate,
     }
 
     # process attrs
@@ -43829,6 +43832,7 @@ def RotaryPositionEmbedding(x: Tensor, cos: Tensor, sin: Tensor, *, mode: int = 
         .input("x", "DT_FLOAT16, DT_FLOAT, DT_BFLOAT16") \
         .input("cos", "DT_FLOAT16, DT_FLOAT, DT_BFLOAT16") \
         .input("sin", "DT_FLOAT16, DT_FLOAT, DT_BFLOAT16") \
+        .optional_input("rotate", "DT_FLOAT16, DT_FLOAT, DT_BFLOAT16") \
         .attr("mode", attr.Int(0)) \
         .output("y", "DT_FLOAT16, DT_FLOAT, DT_BFLOAT16")
     )
@@ -45056,12 +45060,12 @@ def RmsNorm(x: Tensor, gamma: Tensor, *, epsilon: float=0.000001, dependencies=[
 # This api is auto-generated from IR RmsNorm
 @auto_convert_to_tensor([False, False, False, False], [False, False, False, False])
 def RmsNormGrad(
-    dy: Tensor, 
-    x: Tensor, 
-    rstd: Tensor, 
-    gamma: Tensor, 
-    *, 
-    dependencies=[], 
+    dy: Tensor,
+    x: Tensor,
+    rstd: Tensor,
+    gamma: Tensor,
+    *,
+    dependencies=[],
     node_name=None):
     """REG_OP(RmsNormGrad)\n
 .INPUT(dy, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
@@ -47992,6 +47996,60 @@ def MaxPool3DWithArgmax(x: Tensor, *, ksize: List[int], strides: List[int], pads
     output_index += 1
 
     # return outputs
+    return y, argmax
+
+
+# This api is auto-generated from IR MaxPool3DWithArgmaxV2
+@auto_convert_to_tensor([False], [False])
+def MaxPool3DWithArgmaxV2(x: Tensor, *, ksize: List[int], strides: List[int], pads: List[int], dilation: List[int]=[1, 1, 1], ceil_mode: bool=False, data_format: str="NCDHW", dtype: int=3, dependencies=[], node_name=None):
+    """REG_OP(MaxPool3DWithArgmaxV2)\n
+.INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT32, DT_BF16}))\n
+.OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT32, DT_BF16}))\n
+.OUTPUT(argmax, TensorType({DT_INT32, DT_INT64}))\n
+.REQUIRED_ATTR(ksize, ListInt)\n
+.REQUIRED_ATTR(strides, ListInt)\n
+.REQUIRED_ATTR(pads, ListInt)\n
+.ATTR(dilation, ListInt, {1, 1, 1})\n
+.ATTR(ceil_mode, Bool, false)\n
+.ATTR(data_format, String, "NCDHW")\n
+.ATTR(dtype, Int, 3)\n
+"""
+
+    op = get_default_ge_graph().op.add()
+    op.type = "MaxPool3DWithArgmaxV2"
+    op.name = next_unique_name(node_name, "MaxPool3DWithArgmaxV2")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    op.input.append(x.tensor)
+    op.input_desc.add().CopyFrom(x.desc)
+    op.input_desc[-1].name = "x"
+
+    # process attrs
+    op.attr["ksize"].list.val_type = 2
+    op.attr["ksize"].list.i.extend(ksize)
+    op.attr["strides"].list.val_type = 2
+    op.attr["strides"].list.i.extend(strides)
+    op.attr["pads"].list.val_type = 2
+    op.attr["pads"].list.i.extend(pads)
+    op.attr["dilation"].list.val_type = 2
+    op.attr["dilation"].list.i.extend(dilation)
+    op.attr["ceil_mode"].b = ceil_mode
+    op.attr["data_format"].s = compat_as_bytes(data_format)
+    op.attr["dtype"].i = dtype
+
+    # process outputs
+    output_index = 0
+    op.output_desc.add().name = "y"
+    y = Tensor(op, output_index)
+    output_index += 1
+    op.output_desc.add().name = "argmax"
+    argmax = Tensor(op, output_index)
+    output_index += 1
+
     return y, argmax
 
 
@@ -54026,7 +54084,7 @@ def Gelu(x: Tensor, *, dependencies=[], node_name=None):
 # This api is auto-generated from IR GeluQuant
 @auto_convert_to_tensor([False], [False])
 def GeluQuant(self: Tensor, *, input_scale: Optional[Tensor] = None, input_offset: Optional[Tensor] = None,
-              approximate: str = "none", quant_mode: str = 'dynamic', 
+              approximate: str = "none", quant_mode: str = 'dynamic',
               dst_type: int = 2, round_mode: str = "rint", dependencies=[], node_name=None):
     """REG_OP(GeluQuant)\n
     .INPUT(x, TensorType({DT_FLOAT32, DT_FLOAT16, DT_BF16}))\n
@@ -75372,35 +75430,38 @@ def Bitcast(x: Tensor, *, type: int, keep_dim: bool=False, dependencies=[], node
     """REG_OP(Bitcast)\n
 .INPUT(x, TensorType({DT_BOOL, DT_FLOAT16, DT_FLOAT, DT_INT8, DT_INT32, DT_UINT32, DT_UINT8, DT_INT64, DT_UINT64, DT_INT16, DT_UINT16, DT_DOUBLE, DT_COMPLEX64, DT_COMPLEX128, DT_QINT8, DT_QUINT8, DT_QINT16, DT_QUINT16, DT_QINT32}))\n
 .OUTPUT(y, TensorType({DT_BOOL, DT_FLOAT16, DT_FLOAT, DT_INT8, DT_INT32, DT_UINT32, DT_UINT8, DT_INT64, DT_UINT64, DT_INT16, DT_UINT16, DT_DOUBLE, DT_COMPLEX64, DT_COMPLEX128, DT_QINT8, DT_QUINT8, DT_QINT16, DT_QUINT16, DT_QINT32}))\n
-.ATTR(keep_dim, Bool, false)\n
 .REQUIRED_ATTR(type, Type)\n
+.ATTR(keep_dim, Bool, false)\n
 """
 
-    op = get_default_ge_graph().op.add()
-    op.type = "Bitcast"
-    op.name = next_unique_name(node_name, "Bitcast")
-
-    # process dependices
-    for dependency in dependencies:
-        op.input.append(dependency.controller)
-
     # process inputs
-    op.input.append(x.tensor)
-    op.input_desc.add().CopyFrom(x.desc)
-    op.input_desc[-1].name = "x"
+    inputs = {
+        "x": x,
+    }
 
     # process attrs
-    op.attr["type"].dt = type
-    op.attr["keep_dim"].b = keep_dim
+    attrs = {
+        "type": attr.DataType(type),
+        "keep_dim": attr.Bool(keep_dim),
+    }
 
     # process outputs
-    output_index = 0
-    op.output_desc.add().name = "y"
-    y = Tensor(op, output_index)
-    output_index += 1
+    outputs = [
+    "y",
+    ]
 
-    # return outputs
-    return y
+    return ge_op(
+        op_type="Bitcast",
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
+        dependencies=dependencies,
+        ir=IrDef("Bitcast") \
+        .input("x", "DT_BOOL, DT_FLOAT16, DT_FLOAT, DT_INT8, DT_INT32, DT_UINT32, DT_UINT8, DT_INT64, DT_UINT64, DT_INT16, DT_UINT16, DT_DOUBLE, DT_COMPLEX64, DT_COMPLEX128, DT_QINT8, DT_QUINT8, DT_QINT16, DT_QUINT16, DT_QINT32") \
+        .required_attr("type", attr.DataType) \
+        .attr("keep_dim", attr.Bool(False)) \
+        .output("y" , "DT_BOOL, DT_FLOAT16, DT_FLOAT, DT_INT8, DT_INT32, DT_UINT32, DT_UINT8, DT_INT64, DT_UINT64, DT_INT16, DT_UINT16, DT_DOUBLE, DT_COMPLEX64, DT_COMPLEX128, DT_QINT8, DT_QUINT8, DT_QINT16, DT_QUINT16, DT_QINT32")
+    )
 
 
 # This api is auto-generated from IR DepthwiseWeight4DTo6D
@@ -77214,7 +77275,7 @@ def WarpPerspective(x: Tensor, matrix: Tensor, *, out_height: int, out_width: in
     y = Tensor(op, output_index)
     output_index += 1
 
-    
+
     return y
 
 # This api is auto-generated from IR ReduceMeanWithCast
@@ -77228,15 +77289,15 @@ def ReduceMeanWithCast(x: Tensor, axes: Tensor, *, keep_dims: bool=False, noop_w
 .ATTR(noop_with_empty_axes, Bool, true)\n
 .ATTR(dtype, Type, DT_UNDEFINED)\n
 """
-  
+
   op = get_default_ge_graph().op.add()
   op.type = "ReduceMeanWithCast"
   op.name = next_unique_name(node_name, "ReduceMeanWithCast")
-  
+
   # process dependices
   for dependency in dependencies:
     op.input.append(dependency.controller)
-  
+
   # process inputs
   op.input.append(x.tensor)
   op.input_desc.add().CopyFrom(x.desc)
@@ -77244,19 +77305,19 @@ def ReduceMeanWithCast(x: Tensor, axes: Tensor, *, keep_dims: bool=False, noop_w
   op.input.append(axes.tensor)
   op.input_desc.add().CopyFrom(axes.desc)
   op.input_desc[-1].name = "axes"
-  
+
   # process attrs
   op.attr["keep_dims"].b = keep_dims
   op.attr["noop_with_empty_axes"].b = noop_with_empty_axes
   op.attr["dtype"].dt = dtype
-  
+
   # process outputs
   output_index = 0
   op.output_desc.add().name = "y"
   y = Tensor(op, output_index)
   output_index += 1
-  
-  
+
+
   return y
 
 
@@ -77502,7 +77563,7 @@ def MatmulAllReduce(x1: Tensor,
                     comm_turn: int=0,
                     antiquant_group_size: int=0,
                     group_size: int = 0,
-                    y_dtype: int = 28, 
+                    y_dtype: int = 28,
                     comm_quant_mode: int = 0,
                     dependencies=[],
                     node_name=None):
@@ -77608,7 +77669,7 @@ def MatmulAllReduce(x1: Tensor,
         op.input.append('')
         op.input_desc.add().CopyFrom(get_invalid_desc())
         op.input_desc[-1].name = "comm_quant_scale_2"
-        
+
     # process attrs
     op.attr["group"].s = compat_as_bytes(group)
     op.attr["reduce_op"].s = compat_as_bytes(reduce_op)
@@ -77701,9 +77762,9 @@ def MatmulReduceScatter(x1: Tensor,
 
 # This api is auto-generated from IR MatmulReduceScatterV2
 @auto_convert_to_tensor([False, False, False, False, False, False], [False, False, True, True, True, True])
-def MatmulReduceScatterV2(x1: Tensor, x2: Tensor, bias: Optional[Tensor], x1_scale: Optional[Tensor], 
-    x2_scale: Optional[Tensor], quant_scale: Optional[Tensor], *, group: str, reduce_op: str = "sum", 
-    is_trans_a: bool = False, is_trans_b: bool = False, comm_turn: int = 0, rank_size: int = 0, block_size: int = 0, 
+def MatmulReduceScatterV2(x1: Tensor, x2: Tensor, bias: Optional[Tensor], x1_scale: Optional[Tensor],
+    x2_scale: Optional[Tensor], quant_scale: Optional[Tensor], *, group: str, reduce_op: str = "sum",
+    is_trans_a: bool = False, is_trans_b: bool = False, comm_turn: int = 0, rank_size: int = 0, block_size: int = 0,
     group_size: int = 0, is_amax_out: bool = False, y_dtype: int = 0, dependencies=[], node_name=None):
     """
     REG_OP(MatmulReduceScatterV2)\n
@@ -77759,7 +77820,7 @@ def MatmulReduceScatterV2(x1: Tensor, x2: Tensor, bias: Optional[Tensor], x1_sca
         op.input.append('')
         op.input_desc.add().CopyFrom(get_invalid_desc())
         op.input_desc[-1].name = "x1_scale"
-    
+
     if x2_scale is not None:
         op.input.append(x2_scale.tensor)
         op.input_desc.add().CopyFrom(x2_scale.desc)
@@ -77884,7 +77945,7 @@ def AllGatherMatmul(x1: Tensor,
 def AllGatherMatmulV2(x1: Tensor, x2: Tensor, bias: Optional[Tensor], x1_scale: Optional[Tensor],
     x2_scale: Optional[Tensor], quant_scale: Optional[Tensor], *, group: str, is_trans_a: bool = False,
     is_trans_b: bool = False, gather_index: int = 0, comm_turn: int = 0, rank_size: int = 0, block_size: int = 0,
-    group_size: int = 0, is_gather_out: bool = True, is_amax_out: bool = False, y_dtype: int = 0, 
+    group_size: int = 0, is_gather_out: bool = True, is_amax_out: bool = False, y_dtype: int = 0,
     dependencies=[], node_name=None):
     """
     REG_OP(AllGatherMatmulV2)\n
@@ -77942,7 +78003,7 @@ def AllGatherMatmulV2(x1: Tensor, x2: Tensor, bias: Optional[Tensor], x1_scale: 
         op.input.append('')
         op.input_desc.add().CopyFrom(get_invalid_desc())
         op.input_desc[-1].name = "x1_scale"
-    
+
     if x2_scale is not None:
         op.input.append(x2_scale.tensor)
         op.input_desc.add().CopyFrom(x2_scale.desc)
@@ -78089,13 +78150,13 @@ def WeightQuantBatchMatmulV2(x: Tensor,
 
 # This api is auto-generated from IR LayerNormV4
 @auto_convert_to_tensor([False, False, False, False], [False, False, True, True])
-def LayerNormV4(x: Tensor, 
-                normalized_shape: Tensor, 
-                gamma: Optional[Tensor], 
-                beta: Optional[Tensor], 
-                *, 
-                epsilon: float=0.000010, 
-                dependencies=[], 
+def LayerNormV4(x: Tensor,
+                normalized_shape: Tensor,
+                gamma: Optional[Tensor],
+                beta: Optional[Tensor],
+                *,
+                epsilon: float=0.000010,
+                dependencies=[],
                 node_name=None):
     """REG_OP(LayerNormV4)\n
     .INPUT(x, "T1")\n
@@ -78250,7 +78311,7 @@ def dequant_rope_quant_kvcache_process_inputs(op: any,
                                             TensorType.TT_UNKNOWN, TensorType.TT_UNKNOWN, TensorType.TT_UNKNOWN,
                                             TensorType.TT_UNKNOWN, TensorType.TT_UNKNOWN, TensorType.TT_UNKNOWN,
                                             TensorType.TT_UNKNOWN])
-def dequant_rope_quant_kvcache(x: Tensor,
+def DequantRopeQuantKvcache(x: Tensor,
                                cos: Tensor,
                                sin: Tensor,
                                k_cache: Tensor,
@@ -78333,7 +78394,7 @@ def dequant_rope_quant_kvcache(x: Tensor,
     v_cache = Tensor(op, output_index)
     output_index += 1
     return q, k, v, k_cache, v_cache
-    
+
 # This api is auto-generated from IR DequantBias
 
 
@@ -78545,11 +78606,11 @@ def QuantGroupedMatmulDequant(x: Tensor,
 
 # This api is auto-generated from IR Sxpy
 @auto_convert_to_tensor([False, False, False], [False, False, True])
-def Sxpy(x1: Tensor, 
-         x2: Tensor, 
-         alpha: Optional[Tensor], 
-         *, 
-         dependencies=[], 
+def Sxpy(x1: Tensor,
+         x2: Tensor,
+         alpha: Optional[Tensor],
+         *,
+         dependencies=[],
          node_name=None):
     """REG_OP(Sxpy)\n
     .INPUT(x1, "T1")\n
@@ -78624,11 +78685,11 @@ def ConstPlaceHolder(*,
     op = get_default_ge_graph().op.add()
     op.type = "ConstPlaceHolder"
     op.name = next_unique_name(node_name, "ConstPlaceHolder")
-    
+
     # process dependices
     for dependency in dependencies:
         op.input.append(dependency.controller)
-    
+
     # process inputs
 
     # process attrs
@@ -78675,11 +78736,11 @@ def QuantBatchMatmulV3(x1: Tensor, x2: Tensor, scale: Tensor, offset: Optional[T
     op = get_default_ge_graph().op.add()
     op.type = "QuantBatchMatmulV3"
     op.name = next_unique_name(node_name, "QuantBatchMatmulV3")
-  
+
     # process dependices
     for dependency in dependencies:
         op.input.append(dependency.controller)
-  
+
     # process inputs
     op.input.append(x1.tensor)
     op.input_desc.add().CopyFrom(x1.desc)
@@ -78714,12 +78775,12 @@ def QuantBatchMatmulV3(x1: Tensor, x2: Tensor, scale: Tensor, offset: Optional[T
         op.input.append('')
         op.input_desc.add().CopyFrom(get_invalid_desc())
         op.input_desc[-1].name = "pertoken_scale"
-  
+
     # process attrs
     op.attr["dtype"].i = dtype
     op.attr["transpose_x1"].b = transpose_x1
     op.attr["transpose_x2"].b = transpose_x2
-  
+
     # process outputs
     output_index = 0
     op.output_desc.add().name = "y"
@@ -78732,12 +78793,12 @@ def QuantBatchMatmulV3(x1: Tensor, x2: Tensor, scale: Tensor, offset: Optional[T
 
 # This api is auto-generated from IR TomeMerge
 @auto_convert_to_tensor([False, False, False, False], [False, False, False, False])
-def TomeMerge(token_a: Tensor, 
-              token_b: Tensor, 
-              topk_indice: Tensor, 
-              arg_max: Tensor, 
-              topRate: float=0.500000, 
-              dependencies=[], 
+def TomeMerge(token_a: Tensor,
+              token_b: Tensor,
+              topk_indice: Tensor,
+              arg_max: Tensor,
+              topRate: float=0.500000,
+              dependencies=[],
               node_name=None):
     """    REG_OP(TomeMerge)\n
     .INPUT(token_a, TensorType({DT_FLOAT16}))\n
@@ -78794,13 +78855,13 @@ def TomeMerge(token_a: Tensor,
 
 # This api is auto-generated from IR TomeUnmerge
 @auto_convert_to_tensor([False, False, False, False, False], [False, False, False, False, False])
-def TomeUnmerge(atten_out: Tensor, 
-                Ori_IndiceA: Tensor, 
-                Ori_IndiceB: Tensor, 
-                TOPK_Indice: Tensor, 
-                Arg_Max: Tensor, *, 
-                top_r_rate: float=0.500000, 
-                dependencies=[], 
+def TomeUnmerge(atten_out: Tensor,
+                Ori_IndiceA: Tensor,
+                Ori_IndiceB: Tensor,
+                TOPK_Indice: Tensor,
+                Arg_Max: Tensor, *,
+                top_r_rate: float=0.500000,
+                dependencies=[],
                 node_name=None):
     """REG_OP(TomeUnmerge)\n
     .INPUT(atten_out, TensorType({DT_FLOAT16}))\n
@@ -78891,7 +78952,7 @@ def TransQuantParamV2(scale: Tensor, offset: Optional[Tensor], *, round_mode: in
 
 
 # This api is auto-generated from IR QbmmReduceSum
-@auto_convert_to_tensor([False, False, False], [False, False, False], 
+@auto_convert_to_tensor([False, False, False], [False, False, False],
                         inputs_tensor_type=[TensorType.TT_UNKNOWN, TensorType.TT_UNKNOWN, TensorType.TT_INDEX_NUMBER])
 def QuantMatmulReduceSum(
     x1: Tensor,
@@ -78938,11 +78999,11 @@ def QuantMatmulReduceSum(
     op = get_default_ge_graph().op.add()
     op.type = "QuantMatmulReduceSum"
     op.name = next_unique_name(node_name, "QuantMatmulReduceSum")
-    
+
     # process dependices
     for dependency in dependencies:
         op.input.append(dependency.controller)
-    
+
     # process inputs
     input_list = [
         (x1, "x1"),
@@ -78965,7 +79026,7 @@ def QuantMatmulReduceSum(
             op.input.append('')
             op.input_desc.add().CopyFrom(get_invalid_desc())
             op.input_desc[-1].name = item[1]
-    
+
     # process attrs
     op.attr["dtype"].i = dtype
     op.attr["compute_type"].i = compute_type
@@ -78986,10 +79047,11 @@ def QuantMatmulReduceSum(
 # This api is auto-generated from IR FlatQuant
 @auto_convert_to_tensor([False, False, False], [False, False, False])
 def FlatQuant(
-    x: Tensor, 
+    x: Tensor,
     kronecker_p1: Tensor,
     kronecker_p2: Tensor, *,
     clip_ratio: float = 1.000000,
+    dst_dtype: int = 3,
     dependencies=[],
     node_name=None):
     """REG_OP(FlatQuant)\n
@@ -78997,10 +79059,11 @@ def FlatQuant(
     .INPUT(kronecker_p1, TensorType({DT_FLOAT16, DT_BF16}))\n
     .INPUT(kronecker_p2, TensorType({DT_FLOAT16, DT_BF16}))\n
     .ATTR(clip_ratio, Float, 1.000000)\n
+    .ATTR(dst_type, int, DT_INT32)\n
     .OUTPUT(out, TensorType({DT_INT4}))\n
     .OUTPUT(quant_scale, TensorType({DT_FLOAT32}))\n
     """
-  
+
     op = get_default_ge_graph().op.add()
     op.type = "FlatQuant"
     op.name = next_unique_name(node_name, "FlatQuant")
@@ -79008,7 +79071,7 @@ def FlatQuant(
     # process dependices
     for dependency in dependencies:
         op.input.append(dependency.controller)
-  
+
     # process inputs
     op.input.append(x.tensor)
     op.input_desc.add().CopyFrom(x.desc)
@@ -79020,9 +79083,9 @@ def FlatQuant(
     op.input_desc.add().CopyFrom(kronecker_p2.desc)
     op.input_desc[-1].name = "kronecker_p2"
 
-
     # process attrs
     op.attr["clip_ratio"].f = clip_ratio
+    op.attr["dst_dtype"].i = dst_dtype
     # process outputs
     output_index = 0
     op.output_desc.add().name = "out"
@@ -79156,21 +79219,10 @@ def _GroupedMatmul(x: List[Tensor], weight: List[Tensor], bias: List[Tensor], sc
         op.input_desc.add().CopyFrom(per_token_scale.desc)
         op.input_desc[-1].name = "per_token_scale"
     else:
-        from torchair._ge_concrete_graph.utils import get_cann_opp_version
-        pts_version_list = ["7.2", "7.3"]
-        opp_ver = get_cann_opp_version()
-        need_pts = True
-        for ver in pts_version_list:
-            if opp_ver.startswith(ver):
-                need_pts = False
-                break
-        if need_pts:
-            op.input.append('')
-            op.input_desc.add().CopyFrom(get_invalid_desc())
-            op.input_desc[-1].name = "per_token_scale"
-        else:
-            pass
-    
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "per_token_scale"
+
     # process attrs
     op.attr["split_item"].i = split_item
     op.attr["dtype"].i = dtype
@@ -79206,11 +79258,11 @@ def GroupedMatmulFinalizeRouting(x: Tensor, w: Tensor, scale: Optional[Tensor], 
                                 transpose_x: bool = False, transpose_w: bool = False, output_bs: int = 0,
                                 group_list_type=1, tuning_config=[], dependencies=[], node_name=None):
     """REG_OP(GroupedMatmulFinalizeRouting)\n
-    .INPUT(x, TensorType({DT_INT8}))\n
-    .INPUT(w, TensorType({DT_INT8, DT_INT4}))\n
-    .OPTIONAL_INPUT(scale, TensorType({DT_FLOAT, DT_INT64}))\n
-    .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT}))\n
-    .OPTIONAL_INPUT(pertoken_scale, TensorType({DT_FLOAT}))\n
+    .INPUT(x, TensorType({DT_INT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3, DT_FLOAT4_E2M1, DT_FLOAT4_E1M2}))\n
+    .INPUT(w, TensorType({DT_INT8, DT_INT4, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3, DT_FLOAT4_E2M1, DT_FLOAT4_E1M2}))\n
+    .OPTIONAL_INPUT(scale, TensorType({DT_FLOAT, DT_INT64, DT_FLOAT8_E8M0}))\n
+    .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT, DT_BF16}))\n
+    .OPTIONAL_INPUT(pertoken_scale, TensorType({DT_FLOAT, DT_FLOAT8_E8M0}))\n
     .OPTIONAL_INPUT(group_list, TensorType({DT_INT64}))\n
     .OPTIONAL_INPUT(shared_input, TensorType({DT_BF16}))\n
     .OPTIONAL_INPUT(logit, TensorType({DT_FLOAT}))\n
@@ -79266,11 +79318,11 @@ def GroupedMatmulFinalizeRouting(x: Tensor, w: Tensor, scale: Optional[Tensor], 
         outputs=outputs,
         dependencies=dependencies,
         ir=IrDef("GroupedMatmulFinalizeRouting") \
-        .input("x", "DT_INT8") \
-        .input("w", "DT_INT8, DT_INT4") \
-        .optional_input("scale", "DT_FLOAT, DT_INT64") \
-        .optional_input("bias", "DT_FLOAT") \
-        .optional_input("pertoken_scale", "DT_FLOAT") \
+        .input("x", "DT_INT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3, DT_FLOAT4_E2M1, DT_FLOAT4_E1M2") \
+        .input("w", "DT_INT8, DT_INT4, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3, DT_FLOAT4_E2M1, DT_FLOAT4_E1M2") \
+        .optional_input("scale", "DT_FLOAT, DT_INT64, DT_FLOAT8_E8M0") \
+        .optional_input("bias", "DT_FLOAT, DT_BF16") \
+        .optional_input("pertoken_scale", "DT_FLOAT, DT_FLOAT8_E8M0") \
         .optional_input("group_list", "DT_INT64") \
         .optional_input("shared_input", "DT_BF16") \
         .optional_input("logit", "DT_FLOAT") \
@@ -79294,8 +79346,8 @@ def MoeInitRouting(x: Tensor,
                    row_idx: Tensor,
                    expert_idx: Tensor,
                    *,
-                   active_num: int, 
-                   dependencies=[], 
+                   active_num: int,
+                   dependencies=[],
                    node_name=None):
     """REG_OP(MoeInitRouting)\n
     .INPUT(x, "T1")\n
@@ -79370,10 +79422,10 @@ def MoeInitRoutingV3(x: Tensor,
     .INPUT(expert_idx, TensorType({DT_INT32}))\n
     .OPTIONAL_INPUT(scale, TensorType({DT_FLOAT}))\n
     .OPTIONAL_INPUT(offset, TensorType({DT_FLOAT}))\n
-    .OUTPUT(expanded_x, TensorType({DT_INT8, DT_FLOAT16, DT_FLOAT, DT_BF16}))\n
+    .OUTPUT(expanded_x, TensorType({DT_INT8, DT_FLOAT16, DT_FLOAT, DT_BF16, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN}))\n
     .OUTPUT(expanded_row_idx, TensorType({DT_INT32}))\n
     .OUTPUT(expert_tokens_count_or_cumsum, TensorType({DT_INT64}))\n
-    .OUTPUT(expanded_scale, TensorType({DT_FLOAT}))\n
+    .OUTPUT(expanded_scale, TensorType({DT_FLOAT, DT_FLOAT8_E8M0}))\n
     .ATTR(active_num, Int, -1)\n
     .ATTR(expert_capacity, Int, -1)\n
     .ATTR(expert_num, Int, -1)\n
@@ -79572,12 +79624,12 @@ def FusedInferAttentionScore(query: Tensor, key: List[Tensor], value: List[Tenso
     value_antiquant_scale: Optional[Tensor], value_antiquant_offset: Optional[Tensor],
     key_shared_prefix: Optional[Tensor], value_shared_prefix: Optional[Tensor],
     actual_shared_prefix_len: Optional[Tensor], query_rope: Optional[Tensor], key_rope: Optional[Tensor],
-    key_rope_antiquant_scale: Optional[Tensor], dequant_scale_query: Optional[Tensor], 
+    key_rope_antiquant_scale: Optional[Tensor], dequant_scale_query: Optional[Tensor],
     learnable_sink: Optional[Tensor], q_start_idx: Optional[Tensor], kv_start_idx: Optional[Tensor], *,
     num_heads: int, scale: float=1.000000, pre_tokens: int=2147483647, next_tokens: int=2147483647,
     input_layout: str="BSH", num_key_value_heads: int=0, sparse_mode: int=0, inner_precise: int=0,
     block_size: int=0, antiquant_mode: int=0, softmax_lse_flag: bool=False, key_antiquant_mode: int=0,
-    value_antiquant_mode: int=0, query_quant_mode: int=0, pse_type: int=0, out_dtype: int=0, 
+    value_antiquant_mode: int=0, query_quant_mode: int=0, pse_type: int=0, out_dtype: int=0,
     dependencies=[], node_name=None):
     """REG_OP(FusedInferAttentionScore)\n
 .INPUT(query, TensorType({DT_INT8, DT_FLOAT16, DT_BF16}))\n
@@ -79908,7 +79960,7 @@ def MoeFinalizeRoutingV2(expanded_x: Tensor, expanded_row_idx: Tensor, x1: Optio
     .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
     .ATTR(drop_pad_mode, Int, 0)\n
     """
-    
+
     op = get_default_ge_graph().op.add()
     op.type = "MoeFinalizeRoutingV2"
     op.name = next_unique_name(node_name, "MoeFinalizeRoutingV2")
@@ -80119,19 +80171,19 @@ def MoeDistributeCombine(expand_x: Tensor, expert_ids: Tensor, expand_idx: Tenso
 # This api is auto-generated from IR MoeDistributeCombineV2
 @auto_convert_to_tensor([False, False, False, False, False, False, False, False, False, False, False, False, False, False, False],
     [False, False, False, False, False, True, True, True, True, True, True, True, True, True, True])
-def MoeDistributeCombineV2(expand_x: Tensor, expert_ids: Tensor, assist_info_for_combine: Tensor, 
-                           ep_send_counts: Tensor, expert_scales: Tensor, tp_send_counts: Optional[Tensor], 
-                           x_active_mask: Optional[Tensor], expand_scales: Optional[Tensor], 
-                           shared_expert_x: Optional[Tensor], elastic_info: Optional[Tensor], ori_x: Optional[Tensor], 
-                           const_expert_alpha_1: Optional[Tensor], const_expert_alpha_2: Optional[Tensor],  
-                           const_expert_v: Optional[Tensor], performance_info: Optional[Tensor], *, group_ep: str, ep_world_size: int, ep_rank_id: int, 
-                           moe_expert_num: int, group_tp: str = "", tp_world_size: int = 0, tp_rank_id: int = 0, 
-                           expert_shard_type: int = 0, shared_expert_num: int = 1, shared_expert_rank_num: int = 0, 
-                           global_bs: int = 0, comm_quant_mode: int = 0, comm_alg: str = "", zero_expert_num: int = 0,
-                           copy_expert_num: int = 0,  const_expert_num: int = 0, 
+def MoeDistributeCombineV2(expand_x: Tensor, expert_ids: Tensor, assist_info_for_combine: Tensor,
+                           ep_send_counts: Tensor, expert_scales: Tensor, tp_send_counts: Optional[Tensor],
+                           x_active_mask: Optional[Tensor], expand_scales: Optional[Tensor],
+                           shared_expert_x: Optional[Tensor], elastic_info: Optional[Tensor], ori_x: Optional[Tensor],
+                           const_expert_alpha_1: Optional[Tensor], const_expert_alpha_2: Optional[Tensor],
+                           const_expert_v: Optional[Tensor], performance_info: Optional[Tensor], *, group_ep: str, ep_world_size: int, ep_rank_id: int,
+                           moe_expert_num: int, group_tp: str = "", tp_world_size: int = 0, tp_rank_id: int = 0,
+                           expert_shard_type: int = 0, shared_expert_num: int = 1, shared_expert_rank_num: int = 0,
+                           global_bs: int = 0, out_dtype: int = 0, comm_quant_mode: int = 0, group_list_type: int = 0,
+                           comm_alg: str = "", zero_expert_num: int = 0, copy_expert_num: int = 0, const_expert_num: int = 0,
                            dependencies=[], node_name=None):
     """REG_OP(MoeDistributeCombineV2)\n
-    .INPUT(expand_x, TensorType({DT_BF16, DT_FLOAT16}))\n
+    .INPUT(expand_x, TensorType({DT_BF16, DT_FLOAT16, DT_INT32}))\n
     .INPUT(expert_ids, TensorType({DT_INT32}))\n
     .INPUT(assist_info_for_combine, TensorType({DT_INT32}))\n
     .INPUT(ep_send_counts, TensorType({DT_INT32}))\n
@@ -80142,12 +80194,12 @@ def MoeDistributeCombineV2(expand_x: Tensor, expert_ids: Tensor, assist_info_for
     .OPTIONAL_INPUT(weight_scale, TensorType({DT_FLOAT}))\n
     .OPTIONAL_INPUT(group_list, TensorType({DT_INT64}))\n
     .OPTIONAL_INPUT(expand_scales, TensorType({DT_FLOAT}))\n
-    .OPTIONAL_INPUT(shared_expert_x, TensorType({DT_BF16}))\n
+    .OPTIONAL_INPUT(shared_expert_x, TensorType({DT_BF16, DT_FLOAT16, DT_INT32}))\n
     .OPTIONAL_INPUT(elastic_info, TensorType({DT_INT32}))\n
-    .OPTIONAL_INPUT(ori_x, TensorType({DT_BF16, DT_FLOAT16}))\n
-    .OPTIONAL_INPUT(const_expert_alpha_1, TensorType({DT_BF16, DT_FLOAT16}))\n
-    .OPTIONAL_INPUT(const_expert_alpha_2, TensorType({DT_BF16, DT_FLOAT16}))\n
-    .OPTIONAL_INPUT(const_expert_v, TensorType({DT_BF16, DT_FLOAT16}))\n
+    .OPTIONAL_INPUT(ori_x, TensorType({DT_BF16, DT_FLOAT16, DT_INT32}))\n
+    .OPTIONAL_INPUT(const_expert_alpha_1, TensorType({DT_BF16, DT_FLOAT16, DT_INT32}))\n
+    .OPTIONAL_INPUT(const_expert_alpha_2, TensorType({DT_BF16, DT_FLOAT16, DT_INT32}))\n
+    .OPTIONAL_INPUT(const_expert_v, TensorType({DT_BF16, DT_FLOAT16, DT_INT32}))\n
     .OPTIONAL_INPUT(performance_info, TensorType({DT_INT64}))\n
     .OUTPUT(x, TensorType({DT_BF16, DT_FLOAT16}))\n
     .REQUIRED_ATTR(group_ep, String)\n
@@ -80161,7 +80213,9 @@ def MoeDistributeCombineV2(expand_x: Tensor, expert_ids: Tensor, assist_info_for
     .ATTR(shared_expert_num, Int, 1)\n
     .ATTR(shared_expert_rank_num, Int, 0)\n
     .ATTR(global_bs, Int, 0)\n
+    .ATTR(out_dtype, Int, 0)\n
     .ATTR(comm_quant_mode, Int, 0)\n
+    .ATTR(group_list_type, Int, 0)\n
     .ATTR(comm_alg, String, "")\n
     .ATTR(zero_expert_num, Int, 0)\n
     .ATTR(copy_expert_num, Int, 0)\n
@@ -80216,7 +80270,7 @@ def MoeDistributeCombineV2(expand_x: Tensor, expert_ids: Tensor, assist_info_for
         op.input_desc[-1].name = "x_active_mask"
 
     # In V2, three unused reserved parameters from V1 have been removed. However, the oprator
-    # prototype on the canndev still retains the original parameters. Additionally, when the 
+    # prototype on the canndev still retains the original parameters. Additionally, when the
     # input to the torch layer is V2, canndev internalyy selects either the V1 or V2 version
     # of aclnn based on the A2/A3 platform. Therefore, it is necessary to perform a placeholder
     # operation for the parameters that exist in the V1.
@@ -80272,7 +80326,7 @@ def MoeDistributeCombineV2(expand_x: Tensor, expert_ids: Tensor, assist_info_for
         op.input.append(const_expert_v.tensor)
         op.input_desc.add().CopyFrom(const_expert_v.desc)
         op.input_desc[-1].name = "const_expert_v"
-    
+
     if performance_info is not None:
         op.input.append(performance_info.tensor)
         op.input_desc.add().CopyFrom(performance_info.desc)
@@ -80290,7 +80344,9 @@ def MoeDistributeCombineV2(expand_x: Tensor, expert_ids: Tensor, assist_info_for
     op.attr["shared_expert_num"].i = shared_expert_num
     op.attr["shared_expert_rank_num"].i = shared_expert_rank_num
     op.attr["global_bs"].i = global_bs
+    op.attr["out_dtype"].i = out_dtype
     op.attr["comm_quant_mode"].i = comm_quant_mode
+    op.attr["group_list_type"].i = group_list_type
     op.attr["comm_alg"].s = compat_as_bytes(comm_alg)
     op.attr["zero_expert_num"].i = zero_expert_num
     op.attr["copy_expert_num"].i = copy_expert_num
@@ -80323,10 +80379,10 @@ def MoeDistributeCombineAddRmsNorm(expand_x: Tensor,
                                    group_list: Optional[Tensor],
                                    expand_scales: Optional[Tensor],
                                    shared_expert_x: Optional[Tensor],
-                                   elastic_info: Optional[Tensor], 
-                                   ori_x: Optional[Tensor], 
-                                   const_expert_alpha_1: Optional[Tensor], 
-                                   const_expert_alpha_2: Optional[Tensor],  
+                                   elastic_info: Optional[Tensor],
+                                   ori_x: Optional[Tensor],
+                                   const_expert_alpha_1: Optional[Tensor],
+                                   const_expert_alpha_2: Optional[Tensor],
                                    const_expert_v: Optional[Tensor],
                                    *,
                                    group_ep: str,
@@ -80346,8 +80402,8 @@ def MoeDistributeCombineAddRmsNorm(expand_x: Tensor,
                                    comm_alg: str = "",
                                    norm_eps: float = 1e-6,
                                    zero_expert_num: int = 0,
-                                   copy_expert_num: int = 0,  
-                                   const_expert_num: int = 0, 
+                                   copy_expert_num: int = 0,
+                                   const_expert_num: int = 0,
                                    dependencies = [],
                                    node_name = None):
     """REG_OP(MoeDistributeCombineAddRmsNorm)\n
@@ -80556,7 +80612,7 @@ def MoeDistributeCombineAddRmsNorm(expand_x: Tensor,
 
 # This api is auto-generated from IR DistributeBarrier
 @auto_convert_to_tensor([False, False, False], [False, True, True])
-def DistributeBarrier(x_ref: Tensor, time_out: Optional[Tensor], elastic_info: Optional[Tensor], 
+def DistributeBarrier(x_ref: Tensor, time_out: Optional[Tensor], elastic_info: Optional[Tensor],
     *, group: str, world_size: int, dependencies=[], node_name=None):
     """REG_OP(DistributeBarrier)\n
     .INPUT(x_ref, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT, DT_BOOL, DT_INT8, DT_INT16, DT_INT32, DT_INT64, DT_UINT8, DT_UINT16, DT_UINT32, DT_UINT64}))\n
@@ -80725,12 +80781,12 @@ def MoeDistributeDispatch(x: Tensor, expert_ids: Tensor, scales: Optional[Tensor
 
 # This api is auto-generated from IR MoeDistributeDispatchV2
 @auto_convert_to_tensor([False, False, False, False, False, False, False], [False, False, True, True, True, True, True])
-def MoeDistributeDispatchV2(x: Tensor, expert_ids: Tensor, scales: Optional[Tensor], x_active_mask: Optional[Tensor], 
-                            expert_scales: Optional[Tensor], elastic_info: Optional[Tensor], performance_info: Optional[Tensor], *, group_ep: str, ep_world_size: int, ep_rank_id: int, 
-                            moe_expert_num: int, group_tp: str = "", tp_world_size: int = 0, tp_rank_id: int = 0, 
-                            expert_shard_type: int = 0, shared_expert_num: int = 1, shared_expert_rank_num: int = 0, 
-                            quant_mode: int = 0, global_bs: int = 0, expert_token_nums_type: int = 1, 
-                            comm_alg: str = "", zero_expert_num: int = 0, copy_expert_num: int = 0, const_expert_num: int = 0, dependencies=[], node_name=None):
+def MoeDistributeDispatchV2(x: Tensor, expert_ids: Tensor, scales: Optional[Tensor], x_active_mask: Optional[Tensor],
+                            expert_scales: Optional[Tensor], elastic_info: Optional[Tensor], performance_info: Optional[Tensor], *, group_ep: str, ep_world_size: int, ep_rank_id: int,
+                            moe_expert_num: int, group_tp: str = "", tp_world_size: int = 0, tp_rank_id: int = 0,
+                            expert_shard_type: int = 0, shared_expert_num: int = 1, shared_expert_rank_num: int = 0,
+                            quant_mode: int = 0, global_bs: int = 0, expert_token_nums_type: int = 1,
+                            comm_alg: str = "", zero_expert_num: int = 0, copy_expert_num: int = 0, const_expert_num: int = 0, y_dtype: int = 0, dependencies=[], node_name=None):
     """REG_OP(MoeDistributeDispatchV2)\n
     .INPUT(x, TensorType({DT_BF16, DT_FLOAT16}))\n
     .INPUT(expert_ids, TensorType({DT_INT32}))\n
@@ -80739,8 +80795,8 @@ def MoeDistributeDispatchV2(x: Tensor, expert_ids: Tensor, scales: Optional[Tens
     .OPTIONAL_INPUT(expert_scales, TensorType({DT_FLOAT}))\n
     .OPTIONAL_INPUT(elastic_info, TensorType({DT_INT32}))\n
     .OPTIONAL_INPUT(performance_info, TensorType({DT_INT64}))\n
-    .OUTPUT(expand_x, TensorType({DT_BF16, DT_INT8, DT_FLOAT16}))\n
-    .OUTPUT(dynamic_scales, TensorType({DT_FLOAT}))\n
+    .OUTPUT(expand_x, TensorType({DT_BF16, DT_INT8, DT_FLOAT16, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_HIFLOAT8}))\n
+    .OUTPUT(dynamic_scales, TensorType({DT_FLOAT, DT_FLOAT8_E8M0}))\n
     .OUTPUT(expand_idx, TensorType({DT_INT32}))\n
     .OUTPUT(expert_token_nums, TensorType({DT_INT64}))\n
     .OUTPUT(ep_recv_count, TensorType({DT_INT32}))\n
@@ -80763,6 +80819,7 @@ def MoeDistributeDispatchV2(x: Tensor, expert_ids: Tensor, scales: Optional[Tens
     .ATTR(zero_expert_num, Int, 0)\n
     .ATTR(copy_expert_num, Int, 0)\n
     .ATTR(const_expert_num, Int, 0)\n
+    .ATTR(y_dtype, Int, 0)\n
     """
     op = get_default_ge_graph().op.add()
     op.type = "MoeDistributeDispatchV2"
@@ -80817,7 +80874,7 @@ def MoeDistributeDispatchV2(x: Tensor, expert_ids: Tensor, scales: Optional[Tens
         op.input.append(performance_info.tensor)
         op.input_desc.add().CopyFrom(performance_info.desc)
         op.input_desc[-1].name = "performance_info"
-        
+
     # process attrs
     op.attr["group_ep"].s = compat_as_bytes(group_ep)
     op.attr["ep_world_size"].i = ep_world_size
@@ -80836,6 +80893,7 @@ def MoeDistributeDispatchV2(x: Tensor, expert_ids: Tensor, scales: Optional[Tens
     op.attr["zero_expert_num"].i = zero_expert_num
     op.attr["copy_expert_num"].i = copy_expert_num
     op.attr["const_expert_num"].i = const_expert_num
+    op.attr["y_dtype"].i = y_dtype
 
     # process outputs
     output_index = 0
@@ -81196,7 +81254,7 @@ def KvRmsNormRopeCache(kv: Tensor,
         op.input.append(dependency.controller)
 
     # process inputs
-    # REQUIRED 
+    # REQUIRED
     op.input.append(kv.tensor)
     op.input_desc.add().CopyFrom(kv.desc)
     op.input_desc[-1].name = "kv"
@@ -81270,7 +81328,7 @@ def KvRmsNormRopeCache(kv: Tensor,
         op.input.append('')
         op.input_desc.add().CopyFrom(get_invalid_desc())
         op.input_desc[-1].name = "v"
-        
+
     # process attrs
     op.attr["epsilon"].f = epsilon
     op.attr["cache_mode"].s = compat_as_bytes(cache_mode)
@@ -81292,6 +81350,126 @@ def KvRmsNormRopeCache(kv: Tensor,
     output_index += 1
 
     return k_cache, ckv_cache, k_rope, c_kv
+
+
+# This api is auto-generated from IR QkvRmsNormRopeCache
+@auto_convert_to_tensor([False, False, False, False, False, False, False, False, False, False, False, False, False], [False, False, False, False, False, False, False, False, False, True, True, True, True])
+def QkvRmsNormRopeCache(qkv: Tensor,
+                        q_gamma: Tensor,
+                        k_gamma: Tensor,
+                        cos: Tensor,
+                        sin: Tensor,
+                        index: Tensor,
+                        q_out: Tensor,
+                        k_cache: Tensor,
+                        v_cache: Tensor,
+                        k_scale: Optional[Tensor],
+                        v_scale: Optional[Tensor],
+                        k_offset: Optional[Tensor],
+                        v_offset: Optional[Tensor],
+                        *,
+                        qkv_size: List[int],
+                        head_nums: List[int],
+                        epsilon: float = 0.000001,
+                        cache_mode: str = 'PA_NZ',
+                        is_output_qkv: bool = False,
+                        dependencies=[],
+                        node_name=None):
+    """REG_OP(QkvRmsNormRopeCache)\n
+    .INPUT(qkv, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .INPUT(q_gamma, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .INPUT(k_gamma, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .INPUT(cos, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .INPUT(sin, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .INPUT(index, TensorType({DT_INT64}))\n
+    .INPUT(q_out, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .INPUT(k_cache, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))\n
+    .INPUT(v_cache, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))\n
+    .OPTIONAL_INPUT(k_scale, TensorType({DT_FLOAT}))\n
+    .OPTIONAL_INPUT(v_scale, TensorType({DT_FLOAT}))\n
+    .OPTIONAL_INPUT(k_offset, TensorType({DT_FLOAT}))\n
+    .OPTIONAL_INPUT(v_offset, TensorType({DT_FLOAT}))\n
+    .OUTPUT(q_out, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .OUTPUT(k_cache, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))\n
+    .OUTPUT(v_cache, TensorType({DT_FLOAT16, DT_BF16, DT_INT8}))\n
+    .OUTPUT(q_out_before_quant, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .OUTPUT(k_out_before_quant, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .OUTPUT(v_out_before_quant, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .REQUIRED_ATTR(qkv_size, ListInt)\n
+    .REQUIRED_ATTR(head_nums, ListInt)\n
+    .ATTR(epsilon, Float, 1e-6)\n
+    .ATTR(cache_mode, String, "PA_NZ")\n
+    .ATTR(is_output_qkv, Bool, false)\n
+    """
+
+    # process inputs
+    inputs = {
+        "qkv": qkv,
+        "q_gamma": q_gamma,
+        "k_gamma": k_gamma,
+        "cos": cos,
+        "sin": sin,
+        "index": index,
+        "q_out": q_out,
+        "k_cache": k_cache,
+        "v_cache": v_cache,
+        "k_scale": k_scale,
+        "v_scale": v_scale,
+        "k_offset": k_offset,
+        "v_offset": v_offset,
+    }
+
+    # process attrs
+    attrs = {
+        "qkv_size": attr.ListInt(qkv_size),
+        "head_nums": attr.ListInt(head_nums),
+        "epsilon": attr.Float(epsilon),
+        "cache_mode": attr.Str(cache_mode),
+        "is_output_qkv": attr.Bool(is_output_qkv),
+    }
+
+    # process outputs
+    outputs = [
+    "q_out",
+    "k_cache",
+    "v_cache",
+    "q_out_before_quant",
+    "k_out_before_quant",
+    "v_out_before_quant",
+    ]
+
+    return ge_op(
+        op_type="QkvRmsNormRopeCache",
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
+        dependencies=dependencies,
+        ir=IrDef("QkvRmsNormRopeCache") \
+        .input("qkv", "DT_FLOAT16, DT_BF16") \
+        .input("q_gamma", "DT_FLOAT16, DT_BF16") \
+        .input("k_gamma", "DT_FLOAT16, DT_BF16") \
+        .input("cos", "DT_FLOAT16, DT_BF16") \
+        .input("sin", "DT_FLOAT16, DT_BF16") \
+        .input("index", "DT_INT64") \
+        .input("q_out", "DT_FLOAT16, DT_BF16") \
+        .input("k_cache", "DT_FLOAT16, DT_BF16, DT_INT8") \
+        .input("v_cache", "DT_FLOAT16, DT_BF16, DT_INT8") \
+        .optional_input("k_scale", "DT_FLOAT") \
+        .optional_input("v_scale", "DT_FLOAT") \
+        .optional_input("k_offset", "DT_FLOAT") \
+        .optional_input("v_offset", "DT_FLOAT") \
+        .required_attr("qkv_size", attr.ListInt) \
+        .required_attr("head_nums", attr.ListInt) \
+        .attr("epsilon", attr.Float(0.000001)) \
+        .attr("cache_mode", attr.Str("PA_NZ")) \
+        .attr("is_output_qkv", attr.Bool(False)) \
+        .output("q_out", "DT_FLOAT16, DT_BF16") \
+        .output("k_cache", "DT_FLOAT16, DT_BF16, DT_INT8") \
+        .output("v_cache", "DT_FLOAT16, DT_BF16, DT_INT8") \
+        .output("q_out_before_quant", "DT_FLOAT16, DT_BF16") \
+        .output("k_out_before_quant", "DT_FLOAT16, DT_BF16") \
+        .output("v_out_before_quant", "DT_FLOAT16, DT_BF16")
+    )
 
 
 # This api is auto-generated from IR InterleaveRope
@@ -81436,13 +81614,13 @@ def DequantSwigluQuant(x: Tensor,
 @auto_convert_to_tensor([False, False], [False, True])
 def ClippedSwiglu(x: Tensor,
                 group_index: Optional[Tensor],
-                *, 
-                dim: int = -1, 
-                alpha: float = 1.702, 
-                limit: float = 7.0, 
-                bias: float = 1.0, 
-                interleaved: bool = True, 
-                dependencies=[], 
+                *,
+                dim: int = -1,
+                alpha: float = 1.702,
+                limit: float = 7.0,
+                bias: float = 1.0,
+                interleaved: bool = True,
+                dependencies=[],
                 node_name=None):
     """REG_OP(ClippedSwiglu)\n
     .INPUT(x, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))\n
@@ -81478,8 +81656,8 @@ def ClippedSwiglu(x: Tensor,
 
     # process attrs
     op.attr["dim"].i = dim
-    op.attr["alpha"].f = float(alpha)      
-    op.attr["limit"].f = float(limit)  
+    op.attr["alpha"].f = float(alpha)
+    op.attr["limit"].f = float(limit)
     op.attr["bias"].f = float(bias)
     op.attr["interleaved"].b = interleaved
 
@@ -81490,6 +81668,51 @@ def ClippedSwiglu(x: Tensor,
     output_index += 1
 
     return y
+
+
+@auto_convert_to_tensor([True, True], [False, False])
+def AttentionUpdate(lse: List[Tensor], go: List[Tensor], *, update_type: int, sp: int, dependencies=[], node_name=None):
+    """REG_OP(AttentionUpdate)\n
+    .DYNAMIC_INPUT(lse, TensorType({DT_FLOAT}))\n
+    .DYNAMIC_INPUT(go, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
+    .OUTPUT(output, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
+    .OUTPUT(lse_m, TensorType({DT_FLOAT}))\n
+    .REQUIRED_ATTR(update_type, Int)\n
+    .REQUIRED_ATTR(sp, Int)\n
+    """
+
+    # process inputs
+    inputs = {
+        "lse": lse,
+        "go": go,
+    }
+
+    # process attrs
+    attrs = {
+        "update_type": attr.Int(update_type),
+        "sp": attr.Int(sp),
+    }
+
+    # process outputs
+    outputs = [
+    "output",
+    "lse_m",
+    ]
+
+    return ge_op(
+        op_type="AttentionUpdate",
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
+        dependencies=dependencies,
+        ir=IrDef("AttentionUpdate") \
+        .dynamic_input("lse", "DT_FLOAT") \
+        .dynamic_input("go", "DT_FLOAT, DT_FLOAT16, DT_BF16") \
+        .required_attr("update_type", attr.Int) \
+        .required_attr("sp", attr.Int) \
+        .output("output" , "DT_FLOAT, DT_FLOAT16, DT_BF16") \
+        .output("lse_m" , "DT_FLOAT")
+    )
 
 
 @auto_convert_to_tensor([False], [False], inputs_tensor_type=[TensorType.TT_ALL])
@@ -81617,7 +81840,7 @@ def MoeReRouting(tokens: Tensor,
         op.input.append('')
         op.input_desc.add().CopyFrom(get_invalid_desc())
         op.input_desc[-1].name = "per_token_scales"
-    
+
     # process attrs
     op.attr["expert_token_num_type"].i = expert_token_num_type
     op.attr["idx_type"].i = idx_type
@@ -81901,19 +82124,19 @@ def AlltoAllvGroupedMatMul(gmm_x: Tensor, gmm_weight: Tensor,
 
 
 # This api is auto-generated from IR MoeUpdateExpert
-@auto_convert_to_tensor([False, False, False, False, False], [False, False, True, True, True], 
-                        inputs_tensor_type=[TensorType.TT_INDEX_NUMBER, TensorType.TT_UNKNOWN, TensorType.TT_UNKNOWN, 
+@auto_convert_to_tensor([False, False, False, False, False], [False, False, True, True, True],
+                        inputs_tensor_type=[TensorType.TT_INDEX_NUMBER, TensorType.TT_UNKNOWN, TensorType.TT_UNKNOWN,
                         TensorType.TT_UNKNOWN, TensorType.TT_UNKNOWN])
-def MoeUpdateExpert(expert_ids: Tensor, 
-                    eplb_table: Tensor, 
-                    expert_scales: Optional[Tensor], 
-                    pruning_threshold: Optional[Tensor], 
-                    active_mask: Optional[Tensor], 
-                    *, 
-                    local_rank_id: int = -1, 
-                    world_size: int = -1, 
-                    balance_mode: int = 0, 
-                    dependencies=[], 
+def MoeUpdateExpert(expert_ids: Tensor,
+                    eplb_table: Tensor,
+                    expert_scales: Optional[Tensor],
+                    pruning_threshold: Optional[Tensor],
+                    active_mask: Optional[Tensor],
+                    *,
+                    local_rank_id: int = -1,
+                    world_size: int = -1,
+                    balance_mode: int = 0,
+                    dependencies=[],
                     node_name=None):
     """REG_OP(MoeUpdateExpert)\n
     .INPUT(expert_ids, TensorType({DT_INT32, DT_INT64}))\n
@@ -82004,7 +82227,7 @@ def RecurrentGatedDeltaRule(
     .DATATYPE(T3, TensorType({DT_FLOAT}))\n
     .OP_END_FACTORY_REG(RecurrentGatedDeltaRule)
     """
-    
+
     op = get_default_ge_graph().op.add()
     op.type = "RecurrentGatedDeltaRule"
     op.name = next_unique_name(node_name, "RecurrentGatedDeltaRule")
@@ -82051,7 +82274,7 @@ def RecurrentGatedDeltaRule(
 
 
 # This api is auto-generated from IR GroupedMatmulSwigluQuant
-@auto_convert_to_tensor([False, False, False, True, True, True, False, False], 
+@auto_convert_to_tensor([False, False, False, True, True, True, False, False],
                         [False, False, False, False, False, False, True, True])
 def GroupedMatmulSwigluQuantV2(x: Tensor,
                                x_scale: Tensor,
@@ -82065,7 +82288,7 @@ def GroupedMatmulSwigluQuantV2(x: Tensor,
                                dequant_mode: int = 0,
                                dequant_dtype: int = 0,
                                quant_mode: int = 0,
-                               quant_dtype: int = 0,
+                               quant_dtype: int = 1,
                                transpose_weight: bool = False,
                                group_list_type: int = 0,
                                tuning_config: List[int] = [0],
@@ -82074,16 +82297,16 @@ def GroupedMatmulSwigluQuantV2(x: Tensor,
     """REG_OP(GroupedMatmulSwigluQuantV2)\n
     .INPUT(x, TensorType({DT_INT8}))\n
     .INPUT(x_scale, TensorType({DT_FLOAT}))\n
-    .INPUT(group_list, TensorType({DT_INT64}))\n    
+    .INPUT(group_list, TensorType({DT_INT64}))\n
     .DYNAMIC_INPUT(weight, TensorType({DT_INT8}))\n
     .DYNAMIC_INPUT(weight_scale, TensorType({DT_FLOAT}))\n
     .DYNAMIC_INPUT(weight_assist_matrix, TensorType({DT_FLOAT}))\n
-    .OPTIONAL_INPUT(bias, TensorType({DT_INT8}))\n      
+    .OPTIONAL_INPUT(bias, TensorType({DT_INT8}))\n
     .DYNAMIC_INPUT(smooth_scale, TensorType({DT_FLOAT}))\n
     .ATTR(dequant_mode, Int, 0)\n
     .ATTR(dequant_dtype, Int, 0)\n
     .ATTR(quant_mode, Int, 0)\n
-    .ATTR(quant_dtype, Int, 0)\n
+    .ATTR(quant_dtype, Int, 1)\n
     .ATTR(transpose_weight, Bool, false)\n
     .ATTR(group_list_type, Int, 0)\n
     .ATTR(tuning_config, ListInt, {0})\n
@@ -82124,28 +82347,28 @@ def GroupedMatmulSwigluQuantV2(x: Tensor,
         outputs=outputs,
         dependencies=dependencies,
         ir=IrDef("GroupedMatmulSwigluQuantV2")\
-        .input("x", "DT_INT8")\
-        .input("x_scale", "DT_FLOAT")\
+        .input("x", "DT_INT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_FLOAT4_E2M1, DT_FLOAT4_E1M2")\
+        .input("x_scale", "DT_FLOAT, DT_FLOAT8_E8M0")\
         .input("group_list", "DT_INT64")\
-        .dynamic_input("weight", "DT_INT8")\
-        .dynamic_input("weight_scale", "DT_FLOAT")\
+        .dynamic_input("weight", "DT_INT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_FLOAT4_E2M1, DT_FLOAT4_E1M2")\
+        .dynamic_input("weight_scale", "DT_FLOAT, DT_FLOAT8_E8M0")\
         .dynamic_input("weight_assist_matrix", "DT_FLOAT")\
         .optional_input("bias", "DT_FLOAT")\
         .optional_input("smooth_scale", "DT_FLOAT")\
         .attr("dequant_mode", attr.Int(0))\
         .attr("dequant_dtype", attr.Int(0))\
         .attr("quant_mode", attr.Int(0))\
-        .attr("quant_dtype", attr.Int(0))\
+        .attr("quant_dtype", attr.Int(1))\
         .attr("transpose_weight", attr.Bool(False))\
         .attr("group_list_type", attr.Int(0))\
         .attr("tuning_config", attr.ListInt([0]))\
-        .output("y", "DT_INT8")\
-        .output("y_scale", "DT_FLOAT")
+        .output("y", "DT_INT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_FLOAT4_E2M1, DT_FLOAT4_E1M2")\
+        .output("y_scale", "DT_FLOAT, DT_FLOAT8_E8M0")
     )
 
 
 # This api is auto-generated from IR AddRmsNormDynamicQuant
-@auto_convert_to_tensor([False, False, False, False, False, False], 
+@auto_convert_to_tensor([False, False, False, False, False, False],
                         [False, False, False, True, True, True])
 def AddRmsNormDynamicQuant(x1: Tensor,
                            x2: Tensor,
@@ -82223,7 +82446,7 @@ def AddRmsNormDynamicQuant(x1: Tensor,
 
 
 # This api is auto-generated from IR AddRmsNormCast
-@auto_convert_to_tensor([False, False, False], 
+@auto_convert_to_tensor([False, False, False],
                         [False, False, False])
 def AddRmsNormCast(x1: Tensor,
                    x2: Tensor,
@@ -82464,3 +82687,208 @@ def QuantGroupedMatmulInplaceAdd(x1: Tensor, x2: Tensor, scale2: Tensor, group_l
 
     # return outputs
     return y
+
+
+# This api is auto-generated from IR AttentionToFFN
+@auto_convert_to_tensor([False, False, False, False, False, False, False, False], [False, False, False, False, False, False, True, True])
+def AttentionToFFN(x: Tensor, session_id: Tensor, micro_batch_id: Tensor, layer_id: Tensor,
+                   expert_ids: Tensor, expert_rank_table: Tensor, scales: Optional[Tensor], active_mask: Optional[Tensor],
+                   *,
+                   group: str, world_size: int, ffn_token_info_table_shape: List[int], ffn_token_data_shape: List[int],
+                   attn_token_info_table_shape: List[int], moe_expert_num: int, quant_mode: int = 0,
+                   sync_flag: int = 0, ffn_start_rank_id: int = 0,
+                   dependencies=[], node_name=None):
+    """REG_OP(AttentionToFFN)\n
+    .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .INPUT(session_id, TensorType({DT_INT32}))\n
+    .INPUT(micro_batch_id, TensorType({DT_INT32}))\n
+    .INPUT(layer_id, TensorType({DT_INT32}))\n
+    .INPUT(expert_ids, TensorType({DT_INT32}))\n
+    .INPUT(expert_rank_table, TensorType({DT_INT32}))\n
+    .OPTIONAL_INPUT(scales, TensorType({DT_FLOAT32}))\n
+    .OPTIONAL_INPUT(active_mask, TensorType({DT_BOOL}))\n
+    .REQUIRED_ATTR(group, String)\n
+    .REQUIRED_ATTR(world_size, Int)\n
+    .REQUIRED_ATTR(ffn_token_info_table_shape, ListInt)\n
+    .REQUIRED_ATTR(ffn_token_data_shape, ListInt)\n
+    .REQUIRED_ATTR(attn_token_info_table_shape, ListInt)\n
+    .REQUIRED_ATTR(moe_expert_num, Int)\n
+    .ATTR(quant_mode, Int, 0)\n
+    .ATTR(sync_flag, Int, 0)\n
+    .ATTR(ffn_start_rank_id, Int, 0)\n
+    """
+
+    # process inputs
+    inputs = {
+        "x": x,
+        "session_id": session_id,
+        "micro_batch_id": micro_batch_id,
+        "layer_id": layer_id,
+        "expert_ids": expert_ids,
+        "expert_rank_table": expert_rank_table,
+        "scales": scales,
+        "active_mask": active_mask,
+    }
+
+    # process attrs
+    attrs = {
+        "group": attr.Str(group),
+        "world_size": attr.Int(world_size),
+        "ffn_token_info_table_shape": attr.ListInt(ffn_token_info_table_shape),
+        "ffn_token_data_shape": attr.ListInt(ffn_token_data_shape),
+        "attn_token_info_table_shape": attr.ListInt(attn_token_info_table_shape),
+        "moe_expert_num": attr.Int(moe_expert_num),
+        "quant_mode": attr.Int(quant_mode),
+        "sync_flag": attr.Int(sync_flag),
+        "ffn_start_rank_id": attr.Int(ffn_start_rank_id),
+    }
+
+    # process outputs
+    outputs = [
+    ]
+
+    return ge_op(
+        op_type="AttentionToFFN",
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
+        dependencies=dependencies,
+        ir=IrDef("AttentionToFFN") \
+        .input("x", "DT_FLOAT16, DT_BF16") \
+        .input("session_id", "DT_INT32") \
+        .input("micro_batch_id", "DT_INT32") \
+        .input("layer_id", "DT_INT32") \
+        .input("expert_ids", "DT_INT32") \
+        .input("expert_rank_table", "DT_INT32") \
+        .optional_input("scales", "DT_FLOAT32") \
+        .optional_input("active_mask", "DT_BOOL") \
+        .required_attr("group", attr.Str) \
+        .required_attr("world_size", attr.Int) \
+        .required_attr("ffn_token_info_table_shape", attr.ListInt) \
+        .required_attr("ffn_token_data_shape", attr.ListInt) \
+        .required_attr("attn_token_info_table_shape", attr.ListInt) \
+        .required_attr("moe_expert_num", attr.Int) \
+        .attr("quant_mode", attr.Int(0)) \
+        .attr("sync_flag", attr.Int(0)) \
+        .attr("ffn_start_rank_id", attr.Int(0))
+    )
+
+
+# This api is auto-generated from IR FFNToAttention
+@auto_convert_to_tensor([False, False, False, False, False, False, False], [False, False, False, False, False, False, True])
+def FFNToAttention(x: Tensor, session_ids: Tensor, micro_batch_ids: Tensor, token_ids: Tensor,
+                   expert_offsets: Tensor, actual_token_num: Tensor, attn_rank_table: Optional[Tensor],
+                   *,
+                   group: str, world_size: int, token_info_table_shape: List[int], token_data_shape: List[int],
+                   dependencies=[], node_name=None):
+    """REG_OP(FFNToAttention)\n
+    .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .INPUT(session_ids, TensorType({DT_INT32}))\n
+    .INPUT(micro_batch_ids, TensorType({DT_INT32}))\n
+    .INPUT(token_ids, TensorType({DT_INT32}))\n
+    .INPUT(expert_offsets, TensorType({DT_INT32}))\n
+    .INPUT(actual_token_num, TensorType({DT_INT64}))\n
+    .OPTIONAL_INPUT(attn_rank_table, TensorType({DT_INT32}))\n
+    .REQUIRED_ATTR(group, String)\n
+    .REQUIRED_ATTR(world_size, Int)\n
+    .REQUIRED_ATTR(token_info_table_shape, ListInt)\n
+    .REQUIRED_ATTR(token_data_shape, ListInt)\n
+    """
+
+    # process inputs
+    inputs = {
+        "x": x,
+        "session_ids": session_ids,
+        "micro_batch_ids": micro_batch_ids,
+        "token_ids": token_ids,
+        "expert_offsets": expert_offsets,
+        "actual_token_num": actual_token_num,
+        "attn_rank_table": attn_rank_table,
+    }
+
+    # process attrs
+    attrs = {
+        "group": attr.Str(group),
+        "world_size": attr.Int(world_size),
+        "token_info_table_shape": attr.ListInt(token_info_table_shape),
+        "token_data_shape": attr.ListInt(token_data_shape),
+    }
+
+    # process outputs
+    outputs = [
+    ]
+
+    return ge_op(
+        op_type="FFNToAttention",
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
+        dependencies=dependencies,
+        ir=IrDef("FFNToAttention") \
+        .input("x", "DT_FLOAT16, DT_BF16") \
+        .input("session_ids", "DT_INT32") \
+        .input("micro_batch_ids", "DT_INT32") \
+        .input("token_ids", "DT_INT32") \
+        .input("expert_offsets", "DT_INT32") \
+        .input("actual_token_num", "DT_INT64") \
+        .optional_input("attn_rank_table", "DT_INT32") \
+        .required_attr("group", attr.Str) \
+        .required_attr("world_size", attr.Int) \
+        .required_attr("token_info_table_shape", attr.ListInt) \
+        .required_attr("token_data_shape", attr.ListInt)
+    )
+
+
+# This api is auto-generated from IR DynamicMxQuantWithDualAxis
+@auto_convert_to_tensor([False], [False])
+def DynamicMxQuantWithDualAxis(x: Tensor,
+                               *,
+                               round_mode: str = "rint",
+                               dst_type: int = 40,
+                               scale_alg: int = 0,
+                               dependencies=[],
+                               node_name=None):
+    """REG_OP(DynamicMxQuantWithDualAxis)\n
+    .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .OUTPUT(y1, TensorType({DT_FLOAT4_E2M1, DT_FLOAT4_E1M2, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2}))\n
+    .OUTPUT(mxscale1, TensorType({DT_FLOAT8_E8M0}))\n
+    .OUTPUT(y2, TensorType({DT_FLOAT4_E2M1, DT_FLOAT4_E1M2, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2}))\n
+    .OUTPUT(mxscale2, TensorType({DT_FLOAT8_E8M0}))\n
+    .ATTR(round_mode, String, "rint")\n
+    .ATTR(dst_type, Int, DT_FLOAT4_E2M1)\n
+    .ATTR(scale_alg, Int, 0)\n
+    """
+    op = get_default_ge_graph().op.add()
+    op.type = "DynamicMxQuantWithDualAxis"
+    op.name = next_unique_name(node_name, "DynamicMxQuantWithDualAxis")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    op.input.append(x.tensor)
+    op.input_desc.add().CopyFrom(x.desc)
+    op.input_desc[-1].name = "x"
+
+    # process attrs
+    op.attr["round_mode"].s = compat_as_bytes(round_mode)
+    op.attr["dst_type"].i = dst_type
+    op.attr["scale_alg"].i = scale_alg
+
+    # process outputs
+    output_index = 0
+    op.output_desc.add().name = "y1"
+    y1 = Tensor(op, output_index)
+    output_index += 1
+    op.output_desc.add().name = "mxscale1"
+    mxscale1 = Tensor(op, output_index)
+    output_index += 1
+    op.output_desc.add().name = "y2"
+    y2 = Tensor(op, output_index)
+    output_index += 1
+    op.output_desc.add().name = "mxscale2"
+    mxscale2 = Tensor(op, output_index)
+    output_index += 1
+
+    return y1, mxscale1, y2, mxscale2

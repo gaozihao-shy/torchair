@@ -1,9 +1,17 @@
+from contextlib import contextmanager
 from dataclasses import dataclass, asdict, field
-from typing import List, Optional, Callable, Any, Dict, Tuple, Union
+import time
+from typing import List, Optional, Callable, Any, Dict, Tuple, Union, Set
 import weakref
+import sys
+import operator
 
 import torch
 from torch.types import Device, Number
+from torch.fx import Graph, GraphModule, Node
+
+from torchair.core.utils import logger
+from torchair.ge._ge_graph import Format
 
 
 class WeakRef:
@@ -41,6 +49,7 @@ class LazyMessage:
     The LazyMessage class is designed to delay the execution of a function
     and obtain its string representation when needed.
     """
+
     def __init__(self, func, *args, **kwargs):
         self.func = func
         self.args = args
@@ -65,6 +74,7 @@ class TensorMetadata:
     data_ptr: Any
     storage_offset: int
     device: Device
+    npu_format: int
     layout: Optional[torch.layout] = torch.strided
     memory_format: Optional[torch.memory_format] = torch.contiguous_format
     requires_grad: Optional[bool] = False
@@ -87,7 +97,9 @@ class GraphMeta:
     userinputs_weakref: Dict[int, WeakRef] = field(default_factory=dict)
     captured_parameter: Dict[int, int] = field(default_factory=dict)
     captured_mutated_inputs: Dict[int, int] = field(default_factory=dict)
+    captured_userinput_ref_with_output: Dict[int, int] = field(default_factory=dict)
     retained_userinputs: Dict[int, Any] = field(default_factory=dict)
+    captured_output_idx_ref_with_userinput: Set[int] = field(default_factory=set)
     retained_outputs: List[torch.Tensor] = None
 
 
@@ -95,8 +107,16 @@ def get_tensor_metadata(x):
     """
     Just record meta data for a pytorch tensor object.
     """
-
     if isinstance(x, torch.Tensor):
+        npu_format = Format.FORMAT_ND.value
+        torch_npu_module = sys.modules.get('torch_npu', None)
+        if torch_npu_module is None:
+            logger.info(f'The internal format will only be enabled in a torch npu env.'
+                        'When there is no torch_npu in the env, set format tensormetadata to FORMAT_ND.')
+        else:
+            if x.is_npu:
+                npu_format = torch_npu_module.get_npu_format(x)
+
         return TensorMetadata(
             size=x.shape,
             stride=x.stride(),
@@ -105,6 +125,7 @@ def get_tensor_metadata(x):
             data_ptr=x.untyped_storage().data_ptr(),
             storage_offset=x.storage_offset(),
             device=x.device,
+            npu_format=npu_format,
             layout=x.layout,
             requires_grad=x.requires_grad,
         )
@@ -179,3 +200,228 @@ def debug_mem_state() -> str:
             seg.append(tmp)
     seg_str = "\n".join([str(seg_iter) for seg_iter in seg])
     return "\n" + seg_str
+
+
+@contextmanager
+def timer(prefix: str):
+    start_time = time.time()
+    yield
+    logger.info("%s took %.6f [s]", prefix, time.time() - start_time)
+
+
+_BASE_FORMAT_GET = {
+    Format.FORMAT_NCHW.value,
+    Format.FORMAT_NHWC.value,
+    Format.FORMAT_ND.value,
+    Format.FORMAT_NCDHW.value
+}
+
+
+def is_inputs_base_format(tensor_list: List[torch.Tensor]) -> bool:
+    for tensor_i in tensor_list:
+        if not is_op_input_base_format(tensor_i):
+            return False
+    return True
+
+
+def is_op_input_base_format(tensor) -> bool:
+    if tensor.is_cpu:
+        return True
+    if 'torch_npu' not in sys.modules:
+        logger.info(f'The internal format will only be enabled in a torch npu env.'
+                    'When there is no torch_npu in the env, skip internal format check.')
+        return False
+    torch_npu_module = sys.modules['torch_npu']
+    npu_format = torch_npu_module.get_npu_format(tensor)
+    if npu_format not in _BASE_FORMAT_GET:
+        return False
+    return True
+
+
+def _is_copy_node(node: Node) -> bool:
+    """Check if a node is a copy_ node."""
+    return (
+        node.op == "call_function" 
+        and node.target == torch.ops.aten.copy_.default
+    )
+
+
+def _get_getitem_users_for_output(node: Node, output_idx: int, min_node_idx: Optional[int] = None) -> List[Node]:
+    """
+    Get all users of getitem nodes that extract a specific output index from a node.
+    
+    For multi-reinplace intermediate nodes, functionalized ops use getitem to access outputs.
+    This function finds all getitem(node, output_idx) nodes and returns their users.
+    
+    Args:
+        node: The functionalized node whose outputs are accessed via getitem
+        output_idx: The output index to find getitem nodes for
+        min_node_idx: Optional minimum node index to filter users (only include users with node_idx > min_node_idx)
+    
+    Returns:
+        List of user nodes of the getitem nodes
+    """
+    users = []
+    for user in node.users:
+        if user.target == operator.getitem and len(user.args) > 1:
+            getitem_output_idx = user.args[1]
+            if getitem_output_idx == output_idx:
+                # This getitem extracts the output corresponding to output_idx
+                for getitem_user in user.users:
+                    if getitem_user.target == torch.ops.aten.copy_.default:
+                        continue
+                    if min_node_idx is None or getitem_user.meta.get("node_idx", -1) > min_node_idx:
+                        users.append(getitem_user)
+    return users
+
+
+def get_inplace_op_mutated_input_users(
+    original_node: Union[Node, List[Node]],
+    mutated_input_indices: Union[Node, List[int]],
+) -> Union[List[Node], List[List[Node]]]:
+    """
+    Returns all downstream users of the mutated input nodes from an in-place operation.
+
+    For each specified input index that is mutated by the in-place operation,
+    collects all subsequent nodes in the graph that consume the mutated value
+    (including indirect users through intermediate nodes).
+
+    Args:
+        original_node: The original functionalized node that will be reinplaced,
+                              or the mutated argument node for auto_functionalize.
+        mutated_input_indices: List of indices pointing to which inputs will be mutated.
+                               If None, original_node is treated as a single node
+                               and its users are returned.
+
+    Returns:
+        List of user node lists if mutated_input_indices is provided,
+        otherwise returns a single list of user nodes.
+    """
+    # Handle single node case (for auto_functionalize)
+    if isinstance(mutated_input_indices, Node):
+        return _collect_single_node_users(mutated_input_indices)
+    
+    # Handle multiple nodes case (for regular reinplace checks)
+    all_inputs_users = []
+    
+    # For multi-reinplace intermediate nodes, we need to find users of getitem nodes
+    # because functionalized ops output getitem(functional_op, output_index) instead of using inputs directly
+    # For intermediate nodes (not graph inputs), the actual usage is through getitem(functional_op, output_index)
+    # We need to calculate output indices and find corresponding getitem nodes
+    try:
+        from torch.utils import _pytree as pytree
+        node_flattened = pytree.tree_leaves(original_node.meta.get("fake_result", []))
+        total_outputs = len(node_flattened)
+        n_inplace = len(mutated_input_indices)
+        output_indices = list(range(total_outputs - n_inplace, total_outputs))
+        input_output_map = dict(zip(mutated_input_indices, output_indices))
+    except Exception:
+        # Fallback: use original logic if we can't calculate output indices
+        input_output_map = {}
+    
+    for idx in mutated_input_indices:
+        if idx >= len(original_node.args):
+            logger.warning("Input index %d out of range for node %s", idx, original_node.name)
+            continue
+        
+        input_node = original_node.args[idx]
+        users = _collect_single_node_users(input_node)
+
+        # For intermediate nodes, find getitem nodes that extract the corresponding output
+        # This is the key fix: functionalized multi-reinplace ops use getitem to access outputs
+        if idx in input_output_map:
+            output_idx = input_output_map[idx]
+            # Find getitem(original_node, output_idx) nodes and collect their users
+            getitem_users = _get_getitem_users_for_output(original_node, output_idx)
+            users.extend(getitem_users)
+        
+        all_inputs_users.append(users)
+    
+    return all_inputs_users
+
+
+def _collect_single_node_users(input_node: Node) -> List[Node]:
+    """
+    Collects all subsequent nodes in the graph that consume the mutated value
+    (including indirect users through intermediate nodes).
+    """
+    users = []
+    copy_node = None
+    
+    # part 1: all users of input node
+    # Collect non-copy users of the input node
+    for user in input_node.users:
+        if _is_copy_node(user):
+            # user copy_ will be replace by input
+            copy_node = user
+            continue
+        users.append(user)
+    
+    # part 2: all users of functionalized op output
+    # Only when multi reinplace is need,
+    # because functionalized op output(get_item) will be replace by input only in multi reinplace case.
+    if copy_node is not None:
+        # Collect non-copy users of the functionalized output
+        if len(copy_node.args) > 1 and copy_node.args[1].target == operator.getitem:
+            getitem_node = copy_node.args[1]
+            for candidate in getitem_node.users:
+                if candidate != copy_node:
+                    # user copy_ will be replace by input
+                    users.append(candidate)
+        
+        # part 3: all users of copy_. Collect users of the copy node itself
+        users.extend(copy_node.users)
+    
+    return users
+
+
+class ReinplaceStreamChecker:
+    """Unified handler for reinplace operation stream checking."""
+    
+    def __init__(self):
+        pass
+
+    def check_single_reinplace(self, node: torch.fx.Node) -> bool:
+        """Check stream consistency for single-input reinplace operations."""
+        return self._check_reinplace_streams(node, [0])
+    
+    def check_multi_reinplace(self, node: torch.fx.Node) -> bool:
+        """Check stream consistency for multi-input reinplace operations."""
+        from torchair._acl_concrete_graph.graph_pass import inplaceable_npu_ops
+        inplace_op = inplaceable_npu_ops.get(node.target)
+        if inplace_op is None:
+            return False
+        return self._check_reinplace_streams(node, inplace_op.mutated_arg)
+    
+    def check_auto_functionalize(self, node: torch.fx.Node, mutated_arg: torch.fx.Node) -> bool:
+        """Check stream consistency for auto_functionalize scenarios."""
+        # Use unified user collection interface
+        users = get_inplace_op_mutated_input_users(node, mutated_arg)
+        return self._verify_and_log(node, users, "multi_stream_auto_functionalize")
+    
+    def _check_reinplace_streams(self, node: torch.fx.Node, input_indices: List[int]) -> bool:
+        """Internal method: Check stream consistency for specified input indices."""
+        all_inputs_users = get_inplace_op_mutated_input_users(node, input_indices)
+        check_name = "multi_stream_single_reinplace" if len(input_indices) == 1 else "multi_stream_multi_reinplace"
+        logger.debug(f"[Reinplace check_reinplace_streams]Check Node:{node.name} "
+                     f"with inplace args indices:{input_indices}, which are {[node.args[i] for i in input_indices]} "
+                     f"has all_inputs_users:{all_inputs_users} respectively.")
+        for users in all_inputs_users:
+            if not self._verify_and_log(node, users, check_name):
+                return False
+        return True
+    
+    def _verify_and_log(self, node: Node, users: List[Node], check_name: str) -> bool:
+        """Verify if user nodes are on the same stream and log the result."""
+        from torchair._utils.graph_utils import verify_nodes_on_same_stream
+        
+        if verify_nodes_on_same_stream(users):
+            logger.debug("[%s]Current node: %s, type: %s check no multi stream users success for reinplace. "
+                 "The users of the mutated input node did not have multiple streams.", check_name,
+                 node.name, node.target)
+            return True
+        else:
+            logger.debug("[%s]Current node: %s, type: %s check no multi stream users failed for reinplace. "
+                     "The users of the mutated input node have multiple streams. All the users are %s.", check_name,
+                     node.name, node.target, users)
+            return False

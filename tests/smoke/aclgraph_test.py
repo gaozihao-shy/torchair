@@ -585,8 +585,8 @@ class AclgraphTest(unittest.TestCase):
             f"not found in logs: {cm.output}"
         )
         self.assertTrue(
-            any("'activate_num': 5" in log for log in cm.output),
-            f"Expected DEBUG ''activate_num': 5'"
+            any("'activate_num': 4" in log for log in cm.output),
+            f"Expected DEBUG ''activate_num': 4'"
             f"not found in logs: {cm.output}"
         )
 
@@ -614,10 +614,11 @@ class AclgraphTest(unittest.TestCase):
             f"not found in logs: {cm.output}"
         )
         self.assertTrue(
-            any("'activate_num': 9" in log for log in cm.output),
-            f"Expected DEBUG ''activate_num': 9'"
+            any("'activate_num': 7" in log for log in cm.output),
+            f"Expected DEBUG ''activate_num': 7'"
             f"not found in logs: {cm.output}"
         )
+        del graph_res1
         del graph_res2
         del graph_res3
         with self.assertLogs(logger, level="DEBUG") as cm:
@@ -625,10 +626,10 @@ class AclgraphTest(unittest.TestCase):
             # recapture
             graph_res4 = compiled_model1(query_prefill_, query_, key, value_, scale, length_new, length2_new,
                                          lengthq_new, narrow_start, x)
-        self.assertTrue(
+        self.assertFalse(
             any("The current AclGraph needs to be recaptured" in log for log in cm.output),
-            f"Expected DEBUG 'The current AclGraph needs to be recaptured'"
-            f"not found in logs: {cm.output}"
+            f"Not Expected DEBUG 'The current AclGraph needs to be recaptured'"
+            f"found in logs: {cm.output}"
         )
         self.assertTrue(
             any("After capturing fx_graph" in log for log in cm.output),
@@ -636,8 +637,8 @@ class AclgraphTest(unittest.TestCase):
             f"not found in logs: {cm.output}"
         )
         self.assertTrue(
-            any("'activate_num': 9" in log for log in cm.output),
-            f"Expected DEBUG ''activate_num': 9'"
+            any("'activate_num': 4" in log for log in cm.output),
+            f"Expected DEBUG ''activate_num': 4'"
             f"not found in logs: {cm.output}"
         )
 
@@ -750,6 +751,7 @@ class AclgraphTest(unittest.TestCase):
             f"Expected DEBUG ''activate_num': 6'"
             f"not found in logs: {cm.output}"
         )
+        del graph_res1
         del graph_res2
         del graph_res3
         with self.assertLogs(logger, level="DEBUG") as cm:
@@ -757,10 +759,10 @@ class AclgraphTest(unittest.TestCase):
             # recapture
             graph_res4 = compiled_model1(query_prefill_, query_, key, value_, scale, length_new, length2_new,
                                          lengthq_new, narrow_start, x)
-        self.assertTrue(
+        self.assertFalse(
             any("The current AclGraph needs to be recaptured" in log for log in cm.output),
-            f"Expected DEBUG 'The current AclGraph needs to be recaptured'"
-            f"not found in logs: {cm.output}"
+            f"Not Expected DEBUG 'The current AclGraph needs to be recaptured'"
+            f"found in logs: {cm.output}"
         )
         self.assertTrue(
             any("After capturing fx_graph" in log for log in cm.output),
@@ -768,8 +770,8 @@ class AclgraphTest(unittest.TestCase):
             f"not found in logs: {cm.output}"
         )
         self.assertTrue(
-            any("'activate_num': 6" in log for log in cm.output),
-            f"Expected DEBUG ''activate_num': 6'"
+            any("'activate_num': 3" in log for log in cm.output),
+            f"Expected DEBUG ''activate_num': 3'"
             f"not found in logs: {cm.output}"
         )
 
@@ -848,8 +850,8 @@ class AclgraphTest(unittest.TestCase):
             f"not found in logs: {cm.output}"
         )
         self.assertTrue(
-            any("'activate_num': 5" in log for log in cm.output),
-            f"Expected DEBUG ''activate_num': 5'"
+            any("'activate_num': 4" in log for log in cm.output),
+            f"Expected DEBUG ''activate_num': 4'"
             f"not found in logs: {cm.output}"
         )
 
@@ -877,10 +879,11 @@ class AclgraphTest(unittest.TestCase):
             f"not found in logs: {cm.output}"
         )
         self.assertTrue(
-            any("'activate_num': 9" in log for log in cm.output),
-            f"Expected DEBUG ''activate_num': 9'"
+            any("'activate_num': 7" in log for log in cm.output),
+            f"Expected DEBUG ''activate_num': 7'"
             f"not found in logs: {cm.output}"
         )
+        del graph_res1
         del graph_res2
         del graph_res3
         with self.assertLogs(logger, level="DEBUG") as cm:
@@ -888,19 +891,19 @@ class AclgraphTest(unittest.TestCase):
             # recapture
             graph_res4 = compiled_model1(query_prefill_, query_, key, value_, scale, length_new, length2_new,
                                          lengthq_new, narrow_start, x)
-        self.assertTrue(
+        self.assertFalse(
             any("The current AclGraph needs to be recaptured" in log for log in cm.output),
             f"Expected DEBUG 'The current AclGraph needs to be recaptured'"
             f"not found in logs: {cm.output}"
         )
         self.assertTrue(
             any("After capturing fx_graph" in log for log in cm.output),
-            f"Expected DEBUG 'After capturing fx_graph'"
-            f"not found in logs: {cm.output}"
+            f"Not Expected DEBUG 'After capturing fx_graph'"
+            f"found in logs: {cm.output}"
         )
         self.assertTrue(
-            any("'activate_num': 9" in log for log in cm.output),
-            f"Expected DEBUG ''activate_num': 9'"
+            any("'activate_num': 4" in log for log in cm.output),
+            f"Expected DEBUG ''activate_num': 4'"
             f"not found in logs: {cm.output}"
         )
 
@@ -1013,6 +1016,7 @@ class AclgraphTest(unittest.TestCase):
             f"Expected DEBUG ''activate_num': 6'"
             f"not found in logs: {cm.output}"
         )
+        del graph_res1
         del graph_res2
         del graph_res3
         with self.assertLogs(logger, level="DEBUG") as cm:
@@ -1020,10 +1024,10 @@ class AclgraphTest(unittest.TestCase):
             # recapture
             graph_res4 = compiled_model1(query_prefill_, query_, key, value_, scale, length_new, length2_new,
                                          lengthq_new, narrow_start, x)
-        self.assertTrue(
+        self.assertFalse(
             any("The current AclGraph needs to be recaptured" in log for log in cm.output),
-            f"Expected DEBUG 'The current AclGraph needs to be recaptured'"
-            f"not found in logs: {cm.output}"
+            f"Not Expected DEBUG 'The current AclGraph needs to be recaptured'"
+            f"found in logs: {cm.output}"
         )
         self.assertTrue(
             any("After capturing fx_graph" in log for log in cm.output),
@@ -1031,8 +1035,8 @@ class AclgraphTest(unittest.TestCase):
             f"not found in logs: {cm.output}"
         )
         self.assertTrue(
-            any("'activate_num': 6" in log for log in cm.output),
-            f"Expected DEBUG ''activate_num': 6'"
+            any("'activate_num': 3" in log for log in cm.output),
+            f"Expected DEBUG ''activate_num': 3'"
             f"not found in logs: {cm.output}"
         )
 
@@ -1115,8 +1119,8 @@ class AclgraphTest(unittest.TestCase):
             f"not found in logs: {cm.output}"
         )
         self.assertTrue(
-            any("'activate_num': 5" in log for log in cm.output),
-            f"Expected DEBUG ''activate_num': 5'"
+            any("'activate_num': 4" in log for log in cm.output),
+            f"Expected DEBUG ''activate_num': 4'"
             f"not found in logs: {cm.output}"
         )
 
@@ -1150,6 +1154,59 @@ class AclgraphTest(unittest.TestCase):
             f"not found in logs: {cm.output}"
         )
 
+    def test_aclgraph_static_kernel(self):
+        class Model1(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.linear1 = torch.nn.Linear(2, 2)
+                self.linear2 = torch.nn.Linear(2, 2)
+
+            def forward(self, x):
+                ln1 = self.linear1(x)
+                ln2 = self.linear2(x)
+                return ln1 + ln2
+
+        class Model2(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.linear1 = torch.nn.Linear(2, 2)
+                self.linear2 = torch.nn.Linear(2, 2)
+
+            def forward(self, x):
+                ln1 = self.linear1(x)
+                ln2 = self.linear2(x)
+                return ln1 + ln2
+
+        x = torch.randn(2,2).npu()
+        config = torchair.CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.experimental_config.aclgraph._aclnn_static_shape_kernel = True
+
+        npu_mode1 = Model1().npu()
+        npu_backend1 = torchair.get_npu_backend(compiler_config=config)
+        npu_mode1 = torch.compile(npu_mode1, fullgraph=True, backend=npu_backend1, dynamic=False)
+        with self.assertLogs(logger, level="DEBUG") as cm1:
+            _ = npu_mode1(x)
+        self.assertTrue(
+            any("reselect_static_kernel executed successfully" in log for log in cm1.output),
+            f"Expected DEBUG 'reselect_static_kernel executed successfully' "
+            f"not found in logs: {cm1.output}"
+        )
+
+        npu_mode2 = Model2().npu()
+        npu_backend2 = torchair.get_npu_backend(compiler_config=config)
+        npu_mode2 = torch.compile(npu_mode2, fullgraph=True, backend=npu_backend2, dynamic=False)
+        with self.assertLogs(logger, level="DEBUG") as cm2:
+            _ = npu_mode2(x)
+        self.assertTrue(
+            any(
+                "Static compilation skipped" in log
+                or "Using debug directory" in log
+                for log in cm2.output
+            ),
+            f"Expected DEBUG 'Static compilation skipped' or 'Using debug directory' "
+            f"not found in logs: {cm2.output}"
+        )
 
     def test_aclgraph_userinput_construct_in_share_memory_with_cache_compile(self):
         class RecaptureModel(torch.nn.Module):
@@ -1321,6 +1378,304 @@ class AclgraphTest(unittest.TestCase):
             f"not found in logs: {cm.output}"
         )
 
+    @unittest.skipIf('ATB_HOME_PATH' not in os.environ, 
+                    "_npu_paged_attention is unsupported without ATB_HOME_PATH environment variable")
+    def test_aclgraph_update_param_with__npu_paged_attention(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super(Model, self).__init__()
+
+            def forward(self, query, key_cache, value_cache, block_table, context_lens):
+                output = torch.zeros_like(query[:, :, :96])
+                torch_npu._npu_paged_attention(
+                    query=query, 
+                    key_cache=key_cache, 
+                    value_cache=value_cache,
+                    num_kv_heads=16,
+                    num_heads=32, 
+                    scale_value=0.38888,
+                    block_table=block_table,
+                    context_lens=context_lens,
+                    out=output,
+                )
+                return output + 1
+
+        from torch._dynamo import allow_in_graph
+        allow_in_graph(torch_npu._npu_paged_attention)
+        model = Model()
+
+        config = CompilerConfig()
+        config.mode = 'reduce-overhead'
+        npu_backend = torchair.get_npu_backend(compiler_config=config)
+        compiled_model = torch.compile(model, fullgraph=True, backend=npu_backend, dynamic=True)
+
+        num_blocks = 64
+        num_tokens = 2
+        block_size = 128
+        kv_heads = 16
+        head_size = 288
+        num_heads = 32
+        head_size_v = 96
+
+        import random
+        import numpy as np
+        query_np = np.random.uniform(-1, 1, (num_tokens, num_heads, head_size)).astype(np.float16)
+        key_cache_np = np.random.uniform(-1, 1, (num_blocks, block_size, kv_heads, head_size)).astype(np.float16)
+        value_cache_np = np.random.uniform(-1, 1, (num_blocks, block_size, kv_heads, head_size_v)).astype(np.float16)
+        max_blocks_per_seq = (1024 + block_size - 1) // block_size
+        block_table_np = np.array([
+            [random.randint(0, num_blocks - 1) for _ in range(max_blocks_per_seq)]
+            for _ in range(num_tokens)
+        ], dtype=np.int32)
+        context_lens_np = np.full(num_tokens, 128, dtype=np.int32)
+        context_lens_np_new = np.full(num_tokens, 512, dtype=np.int32)
+
+        query = torch.from_numpy(query_np).npu()
+        key_cache = torch.from_numpy(key_cache_np).npu()
+        value_cache = torch.from_numpy(value_cache_np).npu()
+        block_table = torch.from_numpy(block_table_np).npu()
+        context_lens = torch.from_numpy(context_lens_np)
+        context_lens_new = torch.from_numpy(context_lens_np_new)        
+
+        torch._dynamo.mark_static(query)
+        torch._dynamo.mark_static(key_cache)
+        torch._dynamo.mark_static(value_cache)
+        torch._dynamo.mark_static(block_table)
+
+        eager_res1 = model(query, key_cache, value_cache, block_table, context_lens)
+        eager_res2 = model(query, key_cache, value_cache, block_table, context_lens_new)
+
+        with self.assertLogs(logger, level="DEBUG") as cm:
+            graph_res1 = compiled_model(query, key_cache, value_cache, block_table, context_lens)
+            self.assertTrue(torch.allclose(eager_res1, graph_res1))
+
+            graph_res2 = compiled_model(query, key_cache, value_cache, block_table, context_lens_new)
+            self.assertTrue(torch.allclose(eager_res2, graph_res2))
+
+        self.assertTrue(
+            any("Replay AclGraph and update input params successfully" in log for log in cm.output),
+            f"Expected DEBUG 'Replay AclGraph and update input params successfully'"
+            f"not found in logs: {cm.output}"
+        )
+
+    def test_aclgraph_scope_with_post_pass(self):
+        class Network(torch.nn.Module):
+            def __init__(self):
+                super(Network, self).__init__()
+                self.relu = torch.nn.ReLU()
+
+            def forward(self, x, y, z):
+                sqrt_01 = torch.sqrt(x)
+                softmax_01 = torch.softmax(sqrt_01, dim=-1)
+                abs_01 = torch.abs(softmax_01)
+                split_01, split_02 = torch.split(abs_01, split_size_or_sections=[6, 6], dim=0)
+                matmul_01 = torch.matmul(split_01, y)
+                add_01 = torch.add(split_02, matmul_01)
+                concat_01 = torch.cat([add_01, z], dim=0)
+                relu_01 = self.relu(concat_01)
+                transpose_01 = torch.transpose(relu_01, 0, 1)
+                return transpose_01
+
+        def parallel_abs_sub_1(gm, example_inputs, config: torchair.CompilerConfig):
+            fx_graph = gm.graph
+            for node in fx_graph.nodes:
+                if node.op == "call_function" and node.target == torch.ops.aten.sqrt.default:
+                    with fx_graph.inserting_before(node):
+                        fx_graph.call_function(torch.ops.air.scope_enter.default, args=(
+                            ["_user_stream_label"], ["stream0"]))
+
+                if node.op == "call_function" and node.target == torch.ops.aten.add.Tensor:
+                    with fx_graph.inserting_after(node):
+                        fx_graph.call_function(
+                            torch.ops.air.scope_exit.default, args=())
+
+        def parallel_abs_sub_2(gm, example_inputs, config: torchair.CompilerConfig):
+            fx_graph = gm.graph
+            for node in fx_graph.nodes:
+                if node.op == "call_function" and node.target == torch.ops.aten._softmax.default:
+                    with fx_graph.inserting_before(node):
+                        fx_graph.call_function(torch.ops.air.scope_enter.default, args=(
+                            ["_user_stream_label"], ["stream1"]))
+
+                if node.op == "call_function" and node.target == torch.ops.aten.split_with_sizes.default:
+                    with fx_graph.inserting_after(node):
+                        fx_graph.call_function(torch.ops.air.scope_exit.default, args=())
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.aclgraph.clone_input = False
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        config.post_grad_custom_pre_pass = parallel_abs_sub_1  # parallel_abs_sub将在torchair优化原生fx图前执行
+        config.post_grad_custom_post_pass = parallel_abs_sub_2 # parallel_abs_sub将在torchair优化原生fx图后执
+        npu_backend = torchair.get_npu_backend(compiler_config=config)
+
+        # 以下结果为大模型推理结果
+        input0 = torch.randn(12, 6, dtype=torch.float32).npu()
+        input1 = torch.randn(6, 6, dtype=torch.float32).npu()
+        input2 = torch.randn(12, 6, dtype=torch.float32).npu()
+
+        npu_mode = Network()
+        npu_mode = torch.compile(npu_mode, fullgraph=True, backend=npu_backend, dynamic=False)
+        npu_mode(input0, input1, input2)
+
+    @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
+    def test_pattern_pass_batch_matmul_transpose_for_aclgraph(self):
+        class DsModel(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x1, x2):
+                output = torch.matmul(x1, x2).transpose(1, 0)
+                return output
+
+        npu_config = torchair.CompilerConfig()
+        npu_config.mode = "reduce-overhead"
+        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
+        model = DsModel()
+        model_compile = torch.compile(model, backend=npu_backend)
+
+        x1 = torch.randn(64, 4, 512, dtype=torch.float16, device='npu')
+        x2 = torch.randn(64, 512, 128, dtype=torch.float16, device='npu')
+
+        eager_output = model(x1, x2)
+        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
+            compile_output = model_compile(x1, x2)
+
+        self.assertTrue(torch.allclose(eager_output, compile_output))
+
+    @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
+    def test_close_pattern_pass_batch_matmul_transpose_for_aclgraph(self):
+        class DsModel(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x1, x2):
+                output = torch.matmul(x1, x2).transpose(1, 0)
+                return output
+
+        npu_config = torchair.CompilerConfig()
+        npu_config.mode = "reduce-overhead"
+        npu_config.experimental_config.pattern_fusion_pass = False
+        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
+        model = DsModel()
+        model_compile = torch.compile(model, backend=npu_backend)
+
+        x1 = torch.randn(64, 4, 512, dtype=torch.float16, device='npu')
+        x2 = torch.randn(64, 512, 128, dtype=torch.float16, device='npu')
+
+        eager_output = model(x1, x2)
+        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
+            compile_output = model_compile(x1, x2)
+
+        self.assertTrue(torch.allclose(eager_output, compile_output))
+
+    @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
+    def test_pattern_pass_batch_matmul_transpose_for_aclgraph_with_multistream(self):
+        class DsModel2(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.event1 = torchair.ops.npu_create_tagged_event(tag="66")
+                self.event2 = torchair.ops.npu_create_tagged_event(tag="77")
+
+            def forward(self, x1, x2):
+                y = torch.matmul(x1, x2)
+                torchair.ops.npu_tagged_event_record(self.event1)
+                with torchair.scope.npu_stream_switch('2', 3):
+                    torchair.ops.npu_tagged_event_wait(self.event1)
+                    output = torch.transpose(y, 1, 0)
+                    torchair.ops.npu_tagged_event_record(self.event2)
+                    torchair.ops.npu_record_tagged_stream(output, '2')
+                torchair.ops.npu_tagged_event_wait(self.event2)
+                return output
+
+        npu_config = torchair.CompilerConfig()
+        npu_config.mode = "reduce-overhead"
+        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
+        model = DsModel2()
+        model_compile = torch.compile(model, backend=npu_backend)
+
+        x1 = torch.randn(64, 4, 512, dtype=torch.float16, device='npu')
+        x2 = torch.randn(64, 512, 128, dtype=torch.float16, device='npu')
+
+        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
+            compile_output = model_compile(x1, x2)
+
+    @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
+    def test_close_pattern_pass_batch_matmul_transpose_for_aclgraph_KN(self):
+        class DsModel(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x1, x2):
+                output = torch.matmul(x1, x2).transpose(1, 0)
+                return output
+
+        npu_config = torchair.CompilerConfig()
+        npu_config.mode = "reduce-overhead"
+        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
+        model = DsModel()
+        model_compile = torch.compile(model, backend=npu_backend)
+
+        x1 = torch.randn(64, 4, 511, dtype=torch.float16, device='npu')
+        x2 = torch.randn(64, 511, 128, dtype=torch.float16, device='npu')
+
+        eager_output = model(x1, x2)
+        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
+            compile_output = model_compile(x1, x2)
+
+        self.assertTrue(torch.allclose(eager_output, compile_output))
+
+    @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
+    def test_close_pattern_pass_batch_matmul_transpose_for_aclgraph_view(self):
+        class DsModel(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x1, x2):
+                output = torch.matmul(x1, x2).transpose(0, 1)
+                return output
+
+        npu_config = torchair.CompilerConfig()
+        npu_config.mode = "reduce-overhead"
+        npu_config.experimental_config.remove_noop_ops = False
+        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
+        model = DsModel()
+        model_compile = torch.compile(model, backend=npu_backend)
+
+        x1 = torch.randn(64, 4, 512, dtype=torch.float16, device='npu')
+        x2 = torch.randn(64, 512, 128, dtype=torch.float16, device='npu')
+
+        eager_output = model(x1, x2)
+        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
+            compile_output = model_compile(x1, x2)
+
+        self.assertTrue(torch.allclose(eager_output, compile_output))
+
+    @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
+    def test_close_pattern_pass_batch_matmul_transpose_for_aclgraph_view1(self):
+        class DsModel(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x1, x2):
+                output = torch.matmul(x1, x2).transpose(0, 2)
+                return output
+
+        npu_config = torchair.CompilerConfig()
+        npu_config.mode = "reduce-overhead"
+        npu_config.experimental_config.remove_noop_ops = False
+        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
+        model = DsModel()
+        model_compile = torch.compile(model, backend=npu_backend)
+
+        x1 = torch.randn(64, 4, 512, dtype=torch.float16, device='npu')
+        x2 = torch.randn(64, 512, 128, dtype=torch.float16, device='npu')
+
+        eager_output = model(x1, x2)
+        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
+            compile_output = model_compile(x1, x2)
+
+        self.assertTrue(torch.allclose(eager_output, compile_output))
 
 if __name__ == '__main__':
     unittest.main()

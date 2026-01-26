@@ -3,7 +3,7 @@
 __all__ = ["CompilerConfig"]
 
 import warnings
-from typing import Any
+from typing import Any, Optional
 from torchair.configs._option_base import OptionValue
 from torchair.configs._option_base import CallableValue
 from torchair.configs._option_base import DeprecatedValue
@@ -17,6 +17,7 @@ from torchair.configs.inference_config import _InferenceConfig
 from torchair.configs.experimental_config import _ExperimentalConfig
 from torchair.configs.ge_config import _GEConfig
 from torchair.configs.aclgraph_config import _AclGraphConfig
+from torchair.configs.npugraphex_config import _NpuGraphExConfig
 from torchair.core.utils import logger
 
 
@@ -34,7 +35,8 @@ class CompilerConfig(NpuBaseConfig):
         self.inference_config = _InferenceConfig()
         self.ge_config = _GEConfig()
         self.aclgraph_config = _AclGraphConfig()
-        self.mode = OptionValue("max-autotune", ["max-autotune", "reduce-overhead"])
+        self.npugraphex_config = _NpuGraphExConfig()
+        self.mode = OptionValue("max-autotune", ["max-autotune", "reduce-overhead", "npugraph_ex"])
         self.post_grad_custom_pre_pass = CallableValue(None)
         self.post_grad_custom_post_pass = CallableValue(None)
 
@@ -50,7 +52,7 @@ class CompilerConfig(NpuBaseConfig):
         return self_dict == other_dict
 
     def as_dict(self):
-        local_options, global_options = super().as_dict()
+        local_options, global_options = super().as_dict(self.mode.value)
         if "post_grad_custom_pre_pass" in local_options.keys():
             local_options.pop("post_grad_custom_pre_pass")
         if "post_grad_custom_post_pass" in local_options.keys():
@@ -61,7 +63,7 @@ class CompilerConfig(NpuBaseConfig):
 unsupport_geconfig_list = [("debug.aclgraph.disable_reinplace_input_mutated_ops_pass", [True]),
     ("experimental_config.aclgraph._aclnn_static_shape_kernel", [True]),
     ("experimental_config.aclgraph._aclnn_static_shape_kernel_build_dir", []),
-    ("debug.aclgraph.clone_input", [True]),
+    ("debug.aclgraph.clone_input", [False]),
     ("debug.aclgraph.disable_reinplace_inplaceable_ops_pass", [True])]
 unsupport_aclgraphconfig_list = [("inference_config.dynamic_gears_merge_policy", ["product"]), \
     ("debug.fx_summary.type", ["csv"]), ("dump_config.enable_dump", [True]), \
@@ -96,6 +98,7 @@ def _check_config_support(config: Any):
 
     if warn_config:
         mode_specific = "max-autotune" if config.mode.value == "max-autotune" else "reduce-overhead"
+        mode = "backend" if config.mode.value == "npugraph_ex" else "mode"
         additional = (
             ""
             if mode_specific == "max-autotune"
@@ -103,9 +106,14 @@ def _check_config_support(config: Any):
         )
         warnings.warn(
             f"The following torchair config or properties may not take effect or report "
-            f"error in {mode_specific} mode: {', '.join(warn_config)}{additional}",
+            f"error in {mode_specific} {mode}: {', '.join(warn_config)}{additional}",
             UserWarning
         )
+        if mode_specific == "reduce-overhead":
+            warnings.filterwarnings("once", category=DeprecationWarning)
+            warnings.warn("The \"reduce-overhead\" mode configuration will be deprecated. "
+                          "Please use the \"npugraph_ex\" backend.",
+                          DeprecationWarning)
 
 
 def _get_warn_config(warn_config, config_arg, config_dict):
