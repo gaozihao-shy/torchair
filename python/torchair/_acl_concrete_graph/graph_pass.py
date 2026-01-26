@@ -1576,9 +1576,14 @@ def optimize_cat_with_out_tensor(gm: GraphModule, example_inputs=None, config=No
         logger.debug(f"Cat node {node.name} is optimizable")
     
     # 第二步：执行优化
+    input_nodes_to_erase_all = []  # 收集所有要删除的input节点
+    
     for cat_node, input_nodes, output_shape, output_dtype, output_device in nodes_to_modify:
-        # 生成预申请的输出tensor
-        with graph.inserting_before(cat_node):
+        # 找到最早的输入节点，在它之前插入output_tensor_node
+        first_input_node = min(input_nodes, key=lambda n: n.meta.get('node_idx', 0))
+        
+        # 生成预申请的输出tensor（在最早输入节点之前）
+        with graph.inserting_before(first_input_node):
             output_tensor_node = graph.call_function(
                 torch.empty, args=(output_shape,),
                 kwargs={'dtype': output_dtype, 'device': output_device}
@@ -1587,11 +1592,12 @@ def optimize_cat_with_out_tensor(gm: GraphModule, example_inputs=None, config=No
                 output_tensor_node.meta['val'] = cat_node.meta['val']
         
         # 对每个输入节点，使用.out API替换
+        success = True
         for idx, input_node in enumerate(input_nodes):
-            # 创建切块view（首轴拼接：select(dim=0, index=idx)）
+            # 创建切块view（首轴拼接：select.int(dim=0, index=idx)）
             with graph.inserting_before(input_node):
                 slice_node = graph.call_function(
-                    aten.select.default, args=(output_tensor_node, 0, idx)
+                    aten.select.int, args=(output_tensor_node, 0, idx)
                 )
                 if 'val' in input_node.meta:
                     slice_node.meta['val'] = input_node.meta['val']
@@ -1599,6 +1605,7 @@ def optimize_cat_with_out_tensor(gm: GraphModule, example_inputs=None, config=No
             # 获取.out变体并替换
             out_op = _get_out_variant_op(input_node.target)
             if out_op is None:
+                success = False
                 break
             
             with graph.inserting_before(input_node):
@@ -1611,15 +1618,19 @@ def optimize_cat_with_out_tensor(gm: GraphModule, example_inputs=None, config=No
                     if key in input_node.meta:
                         new_node.meta[key] = input_node.meta[key]
             
+            # 替换使用并记录待删除的节点
             input_node.replace_all_uses_with(new_node)
+            input_nodes_to_erase_all.append(input_node)
         
-        else:
-            # 所有节点替换成功，删除cat节点
+        if success:
+            # 所有节点替换成功，替换cat节点的使用
             cat_node.replace_all_uses_with(output_tensor_node)
             nodes_to_erase.append(cat_node)
             logger.debug(f"Successfully optimized cat node: {cat_node.name}")
     
-    # 删除被替换的cat节点
+    # 删除所有被替换的节点（先删除input节点，再删除cat节点）
+    for node in input_nodes_to_erase_all:
+        graph.erase_node(node)
     for node in nodes_to_erase:
         graph.erase_node(node)
     
