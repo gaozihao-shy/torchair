@@ -7,6 +7,7 @@ from torchair.patterns.add_rms_norm_cast import _register_addrmsnormcast_pattern
 from torchair.patterns.add_rms_norm_dynamic_quant import _register_addrmsnormdynamicquant_pattern, \
     _register_addrmsnormdynamicquant_pattern2
 from torchair.patterns.batch_matmul_transpose import _register_batchmatmultranspose_patterns
+from torchair.patterns.add_rms_norm_quant import _register_addrmsnormquant_patterns
 
 pattern_pass_manager = _pattern_manager()
 
@@ -22,6 +23,7 @@ def _apply_pattern_passes(graph_module: torch.fx.GraphModule, example_inputs=Non
     _register_addrmsnormcast_pattern(pattern_pass_manager)
     if config.mode.value != "max-autotune":
         _register_batchmatmultranspose_patterns(pattern_pass_manager)
+        _register_addrmsnormquant_pattern(pattern_pass_manager)
 
     # Set stream labels for all nodes before pattern pass
     from torchair._utils.graph_utils import add_stream_label_to_node_meta
