@@ -1535,32 +1535,25 @@ def optimize_cat_with_out_tensor(gm: GraphModule, example_inputs=None, config=No
     for node in graph.nodes:
         if node.op != "call_function" or node.target not in (aten.cat.default, aten.cat.names):
             continue
-        
-        # 检查首轴拼接
         if not _is_first_dim_concat(node):
             continue
         
         # 获取输入节点
         if not node.args or not isinstance(node.args[0], (list, tuple)) or len(node.args[0]) < 2:
             continue
-        
         input_nodes = [t for t in node.args[0] if isinstance(t, fx.Node)]
         if len(input_nodes) != len(node.args[0]):
             continue
         
-        # 检查执行顺序和流一致性
+        # 检查优化条件
         if not _check_sequential_execution(input_nodes):
             continue
         if not _check_cross_stream_with_event(input_nodes, graph):
             continue
-        
-        # 检查所有前序算子是否有.out变体
         if not all(input_node.op == "call_function" and 
                    _check_operator_has_out_variant(input_node.target) 
                    for input_node in input_nodes):
             continue
-        
-        # 获取输出信息
         if 'val' not in node.meta or not isinstance(node.meta['val'], torch.Tensor):
             continue
         
@@ -1570,13 +1563,11 @@ def optimize_cat_with_out_tensor(gm: GraphModule, example_inputs=None, config=No
         logger.debug(f"Cat node {node.name} is optimizable")
     
     # 第二步：执行优化
-    input_nodes_to_erase_all = []  # 收集所有要删除的input节点
+    input_nodes_to_erase = []
     
     for cat_node, input_nodes, output_shape, output_dtype, output_device in nodes_to_modify:
-        # 找到最早的输入节点，在它之前插入output_tensor_node
+        # 在最早的输入节点之前插入预申请的输出tensor
         first_input_node = min(input_nodes, key=lambda n: n.meta.get('node_idx', 0))
-        
-        # 生成预申请的输出tensor（在最早输入节点之前）
         with graph.inserting_before(first_input_node):
             output_tensor_node = graph.call_function(
                 torch.empty, args=(output_shape,),
@@ -1596,25 +1587,25 @@ def optimize_cat_with_out_tensor(gm: GraphModule, example_inputs=None, config=No
                 if 'val' in input_node.meta:
                     slice_node.meta['val'] = input_node.meta['val']
             
-            # 获取.out变体并替换
+            # 获取.out变体并创建新节点
             out_op = _get_out_variant_op(input_node.target)
             if out_op is None:
                 success = False
                 break
             
             with graph.inserting_before(input_node):
-                new_node = graph.call_function(
+                out_node = graph.call_function(
                     out_op, args=tuple(input_node.args),
                     kwargs={**input_node.kwargs, 'out': slice_node}
                 )
                 # 复制meta信息
                 for key in ['val', 'node_idx', 'stream_label']:
                     if key in input_node.meta:
-                        new_node.meta[key] = input_node.meta[key]
+                        out_node.meta[key] = input_node.meta[key]
             
-            # 替换使用并记录待删除的节点
-            input_node.replace_all_uses_with(new_node)
-            input_nodes_to_erase_all.append(input_node)
+            # 用slice_node替换input_node的使用（避免.out节点num_users=0导致的弱引用问题）
+            input_node.replace_all_uses_with(slice_node)
+            input_nodes_to_erase.append(input_node)
         
         if success:
             # 所有节点替换成功，替换cat节点的使用
@@ -1622,35 +1613,25 @@ def optimize_cat_with_out_tensor(gm: GraphModule, example_inputs=None, config=No
             nodes_to_erase.append(cat_node)
             logger.debug(f"Successfully optimized cat node: {cat_node.name}")
     
-    # 删除所有被替换的节点（按拓扑顺序从后往前删除，避免弱引用问题）
-    # 先收集所有要删除的节点，按node_idx排序（从大到小）
-    all_nodes_to_erase = input_nodes_to_erase_all + nodes_to_erase
-    
-    # 按拓扑顺序删除节点（从后往前）
+    # 第三步：删除被替换的节点（按拓扑顺序从后往前）
+    all_nodes_to_erase = input_nodes_to_erase + nodes_to_erase
     if all_nodes_to_erase:
-        # 获取所有节点的列表，按拓扑顺序
         all_graph_nodes = list(graph.nodes)
         node_to_idx = {node: idx for idx, node in enumerate(all_graph_nodes)}
-        
-        # 按拓扑顺序排序（从后往前）
         all_nodes_to_erase.sort(key=lambda n: node_to_idx.get(n, -1), reverse=True)
         
-        # 按顺序删除节点
         for node in all_nodes_to_erase:
-            # 检查节点是否还有用户，如果没有用户才删除
             if len(node.users) == 0:
                 try:
                     graph.erase_node(node)
                 except Exception as e:
                     logger.warning(f"Failed to erase node {node.name}: {e}")
-            else:
-                logger.warning(f"Node {node.name} still has {len(node.users)} users, skipping deletion")
     
-    # 验证图结构正确性
+    # 验证并重新编译
     try:
         graph.lint()
     except Exception as e:
-        logger.warning(f"Graph lint failed after node deletion: {e}")
+        logger.warning(f"Graph lint failed: {e}")
     
     gm.recompile()
     logger.debug("[optimize_cat_with_out_tensor] End processing for graph: %s", id(gm))
