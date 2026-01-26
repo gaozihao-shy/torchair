@@ -1466,340 +1466,163 @@ def _check_same_stream(input_nodes: List[fx.Node]) -> bool:
 
 
 def _check_event_guaranteed_order(node1: fx.Node, node2: fx.Node, graph: fx.Graph) -> bool:
-    """
-    检查两个节点之间是否有event保证执行顺序
-    
-    如果node1和node2在不同流上，需要检查它们之间是否有event控制来保证顺序。
-    检查方法：
-    1. 查找node1和node2之间的所有节点
-    2. 检查是否有event相关的节点（air.record, air.wait, tagged_event_record, tagged_event_wait）
-    3. 如果有event节点，且event的record在node1之后，wait在node2之前，则认为有event保证
-    
-    Args:
-        node1: 第一个节点（应该先执行）
-        node2: 第二个节点（应该后执行）
-        graph: FX图
-    
-    Returns:
-        bool: 如果有event保证顺序则返回True
-    """
+    """检查两个节点之间是否有event保证执行顺序（跨流场景）"""
+    # 同一流上不需要event
     if node1.meta.get('stream_label') == node2.meta.get('stream_label'):
-        # 同一流上，不需要event
         return True
     
-    # 不同流，需要检查event
     node1_idx = node1.meta.get('node_idx', -1)
     node2_idx = node2.meta.get('node_idx', -1)
-    
-    if node1_idx < 0 or node2_idx < 0:
-        logger.debug(f"Cannot determine node_idx for event check: node1={node1.name}, node2={node2.name}")
+    if node1_idx < 0 or node2_idx < 0 or node1_idx >= node2_idx:
         return False
     
-    if node1_idx >= node2_idx:
-        # node1应该在node2之前
-        return False
-    
-    # 查找node1和node2之间的节点
+    # 检查node1和node2之间是否有event节点
     event_ops = {
-        "air.record.default",
-        "air.wait.default", 
-        "air.tagged_event_record.default",
-        "air.tagged_event_wait.default"
+        "air.record.default", "air.wait.default",
+        "air.tagged_event_record.default", "air.tagged_event_wait.default"
     }
-    
-    found_record = False
-    found_wait = False
+    found_record = found_wait = False
     
     for node in graph.nodes:
         node_idx = node.meta.get('node_idx', -1)
-        if node_idx <= node1_idx:
+        if not (node1_idx < node_idx < node2_idx):
             continue
-        if node_idx >= node2_idx:
-            break
-        
-        # 检查是否是event相关节点
-        if hasattr(node, 'target'):
-            target_str = str(node.target)
-            if target_str in event_ops:
-                if "record" in target_str:
-                    found_record = True
-                    logger.debug(f"Found event record node {node.name} between {node1.name} and {node2.name}")
-                elif "wait" in target_str:
-                    found_wait = True
-                    logger.debug(f"Found event wait node {node.name} between {node1.name} and {node2.name}")
+        target_str = str(node.target)
+        if target_str in event_ops:
+            if "record" in target_str:
+                found_record = True
+            elif "wait" in target_str:
+                found_wait = True
     
-    # 如果有record和wait，则认为有event保证
-    if found_record and found_wait:
-        logger.debug(f"Event guaranteed order between {node1.name} and {node2.name}")
-        return True
-    
-    # 如果没有event，但节点在不同流上，返回False
-    logger.debug(f"No event guarantee between {node1.name} (stream={node1.meta.get('stream_label')}) "
-                 f"and {node2.name} (stream={node2.meta.get('stream_label')})")
-    return False
+    return found_record and found_wait
 
 
 def _check_cross_stream_with_event(input_nodes: List[fx.Node], graph: fx.Graph) -> bool:
-    """
-    检查输入节点是否跨流，如果跨流则必须有event保证顺序
+    """检查输入节点：同一流或跨流但有event保证"""
+    streams = [node.meta.get('stream_label') for node in input_nodes 
+               if hasattr(node, 'meta') and 'stream_label' in node.meta]
+    if len(streams) != len(input_nodes):
+        return False
     
-    Args:
-        input_nodes: 输入节点列表
-        graph: FX图
-    
-    Returns:
-        bool: 如果同一流，或跨流但有event保证，则返回True
-    """
-    # 检查是否在同一流上
-    all_streams = []
-    for node in input_nodes:
-        if not hasattr(node, 'meta') or 'stream_label' not in node.meta:
-            logger.debug(f"Node {node.name} has no stream_label, cannot verify cross-stream")
-            return False
-        all_streams.append(node.meta.get("stream_label"))
-    
-    unique_streams = set(all_streams)
-    
-    # 如果所有节点在同一流上，直接返回True
-    if len(unique_streams) == 1:
+    # 同一流直接允许
+    if len(set(streams)) == 1:
         return True
     
-    # 跨流场景，需要检查event
-    logger.debug(f"Input nodes are on different streams: {dict(zip(input_nodes, all_streams))}")
-    
-    # 检查相邻节点之间是否有event保证
-    for i in range(len(input_nodes) - 1):
-        node1 = input_nodes[i]
-        node2 = input_nodes[i + 1]
-        
-        if not _check_event_guaranteed_order(node1, node2, graph):
-            logger.debug(f"No event guarantee between {node1.name} and {node2.name}, cannot optimize")
-            return False
-    
-    logger.debug(f"Cross-stream with event guarantee confirmed for input nodes")
-    return True
+    # 跨流场景：检查相邻节点之间是否有event保证
+    return all(_check_event_guaranteed_order(input_nodes[i], input_nodes[i + 1], graph)
+               for i in range(len(input_nodes) - 1))
 
 
 def optimize_cat_with_out_tensor(gm: GraphModule, example_inputs=None, config=None) -> GraphModule:
     """
-    优化cat操作，通过指定算子输出的out tensor来减少内存拷贝。
+    优化cat操作：通过指定算子输出的out tensor来减少内存拷贝。
     
-    该优化pass会：
-    1. 遍历FX图，寻找cat节点
-    2. 判断cat节点是否可优化（首轴拼接、按序执行等）
-    3. 如果可优化：
-       - 生成cat输出tensor（预申请内存）
-       - 找到cat的所有输入tensor的前序算子
-       - 使用.out API替换原算子，将输出直接写入预申请内存的对应切块
-       - 删除cat节点
-    4. 重新编译FX图
-    
-    Args:
-        gm: FX GraphModule
-    
-    Returns:
-        GraphModule: 优化后的FX GraphModule
+    优化条件：
+    1. 首轴拼接（dim=0）
+    2. 按序执行
+    3. 同一流或跨流但有event保证
+    4. 前序算子支持.out变体
     """
-    logger.debug("[optimize_cat_with_out_tensor] Start processing cat optimization for graph: %s", id(gm))
+    logger.debug("[optimize_cat_with_out_tensor] Start processing for graph: %s", id(gm))
     
-    # 确保节点有流标签
     from torchair._utils.graph_utils import add_stream_label_to_node_meta
     add_stream_label_to_node_meta(gm)
     
-    # 确保节点有node_idx（用于判断执行顺序）
+    # 确保节点有node_idx
     for idx, node in enumerate(gm.graph.nodes):
         if 'node_idx' not in node.meta:
             node.meta['node_idx'] = idx
     
     graph = gm.graph
     nodes_to_erase = []
-    nodes_to_modify = []  # [(cat_node, input_nodes, output_shape, output_dtype)]
+    nodes_to_modify = []
     
-    # 第一步：遍历图，找到所有可优化的cat节点
+    # 第一步：找到所有可优化的cat节点
     for node in graph.nodes:
-        if node.op != "call_function":
+        if node.op != "call_function" or node.target not in (aten.cat.default, aten.cat.names):
             continue
         
-        # 检查是否为cat节点
-        if node.target not in (aten.cat.default, aten.cat.names):
-            continue
-        
-        logger.debug(f"Found cat node: {node.name}")
-        
-        # 检查是否为首轴拼接
+        # 检查首轴拼接
         if not _is_first_dim_concat(node):
-            logger.debug(f"Cat node {node.name} is not concatenating on first dim, skip")
             continue
         
-        # 获取cat的输入tensor列表
-        if len(node.args) == 0:
-            logger.debug(f"Cat node {node.name} has no args, skip")
+        # 获取输入节点
+        if not node.args or not isinstance(node.args[0], (list, tuple)) or len(node.args[0]) < 2:
             continue
         
-        input_tensors = node.args[0]
-        if not isinstance(input_tensors, (list, tuple)):
-            logger.debug(f"Cat node {node.name} input is not a list/tuple, skip")
+        input_nodes = [t for t in node.args[0] if isinstance(t, fx.Node)]
+        if len(input_nodes) != len(node.args[0]):
             continue
         
-        if len(input_tensors) < 2:
-            logger.debug(f"Cat node {node.name} has less than 2 inputs, skip")
-            continue
-        
-        # 获取生成这些输入的前序算子节点
-        input_nodes = []
-        for input_tensor in input_tensors:
-            if not isinstance(input_tensor, fx.Node):
-                logger.debug(f"Cat node {node.name} has non-node input, skip")
-                break
-            input_nodes.append(input_tensor)
-        
-        if len(input_nodes) != len(input_tensors):
-            continue
-        
-        # 检查执行顺序（按序执行）
+        # 检查执行顺序和流一致性
         if not _check_sequential_execution(input_nodes):
-            logger.debug(f"Cat node {node.name} inputs are not in sequential execution order, skip")
             continue
-        
-        # 检查流一致性：同一流或跨流但有event保证
         if not _check_cross_stream_with_event(input_nodes, graph):
-            logger.debug(f"Cat node {node.name} inputs are on different streams without event guarantee, skip")
             continue
         
         # 检查所有前序算子是否有.out变体
-        can_optimize = True
-        for input_node in input_nodes:
-            if input_node.op != "call_function":
-                can_optimize = False
-                logger.debug(f"Input node {input_node.name} is not a call_function, cannot optimize")
-                break
-            
-            if not _check_operator_has_out_variant(input_node.target):
-                can_optimize = False
-                logger.debug(f"Input node {input_node.name} (target: {input_node.target}) does not have .out variant, cannot optimize")
-                break
-        
-        if not can_optimize:
+        if not all(input_node.op == "call_function" and 
+                   _check_operator_has_out_variant(input_node.target) 
+                   for input_node in input_nodes):
             continue
         
-        # 获取输出shape和dtype
-        if 'val' not in node.meta:
-            logger.debug(f"Cat node {node.name} has no 'val' in meta, skip")
+        # 获取输出信息
+        if 'val' not in node.meta or not isinstance(node.meta['val'], torch.Tensor):
             continue
         
         output_val = node.meta['val']
-        if not isinstance(output_val, torch.Tensor):
-            logger.debug(f"Cat node {node.name} output is not a tensor, skip")
-            continue
-        
-        output_shape = list(output_val.shape)
-        output_dtype = output_val.dtype
-        output_device = output_val.device
-        
-        # 记录需要优化的cat节点
-        nodes_to_modify.append((node, input_nodes, output_shape, output_dtype, output_device))
-        logger.debug(f"Cat node {node.name} is optimizable, will be processed")
+        nodes_to_modify.append((node, input_nodes, list(output_val.shape), 
+                               output_val.dtype, output_val.device))
+        logger.debug(f"Cat node {node.name} is optimizable")
     
     # 第二步：执行优化
     for cat_node, input_nodes, output_shape, output_dtype, output_device in nodes_to_modify:
-        logger.debug(f"Optimizing cat node: {cat_node.name}")
-        
-        # 生成cat输出tensor（预申请内存）
-        # 注意：实际申请的内存会有padding，但这里我们使用torch.empty来申请
+        # 生成预申请的输出tensor
         with graph.inserting_before(cat_node):
-            # 创建empty节点来预申请输出内存
             output_tensor_node = graph.call_function(
-                torch.empty,
-                args=(output_shape,),
+                torch.empty, args=(output_shape,),
                 kwargs={'dtype': output_dtype, 'device': output_device}
             )
-            # 复制meta信息
             if 'val' in cat_node.meta:
                 output_tensor_node.meta['val'] = cat_node.meta['val']
         
-        # 对每个输入，找到对应的前序算子并使用.out API替换
-        # 需要计算每个输入在输出tensor中的切块位置
-        input_shapes = []
-        for input_node in input_nodes:
-            if 'val' not in input_node.meta:
-                logger.debug(f"Input node {input_node.name} has no 'val' in meta, cannot optimize")
-                break
-            input_val = input_node.meta['val']
-            if not isinstance(input_val, torch.Tensor):
-                logger.debug(f"Input node {input_node.name} output is not a tensor, cannot optimize")
-                break
-            input_shapes.append(list(input_val.shape))
-        
-        if len(input_shapes) != len(input_nodes):
-            logger.debug(f"Cannot get all input shapes for cat node {cat_node.name}, skip optimization")
-            continue
-        
-        # 计算每个输入在输出tensor中的切块位置（首轴拼接，所以是result[i]）
-        # 例如：result[0], result[1], ...
-        # 对于首轴拼接，使用 aten.select 来创建view，确保不引入内存拷贝
-        replaced_nodes = []
+        # 对每个输入节点，使用.out API替换
         for idx, input_node in enumerate(input_nodes):
-            # 计算切块的shape
-            input_shape = input_shapes[idx]
-            # 对于首轴拼接，使用 select(dim=0, index=idx) 来创建view
+            # 创建切块view（首轴拼接：select(dim=0, index=idx)）
             with graph.inserting_before(input_node):
-                # 使用 aten.select 来创建view，确保不引入内存拷贝
                 slice_node = graph.call_function(
-                    aten.select.default,
-                    args=(output_tensor_node, 0, idx)
+                    aten.select.default, args=(output_tensor_node, 0, idx)
                 )
-                # 复制meta信息
                 if 'val' in input_node.meta:
                     slice_node.meta['val'] = input_node.meta['val']
             
-            # 获取.out变体算子
+            # 获取.out变体并替换
             out_op = _get_out_variant_op(input_node.target)
             if out_op is None:
-                logger.debug(f"Cannot get .out variant for {input_node.target}, skip")
                 break
             
-            # 替换原算子为.out版本
-            # 构建新的args和kwargs
-            new_args = list(input_node.args)
-            new_kwargs = dict(input_node.kwargs)
-            new_kwargs['out'] = slice_node
-            
-            # 创建新的.out算子节点
             with graph.inserting_before(input_node):
                 new_node = graph.call_function(
-                    out_op,
-                    args=tuple(new_args),
-                    kwargs=new_kwargs
+                    out_op, args=tuple(input_node.args),
+                    kwargs={**input_node.kwargs, 'out': slice_node}
                 )
                 # 复制meta信息
-                if 'val' in input_node.meta:
-                    new_node.meta['val'] = input_node.meta['val']
-                if 'node_idx' in input_node.meta:
-                    new_node.meta['node_idx'] = input_node.meta['node_idx']
-                if 'stream_label' in input_node.meta:
-                    new_node.meta['stream_label'] = input_node.meta['stream_label']
+                for key in ['val', 'node_idx', 'stream_label']:
+                    if key in input_node.meta:
+                        new_node.meta[key] = input_node.meta[key]
             
-            # 替换原节点的所有使用
             input_node.replace_all_uses_with(new_node)
-            replaced_nodes.append((input_node, new_node))
         
-        if len(replaced_nodes) != len(input_nodes):
-            logger.debug(f"Failed to replace all input nodes for cat node {cat_node.name}, skip")
-            # 需要清理已创建的节点
-            continue
-        
-        # 替换cat节点的所有使用为output_tensor_node
-        cat_node.replace_all_uses_with(output_tensor_node)
-        nodes_to_erase.append(cat_node)
-        
-        logger.debug(f"Successfully optimized cat node: {cat_node.name}")
+        else:
+            # 所有节点替换成功，删除cat节点
+            cat_node.replace_all_uses_with(output_tensor_node)
+            nodes_to_erase.append(cat_node)
+            logger.debug(f"Successfully optimized cat node: {cat_node.name}")
     
-    # 第三步：删除被替换的cat节点
+    # 删除被替换的cat节点
     for node in nodes_to_erase:
         graph.erase_node(node)
     
-    # 重新编译图
     gm.recompile()
-    logger.debug("[optimize_cat_with_out_tensor] End processing cat optimization for graph: %s", id(gm))
-    
+    logger.debug("[optimize_cat_with_out_tensor] End processing for graph: %s", id(gm))
     return gm
