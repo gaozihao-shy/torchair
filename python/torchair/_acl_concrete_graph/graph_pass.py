@@ -1622,11 +1622,35 @@ def optimize_cat_with_out_tensor(gm: GraphModule, example_inputs=None, config=No
             nodes_to_erase.append(cat_node)
             logger.debug(f"Successfully optimized cat node: {cat_node.name}")
     
-    # 删除所有被替换的节点（先删除input节点，再删除cat节点）
-    for node in input_nodes_to_erase_all:
-        graph.erase_node(node)
-    for node in nodes_to_erase:
-        graph.erase_node(node)
+    # 删除所有被替换的节点（按拓扑顺序从后往前删除，避免弱引用问题）
+    # 先收集所有要删除的节点，按node_idx排序（从大到小）
+    all_nodes_to_erase = input_nodes_to_erase_all + nodes_to_erase
+    
+    # 按拓扑顺序删除节点（从后往前）
+    if all_nodes_to_erase:
+        # 获取所有节点的列表，按拓扑顺序
+        all_graph_nodes = list(graph.nodes)
+        node_to_idx = {node: idx for idx, node in enumerate(all_graph_nodes)}
+        
+        # 按拓扑顺序排序（从后往前）
+        all_nodes_to_erase.sort(key=lambda n: node_to_idx.get(n, -1), reverse=True)
+        
+        # 按顺序删除节点
+        for node in all_nodes_to_erase:
+            # 检查节点是否还有用户，如果没有用户才删除
+            if len(node.users) == 0:
+                try:
+                    graph.erase_node(node)
+                except Exception as e:
+                    logger.warning(f"Failed to erase node {node.name}: {e}")
+            else:
+                logger.warning(f"Node {node.name} still has {len(node.users)} users, skipping deletion")
+    
+    # 验证图结构正确性
+    try:
+        graph.lint()
+    except Exception as e:
+        logger.warning(f"Graph lint failed after node deletion: {e}")
     
     gm.recompile()
     logger.debug("[optimize_cat_with_out_tensor] End processing for graph: %s", id(gm))
