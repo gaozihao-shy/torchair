@@ -1390,40 +1390,44 @@ def _check_execution_safety(input_nodes: List[fx.Node], graph: fx.Graph) -> bool
 
 def _clean_graph_meta_for_cache(gm: fx.GraphModule):
     """
-    移除 meta 字典中无法 pickle 的本地对象、弱引用字典或闭包。
-    特别处理 val 字段，确保 Tensor 对象的 meta 不包含不可序列化内容。
+    移除 meta 字典和 GraphModule 属性中无法 pickle 的 Tensor 对象。
+    这是解决 WeakValueDictionary 序列化错误的关键。
     """
     import torch
     import pickle
 
+    # 1. 清理所有节点的 meta['val'] 中的 Tensor
     for node in gm.graph.nodes:
-        safe_meta = {}
-
+        if 'val' in node.meta and isinstance(node.meta['val'], torch.Tensor):
+            del node.meta['val']
+            logger.debug(f"Removed Tensor from meta['val'] for node {node.name}")
+        
+        # 2. 清理 meta 中的其他 Tensor 引用
+        keys_to_remove = []
         for k, v in node.meta.items():
-            # 特别处理 val 字段：如果是 Tensor，转换为简化描述
-            if k == 'val' and isinstance(v, torch.Tensor):
-                # 创建一个简化的 Tensor 描述，避免包含复杂的内部状态
-                safe_meta[k] = {
-                    'shape': list(v.shape),
-                    'dtype': v.dtype,
-                    'device': v.device,
-                    'requires_grad': v.requires_grad,
-                    'is_leaf': v.is_leaf
-                }
-                continue
-            
-            # 对其他字段尝试序列化测试
-            try:
-                pickle.dumps(v)
-                safe_meta[k] = v
-            except (TypeError, AttributeError, pickle.PicklingError) as e:
-                # 如果无法序列化，跳过这个键值对
-                logger.debug(f"Skipping non-pickleable meta key '{k}' for node {node.name}: {e}")
-                continue
-
-        # 只保留核心字段，防止意外的复杂对象
-        core_keys = {'val', 'node_idx', 'stream_label', 'tensor_meta', 'stack_trace'}
-        node.meta = {k: v for k, v in safe_meta.items() if k in core_keys}
+            if isinstance(v, torch.Tensor):
+                keys_to_remove.append(k)
+        for k in keys_to_remove:
+            del node.meta[k]
+            logger.debug(f"Removed Tensor from meta['{k}'] for node {node.name}")
+    
+    # 3. 清理 GraphModule 自身的 __dict__ 中的 Tensor（如果有）
+    gm_dict_keys_to_clean = []
+    for k, v in gm.__dict__.items():
+        if isinstance(v, torch.Tensor):
+            gm_dict_keys_to_clean.append(k)
+        elif isinstance(v, (list, tuple)):
+            # 检查列表/元组中的 Tensor
+            if any(isinstance(item, torch.Tensor) for item in v):
+                gm_dict_keys_to_clean.append(k)
+        elif isinstance(v, dict):
+            # 检查字典中的 Tensor
+            if any(isinstance(val, torch.Tensor) for val in v.values()):
+                gm_dict_keys_to_clean.append(k)
+    
+    for k in gm_dict_keys_to_clean:
+        logger.debug(f"Removing Tensor attribute '{k}' from GraphModule.__dict__")
+        del gm.__dict__[k]
 
 # --- 3. 核心优化函数 ---
 
@@ -1484,17 +1488,8 @@ def optimize_cat_with_out_tensor(gm: GraphModule, **kwargs) -> GraphModule:
                 args=(out_shape,),
                 kwargs={'dtype': out_dtype, 'device': out_device}
             )
-            # 不直接复制 Tensor 对象，避免弱引用问题
-            if isinstance(out_val, torch.Tensor):
-                out_tensor_node.meta['val'] = {
-                    'shape': list(out_val.shape),
-                    'dtype': out_val.dtype,
-                    'device': out_val.device,
-                    'requires_grad': out_val.requires_grad,
-                    'is_leaf': out_val.is_leaf
-                }
-            else:
-                out_tensor_node.meta['val'] = out_val
+            # 不设置 meta['val']，避免 Tensor 对象引起的序列化问题
+            # out_tensor_node.meta['val'] 将在最后被清理函数移除
 
         current_offset = 0
         all_replaced = True
@@ -1520,17 +1515,7 @@ def optimize_cat_with_out_tensor(gm: GraphModule, **kwargs) -> GraphModule:
                     torch.ops.aten.slice.Tensor,
                     args=(out_tensor_node, 0, start, end)
                 )
-                # 不直接复制 Tensor 对象，避免弱引用问题（inp_val 已在上面获取）
-                if isinstance(inp_val, torch.Tensor):
-                    slice_node.meta['val'] = {
-                        'shape': list(inp_val.shape),
-                        'dtype': inp_val.dtype,
-                        'device': inp_val.device,
-                        'requires_grad': inp_val.requires_grad,
-                        'is_leaf': inp_val.is_leaf
-                    }
-                else:
-                    slice_node.meta['val'] = inp_val
+                # 不设置 meta['val']，避免 Tensor 对象引起的序列化问题
                 
                 # 替换为 .out 变体
                 out_op = _get_out_variant_op(inp.target)
@@ -1539,11 +1524,7 @@ def optimize_cat_with_out_tensor(gm: GraphModule, **kwargs) -> GraphModule:
                     args=tuple(inp.args),
                     kwargs={**inp.kwargs, 'out': slice_node}
                 )
-                # 继承必要的 meta（同样避免直接复制 Tensor）
-                if isinstance(inp_val, torch.Tensor):
-                    new_op_node.meta['val'] = slice_node.meta['val']  # 使用已转换的版本
-                else:
-                    new_op_node.meta['val'] = inp_val
+                # 只继承 stream_label，不继承 val
                 new_op_node.meta['stream_label'] = inp.meta.get('stream_label')
                 
                 temp_replacements.append((inp, new_op_node))
