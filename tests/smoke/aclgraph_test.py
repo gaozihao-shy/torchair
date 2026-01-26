@@ -17,18 +17,6 @@ logger.setLevel(logging.DEBUG)
 
 
 def has_operator_in_fx_graph(fx_graph, target_op):
-    """
-    检查 FX graph 中是否存在指定的算子。
-    
-    Args:
-        fx_graph: torch.fx.GraphModule 或 torch.fx.Graph
-        target_op: 要检查的算子，可以是：
-            - torch.ops.npu.xxx.default (精确匹配)
-            - "npu.xxx" (字符串匹配，检查 target 的字符串表示)
-    
-    Returns:
-        bool: 如果找到算子返回 True，否则返回 False
-    """
     if hasattr(fx_graph, 'graph'):
         graph = fx_graph.graph
     else:
@@ -36,30 +24,11 @@ def has_operator_in_fx_graph(fx_graph, target_op):
     
     for node in graph.nodes:
         if node.op == "call_function":
-            if isinstance(target_op, str):
-                # 字符串匹配：检查 target 的字符串表示
-                if target_op in str(node.target):
-                    return True
-            else:
-                # 精确匹配：直接比较 target
-                if node.target == target_op:
-                    return True
+            if node.target == target_op:
+                return True
     return False
 
-
 def count_operators_in_fx_graph(fx_graph, target_op):
-    """
-    统计 FX graph 中指定算子的出现次数。
-    
-    Args:
-        fx_graph: torch.fx.GraphModule 或 torch.fx.Graph
-        target_op: 要统计的算子，可以是：
-            - torch.ops.npu.xxx.default (精确匹配)
-            - "npu.xxx" (字符串匹配，检查 target 的字符串表示)
-    
-    Returns:
-        int: 算子的出现次数
-    """
     if hasattr(fx_graph, 'graph'):
         graph = fx_graph.graph
     else:
@@ -68,41 +37,32 @@ def count_operators_in_fx_graph(fx_graph, target_op):
     count = 0
     for node in graph.nodes:
         if node.op == "call_function":
-            if isinstance(target_op, str):
-                # 字符串匹配：检查 target 的字符串表示
-                if target_op in str(node.target):
-                    count += 1
-            else:
-                # 精确匹配：直接比较 target
-                if node.target == target_op:
-                    count += 1
+            if node.target == target_op:
+                count += 1
     return count
 
-
-def verify_fusion_with_fx_graph(compiled_model, test_inputs, expected_fused_ops, should_exist=True):
+def verify_fusion_with_fx_graph(compiled_model, test_inputs, expected_fused_ops):
     """
     通过 hook AclConcreteGraph.__call__ 来验证算子融合。
+    验证指定的融合算子在 FX graph 中是否存在。
     
     Args:
         compiled_model: 编译后的模型
-        test_inputs: 测试输入（tuple 或 list）
+        test_inputs: 测试输入
         expected_fused_ops: 期望的融合算子列表，每个元素可以是：
             - torch.ops.npu.xxx.default (精确匹配)
             - "npu.xxx" (字符串匹配)
-        should_exist: 如果为 True，期望算子存在；如果为 False，期望算子不存在
     
     Returns:
-        dict: 验证结果，包含每个算子的检查结果
+        dict: 每个算子名称到布尔值的映射, True 表示存在, False 表示不存在
     """
     from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
     
-    verification_results = {}
     captured_fx_graphs = []
     
     def wrapper_call(original_call):
         def wrapper(*args, **kwargs):
             ret = original_call(*args, **kwargs)
-            # args[0] 是 AclConcreteGraph 实例
             if len(args) > 0 and hasattr(args[0], 'fx_graph') and args[0].fx_graph is not None:
                 captured_fx_graphs.append(args[0].fx_graph)
             return ret
@@ -119,64 +79,32 @@ def verify_fusion_with_fx_graph(compiled_model, test_inputs, expected_fused_ops,
         else:
             compiled_model(test_inputs)
         
-        # 验证融合算子
+        # 验证融合算子是否存在
+        results = {}
         for op in expected_fused_ops:
             found = False
             for fx_graph in captured_fx_graphs:
                 if has_operator_in_fx_graph(fx_graph, op):
                     found = True
                     break
-            verification_results[op] = {
-                'found': found,
-                'expected': should_exist,
-                'match': found == should_exist
-            }
+            results[op] = found
     finally:
-        # 恢复原始方法
         AclConcreteGraph.__call__ = original_call
     
-    return verification_results
-
-
-def capture_fx_graphs_from_compiled_model(compiled_model, test_inputs):
-    """
-    通过 hook AclConcreteGraph.__call__ 来捕获 FX graphs。
-    
-    Args:
-        compiled_model: 编译后的模型
-        test_inputs: 测试输入（tuple 或 list）
-    
-    Returns:
-        tuple: (captured_fx_graphs, cleanup_function)
-    """
-    from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
-    
-    captured_fx_graphs = []
-    
-    def wrapper_call(original_call):
-        def wrapper(*args, **kwargs):
-            ret = original_call(*args, **kwargs)
-            if len(args) > 0 and hasattr(args[0], 'fx_graph') and args[0].fx_graph is not None:
-                captured_fx_graphs.append(args[0].fx_graph)
-            return ret
-        return wrapper
-    
-    original_call = AclConcreteGraph.__call__
-    AclConcreteGraph.__call__ = wrapper_call(AclConcreteGraph.__call__)
-    
-    def cleanup():
-        AclConcreteGraph.__call__ = original_call
-    
-    # 执行模型以触发图捕获
-    if isinstance(test_inputs, (tuple, list)):
-        compiled_model(*test_inputs)
-    else:
-        compiled_model(test_inputs)
-    
-    return captured_fx_graphs, cleanup
+    return results
 
 
 class AclgraphTest(unittest.TestCase):
+
+    # def setUp(self) -> None:
+    #     from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
+    #     self.call_bak = AclConcreteGraph.__call__
+    #     return super().setUp()
+
+    # def tearDown(self) -> None:
+    #     from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
+    #     AclConcreteGraph.__call__ = self.call_bak
+    #     return super().tearDown()
 
     def test_aclgraph_cache_with_static_kernel(self):
         class CachedAclGraphModel(torch.nn.Module):
@@ -1890,23 +1818,10 @@ class AclgraphTest(unittest.TestCase):
             def __init__(self):
                 super().__init__()
 
-            def forward(self, x1, x2, weight, smooth_scales):
-                y, _, xOut = torch_npu.npu_add_rms_norm(x1, x2, weight)
-                yOut, scale1Out = torch_npu.npu_quant(y, smooth_scales=smooth_scales)
-
-                y1, _, xOut1 = torch_npu.npu_add_rms_norm(x1, x2, weight)
-                h1 = y1.size(-1)
-                y2 = y1.view(-1, h1)
-                yOut2, scale1Out2 = torch_npu.npu_quant(y2, smooth_scales=smooth_scales)
-
-                _, _, h2 = y1.shape
-                y1 = y1.view(-1, h2).to(torch.float32)
-
-                y3, _, xOut3 = torch_npu.npu_add_rms_norm(x1, x2, weight)
-                yOut3, scale1Out3 = torch_npu.npu_quant(y3.flatten(0, 1))
-                scale1Out3_view = scale1Out3.view(-1, 1)
-                return yOut, xOut, scale1Out, y1, xOut1, yOut2, scale1Out2, xOut3, yOut3, scale1Out3_view
-
+            def forward(self, x1, x2, gamma, scales, zero_points):
+                y, _, xOut = torch_npu.npu_add_rms_norm(x1, x2, gamma)
+                yOut, scale1Out = torch_npu.npu_quant(y, scales, zero_points=zero_points)
+                return yOut, xOut, scale1Out
 
         npu_config = torchair.CompilerConfig()
         npu_config.mode = "reduce-overhead"
@@ -1917,9 +1832,17 @@ class AclgraphTest(unittest.TestCase):
         x1 = torch.randn(1, 2, 3, dtype=torch.float16, device='npu')
         x2 = torch.randn(1, 2, 3, dtype=torch.float16, device='npu')
         gamma = torch.ones(3, dtype=torch.float16, device='npu')
-        smooth_scale1 = torch.ones(3, dtype=torch.float16, device='npu')
+        scales = torch.ones(3, dtype=torch.float16, device='npu')
+        zero_points = torch.zeros(3, dtype=torch.int32, device='npu')
 
-        verify_fusion_with_fx_graph
+        expected_fused_ops = ["npu.npu_add_rms_norm_quant"]
+        results = verify_fusion_with_fx_graph(model_compile, (x1, x2, gamma, scales, zero_points), expected_fused_ops)
+        
+        for op, found in results.items():
+            self.assertTrue(
+                found,
+                f"Expected fused operator '{op}' not found in FX graph"
+            )
         
         
 
