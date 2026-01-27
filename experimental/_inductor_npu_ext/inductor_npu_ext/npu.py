@@ -2,11 +2,12 @@ import dataclasses
 import itertools
 import contextlib
 import hashlib
+from typing import List, Dict, Union, Set
+from collections import OrderedDict
+
 import sympy
 import torch
 
-from typing import List, Dict, Union, Set
-from collections import OrderedDict
 from torch.utils._ordered_set import OrderedSet
 from torch._inductor.codegen.triton import TritonScheduling
 from torch._inductor.codegen.wrapper import PythonWrapperCodegen
@@ -102,12 +103,10 @@ class NPUKernel(Kernel):
 
     @property
     def graph(self):
-        assert len(self._subgraphs) > 0, "Graph is not initialized"
         return self._subgraphs[-1]
 
     @property
     def fused_graph(self):
-        assert self._fused_graph is not None, "Fused graph is not initialized"
         return self._fused_graph
 
     @property
@@ -373,7 +372,6 @@ class NPUKernel(Kernel):
         indirect_sym = sympy.Symbol(f"npu_scalar{len(self._indirect_to_scalar)}")
         op_name, output_name = str(index_var).split('.')
         src = self.graph.get_op(op_name)
-        assert src is not None
         self._indirect_to_scalar[str(indirect_sym)] = _Scalar(_Tensor(getattr(src, output_name)), size, check)
         return indirect_sym
 
@@ -490,7 +488,7 @@ def _node_label(node: SchedulerNode):
     lines = [f"<Node %{node.node.name}% body>:"]
     lines.extend(_node_comment(node))
     lines.extend(node.debug_str().split("\n"))
-    lines = [l for l in lines if l]
+    lines = [v for v in lines if v]
     return lines
 
 

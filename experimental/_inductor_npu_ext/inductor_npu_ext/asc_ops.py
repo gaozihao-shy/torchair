@@ -1,6 +1,6 @@
-import torch
-
 from typing import List
+
+import torch
 from torch._inductor.virtualized import V
 from inductor_npu_ext.common.asc_graph import _Tensor, _Op, ASCGraph
 

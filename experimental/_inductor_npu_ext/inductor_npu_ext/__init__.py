@@ -1,10 +1,11 @@
 import atexit
 import functools
 import os
-import torch
 import sys
 import itertools
 from typing import Dict, Tuple, List, Union
+
+import torch
 
 import torch.utils._pytree as pytree
 from torch._inductor.codegen.common import register_backend_for_device

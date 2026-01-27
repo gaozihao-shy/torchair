@@ -1,7 +1,8 @@
+from typing import Callable, Optional, Union, Any
+
 import sympy
 import torch
 
-from typing import Callable, Optional, Union, Any
 from torch._inductor.codegen.common import OpOverrides
 from torch._inductor.ir import ReductionType, StoreMode
 from inductor_npu_ext.common.asc_graph import _Tensor as T
@@ -725,7 +726,7 @@ class NPUOverrides(OpOverrides):
     def log10(x0: T) -> T:
         return ir.log10(x0)
 
-    # log(1+x), torch.ops.aten.log1p
+    # 对数, log(1+x), torch.ops.aten.log1p
     @staticmethod
     def log1p(x0: T) -> T:
         return ir.log1p(x0)
@@ -745,8 +746,8 @@ class NPUOverrides(OpOverrides):
 
     # 条件选择, torch.ops.aten.where
     @staticmethod
-    def where(condition: T, input: T, other: T) -> T:
-        return ir.where(condition, input, other)
+    def where(condition: T, x: T, other: T) -> T:
+        return ir.where(condition, x, other)
 
     # 激活函数类操作2个
     # ----------------------------------------------------------------------------------------------------

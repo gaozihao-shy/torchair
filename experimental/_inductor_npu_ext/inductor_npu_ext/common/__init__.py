@@ -6,10 +6,10 @@ def _setup_logger(name):
     rank = os.getenv("RANK", "0")
     level = logging.DEBUG if os.getenv('TORCH_COMPILE_DEBUG', '0') == '1' else logging.ERROR
 
-    logger = logging.getLogger(name)
-    logger.setLevel(level)
+    default_logger = logging.getLogger(name)
+    default_logger.setLevel(level)
 
-    if not logger.handlers:
+    if not default_logger.handlers:
         handler = logging.StreamHandler(sys.stdout)
         format_str = f'[%(asctime)s] [RANK{rank}] [%(levelname)s] %(message)s'
         formatter = logging.Formatter(
@@ -18,10 +18,10 @@ def _setup_logger(name):
         )
         handler.setFormatter(formatter)
 
-        logger.addHandler(handler)
-        logger.propagate = False
+        default_logger.addHandler(handler)
+        default_logger.propagate = False
 
-    return logger
+    return default_logger
 
 
 logger = _setup_logger("inductor_asc")
