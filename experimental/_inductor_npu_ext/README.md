@@ -42,7 +42,7 @@ pip3 install numpy # torch依赖numpy
 
 ```bash
 git clone git@gitcode.com:Ascend/torchair.git
-cd torchair/python/torchair/experimental/_inductor_npu_ext/
+cd torchair/experimental/_inductor_npu_ext/
 pip3 install -e .
 ```
 
