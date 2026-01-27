@@ -15,119 +15,91 @@ Key constraints:
 import torch
 from torch.fx import GraphModule
 from torchair.core.utils import logger
-from typing import List, Optional, Tuple, Any
+from typing import List, Optional, Tuple, Any, Union
 
 
 def _to_serializable(value: Any) -> Any:
     """
     Convert a value to a serializable form to avoid pickle issues.
     
-    This handles SymInt, torch.device, and other objects that may contain
-    WeakValueDictionary references.
+    Handles SymInt, SymFloat, SymBool, torch.device, and nested containers
+    that may contain WeakValueDictionary references in tracing context.
     """
     if isinstance(value, torch.SymInt):
-        # SymInt may contain tracing context references with WeakValueDictionary
         return int(value)
-    elif isinstance(value, torch.SymFloat):
+    if isinstance(value, torch.SymFloat):
         return float(value)
-    elif isinstance(value, torch.SymBool):
+    if isinstance(value, torch.SymBool):
         return bool(value)
-    elif isinstance(value, torch.device):
+    if isinstance(value, torch.device):
         return str(value)
-    elif isinstance(value, (list, tuple)):
-        converted = [_to_serializable(v) for v in value]
-        return type(value)(converted)
-    elif isinstance(value, torch.Size):
+    if isinstance(value, (list, tuple, torch.Size)):
         return [_to_serializable(v) for v in value]
     return value
 
 
-def _has_out_variant(op_target) -> bool:
+def _get_out_variant(op_target) -> Optional[Any]:
     """
-    Dynamically check if an operator supports .out variant.
+    Get the .out variant of an operator if it exists.
     
-    Returns True if the operator has either:
-    1. An explicit .out overload in its overload packet
-    2. A schema with 'out' keyword-only argument
+    Returns the .out overload function, or None if not available.
     """
-    if not hasattr(op_target, '_schema'):
-        return False
-    
-    # Check schema for out parameter
-    schema = op_target._schema
-    for arg in schema.arguments:
-        if arg.name == 'out' and arg.kwarg_only:
-            return True
-    
-    # Check for explicit .out overload
     if hasattr(op_target, '_overloadpacket'):
-        overload_packet = op_target._overloadpacket
-        if hasattr(overload_packet, 'out'):
-            return True
-    
-    return False
-
-
-def _get_out_variant(op_target):
-    """Get the .out variant of an operator if it exists."""
-    if hasattr(op_target, '_overloadpacket'):
-        overload_packet = op_target._overloadpacket
-        if hasattr(overload_packet, 'out'):
-            return overload_packet.out
+        return getattr(op_target._overloadpacket, 'out', None)
     return None
 
 
-def _check_stream_safety(input_nodes: List[torch.fx.Node], gm: GraphModule) -> Tuple[bool, Optional[str]]:
+def _has_out_variant(op_target) -> bool:
+    """Check if an operator supports .out variant."""
+    # Check for explicit .out overload
+    if _get_out_variant(op_target) is not None:
+        return True
+    
+    # Check schema for out parameter
+    if hasattr(op_target, '_schema'):
+        return any(arg.name == 'out' and arg.kwarg_only 
+                   for arg in op_target._schema.arguments)
+    return False
+
+
+def _check_stream_safety(input_nodes: List[torch.fx.Node], 
+                         gm: GraphModule) -> Tuple[bool, Optional[str]]:
     """
     Check if input nodes are in a safe stream configuration for cat optimization.
-    
-    Returns:
-        (is_safe, reason): is_safe is True if safe, reason explains why if not safe
     
     Safe configurations:
     1. All nodes on the same stream (or no stream label)
     2. Cross-stream with explicit event synchronization between nodes
     """
-    streams = []
-    for node in input_nodes:
-        stream_label = node.meta.get('stream_label')
-        streams.append(stream_label)
+    streams = [node.meta.get('stream_label') for node in input_nodes]
+    unique_streams = {s for s in streams if s is not None}
     
-    # Case 1: All on same stream (including all None)
-    unique_streams = set(s for s in streams if s is not None)
+    # All on same stream (including all None)
     if len(unique_streams) <= 1:
         return True, None
     
-    # Case 2: Cross-stream - must have event synchronization
-    # Build node index for ordering
+    # Cross-stream: check for event synchronization
     node_to_idx = {node: idx for idx, node in enumerate(gm.graph.nodes)}
     input_indices = [node_to_idx[node] for node in input_nodes]
+    min_idx, max_idx = min(input_indices), max(input_indices)
     
-    # Check for event nodes between input nodes
-    min_idx = min(input_indices)
-    max_idx = max(input_indices)
-    
-    has_event_sync = False
-    for node in list(gm.graph.nodes)[min_idx:max_idx+1]:
+    event_keywords = ('event_record', 'event_wait', 'tagged_event')
+    for node in list(gm.graph.nodes)[min_idx:max_idx + 1]:
         if node.op == 'call_function':
             target_str = str(node.target)
-            if any(kw in target_str for kw in ['event_record', 'event_wait', 'tagged_event']):
-                has_event_sync = True
-                break
+            if any(kw in target_str for kw in event_keywords):
+                return True, None
     
-    if not has_event_sync:
-        return False, f"Cross-stream execution without event synchronization: streams={unique_streams}"
-    
-    return True, None
+    return False, f"Cross-stream without event sync: streams={unique_streams}"
 
 
-def _validate_cat_node(cat_node: torch.fx.Node, gm: GraphModule) -> Tuple[bool, Optional[str]]:
+def _validate_cat_node(cat_node: torch.fx.Node, 
+                       gm: GraphModule) -> Tuple[bool, Optional[str]]:
     """
     Validate if a cat node can be optimized.
     
-    Returns: (is_valid, reason)
+    Returns: (is_valid, reason_if_invalid)
     """
-    # Must be aten.cat.default
     if cat_node.target != torch.ops.aten.cat.default:
         return False, "Not aten.cat.default"
     
@@ -137,17 +109,14 @@ def _validate_cat_node(cat_node: torch.fx.Node, gm: GraphModule) -> Tuple[bool, 
     tensors = cat_node.args[0]
     dim = cat_node.args[1] if len(cat_node.args) >= 2 else cat_node.kwargs.get('dim', 0)
     
-    # Must be list with at least 2 tensors
     if not isinstance(tensors, (list, tuple)) or len(tensors) < 2:
         return False, "Need at least 2 tensors"
     
-    # Only support first-axis concatenation
     if dim != 0:
         return False, f"Only supports dim=0, got dim={dim}"
     
-    # Check metadata
     if 'val' not in cat_node.meta:
-        return False, "Missing metadata"
+        return False, "Missing output metadata"
     
     # Validate each input tensor
     for i, tensor in enumerate(tensors):
@@ -160,29 +129,51 @@ def _validate_cat_node(cat_node: torch.fx.Node, gm: GraphModule) -> Tuple[bool, 
         if 'val' not in tensor.meta:
             return False, f"Input {i} missing metadata"
         
-        # Check .out variant support
         if not _has_out_variant(tensor.target):
             return False, f"Input {i} op {tensor.target} has no .out variant"
         
-        # Validate shape compatibility (all dims except dim=0 must match)
+        # Validate shape compatibility (dims except dim=0 must match)
         if i > 0:
-            prev_shape = tensors[i-1].meta['val'].shape
+            prev_shape = tensors[i - 1].meta['val'].shape
             curr_shape = tensor.meta['val'].shape
             if len(prev_shape) != len(curr_shape):
                 return False, "Incompatible tensor ranks"
-            for d in range(1, len(curr_shape)):
-                if prev_shape[d] != curr_shape[d]:
-                    return False, f"Shape mismatch on dim {d}"
+            if any(prev_shape[d] != curr_shape[d] for d in range(1, len(curr_shape))):
+                return False, "Shape mismatch on non-concat dimensions"
     
-    # Check stream safety
-    is_safe, reason = _check_stream_safety(tensors, gm)
-    if not is_safe:
-        return False, reason
-    
-    return True, None
+    return _check_stream_safety(tensors, gm)
 
 
-def optimize_cat_with_out_tensor(gm: GraphModule, example_inputs=None, config=None) -> GraphModule:
+def _create_slice_node(gm: GraphModule, output_tensor: torch.fx.Node, 
+                       offset: int, size: int, ndim: int) -> torch.fx.Node:
+    """Create a slice node for the output tensor."""
+    if ndim == 1:
+        return gm.graph.call_function(
+            torch.ops.aten.slice.Tensor,
+            args=(output_tensor, 0, offset, offset + size)
+        )
+    return gm.graph.call_function(
+        torch.ops.aten.narrow.default,
+        args=(output_tensor, 0, offset, size)
+    )
+
+
+def _create_out_op_node(gm: GraphModule, input_node: torch.fx.Node, 
+                        slice_node: torch.fx.Node) -> torch.fx.Node:
+    """Create a new operation node with .out parameter."""
+    out_op = _get_out_variant(input_node.target)
+    
+    if out_op is not None:
+        return gm.graph.call_function(out_op, args=input_node.args, kwargs={'out': slice_node})
+    
+    new_kwargs = dict(input_node.kwargs) if input_node.kwargs else {}
+    new_kwargs['out'] = slice_node
+    return gm.graph.call_function(input_node.target, args=input_node.args, kwargs=new_kwargs)
+
+
+def optimize_cat_with_out_tensor(gm: GraphModule, 
+                                 example_inputs=None, 
+                                 config=None) -> GraphModule:
     """
     Optimize cat operations by using .out parameter to avoid memory copy.
     
@@ -198,127 +189,66 @@ def optimize_cat_with_out_tensor(gm: GraphModule, example_inputs=None, config=No
     
     This eliminates the cat operation and its associated memory copy.
     """
-    logger.debug(f"[Cat Optimization] Processing graph {id(gm)}")
-    
-    # Find all cat nodes
     cat_nodes = [n for n in gm.graph.nodes 
                  if n.op == 'call_function' and n.target == torch.ops.aten.cat.default]
     
     if not cat_nodes:
         return gm
     
-    logger.debug(f"Found {len(cat_nodes)} cat node(s)")
-    
+    logger.debug(f"[Cat Optimization] Found {len(cat_nodes)} cat node(s)")
     optimized_count = 0
     
     for cat_node in cat_nodes:
-        # Check if can optimize
         can_opt, reason = _validate_cat_node(cat_node, gm)
         if not can_opt:
             logger.debug(f"Skip {cat_node.name}: {reason}")
             continue
         
         tensors = list(cat_node.args[0])
-        output_meta = cat_node.meta.get('val')
-        if output_meta is None:
-            logger.debug(f"Skip {cat_node.name}: no output metadata")
-            continue
+        output_meta = cat_node.meta['val']
         
         logger.info(f"Optimizing {cat_node.name} ({len(tensors)} inputs)")
         
-        # Insert all new nodes before cat_node to maintain correct execution order
         with gm.graph.inserting_before(cat_node):
-            # 1. Create pre-allocated output tensor
-            # Convert all values to serializable form to avoid pickle issues with WeakValueDictionary
-            # Shape may contain SymInt, device may contain weak references
-            output_shape = _to_serializable(output_meta.shape)
-            device_str = _to_serializable(getattr(output_meta, 'device', None))
-            
+            # Create pre-allocated output tensor (convert to serializable types)
             output_tensor = gm.graph.call_function(
                 torch.ops.aten.empty.memory_format,
-                args=(output_shape,),
+                args=(_to_serializable(output_meta.shape),),
                 kwargs={
                     'dtype': output_meta.dtype,
-                    'device': device_str,
+                    'device': _to_serializable(output_meta.device),
                     'pin_memory': False,
-                    'memory_format': None  # Use default, avoid potential serialization issues
+                    'memory_format': None
                 }
             )
-            # Don't set meta - let recompile handle it to avoid pickle issues
             
-            # 2. Create slices and .out operations for each input
+            # Create slices and .out operations for each input
             offset = 0
+            ndim = len(output_meta.shape)
             replacement_map = {}
             
             for input_node in tensors:
                 input_meta = input_node.meta.get('val')
                 if input_meta is None:
-                    logger.warning(f"Input node {input_node.name} missing metadata, skip")
+                    logger.warning(f"Input node {input_node.name} missing metadata")
                     continue
                 
-                # Convert SymInt to int for serialization
-                input_size = _to_serializable(input_meta.shape[0])
-                output_shape_len = len(output_meta.shape)
-                
-                # Create slice - convert offset and sizes to ensure serializable
-                serializable_offset = _to_serializable(offset)
-                serializable_end = _to_serializable(offset + input_size)
-                
-                if output_shape_len == 1:
-                    slice_node = gm.graph.call_function(
-                        torch.ops.aten.slice.Tensor,
-                        args=(output_tensor, 0, serializable_offset, serializable_end)
-                    )
-                else:
-                    slice_node = gm.graph.call_function(
-                        torch.ops.aten.narrow.default,
-                        args=(output_tensor, 0, serializable_offset, input_size)
-                    )
-                
-                # Don't set meta - let recompile handle it
-                
-                # Get .out variant
-                out_op = _get_out_variant(input_node.target)
-                
-                # Create new operation with .out parameter
-                if out_op is not None:
-                    new_node = gm.graph.call_function(
-                        out_op,
-                        args=input_node.args,
-                        kwargs={'out': slice_node}
-                    )
-                else:
-                    new_kwargs = dict(input_node.kwargs) if input_node.kwargs else {}
-                    new_kwargs['out'] = slice_node
-                    new_node = gm.graph.call_function(
-                        input_node.target,
-                        args=input_node.args,
-                        kwargs=new_kwargs
-                    )
-                
-                # Don't set meta - let recompile handle it
-                
+                size = _to_serializable(input_meta.shape[0])
+                slice_node = _create_slice_node(gm, output_tensor, offset, size, ndim)
+                new_node = _create_out_op_node(gm, input_node, slice_node)
                 replacement_map[input_node] = new_node
-                
-                offset += input_size
+                offset += size
         
-        # 3. Replace all uses
+        # Replace uses and clean up
         for old_node, new_node in replacement_map.items():
             old_node.replace_all_uses_with(new_node)
-        
-        # Replace cat node with output tensor
         cat_node.replace_all_uses_with(output_tensor)
         
-        # 4. Clean up old nodes
-        nodes_to_delete = list(replacement_map.keys()) + [cat_node]
-        for node in reversed(nodes_to_delete):
-            if node in gm.graph.nodes:
-                # Clear node meta to avoid keeping FakeTensor references
-                if hasattr(node, 'meta'):
-                    node.meta.clear()
-                # Erase node only if no users
-                if len(node.users) == 0:
-                    gm.graph.erase_node(node)
+        # Remove old nodes in reverse order
+        for node in reversed(list(replacement_map.keys()) + [cat_node]):
+            if node in gm.graph.nodes and len(node.users) == 0:
+                node.meta.clear()
+                gm.graph.erase_node(node)
         
         optimized_count += 1
     
@@ -328,4 +258,3 @@ def optimize_cat_with_out_tensor(gm: GraphModule, example_inputs=None, config=No
         logger.info(f"Cat optimization: Optimized {optimized_count} cat node(s)")
     
     return gm
-
