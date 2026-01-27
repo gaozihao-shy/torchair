@@ -27,14 +27,14 @@ def get_inputs(with_bias=False):
     type_input = torch.float16 # BFLOAT16、FLOAT16
     gammashape = [D]
 
-    x1 = torch.rand(xshape, dtype=type_input, device="npu") 
-    x2 = torch.rand(xshape, dtype=type_input, device="npu")
-    gamma = torch.rand(gammashape, dtype=type_input, device="npu") 
-    scales = torch.ones(gammashape, dtype=torch.float32, device="npu")  # FLOAT32、BFLOAT16
-    zero_points = torch.tensor(gammashape, dtype=torch.int32, device="npu") # INT32、BFLOAT16
+    x1 = torch.rand(xshape, dtype=type_input) 
+    x2 = torch.rand(xshape, dtype=type_input)
+    gamma = torch.rand(gammashape, dtype=type_input) 
+    scales = torch.ones(gammashape, dtype=torch.float32)  # FLOAT32、BFLOAT16
+    zero_points = torch.tensor(gammashape, dtype=torch.int32) # INT32、BFLOAT16
     if with_bias:
         biasshape = [N]
-        bias = torch.rand(gammashape, dtype=type_input, device="npu") # dtype same with gamma
+        bias = torch.rand(gammashape, dtype=type_input) # dtype same with gamma
         return (x1, x2, gamma, scales, zero_points, bias)
     return (x1, x2, gamma, scales, zero_points)
 
