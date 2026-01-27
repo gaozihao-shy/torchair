@@ -202,7 +202,7 @@ class GeTest(unittest.TestCase):
             compile_output1, compile_output2, compile_output3, compile_output4 = model_compile(x1, x2, x3, x4, x5)
 
         self.assertTrue(
-            any("ge.exec.outputReuseInputMemIndexes: 0,3|1,4" in log for log in cm.output),
+            any("ge.exec.outputReuseInputMemIndexes: 0,4|1,5" in log for log in cm.output),
             f"not found in logs: {cm.output}"
         )
 
