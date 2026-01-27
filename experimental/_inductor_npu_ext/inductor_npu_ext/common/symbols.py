@@ -1,8 +1,9 @@
 import functools
 import operator
+from typing import List
+
 import sympy
 
-from typing import List
 from torch._inductor.virtualized import V
 from inductor_npu_ext.common.utils import StrRep
 

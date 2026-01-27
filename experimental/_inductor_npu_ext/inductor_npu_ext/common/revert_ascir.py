@@ -1,10 +1,11 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
 import subprocess
 import tempfile
+from typing import List
+
 import torch
 import sympy
 
-from typing import List
 from torch._inductor.utils import IndentedBuffer
 from inductor_npu_ext.common import logger
 from inductor_npu_ext.common.asc_graph import ASCGraph, _Track
@@ -137,7 +138,7 @@ class RevertAscir:
     def __init__(self):
         self.dtypes = AscDtypes()
         self.ops = AscOps()
-        self.__dict__['SizeExpr'] = lambda digit: sympy.Symbol(str(digit))
+        self.__dict__['SizeExpr'] = self.size_expr
         self.__dict__['HintGraph'] = self.hint_graph
         self.__dict__['FusedGraph'] = self.hint_graph
 
@@ -145,6 +146,9 @@ class RevertAscir:
         graph = HintGraph(name)
         self.ops.set_graph(graph)
         return graph
+
+    def size_expr(self, digit):
+        return sympy.Symbol(str(digit))
 
 
 class AutofuserOptions:

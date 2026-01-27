@@ -71,10 +71,7 @@ def _validate_permissions(filepath: str, perms: int, *, change_permissions=False
     if os.path.islink(filepath):
         raise PermissionError(f"{filepath} must not be a symbolic link")
 
-    try:
-        st = os.stat(filepath)
-    except FileNotFoundError:
-        raise FileNotFoundError(f"{filepath} does not exist")
+    st = os.stat(filepath)
 
     current_uid = os.getuid()
     if st.st_uid != current_uid:
