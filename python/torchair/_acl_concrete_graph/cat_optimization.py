@@ -158,30 +158,6 @@ def _validate_cat_node(cat_node: torch.fx.Node, gm: GraphModule) -> Tuple[bool, 
     return True, None
 
 
-def _create_output_slice(gm: GraphModule, output_tensor: torch.fx.Node, 
-                         offset: int, size: int, meta) -> torch.fx.Node:
-    """Create a slice/narrow view of the output tensor."""
-    output_shape = output_tensor.meta['val'].shape
-    
-    with gm.graph.inserting_after(output_tensor):
-        if len(output_shape) == 1:
-            # 1D tensor: use slice
-            slice_node = gm.graph.call_function(
-                torch.ops.aten.slice.Tensor,
-                args=(output_tensor, 0, offset, offset + size)
-            )
-        else:
-            # Multi-dimensional: use narrow on first dimension
-            slice_node = gm.graph.call_function(
-                torch.ops.aten.narrow.default,
-                args=(output_tensor, 0, offset, size)
-            )
-        
-        slice_node.meta['val'] = meta
-    
-    return slice_node
-
-
 def optimize_cat_with_out_tensor(gm: GraphModule, example_inputs=None, config=None) -> GraphModule:
     """
     Optimize cat operations by using .out parameter to avoid memory copy.
@@ -209,7 +185,6 @@ def optimize_cat_with_out_tensor(gm: GraphModule, example_inputs=None, config=No
     
     logger.debug(f"Found {len(cat_nodes)} cat node(s)")
     
-    nodes_to_delete = []
     optimized_count = 0
     
     for cat_node in cat_nodes:
@@ -219,13 +194,17 @@ def optimize_cat_with_out_tensor(gm: GraphModule, example_inputs=None, config=No
             logger.debug(f"Skip {cat_node.name}: {reason}")
             continue
         
-        tensors = cat_node.args[0]
-        output_meta = cat_node.meta['val']
+        tensors = list(cat_node.args[0])
+        output_meta = cat_node.meta.get('val')
+        if output_meta is None:
+            logger.debug(f"Skip {cat_node.name}: no output metadata")
+            continue
         
         logger.info(f"Optimizing {cat_node.name} ({len(tensors)} inputs)")
         
-        # Create pre-allocated output tensor
-        with gm.graph.inserting_before(tensors[0]):
+        # Insert all new nodes before cat_node to maintain correct execution order
+        with gm.graph.inserting_before(cat_node):
+            # 1. Create pre-allocated output tensor
             output_tensor = gm.graph.call_function(
                 torch.ops.aten.empty.memory_format,
                 args=(list(output_meta.shape),),
@@ -236,32 +215,48 @@ def optimize_cat_with_out_tensor(gm: GraphModule, example_inputs=None, config=No
                     'memory_format': torch.contiguous_format
                 }
             )
+            # Copy metadata without references
             output_tensor.meta['val'] = output_meta
-        
-        # Replace each input with .out variant
-        offset = 0
-        for input_node in tensors:
-            input_meta = input_node.meta['val']
-            input_size = input_meta.shape[0]
             
-            # Create slice for this input
-            slice_node = _create_output_slice(gm, output_tensor, offset, input_size, input_meta)
+            # 2. Create slices and .out operations for each input
+            offset = 0
+            replacement_map = {}
             
-            # Get .out variant
-            out_op = _get_out_variant(input_node.target)
-            
-            # Create new node with .out parameter
-            with gm.graph.inserting_after(slice_node):
+            for input_node in tensors:
+                input_meta = input_node.meta.get('val')
+                if input_meta is None:
+                    logger.warning(f"Input node {input_node.name} missing metadata, skip")
+                    continue
+                
+                input_size = input_meta.shape[0]
+                output_shape = output_tensor.meta['val'].shape
+                
+                # Create slice
+                if len(output_shape) == 1:
+                    slice_node = gm.graph.call_function(
+                        torch.ops.aten.slice.Tensor,
+                        args=(output_tensor, 0, offset, offset + input_size)
+                    )
+                else:
+                    slice_node = gm.graph.call_function(
+                        torch.ops.aten.narrow.default,
+                        args=(output_tensor, 0, offset, input_size)
+                    )
+                
+                slice_node.meta['val'] = input_meta
+                
+                # Get .out variant
+                out_op = _get_out_variant(input_node.target)
+                
+                # Create new operation with .out parameter
                 if out_op is not None:
-                    # Use explicit .out overload
                     new_node = gm.graph.call_function(
                         out_op,
                         args=input_node.args,
                         kwargs={'out': slice_node}
                     )
                 else:
-                    # Use out= kwarg
-                    new_kwargs = dict(input_node.kwargs)
+                    new_kwargs = dict(input_node.kwargs) if input_node.kwargs else {}
                     new_kwargs['out'] = slice_node
                     new_node = gm.graph.call_function(
                         input_node.target,
@@ -270,22 +265,24 @@ def optimize_cat_with_out_tensor(gm: GraphModule, example_inputs=None, config=No
                     )
                 
                 new_node.meta['val'] = input_meta
-            
-            # Replace old node with new one
-            input_node.replace_all_uses_with(new_node)
-            nodes_to_delete.append(input_node)
-            
-            offset += input_size
+                replacement_map[input_node] = new_node
+                
+                offset += input_size
         
-        # Replace cat with output tensor
+        # 3. Replace all uses
+        for old_node, new_node in replacement_map.items():
+            old_node.replace_all_uses_with(new_node)
+        
+        # Replace cat node with output tensor
         cat_node.replace_all_uses_with(output_tensor)
-        nodes_to_delete.append(cat_node)
+        
+        # 4. Clean up old nodes (in reverse order to avoid dependency issues)
+        nodes_to_delete = list(replacement_map.keys()) + [cat_node]
+        for node in reversed(nodes_to_delete):
+            if node in gm.graph.nodes and len(node.users) == 0:
+                gm.graph.erase_node(node)
+        
         optimized_count += 1
-    
-    # Clean up old nodes
-    for node in nodes_to_delete:
-        if node in gm.graph.nodes:
-            gm.graph.erase_node(node)
     
     if optimized_count > 0:
         gm.graph.lint()
