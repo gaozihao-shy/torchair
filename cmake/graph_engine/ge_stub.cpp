@@ -567,6 +567,13 @@ ge::Status GetRegisteredIrDef(const char *op_type, std::vector<std::pair<ge::Asc
     attrs.emplace_back(ge::AscendString("alpha"), ge::AscendString("VT_STRING"));
     outputs.emplace_back(ge::AscendString("x"), ge::AscendString("required"));
   }
+  if (std::string(op_type) == "MyInplaceAutoOptionInput"){
+    inputs.emplace_back(ge::AscendString("x"), ge::AscendString("required"));
+    inputs.emplace_back(ge::AscendString("y"), ge::AscendString("required"));
+    inputs.emplace_back(ge::AscendString("z"), ge::AscendString("optional"));
+    attrs.emplace_back(ge::AscendString("alpha"), ge::AscendString("VT_STRING"));
+    outputs.emplace_back(ge::AscendString("x"), ge::AscendString("required"));
+  }
   if (std::string(op_type) == "MyOpTestv5"){
     return ge::FAILED;
   }
