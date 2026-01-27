@@ -11,7 +11,7 @@ from inductor_npu_ext.common import logger
 from inductor_npu_ext.common.utils import validate_lib
 from inductor_npu_ext import config
 from torch._inductor.async_compile import AsyncCompile
-from . import _aclnn_compiler
+from . import _compiler
 
 
 class _NpuInductorKernel:
@@ -105,10 +105,10 @@ def async_compile(executor: Optional[AsyncCompile], artifacts: Dict[str, str]):
     soc_version = 'cpu' if config._debugging_host_only else torch.npu.get_device_properties().name
     if inductor_config.compile_threads > 1 and executor is not None:
         logger.debug("Async compile for %s", launcher)
-        future = executor.process_pool().submit(_aclnn_compiler.compile_ascendc, artifacts,
+        future = executor.process_pool().submit(_compiler.compile_ascendc, artifacts,
                                                 lib_dir, asserts_base, soc_version=soc_version)
         return _AscendcFeature(future, launcher)
     else:
         logger.debug("Sync compile for %s", launcher)
-        _aclnn_compiler.compile_ascendc(artifacts, lib_dir, asserts_base, soc_version=soc_version)
+        _compiler.compile_ascendc(artifacts, lib_dir, asserts_base, soc_version=soc_version)
         return _NpuInductorKernel(launcher)
