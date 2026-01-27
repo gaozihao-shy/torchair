@@ -542,7 +542,10 @@ class AclConcreteGraph(ConcreteGraphBase):
                 kernel_code.splice(input_code)
                 assert_code = self._codegen_assert_size_stride()
                 kernel_code.splice(assert_code)
-            kernel_code.writeline('''return acl_graph(*args, **kwargs)''')
+            if self.config.debug.run_eagerly:
+                kernel_code.writeline('''return forward(*args, **kwargs)''')
+            else:
+                kernel_code.writeline('''return acl_graph(*args, **kwargs)''')
         return kernel_code.getvalue()
 
     def _codegen_assert_size_stride(self):
