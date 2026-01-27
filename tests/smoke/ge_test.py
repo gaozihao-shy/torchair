@@ -1,6 +1,9 @@
 import logging
 import os
 import unittest
+import torchair.inference
+import dataclasses
+from typing import List
 
 import torch
 import torch_npu
@@ -252,6 +255,53 @@ class GeTest(unittest.TestCase):
             any("ge.exec.outputReuseInputMemIndexes: 1,0|2,1" in log for log in cm.output),
             f"not found in logs: {cm.output}"
         )
+
+    def test_inplace_input_output_option_for_cache_compile(self):
+        config = CompilerConfig()
+
+        @dataclasses.dataclass
+        class InputMeta:
+            data: torch.Tensor
+            is_prompt: bool
+
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.linear1 = torch.nn.Linear(2, 1)
+                self.linear2 = torch.nn.Linear(2, 1)
+                for param in self.parameters():
+                    torch.nn.init.ones_(param)
+
+                # 通过torchair.inference.cache_compile实现编译缓存
+                self.cached_prompt = torchair.inference.cache_compile(self.prompt, config=config)
+                self.cached_decode = torchair.inference.cache_compile(self.decode, config=config)
+
+            def forward(self, x: InputMeta, kv: List[torch.Tensor]):
+                # 添加调用新函数的判断逻辑
+                if x.is_prompt:
+                    return self.cached_prompt(x, kv)
+                return self.cached_decode(x, kv)
+
+            def _forward(self, x, kv):
+                return self.linear2(x.data) + self.linear2(kv[0])
+
+            # 重新封装为prompt函数
+            def prompt(self, x, y):
+                return self._forward(x, y)
+
+            # 重新封装为decode函数
+            def decode(self, x, y):
+                return self._forward(x, y)
+
+        x = InputMeta(data=torch.randn(2, 2).npu(), is_prompt=True)
+        kv = [torch.randn(2, 2).npu()]
+        model = Model().npu()
+        # 注意无需调用torch.compile进行编译，直接执行model
+        # 执行prompt
+        res_prompt = model(x, kv)
+        x.is_prompt = False
+        # 执行decode
+        res_decode = model(x, kv)
 
 if __name__ == '__main__':
     unittest.main()
