@@ -12,7 +12,6 @@ from torch._inductor import graph as torch__inductor_graph
 from torch._ops import OpOverload, OpOverloadPacket
 from inductor_npu_ext.npu import NPUScheduling, NpuWrapperCodeGen
 from inductor_npu_ext.common import logger
-from inductor_npu_ext import config
 
 
 if sys.modules.setdefault('torch_npu._inductor', None):
@@ -25,10 +24,10 @@ aten = torch.ops.aten
 
 def _finetune_inductor_config():
     from torch._inductor.codegen import cpu_device_op_overrides
-    from torch._dynamo import config
-    config.recompile_limit = 16  # default 8 is always not enough for per-layer compile
-    from torch._inductor import config
-    config.unroll_reductions_threshold = 1  # disable unroll reductions
+    from torch._dynamo import config as dynamo_config
+    dynamo_config.recompile_limit = 16  # default 8 is always not enough for per-layer compile
+    from torch._inductor import config as inductor_config
+    inductor_config.unroll_reductions_threshold = 1  # disable unroll reductions
     from torch._inductor.runtime.hints import DeviceProperties
     DeviceProperties.multi_processor_count = 0  # disable multi processor count
     from torch._inductor.decomposition import decompositions
@@ -226,12 +225,12 @@ def _fallback_node_due_to_unsupported_type(node: torch.fx.Node, allow_cpu_inputs
         support_input_dtypes, support_output_dtypes = _LoweringGuard.dtypes_support(node.target)
         for meta in in_metas:
             if isinstance(meta, torch._subclasses.FakeTensor) and meta.dtype not in support_input_dtypes:
-                _summary.fallback(node, f"input dtype {meta.dtype} in {support_input_dtypes}")
+                _summary.fallback(node, f"input dtype {meta.dtype} not in {support_input_dtypes}")
                 return True
 
         for meta in out_metas:
             if isinstance(meta, torch._subclasses.FakeTensor) and meta.dtype not in support_output_dtypes:
-                _summary.fallback(node, f"output dtype {meta.dtype} in {support_output_dtypes}")
+                _summary.fallback(node, f"output dtype {meta.dtype} not in {support_output_dtypes}")
                 return True
 
         fallback = orig_fn(node, allow_cpu_inputs=allow_cpu_inputs)
@@ -244,7 +243,7 @@ def _fallback_node_due_to_unsupported_type(node: torch.fx.Node, allow_cpu_inputs
     return orig_fn(node, allow_cpu_inputs=allow_cpu_inputs)
 
 
-def _debugging_host_only():
+def _stub_debugging_host_only():
     from inductor_npu_ext import config
     config._debugging_host_only = True
     from torch._inductor import config as inductor_config
