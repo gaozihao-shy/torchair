@@ -145,16 +145,11 @@ def _validate_cat_node(cat_node: torch.fx.Node,
 
 
 def _create_slice_node(gm: GraphModule, output_tensor: torch.fx.Node, 
-                       offset: int, size: int, ndim: int) -> torch.fx.Node:
-    """Create a slice node for the output tensor."""
-    if ndim == 1:
-        return gm.graph.call_function(
-            torch.ops.aten.slice.Tensor,
-            args=(output_tensor, 0, offset, offset + size)
-        )
+                       offset: int, size: int) -> torch.fx.Node:
+    """Create a slice node for the output tensor at dim=0."""
     return gm.graph.call_function(
-        torch.ops.aten.narrow.default,
-        args=(output_tensor, 0, offset, size)
+        torch.ops.aten.slice.Tensor,
+        args=(output_tensor, 0, offset, offset + size)
     )
 
 
@@ -224,7 +219,6 @@ def optimize_cat_with_out_tensor(gm: GraphModule,
             
             # Create slices and .out operations for each input
             offset = 0
-            ndim = len(output_meta.shape)
             replacement_map = {}
             
             for input_node in tensors:
@@ -234,7 +228,7 @@ def optimize_cat_with_out_tensor(gm: GraphModule,
                     continue
                 
                 size = _to_serializable(input_meta.shape[0])
-                slice_node = _create_slice_node(gm, output_tensor, offset, size, ndim)
+                slice_node = _create_slice_node(gm, output_tensor, offset, size)
                 new_node = _create_out_op_node(gm, input_node, slice_node)
                 replacement_map[input_node] = new_node
                 offset += size
