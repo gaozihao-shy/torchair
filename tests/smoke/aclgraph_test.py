@@ -15,84 +15,25 @@ torch.manual_seed(7)
 torch.npu.manual_seed_all(7)
 logger.setLevel(logging.DEBUG)
 
-
-def has_operator_in_fx_graph(fx_graph, target_op):
-    if hasattr(fx_graph, 'graph'):
-        graph = fx_graph.graph
-    else:
-        graph = fx_graph
-    
-    for node in graph.nodes:
+def find_op(gm, op_name, op_default):
+    for node in gm.graph.nodes:
         if node.op == "call_function":
-            if node.target == target_op:
-                return True
-    return False
+            if hasattr(torch.ops.custom, op_name):
+                if node.target == op_default :
+                    return True
 
-def count_operators_in_fx_graph(fx_graph, target_op):
-    if hasattr(fx_graph, 'graph'):
-        graph = fx_graph.graph
-    else:
-        graph = fx_graph
-    
-    count = 0
-    for node in graph.nodes:
-        if node.op == "call_function":
-            if node.target == target_op:
-                count += 1
-    return count
+    retur False
 
-def verify_fusion_with_fx_graph(compiled_model, test_inputs, expected_fused_ops):
-    """
-    通过 hook AclConcreteGraph.__call__ 来验证算子融合。
-    验证指定的融合算子在 FX graph 中是否存在。
-    
-    Args:
-        compiled_model: 编译后的模型
-        test_inputs: 测试输入
-        expected_fused_ops: 期望的融合算子列表，每个元素可以是：
-            - torch.ops.npu.xxx.default (精确匹配)
-            - "npu.xxx" (字符串匹配)
-    
-    Returns:
-        dict: 每个算子名称到布尔值的映射, True 表示存在, False 表示不存在
-    """
-    from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
-    
-    captured_fx_graphs = []
-    
-    def wrapper_call(original_call):
-        def wrapper(*args, **kwargs):
-            ret = original_call(*args, **kwargs)
-            if len(args) > 0 and hasattr(args[0], 'fx_graph') and args[0].fx_graph is not None:
-                captured_fx_graphs.append(args[0].fx_graph)
+def create_graph_pass_wrapper(graph_pass, assert_func):
+        from torchair.patterns.pattern_util import _apply_pattern_passes
+        original_func = _apply_pattern_passes
+        def wrapper(gm, example_inputs, config):
+            graph_before = copy.deepcopy(gm)
+            ret = original_func(gm, example_inputs, config):
+            graph_after = copy.deepcopy(gm)
+            assert_func(graph_before, graph_after)
             return ret
         return wrapper
-    
-    # Hook AclConcreteGraph.__call__
-    original_call = AclConcreteGraph.__call__
-    AclConcreteGraph.__call__ = wrapper_call(AclConcreteGraph.__call__)
-    
-    try:
-        # 执行模型以触发图捕获
-        if isinstance(test_inputs, (tuple, list)):
-            compiled_model(*test_inputs)
-        else:
-            compiled_model(test_inputs)
-        
-        # 验证融合算子是否存在
-        results = {}
-        for op in expected_fused_ops:
-            found = False
-            for fx_graph in captured_fx_graphs:
-                if has_operator_in_fx_graph(fx_graph, op):
-                    found = True
-                    break
-            results[op] = found
-    finally:
-        AclConcreteGraph.__call__ = original_call
-    
-    return results
-
 
 class AclgraphTest(unittest.TestCase):
 
@@ -1787,15 +1728,19 @@ class AclgraphTest(unittest.TestCase):
         gamma = torch.ones(3, dtype=torch.float16, device='npu')
         scales = torch.ones(3, dtype=torch.float16, device='npu')
         zero_points = torch.zeros(3, dtype=torch.int32, device='npu')
-
-        expected_fused_ops = ["npu.npu_add_rms_norm_quant"]
-        results = verify_fusion_with_fx_graph(model_compile, (x1, x2, gamma, scales, zero_points), expected_fused_ops)
         
-        for op, found in results.items():
-            self.assertTrue(
-                found,
-                f"Expected fused operator '{op}' not found in FX graph"
-            )
+        
+        expected_fused_ops = ["npu.npu_add_rms_norm_quant"]
+        found = find_op(gm, expected_fused_ops, torch.ops.npu.npu_quantize.default)
+        self.assertTrue(found, f"Expected fused operator '{expected_fused_ops}' not found in FX graph")
+
+        expected_fused_ops = ["npu.npu_add_rms_norm"]
+        found = find_op(gm, expected_fused_ops, torch.ops.npu.npu_add_rms_norm.default)
+        self.assertTrue(found, f"Not expected operator '{expected_fused_ops}' not found in FX graph")
+
+        expected_fused_ops = ["npu.npu_quant"]
+        found = find_op(gm, expected_fused_ops, torch.ops.npu.npu_quantize.default)
+        self.assertTrue(found, f"Not expected operator '{expected_fused_ops}' not found in FX graph")
         
         
 
