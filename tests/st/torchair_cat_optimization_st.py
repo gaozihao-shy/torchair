@@ -12,7 +12,7 @@ import logging
 import torch
 import torchair
 from torchair.configs.compiler_config import CompilerConfig
-from torchair._acl_concrete_graph.graph_pass import optimize_cat_with_out_tensor
+from torchair._acl_concrete_graph.cat_optimization import optimize_cat_with_out_tensor
 from torch.fx import GraphModule
 from torchair.core.utils import logger
 
