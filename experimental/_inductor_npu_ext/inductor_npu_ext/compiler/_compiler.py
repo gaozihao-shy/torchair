@@ -4,11 +4,12 @@ import os
 import tempfile
 import subprocess
 import sys
-import torch
-
 from typing import Dict
 from dataclasses import dataclass
 from pathlib import Path
+
+import torch
+
 from torch._inductor.codegen.common import IndentedBuffer
 from inductor_npu_ext.common.debug import save_asserts
 from inductor_npu_ext.common.utils import load_compiler, validate_lib, file_lock
@@ -141,7 +142,6 @@ class NpuContext:
             self.compile_flags.extend([f"-L{ascend_dir}/lib64", f"-lascendcl", f"-lnnopbase"])
             self.compile_flags.extend([f"-L{torch_npu_dir}/lib", f"-ltorch_npu"])
         else:
-            from pathlib import Path
             self.tmp_resource = tempfile.TemporaryDirectory()
             self.compile_flags = [f"-I{self.tmp_resource.name}/include"]
             stub_header_dir = os.path.join(self.tmp_resource.name, "include/torch_npu/csrc/core/npu")

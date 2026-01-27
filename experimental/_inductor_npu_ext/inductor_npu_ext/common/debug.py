@@ -67,7 +67,7 @@ class _GraphVisitor:
         self.num_store = len(self.store_ops)
         self.num_load_optimized = self.num_load_no_fuse - self.num_load
         self.num_store_optimized = self.num_store_no_fuse - self.num_store
-        self.graph_type = "Fused" if len(self.workspaces) else "Reduction" if len(self.reduction_ops) else "PointWise"
+        self.graph_type = "Fused" if self.workspaces else "Reduction" if self.reduction_ops else "PointWise"
 
 
 class OpSummary:
@@ -126,64 +126,6 @@ class OpSummary:
         self.calls[loop_size] += 1
         self.calls_detail[args_key] += 1
 
-    def save(self):
-        from torch._inductor import config
-        if not config.trace.enabled:
-            return
-
-        self.save_csv(f"{self.name}.csv")
-        print(str(self))
-
-    @contextlib.contextmanager
-    def open_model_csv_writers(self):
-        import csv
-        fhs = []
-        try:
-            model_writer = {}
-            for model in self.models:
-                fhs.append(open(model, 'w+', newline='', encoding='utf-8-sig'))
-                model_writer[model] = csv.writer(fhs[-1])
-                model_writer[model].writerow(
-                    ["融合节点名", "融合类型", "计算指令统计", "待支持的计算指令", "符号表达式",
-                     "Loop表达", "MTE优化统计", "Loop大小统计", "符号细节统计"])
-            yield model_writer
-        finally:
-            for fh in fhs:
-                fh.close()
-
-    def save_csv(self, fn: str):
-        assert fn.endswith(".csv")
-        self.models.add(fn)
-        with self.open_model_csv_writers() as writers:
-            writer = writers[fn]
-            for name, untyped_sub in self.subs.items():
-                sub: OpSummary = untyped_sub
-                graph = _GraphVisitor(sub.graph)
-                mte_ops = graph.load_ops + graph.store_ops
-
-                used_exps = set()
-                size_exp = [op.output_size() + op.output_stride() for op in mte_ops]
-                for expr in [v for k in size_exp for v in k]:
-                    used_exps.add(str(expr))
-                exps = '\n'.join(set(used_exps))
-                ops_count = '\n'.join([f"{k}: {v}" for k, v in graph.typed_ops_count.items()])
-                unsupported_ops = '\n'.join([f"{v}" for v in sub.graph.unsupported_ops])
-
-                sorted_calls = sorted(sub.calls.items(), key=lambda x: x[1], reverse=True)
-                sorted_calls_str = '\n'.join([f"{item[1]}次：{item[0]}" for item in sorted_calls])
-
-                optimized_detail = f"mte2减少: {graph.num_load_optimized}个\n"
-                optimized_detail += f"mte3减少: {graph.num_store_optimized}个"
-
-                sorted_calls_detail = sorted(sub.calls_detail.items(), key=lambda x: x[1], reverse=True)
-                sorted_calls_detail_str = '\n'.join([f"{item[1]}次：{item[0]}" for item in sorted_calls_detail])
-
-                row = [name, graph.graph_type, ops_count, unsupported_ops, exps, sub.loop, optimized_detail,
-                       sorted_calls_str, sorted_calls_detail_str]
-                writer.writerow(row)
-                if sub.model_path and sub.model_path in writers:
-                    writers[sub.model_path].writerow(row)
-
     def __str__(self):
         for _, sub in self.subs.items():
             self.num_supported += sub.num_supported
@@ -211,13 +153,12 @@ class OpSummary:
 
 
 OP_SUMMARY = OpSummary("Model")
-# atexit.register(lambda: OP_SUMMARY.save())
 
 
 def _left_align_lines(lines: List[str]):
-    max_len = max([len(l) for l in lines])
-    for i, l in enumerate(lines):
-        lines[i] = l.ljust(max_len)
+    max_len = max([len(v) for v in lines])
+    for i, line in enumerate(lines):
+        lines[i] = line.ljust(max_len)
     return lines
 
 

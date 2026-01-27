@@ -17,7 +17,6 @@ def _setup_logger(name):
             datefmt='%Y-%m-%d %H:%M:%S'
         )
         handler.setFormatter(formatter)
-
         default_logger.addHandler(handler)
         default_logger.propagate = False
 

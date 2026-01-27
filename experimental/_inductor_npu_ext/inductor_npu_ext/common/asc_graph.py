@@ -41,8 +41,6 @@ class _Track:
 
 class _Tensor(CSEVariable):
     def __init__(self, v: _Track):
-        assert isinstance(v, _Track)
-        assert isinstance(v.parent, _Op)
         super().__init__(v.name, ValueRanges.unknown())
         self.op: _Op = v.parent
         self._v = v
@@ -77,9 +75,9 @@ class _Scalar:
 
 
 class _Op(_Track):
-    def __init__(self, type, name):
+    def __init__(self, op, name):
         super().__init__(name)
-        self.__dict__['_op'] = type
+        self.__dict__['_op'] = op
         self.__dict__['private_attrs'] = {}
 
     @staticmethod
@@ -115,7 +113,6 @@ class _Op(_Track):
         self.private_attrs[name] = value
 
     def codegen(self, graph):
-        from torch._inductor.utils import IndentedBuffer
         buffer = IndentedBuffer()
         buffer.writeline(f"{self.name} = ascir.ops.{self._op}('{graph}/{self.name}', {graph})")
         for k, v in self.attrs.items():
@@ -143,13 +140,13 @@ class ASCGraph:
 
     @property
     def unsupported_reason(self):
-        if len(self.unsupported_ops):
+        if self.unsupported_ops:
             return f"Unsupported lowered ops: {', '.join(self.unsupported_ops)}"
         return None
 
     @property
     def fallback_reason(self):
-        if len(self.fallback_ops):
+        if self.fallback_ops:
             return f"Must fallback lowered ops: {', '.join(self.fallback_ops)}"
         return None
 
@@ -160,19 +157,19 @@ class ASCGraph:
     def set_current_loop(self, loop: DenseLoop):
         self._current_loop = loop
 
-    def add_op(self, type: str, *, name=None, is_unsupported=False):
+    def add_op(self, op_type: str, *, name=None, is_unsupported=False):
         if name is None:
-            name = type.lower()
+            name = op_type.lower()
             num = self._op_count[name]
             self._op_count[name] += 1
             name = f"{name}{'' if num == 0 else num}"
-        op = _Op(type, name)
+        op = _Op(op_type, name)
         op.set_private_attr("order", len(self.ops))
         if not ASCGraph.is_memory_op(op):
             op.attr.sched.axis = self._current_loop.axis
         self.ops.append(op)
         buffer_name = name
-        if type != "Data" and hasattr(V.kernel, "current_node") and V.kernel.current_node:
+        if op_type != "Data" and hasattr(V.kernel, "current_node") and V.kernel.current_node:
             buffer_name = V.kernel.current_node.node.name
         op.set_private_attr("buffer_name", buffer_name)
         if is_unsupported:
@@ -180,9 +177,9 @@ class ASCGraph:
             self.unsupported_ops.add(op.op_type)
         return self.ops[-1]
 
-    def add_fallback_op(self, type: str, *, name=None):
-        self.add_op(type, name=name, is_unsupported=True)
-        self.fallback_ops.add(type)
+    def add_fallback_op(self, op_type: str, *, name=None):
+        self.add_op(op_type, name=name, is_unsupported=True)
+        self.fallback_ops.add(op_type)
         return self.ops[-1]
 
     def get_op(self, name):
@@ -194,7 +191,8 @@ class ASCGraph:
     def get_tensor(self, name, index=0):
         op: _Op = self.get_op(name)
         if op is not None:
-            assert index == 0, f"Only support single tensor for now, but got {index}"
+            if index != 0:
+                raise RuntimeError(f"Only support single tensor for now, but got {index}")
             return _Tensor(op.y)
         return None
 

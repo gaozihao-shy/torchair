@@ -1,12 +1,12 @@
 import os
-import sys
 import hashlib
 import getpass
-import torch
-
 from typing import Dict, Optional
 from ctypes import cdll, c_int64, c_void_p
 from concurrent.futures import Future
+
+import torch
+
 from inductor_npu_ext.common import logger
 from inductor_npu_ext.common.utils import validate_lib
 from inductor_npu_ext import config
