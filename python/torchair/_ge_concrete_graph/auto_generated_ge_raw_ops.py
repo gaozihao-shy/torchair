@@ -82149,7 +82149,6 @@ def RecurrentGatedDeltaRule(
     return out, stateOut
 
 
-# 增加新的类型
 # This api is auto-generated from IR GroupedMatmulSwigluQuant
 @auto_convert_to_tensor([False, False, False, True, True, True, False, False],
                         [False, False, False, False, False, False, True, True])
