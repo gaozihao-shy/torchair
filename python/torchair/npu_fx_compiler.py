@@ -631,7 +631,7 @@ class _NpuFxCompiler:
                     self.config.mode.value in ["reduce-overhead", "npugraph_ex"]:
 
                 class _StaticKernelRunner(AclConcreteGraph):
-                    def __init__(self, concrete_graph: ConcreteGraphBase, kernel_path: str,
+                    def __init__(self, concrete_graph: AclConcreteGraph, kernel_path: str,
                                  sym_index: List[int], sym_value_range: int, sym_input_index: List[int]) -> None:
                         self.__dict__.update(concrete_graph.__dict__)
                         self.kernel_path = kernel_path
