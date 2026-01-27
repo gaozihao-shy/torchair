@@ -15,7 +15,31 @@ Key constraints:
 import torch
 from torch.fx import GraphModule
 from torchair.core.utils import logger
-from typing import List, Optional, Tuple
+from typing import List, Optional, Tuple, Any
+
+
+def _to_serializable(value: Any) -> Any:
+    """
+    Convert a value to a serializable form to avoid pickle issues.
+    
+    This handles SymInt, torch.device, and other objects that may contain
+    WeakValueDictionary references.
+    """
+    if isinstance(value, torch.SymInt):
+        # SymInt may contain tracing context references with WeakValueDictionary
+        return int(value)
+    elif isinstance(value, torch.SymFloat):
+        return float(value)
+    elif isinstance(value, torch.SymBool):
+        return bool(value)
+    elif isinstance(value, torch.device):
+        return str(value)
+    elif isinstance(value, (list, tuple)):
+        converted = [_to_serializable(v) for v in value]
+        return type(value)(converted)
+    elif isinstance(value, torch.Size):
+        return [_to_serializable(v) for v in value]
+    return value
 
 
 def _has_out_variant(op_target) -> bool:
@@ -205,37 +229,22 @@ def optimize_cat_with_out_tensor(gm: GraphModule, example_inputs=None, config=No
         # Insert all new nodes before cat_node to maintain correct execution order
         with gm.graph.inserting_before(cat_node):
             # 1. Create pre-allocated output tensor
-            # Use empty_like on first input as template to avoid accessing FakeTensor attributes
-            first_input = tensors[0]
+            # Convert all values to serializable form to avoid pickle issues with WeakValueDictionary
+            # Shape may contain SymInt, device may contain weak references
+            output_shape = _to_serializable(output_meta.shape)
+            device_str = _to_serializable(getattr(output_meta, 'device', None))
             
-            # Convert shape to list of plain ints to avoid SymInt or other special types
-            output_shape = [int(dim) for dim in output_meta.shape]
-            
-            # Create template tensor with same dtype/device as first input
-            template_tensor = gm.graph.call_function(
-                torch.ops.aten.empty_like.default,
-                args=(first_input,),
-                kwargs={}
-            )
-            
-            # Calculate total size needed
-            total_size = 1
-            for dim in output_shape:
-                total_size *= dim
-            
-            # Flatten template to 1D with total size
-            flat_tensor = gm.graph.call_function(
-                torch.ops.aten.new_empty.default,
-                args=(template_tensor, [total_size]),
-                kwargs={}
-            )
-            
-            # Reshape to target output shape
             output_tensor = gm.graph.call_function(
-                torch.ops.aten.view.default,
-                args=(flat_tensor, output_shape),
-                kwargs={}
+                torch.ops.aten.empty.memory_format,
+                args=(output_shape,),
+                kwargs={
+                    'dtype': output_meta.dtype,
+                    'device': device_str,
+                    'pin_memory': False,
+                    'memory_format': None  # Use default, avoid potential serialization issues
+                }
             )
+            # Don't set meta - let recompile handle it to avoid pickle issues
             
             # 2. Create slices and .out operations for each input
             offset = 0
@@ -247,20 +256,23 @@ def optimize_cat_with_out_tensor(gm: GraphModule, example_inputs=None, config=No
                     logger.warning(f"Input node {input_node.name} missing metadata, skip")
                     continue
                 
-                # Convert to plain int to avoid SymInt
-                input_size = int(input_meta.shape[0])
-                output_shape = output_meta.shape
+                # Convert SymInt to int for serialization
+                input_size = _to_serializable(input_meta.shape[0])
+                output_shape_len = len(output_meta.shape)
                 
-                # Create slice
-                if len(output_shape) == 1:
+                # Create slice - convert offset and sizes to ensure serializable
+                serializable_offset = _to_serializable(offset)
+                serializable_end = _to_serializable(offset + input_size)
+                
+                if output_shape_len == 1:
                     slice_node = gm.graph.call_function(
                         torch.ops.aten.slice.Tensor,
-                        args=(output_tensor, 0, offset, offset + input_size)
+                        args=(output_tensor, 0, serializable_offset, serializable_end)
                     )
                 else:
                     slice_node = gm.graph.call_function(
                         torch.ops.aten.narrow.default,
-                        args=(output_tensor, 0, offset, input_size)
+                        args=(output_tensor, 0, serializable_offset, input_size)
                     )
                 
                 # Don't set meta - let recompile handle it
@@ -269,16 +281,13 @@ def optimize_cat_with_out_tensor(gm: GraphModule, example_inputs=None, config=No
                 out_op = _get_out_variant(input_node.target)
                 
                 # Create new operation with .out parameter
-                # Use kwargs for 'out' parameter - this is the standard way
                 if out_op is not None:
-                    # For .out variant, always use kwargs
                     new_node = gm.graph.call_function(
                         out_op,
                         args=input_node.args,
                         kwargs={'out': slice_node}
                     )
                 else:
-                    # Fallback: try adding 'out' to kwargs
                     new_kwargs = dict(input_node.kwargs) if input_node.kwargs else {}
                     new_kwargs['out'] = slice_node
                     new_node = gm.graph.call_function(
