@@ -205,18 +205,37 @@ def optimize_cat_with_out_tensor(gm: GraphModule, example_inputs=None, config=No
         # Insert all new nodes before cat_node to maintain correct execution order
         with gm.graph.inserting_before(cat_node):
             # 1. Create pre-allocated output tensor
-            output_tensor = gm.graph.call_function(
-                torch.ops.aten.empty.memory_format,
-                args=(list(output_meta.shape),),
-                kwargs={
-                    'dtype': output_meta.dtype,
-                    'device': getattr(output_meta, 'device', None),
-                    'pin_memory': False,
-                    'memory_format': torch.contiguous_format
-                }
+            # Use empty_like on first input as template to avoid accessing FakeTensor attributes
+            first_input = tensors[0]
+            
+            # Convert shape to list of plain ints to avoid SymInt or other special types
+            output_shape = [int(dim) for dim in output_meta.shape]
+            
+            # Create template tensor with same dtype/device as first input
+            template_tensor = gm.graph.call_function(
+                torch.ops.aten.empty_like.default,
+                args=(first_input,),
+                kwargs={}
             )
-            # Copy metadata without references
-            output_tensor.meta['val'] = output_meta
+            
+            # Calculate total size needed
+            total_size = 1
+            for dim in output_shape:
+                total_size *= dim
+            
+            # Flatten template to 1D with total size
+            flat_tensor = gm.graph.call_function(
+                torch.ops.aten.new_empty.default,
+                args=(template_tensor, [total_size]),
+                kwargs={}
+            )
+            
+            # Reshape to target output shape
+            output_tensor = gm.graph.call_function(
+                torch.ops.aten.view.default,
+                args=(flat_tensor, output_shape),
+                kwargs={}
+            )
             
             # 2. Create slices and .out operations for each input
             offset = 0
@@ -228,8 +247,9 @@ def optimize_cat_with_out_tensor(gm: GraphModule, example_inputs=None, config=No
                     logger.warning(f"Input node {input_node.name} missing metadata, skip")
                     continue
                 
-                input_size = input_meta.shape[0]
-                output_shape = output_tensor.meta['val'].shape
+                # Convert to plain int to avoid SymInt
+                input_size = int(input_meta.shape[0])
+                output_shape = output_meta.shape
                 
                 # Create slice
                 if len(output_shape) == 1:
@@ -243,19 +263,22 @@ def optimize_cat_with_out_tensor(gm: GraphModule, example_inputs=None, config=No
                         args=(output_tensor, 0, offset, input_size)
                     )
                 
-                slice_node.meta['val'] = input_meta
+                # Don't set meta - let recompile handle it
                 
                 # Get .out variant
                 out_op = _get_out_variant(input_node.target)
                 
                 # Create new operation with .out parameter
+                # Use kwargs for 'out' parameter - this is the standard way
                 if out_op is not None:
+                    # For .out variant, always use kwargs
                     new_node = gm.graph.call_function(
                         out_op,
                         args=input_node.args,
                         kwargs={'out': slice_node}
                     )
                 else:
+                    # Fallback: try adding 'out' to kwargs
                     new_kwargs = dict(input_node.kwargs) if input_node.kwargs else {}
                     new_kwargs['out'] = slice_node
                     new_node = gm.graph.call_function(
@@ -264,7 +287,8 @@ def optimize_cat_with_out_tensor(gm: GraphModule, example_inputs=None, config=No
                         kwargs=new_kwargs
                     )
                 
-                new_node.meta['val'] = input_meta
+                # Don't set meta - let recompile handle it
+                
                 replacement_map[input_node] = new_node
                 
                 offset += input_size
@@ -276,11 +300,16 @@ def optimize_cat_with_out_tensor(gm: GraphModule, example_inputs=None, config=No
         # Replace cat node with output tensor
         cat_node.replace_all_uses_with(output_tensor)
         
-        # 4. Clean up old nodes (in reverse order to avoid dependency issues)
+        # 4. Clean up old nodes
         nodes_to_delete = list(replacement_map.keys()) + [cat_node]
         for node in reversed(nodes_to_delete):
-            if node in gm.graph.nodes and len(node.users) == 0:
-                gm.graph.erase_node(node)
+            if node in gm.graph.nodes:
+                # Clear node meta to avoid keeping FakeTensor references
+                if hasattr(node, 'meta'):
+                    node.meta.clear()
+                # Erase node only if no users
+                if len(node.users) == 0:
+                    gm.graph.erase_node(node)
         
         optimized_count += 1
     
