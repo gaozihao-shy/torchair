@@ -368,8 +368,9 @@ def optimize_cat_with_out_tensor(gm: GraphModule,
         
         logger.info(f"Optimizing {cat_node.name} ({len(tensors)} inputs)")
         
-        with gm.graph.inserting_before(cat_node):
-            # Create pre-allocated output tensor (convert to serializable types)
+        # Create pre-allocated output tensor before first input_node to maintain order
+        first_input = tensors[0]
+        with gm.graph.inserting_before(first_input):
             output_tensor = gm.graph.call_function(
                 torch.ops.aten.empty.memory_format,
                 args=(_to_serializable(output_meta.shape),),
@@ -380,22 +381,55 @@ def optimize_cat_with_out_tensor(gm: GraphModule,
                     'memory_format': None
                 }
             )
+        
+        # Create slices and .out operations for each input, maintaining execution order
+        # For cross-stream scenarios, preserve event synchronization order
+        offset = 0
+        replacement_map = {}
+        node_to_idx = {node: idx for idx, node in enumerate(gm.graph.nodes)}
+        event_ops = _get_event_ops()
+        
+        for i, input_node in enumerate(tensors):
+            input_meta = input_node.meta.get('val')
+            if input_meta is None:
+                logger.warning(f"Input node {input_node.name} missing metadata")
+                continue
             
-            # Create slices and .out operations for each input
-            offset = 0
-            replacement_map = {}
+            size = _to_serializable(input_meta.shape[0])
             
-            for input_node in tensors:
-                input_meta = input_node.meta.get('val')
-                if input_meta is None:
-                    logger.warning(f"Input node {input_node.name} missing metadata")
-                    continue
+            # Determine insertion point to maintain execution order
+            if i == 0:
+                # First input: insert after input_node itself
+                insert_after = input_node
+            else:
+                # Subsequent inputs: find last event operation before this input_node
+                prev_input = tensors[i - 1]
+                prev_idx = node_to_idx.get(prev_input, -1)
+                input_idx = node_to_idx.get(input_node, -1)
+                insert_after = prev_input
                 
-                size = _to_serializable(input_meta.shape[0])
+                # Find the last event operation between prev_input and input_node
+                if prev_idx >= 0 and input_idx >= 0:
+                    last_event = None
+                    for node in gm.graph.nodes:
+                        node_idx = node_to_idx.get(node, -1)
+                        if (prev_idx < node_idx < input_idx and 
+                            _is_event_op(node, event_ops)):
+                            last_event = node
+                    if last_event is not None:
+                        insert_after = last_event
+                else:
+                    # Fallback: insert after previous input
+                    insert_after = prev_input
+            
+            # Insert slice and out operation after insert_after to maintain order
+            # This ensures: out_op executes after input_node/event, preserving cross-stream sync
+            with gm.graph.inserting_after(insert_after):
                 slice_node = _create_slice_node(gm, output_tensor, offset, size)
                 new_node = _create_out_op_node(gm, input_node, slice_node)
                 replacement_map[input_node] = new_node
-                offset += size
+            
+            offset += size
         
         # Replace uses and clean up
         for old_node, new_node in replacement_map.items():
