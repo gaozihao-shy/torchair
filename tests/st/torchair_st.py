@@ -3058,8 +3058,8 @@ class TorchairSt(unittest.TestCase):
                 super().__init__()
 
             def forward(self, x1, x2, x3, x4, x5):
-                add = torch.add(x1, 10, out=x1)
-                mul = torch.mul(x2, 10, out=x2)
+                add = x1 + 10
+                mul = x2 + 10
                 res1 = torch.add(add, mul)
                 res2 = x3 * 100
                 res3 = x4 + 10
