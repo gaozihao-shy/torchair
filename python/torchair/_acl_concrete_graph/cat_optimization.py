@@ -52,19 +52,11 @@ def _get_out_variant(op_target) -> Optional[Any]:
 def _has_out_variant(op_target) -> bool:
     """
     Check if an operator supports .out variant.
-    
-    Returns True if:
-    1. Operator has explicit .out overload, or
-    2. Operator schema includes 'out' parameter
     """
     # Check for explicit .out overload
     if _get_out_variant(op_target) is not None:
         return True
-    
-    # Check schema for out parameter
-    if hasattr(op_target, '_schema'):
-        return any(arg.name == 'out' and arg.kwarg_only 
-                   for arg in op_target._schema.arguments)
+
     return False
 
 
@@ -273,21 +265,16 @@ def _validate_cat_node(cat_node: torch.fx.Node,
                        gm: GraphModule) -> Tuple[bool, Optional[str]]:
     """
     Validate if a cat node can be optimized.
-    
-    Returns: (is_valid, reason_if_invalid)
     """
-    if cat_node.target != torch.ops.aten.cat.default:
-        return False, "Not aten.cat.default"
-    
+
     if len(cat_node.args) < 1:
         return False, "Missing arguments"
     
     tensors = cat_node.args[0]
-    dim = cat_node.args[1] if len(cat_node.args) >= 2 else cat_node.kwargs.get('dim', 0)
-    
     if not isinstance(tensors, (list, tuple)) or len(tensors) < 2:
-        return False, "Need at least 2 tensors"
-    
+        return False, "Need at least 2 tensors" 
+
+    dim = cat_node.args[1] if len(cat_node.args) >= 2 else cat_node.kwargs.get('dim', 0)
     if dim != 0:
         return False, f"Only supports dim=0, got dim={dim}"
     
@@ -299,8 +286,8 @@ def _validate_cat_node(cat_node: torch.fx.Node,
         if not isinstance(tensor, torch.fx.Node):
             return False, f"Input {i} is not a node"
         
-        if tensor.op not in ('call_function', 'call_method'):
-            return False, f"Input {i} is not a function/method call"
+        if tensor.op != 'call_function':
+            return False, f"Input {i} is not a function call"
         
         if 'val' not in tensor.meta:
             return False, f"Input {i} missing metadata"

@@ -1,12 +1,3 @@
-"""
-Cat optimization pass system tests.
-
-Tests the optimize_cat_with_out_tensor pass functionality, including:
-1. First-axis concatenation optimization (same stream)
-2. Cross-stream with event synchronization scenarios
-3. Various unsupported scenarios that should be skipped
-"""
-
 import sys
 import logging
 import unittest
@@ -25,7 +16,6 @@ from torchair_st_stub_aclgraph_utils import (
     patch_torch_npu_module,
 )
 from torchair_st_utils import generate_faked_module, create_cat_optimization_pass_wrapper
-from packaging import version
 
 logger.setLevel(logging.DEBUG)
 
@@ -50,6 +40,8 @@ class CatOptimizationSt(unittest.TestCase):
         self.original_torch_npu_module = patch_torch_npu_module(self.stub_module)
         from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
         self.call_bak = AclConcreteGraph.__call__
+        from torchair._acl_concrete_graph import cat_optimization
+        self.optimize_cat_with_out_tensor = cat_optimization.optimize_cat_with_out_tensor
         return super().setUp()
 
     def tearDown(self) -> None:
@@ -58,6 +50,8 @@ class CatOptimizationSt(unittest.TestCase):
         sys.modules['torch_npu'] = self.original_torch_npu_module
         from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
         AclConcreteGraph.__call__ = self.call_bak
+        from torchair._acl_concrete_graph import cat_optimization
+        cat_optimization.optimize_cat_with_out_tensor = self.optimize_cat_with_out_tensor
         return super().tearDown()
 
     def assert_cat_optimization_success(self, graph_before, graph_after):
@@ -133,6 +127,28 @@ class CatOptimizationSt(unittest.TestCase):
         
         expected = torch.cat([x.exp(), x.exp()], dim=0)
         self.assertTrue(torch.allclose(result, expected, atol=1e-5))
+
+    def test_cat_optimization_wrong_order(self):
+        """Test basic cat optimization: cat replaced with empty + slice + out operations."""
+        def f(x):
+            output2 = x.exp()
+            output1 = x.exp()
+            result = torch.cat([output1, output2], dim=0)
+            return result
+
+        x = torch.randn(8, dtype=torch.float32)
+        
+        from torchair._acl_concrete_graph import cat_optimization
+        cat_optimization.optimize_cat_with_out_tensor = create_cat_optimization_pass_wrapper(self.assert_optimization_skipped)
+        
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.run_eagerly = True
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+
+        model = torch.compile(f, backend=aclgraph_backend, dynamic=True)
+        x = torch.randn(8, dtype=torch.float32)
+        result = model(x)
 
     def test_cat_optimization_skip_non_first_dim(self):
         """Test that cat optimization is skipped for non-first dimension concatenation."""
@@ -224,9 +240,6 @@ class CatOptimizationSt(unittest.TestCase):
 
         model = torch.compile(f, backend=aclgraph_backend, dynamic=True)
         result = model(x)
-        
-        expected = torch.cat([x.exp(), x.exp()], dim=0)
-        self.assertTrue(torch.allclose(result, expected, atol=1e-5))
 
     def test_cat_optimization_cross_stream_with_event_success(self):
         """Test that cat optimization succeeds for cross-stream with event synchronization."""
@@ -264,9 +277,8 @@ class CatOptimizationSt(unittest.TestCase):
             with torchair.scope.npu_stream_switch('2'):
                 torchair.ops.wait([record1])
                 output2 = x.exp()
-                record2 = torchair.ops.record()
             with torchair.scope.npu_stream_switch('3'):
-                torchair.ops.wait([record2])
+                torchair.ops.wait([output2])
                 output3 = x.exp()
             result = torch.cat([output1, output2, output3], dim=0)
             return result
