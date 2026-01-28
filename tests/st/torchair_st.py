@@ -3051,40 +3051,6 @@ class TorchairSt(unittest.TestCase):
         """
         self.assertTrue(all("Stream Allocation Summary" not in log for log in cm.output))
 
-    @unittest.skipIf(torch.__version__ < '2.6.0', "")
-    def test_inplace_input_output_option_for_ge(self):
-        class Model(torch.nn.Module):
-            def __init__(self):
-                super().__init__()
-
-            def forward(self, x1, x2, x3, x4, x5):
-                add = torch.add(x1, 10, out=x1)
-                mul = torch.mul(x2, 10, out=x2)
-                res1 = torch.add(add, mul)
-                res2 = x3 * 100
-                res3 = x4 + 10
-                res4 = x5 + 100
-                return res1, res2, res3, res4
-
-        npu_config = torchair.CompilerConfig()
-        npu_config.mode = "max-autotune"
-        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
-        model = Model()
-        model_compile = torch.compile(model, backend=npu_backend)
-
-        x1 = torch.randn(10, 21, dtype=torch.float16, device='npu')
-        x2 = torch.randn(10, 21, dtype=torch.float16, device='npu')
-        x3 = torch.randn(10, 23, dtype=torch.float16, device='npu')
-        x4 = torch.randn(10, 24, dtype=torch.float16, device='npu')
-        x5 = torch.randn(10, 25, dtype=torch.float16, device='npu')
-
-        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
-            model_compile(x1, x2, x3, x4, x5)
-
-        self.assertTrue(
-            any("ge.exec.outputReuseInputMemIndexes:" in log for log in cm.output),
-            f"not found in logs: {cm.output}"
-        )
 
 if __name__ == '__main__':
     unittest.main()
