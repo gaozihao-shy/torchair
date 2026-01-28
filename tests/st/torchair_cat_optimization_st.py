@@ -99,7 +99,7 @@ class CatOptimizationSt(unittest.TestCase):
         )
 
     def assert_optimization_skipped(self, graph_before, graph_after):
-        """Verify that optimization was skipped for dim != 0."""
+        """Verify that optimization was skipped."""
         cat_nodes_before = [n for n in graph_before.graph.nodes 
                             if n.op == "call_function" and n.target == torch.ops.aten.cat.default]
         cat_nodes_after = [n for n in graph_after.graph.nodes 
@@ -107,7 +107,7 @@ class CatOptimizationSt(unittest.TestCase):
         
         # Cat node should still exist (optimization skipped)
         self.assertEqual(len(cat_nodes_before), len(cat_nodes_after),
-                           "Cat node should still exist when dim != 0")
+                           "Cat node should still exist when optimization is skipped")
 
     def test_cat_optimization_basic(self):
         """Test basic cat optimization: cat replaced with empty + slice + out operations."""
@@ -201,6 +201,90 @@ class CatOptimizationSt(unittest.TestCase):
         result = model(x, y)
 
         expected = torch.cat([x.exp(), x.sin(), x + y], dim=0)
+        self.assertTrue(torch.allclose(result, expected, atol=1e-5))
+
+    def test_cat_optimization_cross_stream_without_event_skip(self):
+        """Test that cat optimization is skipped for cross-stream without event synchronization."""
+        def f(x):
+            output1 = x.exp()
+            with torchair.scope.npu_stream_switch('1'):
+                output2 = x.exp()
+            result = torch.cat([output1, output2], dim=0)
+            return result
+
+        x = torch.randn(8, dtype=torch.float32)
+        
+        from torchair._acl_concrete_graph import cat_optimization
+        cat_optimization.optimize_cat_with_out_tensor = create_cat_optimization_pass_wrapper(self.assert_optimization_skipped)
+        
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.run_eagerly = True
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+
+        model = torch.compile(f, backend=aclgraph_backend, dynamic=True)
+        result = model(x)
+        
+        expected = torch.cat([x.exp(), x.exp()], dim=0)
+        self.assertTrue(torch.allclose(result, expected, atol=1e-5))
+
+    def test_cat_optimization_cross_stream_with_event_success(self):
+        """Test that cat optimization succeeds for cross-stream with event synchronization."""
+        def f(x):
+            output1 = x.exp()
+            record = torchair.ops.record()
+            with torchair.scope.npu_stream_switch('1'):
+                torchair.ops.wait([record])
+                output2 = x.exp()
+            result = torch.cat([output1, output2], dim=0)
+            return result
+
+        x = torch.randn(8, dtype=torch.float32)
+        
+        from torchair._acl_concrete_graph import cat_optimization
+        cat_optimization.optimize_cat_with_out_tensor = create_cat_optimization_pass_wrapper(self.assert_cat_optimization_success)
+        
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.run_eagerly = True
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+
+        model = torch.compile(f, backend=aclgraph_backend, dynamic=True)
+        result = model(x)
+        
+        expected = torch.cat([x.exp(), x.exp()], dim=0)
+        self.assertTrue(torch.allclose(result, expected, atol=1e-5))
+
+    def test_cat_optimization_cross_stream_multiple_streams_with_event(self):
+        """Test cat optimization with multiple streams and event synchronization."""
+        def f(x):
+            with torchair.scope.npu_stream_switch('1'):
+                output1 = x.exp()
+                record1 = torchair.ops.record()
+            with torchair.scope.npu_stream_switch('2'):
+                torchair.ops.wait([record1])
+                output2 = x.exp()
+                record2 = torchair.ops.record()
+            with torchair.scope.npu_stream_switch('3'):
+                torchair.ops.wait([record2])
+                output3 = x.exp()
+            result = torch.cat([output1, output2, output3], dim=0)
+            return result
+
+        x = torch.randn(8, dtype=torch.float32)
+        
+        from torchair._acl_concrete_graph import cat_optimization
+        cat_optimization.optimize_cat_with_out_tensor = create_cat_optimization_pass_wrapper(self.assert_cat_optimization_success)
+        
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.run_eagerly = True
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+
+        model = torch.compile(f, backend=aclgraph_backend, dynamic=True)
+        result = model(x)
+        
+        expected = torch.cat([x.exp(), x.exp(), x.exp()], dim=0)
         self.assertTrue(torch.allclose(result, expected, atol=1e-5))
 
 
