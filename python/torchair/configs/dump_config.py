@@ -36,7 +36,7 @@ class _DataDumpConfig(NpuBaseConfig):
         dump_option = {}
         if self.dump_config_path.value is not None:
             dump_option['ge_dump_with_acl_config'] = self.dump_config_path.value
-        if self.enable_dump:
+        if self.enable_dump and mode == "max-autotune":
             dump_option['ge.exec.enableDump'] = '1'
             dump_option['ge.exec.dumpPath'] = self.full_path()
             dump_option['ge.exec.dumpMode'] = self.dump_mode.value
@@ -46,4 +46,9 @@ class _DataDumpConfig(NpuBaseConfig):
             if self.dump_layer.value != "":
                 dump_option['ge.exec.dumpLayer'] = self.dump_layer.value
             dump_option['ge.exec.dumpData'] = self.dump_data.value
+
+        if self.enable_dump and mode == "reduce-overhead":
+            dump_option['aclgraph.exec.enableDump'] = '1'
+            dump_option['aclgraph.exec.dumpPath'] = self.full_path()
+            dump_option['aclgraph.exec.dumpMode'] = self.dump_mode.value
         return {}, dump_option

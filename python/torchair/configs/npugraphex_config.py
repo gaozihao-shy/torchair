@@ -22,6 +22,9 @@ class _NpuGraphExConfig:
         "reuse_graph_pool_in_same_fx": "debug.aclgraph.disable_mempool_reuse_in_same_fx",
         "capture_limit": "debug.aclgraph.static_capture_size_limit",
         "clone_output": "debug.aclgraph.enable_output_clone",
+        "enable_dump": "dump_config.enable_dump",
+        "dump_mode": "dump_config.dump_mode",
+        "dump_path": "dump_config.dump_path",
         
         # More mapping relationships can be extended here
     }
