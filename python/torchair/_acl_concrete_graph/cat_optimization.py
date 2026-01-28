@@ -221,8 +221,12 @@ def _check_stream_safety(input_nodes: List[torch.fx.Node],
     Check if input nodes are in a safe stream configuration for cat optimization.
     
     Safe configurations:
-    1. All nodes on the same stream (or no stream label)
+    1. All nodes on the same stream AND in cat argument order (to avoid padding issues)
     2. Cross-stream with explicit event synchronization between nodes
+    
+    For same-stream cases, we verify that:
+    - Nodes appear in the graph in the same order as cat arguments
+    - This ensures earlier nodes' padding won't corrupt later nodes' data
     
     For cross-stream cases, we verify that:
     - Event operations exist between input nodes
@@ -232,8 +236,16 @@ def _check_stream_safety(input_nodes: List[torch.fx.Node],
     streams = [node.meta.get('stream_label') for node in input_nodes]
     unique_streams = set(streams)  # Include None (default stream) as a distinct stream
     
-    # All on same stream (including all on default stream with None)
+    # Build node index map for order checking
+    node_to_idx = {node: idx for idx, node in enumerate(gm.graph.nodes)}
+    
+    # All on same stream: check if nodes are in cat argument order
     if len(unique_streams) == 1:
+        for i in range(len(input_nodes) - 1):
+            curr_idx = node_to_idx.get(input_nodes[i], -1)
+            next_idx = node_to_idx.get(input_nodes[i + 1], -1)
+            if curr_idx < 0 or next_idx < 0 or curr_idx > next_idx:
+                return False, "Same stream but input nodes not in cat argument order"
         return True, None
     
     # Cross-stream: check for event synchronization
@@ -241,7 +253,6 @@ def _check_stream_safety(input_nodes: List[torch.fx.Node],
     if not event_ops:
         return False, f"Cross-stream but event ops not available: streams={unique_streams}"
     
-    node_to_idx = {node: idx for idx, node in enumerate(gm.graph.nodes)}
     input_indices = [node_to_idx[node] for node in input_nodes]
     min_idx, max_idx = min(input_indices), max(input_indices)
     
