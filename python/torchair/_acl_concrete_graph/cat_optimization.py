@@ -50,7 +50,13 @@ def _get_out_variant(op_target) -> Optional[Any]:
 
 
 def _has_out_variant(op_target) -> bool:
-    """Check if an operator supports .out variant."""
+    """
+    Check if an operator supports .out variant.
+    
+    Returns True if:
+    1. Operator has explicit .out overload, or
+    2. Operator schema includes 'out' parameter
+    """
     # Check for explicit .out overload
     if _get_out_variant(op_target) is not None:
         return True
@@ -69,14 +75,11 @@ def _get_event_ops():
     
     air_ops = torch.ops.air
     ops = {}
-    if hasattr(air_ops, 'record'):
-        ops['record'] = air_ops.record.default
-    if hasattr(air_ops, 'wait'):
-        ops['wait'] = air_ops.wait.default
-    if hasattr(air_ops, 'tagged_event_record'):
-        ops['tagged_record'] = air_ops.tagged_event_record.default
-    if hasattr(air_ops, 'tagged_event_wait'):
-        ops['tagged_wait'] = air_ops.tagged_event_wait.default
+    for name, key in [('record', 'record'), ('wait', 'wait'),
+                      ('tagged_event_record', 'tagged_record'),
+                      ('tagged_event_wait', 'tagged_wait')]:
+        if hasattr(air_ops, name):
+            ops[key] = getattr(air_ops, name).default
     return ops
 
 
@@ -85,6 +88,48 @@ def _is_event_op(node: torch.fx.Node, event_ops: dict) -> bool:
     return (node.op == 'call_function' and 
             event_ops and 
             node.target in event_ops.values())
+
+
+def _collect_event_nodes(nodes_between: List[torch.fx.Node], 
+                         node_to_idx: dict, event_ops: dict,
+                         prev_idx: int, next_idx: int) -> Tuple[dict, List, dict, dict]:
+    """
+    Collect event nodes between prev_idx and next_idx.
+    
+    Returns:
+        record_nodes: dict mapping record_node -> (idx, stream)
+        wait_nodes: list of (node, idx, args, stream) tuples
+        tagged_records: dict mapping tag -> (node, idx, stream)
+        tagged_waits: dict mapping tag -> list of (node, idx, stream) tuples
+    """
+    record_nodes = {}
+    wait_nodes = []
+    tagged_records = {}
+    tagged_waits = {}
+    
+    for node in nodes_between:
+        if not _is_event_op(node, event_ops):
+            continue
+        
+        node_idx = node_to_idx.get(node, -1)
+        if not (prev_idx < node_idx < next_idx):
+            continue
+        
+        node_stream = node.meta.get('stream_label')
+        target = node.target
+        
+        if target == event_ops.get('tagged_record') and node.args:
+            tagged_records[node.args[0]] = (node, node_idx, node_stream)
+        elif target == event_ops.get('tagged_wait') and node.args:
+            tag = node.args[0]
+            tagged_waits.setdefault(tag, []).append((node, node_idx, node_stream))
+        elif target == event_ops.get('record'):
+            record_nodes[node] = (node_idx, node_stream)
+        elif target == event_ops.get('wait'):
+            wait_args = node.args[0] if node.args else []
+            wait_nodes.append((node, node_idx, wait_args, node_stream))
+    
+    return record_nodes, wait_nodes, tagged_records, tagged_waits
 
 
 def _has_cross_stream_sync(prev_node: torch.fx.Node, 
@@ -102,7 +147,6 @@ def _has_cross_stream_sync(prev_node: torch.fx.Node,
     prev_stream = prev_node.meta.get('stream_label')
     next_stream = next_node.meta.get('stream_label')
     
-    # Same stream: order naturally guaranteed
     if prev_stream == next_stream:
         return True
     
@@ -111,62 +155,29 @@ def _has_cross_stream_sync(prev_node: torch.fx.Node,
     if prev_idx < 0 or next_idx < 0:
         return False
     
-    # Collect event nodes between prev and next
-    record_nodes = {}  # record_node -> (idx, stream)
-    wait_nodes = []    # [(node, idx, args, stream), ...]
-    tagged_records = {}  # tag -> (node, idx, stream)
-    tagged_waits = {}    # tag -> [(node, idx, stream), ...]
-    
-    for node in nodes_between:
-        if not _is_event_op(node, event_ops):
-            continue
-        
-        node_idx = node_to_idx.get(node, -1)
-        if not (prev_idx < node_idx < next_idx):
-            continue
-        
-        node_stream = node.meta.get('stream_label')
-        target = node.target
-        
-        if target == event_ops.get('tagged_record'):
-            if node.args and len(node.args) > 0:
-                tagged_records[node.args[0]] = (node, node_idx, node_stream)
-        elif target == event_ops.get('tagged_wait'):
-            if node.args and len(node.args) > 0:
-                tag = node.args[0]
-                if tag not in tagged_waits:
-                    tagged_waits[tag] = []
-                tagged_waits[tag].append((node, node_idx, node_stream))
-        elif target == event_ops.get('record'):
-            record_nodes[node] = (node_idx, node_stream)
-        elif target == event_ops.get('wait'):
-            wait_args = node.args[0] if node.args and len(node.args) > 0 else []
-            wait_nodes.append((node, node_idx, wait_args, node_stream))
+    record_nodes, wait_nodes, tagged_records, tagged_waits = _collect_event_nodes(
+        nodes_between, node_to_idx, event_ops, prev_idx, next_idx)
     
     # Check tagged event: record on prev_stream after prev_node, wait on next_stream before next_node
     for tag, wait_list in tagged_waits.items():
         if tag not in tagged_records:
             continue
-        record_node, record_idx, record_stream = tagged_records[tag]
-        for wait_node, wait_idx, wait_stream in wait_list:
+        _, record_idx, record_stream = tagged_records[tag]
+        for _, wait_idx, wait_stream in wait_list:
             if (record_stream == prev_stream and wait_stream == next_stream and
                 record_idx > prev_idx and wait_idx < next_idx):
                 return True
     
     # Check regular wait: wait on next_stream (before next_node) waiting for prev_node or record
-    for wait_node, wait_idx, wait_args, wait_stream in wait_nodes:
+    for _, wait_idx, wait_args, wait_stream in wait_nodes:
         if wait_stream != next_stream or wait_idx >= next_idx or not wait_args:
             continue
         
         for arg in wait_args:
             if not isinstance(arg, torch.fx.Node):
                 continue
-            
-            # Wait for prev_node directly
             if arg == prev_node:
                 return True
-            
-            # Wait for record on prev_stream (after prev_node)
             if arg in record_nodes:
                 record_idx, record_stream = record_nodes[arg]
                 if record_stream == prev_stream and record_idx > prev_idx:
@@ -184,6 +195,8 @@ def _check_event_pairing(nodes_between: List[torch.fx.Node],
     
     For each adjacent pair of input_nodes, if they're on different streams,
     verify there's cross-stream synchronization between them.
+    
+    Returns True if all adjacent pairs have proper synchronization.
     """
     if not event_ops:
         return False
@@ -192,10 +205,9 @@ def _check_event_pairing(nodes_between: List[torch.fx.Node],
     for i in range(len(input_nodes) - 1):
         prev_node = input_nodes[i]
         next_node = input_nodes[i + 1]
-        
-        # Get all nodes between prev and next (including nodes_between)
         prev_idx = node_to_idx.get(prev_node, -1)
         next_idx = node_to_idx.get(next_node, -1)
+        
         if prev_idx < 0 or next_idx < 0:
             return False
         
@@ -226,10 +238,10 @@ def _check_stream_safety(input_nodes: List[torch.fx.Node],
     - Event order is correct (record before wait)
     """
     streams = [node.meta.get('stream_label') for node in input_nodes]
-    unique_streams = {s for s in streams if s is not None}
+    unique_streams = set(streams)  # Include None (default stream) as a distinct stream
     
-    # All on same stream (including all None)
-    if len(unique_streams) <= 1:
+    # All on same stream (including all on default stream with None)
+    if len(unique_streams) == 1:
         return True, None
     
     # Cross-stream: check for event synchronization
@@ -383,11 +395,10 @@ def optimize_cat_with_out_tensor(gm: GraphModule,
             )
         
         # Create slices and .out operations for each input, maintaining execution order
-        # For cross-stream scenarios, preserve event synchronization order
         offset = 0
         replacement_map = {}
         node_to_idx = {node: idx for idx, node in enumerate(gm.graph.nodes)}
-        event_ops = _get_event_ops()
+        output_idx = node_to_idx.get(output_tensor, -1)
         
         for i, input_node in enumerate(tensors):
             input_meta = input_node.meta.get('val')
@@ -395,41 +406,23 @@ def optimize_cat_with_out_tensor(gm: GraphModule,
                 logger.warning(f"Input node {input_node.name} missing metadata")
                 continue
             
-            size = _to_serializable(input_meta.shape[0])
-            
             # Determine insertion point to maintain execution order
-            if i == 0:
-                # First input: insert after input_node itself
-                insert_after = input_node
-            else:
-                # Subsequent inputs: find last event operation before this input_node
-                prev_input = tensors[i - 1]
-                prev_idx = node_to_idx.get(prev_input, -1)
-                input_idx = node_to_idx.get(input_node, -1)
-                insert_after = prev_input
-                
-                # Find the last event operation between prev_input and input_node
-                if prev_idx >= 0 and input_idx >= 0:
-                    last_event = None
-                    for node in gm.graph.nodes:
-                        node_idx = node_to_idx.get(node, -1)
-                        if (prev_idx < node_idx < input_idx and 
-                            _is_event_op(node, event_ops)):
-                            last_event = node
-                    if last_event is not None:
-                        insert_after = last_event
-                else:
-                    # Fallback: insert after previous input
-                    insert_after = prev_input
+            # Always insert after input_node to preserve dependency relationships
+            # The input_node already depends on any preceding events/nodes
+            insert_after = input_node
+            
+            # Ensure insert_after is after output_tensor (slice_node depends on output_tensor)
+            insert_idx = node_to_idx.get(insert_after, -1)
+            if insert_idx >= 0 and output_idx >= 0 and insert_idx < output_idx:
+                insert_after = output_tensor
             
             # Insert slice and out operation after insert_after to maintain order
             # This ensures: out_op executes after input_node/event, preserving cross-stream sync
             with gm.graph.inserting_after(insert_after):
+                size = _to_serializable(input_meta.shape[0])
                 slice_node = _create_slice_node(gm, output_tensor, offset, size)
-                new_node = _create_out_op_node(gm, input_node, slice_node)
-                replacement_map[input_node] = new_node
-            
-            offset += size
+                replacement_map[input_node] = _create_out_op_node(gm, input_node, slice_node)
+                offset += size
         
         # Replace uses and clean up
         for old_node, new_node in replacement_map.items():
