@@ -417,12 +417,16 @@ def optimize_cat_with_out_tensor(gm: GraphModule,
                 insert_after = output_tensor
             
             # Insert slice and out operation after insert_after to maintain order
-            # This ensures: out_op executes after input_node/event, preserving cross-stream sync
+            # This ensures: out_op executes after input_node, preserving cross-stream sync
+            # Note: Must use separate inserting_after blocks to ensure correct order:
+            # slice_node must be inserted first, then out_op_node after slice_node
+            size = _to_serializable(input_meta.shape[0])
             with gm.graph.inserting_after(insert_after):
-                size = _to_serializable(input_meta.shape[0])
                 slice_node = _create_slice_node(gm, output_tensor, offset, size)
-                replacement_map[input_node] = _create_out_op_node(gm, input_node, slice_node)
-                offset += size
+            with gm.graph.inserting_after(slice_node):
+                out_op_node = _create_out_op_node(gm, input_node, slice_node)
+            replacement_map[input_node] = out_op_node
+            offset += size
         
         # Replace uses and clean up
         for old_node, new_node in replacement_map.items():
