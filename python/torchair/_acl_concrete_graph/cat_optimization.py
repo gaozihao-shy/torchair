@@ -62,6 +62,155 @@ def _has_out_variant(op_target) -> bool:
     return False
 
 
+def _get_event_ops():
+    """Get available event operation targets."""
+    if not hasattr(torch.ops, 'air'):
+        return {}
+    
+    air_ops = torch.ops.air
+    ops = {}
+    if hasattr(air_ops, 'record'):
+        ops['record'] = air_ops.record.default
+    if hasattr(air_ops, 'wait'):
+        ops['wait'] = air_ops.wait.default
+    if hasattr(air_ops, 'tagged_event_record'):
+        ops['tagged_record'] = air_ops.tagged_event_record.default
+    if hasattr(air_ops, 'tagged_event_wait'):
+        ops['tagged_wait'] = air_ops.tagged_event_wait.default
+    return ops
+
+
+def _is_event_op(node: torch.fx.Node, event_ops: dict) -> bool:
+    """Check if a node is an event synchronization operation."""
+    return (node.op == 'call_function' and 
+            event_ops and 
+            node.target in event_ops.values())
+
+
+def _has_cross_stream_sync(prev_node: torch.fx.Node, 
+                           next_node: torch.fx.Node,
+                           nodes_between: List[torch.fx.Node],
+                           node_to_idx: dict,
+                           event_ops: dict) -> bool:
+    """
+    Check if there's valid cross-stream synchronization ensuring prev_node completes before next_node.
+    
+    Returns True if:
+    1. Tagged event: record on prev_stream after prev_node, wait on next_stream before next_node
+    2. Regular wait: wait on next_stream (before next_node) waiting for prev_node or record on prev_stream
+    """
+    prev_stream = prev_node.meta.get('stream_label')
+    next_stream = next_node.meta.get('stream_label')
+    
+    # Same stream: order naturally guaranteed
+    if prev_stream == next_stream:
+        return True
+    
+    prev_idx = node_to_idx.get(prev_node, -1)
+    next_idx = node_to_idx.get(next_node, -1)
+    if prev_idx < 0 or next_idx < 0:
+        return False
+    
+    # Collect event nodes between prev and next
+    record_nodes = {}  # record_node -> (idx, stream)
+    wait_nodes = []    # [(node, idx, args, stream), ...]
+    tagged_records = {}  # tag -> (node, idx, stream)
+    tagged_waits = {}    # tag -> [(node, idx, stream), ...]
+    
+    for node in nodes_between:
+        if not _is_event_op(node, event_ops):
+            continue
+        
+        node_idx = node_to_idx.get(node, -1)
+        if not (prev_idx < node_idx < next_idx):
+            continue
+        
+        node_stream = node.meta.get('stream_label')
+        target = node.target
+        
+        if target == event_ops.get('tagged_record'):
+            if node.args and len(node.args) > 0:
+                tagged_records[node.args[0]] = (node, node_idx, node_stream)
+        elif target == event_ops.get('tagged_wait'):
+            if node.args and len(node.args) > 0:
+                tag = node.args[0]
+                if tag not in tagged_waits:
+                    tagged_waits[tag] = []
+                tagged_waits[tag].append((node, node_idx, node_stream))
+        elif target == event_ops.get('record'):
+            record_nodes[node] = (node_idx, node_stream)
+        elif target == event_ops.get('wait'):
+            wait_args = node.args[0] if node.args and len(node.args) > 0 else []
+            wait_nodes.append((node, node_idx, wait_args, node_stream))
+    
+    # Check tagged event: record on prev_stream after prev_node, wait on next_stream before next_node
+    for tag, wait_list in tagged_waits.items():
+        if tag not in tagged_records:
+            continue
+        record_node, record_idx, record_stream = tagged_records[tag]
+        for wait_node, wait_idx, wait_stream in wait_list:
+            if (record_stream == prev_stream and wait_stream == next_stream and
+                record_idx > prev_idx and wait_idx < next_idx):
+                return True
+    
+    # Check regular wait: wait on next_stream (before next_node) waiting for prev_node or record
+    for wait_node, wait_idx, wait_args, wait_stream in wait_nodes:
+        if wait_stream != next_stream or wait_idx >= next_idx or not wait_args:
+            continue
+        
+        for arg in wait_args:
+            if not isinstance(arg, torch.fx.Node):
+                continue
+            
+            # Wait for prev_node directly
+            if arg == prev_node:
+                return True
+            
+            # Wait for record on prev_stream (after prev_node)
+            if arg in record_nodes:
+                record_idx, record_stream = record_nodes[arg]
+                if record_stream == prev_stream and record_idx > prev_idx:
+                    return True
+    
+    return False
+
+
+def _check_event_pairing(nodes_between: List[torch.fx.Node], 
+                         node_to_idx: dict,
+                         event_ops: dict,
+                         input_nodes: List[torch.fx.Node]) -> bool:
+    """
+    Check if event operations ensure input_nodes execute in cat argument order.
+    
+    For each adjacent pair of input_nodes, if they're on different streams,
+    verify there's cross-stream synchronization between them.
+    """
+    if not event_ops:
+        return False
+    
+    # Check each adjacent pair of input_nodes to ensure execution order
+    for i in range(len(input_nodes) - 1):
+        prev_node = input_nodes[i]
+        next_node = input_nodes[i + 1]
+        
+        # Get all nodes between prev and next (including nodes_between)
+        prev_idx = node_to_idx.get(prev_node, -1)
+        next_idx = node_to_idx.get(next_node, -1)
+        if prev_idx < 0 or next_idx < 0:
+            return False
+        
+        # Get all nodes between prev and next from the full graph
+        all_nodes_between = [n for n in nodes_between 
+                            if prev_idx < node_to_idx.get(n, -1) < next_idx]
+        
+        # Check cross-stream synchronization
+        if not _has_cross_stream_sync(prev_node, next_node, all_nodes_between, 
+                                      node_to_idx, event_ops):
+            return False
+    
+    return True
+
+
 def _check_stream_safety(input_nodes: List[torch.fx.Node], 
                          gm: GraphModule) -> Tuple[bool, Optional[str]]:
     """
@@ -70,6 +219,11 @@ def _check_stream_safety(input_nodes: List[torch.fx.Node],
     Safe configurations:
     1. All nodes on the same stream (or no stream label)
     2. Cross-stream with explicit event synchronization between nodes
+    
+    For cross-stream cases, we verify that:
+    - Event operations exist between input nodes
+    - Events are properly paired (record/wait or tagged_event_record/wait)
+    - Event order is correct (record before wait)
     """
     streams = [node.meta.get('stream_label') for node in input_nodes]
     unique_streams = {s for s in streams if s is not None}
@@ -79,18 +233,28 @@ def _check_stream_safety(input_nodes: List[torch.fx.Node],
         return True, None
     
     # Cross-stream: check for event synchronization
+    event_ops = _get_event_ops()
+    if not event_ops:
+        return False, f"Cross-stream but event ops not available: streams={unique_streams}"
+    
     node_to_idx = {node: idx for idx, node in enumerate(gm.graph.nodes)}
     input_indices = [node_to_idx[node] for node in input_nodes]
     min_idx, max_idx = min(input_indices), max(input_indices)
     
-    event_keywords = ('event_record', 'event_wait', 'tagged_event')
-    for node in list(gm.graph.nodes)[min_idx:max_idx + 1]:
-        if node.op == 'call_function':
-            target_str = str(node.target)
-            if any(kw in target_str for kw in event_keywords):
-                return True, None
+    # Get all nodes between input nodes
+    nodes_between = list(gm.graph.nodes)[min_idx:max_idx + 1]
     
-    return False, f"Cross-stream without event sync: streams={unique_streams}"
+    # Check for event operations between input nodes
+    has_event_sync = any(_is_event_op(node, event_ops) for node in nodes_between)
+    
+    if not has_event_sync:
+        return False, f"Cross-stream without event sync: streams={unique_streams}"
+    
+    # Verify event pairing and ordering
+    if not _check_event_pairing(nodes_between, node_to_idx, event_ops, input_nodes):
+        return False, f"Cross-stream with unpaired or misordered events: streams={unique_streams}"
+    
+    return True, None
 
 
 def _validate_cat_node(cat_node: torch.fx.Node, 
