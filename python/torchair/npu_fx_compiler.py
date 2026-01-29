@@ -334,10 +334,6 @@ def _optimize_fx(graph_module: torch.fx.GraphModule, config: CompilerConfig, obs
     if config.experimental_config.pattern_fusion_pass:
         observer.apply_gm_pass(_apply_pattern_passes, "apply_pattern_passes")
 
-    # Apply cat optimization pass to reduce memory copies
-    from torchair._acl_concrete_graph.cat_optimization import optimize_cat_with_out_tensor
-    observer.apply_gm_pass(optimize_cat_with_out_tensor, "optimize_cat_with_out_tensor")
-
     observer.apply_gm_pass(_view_to_reshape, "view_to_reshape")
 
     post_func = config.post_grad_custom_post_pass.value
