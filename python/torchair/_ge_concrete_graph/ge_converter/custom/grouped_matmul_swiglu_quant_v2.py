@@ -138,12 +138,6 @@ def conveter_npu_grouped_matmul_swiglu_quant_v2(
     
     quant_dtype_acl = torch_dtype_value_to_ge_type(quant_dtype)
     dequant_dtype_acl = torch_dtype_value_to_ge_type(dequant_dtype)
-    if dequant_dtype == 0 :
-        dequant_dtype_acl = m.DT_FLOAT
-    if dequant_dtype == 1 :
-        dequant_dtype_acl = m.DT_FLOAT16
-    if dequant_dtype == 27 :
-        dequant_dtype_acl = m.DT_BF16
 
     y, y_scale = ge.GroupedMatmulSwigluQuantV2(x=x,
                                         x_scale=x_scale,
@@ -166,6 +160,6 @@ def conveter_npu_grouped_matmul_swiglu_quant_v2(
         y_scale.desc.dtype = ProtoDataType.DT_FLOAT8_E8M0
     if quant_dtype in (FLOAT4_E2M1, FLOAT4_E1M2): # torch_npu.float4_e2m1fn_x2 or torch_npu.float4_e1m2fn_x2
         y = pack_mxfp4_tensor_to_uint8(y)
-    if quant_dtype in (TORCH_INT8, TORCH_HIFLOAT8, TORCH_FLOAT8E4M3,TORCH_FLOAT8E5M2) and dequant_mode == 0: 
+    if quant_dtype in (TORCH_INT8, TORCH_HIFLOAT8, TORCH_FLOAT8E4M3, TORCH_FLOAT8E5M2) and dequant_mode == 0: 
         y_scale.desc.dtype = ProtoDataType.DT_FLOAT
     return y, y_scale
