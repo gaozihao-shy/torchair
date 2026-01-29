@@ -3262,7 +3262,7 @@ class AclGraphSt(unittest.TestCase):
             def forward(self, in1, in2, in3, in4):
                 add_result = torch.add(in1, in2)
                 with torchair.scope.npu_stream_switch('2', 3):
-                    torchair.scope_npu_wait_tensor(in4, add_result)
+                    torchair.scope.npu_wait_tensor(in4, add_result)
                     mm_result1 = torch.mm(in3, in4)
                     with torchair.scope.npu_stream_switch('3', 3):
                         torchair.scope.npu_wait_tensor(in3, add_result)
