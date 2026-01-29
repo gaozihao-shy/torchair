@@ -10,12 +10,17 @@ Key constraints:
 2. Requires sequential execution (cross-stream needs event synchronization)
 3. Upstream operators must support .out variant
 4. Must be executed in order to avoid data corruption
+5. Only supports base format tensors (NCHW, NHWC, ND, NCDHW), private format
+   tensors (e.g., NC1HWC0, FRACTAL_Z) are skipped because slice operation
+   on private format may have incorrect semantics due to different memory layout
 """
 
 import torch
 from torch.fx import GraphModule
 from torchair.core.utils import logger
 from typing import List, Optional, Tuple, Any, Union
+
+from torchair._acl_concrete_graph.utils import is_op_input_base_format
 
 
 def _to_serializable(value: Any) -> Any:
@@ -305,6 +310,13 @@ def _validate_cat_node(cat_node: torch.fx.Node,
         
         if not _has_out_variant(tensor.target):
             return False, f"Input {i} op {tensor.target} has no .out variant"
+        
+        # Check if input tensor has private format
+        # Private format tensors have different memory layout, slice operation may not work correctly
+        input_val = tensor.meta['val']
+        if hasattr(input_val, 'is_npu') and input_val.is_npu:
+            if not is_op_input_base_format(input_val):
+                return False, f"Input {i} has private format, slice may not work correctly"
         
         # Validate shape compatibility (dims except dim=0 must match)
         if i > 0:
