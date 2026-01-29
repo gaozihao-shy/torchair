@@ -1243,13 +1243,32 @@ class AclGraph(object):
                     else:
                         self._input_base_format = False
                 if self._input_base_format:
-                    torch._foreach_copy_(dst_tensors, src_tensors, non_blocking=True)
+                    self.foreach_copy(dst_tensors, src_tensors, non_blocking=True)
                 else:
-                    for i, dst_tensors in enumerate(dst_tensors):
-                        dst_tensors.copy_(src_tensors[i])
+                    for i, dst_tensor in enumerate(dst_tensors):
+                        dst_tensor.copy_(src_tensors[i])
 
             elif len(dst_tensors) == 1:
                 dst_tensors[0].copy_(src_tensors[0])
+
+    def foreach_copy(self, dst_tensors, src_tensors, non_blocking):
+        typed_tensors = {}
+
+        for i in range(len(dst_tensors)):
+            dst = dst_tensors[i]
+            src = src_tensors[i]
+            dtype = dst.dtype
+            if dtype not in typed_tensors:
+                typed_tensors[dtype] = {'dst':[], 'src':[]}
+            typed_tensors[dtype]['dst'].append(dst)
+            typed_tensors[dtype]['src'].append(src)
+        for dtype, tensors in typed_tensors.items():
+            _dst_tensors = tensors['dst']
+            _src_tensors = tensors['src']
+            if len(_dst_tensors) > 1:
+                torch._foreach_copy_(_dst_tensors, _src_tensors, non_blocking)
+            else:
+                _dst_tensors[0].copy_(_src_tensors[0])
 
 
     def run(self, graph_key, *args, **kwargs):
