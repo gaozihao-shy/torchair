@@ -250,7 +250,7 @@ class NPUKernel(Kernel):
 
         self._kernel_def.writeline(f"{self.kernel_name}_artifacts = {{}}")
         for k, v in artifacts.items():
-            self._kernel_def.splice(f"{self.kernel_name}_artifacts['{k}'] = '''{v}'''")
+            self._kernel_def.splice(f"{self.kernel_name}_artifacts['{k}'] = r'''{v}'''")
         self._kernel_def.writeline(
             f"{self.kernel_name} = async_compile_ascendc(globals().get('async_compile', None), {self.kernel_name}_artifacts)")
 
