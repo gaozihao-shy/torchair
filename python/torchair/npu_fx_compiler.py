@@ -640,7 +640,9 @@ class _NpuFxCompiler:
                 class _StaticKernelRunner(AclConcreteGraph):
                     def __init__(self, concrete_graph: AclConcreteGraph, kernel_path: str,
                                  sym_index: List[int], sym_value_range: int, sym_input_index: List[int]) -> None:
-                        self.__dict__.update(concrete_graph.__dict__)
+                        # Intentionally NOT calling super().__init__.
+                        # We are reusing the concrete_graph state.
+                        self.__dict__.update(concrete_graph.__dict__.copy())
                         self.kernel_path = kernel_path
                         self.checked_sym_index = sym_index
                         self.checked_sym_value_range = sym_value_range
@@ -682,6 +684,9 @@ class _NpuFxCompiler:
                     self.config.experimental_config.aclgraph._aclnn_static_shape_kernel_sym_value_range.value,
                     all_sym_index
                 )
+            
+            if self.config.mode.value == "max-autotune":
+                return graph.fx_graph
 
         return concrete_graph
 
