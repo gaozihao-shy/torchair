@@ -652,7 +652,7 @@ def get_or_auto_gen_converter(target):
 
 def _can_autogenerate_converter(target):
     if _is_torch_custom(target):
-        converter_code = _generate_converter_log
+        converter_code = _generate_converter_log(target)
         if _has_no_scalar(target):
             target_name = str(target).split(".")[1]
             if target_name.split("_")[-1] == "functional":
@@ -770,6 +770,7 @@ def _generate_converter_code(target):
         target_name = "_".join(target_name.split("_")[:-1])
     ge_name = "".join(word.capitalize() for word in target_name.split("_"))
     (_, ge_inputs, ge_outputs, _) = _torchair.get_registered_ir_def(ge_name)
+    converter_log_code = _generate_converter_log(target)
 
     #处理参数
     target_args_params, target_kwargs_name, args_all_name = _get_target_params(target)
@@ -784,10 +785,38 @@ def _generate_converter_code(target):
     alias_list = _alias_is_write(target) # target上的inplace的位置
     inplace_outputs_index, inplace_inputs_index = _ge_inplace(ge_inputs, ge_outputs) # ge上的inplace的位置
     real_output = [i for i in range(len(ge_outputs))] # 所有输出的位置
+
+    #输入输出数量校验，不满足则无法自动生成converter
+    target_inputs_nums = len(args_all_name)
+    target_outputs_nums = len(alias_list) + len(target._schema.returns)
+    ge_outputs_nums = len(ge_outputs)
+    ge_inputs_nums = len(ge_inputs)
+    ge_required_inputs_nums = len(list(filter(lambda x: x[1] == 'required', ge_inputs)))
+    if target_inputs_nums < ge_required_inputs_nums:
+        raise RuntimeError(
+            f"Failed to auto converter {target} to AscendIR: the number of torch inputs smaller than "
+            f"the AscendIR {ge_name} required inputs, you can check your torch and AscendIR registration "
+            f"or try to implement the converter manually according to the following code."
+            f"{converter_log_code}")
+    if target_inputs_nums > ge_inputs_nums:
+        raise RuntimeError(
+            f"Failed to auto converter {target} to AscendIR: the number of torch inputs greater than "
+            f"the AscendIR {ge_name} all inputs, you can check your torch and AscendIR registration "
+            f"or try to implement the converter manually according to the following code."
+            f"{converter_log_code}")
+    if target_outputs_nums != ge_outputs_nums:
+        raise RuntimeError(
+            f"Failed to auto converter {target} to AscendIR: the number of torch outputs does not "
+            f"match the AscendIR {ge_name} outputs, you can check your torch and AscendIR registration "
+            f"or try to implement the converter manually according to the following code."
+            f"{converter_log_code}")
     if len(alias_list) != 0 and len(alias_list) != len(inplace_outputs_index):
         raise RuntimeError(
-            f"Failed to converter {target} to AscendIR: the number of inplace inputs for torch does not "
-            f"match the AscendIR {ge_name}, please check your torch and AscendIR registration.")
+            f"Failed to auto converter {target} to AscendIR: the number of inplace inputs for torch does not "
+            f"match the AscendIR {ge_name} inplace, you can check your torch and AscendIR registration "
+            f"or try to implement the converter manually according to the following code."
+            f"{converter_log_code}")
+
     #如果target未定义成inpalce的输入，则处理ge中需要做clone的参数
     if len(alias_list) == 0 and len(inplace_outputs_index) != 0:
         need_clone = True
