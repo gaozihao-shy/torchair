@@ -299,6 +299,39 @@ class CatOptimizationSt(unittest.TestCase):
         expected = torch.cat([x.exp(), x.exp(), x.exp()], dim=0)
         self.assertTrue(torch.allclose(result, expected, atol=1e-5))
 
+    def test_cat_optimization_skip_private_format(self):
+        """Test that cat optimization is skipped when input tensors have private format.
+        
+        Private format tensors (e.g., NC1HWC0, FRACTAL_Z) have different memory layout,
+        so slice operation may not work correctly. The optimization should be skipped.
+        """
+        def f(x):
+            output1 = x.exp()
+            output2 = x.exp()
+            result = torch.cat([output1, output2], dim=0)
+            return result
+
+        x = torch.randn(8, dtype=torch.float32)
+        
+        # Mock get_npu_format to return private format (FORMAT_NC1HWC0 = 3)
+        original_get_npu_format = sys.modules['torch_npu'].get_npu_format
+        sys.modules['torch_npu'].get_npu_format = lambda tensor: 3  # FORMAT_NC1HWC0
+        
+        try:
+            from torchair._acl_concrete_graph import cat_optimization
+            cat_optimization.optimize_cat_with_out_tensor = create_cat_optimization_pass_wrapper(self.assert_optimization_skipped)
+            
+            config = CompilerConfig()
+            config.mode = "reduce-overhead"
+            config.debug.run_eagerly = True
+            aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+
+            model = torch.compile(f, backend=aclgraph_backend, dynamic=True)
+            result = model(x)
+        finally:
+            # Restore original get_npu_format
+            sys.modules['torch_npu'].get_npu_format = original_get_npu_format
+
 
 if __name__ == '__main__':
     unittest.main()
