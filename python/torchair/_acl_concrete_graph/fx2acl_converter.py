@@ -252,6 +252,10 @@ class AclConcreteGraph(ConcreteGraphBase):
         logger.debug('after graph eliminate_dead_code, graph is %s', self.fx_graph.graph)
         observer.dump_gm(self.fx_graph, "graph_after_eliminate_dead_code")
 
+        from torchair._acl_concrete_graph.cat_optimization import optimize_cat_with_out_tensor
+        optimize_cat_with_out_tensor(self.fx_graph)
+        observer.dump_gm(self.fx_graph, "graph_after_cat_optimization")
+
         if not self.config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass:
             logger.debug("Start to process reinplace inplaceable ops fx pass for graph: %s", self.fx_graph_name)
             from torchair._acl_concrete_graph.graph_pass import _reinplace_inplaceable_ops_pass
