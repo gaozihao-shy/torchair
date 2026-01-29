@@ -31,12 +31,12 @@ def _finetune_inductor_config():
     inductor_config.unroll_reductions_threshold = 1  # disable unroll reductions
     from torch._inductor.runtime.hints import DeviceProperties
     DeviceProperties.multi_processor_count = 0  # disable multi processor count
-    from torch._inductor.decomposition import decompositions
-    decompositions_whitelist = {
-        k: v for k, v in decompositions.items() if k in {aten._to_copy.default}
-    }
-    decompositions.clear()
-    decompositions.update(decompositions_whitelist)
+    # from torch._inductor.decomposition import decompositions
+    # decompositions_whitelist = {
+    #     k: v for k, v in decompositions.items() if k in {aten._to_copy.default}
+    # }
+    # decompositions.clear()
+    # decompositions.update(decompositions_whitelist)
 
 
 _finetune_inductor_config()
@@ -204,7 +204,7 @@ _LoweringGuard.support(aten.transpose, float_dtypes())
 _LoweringGuard.support(aten.expand, float_dtypes())
 
 
-@patch_fn(torch__inductor_graph, "fallback_node_due_to_unsupported_type")
+# @patch_fn(torch__inductor_graph, "fallback_node_due_to_unsupported_type")
 def _fallback_node_due_to_unsupported_type(node: torch.fx.Node, allow_cpu_inputs=True, *, orig_fn=None):
     if isinstance(node.target, (torch._ops.OpOverload, torch._ops.HigherOrderOperator)):
         if not _LoweringGuard.has(node.target):
