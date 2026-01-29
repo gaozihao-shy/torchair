@@ -22,6 +22,11 @@ from typing import List, Optional, Tuple, Any, Union
 
 from torchair._acl_concrete_graph.utils import is_op_input_base_format
 
+try:
+    from torch.fx.passes.reinplace import _FunctionalizationMetadataProp
+except ImportError:
+    _FunctionalizationMetadataProp = None
+
 
 def _to_serializable(value: Any) -> Any:
     """
@@ -282,7 +287,6 @@ def _validate_cat_node(cat_node: torch.fx.Node,
     """
     Validate if a cat node can be optimized.
     """
-
     if len(cat_node.args) < 1:
         return False, "Missing arguments"
     
@@ -311,11 +315,11 @@ def _validate_cat_node(cat_node: torch.fx.Node,
         if not _has_out_variant(tensor.target):
             return False, f"Input {i} op {tensor.target} has no .out variant"
         
-        # Check if input tensor has private format
+        # Check if input tensor has private format using real tensor from fake_result
         # Private format tensors have different memory layout, slice operation may not work correctly
-        input_val = tensor.meta['val']
-        if hasattr(input_val, 'is_npu') and input_val.is_npu:
-            if not is_op_input_base_format(input_val):
+        if 'fake_result' in tensor.meta:
+            real_tensor = tensor.meta['fake_result']
+            if isinstance(real_tensor, torch.Tensor) and not is_op_input_base_format(real_tensor):
                 return False, f"Input {i} has private format, slice may not work correctly"
         
         # Validate shape compatibility (dims except dim=0 must match)
@@ -369,6 +373,13 @@ def optimize_cat_with_out_tensor(gm: GraphModule,
         op2(x, out=result[size1:])
     
     This eliminates the cat operation and its associated memory copy.
+    
+    Args:
+        gm: The GraphModule to optimize
+        example_inputs: Real input tensors used to check private format.
+                        If provided, uses _FunctionalizationMetadataProp to propagate
+                        real tensor values and check their NPU format.
+        config: Optional configuration
     """
     cat_nodes = [n for n in gm.graph.nodes 
                  if n.op == 'call_function' and n.target == torch.ops.aten.cat.default]
@@ -377,6 +388,11 @@ def optimize_cat_with_out_tensor(gm: GraphModule,
         return gm
     
     logger.debug(f"[Cat Optimization] Found {len(cat_nodes)} cat node(s)")
+    
+    # Propagate real tensor values to node.meta['fake_result'] for private format checking
+    if example_inputs is not None and _FunctionalizationMetadataProp is not None:
+        _FunctionalizationMetadataProp(gm).propagate(*example_inputs)
+    
     optimized_count = 0
     
     for cat_node in cat_nodes:
