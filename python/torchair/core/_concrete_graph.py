@@ -26,7 +26,7 @@ class ValuePack:
 
     def __getitem__(self, key):
         if isinstance(self._meta, dict):
-            return self._meta[key]
+            return self._meta.get(key)
         raise ValueError(f"Unsupported meta type for ValuePack __getitem__, key:{key}, type: {type(self._meta)}")
 
     def __repr__(self) -> str:
