@@ -53,7 +53,6 @@ from torchair._utils.error_code import pretty_error_msg
 from torchair._utils.graph_transform_observer import GraphTransformObserver, dump_fx_safety, \
     wrap_debug_compilers, DebugContext, get_phase_path
 from torchair.inference._gear_utils import get_dim_gears, set_dim_gears, guard_gears_shape
-from torchair.patterns.pattern_util import _apply_pattern_passes
 
 aten = torch.ops.aten
 
@@ -317,6 +316,7 @@ def _optimize_fx(graph_module: torch.fx.GraphModule, config: CompilerConfig, obs
         observer.apply_gm_pass(_optimize_sym_input, "optimize_sym_input")
 
     if config.experimental_config.pattern_fusion_pass:
+        from torchair.patterns.pattern_util import _apply_pattern_passes
         observer.apply_gm_pass(_apply_pattern_passes, "apply_pattern_passes")
 
     observer.apply_gm_pass(_view_to_reshape, "view_to_reshape")

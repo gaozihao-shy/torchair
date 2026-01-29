@@ -16,38 +16,36 @@ torch.manual_seed(7)
 torch.npu.manual_seed_all(7)
 logger.setLevel(logging.DEBUG)
 
-def find_op(gm, op_name, op_default):
+
+def find_op(gm, op_default):
     for node in gm.graph.nodes:
-        if node.op == "call_function":
-            if hasattr(torch.ops.custom, op_name):
-                if node.target == op_default :
-                    return True
+        if node.op == "call_function" and node.target == op_default:
+            return True
 
     return False
 
-def create_graph_pass_wrapper(assert_func):
-    from torchair.patterns.pattern_util import _apply_pattern_passes
-    original_func = _apply_pattern_passes
+def create_pattern_wrapper(assert_func):  
+    original_func = torchair.patterns.pattern_util.apply_pattern_passes 
+    
     def wrapper(gm, example_inputs, config):
-        graph_before = copy.deepcopy(gm)
         ret = original_func(gm, example_inputs, config)
         graph_after = copy.deepcopy(gm)
-        assert_func(graph_before, graph_after)
+        assert_func(graph_after)
         return ret
     return wrapper
 
+
 class AclgraphTest(unittest.TestCase):
 
-    # def setUp(self) -> None:
-    #     from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
-    #     self.call_bak = AclConcreteGraph.__call__
-    #     return super().setUp()
+    def setUp(self) -> None:
+        self.pattern_passes_bak = torchair.patterns.pattern_util.apply_pattern_passes 
+        return super().setUp()
 
-    # def tearDown(self) -> None:
-    #     from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
-    #     AclConcreteGraph.__call__ = self.call_bak
-    #     return super().tearDown()
-
+    def tearDown(self) -> None:
+        if self.pattern_passes_bak is not None:
+            torchair.patterns.pattern_util.apply_pattern_passes = self.pattern_passes_bak
+        return super().tearDown()
+        
     def test_aclgraph_cache_with_static_kernel(self):
         class CachedAclGraphModel(torch.nn.Module):
             def __init__(self):
@@ -1707,45 +1705,126 @@ class AclgraphTest(unittest.TestCase):
 
         self.assertTrue(torch.allclose(eager_output, compile_output))
 
+    def assert_addrmsnorm_quant(self, after_gm, expect_fused=True):
+        check_rules = [
+        (torch.ops.npu.npu_add_rms_norm_quant.default, expect_fused),
+        (torch.ops.npu.npu_add_rms_norm.default, not expect_fused),
+        (torch.ops.npu.npu_quantize.default, not expect_fused),
+        ]
+
+        for torch_op, expect_exist in check_rules:
+            found = find_op(after_gm, torch_op)
+            if expect_exist:
+                self.assertTrue(found, f"Expected operator '{torch_op}' but not find")
+            else:
+                self.assertFalse(found, f"Not expected operator '{torch_op}' but find")
+
+    def get_quant_input(self, dtype1, dtype2, dtype3):
+        x1 = torch.randn(1, 2, 3, dtype=dtype1, device='npu')
+        x2 = torch.randn(1, 2, 3, dtype=dtype1, device='npu')
+        gamma = torch.ones(3, dtype=dtype1, device='npu')
+        scales = torch.ones(3, dtype=dtype2, device='npu')
+        zero_points = torch.zeros(3, dtype=dtype3, device='npu')
+        return x1, x2, gamma, scales, zero_points
+
     @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
-    def test_pattern_pass_for_aclgraph(self):
+    def test_pattern_pass_addrmsnorm_quant(self):
+
+        def f(x1, x2, gamma, scales, zero_points):
+            y, _, xOut = torch_npu.npu_add_rms_norm(x1, x2, gamma)
+            yOut = torch_npu.npu_quantize(y, scales, zero_points=zero_points, dtype=torch.qint8, axis=-1)
+            return yOut, xOut
+
+        def f_div_false(x1, x2, gamma, scales, zero_points):
+            y, _, xOut = torch_npu.npu_add_rms_norm(x1, x2, gamma)
+            yOut = torch_npu.npu_quantize(y, scales, zero_points=zero_points, dtype=torch.qint8, axis=-1, divmode=False)
+            return yOut, xOut
+        
+        torchair.npu_fx_compiler._optimize_fx = create_pattern_wrapper(lambda gm: self.assert_addrmsnorm_quant(gm, True))
+        compile_model = torch.compile(f, backend="npugraph_ex", fullgraph=True, dynamic=True)
+
+        x1, x2, gamma, scales, zero_points = self.get_quant_input(torch.float16, torch.float, torch.int32)
+        f(x1, x2, gamma, scales, zero_points)
+        compile_model(x1, x2, gamma, scales, zero_points)
+        self.assertEqual()
+
+        x1, x2, gamma, scales, zero_points = self.get_quant_input(torch.bfloat16, torch.bfloat16, torch.bfloat16)
+        compile_model(x1, x2, gamma, scales, zero_points)
+
+    @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
+    def test_pattern_pass_addrmsnorm_quant_mismatched_dtypes(self):
+    
+        def f(x1, x2, gamma, scales, zero_points):
+            y, _, xOut = torch_npu.npu_add_rms_norm(x1, x2, gamma)
+            yOut = torch_npu.npu_quantize(y, scales, zero_points=zero_points, dtype=torch.qint8, axis=-1)
+            return yOut, xOut
+        
+        torchair.npu_fx_compiler._optimize_fx = create_pattern_wrapper(lambda gm: self.assert_addrmsnorm_quant(gm, False))
+        compile_model = torch.compile(f, backend="npugraph_ex", fullgraph=True, dynamic=True)
+
+        x1, x2, gamma, scales, zero_points = self.get_quant_input(torch.float16, torch.float16, torch.uint8)
+        f(x1, x2, gamma, scales, zero_points)
+        compile_model(x1, x2, gamma, scales, zero_points)
+
+        zero_points = torch.zeros(3, dtype=torch.int8, device='npu')
+        f(x1, x2, gamma, scales, zero_points)
+        compile_model(x1, x2, gamma, scales, zero_points)
+
+    @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
+    def test_pattern_pass_addrmsnorm_quant_with_diff_stream(self):
         class Model(torch.nn.Module):
             def __init__(self):
                 super().__init__()
-
+                self.event1 = torchair.ops.npu_create_tagged_event(tag="66")
+                self.event2 = torchair.ops.npu_create_tagged_event(tag="77")
+    
             def forward(self, x1, x2, gamma, scales, zero_points):
                 y, _, xOut = torch_npu.npu_add_rms_norm(x1, x2, gamma)
-                yOut, scale1Out = torch_npu.npu_quant(y, scales, zero_points=zero_points)
-                return yOut, xOut, scale1Out
+                torchair.ops.npu_tagged_event_record(self.event1)
+                with torchair.scope.npu_stream_switch('2', 3):
+                    torchair.ops.npu_tagged_event_wait(self.event1)
+                    yOut = torch_npu.npu_quantize(y, scales, zero_points=zero_points, dtype=torch.qint8, axis=-1)
+                    torchair.ops.npu_tagged_event_record(self.event2)
+                    torchair.ops.npu_record_tagged_stream(yOut, '2')
+                torchair.ops.npu_tagged_event_wait(self.event2)
+                return yOut, xOut
 
-        npu_config = torchair.CompilerConfig()
-        npu_config.mode = "reduce-overhead"
-        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
+        torchair.npu_fx_compiler._optimize_fx = create_pattern_wrapper(lambda gm: self.assert_addrmsnorm_quant(gm, False))
+
         model = Model()
-        model_compile = torch.compile(model, backend=npu_backend)
+        compile_model = torch.compile(model, backend="npugraph_ex", fullgraph=True, dynamic=True)
 
-        x1 = torch.randn(1, 2, 3, dtype=torch.float16, device='npu')
-        x2 = torch.randn(1, 2, 3, dtype=torch.float16, device='npu')
-        gamma = torch.ones(3, dtype=torch.float16, device='npu')
-        scales = torch.ones(3, dtype=torch.float16, device='npu')
-        zero_points = torch.zeros(3, dtype=torch.int32, device='npu')
+        x1, x2, gamma, scales, zero_points = self.get_quant_input(torch.bfloat16, torch.bfloat16, torch.bfloat16)
+        compile_model(x1, x2, gamma, scales, zero_points)
+
+
+    @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
+    def test_pattern_pass_addrmsnorm_quant_bias(self):
+
+        def f_add(x1, x2, gamma, scales, zero_points):
+            bias = torch.randn(3, dtype=torch.float16, device='npu')
+            y, _, xOut = torch_npu.npu_add_rms_norm(x1, x2, gamma)
+            y+= bias
+            yOut = torch_npu.npu_quantize(y, scales, zero_points=zero_points, dtype=torch.qint8, axis=-1)
+            return yOut, xOut
+
+        def f_sub(x1, x2, gamma, scales, zero_points):
+            bias = torch.randn(3, dtype=torch.float16, device='npu')
+            y, _, xOut = torch_npu.npu_add_rms_norm(x1, x2, gamma)
+            y-= bias
+            yOut = torch_npu.npu_quantize(y, scales, zero_points=zero_points, dtype=torch.qint8, axis=-1)
+            return yOut, xOut
         
-        model_compile(x1, x2, gamma, scales, zero_points)
+        torchair.npu_fx_compiler._optimize_fx = create_pattern_wrapper(lambda gm: self.assert_addrmsnorm_quant(gm, True))
+        x1, x2, gamma, scales, zero_points = self.get_quant_input(torch.float16, torch.float, torch.int32)
+
+        compile_model = torch.compile(f_add, backend="npugraph_ex", fullgraph=True, dynamic=True)
+        f_add(x1, x2, gamma, scales, zero_points)
+        compile_model(x1, x2, gamma, scales, zero_points)
         
-        def assert_func(before_gm, after_gm):
-            expected_fused_ops = ["npu.npu_add_rms_norm_quant"]
-            found = find_op(before_gm, expected_fused_ops, torch.ops.npu.npu_quantize.default)
-            self.assertTrue(found, f"Expected fused operator '{expected_fused_ops}' not found in FX graph")
-
-            expected_fused_ops = ["npu.npu_add_rms_norm"]
-            found = find_op(after_gm, expected_fused_ops, torch.ops.npu.npu_add_rms_norm.default)
-            self.assertTrue(found, f"Not expected operator '{expected_fused_ops}' not found in FX graph")
-
-            expected_fused_ops = ["npu.npu_quant"]
-            found = find_op(after_gm, expected_fused_ops, torch.ops.npu.npu_quantize.default)
-            self.assertTrue(found, f"Not expected operator '{expected_fused_ops}' not found in FX graph")
-
-        create_graph_pass_wrapper(assert_func=assert_func)
+        compile_model = torch.compile(f_sub, backend="npugraph_ex", fullgraph=True, dynamic=True)
+        f_sub(x1, x2, gamma, scales, zero_points)
+        compile_model(x1, x2, gamma, scales, zero_points)
 
 
 if __name__ == '__main__':
