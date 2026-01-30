@@ -1,7 +1,6 @@
 import logging
 import os
 import unittest
-import copy
 from unittest.mock import Mock, patch
 import shutil
 
@@ -30,8 +29,7 @@ def create_optimize_wrapper(assert_func):
 
     def wrapper(gm, config, observer):
         ret = original_func(gm, config, observer)
-        graph_after = copy.deepcopy(gm)
-        assert_func(graph_after)
+        assert_func(gm)
         return ret
 
     return wrapper
