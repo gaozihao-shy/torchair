@@ -637,7 +637,7 @@ class _NpuFxCompiler:
             if self.config.experimental_config.aclgraph._aclnn_static_shape_kernel and \
                     self.config.mode.value in ["reduce-overhead", "npugraph_ex"]:
 
-                class _StaticKernelRunner:
+                class _StaticKernelRunner(AclConcreteGraph):
                     def __init__(self, concrete_graph: AclConcreteGraph, kernel_path: str,
                                  sym_index: List[int], sym_value_range: int, sym_input_index: List[int]) -> None:
                         # Intentionally NOT calling super().__init__.
