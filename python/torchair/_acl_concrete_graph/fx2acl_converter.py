@@ -159,7 +159,6 @@ class AclConcreteGraph(ConcreteGraphBase):
         head.splice('''
             import threading
             from collections import OrderedDict
-            from typing import List, Any, Dict
 
             import torch
             from torch._dynamo.testing import rand_strided
