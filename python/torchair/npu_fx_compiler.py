@@ -638,10 +638,9 @@ class _NpuFxCompiler:
                     self.config.mode.value in ["reduce-overhead", "npugraph_ex"]:
 
                 class _StaticKernelRunner(AclConcreteGraph):
-                    def __init__(self, concrete_graph: AclConcreteGraph, kernel_path: str,
+                    def __init__(self, config: CompilerConfig, concrete_graph: AclConcreteGraph, kernel_path: str,
                                  sym_index: List[int], sym_value_range: int, sym_input_index: List[int]) -> None:
-                        # Intentionally NOT calling super().__init__.
-                        # We are reusing the concrete_graph state.
+                        super().__init__(config)
                         self.__dict__.update(concrete_graph.__dict__)
                         self.kernel_path = kernel_path
                         self.checked_sym_index = sym_index
@@ -678,6 +677,7 @@ class _NpuFxCompiler:
                 # when some symbol changed that have not been used for updates, not all symbol.
                 all_sym_index = [x[0] for x in concrete_graph._aclgraph_cache_info.unupdated_sym_input_index if x[1]]
                 return _StaticKernelRunner(
+                    self.config,
                     concrete_graph,
                     self.config.experimental_config.aclgraph._aclnn_static_shape_kernel_build_dir.value,
                     int(self.config.experimental_config.aclgraph._aclnn_static_shape_kernel_sym_index.value),
