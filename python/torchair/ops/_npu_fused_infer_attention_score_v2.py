@@ -195,6 +195,7 @@ def convert_npu_npu_fused_infer_attention_score_v2_tensor(
         out.desc.dtype = torch_dtype_value_to_ge_proto_type(torch_npu.hifloat8)
     return out, lse
 
+
 def get_query_and_attention_out_layout(query, input_layout):
     class ParserLayout:
         def __init__(self, qLayout: str, outLayout: str, qDim: int):
