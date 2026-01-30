@@ -135,10 +135,8 @@ def conveter_npu_grouped_matmul_swiglu_quant_v2(
             weight[0] = ge.Bitcast(weight[0], type=torch_dtype_value_to_ge_type(weight_dtype))
         weight[0].desc.dtype = torch_dtype_value_to_ge_proto_type(weight_dtype)
 
-    
     quant_dtype_acl = torch_dtype_value_to_ge_type(quant_dtype)
     dequant_dtype_acl = torch_dtype_value_to_ge_type(dequant_dtype)
-
     y, y_scale = ge.GroupedMatmulSwigluQuantV2(x=x,
                                         x_scale=x_scale,
                                         group_list=group_list,
