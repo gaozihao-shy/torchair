@@ -642,7 +642,7 @@ class _NpuFxCompiler:
                                  sym_index: List[int], sym_value_range: int, sym_input_index: List[int]) -> None:
                         # Intentionally NOT calling super().__init__.
                         # We are reusing the concrete_graph state.
-                        self.__dict__.update(concrete_graph.__dict__.copy())
+                        self.__dict__.update(concrete_graph.__dict__)
                         self.kernel_path = kernel_path
                         self.checked_sym_index = sym_index
                         self.checked_sym_value_range = sym_value_range
