@@ -16,16 +16,29 @@ Key constraints:
 """
 
 import torch
-from torch.fx import GraphModule
+from torch.fx import GraphModule, Interpreter
 from torchair.core.utils import logger
 from typing import List, Optional, Tuple, Any, Union
 
 from torchair._acl_concrete_graph.utils import is_op_input_base_format
 
-try:
-    from torch.fx.passes.reinplace import _FunctionalizationMetadataProp
-except ImportError:
-    _FunctionalizationMetadataProp = None
+
+def _propagate_real_tensors(gm: GraphModule, example_inputs: Tuple[Any, ...]) -> None:
+    """
+    Run graph with real inputs and store outputs to node.meta['real_result'].
+    
+    This allows checking NPU tensor format during optimization validation.
+    """
+    class RealTensorPropagator(Interpreter):
+        def run_node(self, n: torch.fx.Node) -> Any:
+            result = super().run_node(n)
+            n.meta['real_result'] = result
+            return result
+    
+    try:
+        RealTensorPropagator(gm).run(*example_inputs)
+    except Exception as e:
+        logger.debug(f"Failed to propagate real tensors: {e}")
 
 
 def _to_serializable(value: Any) -> Any:
@@ -315,10 +328,10 @@ def _validate_cat_node(cat_node: torch.fx.Node,
         if not _has_out_variant(tensor.target):
             return False, f"Input {i} op {tensor.target} has no .out variant"
         
-        # Check if input tensor has private format using real tensor from fake_result
+        # Check if input tensor has private format using real tensor from real_result
         # Private format tensors have different memory layout, slice operation may not work correctly
-        if 'fake_result' in tensor.meta:
-            real_tensor = tensor.meta['fake_result']
+        if 'real_result' in tensor.meta:
+            real_tensor = tensor.meta['real_result']
             if isinstance(real_tensor, torch.Tensor) and not is_op_input_base_format(real_tensor):
                 return False, f"Input {i} has private format, slice may not work correctly"
         
@@ -389,9 +402,9 @@ def optimize_cat_with_out_tensor(gm: GraphModule,
     
     logger.debug(f"[Cat Optimization] Found {len(cat_nodes)} cat node(s)")
     
-    # Propagate real tensor values to node.meta['fake_result'] for private format checking
-    if example_inputs is not None and _FunctionalizationMetadataProp is not None:
-        _FunctionalizationMetadataProp(gm).propagate(*example_inputs)
+    # Propagate real tensor values to node.meta['real_result'] for private format checking
+    if example_inputs is not None:
+        _propagate_real_tensors(gm, example_inputs)
     
     optimized_count = 0
     
