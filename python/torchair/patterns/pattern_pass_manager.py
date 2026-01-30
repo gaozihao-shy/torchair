@@ -126,11 +126,12 @@ def _pattern_manager():
     return _global_pattern_pass_manager
 
 
-def register_replacement(search_fn, replace_fn, example_inputs, trace_fn=fwd_only, extra_check=_return_true, search_fn_pattern=None):
+def register_replacement(search_fn, replace_fn, example_inputs, trace_fn=fwd_only, extra_check=_return_true, scalar_workaround=None ,search_fn_pattern=None):
     _global_pattern_pass_manager = _pattern_manager()
     _global_pattern_pass_manager.register_pattern(search_fn=search_fn,
                 replace_fn=replace_fn,
                 example_inputs=example_inputs,
                 trace_fn=trace_fn,
                 extra_check=extra_check,
+                scalar_workaround=scalar_workaround,
                 search_fn_pattern=search_fn_pattern)
