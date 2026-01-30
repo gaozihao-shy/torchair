@@ -22,7 +22,7 @@ def _pattern_extra_check_stream(match: Match) -> bool:
             if node.args[2].meta['val'].dtype in [torch.uint8, torch.int8]:
                 return False
             # div_mode=False zero_points not supports FLOAT16
-            if(len(node.args) == 6 and not node.args[5] and not (node.meta['val'].dtype == torch.bfloat16)):
+            if(len(node.args) == 6 and not node.args[5] and not (dtype_x0 == torch.bfloat16)):
                 return False
 
         elif node.target == torch.ops.npu.npu_add_rms_norm.default:
@@ -39,7 +39,7 @@ def _pattern_extra_check_stream(match: Match) -> bool:
             elem_bytes = x1_val.element_size()
             last_dim_elem  = x1_val.shape[-1]
             last_dim_total_bytes = last_dim_elem * elem_bytes
-            if last_dim_total_bytes % 32 != 0:
+            if not isinstance(last_dim_total_bytes, int) or last_dim_total_bytes % 32 != 0:
                 logger.debug(
                     f"input size detected in pattern match for npu_add_rms_norm_quant."
                     f"Fusion is not supported because the input of the npu_add_rms_norm_quant must be divisible by 32 bytes."
