@@ -1,4 +1,6 @@
 from torchair._ge_concrete_graph.ge_converter.converter_utils import *
+
+
 X_DTYPE_SUPPORT_LIST = {
     DataType.DT_FLOAT16,
     DataType.DT_BF16
@@ -14,6 +16,7 @@ X_DTYPE_SUPPORT_LIST = {
                 all2all_axes=[-1, -2]),
     ]
 )
+
 
 @register_fx_node_ge_converter(torch.ops.npu.npu_matmul_all_to_all.default)
 def convert_npu_matmul_all_to_all(
