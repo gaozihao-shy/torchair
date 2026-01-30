@@ -1,7 +1,6 @@
 import logging
 import os
 import unittest
-import copy
 from unittest.mock import Mock, patch
 import shutil
 
@@ -30,8 +29,7 @@ def create_optimize_wrapper(assert_func):
 
     def wrapper(gm, config, observer):
         ret = original_func(gm, config, observer)
-        graph_after = copy.deepcopy(gm)
-        assert_func(graph_after)
+        assert_func(gm)
         return ret
 
     return wrapper
@@ -1771,27 +1769,27 @@ class AclgraphTest(unittest.TestCase):
             else:
                 self.assertFalse(found, f"Not expected operator '{torch_op}' but find")
 
-    def get_quant_input(self, dtype1, dtype2, dtype3):
+    def get_quant_input(self, last_axis, dtype1, dtype2, dtype3):
         """
         Get the input of the add_rms_norm + quantize pattern.
         """
-        x1 = torch.randn(1, 2, 3, dtype=dtype1, device='npu')
-        x2 = torch.randn(1, 2, 3, dtype=dtype1, device='npu')
-        gamma = torch.ones(3, dtype=dtype1, device='npu')
-        scales = torch.ones(3, dtype=dtype2, device='npu')
-        zero_points = torch.zeros(3, dtype=dtype3, device='npu')
+        x1 = torch.randn(1, 2, last_axis, dtype=dtype1, device='npu')
+        x2 = torch.randn(1, 2, last_axis, dtype=dtype1, device='npu')
+        gamma = torch.ones(last_axis, dtype=dtype1, device='npu')
+        scales = torch.ones(last_axis, dtype=dtype2, device='npu')
+        zero_points = torch.zeros(last_axis, dtype=dtype3, device='npu')
         return x1, x2, gamma, scales, zero_points
 
     @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
     def test_pattern_pass_addrmsnorm_quant(self):
 
         def f(x1, x2, gamma, scales, zero_points):
-            y, _, xOut = torch_npu.npu_add_rms_norm(x1, x2, gamma)
+            y, _, xOut = torch_npu.npu_add_rms_norm(x1, x2, gamma, 4e-6)
             yOut = torch_npu.npu_quantize(y, scales, zero_points=zero_points, dtype=torch.qint8, axis=-1)
             return yOut, xOut
 
         def f_div_false(x1, x2, gamma, scales, zero_points):
-            y, _, xOut = torch_npu.npu_add_rms_norm(x1, x2, gamma)
+            y, _, xOut = torch_npu.npu_add_rms_norm(x1, x2, gamma, 4e-6)
             yOut = torch_npu.npu_quantize(y, scales, zero_points=zero_points, dtype=torch.int8, axis=-1, div_mode=False)
             return yOut, xOut
         
@@ -1799,13 +1797,13 @@ class AclgraphTest(unittest.TestCase):
         compile_model = torch.compile(f, backend="npugraph_ex", fullgraph=True, dynamic=True)
 
         # test divmode=True
-        x1, x2, gamma, scales, zero_points = self.get_quant_input(torch.float16, torch.float, torch.int32)
+        x1, x2, gamma, scales, zero_points = self.get_quant_input(16, torch.float16, torch.float, torch.int32)
         y1, y2 = f(x1, x2, gamma, scales, zero_points)
         y3, y4 = compile_model(x1, x2, gamma, scales, zero_points)
         self.assertTrue(torch.equal(y1, y3))
         self.assertTrue(torch.equal(y2, y4))
 
-        x1, x2, gamma, scales, zero_points = self.get_quant_input(torch.bfloat16, torch.bfloat16, torch.bfloat16)
+        x1, x2, gamma, scales, zero_points = self.get_quant_input(16, torch.bfloat16, torch.bfloat16, torch.bfloat16)
         y1, y2 = f(x1, x2, gamma, scales, zero_points)
         y3, y4 = compile_model(x1, x2, gamma, scales, zero_points)
         self.assertTrue(torch.equal(y1, y3))
@@ -1836,21 +1834,32 @@ class AclgraphTest(unittest.TestCase):
             yOut = torch_npu.npu_quantize(y, scales, zero_points=zero_points, dtype=torch.int32, axis=-1)
             y = y * 2.0
             return yOut, xOut
+        
+        def f_div_false(x1, x2, gamma, scales, zero_points):
+            y, _, xOut = torch_npu.npu_add_rms_norm(x1, x2, gamma)
+            yOut = torch_npu.npu_quantize(y, scales, zero_points=zero_points, dtype=torch.int8, axis=-1, div_mode=False)
+            return yOut, xOut
 
         torchair.npu_fx_compiler._optimize_fx = create_optimize_wrapper(lambda gm: self.assert_addrmsnorm_quant(gm, False))
         compile_model = torch.compile(f, backend="npugraph_ex", fullgraph=True, dynamic=True)
 
-        x1, x2, gamma, scales, zero_points = self.get_quant_input(torch.float16, torch.float16, torch.uint8)
+        # test uint8 zero_poin
+        x1, x2, gamma, scales, zero_points = self.get_quant_input(16, torch.float16, torch.float16, torch.uint8)
         f(x1, x2, gamma, scales, zero_points)
         compile_model(x1, x2, gamma, scales, zero_points)
 
         # test int8 zero_point
-        zero_points = torch.zeros(3, dtype=torch.int8, device='npu')
+        zero_points = torch.zeros(16, dtype=torch.int8, device='npu')
+        f(x1, x2, gamma, scales, zero_points)
+        compile_model(x1, x2, gamma, scales, zero_points)
+        
+        # test last axis not aligned 32byte
+        x1, x2, gamma, scales, zero_points = self.get_quant_input(3, torch.bfloat16, torch.bfloat16, torch.bfloat16)
         f(x1, x2, gamma, scales, zero_points)
         compile_model(x1, x2, gamma, scales, zero_points)
 
         # test out_dtype=int32
-        x1, x2, gamma, scales, zero_points = self.get_quant_input(torch.bfloat16, torch.bfloat16, torch.bfloat16)
+        x1, x2, gamma, scales, zero_points = self.get_quant_input(16, torch.bfloat16, torch.bfloat16, torch.bfloat16)
         compile_model = torch.compile(f_out32, backend="npugraph_ex", fullgraph=True, dynamic=True)
         f_out32(x1, x2, gamma, scales, zero_points)
         compile_model(x1, x2, gamma, scales, zero_points)
@@ -1859,6 +1868,13 @@ class AclgraphTest(unittest.TestCase):
         compile_model = torch.compile(f_use, backend="npugraph_ex", fullgraph=True, dynamic=True)
         f_use(x1, x2, gamma, scales, zero_points)
         compile_model(x1, x2, gamma, scales, zero_points)
+        
+        # test use value npu_add_rms_norm output
+        x1, x2, gamma, scales, zero_points = self.get_quant_input(16, torch.float16, torch.float16, torch.float16)
+        compile_model = torch.compile(f_div_false, backend="npugraph_ex", fullgraph=True, dynamic=True)
+        f_div_false(x1, x2, gamma, scales, zero_points)
+        compile_model(x1, x2, gamma, scales, zero_points)
+
 
     @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
     def test_pattern_pass_addrmsnorm_quant_with_diff_stream(self):
@@ -1884,7 +1900,7 @@ class AclgraphTest(unittest.TestCase):
         model = Model()
         compile_model = torch.compile(model, backend="npugraph_ex", fullgraph=True, dynamic=True)
 
-        x1, x2, gamma, scales, zero_points = self.get_quant_input(torch.bfloat16, torch.bfloat16, torch.bfloat16)
+        x1, x2, gamma, scales, zero_points = self.get_quant_input(16, torch.bfloat16, torch.bfloat16, torch.bfloat16)
         compile_model(x1, x2, gamma, scales, zero_points)
 
 

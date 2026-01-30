@@ -1,11 +1,10 @@
 __all__ = []
 
 import functools
-import operator
 import sys
 import torch
 
-from torch._inductor.pattern_matcher import Match, MultiOutputPattern, CallFunction, KeywordArg, Ignored
+from torch._inductor.pattern_matcher import Match
 from torch._subclasses.fake_tensor import FakeTensorMode
 
 from torchair.core.utils import logger
@@ -28,14 +27,23 @@ def _pattern_extra_check_stream(match: Match) -> bool:
 
         elif node.target == torch.ops.npu.npu_add_rms_norm.default:
             # div_mode=True only supports BFLOAT16 and FLOAT16
-            dtype_x0 = node.args[0].meta['val'].dtype
-            dtype_x1 = node.args[1].meta['val'].dtype
-            if not ((dtype_x0 == torch.float16 and dtype_x1 == torch.float16) or
-                    (dtype_x0 == torch.bfloat16 and dtype_x1 == torch.bfloat16)):
+            x0_val = node.args[0].meta['val']
+            x1_val = node.args[1].meta['val']
+            if not ((x0_val.dtype == torch.float16 and x1_val.dtype == torch.float16) or
+                    (x0_val.dtype == torch.bfloat16 and x1_val.dtype == torch.bfloat16)):
                 return False
             
-            
-            if not node.args[5] and not (node.meta['val'].dtype == torch.bfloat16):
+            # last dim size should be multiple of 32 bytes
+            if x1_val.ndim == 0:
+                    return False
+            elem_bytes = x1_val.element_size()
+            last_dim_elem  = x1_val.shape[-1]
+            last_dim_total_bytes = last_dim_elem * elem_bytes
+            if last_dim_total_bytes % 32 != 0:
+                logger.debug(
+                    f"input size detected in pattern match for npu_add_rms_norm_quant."
+                    f"Fusion is not supported because the input of the npu_add_rms_norm_quant must be divisible by 32 bytes."
+                )
                 return False
 
     return True
@@ -45,7 +53,7 @@ def _get_inputs():
     """
     generate example inputs for addrmsnormquant fusion
     """
-    N, D = 2, 4
+    N, D = 2, 16
     xshape = [N, D]
     type_input = torch.float16  # BFLOAT16、FLOAT16
     gammashape = [D]
