@@ -83092,7 +83092,6 @@ def MatmulAlltoAll(x1: Tensor, x2: Tensor, bias: Optional[Tensor], x1_scale: Opt
     .ATTR(transpose_x1, Bool, false)\n
     .ATTR(transpose_x2, Bool, false)\n
     .ATTR(group_size, Int, 0)\n
-    .OP_END_FACTORY_REG(MatmulAlltoAll)\n
     """
 
     # process inputs
