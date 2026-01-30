@@ -6,7 +6,7 @@ from typing import (
 import torch
 from torchair._ge_concrete_graph import ge_apis as ge
 from torchair._ge_concrete_graph.fx2ge_converter import declare_supported, register_fx_node_ge_converter
-from torchair.ge._ge_graph import Tensor, TensorSpec, DataType, torch_dtype_value_to_ge_type, ge_type_to_torch_type
+from torchair.ge._ge_graph import Tensor, TensorSpec, DataType, torch_dtype_value_to_ge_type, ge_type_to_torch_type, torch_dtype_value_to_ge_proto_type
 from torchair._ge_concrete_graph.supported_declaration import _TypedTensor, F32, F16, F64, I32, I16, I64, I8, U8, \
     BOOL, Support
 from torchair._utils.error_code import pretty_error_msg
@@ -173,7 +173,7 @@ def convert_npu_npu_fused_infer_attention_score_v2_tensor(
     value_shared_prefix = None
     actual_shared_prefix_len = None
     antiquant_mode = 0
-    return ge.FusedInferAttentionScore(query, key_list, value_list, pse_shift=pse_shift, atten_mask=atten_mask,
+    out, lse = ge.FusedInferAttentionScore(query, key_list, value_list, pse_shift=pse_shift, atten_mask=atten_mask,
         actual_seq_lengths=actual_seq_qlen, actual_seq_lengths_kv=actual_seq_kvlen,
         dequant_scale1=dequant_scale1, quant_scale1=quant_scale1, dequant_scale2=dequant_scale2,
         quant_scale2=quant_scale_out, quant_offset2=quant_offset_out, antiquant_scale=antiquant_scale,
@@ -190,7 +190,10 @@ def convert_npu_npu_fused_infer_attention_score_v2_tensor(
         block_size=block_size, antiquant_mode=antiquant_mode, softmax_lse_flag=return_softmax_lse,
         key_antiquant_mode=key_quant_mode, value_antiquant_mode=value_quant_mode, query_quant_mode=query_quant_mode,
         pse_type=0, out_dtype=out_dtype)
-
+    import torch_npu
+    if out_dtype == torch_npu.hifloat8:
+        out.desc.dtype = torch_dtype_value_to_ge_proto_type(torch_npu.hifloat8)
+    return out, lse
 
 def get_query_and_attention_out_layout(query, input_layout):
     class ParserLayout:
