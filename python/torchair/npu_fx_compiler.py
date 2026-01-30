@@ -492,10 +492,6 @@ class _CompiledFxGraph:
 
     @pretty_error_msg
     def get_code(self, extend_config=None):
-        if not hasattr(self.runner, 'codegen'):
-            logger.warning(f'When enable FX Graph summarizing or dumping, codegen is unsupported.')
-            return self.runner
-
         py_code = self.runner.codegen(extend_config=extend_config, enable_cache=True)
         if py_code is None:
             logger.warning(f'There are some configurations that cannot be supported by codegen, skipping codegen.')
