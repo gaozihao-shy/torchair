@@ -33,10 +33,6 @@ def _pattern_extra_check_stream(match: Match) -> bool:
             if not ((dtype_x0 == torch.float16 and dtype_x1 == torch.float16) or
                     (dtype_x0 == torch.bfloat16 and dtype_x1 == torch.bfloat16)):
                 return False
-            
-            
-            if not node.args[5] and not (node.meta['val'].dtype == torch.bfloat16):
-                return False
 
     return True
 
