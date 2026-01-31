@@ -26,13 +26,13 @@ def convert_npu_all_to_all_matmul(
     comm_scale=None
     x1_offset=None
     x2_offset=None
-    y_dtype_value=27
     x1_quant_mode=0
     x2_quant_mode=0
     comm_quant_mode=0
     x1_quant_dtype=28
     comm_quant_dtype=28
     group_size=0
+    y_dtype_value=x1.dtype
     '''NB: npu::npu_all_to_all_matmul(Tensor x1, Tensor x2, str hcom, int world_size, Tensor? bias=None, int[]? all2all_axes=[-2, -1], bool all2all_out_flag=True) -> (Tensor, Tensor)'''
     check_dtype(x1, x2)
     (out, amax_out) = ge.AlltoAllMatmul(x1=x1,
