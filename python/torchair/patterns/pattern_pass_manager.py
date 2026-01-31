@@ -1,5 +1,6 @@
 __all__ = ["register_replacement"]
 
+import torch
 from torch._inductor.pattern_matcher import Match, PatternMatcherPass
 from torch._inductor.pattern_matcher import register_replacement as register
 try:
@@ -57,7 +58,7 @@ class _PatternPassManager:
             self.pass_dict = PatternMatcherPass()
 
     def register_pattern(self, search_fn, replace_fn, example_inputs, trace_fn=fwd_only, extra_check=_return_true, 
-                         scalar_workaround=None, search_fn_pattern=None):
+                         scalar_workaround=None, search_fn_pattern=None, skip_duplicate=False):
         """
         Register a new pattern for matching and replacement.
 
@@ -69,7 +70,7 @@ class _PatternPassManager:
             pass_dict: Dict of passes to register to.
             extra_check: Additional check condition (default is _return_true).
         """
-        if hasattr(register, '__code__') and 'pass_dicts' in register.__code__.co_varnames:
+        if torch.__version__ >= "2.7.0":
             register(
                 search_fn=search_fn,
                 replace_fn=replace_fn,
@@ -89,7 +90,11 @@ class _PatternPassManager:
                 pass_dict=self.pass_dict,
                 extra_check=extra_check,
                 scalar_workaround=scalar_workaround,
+                search_fn_pattern=search_fn_pattern,
+                skip_duplicate=skip_duplicate
             )
+
+    
 
     def apply_pass(self, fx_graph):
         """
@@ -108,7 +113,8 @@ def _pattern_manager():
     return _global_pattern_pass_manager
 
 
-def register_replacement(search_fn, replace_fn, example_inputs, trace_fn=fwd_only, extra_check=_return_true, scalar_workaround=None ,search_fn_pattern=None):
+def register_replacement(search_fn, replace_fn, example_inputs, trace_fn=fwd_only, extra_check=_return_true,
+                         scalar_workaround=None ,search_fn_pattern=None, skip_duplicate=False):
     _global_pattern_pass_manager = _pattern_manager()
     _global_pattern_pass_manager.register_pattern(search_fn=search_fn,
                 replace_fn=replace_fn,
@@ -116,4 +122,5 @@ def register_replacement(search_fn, replace_fn, example_inputs, trace_fn=fwd_onl
                 trace_fn=trace_fn,
                 extra_check=extra_check,
                 scalar_workaround=scalar_workaround,
-                search_fn_pattern=search_fn_pattern)
+                search_fn_pattern=search_fn_pattern,
+                skip_duplicate=skip_duplicate)
