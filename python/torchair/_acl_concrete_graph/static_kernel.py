@@ -59,7 +59,6 @@ def compile_static_kernel(fx_func, *args, build_dir=None, **kwargs):
         "op_compiler",
         "-p", str(chosen_dir),
         "-v", _torchair.GetSocName(),
-        "-l", "info",
         "-j", _compute_opc_compile_jobs(),
         "-o", str(result_root),
     ]
