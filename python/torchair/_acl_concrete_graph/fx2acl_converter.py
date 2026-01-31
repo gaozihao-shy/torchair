@@ -235,6 +235,11 @@ class AclConcreteGraph(ConcreteGraphBase):
             # by the time a subsequent aclgraph executes.
             self.config.debug.aclgraph.disable_mempool_reuse_in_same_fx = True
 
+        if self.config.debug.aclgraph.enable_cat_optimization:
+            from torchair._acl_concrete_graph.cat_optimization import optimize_cat_with_out_tensor
+            optimize_cat_with_out_tensor(self.fx_graph, sample_args)
+            observer.dump_gm(self.fx_graph, "graph_after_cat_optimization")
+
         # _stream_scope_enter_nodes_dict is initilized as an empty dict,
         # _stream_scope_exit_nodes_list is initialized as an empty list. Both of them will not be None.
         multi_stream_enabled, _stream_scope_enter_nodes_dict, _stream_scope_exit_nodes_list = \
@@ -255,10 +260,6 @@ class AclConcreteGraph(ConcreteGraphBase):
         _wrap_eliminate_dead_code = debug_compare_fx_graphs(self.fx_graph.graph.eliminate_dead_code, pass_name="eliminate_dead_code")
         _wrap_eliminate_dead_code()
         observer.dump_gm(self.fx_graph, "graph_after_eliminate_dead_code")
-
-        from torchair._acl_concrete_graph.cat_optimization import optimize_cat_with_out_tensor
-        optimize_cat_with_out_tensor(self.fx_graph)
-        observer.dump_gm(self.fx_graph, "graph_after_cat_optimization")
 
         if not self.config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass:
             logger.debug("Start to process reinplace inplaceable ops fx pass for graph: %s", self.fx_graph_name)
