@@ -50,7 +50,7 @@ def convert_npu_quant_all_to_all_matmul(
     Tensor? x2_scale=None, Tensor? common_scale=None, Tensor? x1_offset=None, Tensor? x2_offset=None, int? x1_quant_mode=0, int? x2_quant_mode=0, int? common_quant_mode=0,
     int[]? group_sizes=None, int[]? all2all_axes=[-2, -1], int? comm_quant_dtype=28, int? x1_quant_dtype=28, int? x1_dtype=None, int? x2_dtype=None, int? x1_scale_dtype=None,
     int? x2_scale_dtype=None, int? output_scale_dtype=None, int? comm_scale_dtype=None, int? y_dtype=None) -> (Tensor, Tensor)'''
-    check_dtype(x1, x2, bias=bias, x1_scale=x1_scale, x2_scale=x2_scale)
+    check_dtype(x1, x2, bias=bias, x2_scale=x2_scale)
 
     (out, amax_out) = ge.AlltoAllMatmul(x1=x1,
                                         x2=x2,
