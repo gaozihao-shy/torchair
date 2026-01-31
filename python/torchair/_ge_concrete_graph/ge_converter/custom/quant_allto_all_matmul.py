@@ -11,34 +11,6 @@ X2_DTYPE_SUPPORT_LIST = {
     DataType.DT_FLOAT8_E5M2
 }
 
-@declare_supported(
-    [
-        Support(F16(88, 128),
-                F8(256, 256),
-                hcom="group",
-                world_size=2,
-                bias=None,
-                x1_scale=None,
-                x2_scale=F32(256),
-                common_scale=None,
-                x1_offset=None,
-                x2_offset=None,
-                x1_quant_mode=7,
-                x2_quant_mode=2,
-                common_quant_mode=0,
-                group_sizes=None,
-                all2all_axes=[-2, -1]
-                comm_quant_dtype=28,
-                x1_dtype=None,
-                x2_dtype=None,
-                x1_scale_dtype=None,
-                x2_scale_dtype=None,
-                output_scale_dtype=None,
-                comm_scale_dtype=None,
-                y_dtype=28),
-    ]
-)
-
 @register_fx_node_ge_converter(torch.ops.npu.npu_quant_all_to_all_matmul.default)
 def convert_npu_quant_all_to_all_matmul(
     x1: Tensor,

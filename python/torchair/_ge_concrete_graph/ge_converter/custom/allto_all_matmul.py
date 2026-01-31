@@ -7,18 +7,6 @@ X1_DTYPE_SUPPORT_LIST = {
     DataType.DT_BF16
 }
 
-@declare_supported(
-    [
-        Support(F16(88, 128),
-                F16(256, 256),
-                hcom="group",
-                world_size=2,
-                bias=None,
-                all2all_axes=[-2, -1],
-                all2all_out_flag=True),
-    ]
-)
-
 @register_fx_node_ge_converter(torch.ops.npu.npu_all_to_all_matmul.default)
 def convert_npu_all_to_all_matmul(
     x1: Tensor,
