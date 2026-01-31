@@ -78,7 +78,7 @@ def convert_npu_quant_all_to_all_matmul(
     int? x2_scale_dtype=None, int? output_scale_dtype=None, int? comm_scale_dtype=None, int? y_dtype=28) -> (Tensor, Tensor)'''
     import torch_npu
     check_dtype(x1, x2, bias=bias, x1_scale=x1_scale, x2_scale=x2_scale)
-    group_size = 0
+    group_sizes = 0
 
     (out, amax_out) = ge.AlltoAllMatmul(x1=x1,
                                         x2=x2,
@@ -99,7 +99,7 @@ def convert_npu_quant_all_to_all_matmul(
                                         comm_quant_dtype=comm_quant_dtype,
                                         transpose_x1=transpose_x1,
                                         transpose_x2=transpose_x2,
-                                        group_size=group_size,
+                                        group_size=group_sizes,
                                         alltoall_out_flag=all2all_out_flag)
     return (out, amax_out)
 
