@@ -59,7 +59,6 @@ def compile_static_kernel(fx_func, *args, build_dir=None, **kwargs):
         "op_compiler",
         "-p", str(chosen_dir),
         "-v", _torchair.GetSocName(),
-        "-l", "info",
         "-j", _compute_opc_compile_jobs(),
         "-o", str(result_root),
     ]
@@ -69,6 +68,10 @@ def compile_static_kernel(fx_func, *args, build_dir=None, **kwargs):
     except subprocess.CalledProcessError as e:
         logger.warning(f"execute op_compiler error, msg: {e.stderr}")
         return
+
+    log_level = _get_compiler_log_level()
+    if log_level is not None:
+        cmd.extend(["-l", log_level])
 
     # 3.安装静态kernel run包
     install_and_sync_run_pkgs(result_root)
@@ -367,3 +370,16 @@ def get_op_hash(op_json: Path, algo: str = "sha256") -> str:
     """
     data = op_json.read_bytes()
     return hashlib.new(algo, data).hexdigest()
+
+
+def _get_compiler_log_level():
+    log_level_map = {
+        "0": "debug",
+        "1": "info",
+        "2": "warning",
+        "3": "error",
+        "4": None
+    }
+    
+    env_level = os.getenv("ASCEND_GLOBAL_LOG_LEVEL", "3")
+    return log_level_map.get(env_level, "error")
