@@ -83067,6 +83067,8 @@ def GroupedDynamicBlockQuant(x: Tensor,
     output_index += 1
 
     return y, scale
+
+
 # This api is auto-generated from IR AlltoAllMatmul
 @auto_convert_to_tensor([False, False, False, False, False, False, False, False], [False, False, True, True, True, True, True, True])
 def AlltoAllMatmul(x1: Tensor, x2: Tensor, bias: Optional[Tensor], x1_scale: Optional[Tensor], x2_scale: Optional[Tensor], comm_scale: Optional[Tensor], x1_offset: Optional[Tensor], x2_offset: Optional[Tensor], *,
@@ -83133,34 +83135,34 @@ def AlltoAllMatmul(x1: Tensor, x2: Tensor, bias: Optional[Tensor], x1_scale: Opt
     "all2all_out",
     ]
 
-        return ge_op(
-            op_type="AlltoAllMatmul",
-            inputs=inputs,
-            attrs=attrs,
-            outputs=outputs,
-            dependencies=dependencies,
-            ir=IrDef("AlltoAllMatmul") \
-            .input("x1", "DT_BF16, DT_FLOAT16") \
-            .input("x2", "DT_BF16, DT_FLOAT16, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2") \
-            .optional_input("bias", "DT_BF16, DT_FLOAT16, DT_FLOAT") \
-            .optional_input("x1_scale", "DT_FLOAT, DT_BF16, DT_FLOAT16") \
-            .optional_input("x2_scale", "DT_FLOAT") \
-            .optional_input("comm_scale", "DT_FLOAT") \
-            .optional_input("x1_offset", "DT_FLOAT") \
-            .optional_input("x2_offset", "DT_FLOAT") \
-            .required_attr("group", attr.Str) \
-            .required_attr("world_size", attr.Int) \
-            .attr("all2all_axes", attr.ListInt([-2, -1])) \
-            .attr("y_dtype", attr.Int(28)) \
-            .attr("x1_quant_mode", attr.Int(0)) \
-            .attr("x2_quant_mode", attr.Int(0)) \
-            .attr("comm_quant_mode", attr.Int(0)) \
-            .attr("x1_quant_dtype", attr.Int(28)) \
-            .attr("comm_quant_dtype", attr.Int(28)) \
-            .attr("transpose_x1", attr.Bool(False)) \
-            .attr("transpose_x2", attr.Bool(False)) \
-            .attr("group_size", attr.Int(0)) \
-            .attr("alltoall_out_flag", attr.Bool(True)) \
-            .output("y" , "DT_BF16, DT_FLOAT16, DT_FLOAT") \
-            .output("all2all_out" , "DT_BF16, DT_FLOAT16") \
-        )
+    return ge_op(
+        op_type="AlltoAllMatmul",
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
+        dependencies=dependencies,
+        ir=IrDef("AlltoAllMatmul") \
+        .input("x1", "DT_BF16, DT_FLOAT16") \
+        .input("x2", "DT_BF16, DT_FLOAT16, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2") \
+        .optional_input("bias", "DT_BF16, DT_FLOAT16, DT_FLOAT") \
+        .optional_input("x1_scale", "DT_FLOAT, DT_BF16, DT_FLOAT16") \
+        .optional_input("x2_scale", "DT_FLOAT") \
+        .optional_input("comm_scale", "DT_FLOAT") \
+        .optional_input("x1_offset", "DT_FLOAT") \
+        .optional_input("x2_offset", "DT_FLOAT") \
+        .required_attr("group", attr.Str) \
+        .required_attr("world_size", attr.Int) \
+        .attr("all2all_axes", attr.ListInt([-2, -1])) \
+        .attr("y_dtype", attr.Int(28)) \
+        .attr("x1_quant_mode", attr.Int(0)) \
+        .attr("x2_quant_mode", attr.Int(0)) \
+        .attr("comm_quant_mode", attr.Int(0)) \
+        .attr("x1_quant_dtype", attr.Int(28)) \
+        .attr("comm_quant_dtype", attr.Int(28)) \
+        .attr("transpose_x1", attr.Bool(False)) \
+        .attr("transpose_x2", attr.Bool(False)) \
+        .attr("group_size", attr.Int(0)) \
+        .attr("alltoall_out_flag", attr.Bool(True)) \
+        .output("y" , "DT_BF16, DT_FLOAT16, DT_FLOAT") \
+        .output("all2all_out" , "DT_BF16, DT_FLOAT16") \
+    )
