@@ -83098,40 +83098,40 @@ def AlltoAllMatmul(x1: Tensor, x2: Tensor, bias: Optional[Tensor], x1_scale: Opt
     .ATTR(alltoall_out_flag, Bool, true)\n
     """
 
-        # process inputs
-        inputs = {
-            "x1": x1,
-            "x2": x2,
-            "bias": bias,
-            "x1_scale": x1_scale,
-            "x2_scale": x2_scale,
-            "comm_scale": comm_scale,
-            "x1_offset": x1_offset,
-            "x2_offset": x2_offset,
-        }
+    # process inputs
+    inputs = {
+        "x1": x1,
+        "x2": x2,
+        "bias": bias,
+        "x1_scale": x1_scale,
+        "x2_scale": x2_scale,
+        "comm_scale": comm_scale,
+        "x1_offset": x1_offset,
+        "x2_offset": x2_offset,
+    }
 
-        # process attrs
-        attrs = {
-            "group": attr.Str(group),
-            "world_size": attr.Int(world_size),
-            "all2all_axes": attr.ListInt(all2all_axes),
-            "y_dtype": attr.Int(y_dtype),
-            "x1_quant_mode": attr.Int(x1_quant_mode),
-            "x2_quant_mode": attr.Int(x2_quant_mode),
-            "comm_quant_mode": attr.Int(comm_quant_mode),
-            "x1_quant_dtype": attr.Int(x1_quant_dtype),
-            "comm_quant_dtype": attr.Int(comm_quant_dtype),
-            "transpose_x1": attr.Bool(transpose_x1),
-            "transpose_x2": attr.Bool(transpose_x2),
-            "group_size": attr.Int(group_size),
-            "alltoall_out_flag": attr.Bool(alltoall_out_flag),
-        }
+    # process attrs
+    attrs = {
+        "group": attr.Str(group),
+        "world_size": attr.Int(world_size),
+        "all2all_axes": attr.ListInt(all2all_axes),
+        "y_dtype": attr.Int(y_dtype),
+        "x1_quant_mode": attr.Int(x1_quant_mode),
+        "x2_quant_mode": attr.Int(x2_quant_mode),
+        "comm_quant_mode": attr.Int(comm_quant_mode),
+        "x1_quant_dtype": attr.Int(x1_quant_dtype),
+        "comm_quant_dtype": attr.Int(comm_quant_dtype),
+        "transpose_x1": attr.Bool(transpose_x1),
+        "transpose_x2": attr.Bool(transpose_x2),
+        "group_size": attr.Int(group_size),
+        "alltoall_out_flag": attr.Bool(alltoall_out_flag),
+    }
 
-        # process outputs
-        outputs = [
-        "y",
-        "all2all_out",
-        ]
+    # process outputs
+    outputs = [
+    "y",
+    "all2all_out",
+    ]
 
         return ge_op(
             op_type="AlltoAllMatmul",
