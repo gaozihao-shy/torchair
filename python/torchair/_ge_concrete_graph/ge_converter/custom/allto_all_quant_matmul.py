@@ -11,6 +11,7 @@ X2_DTYPE_SUPPORT_LIST = {
     DataType.DT_FLOAT8_E5M2
 }
 
+
 @register_fx_node_ge_converter(torch.ops.npu.npu_all_to_all_quant_matmul.default)
 def convert_npu_all_to_all_quant_matmul(
     x1: Tensor,
@@ -27,7 +28,7 @@ def convert_npu_all_to_all_quant_matmul(
     x1_quant_mode: int = 7,
     x2_quant_mode: int = 2,
     common_quant_mode: int = 0,
-    group_sizes:  Optional[List[int]] = None,
+    group_sizes: Optional[List[int]] = None,
     all2all_axes: Optional[List[int]] = [-2, -1],
     comm_quant_dtype: int = 28,
     x1_quant_dtype: int = 28,
