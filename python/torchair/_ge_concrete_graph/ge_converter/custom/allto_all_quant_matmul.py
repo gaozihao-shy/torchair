@@ -29,7 +29,7 @@ def convert_npu_all_to_all_quant_matmul(
     x2_quant_mode: int = 2,
     common_quant_mode: int = 0,
     group_sizes: Optional[List[int]] = None,
-    all2all_axes: Optional[List[int]] = [-2, -1],
+    all2all_axes: Optional[List[int]] = None,
     comm_quant_dtype: int = 28,
     x1_quant_dtype: int = 28,
     x1_dtype: int = None,
@@ -44,7 +44,20 @@ def convert_npu_all_to_all_quant_matmul(
     # transpose_x1 is set to False by default
     transpose_x1 = False
     transpose_x2 = False
-    group_sizes = 0
+    group_size = 0
+    all2all_axes = [-2, -1]
+    if x1_dtype is not None:
+        x1 = ge.Bitcast(x1, type=torch_dtype_value_to_ge_type(x1_dtype))
+        x1.desc.dtype = torch_dtype_value_to_ge_proto_type(x1_dtype)
+    if x2_dtype is not None:
+        x2 = ge.Bitcast(x2, type=torch_dtype_value_to_ge_type(x2_dtype))
+        x2.desc.dtype = torch_dtype_value_to_ge_proto_type(x2_dtype)
+    if x1_scale_dtype is not None:
+        x1_scale = ge.Bitcast(x1_scale, type=torch_dtype_value_to_ge_type(x1_scale_dtype))
+        x1_scale.desc.dtype = torch_dtype_value_to_ge_proto_type(x1_scale_dtype)
+    if x2_scale_dtype is not None:
+        x2_scale = ge.Bitcast(x2_scale, type=torch_dtype_value_to_ge_type(x2_scale_dtype))
+        x2_scale.desc.dtype = torch_dtype_value_to_ge_proto_type(x2_scale_dtype)
     if y_dtype is None:
         raise RuntimeError("y_dtype is null")
     output_dtype = torch_dtype_value_to_ge_type(y_dtype)
@@ -73,9 +86,9 @@ def convert_npu_all_to_all_quant_matmul(
                                            comm_quant_dtype=comm_quant_dtype,
                                            transpose_x1=transpose_x1,
                                            transpose_x2=transpose_x2,
-                                           group_size=group_sizes,
+                                           group_size=group_size,
                                            alltoall_out_flag=all2all_out_flag)
-    out.desc.dtype = _ge_dtype_to_ge_proto_dtype(x1.dtype)
+    out.desc.dtype = _ge_dtype_to_ge_proto_dtype(output_dtype)
     all2all_out.desc.dtype = _ge_dtype_to_ge_proto_dtype(x1.dtype)
     return (out, all2all_out)
 
