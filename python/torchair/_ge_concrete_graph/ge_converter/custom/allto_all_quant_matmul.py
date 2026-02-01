@@ -78,6 +78,7 @@ def convert_npu_all_to_all_quant_matmul(
     all2all_out.desc.dtype = _ge_dtype_to_ge_proto_dtype(x1.dtype)
     return (out, all2all_out)
 
+
 def check_dtype(x1: Tensor, x2: Tensor, bias: Optional[Tensor], x2_scale: Optional[Tensor]):
     if x1.dtype not in X1_DTYPE_SUPPORT_LIST:
         raise AssertionError(f"Type of x1:{x1.dtype} is error, x1 should be [DT_FLOAT16/DT_BF16].")
