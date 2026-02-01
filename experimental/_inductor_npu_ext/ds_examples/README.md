@@ -76,7 +76,7 @@ pip3 install -r ds_examples/requirements.txt
 ```
 
 
-### 其他环境依赖
+## 其他环境依赖
 
 - CMake >= 3.16.0
 - GCC >= 7.3.0
@@ -137,14 +137,14 @@ assert max_diff < 1e-3, max_diff
 使用[fp8_cast_bf16.py](./fp8_cast_bf16.py)执行如下命令将权重转换为 bf16 格式：
 
 ```bash
-python3 fp8_cast_bf16.py --input_fp8_hf_path=./weights_hf8 --output_bf16_path=./weights_bf16
+python3 fp8_cast_bf16.py --input_fp8_hf_path=./weights_hf8 --output_hf_path=./weights_bf16
 ```
 
 ### 切分模型权重文件
 执行如下命令将 bf16 权重切分为 MoE(MP=16) + Attn(MP=4) 格式：
 
 ```bash
-python3 convert.py --input_bf16_path=./weights_bf16 --output_path=./weights_bf16_moe16_attn4
+python3 convert.py --hf-ckpt-path=./weights_bf16 --save-path=./weights_bf16_moe16_attn4 --n-expert=256 --model-parallel=16
 ```
 
 ## 模型改动说明
