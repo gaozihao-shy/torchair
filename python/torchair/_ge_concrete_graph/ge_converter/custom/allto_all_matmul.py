@@ -35,28 +35,30 @@ def convert_npu_all_to_all_matmul(
     y_dtype_value=x1.dtype
     '''NB: npu::npu_all_to_all_matmul(Tensor x1, Tensor x2, str hcom, int world_size, Tensor? bias=None, int[]? all2all_axes=[-2, -1], bool all2all_out_flag=True) -> (Tensor, Tensor)'''
     check_dtype(x1, x2)
-    (out, amax_out) = ge.AlltoAllMatmul(x1=x1,
-                                        x2=x2,
-                                        bias=bias,
-                                        x1_scale=x1_scale,
-                                        x2_scale=x2_scale,
-                                        comm_scale=comm_scale,
-                                        x1_offset=x1_offset,
-                                        x2_offset=x2_offset,
-                                        group=hcom,
-                                        world_size=world_size,
-                                        all2all_axes=all2all_axes,
-                                        y_dtype=y_dtype_value,
-                                        x1_quant_mode=x1_quant_mode,
-                                        x2_quant_mode=x2_quant_mode,
-                                        comm_quant_mode=comm_quant_mode,
-                                        x1_quant_dtype=x1_quant_dtype,
-                                        comm_quant_dtype=comm_quant_dtype,
-                                        transpose_x1=transpose_x1,
-                                        transpose_x2=transpose_x2,
-                                        group_size=group_size,
-                                        alltoall_out_flag=all2all_out_flag)
-    return (out, amax_out)
+    (out, all2all_out) = ge.AlltoAllMatmul(x1=x1,
+                                           x2=x2,
+                                           bias=bias,
+                                           x1_scale=x1_scale,
+                                           x2_scale=x2_scale,
+                                           comm_scale=comm_scale,
+                                           x1_offset=x1_offset,
+                                           x2_offset=x2_offset,
+                                           group=hcom,
+                                           world_size=world_size,
+                                           all2all_axes=all2all_axes,
+                                           y_dtype=y_dtype_value,
+                                           x1_quant_mode=x1_quant_mode,
+                                           x2_quant_mode=x2_quant_mode,
+                                           comm_quant_mode=comm_quant_mode,
+                                           x1_quant_dtype=x1_quant_dtype,
+                                           comm_quant_dtype=comm_quant_dtype,
+                                           transpose_x1=transpose_x1,
+                                           transpose_x2=transpose_x2,
+                                           group_size=group_size,
+                                           alltoall_out_flag=all2all_out_flag)
+    out.desc.dtype = _ge_dtype_to_ge_proto_dtype(x1.dtype)
+    all2all_out.desc.dtype = _ge_dtype_to_ge_proto_dtype(x1.dtype)
+    return (out, all2all_out)
 def check_dtype(x1: Tensor, x2: Tensor):
     if x1.dtype not in X1_DTYPE_SUPPORT_LIST:
         raise AssertionError(f"Type of x1:{x1.dtype} is error, x1 should be [DT_FLOAT16/DT_BF16]..")

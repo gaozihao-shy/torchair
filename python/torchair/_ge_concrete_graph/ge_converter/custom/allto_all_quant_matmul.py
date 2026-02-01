@@ -24,8 +24,8 @@ def convert_npu_quant_all_to_all_matmul(
     common_scale: Optional[Tensor] = None,
     x1_offset: Optional[Tensor] = None,
     x2_offset: Optional[Tensor] = None,
-    x1_quant_mode: int = 0,
-    x2_quant_mode: int = 0,
+    x1_quant_mode: int = 7,
+    x2_quant_mode: int = 2,
     common_quant_mode: int = 0,
     group_sizes:  Optional[List[int]] = None,
     all2all_axes: Optional[List[int]] = [-2, -1],
@@ -46,34 +46,37 @@ def convert_npu_quant_all_to_all_matmul(
     group_sizes = 0
     if y_dtype is None:
         raise RuntimeError("y_dtype is null")
+    output_dtype = torch_dtype_value_to_ge_type(y_dtype)
     '''NB: npu::npu_quant_all_to_all_matmul(Tensor x1, Tensor x2, str hcom, int world_size, bool all2all_out_flag=True, Tensor? bias=None, Tensor? x1_scale=None,
     Tensor? x2_scale=None, Tensor? common_scale=None, Tensor? x1_offset=None, Tensor? x2_offset=None, int? x1_quant_mode=0, int? x2_quant_mode=0, int? common_quant_mode=0,
     int[]? group_sizes=None, int[]? all2all_axes=[-2, -1], int? comm_quant_dtype=28, int? x1_quant_dtype=28, int? x1_dtype=None, int? x2_dtype=None, int? x1_scale_dtype=None,
     int? x2_scale_dtype=None, int? output_scale_dtype=None, int? comm_scale_dtype=None, int? y_dtype=None) -> (Tensor, Tensor)'''
     check_dtype(x1, x2, bias=bias, x2_scale=x2_scale)
 
-    (out, amax_out) = ge.AlltoAllMatmul(x1=x1,
-                                        x2=x2,
-                                        bias=bias,
-                                        x1_scale=x1_scale,
-                                        x2_scale=x2_scale,
-                                        comm_scale=common_scale,
-                                        x1_offset=x1_offset,
-                                        x2_offset=x2_offset,
-                                        group=hcom,
-                                        world_size=world_size,
-                                        all2all_axes=all2all_axes,
-                                        y_dtype=ge_y_dtype,
-                                        x1_quant_mode=x1_quant_mode,
-                                        x2_quant_mode=x2_quant_mode,
-                                        comm_quant_mode=common_quant_mode,
-                                        x1_quant_dtype=x1_quant_dtype,
-                                        comm_quant_dtype=comm_quant_dtype,
-                                        transpose_x1=transpose_x1,
-                                        transpose_x2=transpose_x2,
-                                        group_size=group_sizes,
-                                        alltoall_out_flag=all2all_out_flag)
-    return (out, amax_out)
+    (out, all2all_out) = ge.AlltoAllMatmul(x1=x1,
+                                           x2=x2,
+                                           bias=bias,
+                                           x1_scale=x1_scale,
+                                           x2_scale=x2_scale,
+                                           comm_scale=common_scale,
+                                           x1_offset=x1_offset,
+                                           x2_offset=x2_offset,
+                                           group=hcom,
+                                           world_size=world_size,
+                                           all2all_axes=all2all_axes,
+                                           y_dtype=output_dtype,
+                                           x1_quant_mode=x1_quant_mode,
+                                           x2_quant_mode=x2_quant_mode,
+                                           comm_quant_mode=common_quant_mode,
+                                           x1_quant_dtype=x1_quant_dtype,
+                                           comm_quant_dtype=comm_quant_dtype,
+                                           transpose_x1=transpose_x1,
+                                           transpose_x2=transpose_x2,
+                                           group_size=group_sizes,
+                                           alltoall_out_flag=all2all_out_flag)
+    out.desc.dtype = _ge_dtype_to_ge_proto_dtype(x1.dtype)
+    all2all_out.desc.dtype = _ge_dtype_to_ge_proto_dtype(x1.dtype)
+    return (out, all2all_out)
 
 def check_dtype(x1: Tensor, x2: Tensor, bias: Optional[Tensor], x2_scale: Optional[Tensor]):
     if x1.dtype not in X1_DTYPE_SUPPORT_LIST:
