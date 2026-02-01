@@ -322,14 +322,14 @@ class NPUKernel(Kernel):
         if len(road) == 0:
             logger.debug("Road for %s from %s to %s is dense", index, loop, self.contiguous_loop)
             load = ir.load(data, offset=offset, loop=loop)
-            if dtype == torch.bfloat16:
-                load = ir.cast(load, dst=torch.float32)
+            if dtype in {torch.bfloat16, torch.float16}:
+                load = ir.cast(load, dst=torch.float32, loop=loop)
             return load
 
         loop = road[0].src
         load = ir.load(data, offset=offset, loop=loop)
-        if dtype == torch.bfloat16:
-            load = ir.cast(load, dst=torch.float32)
+        if dtype in {torch.bfloat16, torch.float16}:
+            load = ir.cast(load, dst=torch.float32, loop=loop)
 
         logger.debug("Road for %s from %s to %s", index, loop, self.contiguous_loop)
         for op in road:
@@ -338,9 +338,10 @@ class NPUKernel(Kernel):
         return load
 
     def store(self, name, index, value, mode=None):
-        if self.get_asc_buffer(name).dtype == torch.bfloat16:
+        dtype = self.get_asc_buffer(name).dtype
+        if dtype in {torch.bfloat16, torch.float16}:
             value = ir.cast(value, dst=torch.float32)
-            value = ir.cast(value, dst=torch.bfloat16)
+            value = ir.cast(value, dst=dtype)
         store = ir.store(value, loop=self._index_to_loop(index))
         self._store_buffer(name, store)
         self.cse.store_cache.pop(name)  # Inductor cse always cache value, but we don't want to cache it
