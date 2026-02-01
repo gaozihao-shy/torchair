@@ -36,24 +36,24 @@ def convert_npu_matmul_all_to_all(
     check_dtype(x1, x2)
 
     out = ge.MatmulAlltoAll(x1=x1,
-                             x2=x2,
-                             bias=bias,
-                             x1_scale=x1_scale,
-                             x2_scale=x2_scale,
-                             comm_scale=comm_scale,
-                             x1_offset=x1_offset,
-                             x2_offset=x2_offset,
-                             group=hcom,
-                             world_size=world_size,
-                             all2all_axes=all2all_axes,
-                             y_dtype=y_dtype_value,
-                             x1_quant_mode=x1_quant_mode,
-                             x2_quant_mode=x2_quant_mode,
-                             comm_quant_mode=comm_quant_mode,
-                             comm_quant_dtype=comm_quant_dtype,
-                             transpose_x1=transpose_x1,
-                             transpose_x2=transpose_x2,
-                             group_size=group_size)
+                            x2=x2,
+                            bias=bias,
+                            x1_scale=x1_scale,
+                            x2_scale=x2_scale,
+                            comm_scale=comm_scale,
+                            x1_offset=x1_offset,
+                            x2_offset=x2_offset,
+                            group=hcom,
+                            world_size=world_size,
+                            all2all_axes=all2all_axes,
+                            y_dtype=y_dtype_value,
+                            x1_quant_mode=x1_quant_mode,
+                            x2_quant_mode=x2_quant_mode,
+                            comm_quant_mode=comm_quant_mode,
+                            comm_quant_dtype=comm_quant_dtype,
+                            transpose_x1=transpose_x1,
+                            transpose_x2=transpose_x2,
+                            group_size=group_size)
     return out
 
 def check_dtype(x1: Tensor, x2: Tensor):
