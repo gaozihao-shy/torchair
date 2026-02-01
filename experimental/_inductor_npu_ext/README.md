@@ -41,9 +41,9 @@ pip3 install numpy # torch依赖numpy
 > inductor-npu-ext仍处于实验阶段，代码位置可能变动。
 
 ```bash
-git clone git@gitcode.com:Ascend/torchair.git
+git clone https://gitcode.com/Ascend/torchair.git
 cd torchair/experimental/_inductor_npu_ext/
-pip3 install -e .
+pip3 install -e ./python/
 ```
 
 ---

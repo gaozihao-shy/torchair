@@ -28,7 +28,7 @@ pip3 install torch_npu==2.8 # 通过pip安装torch_npu时会自动安装依赖�
 
 执行以下命令安装：
 
-> 默认安装在 `/usr/local/Ascend/cann/` 目录下，可通过 `--install_path` 指定安装路径，示例使用默认路径。
+> 默认安装在 `/usr/local/Ascend/` 目录下，可通过 `--install_path` 指定安装路径，示例使用默认路径。
 
 ```bash
 bash ./Ascend-cann-toolkit_8.5.0_linux-aarch64.run --install
@@ -37,7 +37,7 @@ bash ./Ascend-cann-A3-ops_8.5.0_linux-aarch64.run --install
 
 如安装遇到任何问题，请参考安装指南：
 
-- [CANN快速安装指南（不含驱动和固件）](https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/850/quickstart/instg_quick.html)
+- [CANN安装指南（不含驱动和固件）](https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/850/quickstart/instg_quick.html)
 - [CANN安装指南（含驱动和固件）](https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/850/softwareinst/instg/instg_0000.html?Mode=PmIns&InstallType=netconda&OS=openEuler)
 
 ## 安装 CANN-8.5.0 补丁包
@@ -54,19 +54,19 @@ bash ./Ascend-cann-A3-ops_8.5.0_linux-aarch64.run --install
 
 执行以下命令安装补丁包：
 
-> 注意，必须将补丁包安装在 CANN 包安装时的相同目录下，示例为默认路径 `/usr/local/Ascend/cann/`。
+> 注意，必须将补丁包安装在 CANN 包安装目录下的cann子目录，示例为 `/usr/local/Ascend/cann/`。
 
 ```bash
-bash ./cann-ge-compiler_linux-aarch64.run --install --install_path=/usr/local/Ascend/cann/
-bash ./cann-ge-executor_linux-aarch64.run --install --install_path=/usr/local/Ascend/cann/
+bash ./cann-ge-compiler_linux-aarch64.run --full --install-path=/usr/local/Ascend/cann/
+bash ./cann-ge-executor_linux-aarch64.run --full --install-path=/usr/local/Ascend/cann/
 ```
 
 ## 安装 inductor-npu-ext
 
 ```bash
-git clone git@gitcode.com:Ascend/torchair.git
+git clone https://gitcode.com/Ascend/torchair.git
 cd torchair/experimental/_inductor_npu_ext/
-pip3 install -e .
+pip3 install -e ./python/
 ```
 
 ## 安装其他依赖项
