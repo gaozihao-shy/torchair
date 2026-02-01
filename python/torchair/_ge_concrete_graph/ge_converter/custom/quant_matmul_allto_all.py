@@ -40,8 +40,8 @@ def convert_npu_quant_matmul_all_to_all(
     if y_dtype is None:
         raise RuntimeError("y_dtype is null")
     output_dtype = torch_dtype_value_to_ge_type(y_dtype)
-    all2all_axes=[-1, -2]
-    group_sizes=0
+    all2all_axes = [-1, -2]
+    group_sizes = 0
 
     '''NB: npu::npu_quant_matmul_all_to_all(Tensor x1, Tensor x2, str hcom, int world_size, Tensor? bias=None, Tensor? x1_scale=None, Tensor? x2_scale=None,
     Tensor? common_scale=None, Tensor? x1_offset=None, Tensor? x1_offset=None, int? x1_quant_mode=0, int? x2_quant_mode=0, int? common_quant_mode=0,
@@ -69,6 +69,7 @@ def convert_npu_quant_matmul_all_to_all(
                              transpose_x2=transpose_x2,
                              group_size=group_sizes)
     return out
+
 
 def check_dtype(x1: Tensor, x2: Tensor, bias: Optional[Tensor], x1_scale: Optional[Tensor], x2_scale: Optional[Tensor]):
     if x1.dtype not in X_DTYPE_SUPPORT_LIST:
