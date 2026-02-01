@@ -35,7 +35,7 @@ def convert_npu_matmul_all_to_all(
     '''NB: npu::npu_matmul_all_to_all(Tensor x1, Tensor x2, str hcom, int world_size, Tensor? bias=None, int[]? all2all_axes=[-1, -2]) -> Tensor'''
     check_dtype(x1, x2)
 
-    return ge.MatmulAlltoAll(x1=x1,
+    out = ge.MatmulAlltoAll(x1=x1,
                              x2=x2,
                              bias=bias,
                              x1_scale=x1_scale,
@@ -54,6 +54,7 @@ def convert_npu_matmul_all_to_all(
                              transpose_x1=transpose_x1,
                              transpose_x2=transpose_x2,
                              group_size=group_size)
+    return out
 
 def check_dtype(x1: Tensor, x2: Tensor):
     if x1.dtype not in X_DTYPE_SUPPORT_LIST:

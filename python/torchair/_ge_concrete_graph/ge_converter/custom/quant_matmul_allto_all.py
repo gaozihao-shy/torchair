@@ -20,8 +20,8 @@ def convert_npu_quant_matmul_all_to_all(
     common_scale: Optional[Tensor] = None,
     x1_offset: Optional[Tensor] = None,
     x2_offset: Optional[Tensor] = None,
-    x1_quant_mode: int = 0,
-    x2_quant_mode: int = 0,
+    x1_quant_mode: int = 3,
+    x2_quant_mode: int = 2,
     common_quant_mode: int = 0,
     group_sizes:  Optional[List[int]] = None,
     all2all_axes: Optional[List[int]] = None,
@@ -37,10 +37,11 @@ def convert_npu_quant_matmul_all_to_all(
 ):
     transpose_x1 = False
     transpose_x2 = False
-    all2all_axes=[-1, -2]
-    group_sizes=0
     if y_dtype is None:
         raise RuntimeError("y_dtype is null")
+    output_dtype = torch_dtype_value_to_ge_type(y_dtype)
+    all2all_axes=[-1, -2]
+    group_sizes=0
 
     '''NB: npu::npu_quant_matmul_all_to_all(Tensor x1, Tensor x2, str hcom, int world_size, Tensor? bias=None, Tensor? x1_scale=None, Tensor? x2_scale=None,
     Tensor? common_scale=None, Tensor? x1_offset=None, Tensor? x1_offset=None, int? x1_quant_mode=0, int? x2_quant_mode=0, int? common_quant_mode=0,
@@ -48,7 +49,7 @@ def convert_npu_quant_matmul_all_to_all(
     int? x2_scale_dtype=None, int? output_scale_dtype=None, int? comm_scale_dtype=None, int? y_dtype=28) -> Tensor'''
     check_dtype(x1, x2, bias=bias, x1_scale=x1_scale, x2_scale=x2_scale)
 
-    return ge.MatmulAlltoAll(x1=x1,
+    out ge.MatmulAlltoAll(x1=x1,
                              x2=x2,
                              bias=bias,
                              x1_scale=x1_scale,
@@ -59,7 +60,7 @@ def convert_npu_quant_matmul_all_to_all(
                              group=hcom,
                              world_size=world_size,
                              all2all_axes=all2all_axes,
-                             y_dtype=y_dtype,
+                             y_dtype=output_dtype,
                              x1_quant_mode=x1_quant_mode,
                              x2_quant_mode=x2_quant_mode,
                              comm_quant_mode=common_quant_mode,
@@ -67,6 +68,7 @@ def convert_npu_quant_matmul_all_to_all(
                              transpose_x1=transpose_x1,
                              transpose_x2=transpose_x2,
                              group_size=group_sizes)
+    return out
 
 def check_dtype(x1: Tensor, x2: Tensor, bias: Optional[Tensor], x1_scale: Optional[Tensor], x2_scale: Optional[Tensor]):
     if x1.dtype not in X_DTYPE_SUPPORT_LIST:
