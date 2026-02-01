@@ -7,6 +7,7 @@ X1_DTYPE_SUPPORT_LIST = {
     DataType.DT_BF16
 }
 
+
 @register_fx_node_ge_converter(torch.ops.npu.npu_all_to_all_matmul.default)
 def convert_npu_all_to_all_matmul(
     x1: Tensor,
@@ -21,18 +22,18 @@ def convert_npu_all_to_all_matmul(
     # transpose_x1 is set to False by default
     transpose_x1 = False
     transpose_x2 = False
-    x1_scale=None
-    x2_scale=None
-    comm_scale=None
-    x1_offset=None
-    x2_offset=None
-    x1_quant_mode=0
-    x2_quant_mode=0
-    comm_quant_mode=0
-    x1_quant_dtype=28
-    comm_quant_dtype=28
-    group_size=0
-    y_dtype_value=x1.dtype
+    x1_scale = None
+    x2_scale = None
+    comm_scale = None
+    x1_offset = None
+    x2_offset = None
+    x1_quant_mode = 0
+    x2_quant_mode = 0
+    comm_quant_mode = 0
+    x1_quant_dtype = 28
+    comm_quant_dtype = 28
+    group_size = 0
+    y_dtype_value = x1.dtype
     '''NB: npu::npu_all_to_all_matmul(Tensor x1, Tensor x2, str hcom, int world_size, Tensor? bias=None, int[]? all2all_axes=[-2, -1], bool all2all_out_flag=True) -> (Tensor, Tensor)'''
     check_dtype(x1, x2)
     (out, all2all_out) = ge.AlltoAllMatmul(x1=x1,

@@ -83071,9 +83071,30 @@ def GroupedDynamicBlockQuant(x: Tensor,
 
 # This api is auto-generated from IR AlltoAllMatmul
 @auto_convert_to_tensor([False, False, False, False, False, False, False, False], [False, False, True, True, True, True, True, True])
-def AlltoAllMatmul(x1: Tensor, x2: Tensor, bias: Optional[Tensor], x1_scale: Optional[Tensor], x2_scale: Optional[Tensor], comm_scale: Optional[Tensor], x1_offset: Optional[Tensor], x2_offset: Optional[Tensor], *,
-                   group: str, world_size: int, all2all_axes: List[int]=[-2, -1], y_dtype: int=28, x1_quant_mode: int=0, x2_quant_mode: int=0, comm_quant_mode: int=0, x1_quant_dtype: int=28, comm_quant_dtype: int=28,
-                   transpose_x1: bool=False, transpose_x2: bool=False, group_size: int=0, alltoall_out_flag: bool=True, dependencies=[], node_name=None):
+def AlltoAllMatmul(x1: Tensor,
+                   x2: Tensor,
+                   bias: Optional[Tensor],
+                   x1_scale: Optional[Tensor],
+                   x2_scale: Optional[Tensor],
+                   comm_scale: Optional[Tensor],
+                   x1_offset: Optional[Tensor],
+                   x2_offset: Optional[Tensor],
+                   *,
+                   group: str,
+                   world_size: int,
+                   all2all_axes: List[int]=[-2, -1],
+                   y_dtype: int=28,
+                   x1_quant_mode: int=0,
+                   x2_quant_mode: int=0,
+                   comm_quant_mode: int=0,
+                   x1_quant_dtype: int=28,
+                   comm_quant_dtype: int=28,
+                   transpose_x1: bool=False,
+                   transpose_x2: bool=False,
+                   group_size: int=0,
+                   alltoall_out_flag: bool=True,
+                   dependencies=[],
+                   node_name=None):
     """REG_OP(AlltoAllMatmul)\n
     .INPUT(x1, TensorType({DT_BF16, DT_FLOAT16}))\n
     .INPUT(x2, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2}))\n
@@ -83163,6 +83184,6 @@ def AlltoAllMatmul(x1: Tensor, x2: Tensor, bias: Optional[Tensor], x1_scale: Opt
         .attr("transpose_x2", attr.Bool(False)) \
         .attr("group_size", attr.Int(0)) \
         .attr("alltoall_out_flag", attr.Bool(True)) \
-        .output("y" , "DT_BF16, DT_FLOAT16, DT_FLOAT") \
-        .output("all2all_out" , "DT_BF16, DT_FLOAT16") \
+        .output("y", "DT_BF16, DT_FLOAT16, DT_FLOAT") \
+        .output("all2all_out", "DT_BF16, DT_FLOAT16") \
     )
