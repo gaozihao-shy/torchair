@@ -23,7 +23,7 @@ def convert_npu_quant_matmul_all_to_all(
     x1_quant_mode: int = 3,
     x2_quant_mode: int = 2,
     common_quant_mode: int = 0,
-    group_sizes:  Optional[List[int]] = None,
+    group_sizes: Optional[List[int]] = None,
     all2all_axes: Optional[List[int]] = None,
     comm_quant_dtype: int = 28,
     x1_dtype: int = None,
