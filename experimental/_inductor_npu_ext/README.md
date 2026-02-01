@@ -4,7 +4,7 @@ inductor-npu-ext 正在为 NPU 设备添加一个新的 Inductor 后端，该后
 
 inductor-npu-ext 当前基于 AscendC 生成融合Kernel。
 
-<img src="image/README/framework.png" width="50%" />
+<img src="image/README/framework.png" width="30%" />
 
 当前的主要工作：
 

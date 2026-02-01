@@ -204,3 +204,74 @@ torchrun --nproc_per_node=16 generate.py --ckpt-path=./weights_bf16_moe16_attn4 
 ```
 
 首次启动耗时较长，包含模型权重加载、dynamo tracing、inductor 编译等耗时环节，整个过程约 30min。后续启动将显著加快。
+
+
+## 性能收益说明
+
+在选择编译范围内，inductor-npu-ext 均带来了显著的性能提升。
+
+以hc_post函数为例：
+| 模型部分 | 未编译耗时 | 编译后耗时 | 性能提升 |
+| -------- | ---------- | ---------- | -------- |
+| hc_post  |  30 us   |  6.5 us   | 4.5x     |
+
+局部性能收益复现脚本：
+
+```python
+import pandas
+import numpy
+import torch
+import torch_npu
+import inductor_npu_ext
+
+def hc_post(x: torch.Tensor, residual: torch.Tensor, post: torch.Tensor, comb:torch.Tensor) -> torch.Tensor:
+    y = post.unsqueeze(-1) * x.unsqueeze(-2) + torch.sum(comb.unsqueeze(-1) * residual.unsqueeze(-2), dim=2)
+    return y.type_as(x)
+
+@torch.compile
+def hc_post_compiled(x, residual, post, comb):
+    return hc_post(x, residual, post, comb)
+
+x = torch.randn(1, 1, 4096, dtype=torch.bfloat16, device='npu')
+residual = torch.randn(1, 1, 4, 4096, dtype=torch.bfloat16, device='npu')
+post = torch.randn(1, 1, 4, dtype=torch.bfloat16, device='npu')
+comb = torch.randn(1, 1, 4, 4, dtype=torch.bfloat16, device='npu')
+
+golden = hc_post(x, residual, post, comb)
+out = hc_post_compiled(x, residual, post, comb)
+
+max_diff = torch.max(torch.abs(out - golden))
+assert max_diff < 1e-3, max_diff
+
+experimental_config = torch_npu.profiler._ExperimentalConfig(
+	export_type=torch_npu.profiler.ExportType.Text,
+	profiler_level=torch_npu.profiler.ProfilerLevel.Level2,
+	msprof_tx=False,
+	aic_metrics=torch_npu.profiler.AiCMetrics.AiCoreNone,
+	l2_cache=False,
+	op_attr=False,
+	data_simplification=False,
+	record_op_args=False
+)
+
+for func in [hc_post_compiled, hc_post]:
+    test_datas = []
+    for i in range(10):
+        test_datas.append([v.clone() for v in (x, residual, post, comb)]) # minimal cache hint
+
+    with torch_npu.profiler.profile(
+            activities=[
+                    torch_npu.profiler.ProfilerActivity.CPU,
+                    torch_npu.profiler.ProfilerActivity.NPU
+                    ],
+            schedule=torch_npu.profiler.schedule(wait=0, warmup=0, active=100, repeat=1, skip_first=0),
+            on_trace_ready=torch_npu.profiler.tensorboard_trace_handler(f"./prof_{func.__name__}"),
+            record_shapes=False,
+            profile_memory=False,
+            with_stack=False,
+            with_modules=False,
+            with_flops=False,
+            experimental_config=experimental_config) as prof:
+                for data in test_datas:
+                    func(*data)
+```
