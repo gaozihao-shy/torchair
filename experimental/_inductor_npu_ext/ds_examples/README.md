@@ -54,11 +54,11 @@ bash ./Ascend-cann-A3-ops_8.5.0_linux-aarch64.run --install
 
 执行以下命令安装补丁包：
 
-> 注意，必须将补丁包安装在 CANN 包安装目录下的cann子目录，示例为 `/usr/local/Ascend/cann/`。
+> 注意，必须将补丁包安装在 CANN 包安装时的相同目录下，示例为默认路径 `/usr/local/Ascend/`。
 
 ```bash
-bash ./cann-ge-compiler_linux-aarch64.run --full --install-path=/usr/local/Ascend/cann/
-bash ./cann-ge-executor_linux-aarch64.run --full --install-path=/usr/local/Ascend/cann/
+bash ./cann-ge-compiler_linux-aarch64.run --full --install-path=/usr/local/Ascend/
+bash ./cann-ge-executor_linux-aarch64.run --full --install-path=/usr/local/Ascend/
 ```
 
 ## 安装 inductor-npu-ext
@@ -69,10 +69,26 @@ cd torchair/experimental/_inductor_npu_ext/
 pip3 install -e ./python/
 ```
 
-## 安装其他依赖项
+## 安装 python 依赖项
 
 ```
 pip3 install -r ds_examples/requirements.txt
+```
+
+
+### 其他环境依赖
+
+- CMake >= 3.16.0
+- GCC >= 7.3.0
+
+在 openEuler 系统上，您可以通过以下命令安装：
+```
+sudo yum install cmake gcc
+```
+
+在 Ubuntu 系统上，您可以通过以下命令安装：
+```
+sudo apt-get install cmake gcc
 ```
 
 ---
@@ -156,10 +172,10 @@ import inductor_npu_ext
 
 基于以上规则，我们对模型以下部分添加 @torch.compile 装饰以进行 inductor 编译：
 
-- apply_rotary_emb
 - Expert.forward
 - RMSNorm.forward
 - Transformer.hc_head
+- apply_rotary_emb
 - hc_pre
 - hc_post
 - hc_split_sinkhorn
@@ -184,7 +200,7 @@ import inductor_npu_ext
 执行以下命令启动 DeepSeek 模型：
 
 ```bash
-torchrun deepseek_inference.py --model_path ./deepseek_weights_bf16_mp16
+torchrun --nproc_per_node=16 generate.py --ckpt-path=./weights_bf16_moe16_attn4 --config=config_285B.json --input-file=./prompts.txt
 ```
 
 首次启动耗时较长，包含模型权重加载、dynamo tracing、inductor 编译等耗时环节，整个过程约 30min。后续启动将显著加快。
