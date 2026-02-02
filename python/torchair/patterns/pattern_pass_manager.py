@@ -79,7 +79,8 @@ class _PatternPassManager:
                 pass_dicts=self.pass_dict,
                 extra_check=extra_check,
                 scalar_workaround=scalar_workaround,
-                search_fn_pattern=search_fn_pattern
+                search_fn_pattern=search_fn_pattern,
+                skip_duplicate=skip_duplicate
             )
         else:
             register(
@@ -87,11 +88,10 @@ class _PatternPassManager:
                 replace_fn=replace_fn,
                 example_inputs=example_inputs,
                 trace_fn=trace_fn,
-                pass_dict=self.pass_dict,
+                pass_dicts=self.pass_dict,
                 extra_check=extra_check,
                 scalar_workaround=scalar_workaround,
-                search_fn_pattern=search_fn_pattern,
-                skip_duplicate=skip_duplicate
+                search_fn_pattern=search_fn_pattern
             )
 
     
