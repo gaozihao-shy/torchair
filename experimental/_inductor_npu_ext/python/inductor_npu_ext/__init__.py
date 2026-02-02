@@ -27,6 +27,7 @@ def _finetune_inductor_config():
     from torch._inductor.codegen import cpu_device_op_overrides
     from torch._dynamo import config as dynamo_config
     dynamo_config.recompile_limit = 16  # default 8 is always not enough for per-layer compile
+    dynamo_config.specialize_float = True  # enable float specialization until launch with scalar supported
     from torch._inductor import config as inductor_config
     inductor_config.unroll_reductions_threshold = 1  # disable unroll reductions
     from torch._inductor.runtime.hints import DeviceProperties
