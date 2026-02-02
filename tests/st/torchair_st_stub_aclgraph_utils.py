@@ -326,7 +326,7 @@ def _stub_npu_dynamic_quant_default(self, *args, **kwargs):
     return torch.randn([3, 2]), torch.randn([3, 2])
 
 def _stub_npu_quantize_default(self, *args, **kwargs):
-    return torch.randn([3, 2]), torch.randn([3, 2])
+    return torch.randn([3, 2])
 
 def _stub_npu_dtype_cast_default(self, *args, **kwargs):
     return torch.randn([3, 2]), torch.randn([3, 2])
