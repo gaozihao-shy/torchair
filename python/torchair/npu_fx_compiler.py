@@ -155,6 +155,7 @@ class _NpuGraphConverter(Interpreter):
         Returns:
             GeConcreteGraph: Constructed NPU computation graph.
         """
+
         with self._graph.context():
             super().run(*args, **kwargs)
             return self._graph
