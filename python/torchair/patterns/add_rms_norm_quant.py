@@ -94,7 +94,8 @@ def _register_addrmsnormquant_pattern(pattern_pass_manager, div_mode , output_dt
             replace_fn=replace_fn,
             example_inputs=_get_inputs(),
             extra_check=_pattern_extra_check_stream,
-            scalar_workaround={"epsilon": 2e-6}
+            scalar_workaround={"epsilon": 2e-6},
+            skip_duplicate=True
         )
 
 @functools.lru_cache(None)
@@ -124,7 +125,8 @@ def _register_addrmsnormquant_pattern_default(pattern_pass_manager, div_mode , o
             search_fn=search_fn,
             replace_fn=replace_fn,
             example_inputs=_get_inputs(),
-            extra_check=_pattern_extra_check_stream
+            extra_check=_pattern_extra_check_stream,
+            skip_duplicate=True
         )
 
 @functools.lru_cache(None)
