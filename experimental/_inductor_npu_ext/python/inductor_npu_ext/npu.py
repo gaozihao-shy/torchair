@@ -339,10 +339,11 @@ class NPUKernel(Kernel):
 
     def store(self, name, index, value, mode=None):
         dtype = self.get_asc_buffer(name).dtype
+        loop = self._index_to_loop(index)
         if dtype in {torch.bfloat16, torch.float16}:
-            value = ir.cast(value, dst=torch.float32)
-            value = ir.cast(value, dst=dtype)
-        store = ir.store(value, loop=self._index_to_loop(index))
+            value = ir.cast(value, dst=torch.float32, loop=loop)
+            value = ir.cast(value, dst=dtype, loop=loop)
+        store = ir.store(value, loop=loop)
         self._store_buffer(name, store)
         self.cse.store_cache.pop(name)  # Inductor cse always cache value, but we don't want to cache it
         return store
@@ -355,9 +356,10 @@ class NPUKernel(Kernel):
     def store_reduction(self, name, index, reduction: _Tensor):
         reduce_dims, loop = self._get_reduce_dims_and_loop(index)
         reduction.as_loop(loop)
-        if self.get_asc_buffer(name).dtype == torch.bfloat16:
-            reduction = ir.cast(reduction, dst=torch.float32)
-            reduction = ir.cast(reduction, dst=torch.bfloat16)
+        dtype = self.get_asc_buffer(name).dtype
+        if dtype in {torch.bfloat16, torch.float16}:
+            reduction = ir.cast(reduction, dst=torch.float32, loop=loop)
+            reduction = ir.cast(reduction, dst=dtype, loop=loop)
         store = ir.store(reduction, loop=loop)
         self._store_buffer(name, store)
         self.cse.store_cache.pop(name)  # Inductor cse always cache value, but we don't want to cache it
