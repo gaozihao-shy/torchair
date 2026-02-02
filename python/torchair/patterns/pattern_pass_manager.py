@@ -58,7 +58,7 @@ class _PatternPassManager:
             self.pass_dict = PatternMatcherPass()
 
     def register_pattern(self, search_fn, replace_fn, example_inputs, trace_fn=fwd_only, extra_check=_return_true, 
-                         scalar_workaround=None, search_fn_pattern=None, skip_duplicate=False):
+                         scalar_workaround=None, search_fn_pattern=None, skip_duplicates=False):
         """
         Register a new pattern for matching and replacement.
 
@@ -80,7 +80,7 @@ class _PatternPassManager:
                 extra_check=extra_check,
                 scalar_workaround=scalar_workaround,
                 search_fn_pattern=search_fn_pattern,
-                skip_duplicate=skip_duplicate
+                skip_duplicates=skip_duplicates
             )
         else:
             register(
@@ -114,7 +114,7 @@ def _pattern_manager():
 
 
 def register_replacement(search_fn, replace_fn, example_inputs, trace_fn=fwd_only, extra_check=_return_true,
-                         scalar_workaround=None ,search_fn_pattern=None, skip_duplicate=False):
+                         scalar_workaround=None ,search_fn_pattern=None, skip_duplicates=False):
     _global_pattern_pass_manager = _pattern_manager()
     _global_pattern_pass_manager.register_pattern(search_fn=search_fn,
                 replace_fn=replace_fn,
@@ -123,4 +123,4 @@ def register_replacement(search_fn, replace_fn, example_inputs, trace_fn=fwd_onl
                 extra_check=extra_check,
                 scalar_workaround=scalar_workaround,
                 search_fn_pattern=search_fn_pattern,
-                skip_duplicate=skip_duplicate)
+                skip_duplicates=skip_duplicates)
