@@ -1893,8 +1893,8 @@ class AclgraphTest(unittest.TestCase):
         class Model(torch.nn.Module):
             def __init__(self):
                 super().__init__()
-                self.event1 = torchair.ops.npu_create_tagged_event(tag="66")
-                self.event2 = torchair.ops.npu_create_tagged_event(tag="77")
+                self.event1 = torchair.ops.npu_create_tagged_event(tag="22")
+                self.event2 = torchair.ops.npu_create_tagged_event(tag="33")
     
             def forward(self, x1, x2, gamma, scales, zero_points):
                 y, _, xOut = torch_npu.npu_add_rms_norm(x1, x2, gamma)
