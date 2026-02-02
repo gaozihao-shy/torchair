@@ -80,6 +80,13 @@ def has_scope_attr():
     return hasattr(local, 'scope_attr') and len(local.scope_attr._attribute_stack) > 0
 
 
+def get_scope_level():
+    """获取当前的scope嵌套级别，用于检测scope边界变化"""
+    if hasattr(local, 'scope_attr'):
+        return len(local.scope_attr._attribute_stack)
+    return 0
+
+
 _GLOBAL_TAG_TO_STREAM = {}
 _GLOBAL_TAGGED_STREAM_LOCK = threading.Lock()
 

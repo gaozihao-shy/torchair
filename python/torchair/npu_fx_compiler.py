@@ -55,6 +55,7 @@ from torchair._utils.graph_transform_observer import GraphTransformObserver, dum
 from torchair._utils.graph_utils import debug_compare_fx_graphs
 from torchair.inference._gear_utils import get_dim_gears, set_dim_gears, guard_gears_shape
 from torchair.patterns.pattern_util import _apply_pattern_passes
+from torchair._ge_concrete_graph.continguous_utils import reset_view_scope_tracking
 
 aten = torch.ops.aten
 
@@ -150,7 +151,7 @@ class _NpuGraphConverter(Interpreter):
         Returns:
             GeConcreteGraph: Constructed NPU computation graph.
         """
-
+        reset_view_scope_tracking()
         with self._graph.context():
             super().run(*args, **kwargs)
             return self._graph

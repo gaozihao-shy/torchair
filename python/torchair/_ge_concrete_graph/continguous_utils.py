@@ -10,10 +10,34 @@ from torch._subclasses.fake_tensor import FakeTensor
 from torchair.core.utils import logger
 from torchair.ge._ge_graph import is_sym, Tensor
 from torchair._ge_concrete_graph.continguous import gen_contiguous_storagesize, gen_contiguous_stride, optimize_view
-from torchair.scope._scope_attr import has_scope_attr
+from torchair.scope._scope_attr import has_scope_attr, get_scope_level
+
+import threading
+_view_scope_local = threading.local()
 
 view_white_list = {'aten.permute.default': 0, 'aten.view.default': 0, 'aten.transpose.int': 0, 'aten.t.default': 0, 
                    'aten.reshape.default': 0}
+
+
+def _check_scope_boundary_crossed():
+    """
+    检查scope级别是否发生变化（跨越了scope边界）。
+    当从scope外进入scope内，或从scope内退出到scope外时，返回True。
+    用于在scope边界强制触发view反推，实现scope内外独立的view优化。
+    """
+    current_level = get_scope_level()
+    if not hasattr(_view_scope_local, 'last_scope_level'):
+        _view_scope_local.last_scope_level = 0
+    
+    last_level = _view_scope_local.last_scope_level
+    _view_scope_local.last_scope_level = current_level
+    
+    return last_level != current_level
+
+
+def reset_view_scope_tracking():
+    """重置scope级别跟踪，用于新的编译会话开始时调用"""
+    _view_scope_local.last_scope_level = 0
 
 
 class ViewFakeTensor:
@@ -138,19 +162,31 @@ def _get_npu_outputs_of_view_ops(target, args, kwargs, meta_outputs):
 
 def guard_view_input(func):
     def wrapper(self, target: 'Target', args: Tuple[Argument, ...], kwargs: Dict[str, Any], meta_outputs: Any):
-        if self.config.experimental_config.enable_view_optimize:
-            # 判断经过的target是可跳过的view类操作，则刷新反推的meta信息
-            # 若为不可跳过的view类操作或计算类节点，则对参数做反推的推导
-            # 多流场景，为保证切流后的view算子运行在非默认流上，中断反推逻辑，走算子converter逻辑
-            if is_view_case(target, args, meta_outputs) and (not has_scope_attr()):
-                logger.debug(f"Do view optimize, skip the operator {str(target)}")
-                ge_outputs = _get_npu_outputs_of_view_ops(target, args, kwargs, meta_outputs)
-                return ge_outputs                     
-            else:
-                args_new = [optimize_view(arg, self.graph) for arg in args]
-                kwargs_new = {key: optimize_view(val, self.graph) for key, val in kwargs.items()}
-            return func(self, target, args_new, kwargs_new, meta_outputs)
-        else:
+        if not self.config.experimental_config.enable_view_optimize:
             return func(self, target, args, kwargs, meta_outputs)
+        
+        # 检测是否跨越了scope边界（从scope外进入scope内，或从scope内退出到scope外）
+        # 在scope边界强制触发view反推，使得scope内外的view优化相互独立
+        scope_boundary_crossed = _check_scope_boundary_crossed()
+        
+        if scope_boundary_crossed:
+            # 在scope边界，强制对之前累积的view操作进行反推
+            # 这确保了之前的view操作对应的GE算子生成在正确的scope级别内
+            logger.debug(f"Scope boundary crossed, force view optimize for operator {str(target)}")
+            args = tuple(optimize_view(arg, self.graph) for arg in args)
+            kwargs = {key: optimize_view(val, self.graph) for key, val in kwargs.items()}
+        
+        # view优化逻辑：判断经过的target是可跳过的view类操作，则刷新反推的meta信息
+        # 若为不可跳过的view类操作或计算类节点，则对参数做反推的推导
+        if is_view_case(target, args, meta_outputs):
+            logger.debug(f"Do view optimize, skip the operator {str(target)}")
+            return _get_npu_outputs_of_view_ops(target, args, kwargs, meta_outputs)
+        
+        # 非view类操作，对参数进行view反推（如果尚未在边界处反推过）
+        if not scope_boundary_crossed:
+            args = tuple(optimize_view(arg, self.graph) for arg in args)
+            kwargs = {key: optimize_view(val, self.graph) for key, val in kwargs.items()}
+        
+        return func(self, target, args, kwargs, meta_outputs)
 
     return wrapper
