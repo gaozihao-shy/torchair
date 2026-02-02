@@ -1225,11 +1225,9 @@ class GeConcreteGraph(ConcreteGraphBase):
         code.splice(kernel)
         return code.getvalue()
 
-    @contextmanager
     def context(self):
         reset_view_scope_tracking()
-        with default_ge_graph(self.graph):
-            yield
+        return default_ge_graph(self.graph)
 
     @property
     def is_dynamic(self):
