@@ -141,28 +141,25 @@ def guard_view_input(func):
         if not self.config.experimental_config.enable_view_optimize:
             return func(self, target, args, kwargs, meta_outputs)
         
-        # 检测是否跨越了scope边界（从scope外进入scope内，或从scope内退出到scope外）
-        # 在scope边界强制触发view反推，使得scope内外的view优化相互独立
         scope_boundary_crossed = _check_scope_boundary_crossed()
+        is_view_target = str(target) in view_white_list
         
-        if scope_boundary_crossed:
-            # 在scope边界，强制对之前累积的view操作进行反推
-            # 这确保了之前的view操作对应的GE算子生成在正确的scope级别内
-            logger.debug(f"Scope boundary crossed, force view optimize for operator {str(target)}")
-            args = tuple(optimize_view(arg, self.graph) for arg in args)
-            kwargs = {key: optimize_view(val, self.graph) for key, val in kwargs.items()}
+        # 触发view反推的条件：1.跨越scope边界 2.非view操作（计算节点）
+        # scope边界反推确保scope内外的view优化相互独立
+        if scope_boundary_crossed or not is_view_target:
+            logger.debug(f"Trigger view optimize for operator {str(target)}, "
+                         f"scope_boundary_crossed={scope_boundary_crossed}, is_view_target={is_view_target}")
+            processed_args = tuple(optimize_view(arg, self.graph) for arg in args)
+            processed_kwargs = {key: optimize_view(val, self.graph) for key, val in kwargs.items()}
+        else:
+            processed_args = args
+            processed_kwargs = kwargs
         
-        # view优化逻辑：判断经过的target是可跳过的view类操作，则刷新反推的meta信息
-        # 若为不可跳过的view类操作或计算类节点，则对参数做反推的推导
-        if is_view_case(target, args, meta_outputs):
+        # view类操作：跳过GE算子生成，累积meta信息供后续反推
+        if is_view_case(target, processed_args, meta_outputs):
             logger.debug(f"Do view optimize, skip the operator {str(target)}")
-            return _get_npu_outputs_of_view_ops(target, args, kwargs, meta_outputs)
+            return _get_npu_outputs_of_view_ops(target, processed_args, processed_kwargs, meta_outputs)
         
-        # 非view类操作，对参数进行view反推（如果尚未在边界处反推过）
-        if not scope_boundary_crossed:
-            args = tuple(optimize_view(arg, self.graph) for arg in args)
-            kwargs = {key: optimize_view(val, self.graph) for key, val in kwargs.items()}
-        
-        return func(self, target, args, kwargs, meta_outputs)
+        return func(self, target, processed_args, processed_kwargs, meta_outputs)
 
     return wrapper
