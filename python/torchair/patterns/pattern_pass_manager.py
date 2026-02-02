@@ -114,7 +114,7 @@ def _pattern_manager():
 
 
 def register_replacement(search_fn, replace_fn, example_inputs, trace_fn=fwd_only, extra_check=_return_true,
-                         scalar_workaround=None ,search_fn_pattern=None, skip_duplicates=False):
+                         scalar_workaround=None, search_fn_pattern=None, skip_duplicates=False):
     _global_pattern_pass_manager = _pattern_manager()
     _global_pattern_pass_manager.register_pattern(search_fn=search_fn,
                 replace_fn=replace_fn,

@@ -35,9 +35,9 @@ def _pattern_extra_check_stream(match: Match) -> bool:
             
             # last dim size should be multiple of 32 bytes
             if x1_val.ndim == 0:
-                    return False
+                return False
             elem_bytes = x1_val.element_size()
-            last_dim_elem  = x1_val.shape[-1]
+            last_dim_elem = x1_val.shape[-1]
             last_dim_total_bytes = last_dim_elem * elem_bytes
             if not isinstance(last_dim_total_bytes, int) or last_dim_total_bytes % 32 != 0:
                 logger.debug(
@@ -67,7 +67,7 @@ def _get_inputs():
 
 
 @functools.lru_cache(None)
-def _register_addrmsnormquant_pattern(pattern_pass_manager, div_mode , output_dtype):
+def _register_addrmsnormquant_pattern(pattern_pass_manager, div_mode, output_dtype):
     if 'torch_npu' not in sys.modules:
         logger.info(f'The addrmsnormquant fusion will only be enabled in a torch npu env.'
                     'When there is no torch_npu in the env, skip fusion.')
@@ -98,8 +98,9 @@ def _register_addrmsnormquant_pattern(pattern_pass_manager, div_mode , output_dt
             skip_duplicates=True
         )
 
+
 @functools.lru_cache(None)
-def _register_addrmsnormquant_pattern_default(pattern_pass_manager, div_mode , output_dtype):
+def _register_addrmsnormquant_pattern_default(pattern_pass_manager, div_mode, output_dtype):
     if 'torch_npu' not in sys.modules:
         logger.info(f'The addrmsnormquant fusion will only be enabled in a torch npu env.'
                     'When there is no torch_npu in the env, skip fusion.')
@@ -129,9 +130,10 @@ def _register_addrmsnormquant_pattern_default(pattern_pass_manager, div_mode , o
             skip_duplicates=True
         )
 
+
 @functools.lru_cache(None)
 def _register_addrmsnormquant_patterns(pattern_pass_manager: _PatternPassManager):
-    para = [ (True, torch.int8), (False, torch.int8),
+    para = [(True, torch.int8), (False, torch.int8),
              (True, torch.qint8), (False, torch.qint8)]
     for div_mode, dtype in para:
         _register_addrmsnormquant_pattern_default(pattern_pass_manager, div_mode, dtype)
