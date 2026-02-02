@@ -66,6 +66,11 @@ def stub_get_npu_format(*args):
     return 2
 
 
+def stub_get_deterministic_level():
+    logger.debug('[Stub] run stub API get_deterministic_level')
+    return '0'
+
+
 def stub_is_initialized(*args):
     logger.debug('[Stub] run stub API _is_initialized')
     pass
@@ -395,6 +400,7 @@ def patch_torch_npu_module(stub_module):
     module.npu = stub_module
     module._C = stub_module._C
     module.get_npu_format = stub_get_npu_format
+    module.get_deterministic_level = stub_get_deterministic_level
     module.__all__ = ['npu']
 
     sys.modules['torch_npu'] = module
