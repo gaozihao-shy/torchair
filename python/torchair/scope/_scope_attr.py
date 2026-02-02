@@ -87,6 +87,27 @@ def get_scope_level():
     return 0
 
 
+def _check_scope_boundary_crossed():
+    """
+    检查scope级别是否发生变化（跨越了scope边界）。
+    当从scope外进入scope内，或从scope内退出到scope外时，返回True。
+    用于在scope边界强制触发view反推，实现scope内外独立的view优化。
+    """
+    current_level = get_scope_level()
+    if not hasattr(local, 'last_scope_level'):
+        local.last_scope_level = 0
+
+    last_level = local.last_scope_level
+    local.last_scope_level = current_level
+
+    return last_level != current_level
+
+
+def reset_view_scope_tracking():
+    """重置scope级别跟踪，用于新的编译会话开始时调用"""
+    local.last_scope_level = 0
+
+
 _GLOBAL_TAG_TO_STREAM = {}
 _GLOBAL_TAGGED_STREAM_LOCK = threading.Lock()
 

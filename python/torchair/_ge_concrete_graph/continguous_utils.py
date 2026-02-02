@@ -10,34 +10,10 @@ from torch._subclasses.fake_tensor import FakeTensor
 from torchair.core.utils import logger
 from torchair.ge._ge_graph import is_sym, Tensor
 from torchair._ge_concrete_graph.continguous import gen_contiguous_storagesize, gen_contiguous_stride, optimize_view
-from torchair.scope._scope_attr import has_scope_attr, get_scope_level
-
-import threading
-_view_scope_local = threading.local()
+from torchair.scope._scope_attr import _check_scope_boundary_crossed, reset_view_scope_tracking
 
 view_white_list = {'aten.permute.default': 0, 'aten.view.default': 0, 'aten.transpose.int': 0, 'aten.t.default': 0, 
                    'aten.reshape.default': 0}
-
-
-def _check_scope_boundary_crossed():
-    """
-    检查scope级别是否发生变化（跨越了scope边界）。
-    当从scope外进入scope内，或从scope内退出到scope外时，返回True。
-    用于在scope边界强制触发view反推，实现scope内外独立的view优化。
-    """
-    current_level = get_scope_level()
-    if not hasattr(_view_scope_local, 'last_scope_level'):
-        _view_scope_local.last_scope_level = 0
-    
-    last_level = _view_scope_local.last_scope_level
-    _view_scope_local.last_scope_level = current_level
-    
-    return last_level != current_level
-
-
-def reset_view_scope_tracking():
-    """重置scope级别跟踪，用于新的编译会话开始时调用"""
-    _view_scope_local.last_scope_level = 0
 
 
 class ViewFakeTensor:
