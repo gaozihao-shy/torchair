@@ -11,18 +11,20 @@ from torchair.core.utils import logger
 from torchair.patterns.pattern_pass_manager import _PatternPassManager, _check_pattern_stream
 
 
-def _pattern_extra_check_stream(match: Match) -> bool:
+def _pattern_extra_check(match: Match) -> bool:
     if not _check_pattern_stream(match, "Addrmsnormquant"):
         return False
 
     for node in match.nodes:
         if node.target == torch.ops.npu.npu_quantize.default:
             dtype_x0 = node.args[0].meta['val'].dtype
-            # output dtype only supports INT8
+            # zero_points dtype only supports INT8 UINT8
             if node.args[2].meta['val'].dtype in [torch.uint8, torch.int8]:
+                logger.warning("Input type mismatch in pattern match for npu_add_rms_norm_quant fusion pass.")
                 return False
             # div_mode=False zero_points not supports FLOAT16
             if(len(node.args) == 6 and not node.args[5] and not (dtype_x0 == torch.bfloat16)):
+                logger.warning("Input type mismatch in pattern match for npu_add_rms_norm_quant fusion pass.")
                 return False
 
         elif node.target == torch.ops.npu.npu_add_rms_norm.default:
@@ -31,6 +33,7 @@ def _pattern_extra_check_stream(match: Match) -> bool:
             x1_val = node.args[1].meta['val']
             if not ((x0_val.dtype == torch.float16 and x1_val.dtype == torch.float16) or
                     (x0_val.dtype == torch.bfloat16 and x1_val.dtype == torch.bfloat16)):
+                logger.warning("Input type mismatch in pattern match for npu_add_rms_norm_quant fusion pass.")
                 return False
             
             # last dim size should be multiple of 32 bytes
@@ -40,8 +43,8 @@ def _pattern_extra_check_stream(match: Match) -> bool:
             last_dim_elem = x1_val.shape[-1]
             last_dim_total_bytes = last_dim_elem * elem_bytes
             if not isinstance(last_dim_total_bytes, int) or last_dim_total_bytes % 32 != 0:
-                logger.debug(
-                    f"input size detected in pattern match for npu_add_rms_norm_quant."
+                logger.warning(
+                    f"Input size detected in pattern match for npu_add_rms_norm_quant fusion pass."
                     f"Fusion is not supported because the input of the npu_add_rms_norm_quant must be divisible by 32 bytes."
                 )
                 return False
@@ -93,7 +96,7 @@ def _register_addrmsnormquant_pattern(pattern_pass_manager, div_mode, output_dty
             search_fn=search_fn,
             replace_fn=replace_fn,
             example_inputs=_get_inputs(),
-            extra_check=_pattern_extra_check_stream,
+            extra_check=_pattern_extra_check,
             scalar_workaround={"epsilon": 2e-6},
             skip_duplicates=True
         )
@@ -126,7 +129,7 @@ def _register_addrmsnormquant_pattern_default(pattern_pass_manager, div_mode, ou
             search_fn=search_fn,
             replace_fn=replace_fn,
             example_inputs=_get_inputs(),
-            extra_check=_pattern_extra_check_stream,
+            extra_check=_pattern_extra_check,
             skip_duplicates=True
         )
 
