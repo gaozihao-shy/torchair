@@ -2,9 +2,14 @@ from torchair._ge_concrete_graph.ge_converter.converter_utils import *
 from torchair.ge._ge_graph import Tensor, TensorSpec, DataType, torch_dtype_value_to_ge_type, \
 torch_dtype_value_to_ge_proto_type, _ge_dtype_to_ge_proto_dtype
 
-DTYPE_SUPPORT_LIST_QUANT_FP4 = {DataType.DT_FLOAT4_E1M2, DataType.DT_FLOAT4_E2M1}
-DTYPE_SUPPORT_LIST_QUANT_FP8 = {DataType.DT_FLOAT8_E4M3FN, DataType.DT_FLOAT8_E5M2, DataType.DT_HIFLOAT8}
-
+DTYPE_SUPPORT_LIST_QUANT = {DataType.DT_FLOAT8_E4M3FN, DataType.DT_FLOAT8_E5M2, DataType.DT_HIFLOAT8,
+                            DataType.DT_UINT8, DataType.DT_INT8}
+DTYPE_SUPPORT_LIST_WEIGHT_QUANT_X2 = {DataType.DT_FLOAT8_E4M3FN, DataType.DT_HIFLOAT8, DataType.DT_UINT8,
+                                   DataType.DT_INT8}
+# A16W16/A16W8/A16w4: x1/bias only support bf16/fp16, and 2 types must be same
+DTYPE_SUPPORT_BIAS = {DataType.DT_BF16, DataType.DT_FLOAT16}
+DTYPE_SUPPORT_X1 = {DataType.DT_BF16, DataType.DT_FLOAT16}
+DTYPE_SUPPORT_LIST_QUANT_BIAS = {DataType.DT_BF16, DataType.DT_FLOAT16, DataType.DT_FLOAT32}
 
 @declare_supported(
     [
@@ -50,9 +55,18 @@ def convert_npu_mm_all_reduce_base(
                                        int[]? group_sizes=None, int? y_dtype=None, int? x1_dtype=None, int? x2_dtype=None, 
                                        int? dequant_scale_dtype=None, int? pertoken_scale_dtype=None, int? comm_quant_mode=0) -> Tensor'''
     import torch_npu
-    
-    check_dtype(x1, x2, bias=bias, x3=x3, antiquant_scale=antiquant_scale,
-                antiquant_offset=antiquant_offset, dequant_scale=dequant_scale, y_dtype=y_dtype)
+
+    x1_type = torch_dtype_value_to_ge_type(x1_dtype) if x1_dtype is not None else x1.dtype
+    x2_type = torch_dtype_value_to_ge_type(x2_dtype) if x2_dtype is not None else x2.dtype
+    y_type = torch_dtype_value_to_ge_type(y_dtype) if y_dtype is not None else None
+
+    if dequant_scale is not None:
+        check_dtype_full_quant(x1, x2, bias=bias, x3=x3, dequant_scale=dequant_scale,
+                               x1_dtype=x1_dtype, x2_dtype=x2_dtype, y_type=y_type)
+    if antiquant_scale is not None:
+        check_dtype_weight_quant(x1, x2, bias=bias, x3=x3, x2_type=x2_type)
+    if dequant_scale is None and antiquant_scale is None:
+        check_dtype_non_quant(x1, x2, bias, x3)
 
     if y_dtype is None:
         if dequant_scale is not None:
@@ -141,16 +155,61 @@ def convert_npu_mm_all_reduce_base(
     return out
 
 
-def check_dtype(x1: Tensor, x2: Tensor, bias: Optional[Tensor], x3: Optional[Tensor],
-                antiquant_scale: Optional[Tensor], antiquant_offset: Optional[Tensor],
-                dequant_scale: Optional[Tensor], y_dtype: int = None):
-    if (x1.dtype in DTYPE_SUPPORT_LIST_QUANT_FP8 or x1.dtype in DTYPE_SUPPORT_LIST_QUANT_FP4) and y_dtype is None:
-        raise AssertionError(f"When type of x1 is:{x1.dtype} , should input y_dtype.")
-    if (x1.dtype == DataType.DT_FLOAT16 or x1.dtype == DataType.DT_BF16) and \
-        (x2.dtype == DataType.DT_FLOAT16 or x2.dtype == DataType.DT_BF16):
-        if x2.dtype != x1.dtype:
-            raise AssertionError(f"type of x1:{x1.dtype} and x2:{x2.dtype} must be same.")
-        if bias is not None and bias.dtype != x1.dtype:
-            raise AssertionError(f"type of x1:{x1.dtype} and bias:{bias.dtype} must be same.")
-        if x3 is not None and x3.dtype != x1.dtype:
-            raise AssertionError(f"type of x1:{x1.dtype} and x3:{x3.dtype} must be same.")
+def check_dtype_non_quant(x1: Tensor, x2: Tensor, bias: Optional[Tensor], x3: Optional[Tensor]):
+    if x1.dtype not in DTYPE_SUPPORT_X1:
+        raise AssertionError(
+            f"Non-quant scene: x1 dtype {ge_type_to_torch_type(x1.dtype)} not supported, only support {[ge_type_to_torch_type(d) for d in DTYPE_SUPPORT_X1]}")
+    # 校验x2与x1类型一致
+    if x2.dtype != x1.dtype:
+        raise AssertionError(
+            f"Non-quant scene: x1 dtype {ge_type_to_torch_type(x1.dtype)} != x2 dtype {ge_type_to_torch_type(x2.dtype)}, must be same")
+    # 校验bias（若存在）与x1类型一致
+    if bias is not None and bias.dtype != x1.dtype:
+        raise AssertionError(
+            f"Non-quant scene: x1 dtype {ge_type_to_torch_type(x1.dtype)} != bias dtype {ge_type_to_torch_type(bias.dtype)}, must be same")
+    # 校验x3（若存在）与x1类型一致
+    if x3 is not None and x3.dtype != x1.dtype:
+        raise AssertionError(
+            f"Non-quant scene: x1 dtype {ge_type_to_torch_type(x1.dtype)} != x3 dtype {ge_type_to_torch_type(x3.dtype)}, must be same")
+
+
+def check_dtype_weight_quant(x1: Tensor, x2: Tensor, bias: Optional[Tensor], x3: Optional[Tensor], x2_type: DataType):
+    # 校验输入侧x1/bias/x3类型（必须为bf16/fp16且一致）
+    if x1.dtype not in DTYPE_SUPPORT_X1:
+        raise AssertionError(
+            f"Weight quant scene: x1 dtype {ge_type_to_torch_type(x1.dtype)} not supported, only support {[ge_type_to_torch_type(d) for d in DTYPE_SUPPORT_X1]}")
+    if bias is not None and bias.dtype != x1.dtype:
+        raise AssertionError(
+            f"Weight quant scene: x1 dtype {ge_type_to_torch_type(x1.dtype)} != bias dtype {ge_type_to_torch_type(bias.dtype)}, must be same")
+    if x3 is not None and x3.dtype != x1.dtype:
+        raise AssertionError(
+            f"Weight quant scene: x1 dtype {ge_type_to_torch_type(x1.dtype)} != x3 dtype {ge_type_to_torch_type(x3.dtype)}, must be same")
+    if x2.dtype not in DTYPE_SUPPORT_LIST_WEIGHT_QUANT_X2:
+        raise AssertionError(
+            f"Weight quant scene: x2 dtype {ge_type_to_torch_type(x2.dtype)} not supported, support list: {[ge_type_to_torch_type(d) for d in DTYPE_SUPPORT_LIST_WEIGHT_QUANT_X2]}")
+
+    # 特殊校验：x2为uint8时，实际存储的是int4（昇腾打包规则）
+    if x2.dtype == DataType.DT_UINT8:
+        if x2_type is None or x2_type != DataType.DT_INT4:
+            raise AssertionError(
+                f"Weight quant scene: x2 dtype is uint8, x2_type must be DT_INT4, actual x2_type={x2_type}")
+
+
+def check_dtype_full_quant(x1: Tensor, x2: Tensor, bias: Optional[Tensor], x3: Optional[Tensor],
+                           dequant_scale: Optional[Tensor], x1_dtype: int, x2_dtype: int, y_type: Optional[DataType]):
+    if x1.dtype not in DTYPE_SUPPORT_LIST_QUANT:
+        raise AssertionError(
+            f"Full quant scene: x1 dtype {ge_type_to_torch_type(x1.dtype)} not supported, support list: {[ge_type_to_torch_type(d) for d in DTYPE_SUPPORT_LIST_QUANT]}")
+    if x2.dtype not in DTYPE_SUPPORT_LIST_QUANT:
+        raise AssertionError(
+            f"Full quant scene: x2 dtype {ge_type_to_torch_type(x2.dtype)} not supported, support list: {[ge_type_to_torch_type(d) for d in DTYPE_SUPPORT_LIST_QUANT]}")
+
+    # 特殊校验：x1/x2均为uint8时，实际存储的是fp4_e2m1（昇腾打包规则）
+    if x1.dtype == DataType.DT_UINT8 and x2.dtype == DataType.DT_UINT8:
+        # 转换为GE dtype做校验
+        x1_gedtype = torch_dtype_value_to_ge_type(x1_dtype) if x1_dtype is not None else None
+        x2_gedtype = torch_dtype_value_to_ge_type(x2_dtype) if x2_dtype is not None else None
+        if x1_gedtype != DataType.DT_FLOAT4_E2M1 or x2_gedtype != DataType.DT_FLOAT4_E2M1:
+            raise AssertionError(
+                f"Full quant scene: x1/x2 dtype are both uint8, x1_dtype/x2_dtype must be DT_FLOAT4_E2M1, "
+                f"actual x1_gedtype={x1_gedtype}, x2_gedtype={x2_gedtype}")
