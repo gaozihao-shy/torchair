@@ -14,7 +14,7 @@ def _return_true(match: Match):
     return True
 
 
-def _check_pattern_stream(match: Match, operator_name) -> bool:
+def _check_pattern_stream(match: Match) -> bool:
     """
     Checks if all nodes in the same stream.
     """
@@ -32,7 +32,6 @@ def _check_pattern_stream(match: Match, operator_name) -> bool:
                 non_default_streams.add(current_stream)
                 if len(non_default_streams) > 1:
                     logger.debug(
-                        f"Cross-stream operation detected in pattern match for {operator_name}. "
                         f"Multiple streams found: {non_default_streams}. "
                         f"Fusion is not supported for cross-stream operations."
                     )
@@ -40,35 +39,12 @@ def _check_pattern_stream(match: Match, operator_name) -> bool:
 
     if has_default and len(non_default_streams) > 0:
         logger.debug(
-            f"Cross-stream operation detected in pattern match for {operator_name}. "
             f"Multiple streams found: {non_default_streams}. "
             f"Fusion is not supported for cross-stream operations."
         )
         return False
 
     return True
-
-
-def _get_operator_name_from_search_fn(search_fn) -> str:
-    """
-    Extract operator name from search_fn for logging purposes.
-    """
-    if hasattr(search_fn, '__name__') and search_fn.__name__ != '<lambda>':
-        return search_fn.__name__
-    elif hasattr(search_fn, '__qualname__'):
-        return search_fn.__qualname__
-    else:
-        # Try to extract from code object
-        try:
-            if hasattr(search_fn, '__code__'):
-                # Try to find the first torch.ops call in the function
-                import inspect
-                source = inspect.getsource(search_fn)
-                # This is a fallback, return a generic name
-                return "pattern"
-        except:
-            pass
-        return "pattern"
 
 
 class _PatternPassManager:
@@ -90,12 +66,11 @@ class _PatternPassManager:
             pass_dict: Dict of passes to register to.
             extra_check: Additional check condition (default is _return_true).
         """
-        # Automatically combine stream check with extra_check
-        operator_name = _get_operator_name_from_search_fn(search_fn)
-        
+
         def combined_check(match: Match) -> bool:
             # First check stream consistency
-            if not _check_pattern_stream(match, operator_name):
+            if not _check_pattern_stream(match):
+                logger.debug("Cross-stream operation detected in pattern match, _check_pattern_stream failed. ")
                 return False
             # Then run the user-provided extra_check
             return extra_check(match)
