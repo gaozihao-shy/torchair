@@ -7,6 +7,8 @@ try:
 except ImportError:
     from torch._inductor.pattern_matcher import inference_graph as fwd_only
 
+from torchair.core.utils import logger
+
 _global_pattern_pass_manager = None
 
 
@@ -18,8 +20,6 @@ def _check_pattern_stream(match: Match) -> bool:
     """
     Checks if all nodes in the same stream.
     """
-    from torchair.core.utils import logger
-
     non_default_streams = set()
     has_default = False
 

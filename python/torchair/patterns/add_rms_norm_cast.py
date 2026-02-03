@@ -126,8 +126,8 @@ def _register_addrmsnormcast_pattern(pattern_pass_manager: _PatternPassManager):
     with fake_mode:
         # sizes/values don't actually matter for initial trace
         # once we get a possible match we re-trace with the actual values and verify the match still holds
-        input_tensor = functools.partial(torch.empty, (1, 1, 2), device="npu", dtype=torch.float16)
-        kwargs_tensor = functools.partial(torch.empty, 2, device="npu", dtype=torch.float16)
+        input_tensor = functools.partial(torch.empty, (1, 1, 2), dtype=torch.float16)
+        kwargs_tensor = functools.partial(torch.empty, 2, dtype=torch.float16)
         logger.debug("Start to register pattern for addrmsnormcast. ")
         pattern_pass_manager.register_pattern(
             search_fn=search_fn,
