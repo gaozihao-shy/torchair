@@ -49,6 +49,28 @@ def _check_pattern_stream(match: Match, operator_name) -> bool:
     return True
 
 
+def _get_operator_name_from_search_fn(search_fn) -> str:
+    """
+    Extract operator name from search_fn for logging purposes.
+    """
+    if hasattr(search_fn, '__name__') and search_fn.__name__ != '<lambda>':
+        return search_fn.__name__
+    elif hasattr(search_fn, '__qualname__'):
+        return search_fn.__qualname__
+    else:
+        # Try to extract from code object
+        try:
+            if hasattr(search_fn, '__code__'):
+                # Try to find the first torch.ops call in the function
+                import inspect
+                source = inspect.getsource(search_fn)
+                # This is a fallback, return a generic name
+                return "pattern"
+        except:
+            pass
+        return "pattern"
+
+
 class _PatternPassManager:
     def __init__(self):
         if 'pass_name' in PatternMatcherPass.__init__.__code__.co_varnames:
@@ -68,6 +90,16 @@ class _PatternPassManager:
             pass_dict: Dict of passes to register to.
             extra_check: Additional check condition (default is _return_true).
         """
+        # Automatically combine stream check with extra_check
+        operator_name = _get_operator_name_from_search_fn(search_fn)
+        
+        def combined_check(match: Match) -> bool:
+            # First check stream consistency
+            if not _check_pattern_stream(match, operator_name):
+                return False
+            # Then run the user-provided extra_check
+            return extra_check(match)
+        
         if hasattr(register, '__code__') and 'pass_dicts' in register.__code__.co_varnames:
             register(
                 search_fn=search_fn,
@@ -75,7 +107,7 @@ class _PatternPassManager:
                 example_inputs=example_inputs,
                 trace_fn=trace_fn,
                 pass_dicts=self.pass_dict,
-                extra_check=extra_check,
+                extra_check=combined_check,
                 search_fn_pattern=search_fn_pattern
             )
         else:
@@ -85,7 +117,7 @@ class _PatternPassManager:
                 example_inputs=example_inputs,
                 trace_fn=trace_fn,
                 pass_dict=self.pass_dict,
-                extra_check=extra_check,
+                extra_check=combined_check,
             )
 
     def apply_pass(self, fx_graph):

@@ -9,16 +9,13 @@ from torch._inductor.pattern_matcher import Match, MultiOutputPattern, CallFunct
 from torch._subclasses.fake_tensor import FakeTensorMode
 
 from torchair.core.utils import logger
-from torchair.patterns.pattern_pass_manager import _PatternPassManager, _check_pattern_stream
+from torchair.patterns.pattern_pass_manager import _PatternPassManager
 
 
 def _pattern_extra_check(match: Match) -> bool:
     """
-    Checks if all nodes in the same stream.
+    Checks view shape condition.
     """
-    if not _check_pattern_stream(match, "Addrmsnormcast"):
-        return False
-
     return _check_view_shape(match)
 
 

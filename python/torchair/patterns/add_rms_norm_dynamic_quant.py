@@ -9,14 +9,7 @@ from torch._inductor.pattern_matcher import Match, MultiOutputPattern, CallFunct
 from torch._subclasses.fake_tensor import FakeTensorMode
 
 from torchair.core.utils import logger
-from torchair.patterns.pattern_pass_manager import _PatternPassManager, _check_pattern_stream
-
-
-def _pattern_extra_check_stream(match: Match) -> bool:
-    if not _check_pattern_stream(match, "Addrmsnormdynamicquant"):
-        return False
-
-    return True
+from torchair.patterns.pattern_pass_manager import _PatternPassManager
 
 
 def _check_view_shape_and_stream(match: Match) -> bool:
@@ -63,7 +56,7 @@ def _check_view_shape_and_stream(match: Match) -> bool:
         isShapeMatch = view_size[0].name.startswith('mul') and isShapeMatch
     elif y_dim >= 2:
         isShapeMatch = (view_size[0] == y_shape[0] * y_shape[1]) and isShapeMatch
-    return isShapeMatch and _pattern_extra_check_stream(match)
+    return isShapeMatch
 
 
 @functools.lru_cache(None)
@@ -99,8 +92,7 @@ def _register_addrmsnormdynamicquant_pattern(pattern_pass_manager: _PatternPassM
         pattern_pass_manager.register_pattern(
             search_fn=search_fn,
             replace_fn=replace_fn,
-            example_inputs=(input_tensor(), input_tensor(), kwargs_tensor(), kwargs_tensor()),
-            extra_check=_pattern_extra_check_stream
+            example_inputs=(input_tensor(), input_tensor(), kwargs_tensor(), kwargs_tensor())
         )
 
 
