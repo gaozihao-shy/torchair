@@ -8,9 +8,13 @@ from torch._dynamo.utils import detect_fake_mode
 from torch._subclasses.fake_tensor import FakeTensor
 
 from torchair.core.utils import logger
-from torchair.ge._ge_graph import is_sym, Tensor
+from torchair.ge._ge_graph import is_sym, Tensor, get_default_ge_graph
 from torchair._ge_concrete_graph.continguous import gen_contiguous_storagesize, gen_contiguous_stride, optimize_view
-from torchair.scope._scope_attr import has_scope_attr
+from torchair.scope._scope_attr import (
+    _check_scope_boundary_crossed,
+    set_scope_boundary_flush_this_node,
+    set_scope_boundary_flush_op_count,
+)
 
 view_white_list = {'aten.permute.default': 0, 'aten.view.default': 0, 'aten.transpose.int': 0, 'aten.t.default': 0, 
                    'aten.reshape.default': 0}
@@ -137,20 +141,36 @@ def _get_npu_outputs_of_view_ops(target, args, kwargs, meta_outputs):
 
 
 def guard_view_input(func):
+    """在 parse_node/parse_output 外包一层：在跨 scope 或计算节点处触发 view 反推，并通知 guard_scope_attr 打标。"""
+
     def wrapper(self, target: 'Target', args: Tuple[Argument, ...], kwargs: Dict[str, Any], meta_outputs: Any):
-        if self.config.experimental_config.enable_view_optimize:
-            # 判断经过的target是可跳过的view类操作，则刷新反推的meta信息
-            # 若为不可跳过的view类操作或计算类节点，则对参数做反推的推导
-            # 多流场景，为保证切流后的view算子运行在非默认流上，中断反推逻辑，走算子converter逻辑
-            if is_view_case(target, args, meta_outputs) and (not has_scope_attr()):
-                logger.debug(f"Do view optimize, skip the operator {str(target)}")
-                ge_outputs = _get_npu_outputs_of_view_ops(target, args, kwargs, meta_outputs)
-                return ge_outputs                     
-            else:
-                args_new = [optimize_view(arg, self.graph) for arg in args]
-                kwargs_new = {key: optimize_view(val, self.graph) for key, val in kwargs.items()}
-            return func(self, target, args_new, kwargs_new, meta_outputs)
-        else:
+        if not self.config.experimental_config.enable_view_optimize:
             return func(self, target, args, kwargs, meta_outputs)
+
+        scope_boundary_crossed = _check_scope_boundary_crossed()
+        is_view_target = str(target) in view_white_list
+        set_scope_boundary_flush_this_node(scope_boundary_crossed)
+
+        need_flush = scope_boundary_crossed or not is_view_target
+        if need_flush:
+            logger.debug(
+                f"Trigger view optimize for operator {str(target)}, "
+                f"scope_boundary_crossed={scope_boundary_crossed}, is_view_target={is_view_target}"
+            )
+            # 与 guard_scope_attr 使用同一 graph，保证 flush_op_count 与 new_ops 对应
+            graph = get_default_ge_graph()
+            num_ops_before = len(graph.op)
+            processed_args = tuple(optimize_view(arg, graph) for arg in args)
+            processed_kwargs = {key: optimize_view(val, graph) for key, val in kwargs.items()}
+            set_scope_boundary_flush_op_count(len(graph.op) - num_ops_before)
+        else:
+            set_scope_boundary_flush_op_count(0)
+            processed_args, processed_kwargs = args, kwargs
+
+        if is_view_case(target, processed_args, meta_outputs):
+            logger.debug(f"Do view optimize, skip the operator {str(target)}")
+            return _get_npu_outputs_of_view_ops(target, processed_args, processed_kwargs, meta_outputs)
+
+        return func(self, target, processed_args, processed_kwargs, meta_outputs)
 
     return wrapper

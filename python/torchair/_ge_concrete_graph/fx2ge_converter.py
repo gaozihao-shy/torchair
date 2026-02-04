@@ -61,7 +61,7 @@ from torchair._utils.export_utils import make_export_graph, get_export_file_name
 from torchair._utils.graph_transform_observer import GraphTransformObserver
 from torchair.inference._gear_utils import generate_dynamic_dims_option, get_dim_gears
 from torchair.ge._ge_graph import compat_as_bytes, _ge_proto_dtype_to_ge_dtype, is_sym
-from torchair.scope._scope_attr import guard_scope_attr
+from torchair.scope._scope_attr import guard_scope_attr, reset_view_scope_tracking
 from . import ge_apis as ge
 
 
@@ -1226,6 +1226,7 @@ class GeConcreteGraph(ConcreteGraphBase):
         return code.getvalue()
 
     def context(self):
+        reset_view_scope_tracking()
         return default_ge_graph(self.graph)
 
     @property
@@ -1383,8 +1384,8 @@ class GeConcreteGraph(ConcreteGraphBase):
         # force unknown shape with ge.Pack when parse symlist
         return force_op_unknown_shape(pack_tensor)
 
-    @guard_view_input
     @guard_scope_attr
+    @guard_view_input
     def parse_node(self, target: 'Target', args: Tuple[Argument, ...], kwargs: Dict[str, Any], meta_outputs: Any):
         """
         Parses individual nodes within the graph during compilation.
