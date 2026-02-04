@@ -54,14 +54,14 @@ from torchair._ge_concrete_graph.utils import convert_to_tensorboard, dump_graph
 from torchair._ge_concrete_graph.hcom_utils import record_pg_to_graph, codegen_refresh_cache_pgname, \
     rename_cached_pgname
 from torchair._ge_concrete_graph.supported_declaration import Support
-from torchair._ge_concrete_graph.continguous_utils import guard_view_input, reset_view_scope_tracking
+from torchair._ge_concrete_graph.continguous_utils import guard_view_input
 from torchair._ge_concrete_graph.export_config_generete import generate_config
 from torchair._ge_concrete_graph.infer_symbol_shape import infer_and_gen_sym_shape_silent
 from torchair._utils.export_utils import make_export_graph, get_export_file_name
 from torchair._utils.graph_transform_observer import GraphTransformObserver
 from torchair.inference._gear_utils import generate_dynamic_dims_option, get_dim_gears
 from torchair.ge._ge_graph import compat_as_bytes, _ge_proto_dtype_to_ge_dtype, is_sym
-from torchair.scope._scope_attr import guard_scope_attr
+from torchair.scope._scope_attr import guard_scope_attr, reset_view_scope_tracking
 from . import ge_apis as ge
 
 

@@ -10,7 +10,7 @@ from torch._subclasses.fake_tensor import FakeTensor
 from torchair.core.utils import logger
 from torchair.ge._ge_graph import is_sym, Tensor
 from torchair._ge_concrete_graph.continguous import gen_contiguous_storagesize, gen_contiguous_stride, optimize_view
-from torchair.scope._scope_attr import _check_scope_boundary_crossed, reset_view_scope_tracking
+from torchair.scope._scope_attr import _check_scope_boundary_crossed
 
 view_white_list = {'aten.permute.default': 0, 'aten.view.default': 0, 'aten.transpose.int': 0, 'aten.t.default': 0, 
                    'aten.reshape.default': 0}
