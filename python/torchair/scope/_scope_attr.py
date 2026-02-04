@@ -87,6 +87,12 @@ def _clear_popped_stack():
         del local.scope_attr_popped_stack
 
 
+# 已知的 scope 相关属性 key，用于“无 scope”时彻底清除，避免被其它路径误打标
+_SCOPE_ATTR_KEYS = frozenset(
+    {"_super_kernel_scope", "_super_kernel_options", "_stream_scope", "_user_stream_label", "_op_exec_never_timeout"}
+)
+
+
 def _clear_scope_attrs_from_ops(ops, keys_to_clear):
     """从 ops 上移除指定 scope 相关属性，使算子处于“无该层 scope”状态。"""
     for op in ops:
@@ -98,10 +104,21 @@ def _clear_scope_attrs_from_ops(ops, keys_to_clear):
                 _safe_remove_attr(op, key)
 
 
+def _clear_all_scope_attrs_from_ops(ops):
+    """从 ops 上移除所有已知的 scope 相关属性，确保算子无 scope 标。"""
+    for op in ops:
+        for key in _SCOPE_ATTR_KEYS:
+            if key == "_super_kernel_scope":
+                _safe_remove_attr(op, "_super_kernel_scope")
+                _safe_remove_attr(op, "_super_kernel_options")
+            elif key in op.attr:
+                _safe_remove_attr(op, key)
+
+
 def _apply_scope_to_new_ops(new_ops):
     """
     根据本节点是否处于 scope 边界及方向，对 new_ops 打 scope。
-    - 进入边界：整批为“上一段”反推 → 打 stack[:-1]
+    - 进入边界：前 flush_count 个为“上一段”反推 → 打 stack[:-1] 或清除；其余打当前 stack
     - 退出边界：前 flush_count 个为反推 → 打 popped_stack；其余打当前 stack
     - 否则：整批打当前 stack
     """
@@ -114,25 +131,25 @@ def _apply_scope_to_new_ops(new_ops):
 
     previous_level = getattr(local, 'scope_boundary_previous_level', -1)
     current_level = get_scope_level()
+    flush_count = getattr(local, 'scope_boundary_flush_op_count', 0)
+    n_flush = min(flush_count, len(new_ops)) if 0 < flush_count <= len(new_ops) else 0
 
     if current_level > previous_level:
-        # 进入边界：反推算子属于上一段，打 stack[:-1]；若为空则清除当前层 scope，避免被误打当前 scope
+        # 进入边界：仅前 n_flush 个反推算子属于上一段；其余为本节点算子打当前 scope
         if hasattr(local, 'scope_attr'):
             prev_stack = local.scope_attr.scope_attr_info()[:-1]
-            if prev_stack:
-                _apply_scope_attr_stack(new_ops, prev_stack)
-            else:
-                current_level_attrs = local.scope_attr.scope_attr_info()
-                if current_level_attrs:
-                    keys_to_clear = list(current_level_attrs[-1].keys())
-                    _clear_scope_attrs_from_ops(new_ops, keys_to_clear)
+            if n_flush > 0:
+                if prev_stack:
+                    _apply_scope_attr_stack(new_ops[:n_flush], prev_stack)
+                else:
+                    # 上一段无 scope，反推算子应无任何 scope 标；彻底清除已知 scope 属性
+                    _clear_all_scope_attrs_from_ops(new_ops[:n_flush])
+            if n_flush < len(new_ops):
+                apply_scope_attr(new_ops[n_flush:])
         _clear_popped_stack()
     elif current_level < previous_level and getattr(local, 'scope_attr_popped_stack', None):
         # 退出边界：仅“反推产生的”算子打刚退出的 scope，本节点算子打当前 scope
-        flush_count = getattr(local, 'scope_boundary_flush_op_count', 0)
         popped_stack = local.scope_attr_popped_stack
-        # 仅当 flush_count 合理（≤ new_ops 数量）时才对前 n_flush 个打 popped，否则整批打当前 scope
-        n_flush = min(flush_count, len(new_ops)) if 0 < flush_count <= len(new_ops) else 0
         if n_flush > 0:
             _apply_scope_attr_stack(new_ops[:n_flush], popped_stack)
         if n_flush < len(new_ops):
