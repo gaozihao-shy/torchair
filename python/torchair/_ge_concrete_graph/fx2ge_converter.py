@@ -1384,8 +1384,8 @@ class GeConcreteGraph(ConcreteGraphBase):
         # force unknown shape with ge.Pack when parse symlist
         return force_op_unknown_shape(pack_tensor)
 
-    @guard_view_input
     @guard_scope_attr
+    @guard_view_input
     def parse_node(self, target: 'Target', args: Tuple[Argument, ...], kwargs: Dict[str, Any], meta_outputs: Any):
         """
         Parses individual nodes within the graph during compilation.

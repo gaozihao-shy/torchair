@@ -10,7 +10,7 @@ from torch._subclasses.fake_tensor import FakeTensor
 from torchair.core.utils import logger
 from torchair.ge._ge_graph import is_sym, Tensor
 from torchair._ge_concrete_graph.continguous import gen_contiguous_storagesize, gen_contiguous_stride, optimize_view
-from torchair.scope._scope_attr import _check_scope_boundary_crossed
+from torchair.scope._scope_attr import _check_scope_boundary_crossed, set_scope_boundary_flush_this_node
 
 view_white_list = {'aten.permute.default': 0, 'aten.view.default': 0, 'aten.transpose.int': 0, 'aten.t.default': 0, 
                    'aten.reshape.default': 0}
@@ -143,7 +143,8 @@ def guard_view_input(func):
         
         scope_boundary_crossed = _check_scope_boundary_crossed()
         is_view_target = str(target) in view_white_list
-        
+        set_scope_boundary_flush_this_node(scope_boundary_crossed)
+
         # 触发view反推的条件：1.跨越scope边界 2.非view操作（计算节点）
         # scope边界反推确保scope内外的view优化相互独立
         if scope_boundary_crossed or not is_view_target:
