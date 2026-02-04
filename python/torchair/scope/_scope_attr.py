@@ -87,6 +87,17 @@ def _clear_popped_stack():
         del local.scope_attr_popped_stack
 
 
+def _clear_scope_attrs_from_ops(ops, keys_to_clear):
+    """从 ops 上移除指定 scope 相关属性，使算子处于“无该层 scope”状态。"""
+    for op in ops:
+        for key in keys_to_clear:
+            if key == "_super_kernel_scope":
+                _safe_remove_attr(op, "_super_kernel_scope")
+                _safe_remove_attr(op, "_super_kernel_options")
+            elif key in op.attr:
+                _safe_remove_attr(op, key)
+
+
 def _apply_scope_to_new_ops(new_ops):
     """
     根据本节点是否处于 scope 边界及方向，对 new_ops 打 scope。
@@ -105,9 +116,16 @@ def _apply_scope_to_new_ops(new_ops):
     current_level = get_scope_level()
 
     if current_level > previous_level:
-        # 进入边界：反推算子属于上一段，打 stack[:-1]
+        # 进入边界：反推算子属于上一段，打 stack[:-1]；若为空则清除当前层 scope，避免被误打当前 scope
         if hasattr(local, 'scope_attr'):
-            _apply_scope_attr_stack(new_ops, local.scope_attr.scope_attr_info()[:-1])
+            prev_stack = local.scope_attr.scope_attr_info()[:-1]
+            if prev_stack:
+                _apply_scope_attr_stack(new_ops, prev_stack)
+            else:
+                current_level_attrs = local.scope_attr.scope_attr_info()
+                if current_level_attrs:
+                    keys_to_clear = list(current_level_attrs[-1].keys())
+                    _clear_scope_attrs_from_ops(new_ops, keys_to_clear)
         _clear_popped_stack()
     elif current_level < previous_level and getattr(local, 'scope_attr_popped_stack', None):
         # 退出边界：仅“反推产生的”算子打刚退出的 scope，本节点算子打当前 scope
