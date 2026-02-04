@@ -8,7 +8,7 @@ from torch._dynamo.utils import detect_fake_mode
 from torch._subclasses.fake_tensor import FakeTensor
 
 from torchair.core.utils import logger
-from torchair.ge._ge_graph import is_sym, Tensor
+from torchair.ge._ge_graph import is_sym, Tensor, get_default_ge_graph
 from torchair._ge_concrete_graph.continguous import gen_contiguous_storagesize, gen_contiguous_stride, optimize_view
 from torchair.scope._scope_attr import (
     _check_scope_boundary_crossed,
@@ -157,10 +157,12 @@ def guard_view_input(func):
                 f"Trigger view optimize for operator {str(target)}, "
                 f"scope_boundary_crossed={scope_boundary_crossed}, is_view_target={is_view_target}"
             )
-            num_ops_before = len(self.graph.op)
-            processed_args = tuple(optimize_view(arg, self.graph) for arg in args)
-            processed_kwargs = {key: optimize_view(val, self.graph) for key, val in kwargs.items()}
-            set_scope_boundary_flush_op_count(len(self.graph.op) - num_ops_before)
+            # 与 guard_scope_attr 使用同一 graph，保证 flush_op_count 与 new_ops 对应
+            graph = get_default_ge_graph()
+            num_ops_before = len(graph.op)
+            processed_args = tuple(optimize_view(arg, graph) for arg in args)
+            processed_kwargs = {key: optimize_view(val, graph) for key, val in kwargs.items()}
+            set_scope_boundary_flush_op_count(len(graph.op) - num_ops_before)
         else:
             set_scope_boundary_flush_op_count(0)
             processed_args, processed_kwargs = args, kwargs

@@ -110,15 +110,15 @@ def _apply_scope_to_new_ops(new_ops):
             _apply_scope_attr_stack(new_ops, local.scope_attr.scope_attr_info()[:-1])
         _clear_popped_stack()
     elif current_level < previous_level and getattr(local, 'scope_attr_popped_stack', None):
-        # 退出边界：仅反推算子打刚退出的 scope，本节点算子打当前 scope
+        # 退出边界：仅“反推产生的”算子打刚退出的 scope，本节点算子打当前 scope
         flush_count = getattr(local, 'scope_boundary_flush_op_count', 0)
         popped_stack = local.scope_attr_popped_stack
-        if flush_count > 0:
-            _apply_scope_attr_stack(new_ops[:flush_count], popped_stack)
-            if flush_count < len(new_ops):
-                apply_scope_attr(new_ops[flush_count:])
-        else:
-            apply_scope_attr(new_ops)
+        # 仅当 flush_count 合理（≤ new_ops 数量）时才对前 n_flush 个打 popped，否则整批打当前 scope
+        n_flush = min(flush_count, len(new_ops)) if 0 < flush_count <= len(new_ops) else 0
+        if n_flush > 0:
+            _apply_scope_attr_stack(new_ops[:n_flush], popped_stack)
+        if n_flush < len(new_ops):
+            apply_scope_attr(new_ops[n_flush:])
         _clear_popped_stack()
     else:
         apply_scope_attr(new_ops)
