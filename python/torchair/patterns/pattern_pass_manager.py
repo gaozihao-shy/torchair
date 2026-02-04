@@ -79,7 +79,7 @@ class _PatternPassManager:
             pass_dict: Dict of passes to register to.
             extra_check: Additional check condition (default is _return_true).
         """
-        def combined_check(match: Match) -> bool:
+        def add_stream_check(match: Match) -> bool:
             # First check stream consistency
             if not _check_pattern_stream(match):
                 return False
@@ -93,7 +93,7 @@ class _PatternPassManager:
                 example_inputs=example_inputs,
                 trace_fn=trace_fn,
                 pass_dicts=self.pass_dict,
-                extra_check=combined_check,
+                extra_check=add_stream_check,
                 search_fn_pattern=search_fn_pattern
             )
         else:
@@ -103,7 +103,7 @@ class _PatternPassManager:
                 example_inputs=example_inputs,
                 trace_fn=trace_fn,
                 pass_dict=self.pass_dict,
-                extra_check=combined_check,
+                extra_check=add_stream_check,
             )
 
     def apply_pass(self, fx_graph):
