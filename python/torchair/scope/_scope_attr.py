@@ -67,7 +67,7 @@ def apply_scope_attr(ops):
 
 
 def _apply_scope_attr_stack(ops, scope_attr_stack: List[Dict[str, str]]):
-    """对 ops 应用给定的 scope 属性栈（用于边界反推算子打“上一段”scope）。"""
+    """对 ops 应用给定的 scope 属性栈（与 ScopeAttrs.apply 逻辑一致）。"""
     for op in ops:
         for attrs in scope_attr_stack:
             for key, value in attrs.items():
@@ -82,30 +82,56 @@ def _apply_scope_attr_stack(ops, scope_attr_stack: List[Dict[str, str]]):
                 logger.debug(f"Set attribute {key}: {value} on op: {op.name}")
 
 
+def _clear_popped_stack():
+    if hasattr(local, 'scope_attr_popped_stack'):
+        del local.scope_attr_popped_stack
+
+
+def _apply_scope_to_new_ops(new_ops):
+    """
+    根据本节点是否处于 scope 边界及方向，对 new_ops 打 scope。
+    - 进入边界：整批为“上一段”反推 → 打 stack[:-1]
+    - 退出边界：前 flush_count 个为反推 → 打 popped_stack；其余打当前 stack
+    - 否则：整批打当前 stack
+    """
+    if not new_ops:
+        return
+    is_boundary_flush = getattr(local, 'scope_boundary_flush_this_node', False)
+    if not is_boundary_flush:
+        apply_scope_attr(new_ops)
+        return
+
+    previous_level = getattr(local, 'scope_boundary_previous_level', -1)
+    current_level = get_scope_level()
+
+    if current_level > previous_level:
+        # 进入边界：反推算子属于上一段，打 stack[:-1]
+        if hasattr(local, 'scope_attr'):
+            _apply_scope_attr_stack(new_ops, local.scope_attr.scope_attr_info()[:-1])
+        _clear_popped_stack()
+    elif current_level < previous_level and getattr(local, 'scope_attr_popped_stack', None):
+        # 退出边界：仅反推算子打刚退出的 scope，本节点算子打当前 scope
+        flush_count = getattr(local, 'scope_boundary_flush_op_count', 0)
+        popped_stack = local.scope_attr_popped_stack
+        if flush_count > 0:
+            _apply_scope_attr_stack(new_ops[:flush_count], popped_stack)
+            if flush_count < len(new_ops):
+                apply_scope_attr(new_ops[flush_count:])
+        else:
+            apply_scope_attr(new_ops)
+        _clear_popped_stack()
+    else:
+        apply_scope_attr(new_ops)
+        _clear_popped_stack()
+
+
 def guard_scope_attr(func):
     def wrapper(self, target: 'Target', args: Tuple[Argument, ...], kwargs: Dict[str, Any], meta_outputs: Any):
         graph = get_default_ge_graph()
         num_ops = len(graph.op)
         with self.scope_attr_ctx(local.scope_attr.scope_attr_info() if hasattr(local, 'scope_attr') else []):
             ge_outputs = func(self, target, args, kwargs, meta_outputs)
-        new_ops = graph.op[num_ops:]
-        if new_ops and getattr(local, 'scope_boundary_flush_this_node', False):
-            previous_level = getattr(local, 'scope_boundary_previous_level', -1)
-            current_level = get_scope_level()
-            if current_level > previous_level and hasattr(local, 'scope_attr'):
-                scope_stack = local.scope_attr.scope_attr_info()
-                _apply_scope_attr_stack(new_ops, scope_stack[:-1])
-                if hasattr(local, 'scope_attr_popped_stack'):
-                    del local.scope_attr_popped_stack
-            elif current_level < previous_level and getattr(local, 'scope_attr_popped_stack', None):
-                _apply_scope_attr_stack(new_ops, local.scope_attr_popped_stack)
-                del local.scope_attr_popped_stack
-            else:
-                apply_scope_attr(new_ops)
-                if hasattr(local, 'scope_attr_popped_stack'):
-                    del local.scope_attr_popped_stack
-        else:
-            apply_scope_attr(new_ops)
+        _apply_scope_to_new_ops(graph.op[num_ops:])
         if hasattr(local, 'scope_boundary_flush_this_node'):
             local.scope_boundary_flush_this_node = False
         return ge_outputs
@@ -124,34 +150,38 @@ def get_scope_level():
     return 0
 
 
+# ---------- View 在 scope 边界的反推与打标（guard_view_input 与 guard_scope_attr 协同） ----------
+# 使用到的 thread-local：last_scope_level, scope_boundary_previous_level, scope_boundary_flush_this_node,
+# scope_boundary_flush_op_count, scope_attr_popped_stack（见各函数与 reset_view_scope_tracking）
+
+
 def _check_scope_boundary_crossed():
-    """
-    检查scope级别是否发生变化（跨越了scope边界）。
-    当从scope外进入scope内，或从scope内退出到scope外时，返回True。
-    用于在scope边界强制触发view反推，实现scope内外独立的view优化。
-    同时保存 crossing 前的级别供 guard_scope_attr 对边界反推算子打“上一段”scope 用。
-    """
+    """是否刚跨过 scope 边界（进入或退出）。会更新 last_scope_level 并写入 scope_boundary_previous_level。"""
     current_level = get_scope_level()
     if not hasattr(local, 'last_scope_level'):
         local.last_scope_level = 0
-
     last_level = local.last_scope_level
     local.scope_boundary_previous_level = last_level
     local.last_scope_level = current_level
-
     return last_level != current_level
 
 
 def set_scope_boundary_flush_this_node(value: bool):
-    """标记本节点是否因跨 scope 边界产生了 view 反推算子，供 guard_scope_attr 对这批算子打“上一段”scope。"""
+    """本节点是否因跨边界触发了 view 反推（供 guard_scope_attr 决定用上一段/popped/当前 scope）。"""
     local.scope_boundary_flush_this_node = value
 
 
+def set_scope_boundary_flush_op_count(count: int):
+    """本节点中由 optimize_view 新增的 GE 算子数量（退出边界时仅对这些打 popped scope）。"""
+    local.scope_boundary_flush_op_count = count
+
+
 def reset_view_scope_tracking():
-    """重置scope级别跟踪，用于新的编译会话开始时调用"""
+    """新编译会话开始时调用，清空 scope 级别与边界相关状态。"""
     local.last_scope_level = 0
-    if hasattr(local, 'scope_attr_popped_stack'):
-        del local.scope_attr_popped_stack
+    _clear_popped_stack()
+    if hasattr(local, 'scope_boundary_flush_op_count'):
+        del local.scope_boundary_flush_op_count
 
 
 _GLOBAL_TAG_TO_STREAM = {}
