@@ -2509,6 +2509,7 @@ class AclGraphSt(unittest.TestCase):
         # Define templates for ACL mode (without hardcoded indices)
         ACL_COMMON_FILES = [
             "dynamo_out_graph.txt",
+            "dynamo_out_after_replace_stream_graph.txt",
         ]
 
         ACL_FORWARD_STEP_TEMPLATS = [
