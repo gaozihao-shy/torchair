@@ -299,11 +299,6 @@ class CatOptimizationSt(unittest.TestCase):
         expected = torch.cat([x.exp(), x.exp(), x.exp()], dim=0)
         self.assertTrue(torch.allclose(result, expected, atol=1e-5))
 
-    # Note: Private format check cannot be tested in FX graph optimization phase
-    # because tensor.meta['val'] is FakeTensor which doesn't support get_npu_format.
-    # Private format tensors (NC1HWC0, FRACTAL_Z, etc.) have different memory layout,
-    # users should ensure inputs are base format when using cat optimization.
-
 
 if __name__ == '__main__':
     unittest.main()
