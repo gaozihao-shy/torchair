@@ -506,8 +506,8 @@ ge::Status GetRegisteredIrDef(const char *op_type, std::vector<std::pair<ge::Asc
   }
   if (std::string(op_type) == "MyOpTestv1"){
     inputs.emplace_back(ge::AscendString("var"), ge::AscendString("required"));
-    inputs.emplace_back(ge::AscendString("indices"), ge::AscendString("required"));
     inputs.emplace_back(ge::AscendString("updates"), ge::AscendString("required"));
+    inputs.emplace_back(ge::AscendString("indices"), ge::AscendString("required"));
     outputs.emplace_back(ge::AscendString("y"), ge::AscendString("required"));
   }
   if (std::string(op_type) == "MyOpTestv2"){
@@ -519,8 +519,8 @@ ge::Status GetRegisteredIrDef(const char *op_type, std::vector<std::pair<ge::Asc
   }
   if (std::string(op_type) == "MyOpTestv3"){
     inputs.emplace_back(ge::AscendString("var"), ge::AscendString("required"));
-    inputs.emplace_back(ge::AscendString("indices"), ge::AscendString("required"));
     inputs.emplace_back(ge::AscendString("updates"), ge::AscendString("required"));
+    inputs.emplace_back(ge::AscendString("indices"), ge::AscendString("required"));
     outputs.emplace_back(ge::AscendString("y"), ge::AscendString("required"));
   }
   if (std::string(op_type) == "MyOpTestv4"){
@@ -535,7 +535,62 @@ ge::Status GetRegisteredIrDef(const char *op_type, std::vector<std::pair<ge::Asc
     inputs.emplace_back(ge::AscendString("y"), ge::AscendString("required"));
     outputs.emplace_back(ge::AscendString("x"), ge::AscendString("required"));
     outputs.emplace_back(ge::AscendString("z"), ge::AscendString("required"));
-  }          
+  }
+  if (std::string(op_type) == "MyInplaceAutoNoOutput"){
+    inputs.emplace_back(ge::AscendString("x"), ge::AscendString("required"));
+    inputs.emplace_back(ge::AscendString("y"), ge::AscendString("required"));
+    outputs.emplace_back(ge::AscendString("x"), ge::AscendString("required"));
+  } 
+  if (std::string(op_type) == "MyTwoInplace"){
+    inputs.emplace_back(ge::AscendString("x"), ge::AscendString("required"));
+    inputs.emplace_back(ge::AscendString("wkv"), ge::AscendString("required"));
+    inputs.emplace_back(ge::AscendString("wgate"), ge::AscendString("required"));
+    inputs.emplace_back(ge::AscendString("kv_state"), ge::AscendString("required"));
+    inputs.emplace_back(ge::AscendString("score_state"), ge::AscendString("required"));
+    inputs.emplace_back(ge::AscendString("ape"), ge::AscendString("required"));
+    inputs.emplace_back(ge::AscendString("norm_weight"), ge::AscendString("required"));
+    inputs.emplace_back(ge::AscendString("rope_sin"), ge::AscendString("required"));
+    inputs.emplace_back(ge::AscendString("rope_cos"), ge::AscendString("required"));
+    outputs.emplace_back(ge::AscendString("cmp_kv"), ge::AscendString("required"));
+    outputs.emplace_back(ge::AscendString("kv_state"), ge::AscendString("required"));
+    outputs.emplace_back(ge::AscendString("score_state"), ge::AscendString("required"));
+  }
+  if (std::string(op_type) == "MyInplaceAutoKwargsInt"){
+    inputs.emplace_back(ge::AscendString("x"), ge::AscendString("required"));
+    inputs.emplace_back(ge::AscendString("y"), ge::AscendString("required"));
+    attrs.emplace_back(ge::AscendString("alpha"), ge::AscendString("VT_INT"));
+    outputs.emplace_back(ge::AscendString("x"), ge::AscendString("required"));
+  }
+  if (std::string(op_type) == "MyInplaceAutoKwargsStr"){
+    inputs.emplace_back(ge::AscendString("x"), ge::AscendString("required"));
+    inputs.emplace_back(ge::AscendString("y"), ge::AscendString("required"));
+    attrs.emplace_back(ge::AscendString("alpha"), ge::AscendString("VT_STRING"));
+    outputs.emplace_back(ge::AscendString("x"), ge::AscendString("required"));
+  }
+  if (std::string(op_type) == "MyInplaceAutoOptionInput"){
+    inputs.emplace_back(ge::AscendString("x"), ge::AscendString("required"));
+    inputs.emplace_back(ge::AscendString("y"), ge::AscendString("required"));
+    inputs.emplace_back(ge::AscendString("z"), ge::AscendString("optional"));
+    attrs.emplace_back(ge::AscendString("alpha"), ge::AscendString("VT_STRING"));
+    outputs.emplace_back(ge::AscendString("x"), ge::AscendString("required"));
+  }
+  if (std::string(op_type) == "MyOpNoMatchInputs"){
+    inputs.emplace_back(ge::AscendString("x"), ge::AscendString("required"));
+    inputs.emplace_back(ge::AscendString("updates"), ge::AscendString("required"));
+    outputs.emplace_back(ge::AscendString("y"), ge::AscendString("required"));
+  }
+  if (std::string(op_type) == "MyOpNoMatchAttrs"){
+    inputs.emplace_back(ge::AscendString("x"), ge::AscendString("required"));
+    inputs.emplace_back(ge::AscendString("updates"), ge::AscendString("required"));
+    attrs.emplace_back(ge::AscendString("indices"), ge::AscendString("VT_INT"));
+    outputs.emplace_back(ge::AscendString("y"), ge::AscendString("required"));
+  }
+  if (std::string(op_type) == "MyOpNoMatchOutputs"){
+    inputs.emplace_back(ge::AscendString("x"), ge::AscendString("required"));
+    inputs.emplace_back(ge::AscendString("updates"), ge::AscendString("required"));
+    attrs.emplace_back(ge::AscendString("indices"), ge::AscendString("VT_INT"));
+    outputs.emplace_back(ge::AscendString("x"), ge::AscendString("required"));
+  }
   if (std::string(op_type) == "MyOpTestv5"){
     return ge::FAILED;
   }

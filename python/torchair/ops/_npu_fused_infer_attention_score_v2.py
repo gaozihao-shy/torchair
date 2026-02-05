@@ -4,9 +4,10 @@ from typing import (
 )
 
 import torch
+import torch_npu
 from torchair._ge_concrete_graph import ge_apis as ge
 from torchair._ge_concrete_graph.fx2ge_converter import declare_supported, register_fx_node_ge_converter
-from torchair.ge._ge_graph import Tensor, TensorSpec, DataType, torch_dtype_value_to_ge_type, ge_type_to_torch_type
+from torchair.ge._ge_graph import Tensor, TensorSpec, DataType, torch_dtype_value_to_ge_type, ge_type_to_torch_type, torch_dtype_value_to_ge_proto_type
 from torchair._ge_concrete_graph.supported_declaration import _TypedTensor, F32, F16, F64, I32, I16, I64, I8, U8, \
     BOOL, Support
 from torchair._utils.error_code import pretty_error_msg
@@ -108,10 +109,6 @@ def convert_npu_npu_fused_infer_attention_score_v2_tensor(
     meta_outputs: TensorSpec = None,
 ):
     # 禁止单独修改此函数，请同步修改actual seq length为symint list的接口
-    try:
-        import torch_npu
-    except Exception as e:
-        raise RuntimeError(f"{e} while checking value data type") from e
     is_int4 = (key is not None and key.dtype == DataType.DT_INT32) or (value is not None and value.dtype == DataType.DT_INT32)
     is_fp4 = key_dtype == torch_npu.float4_e2m1fn_x2 or value_dtype == torch_npu.float4_e2m1fn_x2 or key_dtype == torch_npu.float4_e1m2fn_x2 or value_dtype == torch_npu.float4_e1m2fn_x2
     if is_int4 or is_fp4:
@@ -173,7 +170,7 @@ def convert_npu_npu_fused_infer_attention_score_v2_tensor(
     value_shared_prefix = None
     actual_shared_prefix_len = None
     antiquant_mode = 0
-    return ge.FusedInferAttentionScore(query, key_list, value_list, pse_shift=pse_shift, atten_mask=atten_mask,
+    out, lse = ge.FusedInferAttentionScore(query, key_list, value_list, pse_shift=pse_shift, atten_mask=atten_mask,
         actual_seq_lengths=actual_seq_qlen, actual_seq_lengths_kv=actual_seq_kvlen,
         dequant_scale1=dequant_scale1, quant_scale1=quant_scale1, dequant_scale2=dequant_scale2,
         quant_scale2=quant_scale_out, quant_offset2=quant_offset_out, antiquant_scale=antiquant_scale,
@@ -190,6 +187,9 @@ def convert_npu_npu_fused_infer_attention_score_v2_tensor(
         block_size=block_size, antiquant_mode=antiquant_mode, softmax_lse_flag=return_softmax_lse,
         key_antiquant_mode=key_quant_mode, value_antiquant_mode=value_quant_mode, query_quant_mode=query_quant_mode,
         pse_type=0, out_dtype=out_dtype)
+    if out_dtype == torch_npu.hifloat8:
+        out.desc.dtype = torch_dtype_value_to_ge_proto_type(torch_npu.hifloat8)
+    return out, lse
 
 
 def get_query_and_attention_out_layout(query, input_layout):
@@ -232,40 +232,46 @@ def get_query_and_attention_out_layout(query, input_layout):
     return query_layout, attention_out_layout
 
 
-def get_query_b_n_s(query, query_layout, num_heads):
+def get_query_b_s_n_d(query, query_layout, num_heads):
     if query_layout == "BSH":
         b = query.size(0)
         s1 = query.size(1)
         n1 = num_heads
+        d1 = query.size(2) // num_heads
     elif query_layout == "BSND":
         b = query.size(0)
         s1 = query.size(1)
         n1 = query.size(2)
+        d1 = query.size(3)
     elif query_layout == "BNSD":
         b = query.size(0)
         s1 = query.size(2)
         n1 = query.size(1)
+        d1 = query.size(3)
     elif query_layout == "NSD":
         b = 1
         s1 = query.size(1)
         n1 = query.size(0)
+        d1 = query.size(2)
     else:
         raise ValueError(
-            f'Layout {query_layout} is not supported in get_query_b_n_s function!')
-    return b, s1, n1
+            f'Layout {query_layout} is not supported in get_query_b_s_n_d function!')
+    return b, s1, n1, d1
 
 
-def get_query_t_n(query, query_layout):
+def get_query_t_n_d(query, query_layout):
     if query_layout == "TND":
         t = query.size(0)
         n1 = query.size(1)
+        d1 = query.size(2)
     elif query_layout == "NTD":
         t = query.size(1)
         n1 = query.size(0)
+        d1 = query.size(2)
     else:
         raise ValueError(
-            f'Layout {query_layout} is not supported in get_query_t_n function!')
-    return t, n1
+            f'Layout {query_layout} is not supported in get_query_t_n_d function!')
+    return t, n1, d1
 
 
 def get_value_d(block_table, value, query, query_layout, num_kv_heads):
@@ -293,10 +299,6 @@ def get_value_d(block_table, value, query, query_layout, num_kv_heads):
 
 
 def get_change_d_scale_v2(value, value_dtype):
-    try:
-        import torch_npu
-    except Exception as e:
-        raise RuntimeError(f"{e} while checking value data type") from e
     change_d_scale = 1
 
     if value is None:
@@ -314,29 +316,45 @@ def get_change_d_scale_v2(value, value_dtype):
     return change_d_scale
 
 
+def get_infer_attention_out_d(query_d, value_d):
+    out_d = value_d
+    if out_d == 0 or query_d == 0:
+        out_d = query_d
+    return out_d
+
+
 def infer_attention_out_shape(attention_out_layout, query, query_layout, num_heads, value_d):
     attention_out = torch.empty_like(query, dtype=query.dtype, device='meta')
     if attention_out_layout == "BSH":
-        b, s1, n1 = get_query_b_n_s(query, query_layout, num_heads)
-        attention_out = torch.empty([b, s1, n1 * value_d], dtype=query.dtype, device='meta')
+        b, s1, n1, _ = get_query_b_s_n_d(query, query_layout, num_heads)
+        out_h = n1 * value_d
+        if out_h == 0 or query.size(2) == 0:
+            out_h = query.size(2)
+        attention_out = torch.empty([b, s1, out_h], dtype=query.dtype, device='meta')
     elif attention_out_layout == "BSND":
-        b, s1, n1 = get_query_b_n_s(query, query_layout, num_heads)
-        attention_out = torch.empty([b, s1, n1, value_d], dtype=query.dtype, device='meta')
+        b, s1, n1, d1 = get_query_b_s_n_d(query, query_layout, num_heads)
+        out_d = get_infer_attention_out_d(d1, value_d)
+        attention_out = torch.empty([b, s1, n1, out_d], dtype=query.dtype, device='meta')
     elif attention_out_layout == "BNSD":
-        b, s1, n1 = get_query_b_n_s(query, query_layout, num_heads)
-        attention_out = torch.empty([b, n1, s1, value_d], dtype=query.dtype, device='meta')
+        b, s1, n1, d1 = get_query_b_s_n_d(query, query_layout, num_heads)
+        out_d = get_infer_attention_out_d(d1, value_d)
+        attention_out = torch.empty([b, n1, s1, out_d], dtype=query.dtype, device='meta')
     elif attention_out_layout == "NBSD":
-        b, s1, n1 = get_query_b_n_s(query, query_layout, num_heads)
-        attention_out = torch.empty([n1, b, s1, value_d], dtype=query.dtype, device='meta')
+        b, s1, n1, d1 = get_query_b_s_n_d(query, query_layout, num_heads)
+        out_d = get_infer_attention_out_d(d1, value_d)
+        attention_out = torch.empty([n1, b, s1, out_d], dtype=query.dtype, device='meta')
     elif attention_out_layout == "TND":
-        t, n1 = get_query_t_n(query, query_layout)
-        attention_out = torch.empty([t, n1, value_d], dtype=query.dtype, device='meta')
+        t, n1, d1 = get_query_t_n_d(query, query_layout)
+        out_d = get_infer_attention_out_d(d1, value_d)
+        attention_out = torch.empty([t, n1, out_d], dtype=query.dtype, device='meta')
     elif attention_out_layout == "NTD":
-        t, n1 = get_query_t_n(query, query_layout)
-        attention_out = torch.empty([n1, t, value_d], dtype=query.dtype, device='meta')
+        t, n1, d1 = get_query_t_n_d(query, query_layout)
+        out_d = get_infer_attention_out_d(d1, value_d)
+        attention_out = torch.empty([n1, t, out_d], dtype=query.dtype, device='meta')
     elif attention_out_layout == "NSD":
-        b, s1, n1 = get_query_b_n_s(query, query_layout, num_heads)
-        attention_out = torch.empty([n1, s1, value_d], dtype=query.dtype, device='meta')
+        _, s1, n1, d1 = get_query_b_s_n_d(query, query_layout, num_heads)
+        out_d = get_infer_attention_out_d(d1, value_d)
+        attention_out = torch.empty([n1, s1, out_d], dtype=query.dtype, device='meta')
     return attention_out
 
 
@@ -345,10 +363,10 @@ def infer_lse_out_shape(query, input_layout, query_layout, num_heads):
 
     tnd_like_layouts = {"TND", "NTD", "TND_NTD", "NTD_TND"}
     if input_layout in tnd_like_layouts:
-        t, n1 = get_query_t_n(query, query_layout)
+        t, n1, _ = get_query_t_n_d(query, query_layout)
         lse_out = torch.empty([t, n1, 1], dtype=torch.float32, device='meta')
     else:
-        b, s1, n1 = get_query_b_n_s(query, query_layout, num_heads)
+        b, s1, n1, _ = get_query_b_s_n_d(query, query_layout, num_heads)
         lse_out = torch.empty([b, n1, s1, 1], dtype=torch.float32, device='meta')
     return lse_out
 
@@ -379,13 +397,18 @@ def npu_fused_infer_attention_score_v2_meta_impl(query, key, value, *, query_rop
 
     tmp_out = infer_attention_out_shape(attention_out_layout, query, query_layout, num_query_heads, value_d)
 
+    is_hifloat8_input = query.dtype == torch.uint8 and query_dtype is not None and query_dtype == torch_npu.hifloat8
+
     if quant_scale_out is not None:
         output_type = torch.int8
         if out_dtype is not None:
             output_type = ge_type_to_torch_type(torch_dtype_value_to_ge_type(out_dtype))
         attention_out = torch.empty_like(tmp_out, dtype=output_type)
-    elif query.dtype == torch.int8 or query.dtype == torch.float8_e4m3fn:
-        if query_rope is not None:
+    elif query.dtype == torch.int8 or query.dtype == torch.float8_e4m3fn or is_hifloat8_input:
+        if out_dtype is not None:
+            output_type = ge_type_to_torch_type(torch_dtype_value_to_ge_type(out_dtype))
+            attention_out = torch.empty_like(tmp_out, dtype=output_type)
+        elif query_rope is not None:
             attention_out = torch.empty_like(tmp_out, dtype=query_rope.dtype)
         else:
             attention_out = torch.empty_like(tmp_out, dtype=torch.half)

@@ -20,6 +20,7 @@ git clone https://gitcode.com/ascend/torchair.git
 
 下载依赖三方库
 ```shell
+cd torchair
 git submodule update --init --recursive
 ```
 
@@ -116,7 +117,7 @@ model(x, y)
 
 
 # 特性介绍
-TorchAir常用特性如下，全量特性介绍请访问[docs](docs/README.md)获取详细教程。
+TorchAir常用特性如下，全量特性介绍请访问[docs](docs/zh/README.md)获取详细教程。
 
 | 特性功能               | 功能介绍       |
 | -----------           | ---------------------------------   |

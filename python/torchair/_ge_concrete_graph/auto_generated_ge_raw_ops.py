@@ -43794,12 +43794,11 @@ def ApplyRotaryPosEmb(query: Tensor, key: Tensor, cos: Tensor, sin: Tensor, *, l
 
 # This api is auto-generated from IR RotaryPositionEmbedding
 @auto_convert_to_tensor([False, False, False], [False, False, False])
-def RotaryPositionEmbedding(x: Tensor, cos: Tensor, sin: Tensor, *, mode: int = 0, rotate: Optional[Tensor] = None, dependencies = [], node_name = None):
+def RotaryPositionEmbedding(x: Tensor, cos: Tensor, sin: Tensor, *, mode: int = 0, dependencies = [], node_name = None):
     """REG_OP(RotaryPositionEmbedding)\n
 .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BFLOAT16}))\n
 .INPUT(cos, TensorType({DT_FLOAT16, DT_FLOAT, DT_BFLOAT16}))\n
 .INPUT(sin, TensorType({DT_FLOAT16, DT_FLOAT, DT_BFLOAT16}))\n
-.OPTIONAL_INPUT(rotate, TensorType({DT_FLOAT16, DT_FLOAT, DT_BFLOAT16}))\n
 .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BFLOAT16}))\n
 .ATTR(mode, Int, 0)\n
 """
@@ -43809,7 +43808,6 @@ def RotaryPositionEmbedding(x: Tensor, cos: Tensor, sin: Tensor, *, mode: int = 
         "x": x,
         "cos": cos,
         "sin": sin,
-        "rotate": rotate,
     }
 
     # process attrs
@@ -43832,7 +43830,6 @@ def RotaryPositionEmbedding(x: Tensor, cos: Tensor, sin: Tensor, *, mode: int = 
         .input("x", "DT_FLOAT16, DT_FLOAT, DT_BFLOAT16") \
         .input("cos", "DT_FLOAT16, DT_FLOAT, DT_BFLOAT16") \
         .input("sin", "DT_FLOAT16, DT_FLOAT, DT_BFLOAT16") \
-        .optional_input("rotate", "DT_FLOAT16, DT_FLOAT, DT_BFLOAT16") \
         .attr("mode", attr.Int(0)) \
         .output("y", "DT_FLOAT16, DT_FLOAT, DT_BFLOAT16")
     )
@@ -82347,11 +82344,11 @@ def GroupedMatmulSwigluQuantV2(x: Tensor,
         outputs=outputs,
         dependencies=dependencies,
         ir=IrDef("GroupedMatmulSwigluQuantV2")\
-        .input("x", "DT_INT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_FLOAT4_E2M1, DT_FLOAT4_E1M2")\
+        .input("x", "DT_INT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_FLOAT4_E2M1, DT_FLOAT4_E1M2, DT_HIFLOAT8")\
         .input("x_scale", "DT_FLOAT, DT_FLOAT8_E8M0")\
         .input("group_list", "DT_INT64")\
-        .dynamic_input("weight", "DT_INT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_FLOAT4_E2M1, DT_FLOAT4_E1M2")\
-        .dynamic_input("weight_scale", "DT_FLOAT, DT_FLOAT8_E8M0")\
+        .dynamic_input("weight", "DT_INT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_FLOAT4_E2M1, DT_FLOAT4_E1M2, DT_HIFLOAT8")\
+        .dynamic_input("weight_scale", "DT_FLOAT, DT_FLOAT8_E8M0, DT_BFLOAT16, DT_FLOAT16")\
         .dynamic_input("weight_assist_matrix", "DT_FLOAT")\
         .optional_input("bias", "DT_FLOAT")\
         .optional_input("smooth_scale", "DT_FLOAT")\
@@ -82362,7 +82359,7 @@ def GroupedMatmulSwigluQuantV2(x: Tensor,
         .attr("transpose_weight", attr.Bool(False))\
         .attr("group_list_type", attr.Int(0))\
         .attr("tuning_config", attr.ListInt([0]))\
-        .output("y", "DT_INT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_FLOAT4_E2M1, DT_FLOAT4_E1M2")\
+        .output("y", "DT_INT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_FLOAT4_E2M1, DT_FLOAT4_E1M2, DT_HIFLOAT8")\
         .output("y_scale", "DT_FLOAT, DT_FLOAT8_E8M0")
     )
 
@@ -82620,6 +82617,61 @@ def QuantBatchMatmulV4(x1: Tensor, x2: Tensor, bias: Optional[Tensor], x1_scale:
     output_index += 1
 
     return y
+
+
+# This api is auto-generated from IR QuantBatchMatmulInplaceAdd
+@auto_convert_to_tensor([False, False, False, False, False], [False, False, False, False, True])
+def QuantBatchMatmulInplaceAdd(x1: Tensor, x2: Tensor, x2_scale: Tensor, y: Tensor, x1_scale: Optional[Tensor], *, transpose_x1: bool=False, transpose_x2: bool=False, group_size: int=0, dependencies=[], node_name=None):
+    """REG_OP(QuantBatchMatmulInplaceAdd)\n
+    .INPUT(x1, TensorType({DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN}))\n
+    .INPUT(x2, TensorType({DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN}))\n
+    .INPUT(x2_scale, TensorType({DT_FLOAT8_E8M0}))\n
+    .INPUT(y, TensorType({DT_FLOAT}))\n
+    .OPTIONAL_INPUT(x1_scale, TensorType({DT_FLOAT8_E8M0}))\n
+    .OUTPUT(y, TensorType({DT_FLOAT}))\n
+    .ATTR(transpose_x1, Bool, false)\n
+    .ATTR(transpose_x2, Bool, false)\n
+    .ATTR(group_size, Int, 0)\n
+    """
+
+    # process inputs
+    inputs = {
+        "x1": x1,
+        "x2": x2,
+        "x2_scale": x2_scale,
+        "y": y,
+        "x1_scale": x1_scale,
+    }
+
+    # process attrs
+    attrs = {
+        "transpose_x1": attr.Bool(transpose_x1),
+        "transpose_x2": attr.Bool(transpose_x2),
+        "group_size": attr.Int(group_size),
+    }
+
+    # process outputs
+    outputs = [
+    "y",
+    ]
+
+    return ge_op(
+        op_type="QuantBatchMatmulInplaceAdd",
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
+        dependencies=dependencies,
+        ir=IrDef("QuantBatchMatmulInplaceAdd") \
+        .input("x1", "DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN") \
+        .input("x2", "DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN") \
+        .input("x2_scale", "DT_FLOAT8_E8M0") \
+        .input("y", "DT_FLOAT") \
+        .optional_input("x1_scale", "DT_FLOAT8_E8M0") \
+        .attr("transpose_x1", attr.Bool(False)) \
+        .attr("transpose_x2", attr.Bool(False)) \
+        .attr("group_size", attr.Int(0)) \
+        .output("y" , "DT_FLOAT")
+    ) 
 
 
 # This api is auto-generated from IR QuantGroupedMatmulInplaceAdd
@@ -82892,3 +82944,469 @@ def DynamicMxQuantWithDualAxis(x: Tensor,
     output_index += 1
 
     return y1, mxscale1, y2, mxscale2
+
+
+# This api is auto-generated from IR DynamicDualLevelMxQuant
+@auto_convert_to_tensor([False, False], [False, True])
+def DynamicDualLevelMxQuant(x: Tensor,
+                            smooth_scale: Optional[Tensor] = None,
+                            *,
+                            round_mode: str = "rint",
+                            level0_block_size: int = 512,
+                            level1_block_size: int = 32,
+                            dependencies=[],
+                            node_name=None):
+    """REG_OP(DynamicDualLevelMxQuant)\n
+    .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .OPTIONAL_INPUT(smooth_scale, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .OUTPUT(y, TensorType({DT_FLOAT4_E2M1}))\n
+    .OUTPUT(level0_scale, TensorType({DT_FLOAT32}))\n
+    .OUTPUT(level1_scale, TensorType({DT_FLOAT8_E8M0}))\n
+    .ATTR(round_mode, String, "rint")\n
+    .ATTR(level0_block_size, Int, 512)\n
+    .ATTR(level1_block_size, Int, 32)\n
+    """
+    op = get_default_ge_graph().op.add()
+    op.type = "DynamicDualLevelMxQuant"
+    op.name = next_unique_name(node_name, "DynamicDualLevelMxQuant")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    op.input.append(x.tensor)
+    op.input_desc.add().CopyFrom(x.desc)
+    op.input_desc[-1].name = "x"
+    if smooth_scale is not None:
+        op.input.append(smooth_scale.tensor)
+        op.input_desc.add().CopyFrom(smooth_scale.desc)
+        op.input_desc[-1].name = "smooth_scale"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "smooth_scale"
+
+    # process attrs
+    op.attr["round_mode"].s = compat_as_bytes(round_mode)
+    op.attr["level0_block_size"].i = level0_block_size
+    op.attr["level1_block_size"].i = level1_block_size
+
+    # process outputs
+    output_index = 0
+    op.output_desc.add().name = "y"
+    y = Tensor(op, output_index)
+    output_index += 1
+    op.output_desc.add().name = "level0_scale"
+    level0_scale = Tensor(op, output_index)
+    output_index += 1
+    op.output_desc.add().name = "level1_scale"
+    level1_scale = Tensor(op, output_index)
+    output_index += 1
+
+    return y, level0_scale, level1_scale
+
+
+# This api is auto-generated from IR GroupedDynamicBlockQuant
+@auto_convert_to_tensor([False, False], [False, False])
+def GroupedDynamicBlockQuant(x: Tensor,
+                             group_list: Tensor,
+                             *,
+                             min_scale: float = 0.0,
+                             round_mode: str = "rint",
+                             dst_type: int = 291,
+                             row_block_size: int = 1,
+                             col_block_size: int = 128,
+                             group_list_type: int = 0,
+                             dependencies=[],
+                             node_name=None):
+    """REG_OP(GroupedDynamicBlockQuant)\n
+    .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .INPUT(group_list, TensorType({DT_INT32})\n
+    .OUTPUT(y, TensorType({DT_HIFLOAT8, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2}))\n
+    .OUTPUT(scale, TensorType({DT_FLOAT}))\n
+    .ATTR(min_scale, Float, 0.0)\n
+    .ATTR(round_mode, String, "rint")\n
+    .ATTR(dst_type, Int, DT_FLOAT8_E5M2)\n
+    .ATTR(row_block_size, Int, 1)\n
+    .ATTR(col_block_size, Int, 128)\n
+    .ATTR(group_list_type, Int, 0)\n
+    """
+
+    op = get_default_ge_graph().op.add()
+    op.type = "GroupedDynamicBlockQuant"
+    op.name = next_unique_name(node_name, "GroupedDynamicBlockQuant")
+
+    # process dependencies
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    op.input.append(x.tensor)
+    op.input_desc.add().CopyFrom(x.desc)
+    op.input_desc[-1].name = "x"
+    op.input.append(group_list.tensor)
+    op.input_desc.add().CopyFrom(group_list.desc)
+    op.input_desc[-1].name = "group_list"
+
+    # process attrs
+    op.attr["min_scale"].f = min_scale
+    op.attr["round_mode"].s = compat_as_bytes(round_mode)
+    op.attr["dst_type"].i = dst_type
+    op.attr["row_block_size"].i = row_block_size
+    op.attr["col_block_size"].i = col_block_size
+    op.attr["group_list_type"].i = group_list_type
+
+    # process outputs
+    output_index = 0
+    op.output_desc.add().name = "y"
+    y = Tensor(op, output_index)
+    output_index += 1
+    op.output_desc.add().name = "scale"
+    scale = Tensor(op, output_index)
+    output_index += 1
+
+    return y, scale
+
+
+# This api is auto-generated from IR QuantAllReduce
+@auto_convert_to_tensor([False, False], [False, False])
+def QuantAllReduce(x: Tensor,
+                   scales: Tensor,
+                   *,
+                   group: str,
+                   world_size: int,
+                   reduce_op: str = "sum",
+                   output_dtype: int = 27,
+                   dependencies=[],
+                   node_name=None):
+    """REG_OP(QuantAllReduce)\n
+    .INPUT(x, TensorType({DT_INT8, DT_HIFLOAT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_FLOAT4_E1M2, DT_FLOAT4_E2M1}))\n
+    .INPUT(scales, TensorType({DT_FLOAT, DT_FLOAT8_E8M0}))\n
+    .OUTPUT(out_put, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))\n
+    .REQUIRED_ATTR(group, String)\n
+    .ATTR(reduce_op, String, "sum")\n
+    .ATTR(output_dtype, Int, 27)\n
+    .REQUIRED_ATTR(world_size, Int)\n
+    .OP_END_FACTORY_REG(QuantAllReduce)\n
+    """
+    # process inputs
+    inputs = {
+        "x": x,
+        "scales": scales,
+    }
+
+    # process attrs
+    attrs = {
+        "group": attr.Str(group),
+        "reduce_op": attr.Str(reduce_op),
+        "output_dtype": attr.Int(output_dtype),
+        "world_size": attr.Int(world_size),
+    }
+
+    # process outputs
+    outputs = [
+        "out_put",
+    ]
+
+    return ge_op(
+        op_type="QuantAllReduce",
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
+        dependencies=dependencies,
+        ir=IrDef("QuantAllReduce") \
+         .input("x", "DT_INT8, DT_HIFLOAT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_FLOAT4_E1M2, DT_FLOAT4_E2M1") \
+         .input("scales", "DT_FLOAT, DT_FLOAT8_E8M0") \
+         .required_attr("group", attr.Str) \
+         .attr("reduce_op", attr.Str("sum")) \
+         .attr("output_dtype", attr.Int(27)) \
+         .required_attr("world_size", attr.Int) \
+         .output("out_put", "DT_FLOAT16, DT_BF16, DT_FLOAT")
+    )
+
+
+# This api is auto-generated from IR QuantReduceScatter
+@auto_convert_to_tensor([False, False], [False, False])
+def QuantReduceScatter(x: Tensor,
+                       scales: Tensor,
+                       *,
+                       group: str,
+                       world_size: int,
+                       reduce_op: str = "sum",
+                       output_dtype: int = 27,
+                       dependencies=[],
+                       node_name=None):
+    """REG_OP(QuantReduceScatter)\n
+    .INPUT(x, TensorType({DT_INT8, DT_HIFLOAT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_FLOAT4_E1M2, DT_FLOAT4_E2M1}))\n
+    .INPUT(scales, TensorType({DT_FLOAT, DT_FLOAT8_E8M0}))\n
+    .OUTPUT(out_put, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))\n
+    .REQUIRED_ATTR(group, String)\n
+    .ATTR(reduce_op, String, "sum")\n
+    .ATTR(output_dtype, Int, 27)\n
+    .REQUIRED_ATTR(world_size, String)\n
+    .OP_END_FACTORY_REG(QuantReduceScatter)\n
+    """
+    # process inputs
+    inputs = {
+        "x": x,
+        "scales": scales,
+    }
+
+    # process attrs
+    attrs = {
+        "group": attr.Str(group),
+        "reduce_op": attr.Str(reduce_op),
+        "output_dtype": attr.Int(output_dtype),
+        "world_size": attr.Int(world_size),
+    }
+
+    # process outputs
+    outputs = [
+        "out_put",
+    ]
+
+    return ge_op(
+        op_type="QuantReduceScatter",
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
+        dependencies=dependencies,
+        ir=IrDef("QuantReduceScatter") \
+          .input("x", "DT_INT8, DT_HIFLOAT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_FLOAT4_E1M2, DT_FLOAT4_E2M1") \
+          .input("scales", "DT_FLOAT, DT_FLOAT8_E8M0") \
+          .required_attr("group", attr.Str) \
+          .attr("reduce_op", attr.Str("sum")) \
+          .attr("output_dtype", attr.Int(27)) \
+          .required_attr("world_size", attr.Int) \
+          .output("out_put", "DT_FLOAT16, DT_BF16, DT_FLOAT")
+    )
+
+
+# This api is auto-generated from IR MatmulAlltoAll
+@auto_convert_to_tensor([False, False, False, False, False, False, False, False], [False, False, True, True, True, True, True, True])
+def MatmulAlltoAll(x1: Tensor,
+                   x2: Tensor,
+                   bias: Optional[Tensor],
+                   x1_scale: Optional[Tensor],
+                   x2_scale: Optional[Tensor],
+                   comm_scale: Optional[Tensor],
+                   x1_offset: Optional[Tensor],
+                   x2_offset: Optional[Tensor],
+                   *,
+                   group: str,
+                   world_size: int,
+                   all2all_axes: List[int] = [-1, -2],
+                   y_dtype: int = 28,
+                   x1_quant_mode: int = 0,
+                   x2_quant_mode: int = 0,
+                   comm_quant_mode: int = 0,
+                   comm_quant_dtype: int = 28,
+                   transpose_x1: bool = False,
+                   transpose_x2: bool = False,
+                   group_size: int = 0,
+                   dependencies=[],
+                   node_name=None):
+    """REG_OP(MatmulAlltoAll)\n
+    .INPUT(x1, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2}))\n
+    .INPUT(x2, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2}))\n
+    .OPTIONAL_INPUT(bias, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))\n
+    .OPTIONAL_INPUT(x1_scale, TensorType({DT_FLOAT}))\n
+    .OPTIONAL_INPUT(x2_scale, TensorType({DT_FLOAT}))\n
+    .OPTIONAL_INPUT(comm_scale, TensorType({DT_FLOAT}))\n
+    .OPTIONAL_INPUT(x1_offset, TensorType({DT_FLOAT}))\n
+    .OPTIONAL_INPUT(x2_offset, TensorType({DT_FLOAT}))\n
+    .OUTPUT(y, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))\n
+    .REQUIRED_ATTR(group, String)\n
+    .REQUIRED_ATTR(world_size, Int)\n
+    .ATTR(all2all_axes, ListInt, {-1, -2})\n
+    .ATTR(y_dtype, Int, 28)\n
+    .ATTR(x1_quant_mode, Int, 0)\n
+    .ATTR(x2_quant_mode, Int, 0)\n
+    .ATTR(comm_quant_mode, Int, 0)\n
+    .ATTR(comm_quant_dtype, Int, 28)\n
+    .ATTR(transpose_x1, Bool, false)\n
+    .ATTR(transpose_x2, Bool, false)\n
+    .ATTR(group_size, Int, 0)\n
+    """
+
+    # process inputs
+    inputs = {
+        "x1": x1,
+        "x2": x2,
+        "bias": bias,
+        "x1_scale": x1_scale,
+        "x2_scale": x2_scale,
+        "comm_scale": comm_scale,
+        "x1_offset": x1_offset,
+        "x2_offset": x2_offset,
+    }
+
+    # process attrs
+    attrs = {
+        "group": attr.Str(group),
+        "world_size": attr.Int(world_size),
+        "all2all_axes": attr.ListInt(all2all_axes),
+        "y_dtype": attr.Int(y_dtype),
+        "x1_quant_mode": attr.Int(x1_quant_mode),
+        "x2_quant_mode": attr.Int(x2_quant_mode),
+        "comm_quant_mode": attr.Int(comm_quant_mode),
+        "comm_quant_dtype": attr.Int(comm_quant_dtype),
+        "transpose_x1": attr.Bool(transpose_x1),
+        "transpose_x2": attr.Bool(transpose_x2),
+        "group_size": attr.Int(group_size),
+    }
+
+    # process outputs
+    outputs = [
+        "y",
+    ]
+
+    return ge_op(
+        op_type="MatmulAlltoAll",
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
+        dependencies=dependencies,
+        ir=IrDef("MatmulAlltoAll") \
+        .input("x1", "DT_BF16, DT_FLOAT16, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2") \
+        .input("x2", "DT_BF16, DT_FLOAT16, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2") \
+        .optional_input("bias", "DT_BF16, DT_FLOAT16, DT_FLOAT") \
+        .optional_input("x1_scale", "DT_FLOAT") \
+        .optional_input("x2_scale", "DT_FLOAT") \
+        .optional_input("comm_scale", "DT_FLOAT") \
+        .optional_input("x1_offset", "DT_FLOAT") \
+        .optional_input("x2_offset", "DT_FLOAT") \
+        .required_attr("group", attr.Str) \
+        .required_attr("world_size", attr.Int) \
+        .attr("all2all_axes", attr.ListInt([-1, -2])) \
+        .attr("y_dtype", attr.Int(28)) \
+        .attr("x1_quant_mode", attr.Int(0)) \
+        .attr("x2_quant_mode", attr.Int(0)) \
+        .attr("comm_quant_mode", attr.Int(0)) \
+        .attr("comm_quant_dtype", attr.Int(28)) \
+        .attr("transpose_x1", attr.Bool(False)) \
+        .attr("transpose_x2", attr.Bool(False)) \
+        .attr("group_size", attr.Int(0)) \
+        .output("y", "DT_BF16 ,DT_FLOAT16, DT_FLOAT")
+    )
+
+
+# This api is auto-generated from IR AlltoAllMatmul
+@auto_convert_to_tensor([False, False, False, False, False, False, False, False], [False, False, True, True, True, True, True, True])
+def AlltoAllMatmul(x1: Tensor,
+                   x2: Tensor,
+                   bias: Optional[Tensor],
+                   x1_scale: Optional[Tensor],
+                   x2_scale: Optional[Tensor],
+                   comm_scale: Optional[Tensor],
+                   x1_offset: Optional[Tensor],
+                   x2_offset: Optional[Tensor],
+                   *,
+                   group: str,
+                   world_size: int,
+                   all2all_axes: List[int] = [-2, -1],
+                   y_dtype: int = 28,
+                   x1_quant_mode: int = 0,
+                   x2_quant_mode: int = 0,
+                   comm_quant_mode: int = 0,
+                   x1_quant_dtype: int = 28,
+                   comm_quant_dtype: int = 28,
+                   transpose_x1: bool = False,
+                   transpose_x2: bool = False,
+                   group_size: int = 0,
+                   alltoall_out_flag: bool = True,
+                   dependencies=[],
+                   node_name=None):
+    """REG_OP(AlltoAllMatmul)\n
+    .INPUT(x1, TensorType({DT_BF16, DT_FLOAT16}))\n
+    .INPUT(x2, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2}))\n
+    .OPTIONAL_INPUT(bias, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))\n
+    .OPTIONAL_INPUT(x1_scale, TensorType({DT_FLOAT, DT_BF16, DT_FLOAT16}))\n
+    .OPTIONAL_INPUT(x2_scale, TensorType({DT_FLOAT}))\n
+    .OPTIONAL_INPUT(comm_scale, TensorType({DT_FLOAT}))\n
+    .OPTIONAL_INPUT(x1_offset, TensorType({DT_FLOAT}))\n
+    .OPTIONAL_INPUT(x2_offset, TensorType({DT_FLOAT}))\n
+    .OUTPUT(y, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))\n
+    .OUTPUT(all2all_out, TensorType({DT_BF16, DT_FLOAT16}))\n
+    .REQUIRED_ATTR(group, String)\n
+    .REQUIRED_ATTR(world_size, Int)\n
+    .ATTR(all2all_axes, ListInt, {-2, -1})\n
+    .ATTR(y_dtype, Int, 28)\n
+    .ATTR(x1_quant_mode, Int, 0)\n
+    .ATTR(x2_quant_mode, Int, 0)\n
+    .ATTR(comm_quant_mode, Int, 0)\n
+    .ATTR(x1_quant_dtype, Int, 28)\n
+    .ATTR(comm_quant_dtype, Int, 28)\n
+    .ATTR(transpose_x1, Bool, false)\n
+    .ATTR(transpose_x2, Bool, false)\n
+    .ATTR(group_size, Int, 0)\n
+    .ATTR(alltoall_out_flag, Bool, true)\n
+    """
+
+    # process inputs
+    inputs = {
+        "x1": x1,
+        "x2": x2,
+        "bias": bias,
+        "x1_scale": x1_scale,
+        "x2_scale": x2_scale,
+        "comm_scale": comm_scale,
+        "x1_offset": x1_offset,
+        "x2_offset": x2_offset,
+    }
+
+    # process attrs
+    attrs = {
+        "group": attr.Str(group),
+        "world_size": attr.Int(world_size),
+        "all2all_axes": attr.ListInt(all2all_axes),
+        "y_dtype": attr.Int(y_dtype),
+        "x1_quant_mode": attr.Int(x1_quant_mode),
+        "x2_quant_mode": attr.Int(x2_quant_mode),
+        "comm_quant_mode": attr.Int(comm_quant_mode),
+        "x1_quant_dtype": attr.Int(x1_quant_dtype),
+        "comm_quant_dtype": attr.Int(comm_quant_dtype),
+        "transpose_x1": attr.Bool(transpose_x1),
+        "transpose_x2": attr.Bool(transpose_x2),
+        "group_size": attr.Int(group_size),
+        "alltoall_out_flag": attr.Bool(alltoall_out_flag),
+    }
+
+    # process outputs
+    outputs = [
+    "y",
+    "all2all_out",
+    ]
+
+    return ge_op(
+        op_type="AlltoAllMatmul",
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
+        dependencies=dependencies,
+        ir=IrDef("AlltoAllMatmul") \
+        .input("x1", "DT_BF16, DT_FLOAT16") \
+        .input("x2", "DT_BF16, DT_FLOAT16, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2") \
+        .optional_input("bias", "DT_BF16, DT_FLOAT16, DT_FLOAT") \
+        .optional_input("x1_scale", "DT_FLOAT, DT_BF16, DT_FLOAT16") \
+        .optional_input("x2_scale", "DT_FLOAT") \
+        .optional_input("comm_scale", "DT_FLOAT") \
+        .optional_input("x1_offset", "DT_FLOAT") \
+        .optional_input("x2_offset", "DT_FLOAT") \
+        .required_attr("group", attr.Str) \
+        .required_attr("world_size", attr.Int) \
+        .attr("all2all_axes", attr.ListInt([-2, -1])) \
+        .attr("y_dtype", attr.Int(28)) \
+        .attr("x1_quant_mode", attr.Int(0)) \
+        .attr("x2_quant_mode", attr.Int(0)) \
+        .attr("comm_quant_mode", attr.Int(0)) \
+        .attr("x1_quant_dtype", attr.Int(28)) \
+        .attr("comm_quant_dtype", attr.Int(28)) \
+        .attr("transpose_x1", attr.Bool(False)) \
+        .attr("transpose_x2", attr.Bool(False)) \
+        .attr("group_size", attr.Int(0)) \
+        .attr("alltoall_out_flag", attr.Bool(True)) \
+        .output("y", "DT_BF16, DT_FLOAT16, DT_FLOAT") \
+        .output("all2all_out", "DT_BF16, DT_FLOAT16") \
+    )
