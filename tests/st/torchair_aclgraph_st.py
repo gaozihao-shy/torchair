@@ -8,6 +8,10 @@ from unittest.mock import Mock
 import torch
 import torch.nn.functional as F
 import _privateuse1_backend
+from torch import fx
+from torch import nn
+from torch.fx import Node, Proxy
+import sympy
 
 import torchair
 from torchair.configs.compiler_config import CompilerConfig
@@ -1604,8 +1608,6 @@ class AclGraphSt(unittest.TestCase):
         model2(x, y, z, w)
         self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
 
-
-
     def test_aclgraph_cache_closure_vars(self):
         class Model(torch.nn.Module):
             def __init__(self):
@@ -2955,6 +2957,39 @@ class AclGraphSt(unittest.TestCase):
             f"Expect that DEBUG 'assert_size_stride(args['"
             f"not found in logs: {cm.output}"
         )
+
+    def test_fx_node_shape_analysis(self):
+        class Dim:
+            def __init__(self, node: Optional[fx.Node] = None, ):
+                self.node = node
+
+            def __repr__(self):
+                return str(self.node.expr)
+
+        def create_placeholder_node(graph, name, expr) -> fx.Node:
+            node = graph.placeholder(name)
+            node.expr = expr
+            dim = Dim(node)
+            return dim
+
+        graph = fx.Graph()
+        sym_nodes = {}
+        sym_int3 = sympy.Integer(3)
+        sym_nodes[sym_int3] = create_placeholder_node(graph, "arg0_1", sym_int3)
+        sym_str1 = sympy.symbols('s1')
+        sym_nodes[sym_str1] = create_placeholder_node(graph, "arg1_1", sym_str1)
+        sym_str2 = sympy.symbols('s2')
+        sym_nodes[sym_str2] = create_placeholder_node(graph, "arg2_1", sym_str2)
+        sym_float3 = sympy.Float(3.14)
+        sym_nodes[sym_float3] = create_placeholder_node(graph, "arg3_1", sym_float3)
+        sym_bool1 = sympy.true
+        sym_nodes[sym_bool1] = create_placeholder_node(graph, "arg4_1", sym_bool1)
+
+        from torchair._acl_concrete_graph.acl_graph import construct_fx_node_shape
+        ori_shape_list = [1, 2, sym_nodes[sym_int3], sym_nodes[sym_str1], sym_nodes[sym_str2]]
+        out_shape = construct_fx_node_shape(ori_shape_list, sym_nodes, 0)
+        target_shape = [1, 2, 3, "s1", "s2"]
+        self.assertTrue(target_shape == out_shape)
 
 
 if __name__ == '__main__':
