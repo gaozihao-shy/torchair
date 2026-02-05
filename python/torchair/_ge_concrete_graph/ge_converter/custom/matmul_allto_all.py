@@ -30,8 +30,8 @@ def convert_npu_matmul_all_to_all(
     transpose_x1 = False
     transpose_x2 = False
     group_size = 0
-    all2all_axes = [-1, -2]
-    y_dtype_value = x1.dtype
+    all2all_axes = []
+    y_dtype_value = 1
 
     '''NB: npu::npu_matmul_all_to_all(Tensor x1, Tensor x2, str hcom, int world_size, Tensor? bias=None, int[]? all2all_axes=[-1, -2]) -> Tensor'''
     check_dtype(x1, x2)
