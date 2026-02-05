@@ -1,10 +1,11 @@
 import os
+import re
 import json
 import warnings
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Optional, Any
+from typing import Dict, List, Optional
 import datetime
 import hashlib 
 import shutil 
@@ -31,9 +32,199 @@ class CoreConfig:
         return f"aicore{self.aicore_num}_vectorcore{self.vectorcore_num}"
 
 
-# Default values
+# Default core configuration (platform-specific, may need adjustment)
 DEFAULT_CORE_CONFIG = CoreConfig(aicore_num=24, vectorcore_num=48)
 
+
+# =============================================================================
+# Core Configuration Extraction and Matching (for limit_core_num support)
+# =============================================================================
+
+def _extract_core_config_map(fx_func) -> Dict[str, CoreConfig]:
+    """
+    Extract core configuration map from FX Graph metadata.
+    
+    The map is set by replace_core_limit_nodes() in graph_pass.py when
+    torchair.scope.limit_core_num is used.
+    
+    Args:
+        fx_func: FX GraphModule or callable
+    
+    Returns:
+        Dict mapping node names to CoreConfig objects
+    """
+    if not isinstance(fx_func, torch.fx.GraphModule):
+        return {}
+    
+    raw_map = fx_func.meta.get('_op_core_config_map')
+    if not raw_map:
+        return {}
+    
+    config_map = {
+        name: CoreConfig(aicore_num=cfg[0], vectorcore_num=cfg[1])
+        for name, cfg in raw_map.items()
+    }
+    logger.debug(f"Extracted {len(config_map)} operator core configurations from FX Graph")
+    return config_map
+
+
+def _find_all_matching_configs(
+    op_name: str,
+    op_core_config_map: Dict[str, CoreConfig]
+) -> List[CoreConfig]:
+    """
+    Find all core configurations used by this operator type.
+    
+    Uses word-boundary matching to avoid false positives (e.g., "max" won't match "softmax").
+    
+    Args:
+        op_name: Operator name from JSON file (e.g., "Add", "MatMul")
+        op_core_config_map: Mapping from FX node names to core configurations
+    
+    Returns:
+        List of unique CoreConfig objects that match this operator type
+    
+    Example:
+        op_name = "Add"
+        op_core_config_map = {
+            "add_1": CoreConfig(24, 48),
+            "add_2": CoreConfig(12, 24),
+            "mul_3": CoreConfig(24, 48)
+        }
+        Returns: [CoreConfig(24, 48), CoreConfig(12, 24)]
+    """
+    if not op_name:
+        return []
+    
+    matched_configs = set()
+    op_lower = op_name.lower()
+    
+    # Direct match (exact key)
+    if op_name in op_core_config_map:
+        matched_configs.add(op_core_config_map[op_name])
+        return list(matched_configs)
+    
+    # Word-boundary matching to avoid false positives
+    # Pattern matches: "add" in "add_1", "add_pool", "add123"
+    # Pattern rejects: "add" in "baddmm", "softmax" won't match "max"
+    pattern = rf'(?:^|_){re.escape(op_lower)}(?:_|\d|$)'
+    
+    for node_name, config in op_core_config_map.items():
+        if re.search(pattern, node_name.lower()):
+            matched_configs.add(config)
+    
+    return list(matched_configs)
+
+
+# =============================================================================
+# JSON File Processing and Grouping
+# =============================================================================
+
+def _get_op_name_from_json(json_file: Path) -> Optional[str]:
+    """Extract operator name from JSON file."""
+    try:
+        with open(json_file, 'r') as f:
+            data = json.load(f)
+        return data.get('op_name') or data.get('name') or data.get('op_type')
+    except (json.JSONDecodeError, IOError) as e:
+        logger.debug(f"Failed to parse {json_file}: {e}")
+        return None
+
+
+def _find_json_directory(result_root: Path) -> Optional[Path]:
+    """
+    Find directory containing operator JSON files.
+    
+    Searches for _opcompile directory first, then falls back to _debug directory.
+    """
+    # Try opcompile directory first
+    opcompile_dirs = [d for d in result_root.iterdir() if d.is_dir() and d.name.endswith("_opcompile")]
+    if opcompile_dirs:
+        compile_dir = get_compile_dir(opcompile_dirs[0])
+        if any(compile_dir.iterdir()):
+            logger.debug(f"Using compile directory: {compile_dir}")
+            return compile_dir
+        logger.debug(f"Static compilation skipped: no operators in {compile_dir}")
+        return None
+    
+    # Fallback to debug directory
+    debug_dirs = [d for d in result_root.iterdir() if d.is_dir() and d.name.endswith("_debug")]
+    if debug_dirs:
+        logger.debug(f"Using debug directory: {debug_dirs[0]}")
+        return debug_dirs[0]
+    
+    logger.debug("Cannot find JSON directory, skip op_compiler")
+    return None
+
+
+def _group_json_files_by_config(
+    json_files: List[Path],
+    op_core_config_map: Dict[str, CoreConfig]
+) -> Dict[CoreConfig, List[Path]]:
+    """
+    Group JSON files by their core configuration.
+    
+    A single JSON file can appear in multiple groups if the operator type
+    is used with different core configurations in the model.
+    """
+    groups: Dict[CoreConfig, List[Path]] = {}
+    
+    # Collect all unique configs used in the model
+    all_configs = set(op_core_config_map.values())
+    if not all_configs:
+        # No core config, use default for all
+        return {DEFAULT_CORE_CONFIG: list(json_files)}
+    
+    for json_file in json_files:
+        op_name = _get_op_name_from_json(json_file)
+        
+        # Find all configs that match this operator type
+        matched_configs = _find_all_matching_configs(op_name, op_core_config_map)
+        
+        if not matched_configs:
+            # No match, use default config
+            matched_configs = [DEFAULT_CORE_CONFIG]
+        
+        # Add this JSON file to all matched config groups
+        for config in matched_configs:
+            if config not in groups:
+                groups[config] = []
+            # Allow duplicates: same JSON in multiple groups
+            if json_file not in groups[config]:
+                groups[config].append(json_file)
+    
+    return groups
+
+
+def _create_group_directories(
+    groups: Dict[CoreConfig, List[Path]],
+    result_root: Path
+) -> Dict[CoreConfig, Path]:
+    """Create directories and copy JSON files for each core config group."""
+    config_to_dir: Dict[CoreConfig, Path] = {}
+    pid = os.getpid()
+    
+    for config, files in groups.items():
+        if not files:
+            continue
+        
+        group_dir = result_root / f"core_config_{config}" / f"{pid}_opcompile_{config}"
+        
+        try:
+            group_dir.mkdir(parents=True, exist_ok=True)
+            for json_file in files:
+                shutil.copy2(json_file, group_dir / json_file.name)
+            config_to_dir[config] = group_dir
+            logger.debug(f"Created group for {config} with {len(files)} operators")
+        except (PermissionError, OSError) as e:
+            logger.warning(f"Failed to create group for {config}: {e}")
+    
+    return config_to_dir
+
+
+# =============================================================================
+# Compilation Functions
+# =============================================================================
 
 def _run_op_compiler(
     input_dir: Path,
@@ -75,88 +266,48 @@ def _run_op_compiler(
         return False
 
 
-def _get_op_name_from_json(json_file: Path) -> Optional[str]:
-    """Extract operator name from JSON file."""
-    try:
-        with open(json_file, 'r') as f:
-            data = json.load(f)
-        return data.get('op_name') or data.get('name') or data.get('op_type')
-    except (json.JSONDecodeError, IOError) as e:
-        logger.debug(f"Failed to parse {json_file}: {e}")
-        return None
-
-
-def _match_op_to_config(
-    op_name: str,
-    op_core_config_map: Dict[str, CoreConfig]
-) -> Optional[CoreConfig]:
-    """
-    Match operator name to core configuration.
-    
-    Uses case-insensitive partial matching since JSON op names and FX node names
-    may differ (e.g., "Add" vs "add_1").
-    """
-    if not op_name:
-        return None
-    
-    op_lower = op_name.lower()
-    
-    # Direct match
-    if op_name in op_core_config_map:
-        return op_core_config_map[op_name]
-    
-    # Partial match
-    for node_name, config in op_core_config_map.items():
-        node_lower = node_name.lower()
-        if op_lower in node_lower or node_lower in op_lower:
-            return config
-    
-    return None
-
-
-def _group_json_files_by_config(
+def _compile_with_core_config(
     json_files: List[Path],
-    op_core_config_map: Dict[str, CoreConfig]
-) -> Dict[CoreConfig, List[Path]]:
-    """Group JSON files by their core configuration."""
-    groups: Dict[CoreConfig, List[Path]] = {}
-    
-    for json_file in json_files:
-        op_name = _get_op_name_from_json(json_file)
-        config = _match_op_to_config(op_name, op_core_config_map) or DEFAULT_CORE_CONFIG
-        
-        if config not in groups:
-            groups[config] = []
-        groups[config].append(json_file)
-    
-    return groups
-
-
-def _create_group_directories(
-    groups: Dict[CoreConfig, List[Path]],
+    op_core_config_map: Dict[str, CoreConfig],
     result_root: Path
-) -> Dict[CoreConfig, Path]:
-    """Create directories and copy files for each group."""
-    config_to_dir: Dict[CoreConfig, Path] = {}
-    pid = os.getpid()
+) -> None:
+    """
+    Compile operators grouped by core configuration.
     
-    for config, files in groups.items():
-        if not files:
-            continue
-        
-        group_dir = result_root / f"core_config_{config}" / f"{pid}_opcompile_{config}"
-        
-        try:
-            group_dir.mkdir(parents=True, exist_ok=True)
-            for json_file in files:
-                shutil.copy2(json_file, group_dir / json_file.name)
-            config_to_dir[config] = group_dir
-            logger.debug(f"Created group for {config} with {len(files)} operators")
-        except (PermissionError, OSError) as e:
-            logger.warning(f"Failed to create group for {config}: {e}")
+    Groups JSON files by their core config, creates separate directories,
+    and calls op_compiler for each group with the appropriate core parameters.
+    """
+    # Group files by config
+    groups = _group_json_files_by_config(json_files, op_core_config_map)
+    if not groups:
+        logger.debug("No groups created, using default compile")
+        _run_op_compiler(json_files[0].parent, result_root)
+        return
     
-    return config_to_dir
+    logger.debug(f"Grouped operators into {len(groups)} core configuration(s)")
+    
+    # Create directories and copy files
+    config_to_dir = _create_group_directories(groups, result_root)
+    if not config_to_dir:
+        logger.warning("Failed to create any group directories")
+        return
+    
+    # Compile each group
+    compile_success = False
+    for config, group_dir in config_to_dir.items():
+        output_dir = result_root / f"output_{config}"
+        output_dir.mkdir(exist_ok=True)
+        
+        if _run_op_compiler(group_dir, output_dir, config):
+            compile_success = True
+    
+    if not compile_success:
+        logger.warning("All core config groups failed to compile")
 
+
+# =============================================================================
+# Installation Functions
+# =============================================================================
 
 def _is_package_installed(install_dir: Path) -> bool:
     """Check if a static kernel package is already installed."""
@@ -208,45 +359,6 @@ def compile_static_kernel(fx_func, *args, build_dir=None, **kwargs):
 
     # 5. Install static kernel packages
     install_and_sync_run_pkgs(result_root)
-
-
-def _extract_core_config_map(fx_func) -> Dict[str, CoreConfig]:
-    """Extract core configuration map from FX Graph metadata."""
-    if not isinstance(fx_func, torch.fx.GraphModule):
-        return {}
-    
-    raw_map = fx_func.meta.get('_op_core_config_map')
-    if not raw_map:
-        return {}
-    
-    config_map = {
-        name: CoreConfig(aicore_num=cfg[0], vectorcore_num=cfg[1])
-        for name, cfg in raw_map.items()
-    }
-    logger.debug(f"Found {len(config_map)} operator core configurations")
-    return config_map
-
-
-def _find_json_directory(result_root: Path) -> Optional[Path]:
-    """Find directory containing operator JSON files."""
-    # Try opcompile directory first
-    opcompile_dirs = [d for d in result_root.iterdir() if d.is_dir() and d.name.endswith("_opcompile")]
-    if opcompile_dirs:
-        compile_dir = get_compile_dir(opcompile_dirs[0])
-        if any(compile_dir.iterdir()):
-            logger.debug(f"Using compile directory: {compile_dir}")
-            return compile_dir
-        logger.debug(f"Static compilation skipped: no operators in {compile_dir}")
-        return None
-    
-    # Fallback to debug directory
-    debug_dirs = [d for d in result_root.iterdir() if d.is_dir() and d.name.endswith("_debug")]
-    if debug_dirs:
-        logger.debug(f"Using debug directory: {debug_dirs[0]}")
-        return debug_dirs[0]
-    
-    logger.debug("Cannot find JSON directory, skip op_compiler")
-    return None
 
 
 def _compile_with_core_config(
@@ -420,37 +532,53 @@ def destroy_local_gloo_groups():
 
 @debug_time(phase_name="[static kernel] install static kernel run pkgs")
 def install_and_sync_run_pkgs(result_root: Path):
+    """
+    Install static kernel packages and synchronize across distributed processes.
+    
+    In multi-card scenarios, only local_rank 0 on each node performs installation
+    to avoid race conditions. All ranks synchronize before reloading kernels.
+    """
     # 1. 检查是多卡还是单卡
+    # Single card mode
     if _is_single_card():
-        logger.debug("single card")
+        logger.debug("Single card: installing static kernel packages")
         _install_run_packages(result_root)
         _reselect_static_kernel()
         return
 
     # 2. 进入多卡流程
+    # Multi-card mode
     rank = dist.get_rank()
+    local_world_size = int(os.environ.get("LOCAL_WORLD_SIZE", 1))
+    local_rank = rank % local_world_size
     gloo_group = _get_local_gloo_group()
 
-    logger.debug(f"Rank {rank}: start installing static kernel .run packages")
-    _install_run_packages(result_root, rank)
+    # Only local_rank 0 on each node installs to avoid race conditions
+    if local_rank == 0:
+        logger.debug(f"Rank {rank} (local leader): installing static kernel packages")
+        _install_run_packages(result_root, rank)
+    else:
+        logger.debug(f"Rank {rank}: waiting for local leader to complete installation")
 
     # 3. barrier 等待所有安装完
-    logger.debug(f"Rank {rank}: barrier after install (Gloo)")
+    # Barrier: wait for installation to complete
     dist.barrier(group=gloo_group)
 
     # 4. 所有 rank 执行 reselect
-    logger.debug(f"Rank {rank}: start reselecting static kernel")
+    # All ranks reload static kernels
+    logger.debug(f"Rank {rank}: reloading static kernels")
     _reselect_static_kernel(rank)
 
     # 5. barrier 等待所有 reselect 完
-    logger.debug(f"Rank {rank}: barrier after reselect (Gloo)")
+    # Barrier: wait for all ranks to reload
     dist.barrier(group=gloo_group)
 
     # 6. 通信完成后销毁本地 gloo 分组，释放资源，防止重复创建
+    # Cleanup gloo groups
     try:
         destroy_local_gloo_groups()
     except Exception as e:
-        logger.warning(f"failed to destroy local gloo groups after install_and_sync_run_pkgs: {e}")
+        logger.warning(f"Rank {rank}: failed to destroy local gloo groups: {e}")
 
 
 def save_uninstall_info(filename: str):
