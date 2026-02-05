@@ -45,3 +45,8 @@ def wait(tensors: list):
 
 def record():
     return _record()
+
+
+# 用于patch dynamo处理record_stream入图
+def record_stream(self, s):
+    pass

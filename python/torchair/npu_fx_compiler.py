@@ -53,8 +53,10 @@ from torchair._utils.error_code import pretty_error_msg
 from torchair._utils.graph_transform_observer import GraphTransformObserver, dump_fx_safety, \
     wrap_compiler_phase, DebugContext, get_phase_path
 from torchair._utils.graph_utils import debug_compare_fx_graphs
+from torchair._utils.patch_dynamo import patch_dynamo_stream_event
 from torchair.inference._gear_utils import get_dim_gears, set_dim_gears, guard_gears_shape
 from torchair.patterns.pattern_util import _apply_pattern_passes
+from torchair._acl_concrete_graph.replace_stream_event import replace_stream_event_pass
 
 aten = torch.ops.aten
 
@@ -897,6 +899,7 @@ def get_npu_backend(*, compiler_config: CompilerConfig = None, custom_decomposit
 
     # 使用公共的 Decompose 合并逻辑
     decompositions = _get_merged_decompositions(compiler_config, custom_decompositions)
+    patch_dynamo_stream_event()
 
     return functools.partial(_npu_backend, compiler_config=compiler_config, decompositions=decompositions)
 
@@ -926,9 +929,12 @@ def _compile_graph_with_aot(gm: torch.fx.GraphModule,
     if decompositions is None:
         decompositions = {}
     # 1. Debug: Dump Dynamo output graph if enabled
-    if os.getenv("TORCH_COMPILE_DEBUG", "0") == "1":
-        folder_path = DebugContext.next_path()
-        dump_fx_safety(gm, os.path.join(folder_path, "dynamo_out_graph.txt"))
+    _dump_graph(gm, "dynamo_out_graph.txt")
+
+    # 1.1 replace torch.npu.Event and stream if need
+    if compiler_config.mode.value == "reduce-overhead":
+        gm = replace_stream_event_pass(gm)
+        _dump_graph(gm, "dynamo_out_after_replace_stream_graph.txt")   
 
     # 2. Prepare common attributes
     num_example_inputs = len(example_inputs)
@@ -991,6 +997,12 @@ def _compile_graph_with_aot(gm: torch.fx.GraphModule,
 
     # 6. Unified AOT Call
     return aot_module_simplified(gm, example_inputs, **aot_kwargs)
+
+
+def _dump_graph(gm, graph_name):
+    if os.getenv("TORCH_COMPILE_DEBUG", "0") == "1":
+        folder_path = DebugContext.next_path()
+        dump_fx_safety(gm, os.path.join(folder_path, graph_name))
 
 
 def _dump_run_codegen(py_code: str):
