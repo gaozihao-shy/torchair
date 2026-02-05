@@ -687,22 +687,51 @@ def replace_core_limit_nodes(gm: torch.fx.GraphModule, config: CompilerConfig):
     # record original state of current stream, revert when exit core limit scope
     core_limit_stack = []
     enable_core_limit = False
+    # current core config (aicore_num, vectorcore_num)
+    current_core_config = None
+    # Build op_core_config_map directly: node_name -> (aicore_num, vectorcore_num) tuple
+    op_core_config_map = {}
 
     for node in gm.graph.nodes:
         if str(node.target) == "air.scope_enter.default":
-            _core_limit_handle_scope_enter(node, gm, core_limit_stack, scope_enter_stack)
+            new_core_config = _core_limit_handle_scope_enter(node, gm, core_limit_stack, scope_enter_stack)
+            if new_core_config is not None:
+                current_core_config = new_core_config
         elif str(node.target) == "air.scope_exit.default":
-            _core_limit_handle_scope_exit(node, gm, core_limit_stack, scope_enter_stack)
+            exited_scope = _core_limit_handle_scope_exit(node, gm, core_limit_stack, scope_enter_stack)
+            if exited_scope in ("core_limit", "stream_switch"):
+                # Restore previous core config from stack or reset to None
+                if core_limit_stack:
+                    _, _, _, aicore_num, vectorcore_num = core_limit_stack[-1]
+                    current_core_config = (aicore_num, vectorcore_num)
+                else:
+                    current_core_config = None
+        else:
+            # Record core config for operator nodes within core limit scope
+            if current_core_config is not None and node.op in ('call_function', 'call_method'):
+                # Store as tuple (aicore_num, vectorcore_num) directly
+                op_core_config_map[node.name] = current_core_config
+        
         if not enable_core_limit and core_limit_stack:
             enable_core_limit = True
-    enable_static_shape_kernel = config.experimental_config.aclgraph._aclnn_static_shape_kernel
-    if enable_core_limit and enable_static_shape_kernel:
-        config.experimental_config.aclgraph._aclnn_static_shape_kernel = False
-        warnings.warn('When both static shape kernel and core limit are enabled, '
-                      'only core limit will take effect, static shape kernel will be disabled.')
+    
+    # Store op_core_config_map in GraphModule.meta for static kernel compilation
+    # Using meta dict is safer than custom attributes (survives some graph transforms)
+    # Format: {node_name: (aicore_num, vectorcore_num)}
+    if op_core_config_map:
+        gm.meta['_op_core_config_map'] = op_core_config_map
+    
+    # Note: static shape kernel and core limit can now be enabled simultaneously.
+    # The compile_static_kernel function will group operators by core config and compile them separately.
 
 
 def _core_limit_handle_scope_enter(node: torch.fx.Node, gm: torch.fx.GraphModule, core_limit_stack: List, scope_enter_stack: List):
+    """
+    Handle scope_enter node for core limit.
+    
+    Returns:
+        Tuple of (aicore_num, vectorcore_num) if entering a core limit scope, None otherwise.
+    """
     core_limit_label = ["_op_aicore_num", "_op_vectorcore_num"]
     stream_switch_label = ["_user_stream_label", "_user_stream_priority"]
     if node.args[0] == core_limit_label:
@@ -721,11 +750,12 @@ def _core_limit_handle_scope_enter(node: torch.fx.Node, gm: torch.fx.GraphModule
         # record current stream, original core states for rolling back
         core_limit_stack.append([stream_node, aicore_num_node, vectorcore_num_node, aicore_num, vectorcore_num])
         scope_enter_stack.append("core_limit")
+        return (aicore_num, vectorcore_num)
     elif node.args[0] == stream_switch_label:
         # do nothing if current stream switch is not within a core limit scope
         if not core_limit_stack:
             scope_enter_stack.append("other")
-            return
+            return None
         # use core configuration from last core limit scope
         _, _, _, last_aicore_num, last_vectorcore_num = core_limit_stack[-1]
         # stream switch scope enter node need to be retained
@@ -739,15 +769,23 @@ def _core_limit_handle_scope_enter(node: torch.fx.Node, gm: torch.fx.GraphModule
             aicore_num_node = gm.graph.call_function(operator.getitem, args=(core_get_node, 'cube_core_num'))
         core_limit_stack.append([stream_node, aicore_num_node, vectorcore_num_node, last_aicore_num, last_vectorcore_num])
         scope_enter_stack.append("stream_switch")
+        return (last_aicore_num, last_vectorcore_num)
     else:
         # still push current scope enter into stack to match forward scope exits
         scope_enter_stack.append("other")
+        return None
 
 
 def _core_limit_handle_scope_exit(node: torch.fx.Node, gm: torch.fx.GraphModule, core_limit_stack: List, scope_enter_stack: List):
+    """
+    Handle scope_exit node for core limit.
+    
+    Returns:
+        The type of scope that was exited: "core_limit", "stream_switch", or "other".
+    """
     last_scope_enter_op = scope_enter_stack.pop()
     if last_scope_enter_op == "other":
-        return
+        return "other"
     # retrieve current stream, original core states when exit scope
     cur_stream, original_aicore_num, original_vectorcore_num, _, _ = core_limit_stack.pop()
     with gm.graph.inserting_after(node):
@@ -755,6 +793,7 @@ def _core_limit_handle_scope_exit(node: torch.fx.Node, gm: torch.fx.GraphModule,
     if last_scope_enter_op == "core_limit":
         node.replace_all_uses_with(core_set_node)
         gm.graph.erase_node(node)
+    return last_scope_enter_op
 
 
 def reinplace_with_multi_stream_check(gm, *sample_args):

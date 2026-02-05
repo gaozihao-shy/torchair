@@ -1,7 +1,10 @@
 import os
+import json
 import warnings
 import subprocess
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Dict, List, Optional, Any
 import datetime
 import hashlib 
 import shutil 
@@ -18,60 +21,264 @@ _local_gloo_groups = None
 _compiled_op_set = set()
 
 
+@dataclass(frozen=True)
+class CoreConfig:
+    """Core configuration for operators (immutable, hashable)."""
+    aicore_num: int
+    vectorcore_num: int
+    
+    def __str__(self) -> str:
+        return f"aicore{self.aicore_num}_vectorcore{self.vectorcore_num}"
+
+
+# Default values
+DEFAULT_CORE_CONFIG = CoreConfig(aicore_num=24, vectorcore_num=48)
+
+
+def _run_op_compiler(
+    input_dir: Path,
+    output_dir: Path,
+    core_config: Optional[CoreConfig] = None
+) -> bool:
+    """
+    Run op_compiler to compile static kernels.
+    
+    Args:
+        input_dir: Directory containing operator JSON files
+        output_dir: Directory for compilation output
+        core_config: Optional core configuration for compilation
+    
+    Returns:
+        bool: True if compilation succeeded, False otherwise
+    """
+    cmd = [
+        "op_compiler",
+        "-p", str(input_dir),
+        "-v", _torchair.GetSocName(),
+        "-l", "info",
+        "-j", _compute_opc_compile_jobs(),
+        "-o", str(output_dir),
+    ]
+    
+    if core_config is not None:
+        cmd.extend([
+            "--aicore-num", str(core_config.aicore_num),
+            "--vectorcore-num", str(core_config.vectorcore_num),
+        ])
+    
+    try:
+        res = static_compile(cmd)
+        logger.debug(f"op_compiler succeeded for {core_config or 'default'}: {res.stdout}")
+        return True
+    except subprocess.CalledProcessError as e:
+        logger.warning(f"op_compiler failed for {core_config or 'default'}: {e.stderr}")
+        return False
+
+
+def _get_op_name_from_json(json_file: Path) -> Optional[str]:
+    """Extract operator name from JSON file."""
+    try:
+        with open(json_file, 'r') as f:
+            data = json.load(f)
+        return data.get('op_name') or data.get('name') or data.get('op_type')
+    except (json.JSONDecodeError, IOError) as e:
+        logger.debug(f"Failed to parse {json_file}: {e}")
+        return None
+
+
+def _match_op_to_config(
+    op_name: str,
+    op_core_config_map: Dict[str, CoreConfig]
+) -> Optional[CoreConfig]:
+    """
+    Match operator name to core configuration.
+    
+    Uses case-insensitive partial matching since JSON op names and FX node names
+    may differ (e.g., "Add" vs "add_1").
+    """
+    if not op_name:
+        return None
+    
+    op_lower = op_name.lower()
+    
+    # Direct match
+    if op_name in op_core_config_map:
+        return op_core_config_map[op_name]
+    
+    # Partial match
+    for node_name, config in op_core_config_map.items():
+        node_lower = node_name.lower()
+        if op_lower in node_lower or node_lower in op_lower:
+            return config
+    
+    return None
+
+
+def _group_json_files_by_config(
+    json_files: List[Path],
+    op_core_config_map: Dict[str, CoreConfig]
+) -> Dict[CoreConfig, List[Path]]:
+    """Group JSON files by their core configuration."""
+    groups: Dict[CoreConfig, List[Path]] = {}
+    
+    for json_file in json_files:
+        op_name = _get_op_name_from_json(json_file)
+        config = _match_op_to_config(op_name, op_core_config_map) or DEFAULT_CORE_CONFIG
+        
+        if config not in groups:
+            groups[config] = []
+        groups[config].append(json_file)
+    
+    return groups
+
+
+def _create_group_directories(
+    groups: Dict[CoreConfig, List[Path]],
+    result_root: Path
+) -> Dict[CoreConfig, Path]:
+    """Create directories and copy files for each group."""
+    config_to_dir: Dict[CoreConfig, Path] = {}
+    pid = os.getpid()
+    
+    for config, files in groups.items():
+        if not files:
+            continue
+        
+        group_dir = result_root / f"core_config_{config}" / f"{pid}_opcompile_{config}"
+        
+        try:
+            group_dir.mkdir(parents=True, exist_ok=True)
+            for json_file in files:
+                shutil.copy2(json_file, group_dir / json_file.name)
+            config_to_dir[config] = group_dir
+            logger.debug(f"Created group for {config} with {len(files)} operators")
+        except (PermissionError, OSError) as e:
+            logger.warning(f"Failed to create group for {config}: {e}")
+    
+    return config_to_dir
+
+
+def _is_package_installed(install_dir: Path) -> bool:
+    """Check if a static kernel package is already installed."""
+    try:
+        return install_dir.exists() and any(install_dir.iterdir())
+    except (PermissionError, OSError):
+        return False
+
+
 def compile_static_kernel(fx_func, *args, build_dir=None, **kwargs):
+    """
+    Compile static kernels for operators in FX Graph.
+    
+    Supports grouping operators by core configuration when limit_core_num is used.
+    """
     if not _is_single_card() and "LOCAL_WORLD_SIZE" not in os.environ:
         warnings.warn(
-        "Environment variables 'LOCAL_WORLD_SIZE' is not set in a multi-card context. "
-        "As a result, the static kernel feature will be disabled. "
-        "To resolve this, please either launch the process via torchrun,"
-        "or manually configure the 'LOCAL_WORLD_SIZE' environment variables. "
+            "Environment variables 'LOCAL_WORLD_SIZE' is not set in a multi-card context. "
+            "As a result, the static kernel feature will be disabled. "
+            "To resolve this, please either launch the process via torchrun,"
+            "or manually configure the 'LOCAL_WORLD_SIZE' environment variables."
         )
         return
 
     warnings.warn("Starting static kernel compilation")
     result_root = safe_resolve_output_dir(build_dir)
 
-    # 1.执行单算子，用于生成算子信息json
+    # 1. Get core config map from FX Graph (set by replace_core_limit_nodes)
+    op_core_config_map = _extract_core_config_map(fx_func)
+
+    # 2. Execute operators to generate JSON files
     _fx_func_run(args, fx_func, kwargs, result_root)
 
-    opcompile_dirs = [d for d in result_root.iterdir() if d.is_dir() and d.name.endswith("_opcompile")]
-    if opcompile_dirs:
-        compile_dir = get_compile_dir(opcompile_dirs[0])
-        if not any(compile_dir.iterdir()):
-            logger.debug(f"Static compilation skipped: no operators in {compile_dir}")
-            return
-        chosen_dir = compile_dir
-        logger.debug(f"Using compile directory: {chosen_dir}")
-    else:
-        debug_dirs = [d for d in result_root.iterdir() if d.is_dir() and d.name.endswith("_debug")]
-        if not debug_dirs:
-            logger.debug("Can not find json of ops, do not execute op_compiler")
-            return
-        chosen_dir = debug_dirs[0]
-        logger.debug(f"Using debug directory: {chosen_dir}")
+    # 3. Find JSON directory
+    chosen_dir = _find_json_directory(result_root)
+    if chosen_dir is None:
+        return
+    
     json_files = list(chosen_dir.glob("*.json"))
     if not json_files:
         logger.debug(f"No JSON files in {chosen_dir}, skip op_compiler")
         return
 
-    # 2.开始静态编译
-    cmd = [
-        "op_compiler",
-        "-p", str(chosen_dir),
-        "-v", _torchair.GetSocName(),
-        "-l", "info",
-        "-j", _compute_opc_compile_jobs(),
-        "-o", str(result_root),
-    ]
-    try:
-        res = static_compile(cmd)
-        logger.debug(f"execute op_compiler, msg: {res.stdout}")
-    except subprocess.CalledProcessError as e:
-        logger.warning(f"execute op_compiler error, msg: {e.stderr}")
-        return
+    # 4. Compile (with or without core config grouping)
+    if op_core_config_map:
+        _compile_with_core_config(json_files, op_core_config_map, result_root)
+    else:
+        _run_op_compiler(chosen_dir, result_root)
 
-    # 3.安装静态kernel run包
+    # 5. Install static kernel packages
     install_and_sync_run_pkgs(result_root)
+
+
+def _extract_core_config_map(fx_func) -> Dict[str, CoreConfig]:
+    """Extract core configuration map from FX Graph metadata."""
+    if not isinstance(fx_func, torch.fx.GraphModule):
+        return {}
+    
+    raw_map = fx_func.meta.get('_op_core_config_map')
+    if not raw_map:
+        return {}
+    
+    config_map = {
+        name: CoreConfig(aicore_num=cfg[0], vectorcore_num=cfg[1])
+        for name, cfg in raw_map.items()
+    }
+    logger.debug(f"Found {len(config_map)} operator core configurations")
+    return config_map
+
+
+def _find_json_directory(result_root: Path) -> Optional[Path]:
+    """Find directory containing operator JSON files."""
+    # Try opcompile directory first
+    opcompile_dirs = [d for d in result_root.iterdir() if d.is_dir() and d.name.endswith("_opcompile")]
+    if opcompile_dirs:
+        compile_dir = get_compile_dir(opcompile_dirs[0])
+        if any(compile_dir.iterdir()):
+            logger.debug(f"Using compile directory: {compile_dir}")
+            return compile_dir
+        logger.debug(f"Static compilation skipped: no operators in {compile_dir}")
+        return None
+    
+    # Fallback to debug directory
+    debug_dirs = [d for d in result_root.iterdir() if d.is_dir() and d.name.endswith("_debug")]
+    if debug_dirs:
+        logger.debug(f"Using debug directory: {debug_dirs[0]}")
+        return debug_dirs[0]
+    
+    logger.debug("Cannot find JSON directory, skip op_compiler")
+    return None
+
+
+def _compile_with_core_config(
+    json_files: List[Path],
+    op_core_config_map: Dict[str, CoreConfig],
+    result_root: Path
+) -> None:
+    """Compile operators grouped by core configuration."""
+    # Group files by config
+    groups = _group_json_files_by_config(json_files, op_core_config_map)
+    if not groups:
+        logger.debug("No groups created, using default compile")
+        _run_op_compiler(json_files[0].parent, result_root)
+        return
+    
+    # Create directories and copy files
+    config_to_dir = _create_group_directories(groups, result_root)
+    if not config_to_dir:
+        logger.warning("Failed to create any group directories")
+        return
+    
+    # Compile each group
+    compile_success = False
+    for config, group_dir in config_to_dir.items():
+        output_dir = result_root / f"output_{config}"
+        output_dir.mkdir(exist_ok=True)
+        
+        if _run_op_compiler(group_dir, output_dir, config):
+            compile_success = True
+    
+    if not compile_success:
+        logger.warning("All core config groups failed to compile")
 
 
 @debug_time(phase_name="[static kernel] static compile")
@@ -106,18 +313,39 @@ def _is_single_card() -> bool:
 
 
 def _install_run_packages(result_root: Path, rank: int = None):
-    run_pkgs = list(result_root.glob("*.run"))
+    # Recursively find all .run packages in result_root and subdirectories
+    run_pkgs = list(result_root.glob("**/*.run"))
     prefix = f"Rank {rank}: " if rank is not None else ""
+    
     if not run_pkgs:
         logger.debug(f"{prefix}no static kernel run packages to install")
         return
 
+    # Get installation base path for checking if already installed
+    ascend_home_str = os.environ.get("ASCEND_HOME_PATH", "")
+    install_base: Optional[Path] = None
+    if ascend_home_str:
+        ascend_home = Path(ascend_home_str)
+        if ascend_home.exists():
+            install_base = ascend_home.parent / "opp" / "static_kernel" / "ai_core"
+
     for run_pkg in run_pkgs:
         filename = run_pkg.name
+        package_name = run_pkg.stem  # Remove .run suffix
+        
+        # Check if package is already installed (incremental installation support)
+        if install_base is not None:
+            install_dir = install_base / package_name
+            if _is_package_installed(install_dir):
+                logger.debug(f"{prefix}{package_name} already installed, skipping installation")
+                save_uninstall_info(package_name)  # Still record for uninstall
+                continue
+        
+        # Execute installation
         try:
             res = subprocess.run([str(run_pkg)], check=True, capture_output=True, text=True)
             logger.debug(f"{prefix}{filename} install success, msg: {res.stdout}")
-            save_uninstall_info(filename[:-4])
+            save_uninstall_info(package_name)
         except subprocess.CalledProcessError as e:
             logger.warning(f"{prefix}{filename} install failed, msg: {e.stderr}")
 
