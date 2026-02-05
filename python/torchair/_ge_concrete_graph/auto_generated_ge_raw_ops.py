@@ -78047,6 +78047,98 @@ def AllGatherMatmulV2(x1: Tensor, x2: Tensor, bias: Optional[Tensor], x1_scale: 
     return y, gather_out, amax_out
 
 
+
+# This api is auto-generated from IR AddRmsNormDynamicQuantAllGatherQbmm
+@auto_convert_to_tensor([False, False, False, False, False, False, False, False], [False, False, False, False, False, False, False, True])
+def AddRmsNormDynamicQuantAllGatherQbmm(x1: Tensor,
+                                        x2: Tensor,
+                                        residual: Tensor,
+                                        y:Tensor,
+                                        gamma:Tensor,
+                                        scale:Tensor,
+                                        smooth_scale:Tensor,
+                                        bias: Tensor,
+                                        *,
+                                        group: str,
+                                        rank_size: int = 0,
+                                        transpose_x2: bool = True,
+                                        dtype: int = 0,
+                                        residual_norm_mode: int = 0,
+                                        dependencies=[],
+                                        node_name=None):
+    """
+    REG_OP(AddRmsNormDynamicQuantAllGatherQbmm)\n
+    .INPUT(x1, TensorType({DT_BF16}))\n
+    .INPUT(x2, TensorType({DT_INT8}))\n
+    .INPUT(residual, TensorType({DT_BF16}))\n
+    .INPUT(y, TensorType({DT_BF16}))\n
+    .INPUT(gamma, TensorType({DT_FLOAT}))\n
+    .INPUT(scale, TensorType({DT_BF16}))\n
+    .INPUT(smooth_scale, TensorType({DT_FLOAT}))\n
+    .INPUT(bias, TensorType({DT_BF16}))\n
+    .OUTPUT(output, TensorType({DT_BF16}))\n
+    .OUTPUT(z, TensorType({DT_BF16}))\n
+    .REQUIRED_ATTR(group, String)\n
+    .ATTR(ranksize, Int, 0)\n
+    .ATTR(transpose_x2, Bool, false)\n
+    .ATTR(dtype, Int, 0)\n
+    .ATTR(residual_norm_mode, Int, 0)\n
+    .OP_END_FACTORY_REG(AddRmsNormDynamicQuantAllGatherQbmm)\n
+    """
+    op = get_default_ge_graph().op.add()
+    op.type = "AddRmsNormDynamicQuantAllGatherQbmm"
+    op.name = next_unique_name(node_name, "AddRmsNormDynamicQuantAllGatherQbmm")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    op.input.append(x1.tensor)
+    op.input_desc.add().CopyFrom(x1.desc)
+    op.input_desc[-1].name = "x1"
+    op.input.append(x2.tensor)
+    op.input_desc.add().CopyFrom(x2.desc)
+    op.input_desc[-1].name = "x2"
+    op.input.append(residual.tensor)
+    op.input_desc.add().CopyFrom(residual.desc)
+    op.input_desc[-1].name = "residual"
+    op.input.append(y.tensor)
+    op.input_desc.add().CopyFrom(y.desc)
+    op.input_desc[-1].name = "y"
+    op.input.append(gamma.tensor)
+    op.input_desc.add().CopyFrom(gamma.desc)
+    op.input_desc[-1].name = "gamma"
+    op.input.append(scale.tensor)
+    op.input_desc.add().CopyFrom(scale.desc)
+    op.input_desc[-1].name = "scale"
+    op.input.append(smooth_scale.tensor)
+    op.input_desc.add().CopyFrom(smooth_scale.desc)
+    op.input_desc[-1].name = "smooth_scale"
+    op.input.append(bias.tensor)
+    op.input_desc.add().CopyFrom(bias.desc)
+    op.input_desc[-1].name = "bias"
+
+    # process attrs
+    op.attr["group"].s = compat_as_bytes(group)
+    op.attr["rank_size"].i = rank_size
+    op.attr["transpose_x2"].b = transpose_x2
+    op.attr["dtype"].i = dtype
+    op.attr["residual_norm_mode"].i = residual_norm_mode
+
+    # process outputs
+    output_index = 0
+    op.output_desc.add().name = "output"
+    output = Tensor(op, output_index)
+    output_index += 1
+    op.output_desc.add().name = "z"
+    z = Tensor(op, output_index)
+    output_index += 1
+
+
+    return y, z
+
+
 # This api is auto-generated from IR WeightQuantBatchMatmulV2
 @auto_convert_to_tensor([False, False, False, False, False, False, False],
                         [False, False, False, True, True, True, True])
