@@ -7,6 +7,7 @@ import shutil
 import torch
 import torch_npu
 import torchair
+from torch._subclasses.fake_tensor import FakeTensorMode
 from torchair.configs.compiler_config import CompilerConfig
 from torchair.core.utils import logger
 
@@ -1914,6 +1915,32 @@ class AclgraphTest(unittest.TestCase):
 
         x1, x2, gamma, scales, zero_points = self.get_quant_input(16, torch.bfloat16, torch.bfloat16, torch.bfloat16)
         compile_model(x1, x2, gamma, scales, zero_points)
+
+    @unittest.skipIf(torch.__version__ < "2.7", "pattern_fusion_pass skip_duplicates is unsupported when torch < 2.7")
+    def test_pattern_pass_addrmsnorm_quant_skip_duplicates(self):
+        def f(x1, x2):
+            return x1 + x2
+        def search_fn(x1, x2, gamma, scales, zero_points, epsilon, dtype):
+            y, _, x_out = torch.ops.npu.npu_add_rms_norm.default(x1, x2, gamma, epsilon)
+            y_out = torch.ops.npu.npu_quantize.default(y, scales, zero_points=zero_points, dtype=dtype, axis=-1)
+            return y_out, x_out
+
+        def replace_fn(x1, x2, gamma, scales, zero_points, epsilon, _):
+            y1, _, x_out = torch.ops.npu.npu_add_rms_norm_quant.default(x1, x2, gamma, scales, zero_points, axis=-1, epsilon=epsilon)
+            return y1, x_out
+
+        fake_mode = FakeTensorMode()
+        with fake_mode:
+            # sizes/values don't actually matter for initial trace
+            # once we get a possible match we re-trace with the actual values and verify the match still holds
+            torchair.patterns.register_replacement(
+                search_fn=search_fn,
+                replace_fn=replace_fn,
+                example_inputs=self.get_quant_input(16, torch.bfloat16, torch.bfloat16, torch.bfloat16),
+                scalar_workaround={"epsilon": 2e-6, "dtype": 1},
+                skip_duplicates=True
+        )
+        torch.compile(f, backend="npugraph_ex", fullgraph=True, dynamic=True)
 
 
 if __name__ == '__main__':
