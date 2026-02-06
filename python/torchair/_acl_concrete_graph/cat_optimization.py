@@ -1,7 +1,7 @@
 import torch
 from torch.fx import GraphModule
 from torchair.core.utils import logger
-from typing import List, Optional, Tuple, Any
+from typing import List, Optional, Tuple, Any, Dict, Set
 
 
 def _to_serializable(value: Any) -> Any:
@@ -31,17 +31,16 @@ def _has_out_variant(op_target) -> bool:
     return _get_out_variant(op_target) is not None
 
 
-def _get_event_ops() -> dict:
-    """Get available event operation targets.
+def _get_event_ops() -> Tuple[dict, Set]:
+    """Get available event operation targets and their target set for fast lookup.
 
-    Since cat optimization runs after apply_event_closure_with_multi_stream and
-    apply_event_record, the graph already contains all synchronization nodes:
-      - tagged_event_record/tagged_event_wait: inserted by apply_event_closure_with_multi_stream
-      - air.record/air.wait: from user code, with apply_event_record ensuring each
-        air.wait arg has a corresponding air.record
+    Returns:
+        Tuple of (ops_dict, ops_target_set):
+        - ops_dict: {key: op_target} mapping for each event type
+        - ops_target_set: set of all op targets for O(1) membership test
     """
     if not hasattr(torch.ops, 'air'):
-        return {}
+        return {}, set()
 
     air_ops = torch.ops.air
     ops = {}
@@ -50,28 +49,29 @@ def _get_event_ops() -> dict:
                       ('tagged_event_wait', 'tagged_wait')]:
         if hasattr(air_ops, name):
             ops[key] = getattr(air_ops, name).default
-    return ops
+    return ops, set(ops.values())
 
 
-def _is_event_op(node: torch.fx.Node, event_ops: dict) -> bool:
+def _is_event_op(node: torch.fx.Node, event_target_set: Set) -> bool:
     """Check if a node is an event synchronization operation."""
     return (node.op == 'call_function' and
-            event_ops and
-            node.target in event_ops.values())
+            event_target_set and
+            node.target in event_target_set)
 
 
 def _has_cross_stream_sync(prev_node: torch.fx.Node,
                            next_node: torch.fx.Node,
                            all_nodes: List[torch.fx.Node],
-                           node_to_idx: dict,
-                           event_ops: dict) -> bool:
+                           node_to_idx: Dict,
+                           event_ops: dict,
+                           event_target_set: Set) -> bool:
     """Check if there is valid synchronization ensuring prev_node completes before next_node.
 
     Two synchronization mechanisms are checked:
-    1. Tagged events: tagged_event_record on prev_stream -> tagged_event_wait on next_stream
-       (same tag, record after prev_node, wait before next_node).
-    2. User record/wait: air.wait on next_stream before next_node, referencing either prev_node
-       directly or an air.record on prev_stream after prev_node.
+    1. Tagged events: tagged_event_record on prev_stream paired with tagged_event_wait
+       on next_stream (same tag, record after prev_node, wait before next_node).
+    2. User record/wait: air.wait on next_stream before next_node, referencing an
+       air.record on prev_stream after prev_node.
     """
     prev_stream = prev_node.meta.get('stream_label')
     next_stream = next_node.meta.get('stream_label')
@@ -87,13 +87,14 @@ def _has_cross_stream_sync(prev_node: torch.fx.Node,
     search_start = min(prev_idx, next_idx)
     search_end = max(prev_idx, next_idx)
 
-    # Collect event nodes in range (search_start, search_end) exclusive
-    tagged_records = {}  # {tag: (node_idx, stream)}
+    # Phase 1: collect all event nodes in range (search_start, search_end) exclusive
+    tagged_records = {}  # {tag: [(node_idx, stream), ...]}
+    tagged_waits = {}    # {tag: [(node_idx, stream), ...]}
     record_nodes = {}    # {node: (node_idx, stream)}
     wait_nodes = []      # [(node_idx, wait_args, stream)]
 
     for node in all_nodes:
-        if not _is_event_op(node, event_ops):
+        if not _is_event_op(node, event_target_set):
             continue
         idx = node_to_idx.get(node, -1)
         if not (search_start < idx < search_end):
@@ -103,31 +104,34 @@ def _has_cross_stream_sync(prev_node: torch.fx.Node,
         target = node.target
 
         if target == event_ops.get('tagged_record') and node.args:
-            tagged_records[node.args[0]] = (idx, stream)
+            tagged_records.setdefault(node.args[0], []).append((idx, stream))
         elif target == event_ops.get('tagged_wait') and node.args:
-            tag = node.args[0]
-            if tag in tagged_records:
-                rec_idx, rec_stream = tagged_records[tag]
-                if (rec_stream == prev_stream and stream == next_stream and
-                        rec_idx > prev_idx and idx < next_idx):
-                    return True
+            tagged_waits.setdefault(node.args[0], []).append((idx, stream))
         elif target == event_ops.get('record'):
             record_nodes[node] = (idx, stream)
         elif target == event_ops.get('wait'):
             wait_args = node.args[0] if node.args else []
             wait_nodes.append((idx, wait_args, stream))
 
-    # Check user air.record/air.wait synchronization
+    # Phase 2: match tagged event pairs (record on prev_stream, wait on next_stream)
+    for tag, wait_list in tagged_waits.items():
+        if tag not in tagged_records:
+            continue
+        for rec_idx, rec_stream in tagged_records[tag]:
+            if rec_stream != prev_stream or rec_idx <= prev_idx:
+                continue
+            for wait_idx, wait_stream in wait_list:
+                if wait_stream == next_stream and wait_idx < next_idx:
+                    return True
+
+    # Phase 3: match user air.record/air.wait pairs
     for wait_idx, wait_args, wait_stream in wait_nodes:
         if wait_stream != next_stream or wait_idx >= next_idx or not wait_args:
             continue
         for arg in wait_args:
             if not isinstance(arg, torch.fx.Node):
                 continue
-            # Direct reference: wait([prev_node])
-            if arg == prev_node:
-                return True
-            # Indirect: wait([record_node]) where record is on prev_stream after prev_node
+            # wait references a record node on prev_stream after prev_node
             if arg in record_nodes:
                 rec_idx, rec_stream = record_nodes[arg]
                 if rec_stream == prev_stream and rec_idx > prev_idx:
@@ -137,7 +141,8 @@ def _has_cross_stream_sync(prev_node: torch.fx.Node,
 
 
 def _check_stream_safety(input_nodes: List[torch.fx.Node],
-                         gm: GraphModule) -> Tuple[bool, Optional[str]]:
+                         gm: GraphModule,
+                         node_to_idx: Dict) -> Tuple[bool, Optional[str]]:
     """Check if input nodes have safe stream configuration for cat optimization.
 
     Requirements:
@@ -152,7 +157,6 @@ def _check_stream_safety(input_nodes: List[torch.fx.Node],
 
     streams = [node.meta.get('stream_label') for node in input_nodes]
     unique_streams = set(streams)
-    node_to_idx = {node: idx for idx, node in enumerate(gm.graph.nodes)}
 
     # All inputs on the same stream: just verify they are in cat argument order
     if len(unique_streams) == 1:
@@ -164,7 +168,7 @@ def _check_stream_safety(input_nodes: List[torch.fx.Node],
         return True, None
 
     # Cross-stream: need event synchronization between adjacent inputs
-    event_ops = _get_event_ops()
+    event_ops, event_target_set = _get_event_ops()
     if not event_ops:
         return False, f"Cross-stream but event ops not available: streams={unique_streams}"
 
@@ -172,7 +176,7 @@ def _check_stream_safety(input_nodes: List[torch.fx.Node],
     min_idx, max_idx = min(input_indices), max(input_indices)
     all_nodes = list(gm.graph.nodes)[min_idx:max_idx + 1]
 
-    if not any(_is_event_op(n, event_ops) for n in all_nodes):
+    if not any(_is_event_op(n, event_target_set) for n in all_nodes):
         return False, f"Cross-stream without any event sync nodes: streams={unique_streams}"
 
     # Check each adjacent pair has valid synchronization
@@ -190,7 +194,7 @@ def _check_stream_safety(input_nodes: List[torch.fx.Node],
                           if range_start <= node_to_idx.get(n, -1) <= range_end]
 
         if not _has_cross_stream_sync(prev_node, next_node, nodes_in_range,
-                                      node_to_idx, event_ops):
+                                      node_to_idx, event_ops, event_target_set):
             return False, (f"No valid sync between {prev_node.name}(stream={streams[i]}) "
                            f"and {next_node.name}(stream={streams[i + 1]})")
 
@@ -198,7 +202,8 @@ def _check_stream_safety(input_nodes: List[torch.fx.Node],
 
 
 def _validate_cat_node(cat_node: torch.fx.Node,
-                       gm: GraphModule) -> Tuple[bool, Optional[str]]:
+                       gm: GraphModule,
+                       node_to_idx: Dict) -> Tuple[bool, Optional[str]]:
     """Validate if cat node can be optimized: dim=0, .out variant, shape compatible, stream safe."""
     if len(cat_node.args) < 1:
         return False, "Missing arguments"
@@ -229,7 +234,7 @@ def _validate_cat_node(cat_node: torch.fx.Node,
             if any(prev_shape[d] != curr_shape[d] for d in range(1, len(curr_shape))):
                 return False, "Shape mismatch on non-concat dimensions"
 
-    return _check_stream_safety(tensors, gm)
+    return _check_stream_safety(tensors, gm, node_to_idx)
 
 
 def _create_slice_node(gm: GraphModule, output_tensor: torch.fx.Node,
@@ -243,13 +248,14 @@ def _create_slice_node(gm: GraphModule, output_tensor: torch.fx.Node,
 
 def _create_out_op_node(gm: GraphModule, input_node: torch.fx.Node,
                         slice_node: torch.fx.Node) -> torch.fx.Node:
-    """Create op node with .out parameter."""
+    """Create op node with .out parameter, preserving original kwargs."""
     out_op = _get_out_variant(input_node.target)
-    if out_op is not None:
-        return gm.graph.call_function(out_op, args=input_node.args, kwargs={'out': slice_node})
+    # Merge original kwargs with 'out' parameter to preserve op-specific kwargs
+    # (e.g. alpha for aten.add, negative_slope for leaky_relu, etc.)
     kwargs = dict(input_node.kwargs) if input_node.kwargs else {}
     kwargs['out'] = slice_node
-    return gm.graph.call_function(input_node.target, args=input_node.args, kwargs=kwargs)
+    target = out_op if out_op is not None else input_node.target
+    return gm.graph.call_function(target, args=input_node.args, kwargs=kwargs)
 
 
 def optimize_cat_with_out_tensor(gm: GraphModule,
@@ -257,7 +263,7 @@ def optimize_cat_with_out_tensor(gm: GraphModule,
                                  config=None) -> GraphModule:
     """Optimize cat operations by pre-allocating output and using .out parameter.
 
-    MUST be called after apply_event_closure_with_multi_stream and apply_event_record
+    Should be called after apply_event_closure_with_multi_stream and apply_event_record
     so that all synchronization nodes are present for stream safety validation.
     """
     cat_nodes = [n for n in gm.graph.nodes
@@ -273,9 +279,10 @@ def optimize_cat_with_out_tensor(gm: GraphModule,
     logger.debug(f"[Cat Optimization] Found {len(cat_nodes)} cat node(s)")
 
     optimized_count = 0
+    node_to_idx = {node: idx for idx, node in enumerate(gm.graph.nodes)}
 
     for cat_node in cat_nodes:
-        can_opt, reason = _validate_cat_node(cat_node, gm)
+        can_opt, reason = _validate_cat_node(cat_node, gm, node_to_idx)
         if not can_opt:
             logger.debug(f"Skip {cat_node.name}: {reason}")
             continue
@@ -296,8 +303,10 @@ def optimize_cat_with_out_tensor(gm: GraphModule,
                     'memory_format': None
                 }
             )
+
         offset = 0
         replacement_map = {}
+        # Rebuild index after inserting output_tensor
         node_to_idx = {node: idx for idx, node in enumerate(gm.graph.nodes)}
         output_idx = node_to_idx.get(output_tensor, -1)
         for i, input_node in enumerate(tensors):
@@ -326,6 +335,8 @@ def optimize_cat_with_out_tensor(gm: GraphModule,
                 node.meta.clear()
                 gm.graph.erase_node(node)
 
+        # Rebuild index after graph modifications for the next cat_node iteration
+        node_to_idx = {node: idx for idx, node in enumerate(gm.graph.nodes)}
         optimized_count += 1
 
     if optimized_count > 0:
