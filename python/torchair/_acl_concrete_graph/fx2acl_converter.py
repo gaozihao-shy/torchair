@@ -230,11 +230,6 @@ class AclConcreteGraph(ConcreteGraphBase):
             # by the time a subsequent aclgraph executes.
             self.config.debug.aclgraph.disable_mempool_reuse_in_same_fx = True
 
-        if self.config.debug.aclgraph.enable_cat_optimization:
-            from torchair._acl_concrete_graph.cat_optimization import optimize_cat_with_out_tensor
-            optimize_cat_with_out_tensor(self.fx_graph, sample_args)
-            observer.dump_gm(self.fx_graph, "graph_after_cat_optimization")
-
         # _stream_scope_enter_nodes_dict is initilized as an empty dict,
         # _stream_scope_exit_nodes_list is initialized as an empty list. Both of them will not be None.
         multi_stream_enabled, _stream_scope_enter_nodes_dict, _stream_scope_exit_nodes_list = \
@@ -248,6 +243,14 @@ class AclConcreteGraph(ConcreteGraphBase):
 
         apply_event_record(self.fx_graph)
         observer.dump_gm(self.fx_graph, "graph_after_apply_event_record")
+
+        # Cat optimization runs after event insertion passes so that all synchronization nodes
+        # (tagged_event_record/wait from apply_event_closure_with_multi_stream, and
+        #  air.record/wait from user code + apply_event_record) are already present in the graph.
+        if self.config.debug.aclgraph.enable_cat_optimization:
+            from torchair._acl_concrete_graph.cat_optimization import optimize_cat_with_out_tensor
+            optimize_cat_with_out_tensor(self.fx_graph, sample_args)
+            observer.dump_gm(self.fx_graph, "graph_after_cat_optimization")
 
         # graph optimization passes here
         # Note: this pass need sample args to run in FakeTensor mode, any pass modifies ops without meta registration
@@ -278,7 +281,9 @@ class AclConcreteGraph(ConcreteGraphBase):
         observer.dump_gm(self.fx_graph, "graph_after_replace_dynamic_workspace_ops")
 
         # replace core limit call function nodes with torch_npu api
-        replace_core_limit_nodes(self.fx_graph, self.config)
+        # 同时收集核数配置信息（按执行顺序），用于静态 kernel 编译
+        core_limit_list = replace_core_limit_nodes(self.fx_graph, self.config)
+        self._aclgraph_cache_info.core_limit_list = core_limit_list
         observer.dump_gm(self.fx_graph, "graph_after_replace_core_limit_nodes")
 
         logger.debug('after graph optimization, graph is %s', self.fx_graph.graph)
