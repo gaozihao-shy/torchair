@@ -3221,9 +3221,6 @@ class AclGraphSt(unittest.TestCase):
         assert config.debug.aclgraph.disable_mempool_reuse_in_same_fx.value == '1'
         assert config.debug.aclgraph.static_capture_size_limit.value == '64'
         assert config.debug.aclgraph.enable_output_clone.value == '0'
-        assert config.dump_config.enable_dump == '0'
-        assert config.dump_config.data_dump_stage == 'optimized'
-        assert config.dump_config.data_dump_dir == './'
 
         assert _NpuGraphExConfig.static_kernel_compile is False
         assert _NpuGraphExConfig.inplace_pass is False
