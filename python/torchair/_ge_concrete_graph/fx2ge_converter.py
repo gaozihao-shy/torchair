@@ -652,7 +652,7 @@ def get_or_auto_gen_converter(target):
 
 def _can_autogenerate_converter(target):
     if _is_torch_custom(target):
-        converter_code = _generate_converter_log
+        converter_code = _generate_converter_log(target)
         if _has_no_scalar(target):
             target_name = str(target).split(".")[1]
             if target_name.split("_")[-1] == "functional":
@@ -690,17 +690,21 @@ def _generate_converter_log(target):
     target_log_name = str(target).split(".")[1]
     if target_log_name.split("_")[-1] == "functional":
         target_log_name = "_".join(target_log_name.split("_")[:-1])
-    target_args_name = [arg.name for arg in target._schema.arguments]
+    target_args_params, target_kwargs_name, _, _ = _get_target_params(target)
+    if len(target_kwargs_name) > 0:
+        params_code = ',\n    '.join(target_args_params) + ",\n    *,\n    " + ',\n    '.join(target_kwargs_name)
+    else:
+        params_code = ',\n    '.join(target_args_params)
     function_log = textwrap.dedent('''
         @register_fx_node_ge_converter({op_name})
         def {func_name}(
             {params}
         ):
-            #inplement AscendIR converter here.
+            # inplement AscendIR converter here.
         ''').format(
         op_name='torch.ops.' + str(target),
         func_name='converter' + '_' + target_log_name,
-        params=',\n   '.join(target_args_name),
+        params=params_code
     )
     return function_log
 
@@ -722,41 +726,117 @@ def _alias_is_write(target):
 
 
 def _ge_inplace(inputs, outputs):
+    inplace_outputs_index = []
     inplace_inputs_index = []
     ge_inputs_dict, ge_outputs_dict = dict(inputs), dict(outputs)
+    for index, key in enumerate(ge_outputs_dict.keys()):
+        if key in ge_inputs_dict.keys():
+            inplace_outputs_index.append(index)
     for index, key in enumerate(ge_inputs_dict.keys()):
         if key in ge_outputs_dict.keys():
             inplace_inputs_index.append(index)
-    return inplace_inputs_index
+    return inplace_outputs_index, inplace_inputs_index
+
+
+def _get_target_params(target):
+    #构造args的参数列表和kwargs的参数列表
+    target_args_params = []
+    target_kwargs_name = []
+    #根据tensor和其它类型分类排序
+    args_tensor_name = []
+    args_notensor_name = []
+    for arg in target._schema.arguments:
+        if not arg.kwarg_only:
+            if arg.has_default_value():
+                target_args_params.append(arg.name + "=" + repr(arg.default_value))
+            else:
+                target_args_params.append(arg.name)
+        else:
+            if arg.has_default_value():
+                target_kwargs_name.append(arg.name + "=" + repr(arg.default_value))
+            else:
+                target_kwargs_name.append(arg.name)
+        if str(arg.type) == "Tensor" or str(arg.type) == "Optional[Tensor]" or str(arg.type) == "List[Tensor]":
+            args_tensor_name.append(arg.name)
+        else:
+            args_notensor_name.append(arg.name)
+    return target_args_params, target_kwargs_name, args_tensor_name, args_notensor_name
 
 
 def _generate_converter_code(target):
     target_name = str(target).split(".")[1]
     if target_name.split("_")[-1] == "functional":
         target_name = "_".join(target_name.split("_")[:-1])
-    target_args_name = [arg.name for arg in target._schema.arguments]
     ge_name = "".join(word.capitalize() for word in target_name.split("_"))
-    (_, ge_inputs, ge_outputs, _) = _torchair.get_registered_ir_def(ge_name)
+    (_, ge_inputs, ge_outputs, ge_attrs) = _torchair.get_registered_ir_def(ge_name)
+    converter_log_code = _generate_converter_log(target)
 
+    #处理参数
+    target_args_params, target_kwargs_name, args_tensor_name, args_notensor_name = _get_target_params(target)
+    args_all_name = args_tensor_name + args_notensor_name
+    if len(target_kwargs_name) > 0:
+        params_code = ',\n    '.join(target_args_params) + ",\n    *,\n    " + ',\n    '.join(target_kwargs_name)
+    else:
+        params_code = ',\n    '.join(target_args_params)
+
+    #处理inpalce
     need_clone = False
     need_reduce_output = False
-    alias_list = _alias_is_write(target)
-    inplace_inputs_index = _ge_inplace(ge_inputs, ge_outputs)
-    real_output = [i for i in range(len(ge_outputs))]
-    if len(alias_list) != 0 and len(alias_list) != len(inplace_inputs_index):
+    alias_list = _alias_is_write(target) # target上的inplace的位置
+    inplace_outputs_index, inplace_inputs_index = _ge_inplace(ge_inputs, ge_outputs) # ge上的inplace的位置
+    real_output = [i for i in range(len(ge_outputs))] # 所有输出的位置
+
+    #输入输出数量校验，不满足则无法自动生成converter
+    target_tensor_nums = len(args_tensor_name)
+    target_notensor_nums = len(args_notensor_name)
+    target_outputs_nums = len(alias_list) + len(target._schema.returns)
+    ge_outputs_nums = len(ge_outputs)
+    ge_inputs_nums = len(ge_inputs)
+    ge_attrs_nums = len(ge_attrs)
+    #tensor输入数量和ascendir的输入数量不匹配
+    if target_tensor_nums != ge_inputs_nums:
         raise RuntimeError(
-            f"Failed to converter {target} to AscendIR: the number of inplace inputs for torch does not "
-            f"match the AscendIR {ge_name}, please check your torch and AscendIR registration.")
-    if len(alias_list) == 0 and len(inplace_inputs_index) != 0:
+            f"Failed to auto converter {target} to AscendIR: the number of torch tensor inputs does not "
+            f"match the AscendIR {ge_name} inputs, you can check your torch and AscendIR registration "
+            f"or try to implement the converter manually according to the following code."
+            f"{converter_log_code}")
+    #非tensor输入数量和超过ascendir的属性数量
+    if target_notensor_nums > ge_attrs_nums:
+        raise RuntimeError(
+            f"Failed to auto converter {target} to AscendIR: the number of torch non-tensor inputs greater "
+            f"than the AscendIR {ge_name} attrs, you can check your torch and AscendIR registration "
+            f"or try to implement the converter manually according to the following code."
+            f"{converter_log_code}")
+    #torch的输出数量和ascendir的输出数量不匹配
+    if target_outputs_nums != ge_outputs_nums:
+        raise RuntimeError(
+            f"Failed to auto converter {target} to AscendIR: the number of torch outputs does not "
+            f"match the AscendIR {ge_name} outputs, you can check your torch and AscendIR registration "
+            f"or try to implement the converter manually according to the following code."
+            f"{converter_log_code}")
+    #torch的inplace输入数量和ascendir的inplace输入数量不匹配
+    if len(alias_list) != 0 and len(alias_list) != len(inplace_outputs_index):
+        raise RuntimeError(
+            f"Failed to auto converter {target} to AscendIR: the number of inplace inputs for torch does not "
+            f"match the AscendIR {ge_name} inplace, you can check your torch and AscendIR registration "
+            f"or try to implement the converter manually according to the following code."
+            f"{converter_log_code}")
+
+    #如果target未定义成inpalce的输入，则处理ge中需要做clone的参数
+    if len(alias_list) == 0 and len(inplace_outputs_index) != 0:
         need_clone = True
         clone_code = []
         for index in inplace_inputs_index:
-            clone_code.append(str(target_args_name[index]) + '= Clone(' + str(target_args_name[index]) + ')')
-    if len(alias_list) != 0 and len(alias_list) == len(inplace_inputs_index):
+            clone_code.append(str(args_all_name[index]) + '= Clone(' + str(args_all_name[index]) + ')')
+    #如果target定义成inpalce的输入，则走functional的逻辑，删除inplace的输出只返回非inplace
+    if len(alias_list) != 0 and len(alias_list) == len(inplace_outputs_index):
         need_reduce_output = True
-        for index, _ in enumerate(alias_list):
-            real_output.remove(inplace_inputs_index[index])
-        reduce_code = "return (" + ", ".join([f"out[{n}]" for n in real_output]) + ")"
+        for index in inplace_outputs_index:
+            real_output.remove(index)
+        if len(real_output) == 0 :
+            reduce_code = ""
+        else:
+            reduce_code = "return (" + ", ".join([f"out[{n}]" for n in real_output]) + ")"
 
     imports = textwrap.dedent('''
     # Auto-generated from {target}, not edit
@@ -775,9 +855,9 @@ def _generate_converter_code(target):
         ''').format(
             op_name='torch.ops.' + str(target),
             func_name='converter' + '_' + target_name,
-            params=',\n   '.join(target_args_name),
+            params=params_code,
             ascendir='"' + ''.join(word.capitalize() for word in target_name.split('_')) + '"',
-            ascend_params=", ".join(target_args_name),
+            ascend_params=", ".join(args_all_name),
             output=reduce_code
         )
     elif need_clone:
@@ -793,10 +873,10 @@ def _generate_converter_code(target):
         ''').format(
             op_name='torch.ops.' + str(target),
             func_name='converter' + '_' + target_name,
-            params=',\n   '.join(target_args_name),
+            params=params_code,
             clone_arg='\n'.join(clone_code),
             ascendir='"' + ''.join(word.capitalize() for word in target_name.split('_')) + '"',
-            ascend_params=", ".join(target_args_name)
+            ascend_params=", ".join(args_all_name)
         )
     else:
         function = textwrap.dedent('''
@@ -810,9 +890,9 @@ def _generate_converter_code(target):
         ''').format(
             op_name='torch.ops.' + str(target),
             func_name='converter' + '_' + target_name,
-            params=',\n   '.join(target_args_name),
+            params=params_code,
             ascendir='"' + ''.join(word.capitalize() for word in target_name.split('_')) + '"',
-            ascend_params=", ".join(target_args_name)
+            ascend_params=", ".join(args_all_name)
         )
 
     code = f"{imports}\n{function}"
@@ -935,7 +1015,7 @@ class GeConcreteGraph(ConcreteGraphBase):
         del ge_outputs
         return tuple(fx_outputs)
 
-    def optimize_graph_without_runtime(self, *sample_args, observer=None):
+    def optimize_graph_without_runtime(self, *sample_args, observer=None, aot_gm=None):
         """
         Optimizes the computation graph without relying on runtime information.
         This includes passes like dead data removal, explicit ordering for side-effect nodes,
@@ -1491,7 +1571,17 @@ class GeConcreteGraph(ConcreteGraphBase):
         if len(output_reuse_indexes) != 0:
             # support output memory reuse while output is not ref to input
             local_compile_options["ge.exec.outputReuseMemIndexes"] = ",".join(str(x) for x in output_reuse_indexes)
+        if self._graph_output_ref_input:
+            # supports memory reuse options between input and output of the muted inplace operator
+            local_compile_options["ge.exec.outputReuseInputMemIndexes"] = (
+                "|".join(f"{input_},{output_}" for output_, input_ in self._graph_output_ref_input.items())
+            )
         local_compile_options["ge.deterministic"] = "1" if torch.are_deterministic_algorithms_enabled() else "0"
+        if 'torch_npu' not in sys.modules:
+            local_compile_options["ge.deterministicLevel"] = "0"
+        else:
+            local_compile_options["ge.deterministicLevel"] = str(sys.modules['torch_npu'].npu._get_deterministic_level())
+
         local_compile_options["ge.exec.atomicCleanPolicy"] = "1"
         local_compile_options.update(generate_dynamic_dims_option(self.graph.named_inputs_info,
                                      self.config.inference_config.dynamic_gears_merge_policy.value))

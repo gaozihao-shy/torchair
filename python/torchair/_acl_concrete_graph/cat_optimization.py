@@ -221,7 +221,6 @@ def _validate_cat_node(cat_node: torch.fx.Node,
             return False, f"Input {i} missing metadata"
         if not _has_out_variant(tensor.target):
             return False, f"Input {i} op {tensor.target} has no .out variant"
-
         if i > 0:
             prev_shape = tensors[i - 1].meta['val'].shape
             curr_shape = tensor.meta['val'].shape
@@ -297,23 +296,19 @@ def optimize_cat_with_out_tensor(gm: GraphModule,
                     'memory_format': None
                 }
             )
-
         offset = 0
         replacement_map = {}
         node_to_idx = {node: idx for idx, node in enumerate(gm.graph.nodes)}
         output_idx = node_to_idx.get(output_tensor, -1)
-
         for i, input_node in enumerate(tensors):
             input_meta = input_node.meta.get('val')
             if input_meta is None:
                 logger.warning(f"Input node {input_node.name} missing metadata")
                 continue
-
             insert_after = input_node
             insert_idx = node_to_idx.get(insert_after, -1)
             if insert_idx >= 0 and output_idx >= 0 and insert_idx < output_idx:
                 insert_after = output_tensor
-
             size = _to_serializable(input_meta.shape[0])
             with gm.graph.inserting_after(insert_after):
                 slice_node = _create_slice_node(gm, output_tensor, offset, size)
@@ -337,5 +332,4 @@ def optimize_cat_with_out_tensor(gm: GraphModule,
         gm.graph.lint()
         gm.recompile()
         logger.info(f"Cat optimization: Optimized {optimized_count} cat node(s)")
-
     return gm
