@@ -157,7 +157,8 @@ _SUPPORT_FORMAT_SET = {
     Format.FORMAT_FRACTAL_Z_3D.value,
     Format.FORMAT_FRACTAL_NZ_C0_2.value,
     Format.FORMAT_FRACTAL_NZ_C0_4.value,
-    Format.FORMAT_FRACTAL_NZ_C0_8.value
+    Format.FORMAT_FRACTAL_NZ_C0_8.value,
+    Format.FORMAT_FRACTAL_NZ_C0_32.value
 }
 _DONT_EMPTY_TENSOR_OPT_OPS = {
     'npu_define.reduce_scatter_tensor_uneven.default',
