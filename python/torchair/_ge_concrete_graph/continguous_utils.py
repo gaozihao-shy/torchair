@@ -135,6 +135,7 @@ def _get_npu_outputs_of_view_ops(target, args, kwargs, meta_outputs):
     set_ge_outputs(view_npu_outputs, meta_outputs)
     return view_npu_outputs
 
+
 def optimize_view_args_and_keargs(self, args: Tuple[Argument, ...], kwargs: Dict[str, Any]):
     if not has_only_super_kernel_scope_attr():
         args_new = [optimize_view(arg, self.graph) for arg in args]
