@@ -1,5 +1,6 @@
 import logging
 import os
+import re
 import sys
 from typing import Tuple, List
 import unittest
@@ -55,7 +56,7 @@ class AclGraphSt(unittest.TestCase):
         from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
         self.call_bak = AclConcreteGraph.__call__
         from torchair.inference._cache_compiler import CacheBackend
-        self.cachebackend_call = CacheBackend.__call__
+        self.cachebackend_fw_compiler = CacheBackend.fw_compiler
         return super().setUp()
 
     def tearDown(self) -> None:
@@ -65,7 +66,7 @@ class AclGraphSt(unittest.TestCase):
         from torchair._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
         AclConcreteGraph.__call__ = self.call_bak
         from torchair.inference._cache_compiler import CacheBackend
-        CacheBackend.__call__ = self.cachebackend_call
+        CacheBackend.fw_compiler = self.cachebackend_fw_compiler
         return super().tearDown()
 
     def test_aclgraph_capture_and_replay(self):
@@ -3102,23 +3103,22 @@ class AclGraphSt(unittest.TestCase):
             def prompt(self, x):
                 return self._forward(x)
 
-        def check_inputs(inputs_custom_attr):
+        def check_inputs(inputs):
             has_parameter = False
-            for i, attr in inputs_custom_attr.items():
-                for k, _ in attr.items():
-                    if k == "_torchair_is_parameter":
-                        has_parameter = True
+            for _, input in enumerate(inputs):
+                if hasattr(input, "_torchair_is_parameter"):
+                    has_parameter = True
             assert has_parameter == True, f"expect cachebackend set '_torchair_is_parameter' attr to inputs, but None."
 
-        def decorator(call):
-            def wrapper(self, gm: torch.fx.GraphModule, inputs: List[torch.Tensor], *args):
-                ret = call(self, gm, inputs, args)
-                check_inputs(self.inputs_custom_attr)
+        def decorator(fw_compiler):
+            def wrapper(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor]):
+                ret = fw_compiler(self, gm, example_inputs)
+                check_inputs(example_inputs)
                 return ret
 
             return wrapper
 
-        CacheBackend.__call__ = decorator(CacheBackend.__call__)
+        CacheBackend.fw_compiler = decorator(CacheBackend.fw_compiler)
 
         model = Model()
         prompt_cache_bin = CompiledModel.get_cache_bin(model.prompt, config=config)
@@ -3437,6 +3437,122 @@ class AclGraphSt(unittest.TestCase):
         self.assertFalse(any("After fx graph pass(" in log for log in cm.output),
                         f"Not Expect that DEBUG 'After fx graph pass(' found in logs: {cm.output}"
                         )
+
+    def test_force_eager_with_multi_stream_and_static_kernel(self):
+        tagged_event1 = torchair.ops.npu_create_tagged_event(tag="event1")
+        tagged_event2 = torchair.ops.npu_create_tagged_event(tag="event2")
+
+        class StubTensor:
+            def record_stream(self, stream):
+                return 
+
+        origin = torch.Tensor.record_stream
+        torch.Tensor.record_stream = StubTensor.record_stream
+
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+            
+            def forward(self, in1, in2, in3, in4):
+                add_result = torch.add(in1, in2)
+                torchair.ops.npu_tagged_event_record(tagged_event1)
+                with torchair.scope.npu_stream_switch('1'):
+                    torchair.ops.npu_tagged_event_wait(tagged_event1)
+                    mm_result = torch.mm(in3, in4)
+                    torchair.ops.npu_tagged_event_record(tagged_event2)
+                    B = in3 + in4
+                    torchair.ops.npu_record_tagged_stream(B, '1')
+                mm1 = torch.mm(in3, in4)
+                del B
+                C = torch.ones(1000, 1000, dtype = torch.float16)
+                C.add_(2)
+                with torchair.scope.npu_stream_switch('2'):
+                    torchair.ops.npu_tagged_event_wait(tagged_event2)
+                    add2 = torch.add(in3, in4)
+                return add_result, mm_result, mm1, add2, C
+        
+        model = Model()
+        config = CompilerConfig()
+        config.mode = "npugraph_ex"
+        config.experimental_config.aclgraph._aclnn_static_shape_kernel = True
+        npu_backend = torchair.get_npu_backend(compiler_config=config)
+
+        model = torch.compile(model, backend=npu_backend, dynamic=False, fullgraph=True, options={"force_eager": True})
+        in1 = torch.randn(1000, 1000, dtype = torch.float16)
+        in2 = torch.randn(1000, 1000, dtype = torch.float16)
+        in3 = torch.randn(1000, 1000, dtype = torch.float16)
+        in4 = torch.randn(1000, 1000, dtype = torch.float16)
+        with capture_logger() as stdout:
+            try:
+                result = model(in1, in2, in3, in4)
+            except Exception:
+                pass
+        
+        expected_pattern = re.compile(
+            r'def forward\(\*args,\s*node_info=\[\],\s*is_capturing:\s*bool\s*=\s*False\):'
+            r'.*?'
+            r'arg0_1,\s*arg1_1,\s*arg2_1,\s*arg3_1\s*=\s*args'
+            r'.*?'
+            r'global\s+_GLOBAL_USER_TAG_TO_STREAM'
+            r'.*?'
+            r'with torch\.npu\.stream\(_GLOBAL_USER_TAG_TO_STREAM\[\'1\'\]\):'
+            r'.*?'
+            r'ones = torch\.ops\.aten\.ones.*?\(.*?device\(type=\'cpu\'\).*?\)'
+            r'.*?'
+            r'with torch\.npu\.stream\(_GLOBAL_USER_TAG_TO_STREAM\[\'2\'\]\):'
+            r'.*?'
+            r'return\s+\(add,\s+mm,\s+mm_1,\s+add_3,\s+add_2\)',
+            re.DOTALL
+        )
+        self.assertIsNotNone(expected_pattern.search(stdout.getvalue()))
+    
+    def test_force_eager_with_multi_stream(self):
+
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+            
+            def forward(self, in1, in2, in3, in4):
+                add_result = torch.add(in1, in2)
+                with torchair.scope.npu_stream_switch('2', 3):
+                    torchair.scope.npu_wait_tensor(in4, add_result)
+                    mm_result1 = torch.mm(in3, in4)
+                    with torchair.scope.npu_stream_switch('3', 3):
+                        torchair.scope.npu_wait_tensor(in3, add_result)
+                        mm_result2 = torch.mm(in3, in4)
+                return add_result, mm_result1, mm_result2
+        
+        model = Model()
+        config = CompilerConfig()
+        config.mode = "npugraph_ex"
+        npu_backend = torchair.get_npu_backend(compiler_config=config)
+
+        model = torch.compile(model, backend=npu_backend, dynamic=False, fullgraph=True, options={"force_eager": True})
+        in1 = torch.randn(1000, 1000, dtype = torch.float16)
+        in2 = torch.randn(1000, 1000, dtype = torch.float16)
+        in3 = torch.randn(1000, 1000, dtype = torch.float16)
+        in4 = torch.randn(1000, 1000, dtype = torch.float16)
+        with capture_logger() as stdout:
+            try:
+                result = model(in1, in2, in3, in4)
+            except Exception:
+                pass
+        
+        expected_pattern = re.compile(
+            r'def forward\(\*args,\s*node_info=\[\],\s*is_capturing:\s*bool\s*=\s*False\):'
+            r'.*?'
+            r'arg0_1,\s*arg1_1,\s*arg2_1,\s*arg3_1\s*=\s*args'
+            r'.*?'
+            r'global\s+_GLOBAL_USER_TAG_TO_STREAM'
+            r'.*?'
+            r'with torch\.npu\.stream\(_GLOBAL_USER_TAG_TO_STREAM\[\'2\'\]\):'
+            r'.*?'
+            r'with torch\.npu\.stream\(_GLOBAL_USER_TAG_TO_STREAM\[\'3\'\]\):'
+            r'.*?'
+            r'return\s+\(add,\s+mm,\s+mm_1\)',
+            re.DOTALL
+        )
+        self.assertIsNotNone(expected_pattern.search(stdout.getvalue()))
 
 
 if __name__ == '__main__':

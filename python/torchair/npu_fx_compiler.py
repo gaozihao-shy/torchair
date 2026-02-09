@@ -51,7 +51,7 @@ from torchair._utils.custom_aot_functions import aot_module_simplified_joint
 from torchair._utils import add_npu_patch, get_npu_default_decompositions
 from torchair._utils.error_code import pretty_error_msg
 from torchair._utils.graph_transform_observer import GraphTransformObserver, dump_fx_safety, \
-    wrap_debug_compilers, DebugContext, get_phase_path
+    wrap_compiler_phase, DebugContext, get_phase_path
 from torchair._utils.graph_utils import debug_compare_fx_graphs
 from torchair.inference._gear_utils import get_dim_gears, set_dim_gears, guard_gears_shape
 from torchair.patterns.pattern_util import _apply_pattern_passes
@@ -70,6 +70,11 @@ def _unpack_meta(args, kwargs):
     def _get_meta_part(arg):
         if isinstance(arg, (list, tuple)) and any(isinstance(v, ValuePack) for v in arg):
             return _unpack_meta_list(arg)
+        elif isinstance(arg, dict):
+            return {
+                k: v.meta if isinstance(v, ValuePack) else v
+                for k, v in arg.items()
+            }
         elif isinstance(arg, ValuePack):
             return arg.meta
         else:
@@ -167,6 +172,11 @@ class _NpuGraphConverter(Interpreter):
                     arg = [(v.npu if isinstance(v, ValuePack) else v)
                            for v in arg]
                 return arg
+            elif isinstance(arg, dict):
+                return {
+                    k: v.npu if isinstance(v, ValuePack) else v
+                    for k, v in arg.items()
+                }
             elif isinstance(arg, ValuePack):
                 return arg.npu
             else:
@@ -449,11 +459,13 @@ class _CompiledFxGraph:
         if self.run_kernel is None:
             if self.config is not None and self.config.mode.value in ["reduce-overhead", "npugraph_ex"]:
                 py_code = self.get_code()
-                if not isinstance(py_code, str):
-                    self.run_kernel = py_code
+                ge_mod = _compile_py_code(py_code)
+                kernel = getattr(ge_mod, 'kernel')
+                if hasattr(self.runner, 'execution_kernel'):
+                    self.runner.execution_kernel = kernel
+                    self.run_kernel = self.runner
                 else:
-                    ge_mod = _compile_py_code(py_code)
-                    self.run_kernel = getattr(ge_mod, 'kernel')
+                    self.run_kernel = kernel
             else:
                 self.run_kernel = self.runner
 
@@ -490,10 +502,6 @@ class _CompiledFxGraph:
 
     @pretty_error_msg
     def get_code(self, extend_config=None):
-        if not hasattr(self.runner, 'codegen'):
-            logger.warning(f'When enable FX Graph summarizing or dumping, codegen is unsupported.')
-            return self.runner
-
         py_code = self.runner.codegen(extend_config=extend_config, enable_cache=True)
         if py_code is None:
             logger.warning(f'There are some configurations that cannot be supported by codegen, skipping codegen.')
@@ -632,57 +640,64 @@ class _NpuFxCompiler:
             if not graph.fx_graph:
                 raise RuntimeError('When using debug.run_eagerly=True, the FX graph should not be None.')
 
-            class _StaticKernelRunner:
-                def __init__(self, graph_module: torch.fx.GraphModule, kernel_path: str,
-                             sym_index: List[int], sym_value_range: int, sym_input_index: List[int]) -> None:
-                    self.runner = graph_module
-                    self.kernel_path = kernel_path
-                    self.checked_sym_index = sym_index
-                    self.checked_sym_value_range = sym_value_range
-                    self.sym_input_index = sym_input_index
-                    self.sym_input_name = [f"input_{idx}" for idx in sym_input_index]
-                    self.compiled_shape = set()
-
-                def __call__(self, *args: Any, **kwargs: Any) -> Any:
-                    cur_sym_value = tuple([args[idx] for idx in self.sym_input_index])
-                    # Even if there are no symbols in the current FX graph, the following judgment can still work.
-                    # [] in [[]] is still valid, no need to add special processing for static fx graph.
-                    if cur_sym_value not in self.compiled_shape:
-                        if self.checked_sym_value_range is None or \
-                                (self.checked_sym_index < len(self.sym_input_index) and cur_sym_value[
-                                    self.checked_sym_index] in self.checked_sym_value_range):
-                            # try to compile static shape kernel
-                            self.compiled_shape.add(cur_sym_value)
-                            logger.info('Start to compile static shape kernel for fx graph %s, '
-                                        'all symbol input indices and values are %s.',
-                                        id(self.runner), dict(zip(self.sym_input_name, cur_sym_value)))
-                            from torchair._acl_concrete_graph.static_kernel import compile_static_kernel
-                            compile_static_kernel(self.runner, *args, build_dir=self.kernel_path, **kwargs)
-                        else:
-                            logger.info('Skip compile static shape kernel for fx graph %s, '
-                                        'all symbol input indices and values are %s. '
-                                        'The specified sym index is %s and the specified sym value range is %s.',
-                                        id(self.runner), dict(zip(self.sym_input_name, cur_sym_value)),
-                                        self.checked_sym_index, self.checked_sym_value_range)
-
-                    return self.runner(*args, **kwargs)
-
             if self.config.experimental_config.aclgraph._aclnn_static_shape_kernel and \
                     self.config.mode.value in ["reduce-overhead", "npugraph_ex"]:
+
+                class _StaticKernelRunner(AclConcreteGraph):
+                    def __init__(self, config: CompilerConfig, concrete_graph: AclConcreteGraph, kernel_path: str,
+                                 sym_index: List[int], sym_value_range: int, sym_input_index: List[int]) -> None:
+                        super().__init__(config)
+                        self.__dict__.update(concrete_graph.__dict__)
+                        self.kernel_path = kernel_path
+                        self.checked_sym_index = sym_index
+                        self.checked_sym_value_range = sym_value_range
+                        self.sym_input_index = sym_input_index
+                        self.sym_input_name = [f"input_{idx}" for idx in sym_input_index]
+                        self.compiled_shape = set()
+                        self.execution_kernel = None
+
+                    def __call__(self, *args: Any, **kwargs: Any) -> Any:
+                        cur_sym_value = tuple([args[idx] for idx in self.sym_input_index])
+                        # Even if there are no symbols in the current FX graph, the following judgment can still work.
+                        # [] in [[]] is still valid, no need to add special processing for static fx graph.
+                        if cur_sym_value not in self.compiled_shape:
+                            if self.checked_sym_value_range is None or \
+                                    (self.checked_sym_index < len(self.sym_input_index) and cur_sym_value[
+                                        self.checked_sym_index] in self.checked_sym_value_range):
+                                # try to compile static shape kernel
+                                self.compiled_shape.add(cur_sym_value)
+                                logger.info('Start to compile static shape kernel for fx graph %s, '
+                                            'all symbol input indices and values are %s.',
+                                            id(self.fx_graph), dict(zip(self.sym_input_name, cur_sym_value)))
+                                from torchair._acl_concrete_graph.static_kernel import compile_static_kernel
+                                compile_static_kernel(self.fx_graph, *args, build_dir=self.kernel_path, **kwargs)
+                            else:
+                                logger.info('Skip compile static shape kernel for fx graph %s, '
+                                            'all symbol input indices and values are %s. '
+                                            'The specified sym index is %s and the specified sym value range is %s.',
+                                            id(self.fx_graph), dict(zip(self.sym_input_name, cur_sym_value)),
+                                            self.checked_sym_index, self.checked_sym_value_range)
+                        return self.execution_kernel(*args, **kwargs)
+
                 # Only trigger static shape kernel compilation
                 # when some symbol changed that have not been used for updates, not all symbol.
                 all_sym_index = [x[0] for x in concrete_graph._aclgraph_cache_info.unupdated_sym_input_index if x[1]]
                 return _StaticKernelRunner(
-                    graph.fx_graph,
+                    self.config,
+                    concrete_graph,
                     self.config.experimental_config.aclgraph._aclnn_static_shape_kernel_build_dir.value,
                     int(self.config.experimental_config.aclgraph._aclnn_static_shape_kernel_sym_index.value),
                     self.config.experimental_config.aclgraph._aclnn_static_shape_kernel_sym_value_range.value,
                     all_sym_index
                 )
-
-            return graph.fx_graph
+            
+            if self.config.mode.value == "max-autotune":
+                return graph.fx_graph
 
         return concrete_graph
+
+    def _update_config(self, compiler_config: CompilerConfig):
+        self.config = compiler_config
 
 
 def get_compiler(compiler_config: CompilerConfig = None):
@@ -737,7 +752,8 @@ def _mark_static_inputs_attr(example_inputs, num_example_inputs, compiler_config
                             f"however it may not work in torch < 2.4.0, please upgrade torch version.")
 
 
-def _wrap_compiler(compiler: Callable, compiler_config: CompilerConfig, num_example_inputs):
+def _wrap_compiler(compiler: Callable, compiler_config: CompilerConfig, num_example_inputs,
+                   compiler_type: str = "forward"):
     @functools.wraps(compiler)
     def wrapped_compiler(
             gm: torch.fx.GraphModule,
@@ -759,9 +775,13 @@ def _wrap_compiler(compiler: Callable, compiler_config: CompilerConfig, num_exam
         _mark_static_inputs_attr(example_inputs, num_example_inputs=num_example_inputs, compiler_config=compiler_config)
         return compiler(gm, example_inputs)
 
-    fw_compiler = functools.partial(wrapped_compiler, is_inference=False)
-    inference_compiler = functools.partial(wrapped_compiler, is_inference=True)
-    return fw_compiler, inference_compiler, joint_compiler
+    if compiler_type == "forward":
+        _wrapped_compiler = functools.partial(wrapped_compiler, is_inference=False)
+    elif compiler_type == "inference":
+        _wrapped_compiler = functools.partial(wrapped_compiler, is_inference=True)
+    else:
+        _wrapped_compiler = joint_compiler
+    return _wrapped_compiler
 
 
 def _get_inputs_custom_attr(example_inputs: List[torch.Tensor]):
@@ -792,14 +812,14 @@ def _set_inputs_custom_attr(example_inputs: List[torch.Tensor], inputs_custom_at
 
 def _set_inputs_custom_attr_to_compiler(compiler: Callable, inputs_custom_attr: Dict[int, Dict]):
     @functools.wraps(compiler)
-    def _warp_custom_attr_compiler(
+    def _wrap_custom_attr_compiler(
             gm: torch.fx.GraphModule,
             example_inputs: List[torch.Tensor],
     ):
         _set_inputs_custom_attr(example_inputs, inputs_custom_attr)
         return compiler(gm, example_inputs)
 
-    return _warp_custom_attr_compiler
+    return _wrap_custom_attr_compiler
 
 
 def _process_send_recv(gm, compiler_config):
@@ -856,34 +876,8 @@ def _npu_backend(gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor],
     _process_kwargs_options(compiler_config, kwargs)
     compiler = get_compiler(compiler_config)
 
-    if os.getenv("TORCH_COMPILE_DEBUG", "0") == "1":
-        folder_path = DebugContext.next_path()
-        dump_fx_safety(gm, os.path.join(folder_path, "dynamo_out_graph.txt"))
-
-    num_example_inputs = len(example_inputs)
-
-    fw_compiler, inference_compiler, joint_compiler = _wrap_compiler(compiler, compiler_config, num_example_inputs)
-
-    inputs_custom_attr = _get_inputs_custom_attr(example_inputs)
-    fw_compiler = _set_inputs_custom_attr_to_compiler(fw_compiler, inputs_custom_attr)
-    inference_compiler = _set_inputs_custom_attr_to_compiler(inference_compiler, inputs_custom_attr)
-
-    partition_fn = _get_partition_fn(compiler_config)
-
-    fw_compiler, compiler, inference_compiler, joint_compiler = wrap_debug_compilers(
-        fw_compiler, compiler, inference_compiler, joint_compiler)
-
-    if compiler_config.experimental_config.aot_config_enable_joint_graph:
-        output_loss_index = int(compiler_config.experimental_config.aot_config_output_loss_index.value)
-        return aot_module_simplified_joint(gm, example_inputs,
-                                           compiler=joint_compiler, decompositions=decompositions,
-                                           output_loss_index=output_loss_index)
-
-    keep_inference_input_mutations = bool(compiler_config.experimental_config.keep_inference_input_mutations)
-    return aot_module_simplified(gm, example_inputs, fw_compiler=fw_compiler, bw_compiler=compiler,
-                                 decompositions=decompositions, partition_fn=partition_fn,
-                                 keep_inference_input_mutations=keep_inference_input_mutations,
-                                 inference_compiler=inference_compiler)
+    # 调用公共方法
+    return _compile_graph_with_aot(gm, compiler, example_inputs, compiler_config, decompositions, is_cache=False)
 
 
 def get_npu_backend(*, compiler_config: CompilerConfig = None, custom_decompositions: Dict = {}):
@@ -900,11 +894,103 @@ def get_npu_backend(*, compiler_config: CompilerConfig = None, custom_decomposit
     if compiler_config is None:
         compiler_config = CompilerConfig()
     _check_config_support(compiler_config)
+
+    # 使用公共的 Decompose 合并逻辑
+    decompositions = _get_merged_decompositions(compiler_config, custom_decompositions)
+
+    return functools.partial(_npu_backend, compiler_config=compiler_config, decompositions=decompositions)
+
+
+def _get_merged_decompositions(compiler_config: CompilerConfig, custom_decompositions: Dict = None):
+    """
+    Common util to merge default decompositions, patch and custom decompositions.
+    """
+    if custom_decompositions is None:
+        custom_decompositions = {}
     decompositions = get_npu_default_decompositions()
     decompositions.update(custom_decompositions)
-
     add_npu_patch(decompositions, compiler_config)
-    return functools.partial(_npu_backend, compiler_config=compiler_config, decompositions=decompositions)
+    return decompositions
+
+
+def _compile_graph_with_aot(gm: torch.fx.GraphModule,
+                            compiler: _NpuFxCompiler,
+                            example_inputs: List[torch.Tensor],
+                            compiler_config: CompilerConfig = None,
+                            decompositions: Dict = None,
+                            is_cache: bool = False,
+                            bw_compiler: Callable = None):
+    """
+    Unified entry point for AOT Autograd compilation (Normal & Cache modes).
+    """
+    if decompositions is None:
+        decompositions = {}
+    # 1. Debug: Dump Dynamo output graph if enabled
+    if os.getenv("TORCH_COMPILE_DEBUG", "0") == "1":
+        folder_path = DebugContext.next_path()
+        dump_fx_safety(gm, os.path.join(folder_path, "dynamo_out_graph.txt"))
+
+    # 2. Prepare common attributes
+    num_example_inputs = len(example_inputs)
+    inputs_custom_attr = _get_inputs_custom_attr(example_inputs)
+
+    # -------------------------------------------------------------------------
+    # Helper: 封装通用的编译器构建流程
+    # (Wrap Static Inputs -> Inject Custom Attrs -> Wrap Debug Phase)
+    # -------------------------------------------------------------------------
+    def _create_stage_compiler(base_compiler, phase_name):
+        # Layer 1: Handle static input attributes & basic wrapping
+        c = _wrap_compiler(base_compiler, compiler_config, num_example_inputs, phase_name)
+
+        # Layer 2: Inject custom attributes (Gears, etc.)
+        c = _set_inputs_custom_attr_to_compiler(c, inputs_custom_attr)
+
+        # Layer 3: Wrap for debug logging
+        return wrap_compiler_phase(c, phase_name)
+
+    # 3. Construct Forward Compiler (Common for both)
+    # Note: Even if 'compiler' is a bound method (in Cache mode), this wrapping applies correctly.
+    fw_compiler = _create_stage_compiler(compiler, "forward")
+
+    # 4. Setup AOT Arguments (Defaults for Cache Mode)
+    # 默认为 Cache 模式的配置，如果是 Normal 模式则在下面覆盖
+    aot_kwargs = {
+        "fw_compiler": fw_compiler,
+        "bw_compiler": bw_compiler, # Cache 模式下通常传入 raising error 的函数或 None
+        "inference_compiler": None, # Cache 模式下通常不单独处理 inference graph
+        "partition_fn": default_partition, # Cache 模式默认不使用特殊 Partition
+        "keep_inference_input_mutations": True, # Cache 模式默认保持
+        "decompositions": decompositions
+    }
+
+    # 5. Handle Normal Mode (Non-Cache) Specifics
+    if not is_cache:
+        # 5.1 Joint Graph Strategy (Early Return)
+        if compiler_config.experimental_config.aot_config_enable_joint_graph:
+            joint_compiler = _create_stage_compiler(compiler, "joint")
+            output_loss_index = int(compiler_config.experimental_config.aot_config_output_loss_index.value)
+            return aot_module_simplified_joint(
+                gm, example_inputs,
+                compiler=joint_compiler,
+                decompositions=decompositions,
+                output_loss_index=output_loss_index
+            )
+
+        # 5.2 Setup Backward Compiler
+        # Normal 模式下，Backward Compiler 基于同一个 NPU Compiler 实例，但标记为 backward phase
+        aot_kwargs["bw_compiler"] = wrap_compiler_phase(compiler, "backward")
+
+        # 5.3 Setup Inference Compiler
+        aot_kwargs["inference_compiler"] = _create_stage_compiler(compiler, "inference")
+
+        # 5.4 Setup Partition Function & Mutations
+        aot_kwargs["partition_fn"] = _get_partition_fn(compiler_config)
+        aot_kwargs["keep_inference_input_mutations"] = bool(
+            compiler_config.experimental_config.keep_inference_input_mutations
+        )
+
+    # 6. Unified AOT Call
+    return aot_module_simplified(gm, example_inputs, **aot_kwargs)
 
 
 def _dump_run_codegen(py_code: str):
