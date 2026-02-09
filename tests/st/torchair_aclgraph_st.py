@@ -9,6 +9,10 @@ from unittest.mock import Mock
 import torch
 import torch.nn.functional as F
 import _privateuse1_backend
+from torch import fx
+from torch import nn
+from torch.fx import Node, Proxy
+import sympy
 
 import torchair
 from torchair.configs.compiler_config import CompilerConfig
@@ -93,6 +97,41 @@ class AclGraphSt(unittest.TestCase):
         x = torch.randn([3, 2])
         for i in range(2):
             model(x)
+
+    def test_fx_node_shape_analysis(self):
+        class Dim:
+            def __init__(self, node: fx.Node):
+                self.node = node
+
+            def __repr__(self):
+                return str(self.node.expr)
+
+        def create_placeholder_node(graph, name, expr) -> fx.Node:
+            node = graph.placeholder(name)
+            node.expr = expr
+            dim = Dim(node)
+            return dim
+
+        graph = fx.Graph()
+        sym_nodes = {}
+        sym_int3 = sympy.Integer(3)
+        sym_nodes[sym_int3] = create_placeholder_node(graph, "arg0_1", sym_int3)
+        sym_str1 = sympy.symbols('s1')
+        sym_nodes[sym_str1] = create_placeholder_node(graph, "arg1_1", sym_str1)
+        sym_str2 = sympy.symbols('s2')
+        sym_nodes[sym_str2] = create_placeholder_node(graph, "arg2_1", sym_str2)
+        sym_float3 = sympy.Float(3.14)
+        sym_nodes[sym_float3] = create_placeholder_node(graph, "arg3_1", sym_float3)
+        sym_bool1 = sympy.true
+        sym_nodes[sym_bool1] = create_placeholder_node(graph, "arg4_1", sym_bool1)
+
+        from torchair._acl_concrete_graph.acl_graph import construct_fx_node_shape
+        ori_shape_list = [1, 2, sym_nodes[sym_int3], sym_nodes[sym_str1], sym_nodes[sym_str2]]
+        out_shape = construct_fx_node_shape(ori_shape_list, sym_nodes, 0)
+        out_shape = [str(ss) for ss in out_shape]
+        target_shape = [1, 2, 3, sym_str1, sym_str2]
+        target_shape = [str(ss) for ss in target_shape]
+        self.assertTrue(target_shape == out_shape)
 
     @unittest.skipIf(torch.__version__ < "2.5", "reinplace is unsupported when torch < 2.5")
     def test_aclgraph_capture_and_replay_keep_inference_input_mutations_true(self):
@@ -1624,8 +1663,6 @@ class AclGraphSt(unittest.TestCase):
         model2(x, y, z, w)
         self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
 
-
-
     def test_aclgraph_cache_closure_vars(self):
         class Model(torch.nn.Module):
             def __init__(self):
@@ -3133,7 +3170,9 @@ class AclGraphSt(unittest.TestCase):
         self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
 
     def test_npugraph_ex_process_kwargs_options(self):
+        from torchair.configs.npugraphex_config import _NpuGraphExConfig
         config = CompilerConfig()
+        graph_pool = torch.npu.graph_pool_handle()
 
         def _custom_pre_fn(gm, example_inputs, compile_config: torchair.CompilerConfig):
             return None
@@ -3155,10 +3194,13 @@ class AclGraphSt(unittest.TestCase):
                 "frozen_parameter": False,
                 "post_grad_custom_pre_pass": _custom_pre_fn,
                 "post_grad_custom_post_pass": _custom_post_fn,
-                "use_graph_pool": torch.npu.graph_pool_handle(),
+                "use_graph_pool": graph_pool,
                 "reuse_graph_pool_in_same_fx": False,
                 "capture_limit": 64,
-                "clone_output": False
+                "clone_output": False,
+                "dump_tensor_data": False,
+                "data_dump_stage": "optimized",
+                "data_dump_dir": "./"
             }
         }
 
@@ -3179,6 +3221,43 @@ class AclGraphSt(unittest.TestCase):
         assert config.debug.aclgraph.disable_mempool_reuse_in_same_fx.value == '1'
         assert config.debug.aclgraph.static_capture_size_limit.value == '64'
         assert config.debug.aclgraph.enable_output_clone.value == '0'
+
+        assert _NpuGraphExConfig.static_kernel_compile is False
+        assert _NpuGraphExConfig.inplace_pass is False
+        assert _NpuGraphExConfig.input_inplace_pass is False
+        assert _NpuGraphExConfig.remove_noop_ops is False
+        assert _NpuGraphExConfig.force_eager is False
+        assert _NpuGraphExConfig.pattern_fusion_pass is False
+        assert _NpuGraphExConfig.clone_input is False
+        assert _NpuGraphExConfig.frozen_parameter is False
+        assert _NpuGraphExConfig.post_grad_custom_pre_pass is _custom_pre_fn
+        assert _NpuGraphExConfig.post_grad_custom_post_pass is _custom_post_fn
+        assert _NpuGraphExConfig.use_graph_pool is graph_pool
+        assert _NpuGraphExConfig.reuse_graph_pool_in_same_fx is False
+        assert _NpuGraphExConfig.capture_limit == 64
+        assert _NpuGraphExConfig.clone_output is False
+        assert _NpuGraphExConfig.dump_tensor_data is False
+        assert _NpuGraphExConfig.data_dump_stage == 'optimized'
+        assert _NpuGraphExConfig.data_dump_dir == './'
+
+        options_dict = _NpuGraphExConfig.as_dict()
+        assert options_dict["static_kernel_compile"] is False
+        assert options_dict["inplace_pass"] is False
+        assert options_dict["input_inplace_pass"] is False
+        assert options_dict["remove_noop_ops"] is False
+        assert options_dict["force_eager"] is False
+        assert options_dict["clone_input"] is False
+        assert options_dict["frozen_parameter"] is False
+        assert options_dict["post_grad_custom_pre_pass"] is _custom_pre_fn
+        assert options_dict["post_grad_custom_post_pass"] is _custom_post_fn
+        assert options_dict["use_graph_pool"] is graph_pool
+        assert options_dict["reuse_graph_pool_in_same_fx"] is False
+        assert options_dict["capture_limit"] == 64
+        assert options_dict["clone_output"] is False
+        assert options_dict["dump_tensor_data"] is False
+        assert options_dict["data_dump_stage"] == 'optimized'
+        assert options_dict["data_dump_dir"] == './'
+
 
     def test_npugraph_ex_process_kwargs_options_invalid_option(self):
         config = CompilerConfig()
