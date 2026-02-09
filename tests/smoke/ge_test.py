@@ -345,7 +345,7 @@ class GeTest(unittest.TestCase):
                 # 进入scope - 应触发scope外累积的view反推
                 with torchair.scope.super_kernel("test_scope", ""):
                     # scope内的view操作 - 应独立累积
-                    v2 = t1.view(2, 32)
+                    v2 = t1.reshape(2, 32)
                     result = v2 + 1  # scope内的计算节点
                 return result
 
@@ -508,7 +508,7 @@ class GeTest(unittest.TestCase):
             def forward(self, x):
                 v1 = x.view(2, 32)
                 # stream scope
-                with torchair.scope.npu_stream_switch("stream_0", ""):
+                with torchair.scope.npu_stream_switch("stream_0"):
                     t1 = v1.transpose(0, 1)
                     r1 = t1 + 1
                 return r1
@@ -543,7 +543,7 @@ class GeTest(unittest.TestCase):
                     t1 = v1.transpose(0, 1)
                     r1 = t1 + 1
                 # stream scope
-                with torchair.scope.npu_stream_switch("stream_0", ""):
+                with torchair.scope.npu_stream_switch("stream_0"):
                     v2 = r1.reshape(64)
                     r2 = v2 * 2
                 return r2
@@ -577,7 +577,7 @@ class GeTest(unittest.TestCase):
                 with torchair.scope.super_kernel("outer_sk", ""):
                     t1 = v1.transpose(0, 1)
                     # 内层 stream scope
-                    with torchair.scope.npu_stream_switch("inner_stream", ""):
+                    with torchair.scope.npu_stream_switch("inner_stream"):
                         v2 = t1.reshape(64)
                         r1 = v2 + 1
 
@@ -651,7 +651,7 @@ class GeTest(unittest.TestCase):
 
                 # 带多个属性的scope
                 with torchair.scope.super_kernel("sk_name", ""):
-                    with torchair.scope.npu_stream_switch("stream_0", ""):
+                    with torchair.scope.npu_stream_switch("stream_0"):
                         t1 = v1.transpose(0, 1)
                         r1 = t1 + 1
                     v2 = r1.reshape(64)
