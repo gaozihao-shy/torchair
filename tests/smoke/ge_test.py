@@ -213,6 +213,7 @@ class GeTest(unittest.TestCase):
         num_blocks = 2
         lastDim_k = 16
         block_size = 32
+
         class Model(torch.nn.Module):
             def __init__(self):
                 super().__init__()
@@ -223,8 +224,10 @@ class GeTest(unittest.TestCase):
         import numpy as np
         key = np.random.randn(bs, num_head, k_head_size).astype(np.float16)
         value = np.random.randn(bs, num_head, v_head_size).astype(np.float16)
-        key_cache = np.random.randn(num_blocks, num_head*k_head_size // lastDim_k, block_size, lastDim_k).astype(np.float16)
-        value_cache = np.zeros((num_blocks, num_head*v_head_size // lastDim_k, block_size, lastDim_k)).astype(np.float16)
+        key_cache = np.random.randn(num_blocks, num_head * k_head_size // lastDim_k, block_size, lastDim_k).astype(
+            np.float16)
+        value_cache = np.zeros((num_blocks, num_head * v_head_size // lastDim_k, block_size, lastDim_k)).astype(
+            np.float16)
         slot_mapping = np.random.choice(num_blocks * block_size, bs, replace=False).astype(np.int32)
 
         key_npu = torch.from_numpy(key).npu()
@@ -297,323 +300,411 @@ class GeTest(unittest.TestCase):
             f"not found in logs: {cm.output}"
         )
 
+    def test_view_optimize_without_scope(self):
+        """测试无scope时view优化正常工作"""
 
-class GeTestViewOptimizeWithScope(unittest.TestCase):
-    # ---------------------------------------------------------------------------
-    # Superkernel scope + view 优化互斥解开 用例规划 (PR 2607)
-    # ---------------------------------------------------------------------------
-    # 基础场景
-    # 1. test_view_optimize_off: 未打开开关 (enable_view_optimize=False)
-    # 2. test_view_optimize_on_no_scope: 打开开关、无 scope
-    # 3. test_view_optimize_on_view_outside_sk_scope: 打开开关 + SK，view 在 scope 外
-    # 4. test_view_optimize_on_view_inside_sk_scope: 打开开关 + SK，view 在 scope 内
-    # 5. test_view_optimize_on_multi_scope_types: 打开开关 + 多 scope 类型 (SK + stream)
-    #
-    # 扩展场景
-    # 6. test_view_optimize_on_sk_only_no_view: 仅 SK、无 view（回归，不破坏 SK）
-    # 7. test_view_optimize_on_sk_none_with_view: super_kernel(None) + view，仍 only_super_kernel
-    # 8. test_view_optimize_on_view_chain_inside_sk: SK 内连续 view 链 (view->transpose->view->add)
-    # 9. test_view_optimize_on_reshape_permute_inside_sk: SK 内多种 view 算子 (reshape/permute)
-    # 10. test_view_optimize_on_view_chain_span_scope: view 链横跨 scope（外 view -> 内计算）
-    # 11. test_view_optimize_on_view_inside_then_outside: scope 内 view 结果在 scope 外再使用
-    # 12. test_view_optimize_on_nested_sk_only: 两层 SK（仅 SK），view 在内层
-    # 13. test_view_optimize_on_two_segments_view: 两段 view（一段 scope 外、一段 scope 内）
-    # 14. test_view_optimize_off_with_sk: 未打开开关但有 SK（组合回归）
-    # ---------------------------------------------------------------------------
-
-    def test_view_optimize_off(self):
-        """未打开开关：enable_view_optimize=False，view 不优化，结果正确。"""
         class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
             def forward(self, x):
-                v = x.view(2, 6)
-                t = v.transpose(0, 1)
-                return t + 1.0
+                # 连续的view操作应该被优化合并
+                v1 = x.view(2, 4, 8)
+                t1 = v1.transpose(1, 2)
+                v2 = t1.reshape(2, 32)
+                result = v2 + 1  # 计算节点触发view反推
+                return result
 
-        config = torchair.CompilerConfig()
-        config.experimental_config.enable_view_optimize = False
-        backend = torchair.get_npu_backend(compiler_config=config)
-        model = torch.compile(Model(), backend=backend)
-        x = torch.randn(3, 4, dtype=torch.float32, device='npu')
-        eager_out = Model()(x)
+        npu_config = torchair.CompilerConfig()
+        npu_config.mode = "max-autotune"
+        npu_config.experimental_config.enable_view_optimize = True
+        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
+        model = Model()
+        model_compile = torch.compile(model, backend=npu_backend)
+
+        x = torch.randn(64, dtype=torch.float32, device='npu')
+
+        eager_output = model(x)
         with torch.no_grad():
-            compile_out = model(x)
-        self.assertTrue(torch.allclose(eager_out, compile_out))
+            compile_output = model_compile(x)
 
-    def test_view_optimize_on_no_scope(self):
-        """打开开关、无 scope：view 反推生效，结果正确。"""
+        self.assertTrue(torch.allclose(eager_output, compile_output))
+
+    def test_view_optimize_with_scope_boundary(self):
+        """测试scope边界处view反推正确触发"""
+
         class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
             def forward(self, x):
-                v = x.view(2, 6)
-                t = v.transpose(0, 1)
-                return t + 1.0
+                # scope外的view操作
+                v1 = x.view(2, 4, 8)
+                t1 = v1.transpose(1, 2)
 
-        config = torchair.CompilerConfig()
-        config.experimental_config.enable_view_optimize = True
-        backend = torchair.get_npu_backend(compiler_config=config)
-        model = torch.compile(Model(), backend=backend)
-        x = torch.randn(3, 4, dtype=torch.float32, device='npu')
-        eager_out = Model()(x)
+                # 进入scope - 应触发scope外累积的view反推
+                with torchair.scope.super_kernel("test_scope", ""):
+                    # scope内的view操作 - 应独立累积
+                    v2 = t1.view(2, 32)
+                    result = v2 + 1  # scope内的计算节点
+                return result
+
+        npu_config = torchair.CompilerConfig()
+        npu_config.mode = "max-autotune"
+        npu_config.experimental_config.enable_view_optimize = True
+        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
+        model = Model()
+        model_compile = torch.compile(model, backend=npu_backend)
+
+        x = torch.randn(64, dtype=torch.float32, device='npu')
+
+        eager_output = model(x)
         with torch.no_grad():
-            compile_out = model(x)
-        self.assertTrue(torch.allclose(eager_out, compile_out))
+            compile_output = model_compile(x)
 
-    def test_view_optimize_on_view_outside_sk_scope(self):
-        """打开开关 + SK：view 在 scope 外，反推在 scope 外执行，结果正确。"""
+        self.assertTrue(torch.allclose(eager_output, compile_output))
+
+    def test_view_optimize_scope_exit_boundary(self):
+        """测试退出scope时view反推正确触发"""
+
         class Model(torch.nn.Module):
-            def forward(self, x, a, b):
-                v = x.view(2, 4)
-                t = v.transpose(0, 1)
-                with torchair.scope.super_kernel('sk1', ''):
-                    out = torch.add(t, a) + b
-                return out
+            def __init__(self):
+                super().__init__()
 
-        config = torchair.CompilerConfig()
-        config.experimental_config.enable_view_optimize = True
-        backend = torchair.get_npu_backend(compiler_config=config)
-        model = torch.compile(Model(), backend=backend)
-        x = torch.randn(2, 4, dtype=torch.float32, device='npu')
-        a = torch.randn(4, 2, dtype=torch.float32, device='npu')
-        b = torch.randn(4, 2, dtype=torch.float32, device='npu')
-        eager_out = Model()(x, a, b)
+            def forward(self, x):
+                with torchair.scope.super_kernel("test_scope", ""):
+                    # scope内的view操作
+                    v1 = x.view(2, 4, 8)
+                    t1 = v1.transpose(1, 2)
+                # scope外使用 - 退出scope时应触发scope内累积的view反推
+                v2 = t1.reshape(2, 32)
+                result = v2 + 1
+
+                return result
+
+        npu_config = torchair.CompilerConfig()
+        npu_config.mode = "max-autotune"
+        npu_config.experimental_config.enable_view_optimize = True
+        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
+        model = Model()
+        model_compile = torch.compile(model, backend=npu_backend)
+
+        x = torch.randn(64, dtype=torch.float32, device='npu')
+
+        eager_output = model(x)
         with torch.no_grad():
-            compile_out = model(x, a, b)
-        self.assertTrue(torch.allclose(eager_out, compile_out))
+            compile_output = model_compile(x)
 
-    def test_view_optimize_on_view_inside_sk_scope(self):
-        """打开开关 + SK：view 在 scope 内，解开互斥后 view 反推仍生效，结果正确。"""
+        self.assertTrue(torch.allclose(eager_output, compile_output))
+
+    def test_view_optimize_multiple_scope_regions(self):
+        """测试多个scope区域的view优化独立性"""
+
         class Model(torch.nn.Module):
-            def forward(self, x, a):
-                with torchair.scope.super_kernel('sk1', ''):
-                    v = x.view(2, 6)
-                    t = v.transpose(0, 1)
-                    out = t + a
-                return out
+            def __init__(self):
+                super().__init__()
 
-        config = torchair.CompilerConfig()
-        config.experimental_config.enable_view_optimize = True
-        backend = torchair.get_npu_backend(compiler_config=config)
-        model = torch.compile(Model(), backend=backend)
-        x = torch.randn(3, 4, dtype=torch.float32, device='npu')
-        a = torch.randn(6, 2, dtype=torch.float32, device='npu')
-        eager_out = Model()(x, a)
+            def forward(self, x):
+                # 第一个scope区域
+                with torchair.scope.super_kernel("scope1", ""):
+                    v1 = x.view(2, 32)
+                    r1 = v1 + 1
+                # scope外的view操作
+                t1 = r1.transpose(0, 1)
+
+                # 第二个scope区域
+                with torchair.scope.super_kernel("scope2", ""):
+                    v2 = t1.reshape(64)
+                    r2 = v2 * 2
+
+                return r2
+
+        npu_config = torchair.CompilerConfig()
+        npu_config.mode = "max-autotune"
+        npu_config.experimental_config.enable_view_optimize = True
+        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
+        model = Model()
+        model_compile = torch.compile(model, backend=npu_backend)
+
+        x = torch.randn(64, dtype=torch.float32, device='npu')
+
+        eager_output = model(x)
         with torch.no_grad():
-            compile_out = model(x, a)
-        self.assertTrue(torch.allclose(eager_out, compile_out))
+            compile_output = model_compile(x)
 
-    def test_view_optimize_on_multi_scope_types(self):
-        """打开开关 + 多 scope 类型 (SK + npu_stream_switch)：非仅 SK 时走反推，结果正确。"""
+        self.assertTrue(torch.allclose(eager_output, compile_output))
+
+    def test_view_optimize_disabled_with_scope(self):
+        """测试关闭view优化时scope仍正常工作"""
+
         class Model(torch.nn.Module):
-            def forward(self, x, a, b):
-                v = x.view(2, 4)
-                t = v.transpose(0, 1)
-                with torchair.scope.super_kernel('sk1', ''):
-                    with torchair.scope.npu_stream_switch('stream1', 0):
-                        out = torch.add(t, a) + b
-                return out
+            def __init__(self):
+                super().__init__()
 
-        config = torchair.CompilerConfig()
-        config.experimental_config.enable_view_optimize = True
-        backend = torchair.get_npu_backend(compiler_config=config)
-        model = torch.compile(Model(), backend=backend)
-        x = torch.randn(2, 4, dtype=torch.float32, device='npu')
-        a = torch.randn(4, 2, dtype=torch.float32, device='npu')
-        b = torch.randn(4, 2, dtype=torch.float32, device='npu')
-        eager_out = Model()(x, a, b)
+            def forward(self, x):
+                with torchair.scope.super_kernel("test_scope", ""):
+                    v1 = x.view(2, 4, 8)
+                    t1 = v1.transpose(1, 2)
+                    result = t1 + 1
+                return result
+
+        npu_config = torchair.CompilerConfig()
+        npu_config.mode = "max-autotune"
+        npu_config.experimental_config.enable_view_optimize = False
+        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
+        model = Model()
+        model_compile = torch.compile(model, backend=npu_backend)
+
+        x = torch.randn(64, dtype=torch.float32, device='npu')
+
+        eager_output = model(x)
         with torch.no_grad():
-            compile_out = model(x, a, b)
-        self.assertTrue(torch.allclose(eager_out, compile_out))
+            compile_output = model_compile(x)
 
-    def test_view_optimize_on_sk_only_no_view(self):
-        """仅 SK、无 view：回归，确保 SK 行为不被破坏。"""
+        self.assertTrue(torch.allclose(eager_output, compile_output))
+
+    def test_view_optimize_nested_scope(self):
+        """测试嵌套scope场景的view优化"""
+
         class Model(torch.nn.Module):
-            def forward(self, a, b):
-                with torchair.scope.super_kernel('sk1', ''):
-                    out = torch.add(a, b)
-                return out
+            def __init__(self):
+                super().__init__()
 
-        config = torchair.CompilerConfig()
-        config.experimental_config.enable_view_optimize = True
-        backend = torchair.get_npu_backend(compiler_config=config)
-        model = torch.compile(Model(), backend=backend)
-        a = torch.randn(2, 4, dtype=torch.float32, device='npu')
-        b = torch.randn(2, 4, dtype=torch.float32, device='npu')
-        eager_out = Model()(a, b)
+            def forward(self, x):
+                v1 = x.view(2, 32)
+
+                with torchair.scope.super_kernel("outer_scope", ""):
+                    t1 = v1.transpose(0, 1)
+                    # 内层嵌套scope - 进入时触发外层累积的view反推
+                    with torchair.scope.super_kernel("inner_scope", ""):
+                        v2 = t1.reshape(64)
+                        r1 = v2 + 1
+                    t2 = r1.view(8, 8)
+                    r2 = t2 * 2
+                return r2
+
+        npu_config = torchair.CompilerConfig()
+        npu_config.mode = "max-autotune"
+        npu_config.experimental_config.enable_view_optimize = True
+        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
+        model = Model()
+        model_compile = torch.compile(model, backend=npu_backend)
+
+        x = torch.randn(64, dtype=torch.float32, device='npu')
+
+        eager_output = model(x)
         with torch.no_grad():
-            compile_out = model(a, b)
-        self.assertTrue(torch.allclose(eager_out, compile_out))
+            compile_output = model_compile(x)
 
-    def test_view_optimize_on_sk_none_with_view(self):
-        """super_kernel(None) + view：仍为 only_super_kernel，view 反推生效。"""
+        self.assertTrue(torch.allclose(eager_output, compile_output))
+
+    def test_view_optimize_stream_scope(self):
+        """测试stream类型scope的view优化"""
+
         class Model(torch.nn.Module):
-            def forward(self, x, a):
-                with torchair.scope.super_kernel(None):
-                    v = x.view(2, 6)
-                    t = v.transpose(0, 1)
-                    out = t + a
-                return out
+            def __init__(self):
+                super().__init__()
 
-        config = torchair.CompilerConfig()
-        config.experimental_config.enable_view_optimize = True
-        backend = torchair.get_npu_backend(compiler_config=config)
-        model = torch.compile(Model(), backend=backend)
-        x = torch.randn(3, 4, dtype=torch.float32, device='npu')
-        a = torch.randn(6, 2, dtype=torch.float32, device='npu')
-        eager_out = Model()(x, a)
+            def forward(self, x):
+                v1 = x.view(2, 32)
+                # stream scope
+                with torchair.scope.npu_stream_switch("stream_0", ""):
+                    t1 = v1.transpose(0, 1)
+                    r1 = t1 + 1
+                return r1
+
+        npu_config = torchair.CompilerConfig()
+        npu_config.mode = "max-autotune"
+        npu_config.experimental_config.enable_view_optimize = True
+        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
+        model = Model()
+        model_compile = torch.compile(model, backend=npu_backend)
+
+        x = torch.randn(64, dtype=torch.float32, device='npu')
+
+        eager_output = model(x)
         with torch.no_grad():
-            compile_out = model(x, a)
-        self.assertTrue(torch.allclose(eager_out, compile_out))
+            compile_output = model_compile(x)
 
-    def test_view_optimize_on_view_chain_inside_sk(self):
-        """SK 内连续 view 链：view -> transpose -> view -> add，整条链在 SK 内。"""
+        self.assertTrue(torch.allclose(eager_output, compile_output))
+
+    def test_view_optimize_mixed_scope_types(self):
+        """测试不同类型scope混合使用的view优化"""
+
         class Model(torch.nn.Module):
-            def forward(self, x, a):
-                with torchair.scope.super_kernel('sk1', ''):
-                    v1 = x.view(2, 6)
-                    t = v1.transpose(0, 1)
-                    v2 = t.view(3, 4)
-                    out = v2 + a
-                return out
+            def __init__(self):
+                super().__init__()
 
-        config = torchair.CompilerConfig()
-        config.experimental_config.enable_view_optimize = True
-        backend = torchair.get_npu_backend(compiler_config=config)
-        model = torch.compile(Model(), backend=backend)
-        x = torch.randn(3, 4, dtype=torch.float32, device='npu')
-        a = torch.randn(3, 4, dtype=torch.float32, device='npu')
-        eager_out = Model()(x, a)
+            def forward(self, x):
+                v1 = x.view(2, 32)
+
+                # super_kernel scope
+                with torchair.scope.super_kernel("sk_scope", ""):
+                    t1 = v1.transpose(0, 1)
+                    r1 = t1 + 1
+                # stream scope
+                with torchair.scope.npu_stream_switch("stream_0", ""):
+                    v2 = r1.reshape(64)
+                    r2 = v2 * 2
+                return r2
+
+        npu_config = torchair.CompilerConfig()
+        npu_config.mode = "max-autotune"
+        npu_config.experimental_config.enable_view_optimize = True
+        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
+        model = Model()
+        model_compile = torch.compile(model, backend=npu_backend)
+
+        x = torch.randn(64, dtype=torch.float32, device='npu')
+
+        eager_output = model(x)
         with torch.no_grad():
-            compile_out = model(x, a)
-        self.assertTrue(torch.allclose(eager_out, compile_out))
+            compile_output = model_compile(x)
 
-    def test_view_optimize_on_reshape_permute_inside_sk(self):
-        """SK 内多种 view 算子：reshape、permute 在 SK 内，结果正确。"""
+        self.assertTrue(torch.allclose(eager_output, compile_output))
+
+    def test_view_optimize_nested_mixed_scope_types(self):
+        """测试不同类型scope嵌套的view优化"""
+
         class Model(torch.nn.Module):
-            def forward(self, x, a):
-                with torchair.scope.super_kernel('sk1', ''):
-                    r = x.reshape(2, 6)
-                    p = r.permute(1, 0)
-                    out = p + a
-                return out
+            def __init__(self):
+                super().__init__()
 
-        config = torchair.CompilerConfig()
-        config.experimental_config.enable_view_optimize = True
-        backend = torchair.get_npu_backend(compiler_config=config)
-        model = torch.compile(Model(), backend=backend)
-        x = torch.randn(3, 4, dtype=torch.float32, device='npu')
-        a = torch.randn(6, 2, dtype=torch.float32, device='npu')
-        eager_out = Model()(x, a)
+            def forward(self, x):
+                v1 = x.view(2, 32)
+
+                # 外层 super_kernel scope
+                with torchair.scope.super_kernel("outer_sk", ""):
+                    t1 = v1.transpose(0, 1)
+                    # 内层 stream scope
+                    with torchair.scope.npu_stream_switch("inner_stream", ""):
+                        v2 = t1.reshape(64)
+                        r1 = v2 + 1
+
+                    t2 = r1.view(8, 8)
+                    r2 = t2 * 2
+
+                return r2
+
+        npu_config = torchair.CompilerConfig()
+        npu_config.mode = "max-autotune"
+        npu_config.experimental_config.enable_view_optimize = True
+        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
+        model = Model()
+        model_compile = torch.compile(model, backend=npu_backend)
+
+        x = torch.randn(64, dtype=torch.float32, device='npu')
+
+        eager_output = model(x)
         with torch.no_grad():
-            compile_out = model(x, a)
-        self.assertTrue(torch.allclose(eager_out, compile_out))
+            compile_output = model_compile(x)
 
-    def test_view_optimize_on_view_chain_span_scope(self):
-        """View 链横跨 scope：scope 外 view -> scope 内用该 tensor 计算。"""
+        self.assertTrue(torch.allclose(eager_output, compile_output))
+
+    def test_view_optimize_deep_nested_scope(self):
+        """测试深层嵌套scope的view优化"""
+
         class Model(torch.nn.Module):
-            def forward(self, x, a, b):
-                v = x.view(2, 4)
-                t = v.transpose(0, 1)
-                with torchair.scope.super_kernel('sk1', ''):
-                    mid = t + a
-                out = mid + b
-                return out
+            def __init__(self):
+                super().__init__()
 
-        config = torchair.CompilerConfig()
-        config.experimental_config.enable_view_optimize = True
-        backend = torchair.get_npu_backend(compiler_config=config)
-        model = torch.compile(Model(), backend=backend)
-        x = torch.randn(2, 4, dtype=torch.float32, device='npu')
-        a = torch.randn(4, 2, dtype=torch.float32, device='npu')
-        b = torch.randn(4, 2, dtype=torch.float32, device='npu')
-        eager_out = Model()(x, a, b)
+            def forward(self, x):
+                v1 = x.view(2, 32)
+                # 第一层scope
+                with torchair.scope.super_kernel("level_1", ""):
+                    t1 = v1.transpose(0, 1)
+                    # 第二层scope
+                    with torchair.scope.super_kernel("level_2", ""):
+                        v2 = t1.reshape(64)
+                        # 第三层scope
+                        with torchair.scope.super_kernel("level_3", ""):
+                            t2 = v2.view(8, 8)
+                            r1 = t2 + 1
+                        r2 = r1 * 2
+                    r3 = r2 - 1
+                return r3
+
+        npu_config = torchair.CompilerConfig()
+        npu_config.mode = "max-autotune"
+        npu_config.experimental_config.enable_view_optimize = True
+        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
+        model = Model()
+        model_compile = torch.compile(model, backend=npu_backend)
+
+        x = torch.randn(64, dtype=torch.float32, device='npu')
+
+        eager_output = model(x)
         with torch.no_grad():
-            compile_out = model(x, a, b)
-        self.assertTrue(torch.allclose(eager_out, compile_out))
+            compile_output = model_compile(x)
 
-    def test_view_optimize_on_view_inside_then_outside(self):
-        """Scope 内 view 结果在 scope 外再使用：SK 内 view -> 出 scope 再计算。"""
+        self.assertTrue(torch.allclose(eager_output, compile_output))
+
+    def test_view_optimize_multiple_attr_scope(self):
+        """测试带多个属性的scope的view优化"""
+
         class Model(torch.nn.Module):
-            def forward(self, x, a, b):
-                with torchair.scope.super_kernel('sk1', ''):
-                    v = x.view(2, 6)
-                    t = v.transpose(0, 1)
-                    mid = t + a
-                out = mid + b
-                return out
+            def __init__(self):
+                super().__init__()
 
-        config = torchair.CompilerConfig()
-        config.experimental_config.enable_view_optimize = True
-        backend = torchair.get_npu_backend(compiler_config=config)
-        model = torch.compile(Model(), backend=backend)
-        x = torch.randn(3, 4, dtype=torch.float32, device='npu')
-        a = torch.randn(6, 2, dtype=torch.float32, device='npu')
-        b = torch.randn(6, 2, dtype=torch.float32, device='npu')
-        eager_out = Model()(x, a, b)
+            def forward(self, x):
+                v1 = x.view(2, 32)
+
+                # 带多个属性的scope
+                with torchair.scope.super_kernel("sk_name", ""):
+                    with torchair.scope.npu_stream_switch("stream_0", ""):
+                        t1 = v1.transpose(0, 1)
+                        r1 = t1 + 1
+                    v2 = r1.reshape(64)
+                    r2 = v2 * 2
+                return r2
+
+        npu_config = torchair.CompilerConfig()
+        npu_config.mode = "max-autotune"
+        npu_config.experimental_config.enable_view_optimize = True
+        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
+        model = Model()
+        model_compile = torch.compile(model, backend=npu_backend)
+
+        x = torch.randn(64, dtype=torch.float32, device='npu')
+
+        eager_output = model(x)
         with torch.no_grad():
-            compile_out = model(x, a, b)
-        self.assertTrue(torch.allclose(eager_out, compile_out))
+            compile_output = model_compile(x)
 
-    def test_view_optimize_on_nested_sk_only(self):
-        """两层 SK（仅 SK）：view 在内层，has_only_super_kernel 仍为 True。"""
+        self.assertTrue(torch.allclose(eager_output, compile_output))
+
+    def test_view_optimize_scope_only_view_ops(self):
+        """测试scope内只有view操作的场景"""
+
         class Model(torch.nn.Module):
-            def forward(self, x, a):
-                with torchair.scope.super_kernel('sk_outer', ''):
-                    with torchair.scope.super_kernel('sk_inner', ''):
-                        v = x.view(2, 6)
-                        out = v + a
-                return out
+            def __init__(self):
+                super().__init__()
 
-        config = torchair.CompilerConfig()
-        config.experimental_config.enable_view_optimize = True
-        backend = torchair.get_npu_backend(compiler_config=config)
-        model = torch.compile(Model(), backend=backend)
-        x = torch.randn(3, 4, dtype=torch.float32, device='npu')
-        a = torch.randn(2, 6, dtype=torch.float32, device='npu')
-        eager_out = Model()(x, a)
+            def forward(self, x):
+                # scope内只有连续view操作，没有计算节点
+                with torchair.scope.super_kernel("view_only_scope", ""):
+                    v1 = x.view(2, 32)
+                    t1 = v1.transpose(0, 1)
+                    v2 = t1.reshape(64)
+                # 退出scope后才有计算节点
+                result = v2 + 1
+
+                return result
+
+        npu_config = torchair.CompilerConfig()
+        npu_config.mode = "max-autotune"
+        npu_config.experimental_config.enable_view_optimize = True
+        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
+        model = Model()
+        model_compile = torch.compile(model, backend=npu_backend)
+
+        x = torch.randn(64, dtype=torch.float32, device='npu')
+
+        eager_output = model(x)
         with torch.no_grad():
-            compile_out = model(x, a)
-        self.assertTrue(torch.allclose(eager_out, compile_out))
+            compile_output = model_compile(x)
 
-    def test_view_optimize_on_two_segments_view(self):
-        """两段 view：一段在 scope 外、一段在 scope 内。"""
-        class Model(torch.nn.Module):
-            def forward(self, x, a):
-                v1 = x.view(2, 6)
-                with torchair.scope.super_kernel('sk1', ''):
-                    v2 = v1.view(3, 4)
-                    out = v2 + a
-                return out
-
-        config = torchair.CompilerConfig()
-        config.experimental_config.enable_view_optimize = True
-        backend = torchair.get_npu_backend(compiler_config=config)
-        model = torch.compile(Model(), backend=backend)
-        x = torch.randn(3, 4, dtype=torch.float32, device='npu')
-        a = torch.randn(3, 4, dtype=torch.float32, device='npu')
-        eager_out = Model()(x, a)
-        with torch.no_grad():
-            compile_out = model(x, a)
-        self.assertTrue(torch.allclose(eager_out, compile_out))
-
-    def test_view_optimize_off_with_sk(self):
-        """未打开开关但有 SK：view 不优化，SK 内计算，组合回归。"""
-        class Model(torch.nn.Module):
-            def forward(self, x, a, b):
-                v = x.view(2, 4)
-                with torchair.scope.super_kernel('sk1', ''):
-                    out = v + a + b
-                return out
-
-        config = torchair.CompilerConfig()
-        config.experimental_config.enable_view_optimize = False
-        backend = torchair.get_npu_backend(compiler_config=config)
-        model = torch.compile(Model(), backend=backend)
-        x = torch.randn(2, 4, dtype=torch.float32, device='npu')
-        a = torch.randn(2, 4, dtype=torch.float32, device='npu')
-        b = torch.randn(2, 4, dtype=torch.float32, device='npu')
-        eager_out = Model()(x, a, b)
-        with torch.no_grad():
-            compile_out = model(x, a, b)
-        self.assertTrue(torch.allclose(eager_out, compile_out))
+        self.assertTrue(torch.allclose(eager_output, compile_output))
 
 
 if __name__ == '__main__':
