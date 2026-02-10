@@ -11,14 +11,42 @@ import torch.distributed as dist
 from torchair.core import _torchair
 from torchair.core.utils import logger
 from torchair._utils.graph_utils import debug_time
+from torch_npu.utils.collect_env import get_cann_version
 
 
 _uninstall_paths = []
 _local_gloo_groups = None
 _compiled_op_set = set()
 
+def compile_static_kernel_for_cache_compile(fx_func, cached_cann_version=None, compile_cache_dir=None, build_dir=None, *args, **kwargs):
+    if cached_cann_version is None or compile_cache_dir is None:
+        raise ValueError("cann_version and compile_cache_dir must be set, you can delete the compilation cache and recompile.")
+
+    current_version = get_cann_version()
+    if current_version != cached_cann_version:
+        raise ValueError(f"There is a mismatch between the cached CANN version {cached_cann_version} and the current CANN version (8.5), "
+                             f"please delete the compilation cache and recompile.")
+
+    if not os.path.exists(compile_cache_dir):
+        raise ValueError(f"The path does not exist: {compile_cache_dir}")
+    if os.stat(compile_cache_dir).st_uid == os.getuid():
+        raise ValueError(f"Cache dir {compile_cache_dir} must be owned by the current user.")
+
+    compile_cache_dir_path = Path(compile_cache_dir)
+    run_pkgs = list(compile_cache_dir_path.glob("*.run"))
+    if run_pkgs:
+        logger.debug(f"Found {len(run_pkgs)} run files in {compile_cache_dir}.")
+        install_and_sync_run_pkgs(compile_cache_dir_path)
+        return
+
+    _compile_static_kernel(fx_func, compile_cache_dir=compile_cache_dir, build_dir=build_dir, *args, **kwargs)
+
 
 def compile_static_kernel(fx_func, *args, build_dir=None, **kwargs):
+    return _compile_static_kernel(fx_func, compile_cache_dir=None, build_dir=build_dir, *args, **kwargs)
+
+
+def _compile_static_kernel(fx_func, compile_cache_dir=None, build_dir=None, *args, **kwargs):
     if not _is_single_card() and "LOCAL_WORLD_SIZE" not in os.environ:
         warnings.warn(
         "Environment variables 'LOCAL_WORLD_SIZE' is not set in a multi-card context. "
@@ -73,6 +101,15 @@ def compile_static_kernel(fx_func, *args, build_dir=None, **kwargs):
     except subprocess.CalledProcessError as e:
         logger.warning(f"execute op_compiler error, msg: {e.stderr}")
         return
+
+    # 将编译后的run包拷贝至cache compile缓存目录
+    run_pkgs = list(result_root.glob("*.run"))
+    if not compile_cache_dir and not run_pkgs:
+        for run_pkg in run_pkgs:
+            try:
+                shutil.copy2(run_pkg, compile_cache_dir)
+            except Exception as e:
+                raise RuntimeError(f"Failed to copy {run_pkg} to {compile_cache_dir}") from e
 
     # 3.安装静态kernel run包
     install_and_sync_run_pkgs(result_root)

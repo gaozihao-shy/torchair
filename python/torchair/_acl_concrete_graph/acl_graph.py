@@ -26,7 +26,7 @@ from torchair._utils.graph_utils import debug_time, debug_compare_fx_graphs
 from torchair._acl_concrete_graph.utils import reconstruct_args_kwargs, timer, is_inputs_base_format
 from torchair._acl_concrete_graph.utils import (debug_mem_state, LazyMessage, WeakRef, GraphMeta, get_tensor_metadata,
                                                 reconstruct_from_tensor_metadata, reconstruct_args_kwargs)
-from torchair._acl_concrete_graph.static_kernel import compile_static_kernel
+from torchair._acl_concrete_graph.static_kernel import compile_static_kernel, compile_static_kernel_for_cache_compile
 
 
 @dataclass
@@ -910,7 +910,18 @@ class AclGraph(object):
             # compile operator kernel based on static shape for better execution performance
             if self.config.get('_aclnn_static_shape_kernel', False):
                 path = self.config.get('_aclnn_static_shape_kernel_build_dir', None)
-                compile_static_kernel(self.fx_forward, *args, build_dir=path, **kwargs)
+                if self.config.get('_aclnn_static_shape_kernel.use_cache_compile', False):
+                    cann_version = self.config.get('_aclnn_static_shape_kernel.cann_version', None)
+                    compile_cache_dir = self.config.get('_aclnn_static_shape_kernel.compile_cache_dir', None)
+                    compile_static_kernel_for_cache_compile(self.fx_forward,
+                                                            cached_cann_version=cann_version,
+                                                            compile_cache_dir=compile_cache_dir,
+                                                            build_dir=path,
+                                                            *args, **kwargs)
+                else:
+                    logger.info("The current version now supports caching run packages from static kernel compilation. "
+                                "It is recommended to delete the compilation cache and recompile.")
+                    compile_static_kernel(self.fx_forward, *args, build_dir=path, **kwargs)
 
             self._unupdated_input_func = debug_time(get_unupdated_input_fn(self._unupdated_sym_input_index, self._parameter_user_inputs, self.config),
                                                     phase_name="[npugraph_ex overhead] generate graph_key")
