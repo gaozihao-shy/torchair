@@ -18,7 +18,7 @@ _uninstall_paths = []
 _local_gloo_groups = None
 _compiled_op_set = set()
 
-def compile_static_kernel_for_cache_compile(fx_func, cached_cann_version=None, compile_cache_dir=None, build_dir=None, *args, **kwargs):
+def compile_static_kernel_for_cache_compile(fx_func, *args, cached_cann_version=None, compile_cache_dir=None, build_dir=None, **kwargs):
     if cached_cann_version is None or compile_cache_dir is None:
         raise ValueError("cann_version and compile_cache_dir must be set, you can delete the compilation cache and recompile.")
 
@@ -29,7 +29,7 @@ def compile_static_kernel_for_cache_compile(fx_func, cached_cann_version=None, c
 
     if not os.path.exists(compile_cache_dir):
         raise ValueError(f"The path does not exist: {compile_cache_dir}")
-    if os.stat(compile_cache_dir).st_uid == os.getuid():
+    if os.stat(compile_cache_dir).st_uid != os.getuid():
         raise ValueError(f"Cache dir {compile_cache_dir} must be owned by the current user.")
 
     compile_cache_dir_path = Path(compile_cache_dir)
@@ -39,14 +39,14 @@ def compile_static_kernel_for_cache_compile(fx_func, cached_cann_version=None, c
         install_and_sync_run_pkgs(compile_cache_dir_path)
         return
 
-    _compile_static_kernel(fx_func, compile_cache_dir=compile_cache_dir, build_dir=build_dir, *args, **kwargs)
+    _compile_static_kernel(fx_func, *args, compile_cache_dir=compile_cache_dir, build_dir=build_dir, **kwargs)
 
 
 def compile_static_kernel(fx_func, *args, build_dir=None, **kwargs):
-    return _compile_static_kernel(fx_func, compile_cache_dir=None, build_dir=build_dir, *args, **kwargs)
+    return _compile_static_kernel(fx_func, *args, compile_cache_dir=None, build_dir=build_dir, **kwargs)
 
 
-def _compile_static_kernel(fx_func, compile_cache_dir=None, build_dir=None, *args, **kwargs):
+def _compile_static_kernel(fx_func, *args, compile_cache_dir=None, build_dir=None, **kwargs):
     if not _is_single_card() and "LOCAL_WORLD_SIZE" not in os.environ:
         warnings.warn(
         "Environment variables 'LOCAL_WORLD_SIZE' is not set in a multi-card context. "
@@ -64,12 +64,17 @@ def _compile_static_kernel(fx_func, compile_cache_dir=None, build_dir=None, *arg
 
     opcompile_dirs = [d for d in result_root.iterdir() if d.is_dir() and d.name.endswith("_opcompile")]
     if opcompile_dirs:
-        compile_dir = get_compile_dir(opcompile_dirs[0])
-        if not any(compile_dir.iterdir()):
-            logger.debug(f"Static compilation skipped: no operators in {compile_dir}")
-            return
-        chosen_dir = compile_dir
-        logger.debug(f"Using compile directory: {chosen_dir}")
+        if compile_cache_dir is None:
+            compile_dir = get_compile_dir(opcompile_dirs[0])
+            if not any(compile_dir.iterdir()):
+                logger.debug(f"Static compilation skipped: no operators in {compile_dir}")
+                return
+            chosen_dir = compile_dir
+            logger.debug(f"Using compile directory: {chosen_dir}")
+        else:
+            # 对于cache compile场景，每次都需要全量编译
+            chosen_dir = opcompile_dirs[0]
+            logger.debug(f"Using opcompile directory: {chosen_dir}")
     else:
         debug_dirs = [d for d in result_root.iterdir() if d.is_dir() and d.name.endswith("_debug")]
         if not debug_dirs:
@@ -104,12 +109,13 @@ def _compile_static_kernel(fx_func, compile_cache_dir=None, build_dir=None, *arg
 
     # 将编译后的run包拷贝至cache compile缓存目录
     run_pkgs = list(result_root.glob("*.run"))
-    if not compile_cache_dir and not run_pkgs:
+    if compile_cache_dir and run_pkgs:
         for run_pkg in run_pkgs:
             try:
-                shutil.copy2(run_pkg, compile_cache_dir)
+                shutil.copy2(run_pkg.resolve(), compile_cache_dir)
             except Exception as e:
-                raise RuntimeError(f"Failed to copy {run_pkg} to {compile_cache_dir}") from e
+                msg = f"Failed to copy {run_pkg.resolve()} to {compile_cache_dir}"
+                raise RuntimeError(msg) from e
 
     # 3.安装静态kernel run包
     install_and_sync_run_pkgs(result_root)

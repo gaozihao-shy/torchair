@@ -914,10 +914,11 @@ class AclGraph(object):
                     cann_version = self.config.get('_aclnn_static_shape_kernel.cann_version', None)
                     compile_cache_dir = self.config.get('_aclnn_static_shape_kernel.compile_cache_dir', None)
                     compile_static_kernel_for_cache_compile(self.fx_forward,
+                                                            *args,
                                                             cached_cann_version=cann_version,
                                                             compile_cache_dir=compile_cache_dir,
                                                             build_dir=path,
-                                                            *args, **kwargs)
+                                                            **kwargs)
                 else:
                     logger.info("The current version now supports caching run packages from static kernel compilation. "
                                 "It is recommended to delete the compilation cache and recompile.")
