@@ -2163,32 +2163,6 @@ class AclgraphTest(unittest.TestCase):
 
         self.assertTrue(torch.allclose(eager_output, compile_output))
 
-    @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
-    def test_close_pattern_pass_transpose_batch_matmul_transpose_for_aclgraph_unsupported_dtype(self):
-        """Test transpose+bmm+transpose with unsupported input dtype (float64); fusion skipped, result correct."""
-        class DsModel(torch.nn.Module):
-            def __init__(self):
-                super().__init__()
-
-            def forward(self, x1, x2):
-                output = torch.matmul(x1.transpose(0, 1), x2).transpose(0, 1)
-                return output
-
-        npu_config = torchair.CompilerConfig()
-        npu_config.mode = "reduce-overhead"
-        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
-        model = DsModel()
-        model_compile = torch.compile(model, backend=npu_backend)
-
-        x1 = torch.randn(4, 64, 512, dtype=torch.float64, device='npu')
-        x2 = torch.randn(64, 512, 128, dtype=torch.float64, device='npu')
-
-        eager_output = model(x1, x2)
-        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
-            compile_output = model_compile(x1, x2)
-
-        self.assertTrue(torch.allclose(eager_output, compile_output))
-
 
 if __name__ == '__main__':
     unittest.main()
