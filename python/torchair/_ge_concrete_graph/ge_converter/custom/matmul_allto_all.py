@@ -67,4 +67,4 @@ def check_dtype(x1: Tensor, x2: Tensor, bias: Tensor):
         raise AssertionError(f"Type of x1:{ge_type_to_torch_type(x1.dtype)} and x2:{ge_type_to_torch_type(x2.dtype)} must be same.")
     if bias is not None:
         if bias.dtype != DataType.DT_FLOAT or bias.dtype != x1.dtype:
-            raise AssertionError(f"Type of bias:{ge_type_to_torch_type(bias.dtype)} is error, bias should be {ge_type_to_torch_type(x1.dtype)} or float..")
+            raise AssertionError(f"Type of bias:{ge_type_to_torch_type(bias.dtype)} is error, bias should be {ge_type_to_torch_type(x1.dtype)} or float.")
