@@ -44,7 +44,6 @@ def convert_npu_all_to_all_quant_matmul(
     # transpose_x1 is set to False by default
     transpose_x1 = False
     transpose_x2 = False
-    group_size = 0
     all2all_axes = [-2, -1]
     if x1_dtype is not None:
         x1 = ge.Bitcast(x1, type=torch_dtype_value_to_ge_type(x1_dtype))
@@ -66,6 +65,20 @@ def convert_npu_all_to_all_quant_matmul(
     int[]? group_sizes=None, int[]? all2all_axes=[-2, -1], int? comm_quant_dtype=28, int? x1_quant_dtype=28, int? x1_dtype=None, int? x2_dtype=None, int? x1_scale_dtype=None,
     int? x2_scale_dtype=None, int? output_scale_dtype=None, int? comm_scale_dtype=None, int? y_dtype=None) -> (Tensor, Tensor)'''
     check_dtype(x1, x2, bias=bias, x2_scale=x2_scale)
+    # 65535是指group_size中的值最大不能超过16位可表示的范围
+    group_max = 65535
+    group_size = 0
+    if group_sizes is not None and isinstance(group_sizes, List):
+        if(len(group_sizes) != 3):
+            raise RuntimeError("group_size must be a list with 3 elements, actual group_sizes is " + str(group_sizes))
+        group_m = group_sizes[0]
+        group_n = group_sizes[1]
+        group_k = group_sizes[2]
+        if (group_m > group_max or group_n > group_max or group_k > group_max):
+            raise RuntimeError("group_size can't large than 65535, actual group_sizes is " + str(group_sizes))
+        if (group_m < 0 or group_n < 0 or group_k < 0):
+            raise RuntimeError("group_size can't small than 0, actual group_sizes is " + str(group_sizes))
+        group_size = (group_m << 32) + (group_n << 16) + group_k
 
     (out, all2all_out) = ge.AlltoAllMatmul(x1=x1,
                                            x2=x2,
@@ -95,12 +108,12 @@ def convert_npu_all_to_all_quant_matmul(
 
 def check_dtype(x1: Tensor, x2: Tensor, bias: Optional[Tensor], x2_scale: Optional[Tensor]):
     if x1.dtype not in X1_DTYPE_SUPPORT_LIST:
-        raise AssertionError(f"Type of x1:{x1.dtype} is error, x1 should be [DT_FLOAT16/DT_BF16].")
+        raise AssertionError(f"Type of x1:{ge_type_to_torch_type(x1.dtype)} is error, x1 should be float16/bf16.")
     if x2.dtype not in X2_DTYPE_SUPPORT_LIST:
-        raise AssertionError(f"Type of x2:{x2.dtype} is error, x2 should be [DT_FLOAT8_E4M3FN/DT_FLOAT8_E5M2].")
+        raise AssertionError(f"Type of x2:{ge_type_to_torch_type(x2.dtype)} is error, x2 should be float8_e4m3fn/float8_e5m2.")
     if bias is not None:
         if bias.dtype != DataType.DT_FLOAT:
-            raise AssertionError(f"if bias is not none, the data type of bias:{bias.dtype} should be DT_FLOAT.")
+            raise AssertionError(f"if bias is not none, the bias dtype only support float, but got:{ge_type_to_torch_type(bias.dtype)}.")
     if x2_scale is not None:
         if x2_scale.dtype != DataType.DT_FLOAT:
-            raise AssertionError(f"if x2_scale is not none, the data type of x2_scale:{x2_scale.dtype} should be DT_FLOAT.")
+            raise AssertionError(f"if x2_scale is not none, the x2_scale dtype only support float, but got:{ge_type_to_torch_type(x2_scale.dtype)}.")

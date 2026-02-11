@@ -2,7 +2,7 @@ from torchair._ge_concrete_graph.ge_converter.converter_utils import *
 from torchair.ge._ge_graph import Tensor, TensorSpec, DataType, torch_dtype_value_to_ge_type, \
 torch_dtype_value_to_ge_proto_type, _ge_dtype_to_ge_proto_dtype
 
-X1_DTYPE_SUPPORT_LIST = {
+X_DTYPE_SUPPORT_LIST = {
     DataType.DT_FLOAT16,
     DataType.DT_BF16
 }
@@ -35,7 +35,7 @@ def convert_npu_all_to_all_matmul(
     group_size = 0
     y_dtype_value = x1.dtype
     '''NB: npu::npu_all_to_all_matmul(Tensor x1, Tensor x2, str hcom, int world_size, Tensor? bias=None, int[]? all2all_axes=[-2, -1], bool all2all_out_flag=True) -> (Tensor, Tensor)'''
-    check_dtype(x1, x2)
+    check_dtype(x1, x2, bias)
     (out, all2all_out) = ge.AlltoAllMatmul(x1=x1,
                                            x2=x2,
                                            bias=bias,
@@ -62,8 +62,13 @@ def convert_npu_all_to_all_matmul(
     return (out, all2all_out)
 
 
-def check_dtype(x1: Tensor, x2: Tensor):
-    if x1.dtype not in X1_DTYPE_SUPPORT_LIST:
-        raise AssertionError(f"Type of x1:{x1.dtype} is error, x1 should be [DT_FLOAT16/DT_BF16]..")
+def check_dtype(x1: Tensor, x2: Tensor, bias: Tensor):
+    if x1.dtype not in X_DTYPE_SUPPORT_LIST:
+        raise AssertionError(f"Type of x1:{ge_type_to_torch_type(x1.dtype)} is error, x1 should be float16/bf16..")
+    if x2.dtype not in X_DTYPE_SUPPORT_LIST:
+        raise AssertionError(f"Type of x2:{ge_type_to_torch_type(x2.dtype)} is error, x2 should be float16/bf16.")
     if x1.dtype != x2.dtype:
-        raise AssertionError(f"Type of x1:{x1.dtype} and x2:{x2.dtype} must be same.")
+        raise AssertionError(f"Type of x1:{ge_type_to_torch_type(x1.dtype)} and x2:{ge_type_to_torch_type(x2.dtype)} must be same.")
+    if bias is not None:
+        if bias.dtype != DataType.DT_FLOAT or bias.dtype != x1.dtype:
+            raise AssertionError(f"Type of bias:{ge_type_to_torch_type(bias.dtype)} is error, bias should be {ge_type_to_torch_type(x1.dtype)} or float..")
