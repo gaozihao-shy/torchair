@@ -12,12 +12,12 @@
 | 替换规则 | 对应的融合算子 |
 | --- | --- |
 | npu_add_rms_norm输出直接作为npu_dynamic_quant（含smooth_scales参数）输入 | npu_add_rms_norm_dynamic_quant |
-| npu_add_rms_norm输出经flatten(0,1) 后作为npu_dynamic_quant（不含smooth_scales参数）输入，且npu_dynamic_quant输出的scaleOut执行view(-1,1) | npu_add_rms_norm_dynamic_quant（自动处理flatten与view操作） |
-| npu_add_rms_norm输出先获取最后一维尺寸h，再经view(-1, h)变形及to(torch.float32)类型转换 | npu_add_rms_norm_cast（自动处理view） |
+| npu_add_rms_norm输出经flatten(0,1) 后作为npu_dynamic_quant（不含smooth_scales参数）输入，且npu_dynamic_quant输出的scaleOut执行view(-1,1) | npu_add_rms_norm_dynamic_quant（并处理flatten与view操作） |
+| npu_add_rms_norm输出先获取最后一维尺寸h，再经view(-1, h)变形及to(torch.float32)类型转换 | npu_add_rms_norm_cast（并处理view） |
 | matmul输出作为transpose输入，transpose参数仅支持(0,1)或者(1,0) | npu_transpose_batchmatmul |
 | npu_add_rms_norm输出作为npu_quantize输入，npu_add_rms_norm输入尾轴需32B对齐，并满足融合算子npu_add_rms_norm_quant约束条件 | npu_add_rms_norm_quant |
 
-融合算子的输出被正常使用，且融合后不再存在的中间结果不得被其他位置使用，否则无法融合。各融合Pass的具体算子替换逻辑参见[示意图](#fusion-pass-diagram)。另外，用户可通过[register\_replacement](register_replacement.md)接口**实现自定义算子融合Pass注册**（参见接口调用示例），注意需自行保证融合规则的正确性。
+各融合Pass的具体算子替换逻辑参见[示意图](#已支持融合Pass示意图)，融合算子的输出被正常使用，且融合后不再存在的中间结果不得被其他位置使用，否则无法融合。另外，用户可通过[register\_replacement](register_replacement.md)接口**实现自定义算子融合Pass注册**（参见接口调用示例），注意需自行保证融合规则的正确性。
 
 ## 使用约束
 
@@ -59,7 +59,7 @@ view_default_1: "f32[6, 1]" = torch.ops.aten.reshape.default(getitem_7, [-1, 1])
 return (view_default, view_default_1, getitem_6)
 ```
 
-## 已支持融合Pass示意图 {#fusion-pass-diagram}
+## 已支持融合Pass示意图
 -   npu_add_rms_norm_dynamic_quant
 ```mermaid
 %%{init: {'theme': 'base', 'themeVariables': { 'primaryBorderColor': '#0066cc', 'lineColor': '#000000'}}}%%
@@ -108,7 +108,7 @@ flowchart LR
 
 ```
 
--   npu_add_rms_norm_dynamic_quant（自动处理flatten与view操作）
+-   npu_add_rms_norm_dynamic_quant（并处理flatten与view操作）
 ```mermaid
 %%{init: {'theme': 'base', 'themeVariables': { 'primaryBorderColor': '#0066cc', 'lineColor': '#000000'}}}%%
 
@@ -156,7 +156,7 @@ flowchart LR
     style ViewAuto fill:#cce0ff,stroke:none
     style XOut4 fill:#cce0ff,stroke:none
 ```
--   npu_add_rms_norm_cast（自动处理view） 
+-   npu_add_rms_norm_cast（并处理view） 
 
 ```mermaid
 %%{init: {'theme': 'base', 'themeVariables': { 'primaryBorderColor': '#0066cc', 'lineColor': '#000000'}}}%%
