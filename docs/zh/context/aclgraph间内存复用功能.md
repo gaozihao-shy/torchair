@@ -29,7 +29,7 @@
         >-   user\_inputs（剩余模型输入）：
         >    这部分输入tensor通常指从模型参数传入的tensor，是FX graph所有输入排除上述两类输入之外的部分。特点是占用内存相对较小，单次推理任务中每次推新的token时都是上一个token推理后的输出tensor，因此这部分tensor地址会持续变化。
         >   
-        >   **模式三针对user\_inputs类输入进行内存拷贝（clone）**，并对clone后的输入进行内存复用。若user\_inputs类输入本身占用内存较大（例如使用非原地更新的kv-cache等场景），可能出现内存不足的问题。此时需要考虑禁用模式三，将clone_input设置为False；而parameter/buffer类和mutated\_inputs类不进行clone，不做显式持有以延长生命周期，而是直接使用，如果此类输入地址发生变化，将触发Recapture（重新进行aclgraph的Capture，重新捕获/记录输入地址）。
+        >   **模式三针对user\_inputs类输入进行内存拷贝（clone）**，并对clone后的输入进行内存复用。若user\_inputs类输入本身占用内存较大，拷贝后可能导致内存不足的问题。此时需要考虑将clone_input设置为False；而parameter/buffer类和mutated\_inputs类不进行clone，不做显式持有以延长生命周期，而是直接使用，如果此类输入地址发生变化，将触发Recapture（重新进行aclgraph的Capture，重新捕获/记录输入地址）。
 
 -   **场景2：**
 
