@@ -17,7 +17,7 @@
 | matmul输出作为transpose输入，transpose参数仅支持(0,1)或者(1,0) | npu_transpose_batchmatmul |
 | npu_add_rms_norm输出作为npu_quantize输入，npu_add_rms_norm输入尾轴需32B对齐，并满足融合算子npu_add_rms_norm_quant约束条件 | npu_add_rms_norm_quant |
 
-融合算子的输出被正常使用，融合前存在的中间结果不得被其他位置使用，否则无法融合。各融合Pass的具体算子替换逻辑参见[示意图](#fusion-pass-diagram)。另外，用户可通过[register\_replacement](register_replacement.md)接口**实现自定义算子融合Pass注册**（参见接口调用示例），注意需自行保证融合规则的正确性。
+融合算子的输出被正常使用，且融合后不再存在的中间结果不得被其他位置使用，否则无法融合。各融合Pass的具体算子替换逻辑参见[示意图](#fusion-pass-diagram)。另外，用户可通过[register\_replacement](register_replacement.md)接口**实现自定义算子融合Pass注册**（参见接口调用示例），注意需自行保证融合规则的正确性。
 
 ## 使用约束
 
