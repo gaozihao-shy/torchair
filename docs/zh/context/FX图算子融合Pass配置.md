@@ -4,7 +4,7 @@
 
 图模式下，TorchAir集成了PyTorch原生Pattern能力的算子融合功能，能够通过特定的算子替换规则，使用融合算子替换FX图中多个算子。这种优化可以有效减少部分场景下不必要的下发开销，提高模型执行效率。当与其它图优化策略结合使用时，可通过优化对比来选择最佳方案。
 
-目前TorchAir提供了多种**默认算子融合Pass**（适用于Deepseek、Long-Cat等网络），参见[表1](#table1)，符合替换规则的算子组合可被替换成对应的融合算子。
+目前TorchAir提供了多种**默认的算子融合Pass**（适用于Deepseek、Long-Cat等网络），参见[表1](#table1)，符合替换规则的算子组合可被替换成对应的融合算子。
 
 **表 1**  已支持的算子融合Pass  <a name="table1"></a>
 
@@ -17,7 +17,7 @@
 | matmul输出作为transpose输入，transpose参数仅支持(0,1)或者(1,0) | npu_transpose_batchmatmul |
 | npu_add_rms_norm输出作为npu_quantize输入，npu_add_rms_norm输入尾轴需32B对齐，并满足融合算子npu_add_rms_norm_quant约束条件 | npu_add_rms_norm_quant |
 
-各融合Pass的具体算子替换逻辑参见[示意图](#已支持融合Pass示意图)，融合算子的输出被正常使用，且融合后不再存在的中间结果不得被其他位置使用，否则无法融合。另外，用户可通过[register\_replacement](register_replacement.md)接口**实现自定义算子融合Pass注册**（参见接口调用示例），注意需自行保证融合规则的正确性。
+各融合Pass的算子替换逻辑参见[融合规则](#融合规则)，融合算子的输出被正常使用，且融合后不再存在的中间结果不得被其他位置使用，否则无法融合。另外，用户可通过[register\_replacement](register_replacement.md)接口**实现自定义算子融合Pass注册**（参见接口调用示例），注意需自行保证融合规则的正确性。
 
 ## 使用约束
 
@@ -59,7 +59,7 @@ view_default_1: "f32[6, 1]" = torch.ops.aten.reshape.default(getitem_7, [-1, 1])
 return (view_default, view_default_1, getitem_6)
 ```
 
-## 已支持融合Pass示意图
+## 融合规则
 -   npu_add_rms_norm_dynamic_quant
 ```mermaid
 %%{init: {'theme': 'base', 'themeVariables': { 'primaryBorderColor': '#0066cc', 'lineColor': '#000000'}}}%%
