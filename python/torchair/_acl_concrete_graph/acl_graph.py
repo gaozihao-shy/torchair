@@ -1115,8 +1115,16 @@ class AclGraph(object):
         # Each object stores graph task group handles/events for the current capture,
         # and must be updated on recapture.
         self._updated_node_infos.clear()
+        parameter_clone_pairs = []
         with torch_npu.npu.graph(self.graph[graph_key], pool=self.pool, stream=self.stream,
                                  capture_error_mode=self.capture_error_mode):
+            if self.config.get('clone_weight', "0") == "1":
+                for param_idx in self._parameter_user_inputs:
+                    if isinstance(args_list[param_idx], torch.Tensor) and args_list[param_idx].is_npu:
+                        cloned_weight = torch.empty_like(args_list[param_idx])
+                        parameter_clone_pairs.append((cloned_weight, args_list[param_idx]))
+                        args_list[param_idx] = cloned_weight
+
             for input_name, input_idx in self._user_inputs_mapping.items():
                 if input_name in self._mutated_user_inputs:
                     continue
@@ -1157,6 +1165,13 @@ class AclGraph(object):
                              self._updated_node_infos[i].handle,
                              self._updated_node_infos[i].event
                              )
+        
+        if len(parameter_clone_pairs) > 0:
+            logger.info(f"Cloning {len(parameter_clone_pairs)} weights to graph pool for graph {graph_key}.")
+            for dst, src in parameter_clone_pairs:
+                dst.copy_(src)
+            # Retain cloned weights to keep them active in memory
+            self._graphs_meta[graph_key].retained_weights = [dst for dst, _ in parameter_clone_pairs]
 
         logger.debug('AclGraph{id: %s} of fx_graph %s with graph key {%s}, has {%s} parameters and {%s} mutated_inputs,'
                      ' and {%s} input alias, '
