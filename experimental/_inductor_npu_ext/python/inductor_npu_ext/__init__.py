@@ -166,6 +166,11 @@ _LoweringGuard.support(aten.floor_divide, float_dtypes())
 _LoweringGuard.support(prims.convert_element_type, float_dtypes())
 _LoweringGuard.support(aten.sigmoid, float_dtypes())
 _LoweringGuard.support(aten.remainder, float_dtypes())
+_LoweringGuard.support(aten.silu, float_dtypes())
+
+# npu ops
+if hasattr(torch.ops.npu, 'npu_dtype_cast'):
+    _LoweringGuard.support(torch.ops.npu.npu_dtype_cast, float_dtypes())
 
 # basic compare ops, support int32 as well
 _LoweringGuard.support(aten.ge, float_dtypes() + (torch.int32,))
@@ -181,6 +186,7 @@ _LoweringGuard.support(aten.detach, float_dtypes())
 _LoweringGuard.support(aten.arange, float_dtypes())
 _LoweringGuard.support(aten.copy, float_dtypes())
 _LoweringGuard.support(aten.zeros_like, float_dtypes())
+_LoweringGuard.support(aten.zeros, float_dtypes())
 _LoweringGuard.support(aten._to_copy, float_dtypes())
 
 # bitwise ops
@@ -203,6 +209,9 @@ _LoweringGuard.support(aten._unsafe_view, float_dtypes())
 _LoweringGuard.support(aten.t, float_dtypes())
 _LoweringGuard.support(aten.transpose, float_dtypes())
 _LoweringGuard.support(aten.expand, float_dtypes())
+_LoweringGuard.support(aten.alias, float_dtypes())
+_LoweringGuard.support(aten.repeat, float_dtypes())
+_LoweringGuard.support(aten.sym_size, float_dtypes())
 
 
 @patch_fn(torch__inductor_graph, "fallback_node_due_to_unsupported_type")
