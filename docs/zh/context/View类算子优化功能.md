@@ -14,7 +14,8 @@
 
 ## 使用约束
 
-本功能仅支持max-autotune模式。
+-   本功能仅支持max-autotune模式。
+-   本功能在torch.scope相关特性（torchair.scope.super_kernel除外）范围内不生效。
 
 ## 使用方法
 
