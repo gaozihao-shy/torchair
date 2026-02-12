@@ -15,7 +15,7 @@ def convert_npu_all_to_all_matmul(
     hcom: str,
     world_size: int,
     bias: Optional[Tensor] = None,
-    all2all_axes: Optional[List[int]] = [-2, -1],
+    all2all_axes: Optional[List[int]] = None,
     all2all_out_flag: bool = True,
     meta_outputs: TensorSpec = None
 ):
@@ -34,6 +34,8 @@ def convert_npu_all_to_all_matmul(
     comm_quant_dtype = 28
     group_size = 0
     y_dtype_value = x1.dtype
+    if all2all_axes is None:
+        all2all_axes = [-2, -1]
     '''NB: npu::npu_all_to_all_matmul(Tensor x1, Tensor x2, str hcom, int world_size, Tensor? bias=None, int[]? all2all_axes=[-2, -1], bool all2all_out_flag=True) -> (Tensor, Tensor)'''
     check_dtype(x1, x2, bias)
     (out, all2all_out) = ge.AlltoAllMatmul(x1=x1,
