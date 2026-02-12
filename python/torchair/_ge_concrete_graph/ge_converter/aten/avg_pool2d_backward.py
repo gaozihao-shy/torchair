@@ -35,7 +35,7 @@ def conveter_aten_avg_pool2d_backward_default(
 
     output = ge.AvgPoolV2Grad(ge.Shape(self), grad_output, ksize=kernel_size, strides=strides_size,
                               padding_mode="CALCULATED", pads=pads, data_format="NCHW",
-                              global_pooling=False, ceil_mode=ceil_mode, exclusive=exclusive)
+                              global_pooling=False, ceil_mode=ceil_mode, exclusive=exclusive, divisor_override=divisor_override)
     output._node.input_desc[1].layout = "NCHW"
     output._node.output_desc[0].layout = "NCHW"
     return output
