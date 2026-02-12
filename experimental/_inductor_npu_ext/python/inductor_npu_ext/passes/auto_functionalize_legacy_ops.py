@@ -1,11 +1,12 @@
 import torch
 import torch.library
+import torch_npu
 
 modern = torch.library.Library("modern", "FRAGMENT")
 modern.define("npu_scatter_nd_update_(Tensor(a!) self, Tensor indices, Tensor updates) -> None")
 
 
-@torch.library.impl("modern::npu_scatter_nd_update_", "CPU")
+@torch.library.impl("modern::npu_scatter_nd_update_", "NPU")
 def npu_scatter_nd_update_impl(self_tensor, indices, updates):
     torch.ops.npu.npu_scatter_nd_update_(self_tensor, indices, updates)
 
@@ -17,8 +18,9 @@ def npu_scatter_nd_update_meta(self_tensor, indices, updates):
 
 def _replace_legacy_npu_scatter_nd_update_(graph, node):
     modern = torch.ops.modern.npu_scatter_nd_update_
-    graph.call_function(modern, args=node.args, kwargs=node.kwargs)
-    node.replace_all_uses_with(node.args[0])
+    with graph.inserting_after(node):
+        graph.call_function(modern, args=node.args, kwargs=node.kwargs)
+        node.replace_all_uses_with(node.args[0])
     graph.erase_node(node)
 
 
