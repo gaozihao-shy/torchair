@@ -30,6 +30,7 @@ def _finetune_inductor_config():
     dynamo_config.specialize_float = True  # enable float specialization until launch with scalar supported
     from torch._inductor import config as inductor_config
     inductor_config.unroll_reductions_threshold = 1  # disable unroll reductions
+    inductor_config.size_asserts = False  # npu ops always return contiguous tensors which maybe different from meta outputs
     from torch._inductor.runtime.hints import DeviceProperties
     DeviceProperties.multi_processor_count = 0  # disable multi processor count
     from torch._inductor.decomposition import decompositions
@@ -177,7 +178,6 @@ _LoweringGuard.support(aten.ne, float_dtypes() + (torch.int32,))
 # fill and create tensor ops
 _LoweringGuard.support(aten.new_empty, float_dtypes())
 _LoweringGuard.support(aten.detach, float_dtypes())
-_LoweringGuard.support(aten.clone, float_dtypes())
 _LoweringGuard.support(aten.arange, float_dtypes())
 _LoweringGuard.support(aten.copy, float_dtypes())
 _LoweringGuard.support(aten.zeros_like, float_dtypes())
