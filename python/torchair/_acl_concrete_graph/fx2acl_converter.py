@@ -341,7 +341,7 @@ class AclConcreteGraph(ConcreteGraphBase):
         run_eagerly = self.config.debug.run_eagerly
         sym_index = int(self.config.experimental_config.aclgraph._aclnn_static_shape_kernel_sym_index.value)
         sym_value_range = self.config.experimental_config.aclgraph._aclnn_static_shape_kernel_sym_value_range.value
-        sym_input_index = self.config.experimental_config.aclgraph._aclnn_static_shape_kernel_sym_value_range.value
+        sym_input_index = [x[0] for x in self._aclgraph_cache_info.unupdated_sym_input_index if x[1]]
         if run_eagerly:
             aclgraph_config_options['run_eagerly'] = run_eagerly.value
             aclgraph_config_options['sym_index'] = sym_index
