@@ -1,8 +1,11 @@
+import dataclasses
 import logging
 import os
 import unittest
+from typing import List
 from unittest.mock import Mock, patch
 import shutil
+from pathlib import Path
 
 import torch
 import torch_npu
@@ -10,6 +13,7 @@ import torchair
 from torch._subclasses.fake_tensor import FakeTensorMode
 from torchair.configs.compiler_config import CompilerConfig
 from torchair.core.utils import logger
+from torchair._acl_concrete_graph.static_kernel import static_compile
 
 torch._logging.set_logs(dynamo=logging.INFO)
 torch.manual_seed(7)
@@ -86,6 +90,16 @@ class AclgraphTest(unittest.TestCase):
                 res = add3 * mmm.mean()
                 return res
 
+        static_compile_call_count = 0
+        def wrapped_static_compile(func):
+            def wrapper(*args, **kwargs):
+                nonlocal static_compile_call_count
+                static_compile_call_count += 1
+                return func(*args, **kwargs)
+            return wrapper
+
+        static_compile_bak = torchair._acl_concrete_graph.static_kernel.static_compile
+        torchair._acl_concrete_graph.static_kernel.static_compile = wrapped_static_compile(static_compile_bak)
 
         static_kernel_config = CompilerConfig()
         static_kernel_config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
@@ -123,6 +137,10 @@ class AclgraphTest(unittest.TestCase):
         self.assertFalse(os.path.exists(prompt_cache_dir))
         graph_res1 = mmc(query_prefill, query, key, value, scale, lengthq, length, length2, narrow_start)
         self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
+        prompt_cache_dir_path = Path(prompt_cache_dir)
+        run_pkgs = list(prompt_cache_dir_path.glob("*.run"))
+        self.assertTrue(len(run_pkgs) >= 1)
+        self.assertTrue(static_compile_call_count, 1)
 
         mm2 = CachedAclGraphModel().npu()
         with self.assertLogs(logger, level="DEBUG") as cm:
@@ -132,12 +150,96 @@ class AclgraphTest(unittest.TestCase):
             f"Expected DEBUG cache_compile 'Rebasing'"
             f"not found in logs: {cm.output}"
         )
-        self.assertTrue(
+        self.assertFalse(
             any("static kernel run eager success" in log for log in cm.output),
-            f"Expected DEBUG 'static kernel run eager success'"
-            f"not found in logs: {cm.output}"
+            f"Not Expected DEBUG 'static kernel run eager success'"
+            f"found in logs: {cm.output}"
         )
+        self.assertTrue(static_compile_call_count, 1) # no static compile
         self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
+
+
+    def test_aclgraph_cache_with_static_kernel_multi_model(self):
+        @dataclasses.dataclass
+        class InputMeta:
+            data: torch.Tensor
+            is_prompt: bool
+
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.linear1 = torch.nn.Linear(2, 1)
+                self.linear2 = torch.nn.Linear(2, 1)
+                for param in self.parameters():
+                    torch.nn.init.ones_(param)
+
+                # 通过torchair.inference.cache_compile实现编译缓存
+                self.cached_prompt = torchair.inference.cache_compile(self.prompt, config=static_kernel_config)
+                self.cached_decode = torchair.inference.cache_compile(self.decode, config=static_kernel_config)
+
+            def forward(self, x: InputMeta, kv: List[torch.Tensor]):
+                # 添加调用新函数的判断逻辑
+                if x.is_prompt:
+                    return self.cached_prompt(x, kv)
+                return self.cached_decode(x, kv)
+
+            def _forward(self, x, kv):
+                return self.linear2(x.data) + self.linear2(kv[0])
+
+            # 重新封装为prompt函数
+            def prompt(self, x, y):
+                return self._forward(x, y)
+
+            # 重新封装为decode函数
+            def decode(self, x, y):
+                return self._forward(x, y)
+
+        static_kernel_config = CompilerConfig()
+        static_kernel_config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        static_kernel_config.debug.aclgraph.disable_reinplace_input_mutated_ops_pass = True
+        static_kernel_config.mode = "reduce-overhead"
+        static_kernel_config.experimental_config.aclgraph._aclnn_static_shape_kernel = True
+        static_kernel_config.experimental_config.aclgraph._aclnn_static_shape_kernel_build_dir = "./static_kernel_2"
+
+        static_kernel_path = Path("./static_kernel_2")
+        if static_kernel_path.exists():
+            shutil.rmtree(str(static_kernel_path))
+        static_kernel_path.mkdir()
+
+        model = Model().npu()
+        from torchair.inference._cache_compiler import CompiledModel, ModelCacheSaver
+        prompt_cache_bin = CompiledModel.get_cache_bin(model.prompt, config=static_kernel_config)
+        ModelCacheSaver.remove_cache(os.path.abspath(os.path.dirname(prompt_cache_bin)))
+
+        decode_cache_bin = CompiledModel.get_cache_bin(model.decode, config=static_kernel_config)
+        ModelCacheSaver.remove_cache(os.path.abspath(os.path.dirname(decode_cache_bin)))
+
+        x = InputMeta(data=torch.randn(2, 2).npu(), is_prompt=True)
+        kv = [torch.randn(2, 2).npu()]
+
+        res_prompt = model(x, kv)
+        x.is_prompt = False
+        res_decode = model(x, kv)
+
+        pid = os.getpid()
+        out_path = [d for d in static_kernel_path.iterdir() if d.is_dir() and d.name.endswith("_outputs")]
+        self.assertEqual(len(out_path), 1)
+        ts_path = [d for d in out_path[0].iterdir() if d.is_dir() and str(pid) in d.name]
+        self.assertEqual(len(ts_path), 2)
+        first_opcompile_path = [d for d in ts_path[0].iterdir() if d.is_dir() and d.name.endswith("_opcompile")]
+        second_opcompile_path = [d for d in ts_path[1].iterdir() if d.is_dir() and d.name.endswith("_opcompile")]
+        self.assertEqual(len(first_opcompile_path), 1)
+        self.assertEqual(len(second_opcompile_path), 1)
+        first_opcompile_selected_path = [d for d in ts_path[0].iterdir() if d.is_dir() and d.name.endswith("_opcompile_selected")]
+        second_opcompile_selected_path = [d for d in ts_path[1].iterdir() if d.is_dir() and d.name.endswith("_opcompile_selected")]
+        self.assertEqual(len(first_opcompile_selected_path), 0)
+        self.assertEqual(len(second_opcompile_selected_path), 0)
+        first_json = [d for d in first_opcompile_path[0].iterdir() if d.is_dir() and d.name.endswith(".json")]
+        second_json = [d for d in second_opcompile_path[0].iterdir() if d.is_dir() and d.name.endswith(".json")]
+        self.assertEqual(len(first_json), len(second_json))
+        from collections import Counter
+        self.assertEqual(Counter(first_json), Counter(second_json))
+
 
     def test_aclgraph_cache_recapture_with_ops_update(self):
         class RecaptureModel(torch.nn.Module):

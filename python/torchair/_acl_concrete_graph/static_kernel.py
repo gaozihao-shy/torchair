@@ -8,12 +8,13 @@ import shutil
 
 import torch
 import torch.distributed as dist
+import torch_npu
 from torchair.core import _torchair
 from torchair.core.utils import logger
 from torchair._utils.graph_utils import debug_time
-from torch_npu.utils.collect_env import get_cann_version
 
 
+_installed_run_pkgs = set()
 _uninstall_paths = []
 _local_gloo_groups = None
 _compiled_op_set = set()
@@ -22,7 +23,7 @@ def compile_static_kernel_for_cache_compile(fx_func, *args, cached_cann_version=
     if cached_cann_version is None or compile_cache_dir is None:
         raise ValueError("cann_version and compile_cache_dir must be set, you can delete the compilation cache and recompile.")
 
-    current_version = get_cann_version()
+    current_version = torch_npu.utils.collect_env.get_cann_version()
     if current_version != cached_cann_version:
         raise ValueError(f"There is a mismatch between the cached CANN version {cached_cann_version} and the current CANN version (8.5), "
                              f"please delete the compilation cache and recompile.")
@@ -100,11 +101,15 @@ def _compile_static_kernel(fx_func, *args, compile_cache_dir=None, build_dir=Non
     if log_level is not None:
         cmd.extend(["-l", log_level])
 
+    is_gte = torch_npu.npu.utils._is_gte_cann_version("9.0.0", module="CANN")
+    if is_gte:
+        cmd.extend(["-f", "true"])
+
     try:
         res = static_compile(cmd)
         logger.debug(f"execute op_compiler, msg: {res.stdout}")
     except subprocess.CalledProcessError as e:
-        logger.warning(f"execute op_compiler error, msg: {e.stderr}")
+        warnings.warn(f"execute op_compiler error, msg: {e.stderr}")
         return
 
     # 将编译后的run包拷贝至cache compile缓存目录
@@ -159,12 +164,18 @@ def _install_run_packages(result_root: Path, rank: int = None):
         logger.debug(f"{prefix}no static kernel run packages to install")
         return
 
+    global _installed_run_pkgs
     for run_pkg in run_pkgs:
+        run_pkg_hash = get_op_hash(run_pkg.resolve())
+        if run_pkg_hash in _installed_run_pkgs:
+            logger.info(f"Since {run_pkg.resolve()} is already installed, skipping installation.")
+            continue
         filename = run_pkg.name
         try:
             res = subprocess.run([str(run_pkg)], check=True, capture_output=True, text=True)
             logger.debug(f"{prefix}{filename} install success, msg: {res.stdout}")
             save_uninstall_info(filename[:-4])
+            _installed_run_pkgs.add(run_pkg_hash)
         except subprocess.CalledProcessError as e:
             logger.warning(f"{prefix}{filename} install failed, msg: {e.stderr}")
 
@@ -412,8 +423,11 @@ def get_op_hash(op_json: Path, algo: str = "sha256") -> str:
     Returns:
         Hexadecimal digest string.
     """
-    data = op_json.read_bytes()
-    return hashlib.new(algo, data).hexdigest()
+    hash_obj = hashlib.new(algo)
+    with op_json.open("rb") as f:
+        while chunk := f.read(65536):
+            hash_obj.update(chunk)
+    return hash_obj.hexdigest()
 
 
 def _get_compiler_log_level():
