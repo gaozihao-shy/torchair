@@ -338,6 +338,15 @@ class AclConcreteGraph(ConcreteGraphBase):
                               'Please make sure that the Parameters data address remain the same '
                               'throughout the program runtime.')
             aclgraph_config_options['frozen_parameter'] = frozen_parameter_enable.value
+        run_eagerly = self.config.debug.run_eagerly
+        sym_index = int(self.config.experimental_config.aclgraph._aclnn_static_shape_kernel_sym_index.value)
+        sym_value_range = self.config.experimental_config.aclgraph._aclnn_static_shape_kernel_sym_value_range.value
+        sym_input_index = self.config.experimental_config.aclgraph._aclnn_static_shape_kernel_sym_value_range.value
+        if run_eagerly:
+            aclgraph_config_options['run_eagerly'] = run_eagerly.value
+            aclgraph_config_options['sym_index'] = sym_index
+            aclgraph_config_options['sym_value_range'] = sym_value_range
+            aclgraph_config_options['sym_input_index'] = sym_input_index
         logger.debug("aclgraph compile options:")
         for k, v in aclgraph_config_options.items():
             logger.debug("  %s: %s", k, v)
@@ -559,9 +568,6 @@ class AclConcreteGraph(ConcreteGraphBase):
                 kernel_code.splice(input_code)
                 assert_code = self._codegen_assert_size_stride()
                 kernel_code.splice(assert_code)
-            if self.config.debug.run_eagerly:
-                kernel_code.writeline('''return forward(*args, **kwargs)''')
-            else:
                 kernel_code.writeline('''return acl_graph(*args, **kwargs)''')
         return kernel_code.getvalue()
 
