@@ -15,7 +15,7 @@ def convert_npu_matmul_all_to_all(
     hcom: str,
     world_size: int,
     bias: Optional[Tensor] = None,
-    all2all_axes: Optional[List[int]] = None,
+    all2all_axes: Optional[List[int]] = [-1, -2],
     meta_outputs: TensorSpec = None
 ):
     x1_scale = None
@@ -30,7 +30,6 @@ def convert_npu_matmul_all_to_all(
     transpose_x1 = False
     transpose_x2 = False
     group_size = 0
-    all2all_axes = [-1, -2]
     y_dtype_value = x1.dtype
 
     '''NB: npu::npu_matmul_all_to_all(Tensor x1, Tensor x2, str hcom, int world_size, Tensor? bias=None, int[]? all2all_axes=[-1, -2]) -> Tensor'''
