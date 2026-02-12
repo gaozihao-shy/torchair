@@ -125,8 +125,8 @@ class NPUKernel(Kernel):
             body: LoopBody = getattr(node, '_body')
             for indexing_expr in itertools.chain(body.indexing_exprs.values(), body.var_ranges.values()):
                 indexing_expr = V.graph.sizevars.simplify(indexing_expr)
-                size_vars = [s for s in self.rename_indexing(
-                    indexing_expr).free_symbols if s.name.startswith('ks') or s.name.startswith('seed')]
+                expr_symbols = self.rename_indexing(indexing_expr).free_symbols
+                size_vars = [s for s in expr_symbols if s.name.startswith('ks') or s.name.startswith('seed')]
                 for v in size_vars:
                     free_symbols.append(v)
         return free_symbols

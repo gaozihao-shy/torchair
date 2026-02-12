@@ -17,9 +17,9 @@ def npu_scatter_nd_update_meta(self_tensor, indices, updates):
 
 
 def _replace_legacy_npu_scatter_nd_update_(graph, node):
-    modern = torch.ops.modern.npu_scatter_nd_update_
+    modern_op = torch.ops.modern.npu_scatter_nd_update_
     with graph.inserting_after(node):
-        graph.call_function(modern, args=node.args, kwargs=node.kwargs)
+        graph.call_function(modern_op, args=node.args, kwargs=node.kwargs)
         node.replace_all_uses_with(node.args[0])
     graph.erase_node(node)
 
