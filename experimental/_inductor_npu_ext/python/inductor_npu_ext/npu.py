@@ -15,6 +15,7 @@ from torch._inductor.codegen.common import BackendFeature
 from torch._inductor.ir import LoopBody
 from torch._inductor.scheduler import BaseSchedulerNode, BaseScheduling, SchedulerNode, FusedSchedulerNode
 from torch._inductor.utils import get_kernel_metadata, get_fused_kernel_name
+from torch._inductor.utils import sympy_subs
 from torch._inductor.virtualized import V
 from torch._inductor.codegen.common import IndentedBuffer, Kernel
 
@@ -136,19 +137,15 @@ class NPUKernel(Kernel):
             free_symbols.add(sym.name)
         return sorted(free_symbols)
 
-    def _get_symbols_hints(self, syms: List[sympy.Symbol]):
-        symbol_to_hint = {}
-        for sym in syms:
-            if sym.name in self.args.sizevars.values():
-                continue
-            symbol_to_hint[sym.name] = V.graph.sizevars.size_hint(sym, fallback=-1)
-            if symbol_to_hint[sym.name] == -1:
-                logger.warning("Symbol %s has no hint", sym.name)
-        for k, v in self.args.sizevars.items():
-            symbol_to_hint[v] = V.graph.sizevars.size_hint(k, fallback=-1)
-            if symbol_to_hint[v] == -1:
-                logger.warning("Symbol %s has no hint", v)
-        return symbol_to_hint
+    def size_hint(self, expr: Union[sympy.Expr, int]):
+        if isinstance(expr, sympy.Expr):
+            replacements = {}
+            for s, ks in self.args.sizevars.items():
+                for sym in expr.free_symbols:
+                    if sym.name == ks:
+                        replacements[sym] = s
+            expr = sympy_subs(expr, replacements)
+        return V.graph.sizevars.size_hint(expr, fallback=-1)
 
     @staticmethod
     def _get_minimal_transpose_order(node: BaseSchedulerNode):
@@ -269,10 +266,9 @@ class NPUKernel(Kernel):
         try:
             import pydot
             dot_graph = self.fused_graph.as_dot()
-            sym_hints = self._get_symbols_hints(self._get_free_symbols(nodes))
             symbol_to_hint = []
-            for sym, outer in self.args.sizevars.items():
-                symbol_to_hint.append(f'{sym.name}:(={outer}, hint={sym_hints.get(outer, "-1")})')
+            for s, ks in self.args.sizevars.items():
+                symbol_to_hint.append(f'{s.name}:(={ks}, hint={self.size_hint(s)})')
             labels = [_node_label(node) + ['-' * 20] for node in nodes]
             lines = list(itertools.chain(symbol_to_hint, ['-' * 20], *labels))
             lines = _left_align_lines(lines)
@@ -315,13 +311,10 @@ class NPUKernel(Kernel):
             becnhmark_code.writeline("if __name__ == '__main__':")
             with becnhmark_code.indent():
                 becnhmark_code.writeline(f"from torch._dynamo.testing import rand_strided")
-                symbols_to_init = self._get_symbols_hints(seen_symbols)
-                for k in sorted(symbols_to_init.keys()):
-                    if k in self.args.sizevars.values():
-                        continue
-                    becnhmark_code.writeline(f"{k} = {symbols_to_init[k]}")
-                for k, v in self.args.sizevars.items():
-                    becnhmark_code.writeline(f"# {v} = {k}")
+                for k in seen_symbols:
+                    becnhmark_code.writeline(f"{k} = {self.size_hint(k)}")
+                for s, ks in self.args.sizevars.items():
+                    becnhmark_code.writeline(f"# {ks} = {s}")
                 for buffer in used_buffers:
                     layout = V.graph.get_buffer(buffer).layout
                     becnhmark_code.writeline(
