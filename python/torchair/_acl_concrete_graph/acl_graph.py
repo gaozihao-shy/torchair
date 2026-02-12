@@ -920,8 +920,10 @@ class AclGraph(object):
                                                             build_dir=path,
                                                             **kwargs)
                 else:
-                    logger.info("The current version now supports caching run packages from static kernel compilation. "
-                                "It is recommended to delete the compilation cache and recompile.")
+                    warn_msg = ("The current version now supports caching run packages from static kernel compilation, "
+                                "it is recommended to delete the compilation cache and recompile when you use `torchair.inference.cache_compile`.")
+                    warnings.warn(warn_msg)
+                    warnings.filterwarnings("ignore", message=warn_msg)
                     compile_static_kernel(self.fx_forward, *args, build_dir=path, **kwargs)
 
             self._unupdated_input_func = debug_time(get_unupdated_input_fn(self._unupdated_sym_input_index, self._parameter_user_inputs, self.config),
