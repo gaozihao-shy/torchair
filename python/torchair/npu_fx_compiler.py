@@ -649,7 +649,7 @@ class _NpuFxCompiler:
 
         if self.config.debug.run_eagerly:
             logger.warning(f'When debug.run_eagerly=True is enabled, '
-                           'the graph FALLS BACK to EAGER execution, once running finished, please make sure to disable '
+                           'the graph FALLS BACK to EAGER execution. After debugging, please make sure to disable '
                            'the debug.run_eagerly=True config to ensure that the graph is compiled and executed.')
             if not graph.fx_graph:
                 raise RuntimeError('When using debug.run_eagerly=True, the FX graph should not be None.')
