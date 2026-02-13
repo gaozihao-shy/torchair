@@ -8,9 +8,9 @@ import gc
 import os
 import pickle
 import sys
+import ast
 import sympy
 import warnings
-import ast
 
 import torch
 from torch import fx
