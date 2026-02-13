@@ -96,9 +96,6 @@ def conveter_npu_grouped_matmul_finalize_routing(
     if w_dtype is not None:
         if w_dtype != torch_npu.float4_e2m1fn_x2:
             new_w = ge.Bitcast(w, type=torch_dtype_value_to_ge_type(w_dtype))
-            if w_dtype == torch_npu.hifloat8:
-                prinit("zsl hifloat8 !!!")
-                new_w = ge.TransData(new_w)
         new_w.desc.dtype = torch_dtype_value_to_ge_proto_type(w_dtype)
     if scale_dtype is not None:
         scale = ge.Bitcast(scale, type=torch_dtype_value_to_ge_type(scale_dtype))
