@@ -648,8 +648,8 @@ class _NpuFxCompiler:
         concrete_graph.optimize_graph_without_runtime(*example_inputs, observer=observer, aot_gm=gm)
 
         if self.config.debug.run_eagerly:
-            logger.warning(f'When using debug.run_eagerly=True, npu compiler will be skipped, '
-                           'and FALLBACK to EAGER execution, once running finished, please make sure to disable '
+            logger.warning(f'When debug.run_eagerly=True is enabled, '
+                           'the graph FALLS BACK to EAGER execution, once running finished, please make sure to disable '
                            'the debug.run_eagerly=True config to ensure that the graph is compiled and executed.')
             if not graph.fx_graph:
                 raise RuntimeError('When using debug.run_eagerly=True, the FX graph should not be None.')
