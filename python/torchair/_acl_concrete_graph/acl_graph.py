@@ -805,7 +805,7 @@ class AclGraph(object):
         self.compiled_shape = set()
 
     def __call__(self, *args, **kwargs):
-        # run eagerly / force_eager
+        # run eagerly / force eager
         if self.config.get('run_eagerly', False):
             if self.config.get('_aclnn_static_shape_kernel', False):
                 self.run_eagerly_compile(*args, **kwargs)
