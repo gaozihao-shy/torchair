@@ -1528,8 +1528,8 @@ class AclGraph(object):
         return reconstructed_inputs
 
     def run_eagerly_compile(self, *args: Any, **kwargs: Any):
-        checked_sym_index = ast.literal_eval(self.config.get('sym_index'))
-        checked_sym_value_range = ast.literal_eval(self.config.get('sym_value_range'))
+        checked_sym_index = ast.literal_eval(self.config.get('_aclnn_static_shape_kernel_sym_index'))
+        checked_sym_value_range = ast.literal_eval(self.config.get('_aclnn_static_shape_kernel_sym_value_range'))
         sym_input_index = ast.literal_eval(self.config.get('sym_input_index'))
         cur_sym_value = tuple([args[idx] for idx in sym_input_index])
         sym_input_name = [f"input_{idx}" for idx in sym_input_index]

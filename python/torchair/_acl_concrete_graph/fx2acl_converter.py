@@ -317,17 +317,13 @@ class AclConcreteGraph(ConcreteGraphBase):
         self.graph.load(self._aclgraph_cache_info)
 
     def normalize_config(self):
-        aclgraph_config_options = self.config.debug.aclgraph.as_dict()
+        aclgraph_config_options, _ = self.config.debug.as_dict(self.config.mode.value)
         _, dump_options = self.config.dump_config.as_dict(self.config.mode.value)
+        local_options, global_options = self.config.experimental_config.as_dict(self.config.mode.value)
         aclgraph_config_options.update(dump_options)
-        aclnn_static_shape_kernel = self.config.experimental_config.aclgraph._aclnn_static_shape_kernel
-        if aclnn_static_shape_kernel:
-            aclgraph_config_options['_aclnn_static_shape_kernel'] = aclnn_static_shape_kernel.value
-        build_dir = self.config.experimental_config.aclgraph._aclnn_static_shape_kernel_build_dir.value
-        if build_dir:
-            aclgraph_config_options['_aclnn_static_shape_kernel_build_dir'] = build_dir
-        frozen_parameter_enable = self.config.experimental_config.frozen_parameter
-        if frozen_parameter_enable:
+        aclgraph_config_options.update(local_options)
+
+        if aclgraph_config_options.get('frozen_parameter'):
             if version.parse(torch.__version__) < version.parse("2.5.1"):
                 warnings.warn('When enable frozen_parameter, Parameters will be considered static. '
                               'Please make sure that the Parameters data address remain the same '
@@ -337,19 +333,14 @@ class AclConcreteGraph(ConcreteGraphBase):
                               'marked by `torch._dynamo.mark_static_address()` will be considered static. '
                               'Please make sure that the Parameters data address remain the same '
                               'throughout the program runtime.')
-            aclgraph_config_options['frozen_parameter'] = frozen_parameter_enable.value
-        run_eagerly = self.config.debug.run_eagerly
-        sym_index = int(self.config.experimental_config.aclgraph._aclnn_static_shape_kernel_sym_index.value)
-        sym_value_range = self.config.experimental_config.aclgraph._aclnn_static_shape_kernel_sym_value_range.value
-        sym_input_index = [x[0] for x in self._aclgraph_cache_info.unupdated_sym_input_index if x[1]]
-        if run_eagerly:
-            aclgraph_config_options['run_eagerly'] = run_eagerly.value
-            aclgraph_config_options['sym_index'] = sym_index
-            aclgraph_config_options['sym_value_range'] = sym_value_range
+
+        if aclgraph_config_options.get('run_eagerly'):
+            sym_input_index = [x[0] for x in self._aclgraph_cache_info.unupdated_sym_input_index if x[1]]
             aclgraph_config_options['sym_input_index'] = sym_input_index
+            
         logger.debug("aclgraph compile options:")
         for k, v in aclgraph_config_options.items():
-            logger.debug("  %s: %s", k, v)
+            logger.debug("  %s: %s", k, v
 
         return aclgraph_config_options
 
