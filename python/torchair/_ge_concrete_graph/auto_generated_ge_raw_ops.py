@@ -79095,6 +79095,55 @@ def FlatQuant(
     return out, quant_scale
 
 
+# This api is auto-generated from IR MhcPost
+@auto_convert_to_tensor([False, False, False, False], [False])
+def MhcPost(
+    x: Tensor,
+    h_res: Tensor,
+    h_out: Tensor,
+    h_post: Tensor,
+    dependencies=[],
+    node_name=None):
+    """REG_OP(MhcPost)\n
+    .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .INPUT(h_res, TensorType({DT_FLOAT}))\n
+    .INPUT(h_out, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .OUTPUT(h_post, TensorType({DT_FLOAT}))\n
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_BF16}))\n
+    """
+
+    op = get_default_ge_graph().op.add()
+    op.type = "MhcPost"
+    op.name = next_unique_name(node_name, "MhcPost")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    op.input.append(x.tensor)
+    op.input_desc.add().CopyFrom(x.desc)
+    op.input_desc[-1].name = "x"
+    op.input.append(h_res.tensor)
+    op.input_desc.add().CopyFrom(h_res.desc)
+    op.input_desc[-1].name = "h_res"
+    op.input.append(h_out.tensor)
+    op.input_desc.add().CopyFrom(h_out.desc)
+    op.input_desc[-1].name = "h_out"
+    op.input.append(h_post.tensor)
+    op.input_desc.add().CopyFrom(h_post.desc)
+    op.input_desc[-1].name = "h_post"
+
+    # process outputs
+    output_index = 0
+    op.output_desc.add().name = "y"
+    y = Tensor(op, output_index)
+    output_index += 1
+
+    # return outputs
+    return y
+
+
 #This api is auto-generated from IR MoeComputeExpertTokens
 @auto_convert_to_tensor([False], [False])
 def MoeComputeExpertTokens(sorted_experts: Tensor, *, num_experts: int=1, dependencies=[], node_name=None):
