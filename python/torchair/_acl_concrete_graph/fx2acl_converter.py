@@ -337,10 +337,10 @@ class AclConcreteGraph(ConcreteGraphBase):
         if aclgraph_config_options.get('run_eagerly'):
             sym_input_index = [x[0] for x in self._aclgraph_cache_info.unupdated_sym_input_index if x[1]]
             aclgraph_config_options['sym_input_index'] = sym_input_index
-            
+
         logger.debug("aclgraph compile options:")
         for k, v in aclgraph_config_options.items():
-            logger.debug("  %s: %s", k, v
+            logger.debug("  %s: %s", k, v)
 
         return aclgraph_config_options
 
