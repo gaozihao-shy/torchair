@@ -21,12 +21,14 @@ _compiled_op_set = set()
 
 def compile_static_kernel_for_cache_compile(fx_func, *args, cached_cann_version=None, compile_cache_dir=None, build_dir=None, **kwargs):
     if cached_cann_version is None or compile_cache_dir is None:
-        raise ValueError("cann_version and compile_cache_dir must be set, you can delete the compilation cache and recompile.")
+        warnings.warn("The cann_version and compile_cache_dir must be set, it is recommended to delete the compilation cache and recompile.")
+        return _compile_static_kernel(fx_func, *args, compile_cache_dir=None, build_dir=build_dir, **kwargs)
 
     current_version = torch_npu.utils.collect_env.get_cann_version()
     if current_version != cached_cann_version:
-        raise ValueError(f"There is a mismatch between the cached CANN version {cached_cann_version} and the current CANN version (8.5), "
-                             f"please delete the compilation cache and recompile.")
+        warnings.warn(f"There is a mismatch between the cached CANN version {cached_cann_version} and the current CANN version (8.5), "
+                             f"it is recommended to delete the compilation cache and recompile.")
+        return _compile_static_kernel(fx_func, *args, compile_cache_dir=None, build_dir=build_dir, **kwargs)
 
     if not os.path.exists(compile_cache_dir):
         raise ValueError(f"The path does not exist: {compile_cache_dir}")
@@ -119,8 +121,7 @@ def _compile_static_kernel(fx_func, *args, compile_cache_dir=None, build_dir=Non
             try:
                 shutil.copy2(run_pkg.resolve(), compile_cache_dir)
             except Exception as e:
-                msg = f"Failed to copy {run_pkg.resolve()} to {compile_cache_dir}"
-                raise RuntimeError(msg) from e
+                warnings.warn(f"Failed to copy {run_pkg.resolve()} to {compile_cache_dir} : {e}")
 
     # 3.安装静态kernel run包
     install_and_sync_run_pkgs(result_root)
