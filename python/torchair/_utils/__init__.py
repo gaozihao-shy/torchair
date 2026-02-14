@@ -17,6 +17,7 @@ from torch._dynamo.exc import Unsupported
 from torch._dynamo.variables.lists import TupleVariable
 from torch._dynamo.variables.nn_module import NNModuleVariable
 from .adjust_implicit_decomposition import adjust_implicit_decomposition
+from .npu_stream_limit import _patch_npu_set_device_limit,_patch_npu_set_stream_limit,_patch_npu_reset_stream_limit
 
 
 aten = torch.ops.aten
@@ -442,6 +443,11 @@ def npu_patch_register_fast_op_impl():
     _subclasses_fake_tensor.get_fast_op_impls = new_get_fast_op_impls
 
 
+def patch_for_core_limit():
+    torch.npu.set_device_limit = _patch_npu_set_device_limit
+    torch.npu.set_stream_limit = _patch_npu_set_stream_limit
+    torch.npu.reset_stream_limit = _patch_npu_reset_stream_limit
+
 @run_once
 def add_npu_patch(decompositions, compiler_config):
     adjust_implicit_decomposition()
@@ -449,6 +455,7 @@ def add_npu_patch(decompositions, compiler_config):
     npu_patch_meta()
     npu_patch_break_graph()
     npu_patch_register_fast_op_impl()
+    patch_for_core_limit()
     if compiler_config.experimental_config.npu_fx_pass:
         npu_patch_fx_pass(decompositions)
 
