@@ -806,8 +806,8 @@ class AclGraph(object):
 
     def __call__(self, *args, **kwargs):
         # run eagerly / force eager
-        if self.config.get('run_eagerly', False):
-            if self.config.get('_aclnn_static_shape_kernel', False):
+        if self.config.get('run_eagerly', '0') == '1':
+            if self.config.get('_aclnn_static_shape_kernel', '0') == '1':
                 self.run_eagerly_compile(*args, **kwargs)
             return self.fx_run_eagerly(*args, **kwargs)
 
@@ -1528,9 +1528,9 @@ class AclGraph(object):
         return reconstructed_inputs
 
     def run_eagerly_compile(self, *args: Any, **kwargs: Any):
-        checked_sym_index = ast.literal_eval(self.config.get('_aclnn_static_shape_kernel_sym_index'))
-        checked_sym_value_range = ast.literal_eval(self.config.get('_aclnn_static_shape_kernel_sym_value_range'))
-        sym_input_index = ast.literal_eval(self.config.get('sym_input_index'))
+        checked_sym_index = ast.literal_eval(self.config.get('_aclnn_static_shape_kernel_sym_index', '0'))
+        checked_sym_value_range = ast.literal_eval(self.config.get('_aclnn_static_shape_kernel_sym_value_range', 'None'))
+        sym_input_index = ast.literal_eval(self.config.get('sym_input_index', '[]'))
         cur_sym_value = tuple([args[idx] for idx in sym_input_index])
         sym_input_name = [f"input_{idx}" for idx in sym_input_index]
         
