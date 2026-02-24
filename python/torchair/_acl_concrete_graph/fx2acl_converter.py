@@ -323,7 +323,7 @@ class AclConcreteGraph(ConcreteGraphBase):
         aclgraph_config_options.update(dump_options)
         aclgraph_config_options.update(local_options)
 
-        if aclgraph_config_options.get('frozen_parameter'):
+        if aclgraph_config_options.get('frozen_parameter', '0') == '1':
             if version.parse(torch.__version__) < version.parse("2.5.1"):
                 warnings.warn('When enable frozen_parameter, Parameters will be considered static. '
                               'Please make sure that the Parameters data address remain the same '
