@@ -44,11 +44,9 @@ def _get_event_ops() -> Tuple[dict, Set]:
 
     air_ops = torch.ops.air
     ops = {}
-    for name, key in [('record', 'record'), ('wait', 'wait'),
-                      ('tagged_event_record', 'tagged_record'),
-                      ('tagged_event_wait', 'tagged_wait')]:
+    for name in ['record', 'wait', 'tagged_event_record', 'tagged_event_wait']:
         if hasattr(air_ops, name):
-            ops[key] = getattr(air_ops, name).default
+            ops[name] = getattr(air_ops, name).default
     return ops, set(ops.values())
 
 
@@ -103,9 +101,9 @@ def _has_cross_stream_sync(prev_node: torch.fx.Node,
         stream = node.meta.get('stream_label')
         target = node.target
 
-        if target == event_ops.get('tagged_record') and node.args:
+        if target == event_ops.get('tagged_event_record') and node.args:
             tagged_records.setdefault(node.args[0], []).append((idx, stream))
-        elif target == event_ops.get('tagged_wait') and node.args:
+        elif target == event_ops.get('tagged_event_wait') and node.args:
             tagged_waits.setdefault(node.args[0], []).append((idx, stream))
         elif target == event_ops.get('record'):
             record_nodes[node] = (idx, stream)
