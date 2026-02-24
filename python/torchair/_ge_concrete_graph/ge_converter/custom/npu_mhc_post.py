@@ -1,4 +1,4 @@
-from torchair._ge_concrete_graph.ge_converter.converter_utils import *
+from torchair._ge_concrete_graph.ge_converter.converter_utils import register_fx_node_ge_converter
 
 
 @register_fx_node_ge_converter(torch.ops.npu.npu_mhc_post.default)
