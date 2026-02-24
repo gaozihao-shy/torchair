@@ -8,7 +8,6 @@ import shutil
 
 import torch
 import torch.distributed as dist
-import torch_npu
 from torchair.core import _torchair
 from torchair.core.utils import logger
 from torchair._utils.graph_utils import debug_time
@@ -18,6 +17,7 @@ _installed_run_pkgs = set()
 _uninstall_paths = []
 _local_gloo_groups = None
 _compiled_op_set = set()
+
 
 def compile_static_kernel(fx_func, *args, compile_cache_dir=None, build_dir=None, **kwargs):
     if not _is_single_card() and "LOCAL_WORLD_SIZE" not in os.environ:
@@ -73,7 +73,7 @@ def compile_static_kernel(fx_func, *args, compile_cache_dir=None, build_dir=None
     log_level = _get_compiler_log_level()
     if log_level is not None:
         cmd.extend(["-l", log_level])
-
+    import torch_npu
     is_gte = torch_npu.npu.utils._is_gte_cann_version("9.0.0", module="CANN")
     if is_gte:
         cmd.extend(["-f", "true"])
