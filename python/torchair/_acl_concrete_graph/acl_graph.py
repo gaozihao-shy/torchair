@@ -1026,12 +1026,15 @@ class AclGraph(object):
                            d.is_dir() and d.name.endswith("_outputs") and d.name.startswith("ts")]
         if len(ts_outputs_dirs) == 0:
             return "no_run_pkg"
-        run_pkgs = list(ts_outputs_dirs[0].glob("*.run"))
-        if run_pkgs:
-            logger.debug(f"Found {len(run_pkgs)} run files in {compile_cache_dir}.")
-            install_and_sync_run_pkgs(compile_cache_dir_path)
-            return "installed"
-        return "no_run_pkg"
+        for dir in ts_outputs_dirs:
+            run_pkgs = list(dir.glob("*.run"))
+            if run_pkgs:
+                logger.debug(f"Found {len(run_pkgs)} run files in {dir.resolve()}.")
+                install_and_sync_run_pkgs(dir)
+                return "installed"
+        # has outputs dir, but does not have run, means static compile failed
+        warnings.warn("No run files were found, the static compilation might have failed, it is recommended to delete the compilation cache and recompile.")
+        return "skip"
 
 
     def get_stale_list_from_weakref(self):
