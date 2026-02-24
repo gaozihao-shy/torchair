@@ -10,6 +10,7 @@ import pickle
 import sys
 import sympy
 import warnings
+from pathlib import Path
 
 import torch
 from torch import fx
@@ -26,7 +27,7 @@ from torchair._utils.graph_utils import debug_time, debug_compare_fx_graphs
 from torchair._acl_concrete_graph.utils import reconstruct_args_kwargs, timer, is_inputs_base_format
 from torchair._acl_concrete_graph.utils import (debug_mem_state, LazyMessage, WeakRef, GraphMeta, get_tensor_metadata,
                                                 reconstruct_from_tensor_metadata, reconstruct_args_kwargs)
-from torchair._acl_concrete_graph.static_kernel import compile_static_kernel, compile_static_kernel_for_cache_compile
+from torchair._acl_concrete_graph.static_kernel import compile_static_kernel, install_and_sync_run_pkgs
 
 
 @dataclass
@@ -913,12 +914,9 @@ class AclGraph(object):
                 if self.config.get('_aclnn_static_shape_kernel.use_cache_compile', False):
                     cann_version = self.config.get('_aclnn_static_shape_kernel.cann_version', None)
                     compile_cache_dir = self.config.get('_aclnn_static_shape_kernel.compile_cache_dir', None)
-                    compile_static_kernel_for_cache_compile(self.fx_forward,
-                                                            *args,
-                                                            cached_cann_version=cann_version,
-                                                            compile_cache_dir=compile_cache_dir,
-                                                            build_dir=path,
-                                                            **kwargs)
+                    result = self._load_run_pkg(cann_version, compile_cache_dir)
+                    if result == "no_run_pkg":
+                        compile_static_kernel(self.fx_forward, *args, compile_cache_dir=compile_cache_dir, build_dir=path, **kwargs)
                 else:
                     warn_msg = ("The current version now supports caching run packages from static kernel compilation, "
                                 "it is recommended to delete the compilation cache and recompile when you use `torchair.inference.cache_compile`.")
@@ -1000,6 +998,34 @@ class AclGraph(object):
             saved_acl_graph.reset()
 
         return graph_key
+
+    def _load_run_pkg(self, cached_cann_version, compile_cache_dir):
+        if cached_cann_version is None or compile_cache_dir is None:
+            warnings.warn(
+                "The cann_version and compile_cache_dir must be set, it is recommended to delete the compilation cache and recompile.")
+            return "skip"
+
+        import torch_npu
+        current_version = torch_npu.utils.collect_env.get_cann_version()
+        if current_version != cached_cann_version:
+            warnings.warn(
+                f"There is a mismatch between the cached CANN version {cached_cann_version} and the current CANN version {current_version}, "
+                f"it is recommended to delete the compilation cache and recompile.")
+            return "skip"
+
+        if not os.path.exists(compile_cache_dir):
+            raise ValueError(f"The path does not exist: {compile_cache_dir}")
+        if os.stat(compile_cache_dir).st_uid != os.getuid():
+            raise ValueError(f"Cache dir {compile_cache_dir} must be owned by the current user.")
+
+        compile_cache_dir_path = Path(compile_cache_dir)
+        run_pkgs = list(compile_cache_dir_path.glob("*.run"))
+        if run_pkgs:
+            logger.debug(f"Found {len(run_pkgs)} run files in {compile_cache_dir}.")
+            install_and_sync_run_pkgs(compile_cache_dir_path)
+            return "installed"
+        return "no_run_pkg"
+
 
     def get_stale_list_from_weakref(self):
         # get alive stale outputs depending on num of graph key

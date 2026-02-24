@@ -19,37 +19,7 @@ _uninstall_paths = []
 _local_gloo_groups = None
 _compiled_op_set = set()
 
-def compile_static_kernel_for_cache_compile(fx_func, *args, cached_cann_version=None, compile_cache_dir=None, build_dir=None, **kwargs):
-    if cached_cann_version is None or compile_cache_dir is None:
-        warnings.warn("The cann_version and compile_cache_dir must be set, it is recommended to delete the compilation cache and recompile.")
-        return _compile_static_kernel(fx_func, *args, compile_cache_dir=None, build_dir=build_dir, **kwargs)
-
-    current_version = torch_npu.utils.collect_env.get_cann_version()
-    if current_version != cached_cann_version:
-        warnings.warn(f"There is a mismatch between the cached CANN version {cached_cann_version} and the current CANN version (8.5), "
-                             f"it is recommended to delete the compilation cache and recompile.")
-        return _compile_static_kernel(fx_func, *args, compile_cache_dir=None, build_dir=build_dir, **kwargs)
-
-    if not os.path.exists(compile_cache_dir):
-        raise ValueError(f"The path does not exist: {compile_cache_dir}")
-    if os.stat(compile_cache_dir).st_uid != os.getuid():
-        raise ValueError(f"Cache dir {compile_cache_dir} must be owned by the current user.")
-
-    compile_cache_dir_path = Path(compile_cache_dir)
-    run_pkgs = list(compile_cache_dir_path.glob("*.run"))
-    if run_pkgs:
-        logger.debug(f"Found {len(run_pkgs)} run files in {compile_cache_dir}.")
-        install_and_sync_run_pkgs(compile_cache_dir_path)
-        return
-
-    _compile_static_kernel(fx_func, *args, compile_cache_dir=compile_cache_dir, build_dir=build_dir, **kwargs)
-
-
-def compile_static_kernel(fx_func, *args, build_dir=None, **kwargs):
-    return _compile_static_kernel(fx_func, *args, compile_cache_dir=None, build_dir=build_dir, **kwargs)
-
-
-def _compile_static_kernel(fx_func, *args, compile_cache_dir=None, build_dir=None, **kwargs):
+def compile_static_kernel(fx_func, *args, compile_cache_dir=None, build_dir=None, **kwargs):
     if not _is_single_card() and "LOCAL_WORLD_SIZE" not in os.environ:
         warnings.warn(
         "Environment variables 'LOCAL_WORLD_SIZE' is not set in a multi-card context. "
@@ -59,7 +29,8 @@ def _compile_static_kernel(fx_func, *args, compile_cache_dir=None, build_dir=Non
         )
         return
 
-    warnings.warn("Starting static kernel compilation")
+    build_dir = build_dir if compile_cache_dir is None else compile_cache_dir
+    warnings.warn(f"Starting static kernel compilation, the build directory is {build_dir}")
     result_root = safe_resolve_output_dir(build_dir)
 
     # 1.执行单算子，用于生成算子信息json
