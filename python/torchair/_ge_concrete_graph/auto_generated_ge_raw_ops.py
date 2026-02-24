@@ -79116,7 +79116,7 @@ def MhcPost(
     op.type = "MhcPost"
     op.name = next_unique_name(node_name, "MhcPost")
 
-    # process dependices
+    # process dependencies
     for dependency in dependencies:
         op.input.append(dependency.controller)
 
@@ -79140,7 +79140,6 @@ def MhcPost(
     y = Tensor(op, output_index)
     output_index += 1
 
-    # return outputs
     return y
 
 
