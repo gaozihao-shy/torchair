@@ -141,9 +141,17 @@ class AclgraphTest(unittest.TestCase):
         graph_res1 = mmc(query_prefill, query, key, value, scale, lengthq, length, length2, narrow_start)
         self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
         prompt_cache_dir_path = Path(prompt_cache_dir)
-        run_pkgs = list(prompt_cache_dir_path.glob("*.run"))
+        outputs_dirs = [d for d in prompt_cache_dir_path.iterdir() if d.is_dir() and d.name == "aclnn_static_shape_kernel_outputs"]
+        self.assertEqual(len(outputs_dirs), 1)
+        ts_outputs_dirs = [d for d in outputs_dirs[0].iterdir() if
+                        d.is_dir() and d.name.endswith("_outputs") and d.name.startswith("ts")]
+        self.assertEqual(len(ts_outputs_dirs), 1)
+        run_pkgs = list(ts_outputs_dirs[0].glob("*.run"))
         self.assertTrue(len(run_pkgs) >= 1)
         self.assertTrue(static_compile_call_count, 1)
+        static_kernel_path = Path("./static_kernel")
+        static_kernel_path_dirs = [d for d in static_kernel_path.iterdir()]
+        self.assertEqual(len(static_kernel_path_dirs), 0)
 
         mm2 = CachedAclGraphModel().npu()
         with self.assertLogs(logger, level="DEBUG") as cm:
@@ -204,11 +212,6 @@ class AclgraphTest(unittest.TestCase):
         static_kernel_config.experimental_config.aclgraph._aclnn_static_shape_kernel = True
         static_kernel_config.experimental_config.aclgraph._aclnn_static_shape_kernel_build_dir = "./static_kernel_2"
 
-        static_kernel_path = Path("./static_kernel_2")
-        if static_kernel_path.exists():
-            shutil.rmtree(str(static_kernel_path))
-        static_kernel_path.mkdir()
-
         model = Model().npu()
         from torchair.inference._cache_compiler import CompiledModel, ModelCacheSaver
         prompt_cache_bin = CompiledModel.get_cache_bin(model.prompt, config=static_kernel_config)
@@ -225,16 +228,26 @@ class AclgraphTest(unittest.TestCase):
         res_decode = model(x, kv)
 
         pid = os.getpid()
-        out_path = [d for d in static_kernel_path.iterdir() if d.is_dir() and d.name.endswith("_outputs")]
-        self.assertEqual(len(out_path), 1)
-        ts_path = [d for d in out_path[0].iterdir() if d.is_dir() and str(pid) in d.name]
-        self.assertEqual(len(ts_path), 2)
-        first_opcompile_path = [d for d in ts_path[0].iterdir() if d.is_dir() and d.name.endswith("_opcompile")]
-        second_opcompile_path = [d for d in ts_path[1].iterdir() if d.is_dir() and d.name.endswith("_opcompile")]
+        prompt_cache_dir = os.path.abspath(os.path.dirname(prompt_cache_bin))
+        prompt_cache_dir_path = Path(prompt_cache_dir)
+        prompt_out_path = [d for d in prompt_cache_dir_path.iterdir() if d.is_dir() and d.name.endswith("_outputs")]
+        self.assertEqual(len(prompt_out_path), 1)
+        prompt_ts_path = [d for d in prompt_out_path[0].iterdir() if d.is_dir() and str(pid) in d.name]
+        self.assertEqual(len(prompt_ts_path), 1)
+
+        decode_cache_dir = os.path.abspath(os.path.dirname(decode_cache_bin))
+        decode_cache_dir_path = Path(decode_cache_dir)
+        decode_out_path = [d for d in decode_cache_dir_path.iterdir() if d.is_dir() and d.name.endswith("_outputs")]
+        self.assertEqual(len(decode_out_path), 1)
+        decode_ts_path = [d for d in decode_out_path[0].iterdir() if d.is_dir() and str(pid) in d.name]
+        self.assertEqual(len(decode_ts_path), 1)
+
+        first_opcompile_path = [d for d in prompt_ts_path[0].iterdir() if d.is_dir() and d.name.endswith("_opcompile")]
+        second_opcompile_path = [d for d in decode_ts_path[0].iterdir() if d.is_dir() and d.name.endswith("_opcompile")]
         self.assertEqual(len(first_opcompile_path), 1)
         self.assertEqual(len(second_opcompile_path), 1)
-        first_opcompile_selected_path = [d for d in ts_path[0].iterdir() if d.is_dir() and d.name.endswith("_opcompile_selected")]
-        second_opcompile_selected_path = [d for d in ts_path[1].iterdir() if d.is_dir() and d.name.endswith("_opcompile_selected")]
+        first_opcompile_selected_path = [d for d in prompt_ts_path[0].iterdir() if d.is_dir() and d.name.endswith("_opcompile_selected")]
+        second_opcompile_selected_path = [d for d in decode_ts_path[0].iterdir() if d.is_dir() and d.name.endswith("_opcompile_selected")]
         self.assertEqual(len(first_opcompile_selected_path), 0)
         self.assertEqual(len(second_opcompile_selected_path), 0)
         first_json = [d for d in first_opcompile_path[0].iterdir() if d.is_dir() and d.name.endswith(".json")]

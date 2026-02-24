@@ -1019,7 +1019,14 @@ class AclGraph(object):
             raise ValueError(f"Cache dir {compile_cache_dir} must be owned by the current user.")
 
         compile_cache_dir_path = Path(compile_cache_dir)
-        run_pkgs = list(compile_cache_dir_path.glob("*.run"))
+        run_pkgs_dir = [d for d in compile_cache_dir_path.iterdir() if d.is_dir() and d.name == "aclnn_static_shape_kernel_outputs"]
+        if len(run_pkgs_dir) == 0:
+            return "no_run_pkg"
+        ts_outputs_dirs = [d for d in run_pkgs_dir[0].iterdir() if
+                           d.is_dir() and d.name.endswith("_outputs") and d.name.startswith("ts")]
+        if len(ts_outputs_dirs) == 0:
+            return "no_run_pkg"
+        run_pkgs = list(ts_outputs_dirs[0].glob("*.run"))
         if run_pkgs:
             logger.debug(f"Found {len(run_pkgs)} run files in {compile_cache_dir}.")
             install_and_sync_run_pkgs(compile_cache_dir_path)

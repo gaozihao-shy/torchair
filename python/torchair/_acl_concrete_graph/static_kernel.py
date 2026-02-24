@@ -30,8 +30,8 @@ def compile_static_kernel(fx_func, *args, compile_cache_dir=None, build_dir=None
         return
 
     build_dir = build_dir if compile_cache_dir is None else compile_cache_dir
-    warnings.warn(f"Starting static kernel compilation, the build directory is {build_dir}")
     result_root = safe_resolve_output_dir(build_dir)
+    warnings.warn(f"Starting static kernel compilation, the build directory is {result_root}")
 
     # 1.执行单算子，用于生成算子信息json
     _fx_func_run(args, fx_func, kwargs, result_root)
@@ -84,15 +84,6 @@ def compile_static_kernel(fx_func, *args, compile_cache_dir=None, build_dir=None
     except subprocess.CalledProcessError as e:
         warnings.warn(f"execute op_compiler error, msg: {e.stderr}")
         return
-
-    # 将编译后的run包拷贝至cache compile缓存目录
-    run_pkgs = list(result_root.glob("*.run"))
-    if compile_cache_dir and run_pkgs:
-        for run_pkg in run_pkgs:
-            try:
-                shutil.copy2(run_pkg.resolve(), compile_cache_dir)
-            except Exception as e:
-                warnings.warn(f"Failed to copy {run_pkg.resolve()} to {compile_cache_dir} : {e}")
 
     # 3.安装静态kernel run包
     install_and_sync_run_pkgs(result_root)
