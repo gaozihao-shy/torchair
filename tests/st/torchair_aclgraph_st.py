@@ -26,7 +26,7 @@ from torchair_st_stub_aclgraph_utils import (
     forbidden_attr,
     register_custom_ops,
 )
-from torchair_st_utils import capture_logger, capture_warnings, generate_faked_module, register_is_npu
+from torchair_st_utils import capture_logger, capture_warnings, generate_faked_module, register_is_npu, create_cat_optimization_pass_wrapper
 
 
 logger.setLevel(logging.DEBUG)
@@ -3622,7 +3622,6 @@ class AclGraphSt(unittest.TestCase):
         
         config = CompilerConfig()
         config.mode = "reduce-overhead"
-        config.debug.run_eagerly = True
         aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
         model = torch.compile(f, backend=aclgraph_backend, dynamic=True)
@@ -3647,7 +3646,6 @@ class AclGraphSt(unittest.TestCase):
         
         config = CompilerConfig()
         config.mode = "reduce-overhead"
-        config.debug.run_eagerly = True
         aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
         model = torch.compile(f, backend=aclgraph_backend, dynamic=True)
@@ -3669,7 +3667,6 @@ class AclGraphSt(unittest.TestCase):
         
         config = CompilerConfig()
         config.mode = "reduce-overhead"
-        config.debug.run_eagerly = True
         aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
         model = torch.compile(f, backend=aclgraph_backend, dynamic=True)
@@ -3691,7 +3688,6 @@ class AclGraphSt(unittest.TestCase):
         
         config = CompilerConfig()
         config.mode = "reduce-overhead"
-        config.debug.run_eagerly = True
         aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
         model = torch.compile(f, backend=aclgraph_backend, dynamic=True)
@@ -3712,7 +3708,6 @@ class AclGraphSt(unittest.TestCase):
         
         config = CompilerConfig()
         config.mode = "reduce-overhead"
-        config.debug.run_eagerly = True
         aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
         model = torch.compile(f, backend=aclgraph_backend, dynamic=True)
@@ -3739,7 +3734,6 @@ class AclGraphSt(unittest.TestCase):
         
         config = CompilerConfig()
         config.mode = "reduce-overhead"
-        config.debug.run_eagerly = True
         aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
         model = torch.compile(f, backend=aclgraph_backend, dynamic=True)
@@ -3763,7 +3757,6 @@ class AclGraphSt(unittest.TestCase):
         
         config = CompilerConfig()
         config.mode = "reduce-overhead"
-        config.debug.run_eagerly = True
         aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
         model = torch.compile(f, backend=aclgraph_backend, dynamic=True)
@@ -3794,7 +3787,6 @@ class AclGraphSt(unittest.TestCase):
         
         config = CompilerConfig()
         config.mode = "reduce-overhead"
-        config.debug.run_eagerly = True
         aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
         model = torch.compile(f, backend=aclgraph_backend, dynamic=True)
