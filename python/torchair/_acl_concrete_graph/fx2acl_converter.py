@@ -317,11 +317,15 @@ class AclConcreteGraph(ConcreteGraphBase):
         self.graph.load(self._aclgraph_cache_info)
 
     def normalize_config(self):
-        aclgraph_config_options, _ = self.config.debug.as_dict(self.config.mode.value)
+        aclgraph_config_options, debug_global_options = self.config.debug.as_dict(self.config.mode.value)
         _, dump_options = self.config.dump_config.as_dict(self.config.mode.value)
-        local_options, global_options = self.config.experimental_config.as_dict(self.config.mode.value)
+        exp_local_options, exp_global_options = self.config.experimental_config.as_dict(self.config.mode.value)
         aclgraph_config_options.update(dump_options)
-        aclgraph_config_options.update(local_options)
+        aclgraph_config_options.update(exp_local_options)
+        # Although the global_options(debug_global_options, exp_global_options) are currently empty ({}).
+        # We still merge them into aclgraph_config_options to ensure future compatibility.
+        aclgraph_config_options.update(debug_global_options)
+        aclgraph_config_options.update(exp_global_options)
 
         if aclgraph_config_options.get('frozen_parameter', '0') == '1':
             if version.parse(torch.__version__) < version.parse("2.5.1"):
