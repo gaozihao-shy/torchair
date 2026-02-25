@@ -21,7 +21,7 @@ def _pattern_extra_check(match: Match) -> bool:
             # zero_points dtype only supports INT32 BFLOAT16
             zero_points_val = node.args[2].meta['val']
             if zero_points_val.dtype in [torch.uint8, torch.int8]:
-                logger.debug("zero_points dtype mismatch in pattern match for npu_add_rms_norm_quant fusion pass.")
+                logger.debug("Zero_points dtype mismatch in pattern match for npu_add_rms_norm_quant fusion pass.")
                 return False
                 
             # output dtype only supports INT8, QINT8
@@ -47,13 +47,13 @@ def _pattern_extra_check(match: Match) -> bool:
             last_dim_total_bytes = last_dim_elem * elem_bytes
             if not isinstance(last_dim_total_bytes, int) or last_dim_total_bytes % 32 != 0:
                 logger.debug(
-                    f"Input size detected in pattern match for npu_add_rms_norm_quant fusion pass."
+                    f"Input size detected in pattern match for npu_add_rms_norm_quant fusion pass. "
                     f"Fusion is not supported because the input of the npu_add_rms_norm_quant must be divisible by 32 bytes."
                 )
                 return False
 
     if gamma_val.shape != zero_points_val.shape:
-        logger.debug(f"gamma, zero_points or scales shape mismatch in pattern match for npu_add_rms_norm_quant fusion pass.")
+        logger.debug(f"Gamma, zero_points or scales shape mismatch in pattern match for npu_add_rms_norm_quant fusion pass.")
         return False
     
     return True
