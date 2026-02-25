@@ -1,7 +1,9 @@
+from typing import List, Optional, Tuple, Any, Dict, Set
+
 import torch
 from torch.fx import GraphModule
 from torchair.core.utils import logger
-from typing import List, Optional, Tuple, Any, Dict, Set
+from torchair._utils.graph_utils import debug_compare_fx_graphs
 
 
 def _to_serializable(value: Any) -> Any:
