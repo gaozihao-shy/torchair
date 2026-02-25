@@ -248,17 +248,14 @@ def _create_out_op_node(gm: GraphModule, input_node: torch.fx.Node,
                         slice_node: torch.fx.Node) -> torch.fx.Node:
     """Create op node with .out parameter, preserving original kwargs."""
     out_op = _get_out_variant(input_node.target)
-    # Merge original kwargs with 'out' parameter to preserve op-specific kwargs
-    # (e.g. alpha for aten.add, negative_slope for leaky_relu, etc.)
     kwargs = dict(input_node.kwargs) if input_node.kwargs else {}
     kwargs['out'] = slice_node
     target = out_op if out_op is not None else input_node.target
     return gm.graph.call_function(target, args=input_node.args, kwargs=kwargs)
 
 
-def optimize_cat_with_out_tensor(gm: GraphModule,
-                                 example_inputs=None,
-                                 config=None) -> GraphModule:
+@debug_compare_fx_graphs(pass_name="remove_cat_ops")
+def optimize_cat_with_out_tensor(gm: GraphModule, config=None) -> GraphModule:
     """Optimize cat operations by pre-allocating output and using .out parameter.
 
     Should be called after apply_event_closure_with_multi_stream and apply_event_record
@@ -274,7 +271,7 @@ def optimize_cat_with_out_tensor(gm: GraphModule,
     from torchair._utils.graph_utils import add_stream_label_to_node_meta
     add_stream_label_to_node_meta(gm)
 
-    logger.debug(f"[Cat Optimization] Found {len(cat_nodes)} cat node(s)")
+    logger.debug(f"[remove_cat_ops] Found {len(cat_nodes)} cat node(s)")
 
     optimized_count = 0
     node_to_idx = {node: idx for idx, node in enumerate(gm.graph.nodes)}
@@ -340,5 +337,5 @@ def optimize_cat_with_out_tensor(gm: GraphModule,
     if optimized_count > 0:
         gm.graph.lint()
         gm.recompile()
-        logger.info(f"Cat optimization: Optimized {optimized_count} cat node(s)")
+        logger.info(f"remove_cat_ops: Optimized {optimized_count} cat node(s)")
     return gm
