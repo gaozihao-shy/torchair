@@ -47,11 +47,11 @@ def load_and_install_run_pkg(cached_cann_version, compile_cache_dir):
                        d.is_dir() and d.name.endswith("_outputs") and d.name.startswith("ts")]
     if len(ts_outputs_dirs) == 0:
         return "need_compile"
-    for dir in ts_outputs_dirs:
-        run_pkgs = list(dir.glob("*.run"))
+    for ts_outputs_dir in ts_outputs_dirs:
+        run_pkgs = list(ts_outputs_dir.glob("*.run"))
         if run_pkgs:
-            logger.debug(f"Found {len(run_pkgs)} run files in {dir.resolve()}.")
-            install_and_sync_run_pkgs(dir)
+            logger.debug(f"Found {len(run_pkgs)} run files in {ts_outputs_dir.resolve()}.")
+            install_and_sync_run_pkgs(ts_outputs_dir)
             return "installed"
     # has outputs dir, but does not have run, means static compile failed
     warnings.warn(
