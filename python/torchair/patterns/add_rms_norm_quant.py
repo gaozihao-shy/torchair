@@ -18,7 +18,6 @@ def _pattern_extra_check(match: Match) -> bool:
 
     for node in match.nodes:
         if node.target == torch.ops.npu.npu_quantize.default:
-
             # zero_points dtype only supports INT32 BFLOAT16
             zero_points_val = node.args[2].meta['val']
             if zero_points_val.dtype in [torch.uint8, torch.int8]:
@@ -55,6 +54,8 @@ def _pattern_extra_check(match: Match) -> bool:
 
     if gamma_val.shape != zero_points_val.shape:
         logger.debug(f"gamma, zero_points or scales shape mismatch in pattern match for npu_add_rms_norm_quant fusion pass.")
+        return False
+    
     return True
 
 

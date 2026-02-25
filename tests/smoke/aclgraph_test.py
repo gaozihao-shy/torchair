@@ -1863,13 +1863,13 @@ class AclgraphTest(unittest.TestCase):
 
         # test mismatch shape
         gamma = torch.ones(1, 2, 16, dtype=torch.bfloat16, device='npu')
-        scales = torch.ones(1, 1, 16, dtype=torch.bfloat16, device='npu')
-        zero_points = torch.zeros(1, 1, 16, dtype=torch.bfloat16, device='npu')
+        scales = torch.ones(16, dtype=torch.bfloat16, device='npu')
+        zero_points = torch.zeros(16, dtype=torch.bfloat16, device='npu')
         f(x1, x2, gamma, scales, zero_points)
         compile_model(x1, x2, gamma, scales, zero_points)
         
-        scales = torch.ones(16, dtype=torch.bfloat16, device='npu')
-        zero_points = torch.zeros(16, dtype=torch.bfloat16, device='npu')
+        scales = torch.ones(1, dtype=torch.bfloat16, device='npu')
+        zero_points = torch.zeros(1, dtype=torch.bfloat16, device='npu')
         f(x1, x2, gamma, scales, zero_points)
         compile_model(x1, x2, gamma, scales, zero_points)
         
