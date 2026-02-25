@@ -81,7 +81,6 @@ def has_scope_attr():
 
 
 def has_only_super_kernel_scope_attr():
-    """当前仅存在 super_kernel 标签时返回 True，无 scope 或混合其他标签返回 False。"""
     if not has_scope_attr():
         return False
     found_super_kernel = False
