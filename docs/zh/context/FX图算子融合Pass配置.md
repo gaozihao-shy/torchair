@@ -25,6 +25,7 @@
 -   本功能依赖PyTorch 2.6.0或更高版本。
 -   无论是默认支持的算子融合Pass还是自定义的算子融合Pass，均可由pattern\_fusion\_pass配置。
 -   表1中matmul输入必须是三维，npu_transpose_batchmatmul及npu_add_rms_norm_quant算子融合max-autotune模式不生效。
+-   在动态图因输入shape变化导致融合算子无法融合的场景，会再次编图。
 
 ## 使用方法
 
