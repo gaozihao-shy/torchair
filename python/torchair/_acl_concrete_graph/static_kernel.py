@@ -20,6 +20,9 @@ _compiled_op_set = set()
 
 
 def load_and_install_run_pkg(cached_cann_version, compile_cache_dir):
+    if not _is_multicard_env_valid():
+        return
+
     if cached_cann_version is None or compile_cache_dir is None:
         warnings.warn(
             "The cann_version and compile_cache_dir must be set, it is recommended to delete the compilation cache and recompile.")
@@ -60,13 +63,7 @@ def load_and_install_run_pkg(cached_cann_version, compile_cache_dir):
 
 
 def compile_static_kernel(fx_func, *args, is_cache_compile=False, build_dir=None, **kwargs):
-    if not _is_single_card() and "LOCAL_WORLD_SIZE" not in os.environ:
-        warnings.warn(
-        "Environment variables 'LOCAL_WORLD_SIZE' is not set in a multi-card context. "
-        "As a result, the static kernel feature will be disabled. "
-        "To resolve this, please either launch the process via torchrun,"
-        "or manually configure the 'LOCAL_WORLD_SIZE' environment variables. "
-        )
+    if not _is_multicard_env_valid():
         return
 
     result_root = safe_resolve_output_dir(build_dir)
@@ -157,6 +154,18 @@ def _is_single_card() -> bool:
         return dist.get_world_size() <= 1
     except Exception:
         return True
+
+
+def _is_multicard_env_valid() -> bool:
+    if not _is_single_card() and "LOCAL_WORLD_SIZE" not in os.environ:
+        warnings.warn(
+            "Environment variables 'LOCAL_WORLD_SIZE' is not set in a multi-card context. "
+            "As a result, the static kernel feature will be disabled. "
+            "To resolve this, please either launch the process via torchrun,"
+            "or manually configure the 'LOCAL_WORLD_SIZE' environment variables. "
+        )
+        return False
+    return True
 
 
 def _install_run_packages(result_root: Path, rank: int = None):
