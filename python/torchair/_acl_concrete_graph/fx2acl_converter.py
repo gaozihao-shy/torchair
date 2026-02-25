@@ -252,8 +252,8 @@ class AclConcreteGraph(ConcreteGraphBase):
 
         if self.config.debug.aclgraph.remove_cat_ops:
             from torchair._acl_concrete_graph.cat_optimization import optimize_cat_with_out_tensor
-            optimize_cat_with_out_tensor(self.fx_graph, sample_args)
-            observer.dump_gm(self.fx_graph, "graph_after_cat_optimization")
+            optimize_cat_with_out_tensor(self.fx_graph)
+            observer.dump_gm(self.fx_graph, "graph_after_remove_cat_ops")
 
         # graph optimization passes here
         # Note: this pass need sample args to run in FakeTensor mode, any pass modifies ops without meta registration
