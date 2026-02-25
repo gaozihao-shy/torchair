@@ -10,7 +10,12 @@ from torch._subclasses.fake_tensor import FakeTensor
 from torchair.core.utils import logger
 from torchair.ge._ge_graph import is_sym, Tensor, get_default_ge_graph
 from torchair._ge_concrete_graph.continguous import gen_contiguous_storagesize, gen_contiguous_stride, optimize_view
-from torchair.scope._scope_attr import has_scope_attr, has_only_super_kernel_scope_attr, apply_scope_attr
+from torchair.scope._scope_attr import (
+    has_scope_attr,
+    has_only_super_kernel_scope_attr,
+    apply_scope_attr,
+    local as scope_local
+)
 
 view_white_list = {'aten.permute.default': 0, 'aten.view.default': 0, 'aten.transpose.int': 0, 'aten.t.default': 0, 
                    'aten.reshape.default': 0}
@@ -142,15 +147,13 @@ def optimize_view_args_and_keargs(self, args: Tuple[Argument, ...], kwargs: Dict
         kwargs_new = {key: optimize_view(val, self.graph) for key, val in kwargs.items()}
         return args_new, kwargs_new
 
-    import threading
-    local = threading.local()
     # 仅存在superkernel scope场景，新增GE节点会打上superkernel scope标签
     # 如果后续为其他类型scope，scope内的所有算子会当成计算算子立即反推
     # 如果后续在scope范围外，则按照正常反推流程处理，不涉及scope标签处理
     graph = get_default_ge_graph()
     num_ops = len(graph.op)
-    with self.scope_attr_ctx(local.scope_attr.scope_attr_info()
-                             if hasattr(local, 'scope_attr') and has_only_super_kernel_scope_attr() else []):
+    with self.scope_attr_ctx(scope_local.scope_attr.scope_attr_info()
+                             if hasattr(scope_local, 'scope_attr') and has_only_super_kernel_scope_attr() else []):
         args_new = [optimize_view(arg, self.graph) for arg in args]
         kwargs_new = {key: optimize_view(val, self.graph) for key, val in kwargs.items()}
     apply_scope_attr(graph.op[num_ops:])
