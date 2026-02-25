@@ -322,7 +322,7 @@ class AclConcreteGraph(ConcreteGraphBase):
         exp_local_options, exp_global_options = self.config.experimental_config.as_dict(self.config.mode.value)
         aclgraph_config_options.update(dump_global_options)
         aclgraph_config_options.update(exp_local_options)
-        # Although the global_options(debug_global_options, exp_global_options) are currently empty ({}).
+        # Although the dump_local_options, debug_global_options and exp_global_options are currently empty ({}).
         # We still merge them into aclgraph_config_options to ensure future compatibility.
         aclgraph_config_options.update(dump_local_options)
         aclgraph_config_options.update(debug_global_options)
