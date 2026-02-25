@@ -59,7 +59,7 @@ def load_and_install_run_pkg(cached_cann_version, compile_cache_dir):
     return "skip"
 
 
-def compile_static_kernel(fx_func, *args, compile_cache_dir=None, build_dir=None, **kwargs):
+def compile_static_kernel(fx_func, *args, is_cache_compile=False, build_dir=None, **kwargs):
     if not _is_single_card() and "LOCAL_WORLD_SIZE" not in os.environ:
         warnings.warn(
         "Environment variables 'LOCAL_WORLD_SIZE' is not set in a multi-card context. "
@@ -69,7 +69,6 @@ def compile_static_kernel(fx_func, *args, compile_cache_dir=None, build_dir=None
         )
         return
 
-    build_dir = build_dir if compile_cache_dir is None else compile_cache_dir
     result_root = safe_resolve_output_dir(build_dir)
     warnings.warn(f"Starting static kernel compilation, the build directory is {result_root}")
 
@@ -78,7 +77,7 @@ def compile_static_kernel(fx_func, *args, compile_cache_dir=None, build_dir=None
 
     opcompile_dirs = [d for d in result_root.iterdir() if d.is_dir() and d.name.endswith("_opcompile")]
     if opcompile_dirs:
-        if compile_cache_dir is None:
+        if is_cache_compile is False:
             compile_dir = get_compile_dir(opcompile_dirs[0])
             if not any(compile_dir.iterdir()):
                 logger.debug(f"Static compilation skipped: no operators in {compile_dir}")

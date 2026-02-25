@@ -915,7 +915,7 @@ class AclGraph(object):
                     compile_cache_dir = self.config.get('_aclnn_static_shape_kernel.compile_cache_dir', None)
                     result = load_and_install_run_pkg(cann_version, compile_cache_dir)
                     if result == "need_compile":
-                        compile_static_kernel(self.fx_forward, *args, compile_cache_dir=compile_cache_dir, build_dir=path, **kwargs)
+                        compile_static_kernel(self.fx_forward, *args, is_cache_compile=True, build_dir=compile_cache_dir, **kwargs)
                 else:
                     warn_msg = ("The current version now supports caching run packages from static kernel compilation, "
                                 "it is recommended to delete the compilation cache and recompile when you use `torchair.inference.cache_compile`.")
