@@ -34,4 +34,7 @@ def conveter_npu_moe_init_routing_v2_default(
                                row_idx_type=row_idx_type)
     if x_dtype is not None:
         expanded_x.desc.dtype = torch_dtype_value_to_ge_proto_type(x_dtype)
+    elif quant_mode == 6:
+        import torch_npu
+        expanded_x.desc.dtype = torch_dtype_value_to_ge_proto_type(torch_npu.hifloat8)
     return expanded_x, expanded_row_idx, expert_tokens_count_or_cumsum, expanded_scale
