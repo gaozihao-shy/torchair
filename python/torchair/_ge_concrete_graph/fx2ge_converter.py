@@ -45,7 +45,7 @@ from torchair.ge._ge_graph import _ValueInput, _TensorInput, _DiscontiguousTenso
 from torchair.ge._ge_graph import torch_type_to_ge_type, torch_type_to_ge_proto_type, default_ge_graph, \
     GeGraph, attr_scope, compat_as_bytes, DataType, Format, TensorSpec, is_sym, sym_to_ge_dtype, assert_args_checkout
 from torchair._ge_concrete_graph.graph_pass import optimize_sym_pack, optimize_reference_op_redundant_copy, \
-    replace_data_to_refdata, get_frozen_flag, frozen_data_by_constplaceholder
+    replace_data_to_refdata, get_frozen_flag, frozen_data_by_constplaceholder, move_mm_weight_transpose_after_bitcast
 from torchair._ge_concrete_graph.utils import convert_to_tensorboard, dump_graph, force_op_unknown_shape, \
     is_host_data_tensor, get_used_sym_value_mapping, Placement, compute_value_of_sym, \
     generate_sym_exper, get_sym_int_value, generate_shape_from_tensor, generate_real_shape_from_tensor,  \
@@ -157,7 +157,8 @@ _SUPPORT_FORMAT_SET = {
     Format.FORMAT_FRACTAL_Z_3D.value,
     Format.FORMAT_FRACTAL_NZ_C0_2.value,
     Format.FORMAT_FRACTAL_NZ_C0_4.value,
-    Format.FORMAT_FRACTAL_NZ_C0_8.value
+    Format.FORMAT_FRACTAL_NZ_C0_8.value,
+    Format.FORMAT_FRACTAL_NZ_C0_32.value
 }
 _DONT_EMPTY_TENSOR_OPT_OPS = {
     'npu_define.reduce_scatter_tensor_uneven.default',
@@ -499,7 +500,8 @@ def _update_internal_format_from_inputs(graph: GraphDef, runtime_inputs):
         origin_format = None
         is_fractal_nz_c0 = npu_format in [Format.FORMAT_FRACTAL_NZ_C0_2.value,
                                            Format.FORMAT_FRACTAL_NZ_C0_4.value,
-                                           Format.FORMAT_FRACTAL_NZ_C0_8.value]
+                                           Format.FORMAT_FRACTAL_NZ_C0_8.value,
+                                           Format.FORMAT_FRACTAL_NZ_C0_32.value]
         if npu_format == Format.FORMAT_FRACTAL_NZ.value or is_fractal_nz_c0:
             origin_format = Format.FORMAT_ND.value
         elif npu_format == Format.FORMAT_FRACTAL_Z.value or npu_format == Format.FORMAT_NC1HWC0.value:
