@@ -3,7 +3,7 @@ __all__ = ["use_internal_format_weight", "npu_format_cast_via_cpu"]
 import sys
 import torch
 from torchair.core.utils import logger
-from torchair.core import npu_utils
+from torchair.core import _npu_utils
 from torch import Tensor
 from typing import Optional
 

@@ -525,10 +525,8 @@ def move_mm_weight_transpose_after_bitcast(graph: GeGraph):
         res = []
         for pattern in patterns:
             op_type, idx = pattern
-            if idx >= len(node.input):
-                return []
-            next_node = name_to_op.get(node.input[idx])
-            if next_node is None or next_node.type != op_type:
+            next_node = name_to_op[node.input[idx].split(":")[0]]
+            if next_node.type != op_type:
                 return []
             res.append(next_node)
             node = next_node
