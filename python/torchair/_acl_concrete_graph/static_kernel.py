@@ -62,23 +62,169 @@ def load_and_install_run_pkg(cached_cann_version, compile_cache_dir):
     return "skip"
 
 
+def copy_run_pkg_to_cache_dir(run_pkg_dir: Path):
+    if not _is_multicard_env_valid():
+        return
+
+    if _is_single_card():
+        return
+
+    rank = dist.get_rank()
+    gloo_group = _get_local_gloo_group()
+
+    #1. local rank 0广播run包路径
+    logger.debug(f"Rank {rank}: broadcast run pkg path")
+    local_rank = dist.get_rank(group=gloo_group)
+    if local_rank == 0:
+        broadcast_run_pkg_dir = run_pkg_dir
+    else:
+        broadcast_run_pkg_dir = None
+    broadcast_run_pkg_dirs = [broadcast_run_pkg_dir]
+    dist.broadcast_object_list(broadcast_run_pkg_dirs, src=0, group=gloo_group)
+
+    #2.非local rank 0执行拷贝
+    if local_rank != 0:
+        received_run_dir = broadcast_run_pkg_dirs[0]
+        _copy_run_to_cache_dir(received_run_dir, run_pkg_dir)
+
+    #3.通信完成后销毁本地 gloo 分组，释放资源，防止重复创建
+    dist.barrier(group=gloo_group)
+    try:
+        destroy_local_gloo_groups()
+    except Exception as e:
+        logger.warning(f"failed to destroy local gloo groups after install_and_sync_run_pkgs: {e}")
+
 def compile_static_kernel(fx_func, *args, is_cache_compile=False, build_dir=None, **kwargs):
     if not _is_multicard_env_valid():
         return
 
+    if _is_single_card():
+        return _compile_static_kernel_for_single_card(fx_func, *args, is_cache_compile=is_cache_compile,
+                                                      build_dir=build_dir, **kwargs)
+    else:
+        return _compile_static_kernel_for_multi_card(fx_func, *args, is_cache_compile=is_cache_compile,
+                                                     build_dir=build_dir, **kwargs)
+
+
+def _compile_static_kernel_for_single_card(fx_func, *args, is_cache_compile=False, build_dir=None, **kwargs):
     result_root = safe_resolve_output_dir(build_dir)
     warnings.warn(f"Starting static kernel compilation, the build directory is {result_root}")
 
     # 1.执行单算子，用于生成算子信息json
     _fx_func_run(args, fx_func, kwargs, result_root)
+    # 获取待编译的json目录
+    chosen_dir = _get_dumpjson_dir_for_opcompile(result_root, is_cache_compile)
+    if chosen_dir is None:
+        return
 
+    # 2.开始静态编译
+    compile_result = static_compile(result_root, chosen_dir)
+    if not compile_result:
+        return
+
+    # 3.安装静态kernel run包
+    _install_run_packages(result_root)
+
+    # 4.reselect
+    _reselect_static_kernel()
+
+    return result_root
+
+
+def _compile_static_kernel_for_multi_card(fx_func, *args, is_cache_compile=False, build_dir=None, **kwargs):
+    rank = dist.get_rank()
+    result_root = safe_resolve_output_dir(build_dir)
+    warnings.warn(
+        f"Rank {rank}: starting static kernel compilation for multi card, the build directory is {result_root}")
+
+    gloo_group = _get_local_gloo_group()
+
+    # 1.执行单算子，用于生成算子信息json
+    logger.debug(f"Rank {rank}: start to execute dump json")
+    try:
+        _fx_func_run(args, fx_func, kwargs, result_root)
+    except Exception as e:
+        warnings.warn(f"Failed to execute dump json: {e}")
+    chosen_dir = _get_dumpjson_dir_for_opcompile(result_root, is_cache_compile)
+
+    # 2.收集各张卡的待编译json目录
+    logger.debug(f"Rank {rank}: gather json dir after execute dump json")
+    local_world_size = int(os.environ['LOCAL_WORLD_SIZE'])
+    local_rank = dist.get_rank(group=gloo_group)
+    if local_rank == 0:
+        gathered = [None] * local_world_size
+    else:
+        gathered = None
+    dist.gather_object(obj=chosen_dir, object_gather_list=gathered, dst=0, group=gloo_group)
+
+    # 3.local rank 0进行静态编译并install
+    if local_rank == 0:
+        _merge_and_compile_install(gathered, result_root, rank)
+
+    # 4.等待local rank 0执行完
+    dist.barrier(group=gloo_group)
+
+    # 5.执行reselect
+    _reselect_static_kernel(rank)
+
+    # 6.通信完成后销毁本地 gloo 分组，释放资源，防止重复创建
+    dist.barrier(group=gloo_group)
+    try:
+        destroy_local_gloo_groups()
+    except Exception as e:
+        logger.warning(f"failed to destroy local gloo groups after install_and_sync_run_pkgs: {e}")
+
+    return result_root
+
+
+def _merge_and_compile_install(gathered: list[Path], result_root: Path, rank):
+    logger.debug(f"Rank {rank}: start to execute static compile, json dirs:{gathered}")
+    # 创建目录并合并json
+    gathered_opcompile_dir = _merge_dump_json(gathered, result_root)
+    if gathered_opcompile_dir is None:
+        return
+
+    # 静态编译
+    compile_result = static_compile(result_root, gathered_opcompile_dir)
+    if not compile_result:
+        return
+
+    # 安装run包
+    _install_run_packages(result_root, rank)
+
+
+@debug_time(phase_name="[static kernel] merge jump json")
+def _merge_dump_json(gathered: list[Path], result_root: Path) -> Path | None:
+    gathered_opcompile_dir = result_root / "gathered"
+    try:
+        gathered_opcompile_dir.mkdir(exist_ok=True)
+    except (PermissionError, OSError) as e:
+        warnings.warn(f"failed to create gathered opcompile directory {gathered_opcompile_dir}: {e}")
+        return None
+
+    _selected_json = set()
+    for g_dir in gathered:
+        if g_dir is None:
+            continue
+        json_hash = get_op_hash(g_dir.resolve())
+        if json_hash not in _selected_json:
+            _selected_json.add(json_hash)
+            try:
+                shutil.copy2(g_dir.resolve(), gathered_opcompile_dir)
+            except Exception as e:
+                warnings.warn(f"failed to copy {g_dir} to {gathered_opcompile_dir}: {e}")
+                return None
+    return gathered_opcompile_dir
+
+
+def _get_dumpjson_dir_for_opcompile(result_root: Path, compile_cache_dir=False) -> None | Path:
     opcompile_dirs = [d for d in result_root.iterdir() if d.is_dir() and d.name.endswith("_opcompile")]
     if opcompile_dirs:
-        if is_cache_compile is False:
+        if compile_cache_dir is False:
             compile_dir = get_compile_dir(opcompile_dirs[0])
             if not any(compile_dir.iterdir()):
                 logger.debug(f"Static compilation skipped: no operators in {compile_dir}")
-                return
+                return None
             chosen_dir = compile_dir
             logger.debug(f"Using compile directory: {chosen_dir}")
         else:
@@ -89,46 +235,58 @@ def compile_static_kernel(fx_func, *args, is_cache_compile=False, build_dir=None
         debug_dirs = [d for d in result_root.iterdir() if d.is_dir() and d.name.endswith("_debug")]
         if not debug_dirs:
             logger.debug("Can not find json of ops, do not execute op_compiler")
-            return
+            return None
         chosen_dir = debug_dirs[0]
         logger.debug(f"Using debug directory: {chosen_dir}")
     json_files = list(chosen_dir.glob("*.json"))
     if not json_files:
         logger.debug(f"No JSON files in {chosen_dir}, skip op_compiler")
-        return
-
-    # 2.开始静态编译
-    cmd = [
-        "op_compiler",
-        "-p", str(chosen_dir),
-        "-v", _torchair.GetSocName(),
-        "-j", _compute_opc_compile_jobs(),
-        "-o", str(result_root),
-    ]
-    
-    log_level = _get_compiler_log_level()
-    if log_level is not None:
-        cmd.extend(["-l", log_level])
-    import torch_npu
-    is_gte = torch_npu.npu.utils._is_gte_cann_version("9.0.0", module="CANN")
-    if is_gte:
-        cmd.extend(["-f", "true"])
-
-    try:
-        res = static_compile(cmd)
-        logger.debug(f"execute op_compiler, msg: {res.stdout}")
-    except subprocess.CalledProcessError as e:
-        warnings.warn(f"execute op_compiler error, msg: {e.stderr}")
-        return
-
-    # 3.安装静态kernel run包
-    install_and_sync_run_pkgs(result_root)
+        return None
+    return chosen_dir
 
 
 @debug_time(phase_name="[static kernel] static compile")
-def static_compile(cmd):
-    res = subprocess.run(cmd, check=True, capture_output=True, text=True)
-    return res
+def static_compile(result_root: Path, chosen_dir) -> bool:
+    # 开始静态编译
+    try:
+        cmd = [
+            "op_compiler",
+            "-p", str(chosen_dir),
+            "-v", _torchair.GetSocName(),
+            "-j", _compute_opc_compile_jobs(),  # TODO
+            "-o", str(result_root),
+        ]
+        log_level = _get_compiler_log_level()
+        if log_level is not None:
+            cmd.extend(["-l", log_level])
+        import torch_npu
+        is_gte = torch_npu.npu.utils._is_gte_cann_version("9.0.0", module="CANN")
+        if is_gte:
+            cmd.extend(["-f", "true"])
+        res = subprocess.run(cmd, check=True, capture_output=True, text=True)
+        logger.debug(f"execute op_compiler, msg: {res.stdout}")
+        return True
+    except subprocess.CalledProcessError as e:
+        warnings.warn(f"execute op_compiler error, msg: {e.stderr}")
+        return False
+
+
+@debug_time(phase_name="[static kernel] copy static kernel run pkgs to compile cache dir")
+def _copy_run_to_cache_dir(dst_dir, src_dir):
+    if dst_dir is None:
+        return
+
+    run_pkgs = list(src_dir.glob("*.run"))
+    if not run_pkgs:
+        logger.debug(f"No run files in {src_dir}.")
+        return
+
+    for run_pkg in run_pkgs:
+        try:
+            shutil.copy2(run_pkg.resolve(), dst_dir)
+        except Exception as e:
+            warnings.warn(f"Failed to copy {run_pkg.resolve()} to {dst_dir} : {e}")
+            return
 
 
 @debug_time(phase_name="[static kernel] execute dump json")
@@ -168,6 +326,7 @@ def _is_multicard_env_valid() -> bool:
     return True
 
 
+@debug_time(phase_name="[static kernel] install static kernel run pkgs")
 def _install_run_packages(result_root: Path, rank: int = None):
     run_pkgs = list(result_root.glob("*.run"))
     prefix = f"Rank {rank}: " if rank is not None else ""
@@ -191,6 +350,7 @@ def _install_run_packages(result_root: Path, rank: int = None):
             logger.warning(f"{prefix}{filename} install failed, msg: {e.stderr}")
 
 
+@debug_time(phase_name="[static kernel] reselect static kernel")
 def _reselect_static_kernel(rank: int = None):
     prefix = f"Rank {rank}: " if rank is not None else ""
     try:
@@ -259,7 +419,7 @@ def destroy_local_gloo_groups():
     logger.debug("cleared _local_gloo_groups")
 
 
-@debug_time(phase_name="[static kernel] install static kernel run pkgs")
+@debug_time(phase_name="[static kernel] install and reselect static kernel run pkgs")
 def install_and_sync_run_pkgs(result_root: Path):
     # 1. 检查是多卡还是单卡
     if _is_single_card():
@@ -272,22 +432,34 @@ def install_and_sync_run_pkgs(result_root: Path):
     rank = dist.get_rank()
     gloo_group = _get_local_gloo_group()
 
-    logger.debug(f"Rank {rank}: start installing static kernel .run packages")
-    _install_run_packages(result_root, rank)
+    # 3. 收集所有run包路径
+    logger.debug(f"Rank {rank}: gather static kernel .run packages")
+    local_world_size = int(os.environ['LOCAL_WORLD_SIZE'])
+    local_rank = dist.get_rank(group=gloo_group)
+    if local_rank == 0:
+        gathered_runs = [None] * local_world_size
+    else:
+        gathered_runs = None
+    dist.gather_object(obj=result_root, object_gather_list=gathered_runs, dst=0, group=gloo_group)
 
-    # 3. barrier 等待所有安装完
+    # 4.local rank 0进行install
+    if local_rank == 0:
+        for run_dir in gathered_runs:
+            _install_run_packages(run_dir, rank)
+
+    # 5. barrier 等待所有安装完
     logger.debug(f"Rank {rank}: barrier after install (Gloo)")
     dist.barrier(group=gloo_group)
 
-    # 4. 所有 rank 执行 reselect
+    # 6. 所有 rank 执行 reselect
     logger.debug(f"Rank {rank}: start reselecting static kernel")
     _reselect_static_kernel(rank)
 
-    # 5. barrier 等待所有 reselect 完
+    # 7. barrier 等待所有 reselect 完
     logger.debug(f"Rank {rank}: barrier after reselect (Gloo)")
     dist.barrier(group=gloo_group)
 
-    # 6. 通信完成后销毁本地 gloo 分组，释放资源，防止重复创建
+    # 8. 通信完成后销毁本地 gloo 分组，释放资源，防止重复创建
     try:
         destroy_local_gloo_groups()
     except Exception as e:
@@ -378,7 +550,7 @@ def _compute_opc_compile_jobs():
         if number_of_devices <= 0:
             logger.warning("LOCAL_WORLD_SIZE invalid or missing, using default jobs")
             return str(default)
-        jobs = num_cpus // number_of_devices
+        jobs = num_cpus // number_of_devices if _is_single_card() else num_cpus - number_of_devices + 1
         if jobs < 1 or jobs > num_cpus:
             return str(default)
         return str(jobs)
