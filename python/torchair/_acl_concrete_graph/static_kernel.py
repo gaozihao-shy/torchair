@@ -152,14 +152,14 @@ def _compile_static_kernel_for_multi_card(fx_func, *args, is_cache_compile=False
     local_world_size = int(os.environ['LOCAL_WORLD_SIZE'])
     local_rank = dist.get_rank(group=gloo_group)
     if local_rank == 0:
-        gathered = [None] * local_world_size
+        gathered_json_dirs = [None] * local_world_size
     else:
-        gathered = None
-    dist.gather_object(obj=chosen_dir, object_gather_list=gathered, dst=0, group=gloo_group)
+        gathered_json_dirs = None
+    dist.gather_object(obj=chosen_dir, object_gather_list=gathered_json_dirs, dst=0, group=gloo_group)
 
     # 3.local rank 0进行静态编译并install
     if local_rank == 0:
-        _merge_and_compile_install(gathered, result_root, rank)
+        _merge_and_compile_install(gathered_json_dirs, result_root, rank)
 
     # 4.等待local rank 0执行完
     dist.barrier(group=gloo_group)
@@ -177,10 +177,10 @@ def _compile_static_kernel_for_multi_card(fx_func, *args, is_cache_compile=False
     return result_root
 
 
-def _merge_and_compile_install(gathered: list[Path], result_root: Path, rank):
-    logger.debug(f"Rank {rank}: start to execute static compile, json dirs:{gathered}")
+def _merge_and_compile_install(gathered_json_dirs: list[Path], result_root: Path, rank):
+    logger.debug(f"Rank {rank}: start to execute static compile, json dirs:{gathered_json_dirs}")
     # 创建目录并合并json
-    gathered_opcompile_dir = _merge_dump_json(gathered, result_root)
+    gathered_opcompile_dir = _merge_dump_json(gathered_json_dirs, result_root)
     if gathered_opcompile_dir is None:
         return
 
@@ -194,8 +194,8 @@ def _merge_and_compile_install(gathered: list[Path], result_root: Path, rank):
 
 
 @debug_time(phase_name="[static kernel] merge jump json")
-def _merge_dump_json(gathered: list[Path], result_root: Path) -> Path | None:
-    gathered_opcompile_dir = result_root / "gathered"
+def _merge_dump_json(gathered_json_dirs: list[Path], result_root: Path) -> Path | None:
+    gathered_opcompile_dir = result_root / f"{os.getpid()}_opcompile_gathered"
     try:
         gathered_opcompile_dir.mkdir(exist_ok=True)
     except (PermissionError, OSError) as e:
@@ -203,17 +203,21 @@ def _merge_dump_json(gathered: list[Path], result_root: Path) -> Path | None:
         return None
 
     _selected_json = set()
-    for g_dir in gathered:
-        if g_dir is None:
+    for json_dir in gathered_json_dirs:
+        if json_dir is None:
             continue
-        json_hash = get_op_hash(g_dir.resolve())
-        if json_hash not in _selected_json:
-            _selected_json.add(json_hash)
-            try:
-                shutil.copy2(g_dir.resolve(), gathered_opcompile_dir)
-            except Exception as e:
-                warnings.warn(f"failed to copy {g_dir} to {gathered_opcompile_dir}: {e}")
-                return None
+        json_files = list(json_dir.rglob("*.json"))
+        if not json_files:
+            continue
+        for json_file in json_files:
+            json_hash = get_op_hash(json_file.resolve())
+            if json_hash not in _selected_json:
+                _selected_json.add(json_hash)
+                try:
+                    shutil.copy2(json_file.resolve(), gathered_opcompile_dir)
+                except Exception as e:
+                    warnings.warn(f"failed to copy {json_dir} to {gathered_opcompile_dir}: {e}")
+                    return None
     return gathered_opcompile_dir
 
 
@@ -432,34 +436,25 @@ def install_and_sync_run_pkgs(result_root: Path):
     rank = dist.get_rank()
     gloo_group = _get_local_gloo_group()
 
-    # 3. 收集所有run包路径
-    logger.debug(f"Rank {rank}: gather static kernel .run packages")
-    local_world_size = int(os.environ['LOCAL_WORLD_SIZE'])
+    # 3. local rank 0进行install
+    logger.debug(f"Rank {rank}: install static kernel .run packages")
     local_rank = dist.get_rank(group=gloo_group)
     if local_rank == 0:
-        gathered_runs = [None] * local_world_size
-    else:
-        gathered_runs = None
-    dist.gather_object(obj=result_root, object_gather_list=gathered_runs, dst=0, group=gloo_group)
+        _install_run_packages(result_root, rank)
 
-    # 4.local rank 0进行install
-    if local_rank == 0:
-        for run_dir in gathered_runs:
-            _install_run_packages(run_dir, rank)
-
-    # 5. barrier 等待所有安装完
+    # 4. barrier 等待安装完
     logger.debug(f"Rank {rank}: barrier after install (Gloo)")
     dist.barrier(group=gloo_group)
 
-    # 6. 所有 rank 执行 reselect
+    # 5. 所有 rank 执行 reselect
     logger.debug(f"Rank {rank}: start reselecting static kernel")
     _reselect_static_kernel(rank)
 
-    # 7. barrier 等待所有 reselect 完
+    # 6. barrier 等待所有 reselect 完
     logger.debug(f"Rank {rank}: barrier after reselect (Gloo)")
     dist.barrier(group=gloo_group)
 
-    # 8. 通信完成后销毁本地 gloo 分组，释放资源，防止重复创建
+    # 7. 通信完成后销毁本地 gloo 分组，释放资源，防止重复创建
     try:
         destroy_local_gloo_groups()
     except Exception as e:
@@ -546,11 +541,7 @@ def _compute_opc_compile_jobs():
     default = 16
     try:
         num_cpus = os.cpu_count() or 1
-        number_of_devices = 1 if _is_single_card() else int(os.environ.get("LOCAL_WORLD_SIZE", 0))
-        if number_of_devices <= 0:
-            logger.warning("LOCAL_WORLD_SIZE invalid or missing, using default jobs")
-            return str(default)
-        jobs = num_cpus // number_of_devices if _is_single_card() else num_cpus - number_of_devices + 1
+        jobs = num_cpus
         if jobs < 1 or jobs > num_cpus:
             return str(default)
         return str(jobs)
