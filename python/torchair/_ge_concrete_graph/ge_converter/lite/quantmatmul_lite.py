@@ -35,8 +35,8 @@ def conveter_npu_npu_quant_matmul(
     if x2.dtype == torch_npu.uint8 and x2_dtype is not None and x2_dtype == torch_npu.int4:
         x2 = ge.Bitcast(x2, type=DataType.DT_INT4, keep_dim=True)
     
-    if x2_scale is not None and x2_scale.dtype == DataType.DT_INT64:
-        x2_scale = ge.Bitcast(x2_scale, type=DataType.DT_UINT64)
+    if scale is not None and scale.dtype == DataType.DT_INT64:
+        scale = ge.Bitcast(scale, type=DataType.DT_UINT64)
 
     out = ge.QuantBatchMatmulV3(x1,
                                 x2,

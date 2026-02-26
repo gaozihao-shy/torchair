@@ -81,7 +81,7 @@ at::Tensor npu_format_cast_via_cpu(const at::Tensor &self, int64_t acl_format, c
   aclFormat output_format = aclFormat::ACL_FORMAT_FRACTAL_NZ;
 
   // int8 c0=32 FRACTAL_NZ
-  if (self.dtype() == at::kChar) {
+  if (self.dtype() == at::kChar && !input_dtype.has_value()) {
     c0_size = 32;
     // uint8_t(int4) c0=32 FRACTAL_NZ_C0_32
   } else if (self.dtype() == at::kByte && input_dtype.has_value() &&
