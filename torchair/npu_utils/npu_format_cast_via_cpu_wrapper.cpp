@@ -30,7 +30,7 @@ PYBIND11_MODULE(_npu_utils, m) {
         py::arg("self"),
         py::arg("acl_format"),
         py::arg("customize_dtype") = py::none(),
-	py::arg("input_dtype") = py::none());
+	      py::arg("input_dtype") = py::none());
 };
 }  // namespace npu_utils
 }
