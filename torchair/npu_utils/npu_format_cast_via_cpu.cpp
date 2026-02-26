@@ -73,6 +73,7 @@ at::Tensor npu_format_cast_via_cpu(const at::Tensor &self, int64_t acl_format, c
                                    c10::optional<int64_t> input_dtype) {
   TNG_RAISE_ASSERT(acl_format == 29, "acl_format must be 29, but is %ld", acl_format);
   at::Tensor self_cpu = self.to("cpu");
+  self_cpu = self_cpu.to(at::kByte);
   auto nd_dim_num = self.dim();
   auto nd_first_dim = self.size(nd_dim_num - 2);
   auto nd_last_dim = self.size(nd_dim_num - 1);
@@ -81,10 +82,10 @@ at::Tensor npu_format_cast_via_cpu(const at::Tensor &self, int64_t acl_format, c
   aclFormat output_format = aclFormat::ACL_FORMAT_FRACTAL_NZ;
 
   // int8 c0=32 FRACTAL_NZ
-  if (self.dtype() == at::kChar) {
+  if (self.dtype() == at::kChar && !input_dtype.has_value()) {
     c0_size = 32;
     // uint8_t(int4) c0=32 FRACTAL_NZ_C0_32
-  } else if (self.dtype() == at::kByte && input_dtype.has_value() &&
+  } else if ((self.dtype() == at::kByte || self.dtype() == at::kChar) && input_dtype.has_value() &&
              input_dtype.value() == static_cast<int32_t>(g_toAclOffset + aclDataType::ACL_INT4)) {
     c0_size = 32;
     output_format = aclFormat::ACL_FORMAT_FRACTAL_NZ_C0_32;
