@@ -928,7 +928,8 @@ class AclGraph(object):
                 if self.config.get('_aclnn_static_shape_kernel.use_cache_compile', False):
                     cann_version = self.config.get('_aclnn_static_shape_kernel.cann_version', None)
                     compile_cache_dir = self.config.get('_aclnn_static_shape_kernel.compile_cache_dir', None)
-                    result = load_and_install_run_pkg(cann_version, compile_cache_dir)
+                    deterministic = self.config.get('_aclnn_static_shape_kernel.deterministic', False)
+                    result = load_and_install_run_pkg(cann_version, compile_cache_dir, deterministic)
                     if result == "need_compile":
                         compile_static_kernel(self.fx_forward, *args, is_cache_compile=True, build_dir=compile_cache_dir, **kwargs)
                 else:

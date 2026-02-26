@@ -19,13 +19,20 @@ _local_gloo_groups = None
 _compiled_op_set = set()
 
 
-def load_and_install_run_pkg(cached_cann_version, compile_cache_dir):
+def load_and_install_run_pkg(cached_cann_version, compile_cache_dir, cached_deterministic):
     if not _is_multicard_env_valid():
-        return
+        return "skip"
 
     if cached_cann_version is None or compile_cache_dir is None:
         warnings.warn(
             "The cann_version and compile_cache_dir must be set, it is recommended to delete the compilation cache and recompile.")
+        return "skip"
+
+    current_deterministic = torch.are_deterministic_algorithms_enabled()
+    if cached_deterministic != current_deterministic:
+        warnings.warn(
+            f"The deterministic configuration has changed (from {cached_deterministic} to {current_deterministic}), "
+            f"it is recommended to delete the compilation cache and recompile.")
         return "skip"
 
     import torch_npu
