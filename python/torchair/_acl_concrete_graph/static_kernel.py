@@ -28,7 +28,7 @@ def load_and_install_run_pkg(cached_cann_version, compile_cache_dir, cached_dete
             "The cann_version and compile_cache_dir must be set, it is recommended to delete the compilation cache and recompile.")
         return "skip"
 
-    current_deterministic = torch.are_deterministic_algorithms_enabled()
+    current_deterministic = "1" if torch.are_deterministic_algorithms_enabled() else "0"
     if cached_deterministic != current_deterministic:
         warnings.warn(
             f"The deterministic configuration has changed (from {cached_deterministic} to {current_deterministic}), "
