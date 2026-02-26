@@ -4,9 +4,9 @@ __all__ = ['get_compiler', 'get_npu_backend', 'dynamo_export', 'CompilerConfig',
 
 import os
 import sys
-import torch
 from importlib.metadata import version
 from packaging import version as packaging_version
+import torch
 
 from torchair.npu_fx_compiler import get_compiler
 from torchair.npu_fx_compiler import get_npu_backend
