@@ -151,12 +151,12 @@ def create_cat_optimization_pass_wrapper(assert_func):
     from torchair._acl_concrete_graph.cat_optimization import optimize_cat_with_out_tensor
     original_func = optimize_cat_with_out_tensor
     
-    def wrapper(gm, example_inputs=None, config=None):
+    def wrapper(gm, config=None):
         # Save graph before optimization
         graph_before = copy.deepcopy(gm)
         
         # Call original function
-        ret = original_func(gm, example_inputs, config)
+        ret = original_func(gm, config)
         
         # Save graph after optimization
         graph_after = copy.deepcopy(gm)

@@ -286,7 +286,7 @@ def optimize_cat_with_out_tensor(gm: GraphModule, config=None) -> GraphModule:
 
         tensors = list(cat_node.args[0])
         output_meta = cat_node.meta['val']
-        logger.info(f"Optimizing {cat_node.name} ({len(tensors)} inputs)")
+        logger.debug(f"Optimizing {cat_node.name} ({len(tensors)} inputs)")
 
         first_input = tensors[0]
         with gm.graph.inserting_before(first_input):
@@ -339,5 +339,5 @@ def optimize_cat_with_out_tensor(gm: GraphModule, config=None) -> GraphModule:
     if optimized_count > 0:
         gm.graph.lint()
         gm.recompile()
-        logger.info(f"remove_cat_ops: Optimized {optimized_count} cat node(s)")
+        logger.debug(f"remove_cat_ops: Optimized {optimized_count} cat node(s)")
     return gm
