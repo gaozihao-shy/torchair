@@ -15,7 +15,7 @@
 ## 使用约束
 
 -   本功能仅支持max-autotune模式。
--   本功能在torch.scope相关特性（torchair.scope.super_kernel除外）范围内不生效。
+-   在图内多流表达、算子级核数配置、图内算子不超时配置以及指定dump范围算子功能生效的范围内，本特性不生效。
 
 ## 使用方法
 

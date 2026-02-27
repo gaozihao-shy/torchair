@@ -141,7 +141,7 @@ def _get_npu_outputs_of_view_ops(target, args, kwargs, meta_outputs):
     return view_npu_outputs
 
 
-def optimize_view_args_and_keargs(self, args: Tuple[Argument, ...], kwargs: Dict[str, Any]):
+def optimize_view_args_and_kwargs(self, args: Tuple[Argument, ...], kwargs: Dict[str, Any]):
     if not has_only_super_kernel_scope_attr():
         args_new = [optimize_view(arg, self.graph) for arg in args]
         kwargs_new = {key: optimize_view(val, self.graph) for key, val in kwargs.items()}
@@ -153,7 +153,7 @@ def optimize_view_args_and_keargs(self, args: Tuple[Argument, ...], kwargs: Dict
     graph = get_default_ge_graph()
     num_ops = len(graph.op)
     with self.scope_attr_ctx(scope_local.scope_attr.scope_attr_info()
-                             if hasattr(scope_local, 'scope_attr') and has_only_super_kernel_scope_attr() else []):
+                             if hasattr(scope_local, 'scope_attr') else []):
         args_new = [optimize_view(arg, self.graph) for arg in args]
         kwargs_new = {key: optimize_view(val, self.graph) for key, val in kwargs.items()}
     apply_scope_attr(graph.op[num_ops:])
@@ -171,7 +171,7 @@ def guard_view_input(func):
                 ge_outputs = _get_npu_outputs_of_view_ops(target, args, kwargs, meta_outputs)
                 return ge_outputs                     
             else:
-                args_new, kwargs_new = optimize_view_args_and_keargs(self, args, kwargs)
+                args_new, kwargs_new = optimize_view_args_and_kwargs(self, args, kwargs)
             return func(self, target, args_new, kwargs_new, meta_outputs)
         else:
             return func(self, target, args, kwargs, meta_outputs)
