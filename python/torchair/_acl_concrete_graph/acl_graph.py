@@ -27,7 +27,7 @@ from torchair._utils.graph_utils import debug_time, debug_compare_fx_graphs
 from torchair._acl_concrete_graph.utils import reconstruct_args_kwargs, timer, is_inputs_base_format
 from torchair._acl_concrete_graph.utils import (debug_mem_state, LazyMessage, WeakRef, GraphMeta, get_tensor_metadata,
                                                 reconstruct_from_tensor_metadata, reconstruct_args_kwargs)
-from torchair._acl_concrete_graph.static_kernel import compile_static_kernel, load_and_install_run_pkg
+from torchair._acl_concrete_graph.static_kernel import compile_static_kernel, install_or_compile_static_kernel
 
 
 @dataclass
@@ -929,10 +929,9 @@ class AclGraph(object):
                     cann_version = self.config.get('_aclnn_static_shape_kernel.cann_version', None)
                     compile_cache_dir = self.config.get('_aclnn_static_shape_kernel.compile_cache_dir', None)
                     deterministic = self.config.get('_aclnn_static_shape_kernel.deterministic', "0")
-                    result = load_and_install_run_pkg(cann_version, compile_cache_dir, deterministic)
-                    from torchair._acl_concrete_graph.static_kernel import RunPackageStatus
-                    if result == RunPackageStatus.NEED_COMPILE:
-                        compile_static_kernel(self.fx_forward, *args, is_cache_compile=True, build_dir=compile_cache_dir, **kwargs)
+                    install_or_compile_static_kernel(self.fx_forward, *args, cached_cann_version=cann_version,
+                                                     compile_cache_dir=compile_cache_dir, cached_deterministic=deterministic,
+                                                     **kwargs)
                 else:
                     warn_msg = ("The current version now supports caching run packages from static kernel compilation, "
                                 "it is recommended to delete the compilation cache and recompile when you use `torchair.inference.cache_compile`.")

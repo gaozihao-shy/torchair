@@ -26,19 +26,32 @@ class RunPackageStatus(Enum):
     INSTALLED = "installed"
 
 
-def load_and_install_run_pkg(cached_cann_version, compile_cache_dir, cached_deterministic) -> RunPackageStatus:
+def install_or_compile_static_kernel(fx_func, *args, cached_cann_version=None, compile_cache_dir=None, cached_deterministic=None, **kwargs):
     if not _is_multicard_env_valid():
-        return RunPackageStatus.NEED_SKIP
+        return
 
     if _is_single_card():
-        if not _check_for_load_run_pkg(cached_cann_version, compile_cache_dir, cached_deterministic):
-            return RunPackageStatus.NEED_SKIP
+        _install_or_compile_for_single(fx_func, *args, cached_cann_version=cached_cann_version,
+                                       compile_cache_dir=compile_cache_dir,
+                                       cached_deterministic=cached_deterministic, **kwargs)
+    else:
+        _install_or_compile_for_multi(fx_func, *args, cached_cann_version=cached_cann_version,
+                                      compile_cache_dir=compile_cache_dir,
+                                      cached_deterministic=cached_deterministic, **kwargs)
 
-        run_package_status = _find_and_install_run_pkgs(compile_cache_dir)
-        if run_package_status == RunPackageStatus.INSTALLED:
-            _reselect_static_kernel()
-        return run_package_status
 
+def _install_or_compile_for_single(fx_func, *args, cached_cann_version=None, compile_cache_dir=None, cached_deterministic=None, **kwargs):
+    if not _check_for_load_run_pkg(cached_cann_version, compile_cache_dir, cached_deterministic):
+        return
+    run_package_status = _find_and_install_run_pkgs(compile_cache_dir)
+    if run_package_status == RunPackageStatus.INSTALLED:
+        _reselect_static_kernel()
+    elif run_package_status == RunPackageStatus.NEED_COMPILE:
+        _compile_static_kernel_for_single_card(fx_func, *args, is_cache_compile=True, build_dir=compile_cache_dir,
+                                               **kwargs)
+
+
+def _install_or_compile_for_multi(fx_func, *args, cached_cann_version=None, compile_cache_dir=None, cached_deterministic=None, **kwargs):
     # 多卡流程
     gloo_group = _get_local_gloo_group()
     rank = dist.get_rank()
@@ -60,28 +73,31 @@ def load_and_install_run_pkg(cached_cann_version, compile_cache_dir, cached_dete
     received_run_package_status = run_package_status_list[0]
     logger.debug(f"Rank {rank}: the received_run_package_status is {received_run_package_status}")
 
-    # 3.如果是install，则执行reselect，否则直接返回
+    # 3.如果是install，则所有卡执行reselect并销毁通信组，否则进行编译
     if received_run_package_status == RunPackageStatus.INSTALLED:
         _reselect_static_kernel(rank)
+
+    if received_run_package_status != RunPackageStatus.NEED_COMPILE:
+        logger.debug(f"Rank {rank}: barrier before destroy (Gloo)")
         dist.barrier(group=gloo_group)
-    try:
-        destroy_local_gloo_groups()
-    except Exception as e:
-        logger.warning(f"failed to destroy local gloo groups after install_and_sync_run_pkgs: {e}")
+        try:
+            destroy_local_gloo_groups()
+        except Exception as e:
+            logger.warning(f"failed to destroy local gloo groups after install_and_sync_run_pkgs: {e}")
+        return
 
-    return run_package_status
-
+    _compile_static_kernel_for_multi_card(fx_func, *args, gloo_group=gloo_group, is_cache_compile=True, build_dir=compile_cache_dir, **kwargs)
 
 def compile_static_kernel(fx_func, *args, is_cache_compile=False, build_dir=None, **kwargs):
     if not _is_multicard_env_valid():
         return
 
     if _is_single_card():
-        return _compile_static_kernel_for_single_card(fx_func, *args, is_cache_compile=is_cache_compile,
-                                                      build_dir=build_dir, **kwargs)
+        _compile_static_kernel_for_single_card(fx_func, *args, is_cache_compile=is_cache_compile,
+                                               build_dir=build_dir, **kwargs)
     else:
-        return _compile_static_kernel_for_multi_card(fx_func, *args, is_cache_compile=is_cache_compile,
-                                                     build_dir=build_dir, **kwargs)
+        _compile_static_kernel_for_multi_card(fx_func, *args, is_cache_compile=is_cache_compile,
+                                              build_dir=build_dir, **kwargs)
 
 
 def _compile_static_kernel_for_single_card(fx_func, *args, is_cache_compile=False, build_dir=None, **kwargs):
@@ -107,13 +123,14 @@ def _compile_static_kernel_for_single_card(fx_func, *args, is_cache_compile=Fals
     _reselect_static_kernel()
 
 
-def _compile_static_kernel_for_multi_card(fx_func, *args, is_cache_compile=False, build_dir=None, **kwargs):
+def _compile_static_kernel_for_multi_card(fx_func, *args, gloo_group=None, is_cache_compile=False, build_dir=None, **kwargs):
     rank = dist.get_rank()
     result_root = safe_resolve_output_dir(build_dir)
     warnings.warn(
         f"Rank {rank}: starting static kernel compilation for multi card, the build directory is {result_root}")
 
-    gloo_group = _get_local_gloo_group()
+    if not gloo_group:
+        gloo_group = _get_local_gloo_group()
 
     # 1.执行单算子，用于生成算子信息json
     logger.debug(f"Rank {rank}: start to execute dump json")
@@ -233,7 +250,7 @@ def static_compile(result_root: Path, chosen_dir, rank: int = None) -> bool:
             "op_compiler",
             "-p", str(chosen_dir),
             "-v", _torchair.GetSocName(),
-            "-j", _compute_opc_compile_jobs(),  # TODO
+            "-j", _compute_opc_compile_jobs(),
             "-o", str(result_root),
         ]
         log_level = _get_compiler_log_level()
@@ -282,6 +299,7 @@ def _check_for_load_run_pkg(cached_cann_version, compile_cache_dir, cached_deter
 
 
 def _find_and_install_run_pkgs(compile_cache_dir, rank: int = None) -> RunPackageStatus:
+    prefix = _get_log_prefix(rank)
     compile_cache_dir_path = Path(compile_cache_dir)
     run_pkgs_dir = [d for d in compile_cache_dir_path.iterdir() if
                     d.is_dir() and d.name == "aclnn_static_shape_kernel_outputs"]
@@ -294,12 +312,12 @@ def _find_and_install_run_pkgs(compile_cache_dir, rank: int = None) -> RunPackag
     for ts_outputs_dir in ts_outputs_dirs:
         run_pkgs = list(ts_outputs_dir.glob("*.run"))
         if run_pkgs:
-            logger.debug(f"Found {len(run_pkgs)} run files in {ts_outputs_dir.resolve()}.")
+            logger.debug(f"{prefix}found {len(run_pkgs)} run files in {ts_outputs_dir.resolve()}.")
             _install_run_packages(ts_outputs_dir, rank)
             return RunPackageStatus.INSTALLED
     # has outputs dir, but does not have run, means static compile failed
     warnings.warn(
-        "No run files were found, the static compilation might have failed, it is recommended to delete the compilation cache and recompile.")
+        f"{prefix}no run files were found, the static compilation might have failed, it is recommended to delete the compilation cache and recompile.")
     return RunPackageStatus.NEED_SKIP
 
 @debug_time(phase_name="[static kernel] execute dump json")
