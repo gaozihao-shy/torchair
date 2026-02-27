@@ -1,4 +1,5 @@
 import os
+from enum import Enum
 import warnings
 import subprocess
 from pathlib import Path
@@ -19,87 +20,57 @@ _local_gloo_groups = None
 _compiled_op_set = set()
 
 
-def load_and_install_run_pkg(cached_cann_version, compile_cache_dir, cached_deterministic):
+class RunPackageStatus(Enum):
+    NEED_SKIP = "need_skip"
+    NEED_COMPILE = "need_compile"
+    INSTALLED = "installed"
+
+
+def load_and_install_run_pkg(cached_cann_version, compile_cache_dir, cached_deterministic) -> RunPackageStatus:
     if not _is_multicard_env_valid():
-        return "skip"
-
-    if cached_cann_version is None or compile_cache_dir is None:
-        warnings.warn(
-            "The cann_version and compile_cache_dir must be set, it is recommended to delete the compilation cache and recompile.")
-        return "skip"
-
-    current_deterministic = "1" if torch.are_deterministic_algorithms_enabled() else "0"
-    if cached_deterministic != current_deterministic:
-        warnings.warn(
-            f"The deterministic configuration has changed (from {cached_deterministic} to {current_deterministic}), "
-            f"it is recommended to delete the compilation cache and recompile.")
-        return "skip"
-
-    import torch_npu
-    current_version = torch_npu.utils.collect_env.get_cann_version()
-    if current_version != cached_cann_version:
-        warnings.warn(
-            f"There is a mismatch between the cached CANN version {cached_cann_version} and the current CANN version {current_version}, "
-            f"it is recommended to delete the compilation cache and recompile.")
-        return "skip"
-
-    if not os.path.exists(compile_cache_dir):
-        raise ValueError(f"The path does not exist: {compile_cache_dir}")
-    if os.stat(compile_cache_dir).st_uid != os.getuid():
-        raise ValueError(f"Cache dir {compile_cache_dir} must be owned by the current user.")
-
-    compile_cache_dir_path = Path(compile_cache_dir)
-    run_pkgs_dir = [d for d in compile_cache_dir_path.iterdir() if
-                    d.is_dir() and d.name == "aclnn_static_shape_kernel_outputs"]
-    if len(run_pkgs_dir) == 0:
-        return "need_compile"
-    ts_outputs_dirs = [d for d in run_pkgs_dir[0].iterdir() if
-                       d.is_dir() and d.name.endswith("_outputs") and d.name.startswith("ts")]
-    if len(ts_outputs_dirs) == 0:
-        return "need_compile"
-    for ts_outputs_dir in ts_outputs_dirs:
-        run_pkgs = list(ts_outputs_dir.glob("*.run"))
-        if run_pkgs:
-            logger.debug(f"Found {len(run_pkgs)} run files in {ts_outputs_dir.resolve()}.")
-            install_and_sync_run_pkgs(ts_outputs_dir)
-            return "installed"
-    # has outputs dir, but does not have run, means static compile failed
-    warnings.warn(
-        "No run files were found, the static compilation might have failed, it is recommended to delete the compilation cache and recompile.")
-    return "skip"
-
-
-def copy_run_pkg_to_cache_dir(run_pkg_dir: Path):
-    if not _is_multicard_env_valid():
-        return
+        return RunPackageStatus.NEED_SKIP
 
     if _is_single_card():
-        return
+        if not _check_for_load_run_pkg(cached_cann_version, compile_cache_dir, cached_deterministic):
+            return RunPackageStatus.NEED_SKIP
 
-    rank = dist.get_rank()
+        run_package_status = _find_and_install_run_pkgs(compile_cache_dir)
+        if run_package_status == RunPackageStatus.INSTALLED:
+            _reselect_static_kernel()
+        return run_package_status
+
+    # 多卡流程
     gloo_group = _get_local_gloo_group()
+    rank = dist.get_rank()
 
-    #1. local rank 0广播run包路径
-    logger.debug(f"Rank {rank}: broadcast run pkg path")
+    # 1. local rank 0查找run包并执行install
     local_rank = dist.get_rank(group=gloo_group)
+    run_package_status = None
     if local_rank == 0:
-        broadcast_run_pkg_dir = run_pkg_dir
-    else:
-        broadcast_run_pkg_dir = None
-    broadcast_run_pkg_dirs = [broadcast_run_pkg_dir]
-    dist.broadcast_object_list(broadcast_run_pkg_dirs, src=0, group=gloo_group)
+        logger.debug(f"Rank {rank}: start to load and install run packages.")
+        check_result = _check_for_load_run_pkg(cached_cann_version, compile_cache_dir, cached_deterministic)
+        if check_result:
+            run_package_status = _find_and_install_run_pkgs(compile_cache_dir, rank)
+        else:
+            run_package_status = RunPackageStatus.NEED_SKIP
 
-    #2.非local rank 0执行拷贝
-    if local_rank != 0:
-        received_run_dir = broadcast_run_pkg_dirs[0]
-        _copy_run_to_cache_dir(received_run_dir, run_pkg_dir)
+    # 2.广播local rank 0的执行结果
+    run_package_status_list = [run_package_status]
+    dist.broadcast_object_list(run_package_status_list, src=0, group=gloo_group)
+    received_run_package_status = run_package_status_list[0]
+    logger.debug(f"Rank {rank}: the received_run_package_status is {received_run_package_status}")
 
-    #3.通信完成后销毁本地 gloo 分组，释放资源，防止重复创建
-    dist.barrier(group=gloo_group)
+    # 3.如果是install，则执行reselect，否则直接返回
+    if received_run_package_status == RunPackageStatus.INSTALLED:
+        _reselect_static_kernel(rank)
+        dist.barrier(group=gloo_group)
     try:
         destroy_local_gloo_groups()
     except Exception as e:
         logger.warning(f"failed to destroy local gloo groups after install_and_sync_run_pkgs: {e}")
+
+    return run_package_status
+
 
 def compile_static_kernel(fx_func, *args, is_cache_compile=False, build_dir=None, **kwargs):
     if not _is_multicard_env_valid():
@@ -135,8 +106,6 @@ def _compile_static_kernel_for_single_card(fx_func, *args, is_cache_compile=Fals
     # 4.reselect
     _reselect_static_kernel()
 
-    return result_root
-
 
 def _compile_static_kernel_for_multi_card(fx_func, *args, is_cache_compile=False, build_dir=None, **kwargs):
     rank = dist.get_rank()
@@ -149,10 +118,10 @@ def _compile_static_kernel_for_multi_card(fx_func, *args, is_cache_compile=False
     # 1.执行单算子，用于生成算子信息json
     logger.debug(f"Rank {rank}: start to execute dump json")
     try:
-        _fx_func_run(args, fx_func, kwargs, result_root)
+        _fx_func_run(args, fx_func, kwargs, result_root, rank)
     except Exception as e:
         warnings.warn(f"Failed to execute dump json: {e}")
-    chosen_dir = _get_dumpjson_dir_for_opcompile(result_root, is_cache_compile)
+    chosen_dir = _get_dumpjson_dir_for_opcompile(result_root, is_cache_compile, rank)
 
     # 2.收集各张卡的待编译json目录
     logger.debug(f"Rank {rank}: gather json dir after execute dump json")
@@ -181,8 +150,6 @@ def _compile_static_kernel_for_multi_card(fx_func, *args, is_cache_compile=False
     except Exception as e:
         logger.warning(f"failed to destroy local gloo groups after install_and_sync_run_pkgs: {e}")
 
-    return result_root
-
 
 def _merge_and_compile_install(gathered_json_dirs: list[Path], result_root: Path, rank):
     logger.debug(f"Rank {rank}: start to execute static compile, json dirs:{gathered_json_dirs}")
@@ -192,7 +159,7 @@ def _merge_and_compile_install(gathered_json_dirs: list[Path], result_root: Path
         return
 
     # 静态编译
-    compile_result = static_compile(result_root, gathered_opcompile_dir)
+    compile_result = static_compile(result_root, gathered_opcompile_dir, rank)
     if not compile_result:
         return
 
@@ -228,37 +195,39 @@ def _merge_dump_json(gathered_json_dirs: list[Path], result_root: Path) -> Path 
     return gathered_opcompile_dir
 
 
-def _get_dumpjson_dir_for_opcompile(result_root: Path, compile_cache_dir=False) -> None | Path:
+def _get_dumpjson_dir_for_opcompile(result_root: Path, compile_cache_dir=False, rank: int = None) -> None | Path:
+    prefix = _get_log_prefix(rank)
     opcompile_dirs = [d for d in result_root.iterdir() if d.is_dir() and d.name.endswith("_opcompile")]
     if opcompile_dirs:
         if compile_cache_dir is False:
             compile_dir = get_compile_dir(opcompile_dirs[0])
             if not any(compile_dir.iterdir()):
-                logger.debug(f"Static compilation skipped: no operators in {compile_dir}")
+                logger.debug(f"{prefix}Static compilation skipped: no operators in {compile_dir}")
                 return None
             chosen_dir = compile_dir
-            logger.debug(f"Using compile directory: {chosen_dir}")
+            logger.debug(f"{prefix}Using compile directory: {chosen_dir}")
         else:
             # 对于cache compile场景，每次都需要全量编译
             chosen_dir = opcompile_dirs[0]
-            logger.debug(f"Using opcompile directory: {chosen_dir}")
+            logger.debug(f"{prefix}Using opcompile directory: {chosen_dir}")
     else:
         debug_dirs = [d for d in result_root.iterdir() if d.is_dir() and d.name.endswith("_debug")]
         if not debug_dirs:
-            logger.debug("Can not find json of ops, do not execute op_compiler")
+            logger.debug("{prefix}Can not find json of ops, do not execute op_compiler")
             return None
         chosen_dir = debug_dirs[0]
-        logger.debug(f"Using debug directory: {chosen_dir}")
+        logger.debug(f"{prefix}Using debug directory: {chosen_dir}")
     json_files = list(chosen_dir.glob("*.json"))
     if not json_files:
-        logger.debug(f"No JSON files in {chosen_dir}, skip op_compiler")
+        logger.debug(f"{prefix}No JSON files in {chosen_dir}, skip op_compiler")
         return None
     return chosen_dir
 
 
 @debug_time(phase_name="[static kernel] static compile")
-def static_compile(result_root: Path, chosen_dir) -> bool:
+def static_compile(result_root: Path, chosen_dir, rank: int = None) -> bool:
     # 开始静态编译
+    prefix = _get_log_prefix(rank)
     try:
         cmd = [
             "op_compiler",
@@ -275,33 +244,66 @@ def static_compile(result_root: Path, chosen_dir) -> bool:
         if is_gte:
             cmd.extend(["-f", "true"])
         res = subprocess.run(cmd, check=True, capture_output=True, text=True)
-        logger.debug(f"execute op_compiler, msg: {res.stdout}")
+        logger.debug(f"{prefix}execute op_compiler, msg: {res.stdout}")
         return True
     except subprocess.CalledProcessError as e:
-        warnings.warn(f"execute op_compiler error, msg: {e.stderr}")
+        warnings.warn(f"{prefix}execute op_compiler error, msg: {e.stderr}")
         return False
 
 
-@debug_time(phase_name="[static kernel] copy static kernel run pkgs to compile cache dir")
-def _copy_run_to_cache_dir(dst_dir, src_dir):
-    if dst_dir is None:
-        return
+def _check_for_load_run_pkg(cached_cann_version, compile_cache_dir, cached_deterministic) -> bool:
+    if cached_cann_version is None or compile_cache_dir is None:
+        warnings.warn(
+            "The cann_version and compile_cache_dir must be set, it is recommended to delete the compilation cache and recompile.")
+        return False
 
-    run_pkgs = list(src_dir.glob("*.run"))
-    if not run_pkgs:
-        logger.debug(f"No run files in {src_dir}.")
-        return
+    current_deterministic = "1" if torch.are_deterministic_algorithms_enabled() else "0"
+    if cached_deterministic != current_deterministic:
+        warnings.warn(
+            f"The deterministic configuration has changed (from {cached_deterministic} to {current_deterministic}), "
+            f"it is recommended to delete the compilation cache and recompile.")
+        return False
 
-    for run_pkg in run_pkgs:
-        try:
-            shutil.copy2(run_pkg.resolve(), dst_dir)
-        except Exception as e:
-            warnings.warn(f"Failed to copy {run_pkg.resolve()} to {dst_dir} : {e}")
-            return
+    import torch_npu
+    current_version = torch_npu.utils.collect_env.get_cann_version()
+    if current_version != cached_cann_version:
+        warnings.warn(
+            f"There is a mismatch between the cached CANN version {cached_cann_version} and the current CANN version {current_version}, "
+            f"it is recommended to delete the compilation cache and recompile.")
+        return False
 
+    if not os.path.exists(compile_cache_dir):
+        warnings.warn(f"The path does not exist: {compile_cache_dir}")
+        return False
+    if os.stat(compile_cache_dir).st_uid != os.getuid():
+        warnings.warn(f"Cache dir {compile_cache_dir} must be owned by the current user.")
+        return False
+    return True
+
+
+def _find_and_install_run_pkgs(compile_cache_dir, rank: int = None) -> RunPackageStatus:
+    compile_cache_dir_path = Path(compile_cache_dir)
+    run_pkgs_dir = [d for d in compile_cache_dir_path.iterdir() if
+                    d.is_dir() and d.name == "aclnn_static_shape_kernel_outputs"]
+    if len(run_pkgs_dir) == 0:
+        return RunPackageStatus.NEED_COMPILE
+    ts_outputs_dirs = [d for d in run_pkgs_dir[0].iterdir() if
+                       d.is_dir() and d.name.endswith("_outputs") and d.name.startswith("ts")]
+    if len(ts_outputs_dirs) == 0:
+        return RunPackageStatus.NEED_COMPILE
+    for ts_outputs_dir in ts_outputs_dirs:
+        run_pkgs = list(ts_outputs_dir.glob("*.run"))
+        if run_pkgs:
+            logger.debug(f"Found {len(run_pkgs)} run files in {ts_outputs_dir.resolve()}.")
+            _install_run_packages(ts_outputs_dir, rank)
+            return RunPackageStatus.INSTALLED
+    # has outputs dir, but does not have run, means static compile failed
+    warnings.warn(
+        "No run files were found, the static compilation might have failed, it is recommended to delete the compilation cache and recompile.")
+    return RunPackageStatus.NEED_SKIP
 
 @debug_time(phase_name="[static kernel] execute dump json")
-def _fx_func_run(args, fx_func, kwargs, result_root):
+def _fx_func_run(args, fx_func, kwargs, result_root, rank: int = None):
     _torchair.AclopStartDumpArgs(1, str(result_root))
     try:
         if isinstance(fx_func, torch.fx.GraphModule):
@@ -312,7 +314,8 @@ def _fx_func_run(args, fx_func, kwargs, result_root):
         torch_npu.npu.current_stream().synchronize()
     finally:
         _torchair.AclopStopDumpArgs(1)
-    logger.debug("static kernel run eager success")
+    prefix = _get_log_prefix(rank)
+    logger.debug(f"{prefix}static kernel run eager success")
 
 
 def _is_single_card() -> bool:
@@ -340,7 +343,7 @@ def _is_multicard_env_valid() -> bool:
 @debug_time(phase_name="[static kernel] install static kernel run pkgs")
 def _install_run_packages(result_root: Path, rank: int = None):
     run_pkgs = list(result_root.glob("*.run"))
-    prefix = f"Rank {rank}: " if rank is not None else ""
+    prefix = _get_log_prefix(rank)
     if not run_pkgs:
         logger.debug(f"{prefix}no static kernel run packages to install")
         return
@@ -363,7 +366,7 @@ def _install_run_packages(result_root: Path, rank: int = None):
 
 @debug_time(phase_name="[static kernel] reselect static kernel")
 def _reselect_static_kernel(rank: int = None):
-    prefix = f"Rank {rank}: " if rank is not None else ""
+    prefix = _get_log_prefix(rank)
     try:
         import torch_npu
         torch_npu.npu._aclnn_reselect_static_kernel()
@@ -428,44 +431,6 @@ def destroy_local_gloo_groups():
             logger.warning(f"destroy_process_group failed for local group idx {idx}: {e}")
     _local_gloo_groups = None
     logger.debug("cleared _local_gloo_groups")
-
-
-@debug_time(phase_name="[static kernel] install and reselect static kernel run pkgs")
-def install_and_sync_run_pkgs(result_root: Path):
-    # 1. 检查是多卡还是单卡
-    if _is_single_card():
-        logger.debug("single card")
-        _install_run_packages(result_root)
-        _reselect_static_kernel()
-        return
-
-    # 2. 进入多卡流程
-    rank = dist.get_rank()
-    gloo_group = _get_local_gloo_group()
-
-    # 3. local rank 0进行install
-    logger.debug(f"Rank {rank}: install static kernel .run packages")
-    local_rank = dist.get_rank(group=gloo_group)
-    if local_rank == 0:
-        _install_run_packages(result_root, rank)
-
-    # 4. barrier 等待安装完
-    logger.debug(f"Rank {rank}: barrier after install (Gloo)")
-    dist.barrier(group=gloo_group)
-
-    # 5. 所有 rank 执行 reselect
-    logger.debug(f"Rank {rank}: start reselecting static kernel")
-    _reselect_static_kernel(rank)
-
-    # 6. barrier 等待所有 reselect 完
-    logger.debug(f"Rank {rank}: barrier after reselect (Gloo)")
-    dist.barrier(group=gloo_group)
-
-    # 7. 通信完成后销毁本地 gloo 分组，释放资源，防止重复创建
-    try:
-        destroy_local_gloo_groups()
-    except Exception as e:
-        logger.warning(f"failed to destroy local gloo groups after install_and_sync_run_pkgs: {e}")
 
 
 def save_uninstall_info(filename: str):
@@ -622,3 +587,8 @@ def _get_compiler_log_level():
     
     env_level = os.getenv("ASCEND_GLOBAL_LOG_LEVEL", "3")
     return log_level_map.get(env_level, "error")
+
+
+def _get_log_prefix(rank):
+    prefix = f"Rank {rank}: " if rank is not None else ""
+    return prefix
