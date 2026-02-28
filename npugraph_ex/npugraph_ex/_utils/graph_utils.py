@@ -97,7 +97,7 @@ def _is_inplace_node(node: Node):
 
 
 def _find_mutated_user_inputs(gm: fx.GraphModule):
-    from torchair._acl_concrete_graph.graph_pass import inplaceable_npu_ops
+    from npugraph_ex._acl_concrete_graph.graph_pass import inplaceable_npu_ops
     inplace_ops_mutated_indices = {inplaceable_op.inplace_op: inplaceable_op.mutated_arg
                                    for _, inplaceable_op in inplaceable_npu_ops.items()}
 
