@@ -15,7 +15,7 @@
 ## 使用约束
 
 -   本功能仅支持max-autotune模式。
--   在图内多流表达、算子级核数配置、图内算子不超时配置以及指定dump范围算子功能生效的范围内，本特性不生效。
+-   在[图内多流表达](npu_stream_switch.md)、[图内设置AI Core和Vector Core核数](图内设置AI-Core和Vector-Core核数（Ascend-IR）.md)、[图内算子不超时配置](op_never_timeout.md)以及[指定算子dump](data_dump.md)范围时，本特性不生效。
 
 ## 使用方法
 
