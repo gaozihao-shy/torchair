@@ -169,15 +169,15 @@ def recover_view_inplace_pattern(graph_module: torch.fx.GraphModule, example_inp
 
     Target pattern and replacement examples:
     * ***********************************************************************************************
-    *            placeholder                        placeholder
-    *              |       \                            |
-    *           pre_view    \                        pre_view
-    *              |         \                          |
-    *       scatter_update   |        --->        scatter_update_
+    *             placeholder                      placeholder
+    *              |        |                           |
+    *           pre_view    |                        pre_view
+    *              |        |                           |
+    *       scatter_update  |        --->        scatter_update_
     *              |        /                           |
     *         post_view    /                        post_view
-    *            /  \     /                             |
-    *           /    \   /                              |
+    *            /    |   /                             |
+    *           /     |  /                              |
     *      other_op  copy_                          other_op
     * ***********************************************************************************************
     """
