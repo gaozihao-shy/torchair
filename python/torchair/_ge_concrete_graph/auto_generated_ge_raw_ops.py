@@ -78050,6 +78050,106 @@ def AllGatherMatmulV2(x1: Tensor, x2: Tensor, bias: Optional[Tensor], x1_scale: 
     return y, gather_out, amax_out
 
 
+# This api is auto-generated from IR AddRmsNormDynamicQuantAllGatherQbmm
+@auto_convert_to_tensor([False, False, False, False, False, False, False, False], [False, False, False, False, False, False, True, True])
+def AddRmsNormDynamicQuantAllGatherQbmm(x1: Tensor,
+                                        x2: Tensor,
+                                        residual: Tensor,
+                                        y:Tensor,
+                                        gamma:Tensor,
+                                        scale:Tensor,
+                                        smooth_scale:Optional[Tensor],
+                                        bias: Optional[Tensor],
+                                        *,
+                                        group: str,
+                                        ranksize: int = 0,
+                                        transpose_x2: bool = False,
+                                        dtype: int = 0,
+                                        residual_norm_mode: int = 0,
+                                        dependencies=[],
+                                        node_name=None):
+ 
+    """REG_OP(AddRmsNormDynamicQuantAllGatherQbmm)\n
+        .INPUT(x1, TensorType({DT_BF16, DT_FLOAT16}))\n
+        .INPUT(x2, TensorType({DT_INT8}))\n
+        .INPUT(residual, TensorType({DT_BF16, DT_FLOAT16}))\n
+        .INPUT(y, TensorType({DT_BF16, DT_FLOAT16}))\n
+        .INPUT(gamma, TensorType({DT_FLOAT}))\n
+        .INPUT(scale, TensorType({DT_BF16, DT_FLOAT}))\n
+        .OPTIONAL_INPUT(smooth_scale, TensorType({DT_FLOAT}))\n
+        .OPTIONAL_INPUT(bias, TensorType({DT_INT32}))\n
+        .OUTPUT(output, TensorType({DT_BF16, DT_FLOAT16}))\n
+        .OUTPUT(z, TensorType({DT_BF16, DT_FLOAT16}))\n
+        .OUTPUT(addRmsNormOut, TensorType({DT_BF16, DT_FLOAT16}))\n
+        .OUTPUT(dynamicQuantOut, TensorType({DT_INT8}))\n
+        .OUTPUT(allGatherDataOut, TensorType({DT_INT8}))\n
+        .OUTPUT(allGatherScalesOut, TensorType({DT_FLOAT}))\n
+        .REQUIRED_ATTR(group, String)\n
+        .ATTR(ranksize, Int, 0)\n
+        .ATTR(transpose_x2, Bool, false)\n
+        .ATTR(dtype, Int, 0)\n
+        .ATTR(residual_norm_mode, Int, 0)\n
+        """
+    # process inputs
+    inputs = {
+        "x1": x1,
+        "x2": x2,
+        "residual": residual,
+        "y": y,
+        "gamma": gamma,
+        "scale": scale,
+        "smooth_scale": smooth_scale,
+        "bias": bias,
+    }
+
+    # process attrs
+    attrs = {
+        "group": attr.Str(group),
+        "ranksize": attr.Int(world_size),
+        "transpose_x2": attr.Bool(transpose_x2),
+        "dtype": attr.Int(output_dtype),
+        "residual_norm_mode": attr.Int(residual_norm_mode),
+    }
+
+    # process outputs
+    outputs = [
+        "output",
+        "z",
+        "addRmsNormOut",
+        "dynamicQuantOut",
+        "allGatherDataOut",
+        "allGatherScalesOut",
+    ]
+
+    return ge_op(
+        op_type="AddRmsNormDynamicQuantAllGatherQbmm",
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
+        dependencies=dependencies,
+        ir=IrDef("AddRmsNormDynamicQuantAllGatherQbmm") \
+        .input("x1", "DT_BF16, DT_FLOAT16")\
+        .input("x2", "DT_INT8")\
+        .input("residual", "DT_BF16, DT_FLOAT16")\
+        .input("y", "DT_BF16, DT_FLOAT16")\
+        .input("gamma", "DT_FLOAT")\
+        .input("scale", "DT_BF16, DT_FLOAT")\
+        .optional_input("smooth_scale", "DT_FLOAT")\
+        .optional_input("bias", "DT_INT32")\
+        .required_attr("group", attr.Str)\
+        .attr("ranksize", attr.Int(0))\
+        .attr("transpose_x2", attr.Bool(False))\
+        .attr("dtype", attr.Int(0))\
+        .attr("residual_norm_mode", attr.Int(0))\
+        .output("output", "DT_BF16, DT_FLOAT16")\
+        .output("z", "DT_BF16, DT_FLOAT16")\
+        .output("addRmsNormOut", "DT_BF16, DT_FLOAT16")\
+        .output("dynamicQuantOut", "DT_INT8")\
+        .output("allGatherDataOut", "DT_INT8")\
+        .output("allGatherScalesOut", "DT_FLOAT")
+    )
+
+
 # This api is auto-generated from IR WeightQuantBatchMatmulV2
 @auto_convert_to_tensor([False, False, False, False, False, False, False],
                         [False, False, False, True, True, True, True])
