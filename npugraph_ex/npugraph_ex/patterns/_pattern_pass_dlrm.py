@@ -4,14 +4,14 @@ import logging
 import operator
 
 import torch
-import torchair
 
 from torch.fx import Node
-from torchair.core.utils import logger
+import npugraph_ex
+from npugraph_ex.core.utils import logger
 
 
 def _optimize_dlrm_pattern(gm: torch.fx.GraphModule, example_inputs, 
-    config: torchair.CompilerConfig):
+    config: npugraph_ex.CompilerConfig):
     fx_graph = gm.graph
     # Part 1: Optimize embedding layer pattern
     _optimize_embedding_layer_pattern(fx_graph)

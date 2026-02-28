@@ -8,8 +8,8 @@ import torch
 from torch._inductor.pattern_matcher import Match, MultiOutputPattern, CallFunction, KeywordArg, Ignored
 from torch._subclasses.fake_tensor import FakeTensorMode
 
-from torchair.core.utils import logger
-from torchair.patterns.pattern_pass_manager import _PatternPassManager
+from npugraph_ex.core.utils import logger
+from npugraph_ex.patterns.pattern_pass_manager import _PatternPassManager
 
 
 def _check_view_shape(match: Match) -> bool:

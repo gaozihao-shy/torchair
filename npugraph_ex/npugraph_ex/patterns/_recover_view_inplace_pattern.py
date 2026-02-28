@@ -14,8 +14,8 @@ from torch.utils._mode_utils import no_dispatch
 from torch._dynamo.utils import detect_fake_mode
 from torch._subclasses.fake_tensor import is_fake
 
-from torchair.core.utils import logger
-from torchair.configs.compiler_config import CompilerConfig
+from npugraph_ex.core.utils import logger
+from npugraph_ex.configs.compiler_config import CompilerConfig
 
 
 @dataclass
