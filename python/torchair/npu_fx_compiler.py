@@ -55,6 +55,7 @@ from torchair._utils.graph_transform_observer import GraphTransformObserver, dum
 from torchair._utils.graph_utils import debug_compare_fx_graphs
 from torchair.inference._gear_utils import get_dim_gears, set_dim_gears, guard_gears_shape
 from torchair.patterns.pattern_util import _apply_pattern_passes
+from torchair._acl_concrete_graph.replace_stream_event import replace_stream_event_pass
 
 aten = torch.ops.aten
 
@@ -422,7 +423,8 @@ def _valid_graph(graph_module):
                 if not scope_enter_stack:
                     raise RuntimeError(f"When you call the torch.ops.air.scope_exit operator: {node.name}, "
                                        f"you must first call the torch.ops.air.scope_enter operator, as they must be called in pairs. "
-                                       f"Please check your code or your post_grad_custom_pre_pass post_grad_custom_post_pass!")
+                                       f"Please check your code or your post_grad_custom_pre_pass post_grad_custom_post_pass!"
+                                       f"This error may also occur in a Dynamo graph break scenario.")
                 scope_enter_stack.pop()
 
         if scope_enter_stack:
@@ -430,7 +432,8 @@ def _valid_graph(graph_module):
             raise RuntimeError(f"After you call the torch.ops.air.scope_enter operator, "
                                f"there is no paired call to the torch.ops.air.scope_exit operator. "
                                f"The parameters for these torch.ops.air.scope_enter calls are:{args_list}. "
-                               f"Please check your code or your post_grad_custom_pre_pass post_grad_custom_post_pass!")
+                               f"Please check your code or your post_grad_custom_pre_pass post_grad_custom_post_pass!"
+                               f"This error may also occur in a Dynamo graph break scenario.")
 
     _check_scope_enter_exit(graph_module)
 
@@ -647,63 +650,11 @@ class _NpuFxCompiler:
         concrete_graph.optimize_graph_without_runtime(*example_inputs, observer=observer, aot_gm=gm)
 
         if self.config.debug.run_eagerly:
-            logger.warning(f'When using debug.run_eagerly=True, npu compiler will be skipped, '
-                           'and FALLBACK to EAGER execution, once running finished, please make sure to disable '
+            logger.warning(f'When debug.run_eagerly=True is enabled, '
+                           'the graph FALLS BACK to EAGER execution. Once running finished, please make sure to disable '
                            'the debug.run_eagerly=True config to ensure that the graph is compiled and executed.')
             if not graph.fx_graph:
                 raise RuntimeError('When using debug.run_eagerly=True, the FX graph should not be None.')
-
-            if self.config.experimental_config.aclgraph._aclnn_static_shape_kernel and \
-                    self.config.mode.value in ["reduce-overhead", "npugraph_ex"]:
-
-                class _StaticKernelRunner(AclConcreteGraph):
-                    def __init__(self, config: CompilerConfig, concrete_graph: AclConcreteGraph, kernel_path: str,
-                                 sym_index: List[int], sym_value_range: int, sym_input_index: List[int]) -> None:
-                        super().__init__(config)
-                        self.__dict__.update(concrete_graph.__dict__)
-                        self.kernel_path = kernel_path
-                        self.checked_sym_index = sym_index
-                        self.checked_sym_value_range = sym_value_range
-                        self.sym_input_index = sym_input_index
-                        self.sym_input_name = [f"input_{idx}" for idx in sym_input_index]
-                        self.compiled_shape = set()
-                        self.execution_kernel = None
-
-                    def __call__(self, *args: Any, **kwargs: Any) -> Any:
-                        cur_sym_value = tuple([args[idx] for idx in self.sym_input_index])
-                        # Even if there are no symbols in the current FX graph, the following judgment can still work.
-                        # [] in [[]] is still valid, no need to add special processing for static fx graph.
-                        if cur_sym_value not in self.compiled_shape:
-                            if self.checked_sym_value_range is None or \
-                                    (self.checked_sym_index < len(self.sym_input_index) and cur_sym_value[
-                                        self.checked_sym_index] in self.checked_sym_value_range):
-                                # try to compile static shape kernel
-                                self.compiled_shape.add(cur_sym_value)
-                                logger.info('Start to compile static shape kernel for fx graph %s, '
-                                            'all symbol input indices and values are %s.',
-                                            id(self.fx_graph), dict(zip(self.sym_input_name, cur_sym_value)))
-                                from torchair._acl_concrete_graph.static_kernel import compile_static_kernel
-                                compile_static_kernel(self.fx_graph, *args, build_dir=self.kernel_path, **kwargs)
-                            else:
-                                logger.info('Skip compile static shape kernel for fx graph %s, '
-                                            'all symbol input indices and values are %s. '
-                                            'The specified sym index is %s and the specified sym value range is %s.',
-                                            id(self.fx_graph), dict(zip(self.sym_input_name, cur_sym_value)),
-                                            self.checked_sym_index, self.checked_sym_value_range)
-                        return self.execution_kernel(*args, **kwargs)
-
-                # Only trigger static shape kernel compilation
-                # when some symbol changed that have not been used for updates, not all symbol.
-                all_sym_index = [x[0] for x in concrete_graph._aclgraph_cache_info.unupdated_sym_input_index if x[1]]
-                return _StaticKernelRunner(
-                    self.config,
-                    concrete_graph,
-                    self.config.experimental_config.aclgraph._aclnn_static_shape_kernel_build_dir.value,
-                    int(self.config.experimental_config.aclgraph._aclnn_static_shape_kernel_sym_index.value),
-                    self.config.experimental_config.aclgraph._aclnn_static_shape_kernel_sym_value_range.value,
-                    all_sym_index
-                )
-            
             if self.config.mode.value == "max-autotune":
                 return graph.fx_graph
 
@@ -942,6 +893,10 @@ def _compile_graph_with_aot(gm: torch.fx.GraphModule,
     if os.getenv("TORCH_COMPILE_DEBUG", "0") == "1":
         folder_path = DebugContext.next_path()
         dump_fx_safety(gm, os.path.join(folder_path, "dynamo_out_graph.txt"))
+
+    # 1.1 replace torch.npu.Event and stream if need
+    if compiler_config.mode.value in ("reduce-overhead", "npugraph_ex"):
+        gm = replace_stream_event_pass(gm)
 
     # 2. Prepare common attributes
     num_example_inputs = len(example_inputs)

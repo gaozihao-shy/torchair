@@ -765,12 +765,15 @@ class AclGraphSt(unittest.TestCase):
         def func():
             A = torch.ones([100, 100])
             mm_input = torch.randn(3200, 32000)
-            with torchair.scope.npu_stream_switch('1', 3):
+            with torchair.scope.npu_stream_switch('second_stream', 3):
                 for _ in range(10):  # 延长secend stream执行时间，使得A.add(1)晚于主流C.add_(2)计算
                     out = mm_input * mm_input
                 B = A.add(1)
-                torchair.ops.npu_record_tagged_stream(B, '1')
-            del A
+                # A在secend_stream参与计算，同时主流对A所在内存进行释放，此时，需要插入record_stream延长A所在内存的生命周期，
+                # 避免被提前释放, 导致出现A在secend stream计算时数据错误改写的问题
+                torchair.ops.npu_record_tagged_stream(A, 'second_stream')
+            del A # 在主流上释放A内存，如果在second_stream流上没有插入record_stream，则可能导致A内存被提前释放，
+                  # 而正好C又恰好申请到了A相同的内存地址，如果C.add_(2)在B = A.Add(1)之前执行完，则B的结果将是错误的
             C = torch.ones([100, 100])
             C.add_(2)
             return B, C
@@ -3632,6 +3635,49 @@ class AclGraphSt(unittest.TestCase):
             re.DOTALL
         )
         self.assertIsNotNone(expected_pattern.search(stdout.getvalue()))
+    
+    def test_aclgraph_cache_compile_static_kernel_run_eagerly(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.linear1 = torch.nn.Linear(2, 2)
+                self.linear2 = torch.nn.Linear(2, 2)
+                self.cached_prompt = torchair.inference.cache_compile(self.prompt, config=config)
+
+            def forward(self, x):
+                return self.cached_prompt(x)
+
+            def _forward(self, x):
+                ln1 = self.linear1(x)
+                ln2 = self.linear2(x)
+                return ln1 + ln2
+
+            def prompt(self, x):
+                return self._forward(x)
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.run_eagerly = True
+        config.experimental_config.aclgraph._aclnn_static_shape_kernel = True
+
+        model = Model()
+
+        prompt_cache_bin = CompiledModel.get_cache_bin(model.prompt, config=config)
+        ModelCacheSaver.remove_cache(os.path.abspath(os.path.dirname(prompt_cache_bin)))
+
+        x = torch.randn([3, 2])
+
+        prompt_cache_dir = os.path.abspath(os.path.dirname(prompt_cache_bin))
+
+        self.assertFalse(os.path.exists(prompt_cache_dir))
+        with capture_logger() as stdout:
+            try:
+                result = model(x)
+            except Exception:
+                pass
+        self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
+        self.assertTrue("compile_configs[\"run_eagerly\"] = \"1\"" in stdout.getvalue())
+        self.assertTrue("compile_configs[\"_aclnn_static_shape_kernel\"] = \"1\"" in stdout.getvalue())
 
 
 if __name__ == '__main__':

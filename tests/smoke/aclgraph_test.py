@@ -40,13 +40,34 @@ class AclgraphTest(unittest.TestCase):
 
     def setUp(self) -> None:
         self.optimize_fx_bak = torchair.npu_fx_compiler._optimize_fx
+        if not hasattr(torch.npu, "fake_record_stream"):
+            patch_dynamo()
+        torchair._acl_concrete_graph.replace_stream_event.GraphCounter.set_graph_id(-1)
         return super().setUp()
 
     def tearDown(self) -> None:
         if self.optimize_fx_bak is not None:
             torchair.npu_fx_compiler._optimize_fx = self.optimize_fx_bak
         return super().tearDown()
-        
+
+    def test_a_aclgraph_memory_state_setting(self):
+        def test_func(x):
+            return x + x
+
+        config = torchair.CompilerConfig()
+        config.mode = "reduce-overhead"
+        backend = torchair.get_npu_backend(compiler_config=config)
+
+        test_func = torch.compile(test_func, backend=backend, dynamic=True)
+
+        a = torch.randn(2, 3, device="npu:1")
+        res = test_func(a)
+        self.assertTrue(res.device == torch.device("npu:1"))
+
+        b = torch.randn(4, 3, device="npu:1")
+        res = test_func(b)
+        self.assertTrue(res.device == torch.device("npu:1"))
+
     def test_aclgraph_cache_with_static_kernel(self):
         class CachedAclGraphModel(torch.nn.Module):
             def __init__(self):
@@ -85,7 +106,6 @@ class AclgraphTest(unittest.TestCase):
                 add3 = torch.narrow(add3, -1, 32, 32) # narrow_start
                 res = add3 * mmm.mean()
                 return res
-
 
         static_kernel_config = CompilerConfig()
         static_kernel_config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
@@ -237,6 +257,36 @@ class AclgraphTest(unittest.TestCase):
             f"found in logs: {cm.output}"
         )
 
+    def assert_pattern_pass(self, graph_after, check_exist):
+        fusion_cast_op_found_after = False
+        fusion_dq_op_found_after = False
+        
+        for node in graph_after.graph.nodes:
+            if node.op == "call_function":
+                if node.target == torch.ops.npu.npu_add_rms_norm_dynamic_quant.default:
+                    fusion_dq_op_found_after = True
+                if node.target == torch.ops.npu.npu_add_rms_norm_cast.default:
+                    fusion_cast_op_found_after = True
+
+        if check_exist:
+            self.assertTrue(
+                fusion_cast_op_found_after,
+                "npu_add_rms_norm_cast should exist in the graph after fusion"
+            )
+            self.assertTrue(
+                fusion_dq_op_found_after,
+                "npu_add_rms_norm_dynamic_quant should exist in the graph after fusion"
+            )
+        else:
+            self.assertFalse(
+                fusion_cast_op_found_after,
+                "npu_add_rms_norm_cast should not exist in the graph after fusion"
+            )
+            self.assertFalse(
+                fusion_dq_op_found_after,
+                "npu_add_rms_norm_dynamic_quant should not exist in the graph after fusion"
+            )
+  
     @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
     def test_pattern_pass_for_aclgraph(self):
         class DsModel(torch.nn.Module):
@@ -261,6 +311,7 @@ class AclgraphTest(unittest.TestCase):
                 return yOut, xOut, scale1Out, y1, xOut1, yOut2, scale1Out2, xOut3, yOut3, scale1Out3_view
 
 
+        torchair.npu_fx_compiler._optimize_fx = create_optimize_wrapper(lambda gm: self.assert_pattern_pass(gm, True))
         npu_config = torchair.CompilerConfig()
         npu_config.mode = "reduce-overhead"
         npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
@@ -272,17 +323,11 @@ class AclgraphTest(unittest.TestCase):
         gamma = torch.ones(3, dtype=torch.float16, device='npu')
         smooth_scale1 = torch.ones(3, dtype=torch.float16, device='npu')
 
-        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
-            model_compile(x1, x2, gamma, smooth_scale1)
-
-        self.assertTrue(
-            any("target: npu.npu_add_rms_norm_dynamic_quant.default" in log for log in cm.output),
-            f"Expected DEBUG log 'target: npu.npu_add_rms_norm_dynamic_quant.default' in logs: {cm.output}"
-        )
-        self.assertTrue(
-            any("target: npu.npu_add_rms_norm_cast.default" in log for log in cm.output),
-            f"Expected DEBUG log 'target: npu.npu_add_rms_norm_cast.default' in logs: {cm.output}"
-        )
+        compile_res = model_compile(x1, x2, gamma, smooth_scale1)
+        expected = model(x1, x2, gamma, smooth_scale1)
+        self.assertEqual(len(compile_res), len(expected))
+        for comp, exp in zip(compile_res, expected):
+            self.assertTrue(torch.allclose(comp, exp, atol=1e-5))
 
     @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
     def test_pattern_pass_for_ge(self):
@@ -308,6 +353,7 @@ class AclgraphTest(unittest.TestCase):
                 return yOut, xOut, scale1Out, y1, xOut1, yOut2, scale1Out2, xOut3, yOut3, scale1Out3_view
 
 
+        torchair.npu_fx_compiler._optimize_fx = create_optimize_wrapper(lambda gm: self.assert_pattern_pass(gm, True))
         npu_config = torchair.CompilerConfig()
         npu_config.mode = "max-autotune"
         npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
@@ -319,17 +365,11 @@ class AclgraphTest(unittest.TestCase):
         gamma = torch.ones(3, dtype=torch.float16, device='npu')
         smooth_scale1 = torch.ones(3, dtype=torch.float16, device='npu')
 
-        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
-            model_compile(x1, x2, gamma, smooth_scale1)
-
-        self.assertTrue(
-            any("target: npu.npu_add_rms_norm_dynamic_quant.default" in log for log in cm.output),
-            f"Expected DEBUG log 'target: npu.npu_add_rms_norm_dynamic_quant.default' in logs: {cm.output}"
-        )
-        self.assertTrue(
-            any("target: npu.npu_add_rms_norm_cast.default" in log for log in cm.output),
-            f"Expected DEBUG log 'target: npu.npu_add_rms_norm_cast.default' in logs: {cm.output}"
-        )
+        compile_res = model_compile(x1, x2, gamma, smooth_scale1)
+        expected = model(x1, x2, gamma, smooth_scale1)
+        self.assertEqual(len(compile_res), len(expected))
+        for comp, exp in zip(compile_res, expected):
+            self.assertTrue(torch.allclose(comp, exp, atol=1e-5))
 
     @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
     def test_close_pattern_pass_for_aclgraph(self):
@@ -355,6 +395,7 @@ class AclgraphTest(unittest.TestCase):
                 return yOut, xOut, scale1Out, y1, xOut1, yOut2, scale1Out2, xOut3, yOut3, scale1Out3_view
 
 
+        torchair.npu_fx_compiler._optimize_fx = create_optimize_wrapper(lambda gm: self.assert_pattern_pass(gm, False))
         npu_config = torchair.CompilerConfig()
         npu_config.mode = "reduce-overhead"
         npu_config.experimental_config.pattern_fusion_pass = False
@@ -367,17 +408,7 @@ class AclgraphTest(unittest.TestCase):
         gamma = torch.ones(3, dtype=torch.float16, device='npu')
         smooth_scale1 = torch.ones(3, dtype=torch.float16, device='npu')
 
-        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
-            model_compile(x1, x2, gamma, smooth_scale1)
-
-        self.assertFalse(
-            any("target: npu.npu_add_rms_norm_dynamic_quant.default" in log for log in cm.output),
-            f"Expected no DEBUG log 'target: npu.npu_add_rms_norm_dynamic_quant.default' in logs: {cm.output}"
-        )
-        self.assertFalse(
-            any("target: npu.npu_add_rms_norm_cast.default" in log for log in cm.output),
-            f"Expected no DEBUG log 'target: npu.npu_add_rms_norm_cast.default' in logs: {cm.output}"
-        )
+        compile_res = model_compile(x1, x2, gamma, smooth_scale1)
 
     @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
     def test_close_pattern_pass_for_ge(self):
@@ -403,6 +434,7 @@ class AclgraphTest(unittest.TestCase):
                 return yOut, xOut, scale1Out, y1, xOut1, yOut2, scale1Out2, xOut3, yOut3, scale1Out3_view
 
 
+        torchair.npu_fx_compiler._optimize_fx = create_optimize_wrapper(lambda gm: self.assert_pattern_pass(gm, False))
         npu_config = torchair.CompilerConfig()
         npu_config.mode = "max-autotune"
         npu_config.experimental_config.pattern_fusion_pass = False
@@ -415,17 +447,7 @@ class AclgraphTest(unittest.TestCase):
         gamma = torch.ones(3, dtype=torch.float16, device='npu')
         smooth_scale1 = torch.ones(3, dtype=torch.float16, device='npu')
 
-        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
-            model_compile(x1, x2, gamma, smooth_scale1)
-
-        self.assertFalse(
-            any("target: npu.npu_add_rms_norm_dynamic_quant.default" in log for log in cm.output),
-            f"Expected no DEBUG log 'target: npu.npu_add_rms_norm_dynamic_quant.default' in logs: {cm.output}"
-        )
-        self.assertFalse(
-            any("target: npu.npu_add_rms_norm_cast.default" in log for log in cm.output),
-            f"Expected no DEBUG log 'target: npu.npu_add_rms_norm_cast.default' in logs: {cm.output}"
-        )
+        compile_res = model_compile(x1, x2, gamma, smooth_scale1)
 
     @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
     def test_pattern_pass_for_aclgraph_with_multistream(self):
@@ -445,6 +467,7 @@ class AclgraphTest(unittest.TestCase):
                 return xOut, yOut2, scale1Out2, y1, xOut1
 
 
+        torchair.npu_fx_compiler._optimize_fx = create_optimize_wrapper(lambda gm: self.assert_pattern_pass(gm, True))
         npu_config = torchair.CompilerConfig()
         npu_config.mode = "reduce-overhead"
         npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
@@ -456,17 +479,11 @@ class AclgraphTest(unittest.TestCase):
         gamma = torch.ones(3, dtype=torch.float16, device='npu')
         smooth_scale1 = torch.ones(3, dtype=torch.float16, device='npu')
 
-        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
-            model_compile(x1, x2, gamma, smooth_scale1)
-
-        self.assertTrue(
-            any("target: npu.npu_add_rms_norm_dynamic_quant.default" in log for log in cm.output),
-            f"Expected DEBUG log 'target: npu.npu_add_rms_norm_dynamic_quant.default' in logs: {cm.output}"
-        )
-        self.assertTrue(
-            any("target: npu.npu_add_rms_norm_cast.default" in log for log in cm.output),
-            f"Expected DEBUG log 'target: npu.npu_add_rms_norm_cast.default' in logs: {cm.output}"
-        )
+        compile_res = model_compile(x1, x2, gamma, smooth_scale1)
+        expected = model(x1, x2, gamma, smooth_scale1)
+        self.assertEqual(len(compile_res), len(expected))
+        for comp, exp in zip(compile_res, expected):
+            self.assertTrue(torch.allclose(comp, exp, atol=1e-5))
 
     @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
     def test_pattern_pass_for_cast_with_subgraph_in_diff_stream(self):
@@ -485,6 +502,7 @@ class AclgraphTest(unittest.TestCase):
                 return y, xOut
 
 
+        torchair.npu_fx_compiler._optimize_fx = create_optimize_wrapper(lambda gm: self.assert_pattern_pass(gm, False))
         npu_config = torchair.CompilerConfig()
         npu_config.mode = "reduce-overhead"
         npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
@@ -496,13 +514,7 @@ class AclgraphTest(unittest.TestCase):
         gamma = torch.ones(3, dtype=torch.float16, device='npu')
         smooth_scale1 = torch.ones(3, dtype=torch.float16, device='npu')
 
-        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
-            model_compile(x1, x2, gamma, smooth_scale1)
-
-        self.assertFalse(
-            any("target: npu.npu_add_rms_norm_cast.default" in log for log in cm.output),
-            f"Expected no DEBUG log 'target: npu.npu_add_rms_norm_cast.default' in logs: {cm.output}"
-        )
+        compile_res = model_compile(x1, x2, gamma, smooth_scale1)
 
     @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
     def test_pattern_pass_for_dynamicquant_with_subgraph_in_diff_stream(self):
@@ -520,6 +532,7 @@ class AclgraphTest(unittest.TestCase):
                 return yOut2, xOut, scale1Out2
 
 
+        torchair.npu_fx_compiler._optimize_fx = create_optimize_wrapper(lambda gm: self.assert_pattern_pass(gm, False))
         npu_config = torchair.CompilerConfig()
         npu_config.mode = "reduce-overhead"
         npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
@@ -531,13 +544,7 @@ class AclgraphTest(unittest.TestCase):
         gamma = torch.ones(3, dtype=torch.float16, device='npu')
         smooth_scale1 = torch.ones(3, dtype=torch.float16, device='npu')
 
-        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
-            model_compile(x1, x2, gamma, smooth_scale1)
-
-        self.assertFalse(
-            any("target: npu.npu_add_rms_norm_dynamic_quant.default" in log for log in cm.output),
-            f"Expected no DEBUG log 'target: npu.npu_add_rms_norm_dynamic_quant.default' in logs: {cm.output}"
-        )
+        compile_res = model_compile(x1, x2, gamma, smooth_scale1)
 
     def test_aclgraph_userinput_construct_in_share_memory_with_parameter_and_mutated(self):
         class RecaptureModel(torch.nn.Module):
@@ -1812,12 +1819,6 @@ class AclgraphTest(unittest.TestCase):
         self.assertTrue(torch.equal(y1, y3))
         self.assertTrue(torch.equal(y2, y4))
 
-        # test divmode=False
-        y1, y2 = f(x1, x2, gamma, scales, zero_points, False)
-        y3, y4 = compile_model(x1, x2, gamma, scales, zero_points)
-        self.assertTrue(torch.equal(y1, y3))
-        self.assertTrue(torch.equal(y2, y4))
-
         # test static
         compile_model = torch.compile(f_static, backend="npugraph_ex", fullgraph=True, dynamic=False)
         y1, y2 = f_static(x1, x2, gamma, scales, zero_points)
@@ -1872,13 +1873,24 @@ class AclgraphTest(unittest.TestCase):
         f_use(x1, x2, gamma, scales, zero_points)
         compile_model(x1, x2, gamma, scales, zero_points)
         
-        # test div_mode=False type mismatch
-        x1, x2, gamma, scales, zero_points = self.get_quant_input(16, torch.float16, torch.float16, torch.float16)
+        # test div_mode=False
         compile_model = torch.compile(f, backend="npugraph_ex", fullgraph=True, dynamic=True)
         f(x1, x2, gamma, scales, zero_points, div_mode=False)
         compile_model(x1, x2, gamma, scales, zero_points, div_mode=False)
 
-        # # test last axis not aligned 32byte
+        # test mismatch shape
+        gamma = torch.ones(1, 2, 16, dtype=torch.bfloat16, device='npu')
+        scales = torch.ones(16, dtype=torch.bfloat16, device='npu')
+        zero_points = torch.zeros(16, dtype=torch.bfloat16, device='npu')
+        f(x1, x2, gamma, scales, zero_points)
+        compile_model(x1, x2, gamma, scales, zero_points)
+        
+        scales = torch.ones(1, dtype=torch.bfloat16, device='npu')
+        zero_points = torch.zeros(1, dtype=torch.bfloat16, device='npu')
+        f(x1, x2, gamma, scales, zero_points)
+        compile_model(x1, x2, gamma, scales, zero_points)
+        
+        # test last axis not aligned 32byte
         compile_model = torch.compile(f_noreshape, backend="npugraph_ex", fullgraph=True, dynamic=False)
         x1, x2, gamma, scales, zero_points = self.get_quant_input(3, torch.bfloat16, torch.bfloat16, torch.bfloat16)
         f_noreshape(x1, x2, gamma, scales, zero_points)
@@ -2162,6 +2174,205 @@ class AclgraphTest(unittest.TestCase):
             compile_output = model_compile(x1, x2)
 
         self.assertTrue(torch.allclose(eager_output, compile_output))
+
+
+    @unittest.skipIf(torch.__version__ < "2.6", "torch_npu stream api is unsupported when torch < 2.6")
+    def test_stream_event_replace_in_fx(self):
+        def cus_func(t):
+            s = torch.npu.Stream()
+            tmp = torch.add(t, 2)
+            event = torch.npu.Event()        
+            event.record()
+            with torch.npu.stream(s):
+                event.wait(s)
+                r = torch.relu(tmp)
+                r.record_stream(s)
+            return r
+
+        def my_backend(gm: torch.fx.GraphModule, example_inputs):
+            from torchair._acl_concrete_graph.replace_stream_event import replace_stream_event_pass
+            gm = replace_stream_event_pass(gm)
+            fx_target_list = []
+            for node in gm.graph.nodes:
+                if hasattr(node.target, "__name__"):
+                    fx_target_list.append(node.target.__name__)
+                else:
+                    fx_target_list.append(node.target)   
+
+                if node.name == "record":
+                    self.assertEqual(node.args[0], "graph_0_event")
+                if node.name == "wait":
+                    self.assertEqual(node.args[0], "graph_0_event")
+                if node.name == "set_stream":
+                    self.assertIn("graph_0_stream", node.args[1])
+                
+
+            print(f"fx_target_list is :{fx_target_list}")
+            torchair_ir_list = ('tagged_event_record',
+                                'tagged_event_wait',
+                                'record_tagged_stream_',
+                                'scope_enter',
+                                'scope_exit')
+            
+            for torchair_ir in torchair_ir_list:
+                self.assertIn(torchair_ir, fx_target_list)             
+            return gm
+
+        opt_m = torch.compile(cus_func, backend=my_backend, fullgraph=True, dynamic=False)
+        i = torch.randn([3, 3]).to('npu')
+        r = opt_m(i)  
+
+
+    @unittest.skipIf(torch.__version__ < "2.6", "torch_npu stream api is unsupported when torch < 2.6")
+    def test_stream_event_replace_with_set_stream(self):
+        def cus_func(t):
+            default_stream = torch.npu.current_stream()
+            s1 = torch.npu.Stream()
+            s2 = torch.npu.Stream()
+            s3 = torch.npu.Stream()
+            tmp = torch.add(t, 0)
+            torch.npu.set_stream(s1)
+            tmp = torch.add(tmp, 1)
+            current_s1 = torch.npu.current_stream()
+            torch.npu.set_stream(s2)
+            tmp = torch.add(tmp, 2)
+            torch.npu.set_stream(s3)
+            tmp = torch.add(tmp, 3)
+            torch.npu.set_stream(current_s1)
+            r = torch.add(tmp, 4)
+            torch.npu.set_stream(default_stream)
+            return r
+
+        def my_backend(gm: torch.fx.GraphModule, example_inputs):
+            from torchair._acl_concrete_graph.replace_stream_event import replace_stream_event_pass
+            gm = replace_stream_event_pass(gm)
+            print(f'after replace graph is : {gm.graph}')
+            fx_target_list = []
+            fx_node_name_list = []
+            for node in gm.graph.nodes:
+                fx_node_name_list.append(node.name)
+                fx_target_list
+                if hasattr(node.target, "__name__"):
+                    fx_target_list.append(node.target.__name__)
+                else:
+                    fx_target_list.append(node.target)   
+
+            self.assertEqual(fx_target_list.count('scope_enter'), fx_target_list.count('scope_exit'))
+            self.assertEqual(fx_node_name_list[13], 'set_stream_3')
+            self.assertEqual(fx_target_list[13], 'set_stream')
+            self.assertEqual(fx_target_list[14], 'scope_exit')
+            self.assertEqual(fx_node_name_list[14], 'scope_exit_1')
+            self.assertEqual(fx_target_list[15], 'scope_exit')
+            self.assertEqual(fx_node_name_list[15], 'scope_exit')
+            self.assertEqual(fx_node_name_list[-2], 'scope_exit_2')
+            self.assertEqual(fx_target_list[-2], 'scope_exit')
+
+            return gm
+
+        opt_m = torch.compile(cus_func, backend=my_backend, fullgraph=True, dynamic=False)
+        i = torch.randn([3, 3]).to('npu')
+        r = opt_m(i) 
+
+
+    @unittest.skipIf(torch.__version__ < "2.6", "torch_npu stream api is unsupported when torch < 2.6")
+    def test_stream_event_replace_without_set_default(self):
+        def cus_func(t):
+            s1 = torch.npu.Stream()
+            tmp = torch.add(t, 0)
+            torch.npu.set_stream(s1)
+            r = torch.add(tmp, 1)
+            return r
+
+        def my_backend(gm: torch.fx.GraphModule, example_inputs):
+            from torchair._acl_concrete_graph.replace_stream_event import replace_stream_event_pass
+            gm = replace_stream_event_pass(gm)
+            return gm
+
+        opt_m = torch.compile(cus_func, backend=my_backend, fullgraph=True, dynamic=False)
+        i = torch.randn([3, 3]).to('npu')
+        with self.assertRaises(RuntimeError) as context:
+            r = opt_m(i)   
+        self.assertIn("When use npugraph_ex, you must make sure at the end of your code set stream to the same stream "
+                        "as the begin of your code", str(context.exception))                           
+
+
+def patch_dynamo():
+    from torch._dynamo.variables.user_defined import UserDefinedClassVariable
+
+    def patch_user_defined_class_variable():
+        import functools
+        original_method = UserDefinedClassVariable._in_graph_classes
+        
+        @staticmethod
+        @functools.lru_cache(None)
+        def patched_in_graph_classes():
+            result = original_method()
+            result.add(torch.npu.Event)  
+            result.add(torch.npu.Stream) 
+            return result
+        UserDefinedClassVariable._in_graph_classes = patched_in_graph_classes
+
+
+    def fake_record_stream(self, s):
+        """
+        let dynamo trace Tensor.record_stream as this emtpy function,
+        and you can replace it later in your compile backend to an actual function
+        """
+        if isinstance(self, torch._subclasses.fake_tensor.FakeTensor):
+            return
+        raise RuntimeError("tensor.record_stream is not supported on torch.compile! "
+                        "You should write a pass to replace torch.npu.fake_record_stream to an actual function in FX graph "
+                        "before aot_autograd.")
+
+    def patch_record_stream():
+        torch.npu.fake_record_stream = fake_record_stream
+
+        def method_record_stream(self, s):
+            tx = torch._dynamo.symbolic_convert.InstructionTranslator.current_tx()
+            return torch._dynamo.variables.TorchInGraphFunctionVariable(
+                torch.npu.fake_record_stream
+            ).call_function(tx, [self, s], {})
+        
+        torch._dynamo.variables.tensor.TensorVariable.method_record_stream = method_record_stream
+
+    def patch_variable_builder():
+        original_warp = torch._dynamo.variables.builder.VariableBuilder._wrap
+        def _patch_wrapper(self, value):
+            if isinstance(value, torch.npu.Event):
+                self.install_guards(torch._dynamo.guards.GuardBuilder.ID_MATCH)
+                torch._dynamo.utils.store_user_object_weakref(value)
+                event_proxy = self.tx.output.create_proxy(
+                    "call_function",
+                    torch._dynamo.utils.get_user_object_from_id,
+                    (id(value),),
+                    {},
+                )
+                torch._dynamo.utils.set_example_value(event_proxy.node, value)
+                out = torch._dynamo.variables.ctx_manager.EventVariable(
+                    event_proxy,
+                    value,
+                    source=self.source,
+                )
+                return out
+            return original_warp(self, value)
+
+        torch._dynamo.variables.builder.VariableBuilder._wrap = _patch_wrapper
+
+
+    def patch_builtin_variable():
+        origin_call_id = torch._dynamo.variables.builtin.BuiltinVariable.call_id
+
+        def _wrap_call_id(self, tx, *args):
+            if torch._dynamo.variables.builtin.istype(args[0], torch._dynamo.variables.ctx_manager.EventVariable):
+                return torch._dynamo.variables.ConstantVariable.create(id(args[0].value))
+            return origin_call_id(self, tx, *args)
+
+        torch._dynamo.variables.builtin.BuiltinVariable.call_id = _wrap_call_id
+
+    patch_user_defined_class_variable()
+    patch_record_stream()
+    patch_variable_builder()
+    patch_builtin_variable()
 
 
 if __name__ == '__main__':

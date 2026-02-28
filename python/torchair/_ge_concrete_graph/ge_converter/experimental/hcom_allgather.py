@@ -60,7 +60,7 @@ def conveter_allgather_in_tensor(
     """allgather_in_tensor(Tensor out, Tensor input, str tag, int[] ranks, int group_size) -> Tensor"""
     group_name = get_group_name_and_record(tag, rank_list, group_size)
     res = ge.HcomAllGather(input_tensor, rank_size=group_size, group=group_name, fusion=0)
-    return ge.Reshape(res, ge.Shape(output_tensor))
+    return ge.Reshape(res, ge.Shape(output_tensor, dtype=DataType.DT_INT64))
 
 
 def _allgather_in_tensor_shape_npu(
@@ -109,9 +109,6 @@ def npu_allgather_in_tensor_patch_dist(output_tensor, input_tensor, group=None, 
                        f'does not support the async_op = True parameter for collective communication APIs.')
     if group is None:
         group = c10d._world.default_pg
-
-    if torch.__version__ >= '2.1.0':
-        return all_gather_tensor_inplace_fixed(output_tensor, input_tensor, group, async_op)
 
     ranklist = torch.distributed.get_process_group_ranks(group)
     tag = c10d._get_group_tag(group)
