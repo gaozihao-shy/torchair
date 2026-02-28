@@ -50,6 +50,8 @@ def _finetune_inductor_config():
     decompositions.clear()
     decompositions.update(decompositions_whitelist)
 
+    import inductor_npu_ext.lowering  # noqa: F401, make sure lowering rules for npu opps are registered
+
     from inductor_npu_ext.passes.auto_functionalize_legacy_ops import auto_functionalize_legacy_ops
     if inductor_config.pre_grad_custom_pass is None:
         inductor_config.pre_grad_custom_pass = auto_functionalize_legacy_ops
