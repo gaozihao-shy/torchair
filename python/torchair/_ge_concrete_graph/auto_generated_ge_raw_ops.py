@@ -79096,12 +79096,13 @@ def FlatQuant(
 
 
 # This api is auto-generated from IR MhcPost
-@auto_convert_to_tensor([False, False, False, False], [False])
+@auto_convert_to_tensor([False, False, False, False], [False, False, False, False])
 def MhcPost(
     x: Tensor,
     h_res: Tensor,
     h_out: Tensor,
     h_post: Tensor,
+    *,
     dependencies=[],
     node_name=None):
     """REG_OP(MhcPost)\n

@@ -2108,7 +2108,7 @@ REG_OP(MhcPost)
     .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))
     .INPUT(h_res, TensorType({DT_FLOAT}))
     .INPUT(h_out, TensorType({DT_FLOAT16, DT_BF16}))
-    .OUTPUT(h_post, TensorType({DT_FLOAT}))
+    .INPUT(h_post, TensorType({DT_FLOAT}))
     .OUTPUT(y, TensorType({DT_FLOAT16, DT_BF16}))
     .OP_END_FACTORY_REG(MhcPost)
 
