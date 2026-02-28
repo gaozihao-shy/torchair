@@ -86,6 +86,7 @@ def _install_or_compile_for_multi(fx_func, *args, cached_cann_version=None, comp
     else:
         _compile_static_kernel_for_multi_card(fx_func, *args, gloo_group=gloo_group, is_cache_compile=True, build_dir=compile_cache_dir, **kwargs)
 
+
 def compile_static_kernel(fx_func, *args, is_cache_compile=False, build_dir=None, **kwargs):
     if not _is_multicard_env_valid():
         return
@@ -189,7 +190,7 @@ def _merge_dump_json(gathered_json_dirs: list[Path], result_root: Path) -> Path 
     gathered_opcompile_dir = result_root / f"{os.getpid()}_opcompile_gathered"
     try:
         gathered_opcompile_dir.mkdir(exist_ok=True)
-    except (PermissionError, OSError) as e:
+    except Exception as e:
         warnings.warn(f"failed to create gathered opcompile directory {gathered_opcompile_dir}: {e}")
         return None
 
