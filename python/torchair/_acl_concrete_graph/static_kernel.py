@@ -13,35 +13,85 @@ from torchair.core.utils import logger
 from torchair._utils.graph_utils import debug_time
 
 
+_installed_run_pkgs = set()
 _uninstall_paths = []
 _local_gloo_groups = None
 _compiled_op_set = set()
 
 
-def compile_static_kernel(fx_func, *args, build_dir=None, **kwargs):
-    if not _is_single_card() and "LOCAL_WORLD_SIZE" not in os.environ:
+def load_and_install_run_pkg(cached_cann_version, compile_cache_dir, cached_deterministic):
+    if not _is_multicard_env_valid():
+        return "skip"
+
+    if cached_cann_version is None or compile_cache_dir is None:
         warnings.warn(
-        "Environment variables 'LOCAL_WORLD_SIZE' is not set in a multi-card context. "
-        "As a result, the static kernel feature will be disabled. "
-        "To resolve this, please either launch the process via torchrun,"
-        "or manually configure the 'LOCAL_WORLD_SIZE' environment variables. "
-        )
+            "The cann_version and compile_cache_dir must be set, it is recommended to delete the compilation cache and recompile.")
+        return "skip"
+
+    current_deterministic = "1" if torch.are_deterministic_algorithms_enabled() else "0"
+    if cached_deterministic != current_deterministic:
+        warnings.warn(
+            f"The deterministic configuration has changed (from {cached_deterministic} to {current_deterministic}), "
+            f"it is recommended to delete the compilation cache and recompile.")
+        return "skip"
+
+    import torch_npu
+    current_version = torch_npu.utils.collect_env.get_cann_version()
+    if current_version != cached_cann_version:
+        warnings.warn(
+            f"There is a mismatch between the cached CANN version {cached_cann_version} and the current CANN version {current_version}, "
+            f"it is recommended to delete the compilation cache and recompile.")
+        return "skip"
+
+    if not os.path.exists(compile_cache_dir):
+        raise ValueError(f"The path does not exist: {compile_cache_dir}")
+    if os.stat(compile_cache_dir).st_uid != os.getuid():
+        raise ValueError(f"Cache dir {compile_cache_dir} must be owned by the current user.")
+
+    compile_cache_dir_path = Path(compile_cache_dir)
+    run_pkgs_dir = [d for d in compile_cache_dir_path.iterdir() if
+                    d.is_dir() and d.name == "aclnn_static_shape_kernel_outputs"]
+    if len(run_pkgs_dir) == 0:
+        return "need_compile"
+    ts_outputs_dirs = [d for d in run_pkgs_dir[0].iterdir() if
+                       d.is_dir() and d.name.endswith("_outputs") and d.name.startswith("ts")]
+    if len(ts_outputs_dirs) == 0:
+        return "need_compile"
+    for ts_outputs_dir in ts_outputs_dirs:
+        run_pkgs = list(ts_outputs_dir.glob("*.run"))
+        if run_pkgs:
+            logger.debug(f"Found {len(run_pkgs)} run files in {ts_outputs_dir.resolve()}.")
+            install_and_sync_run_pkgs(ts_outputs_dir)
+            return "installed"
+    # has outputs dir, but does not have run, means static compile failed
+    warnings.warn(
+        "No run files were found, the static compilation might have failed, it is recommended to delete the compilation cache and recompile.")
+    return "skip"
+
+
+def compile_static_kernel(fx_func, *args, is_cache_compile=False, build_dir=None, **kwargs):
+    if not _is_multicard_env_valid():
         return
 
-    warnings.warn("Starting static kernel compilation")
     result_root = safe_resolve_output_dir(build_dir)
+    warnings.warn(f"Starting static kernel compilation, the build directory is {result_root}")
 
     # 1.执行单算子，用于生成算子信息json
     _fx_func_run(args, fx_func, kwargs, result_root)
 
     opcompile_dirs = [d for d in result_root.iterdir() if d.is_dir() and d.name.endswith("_opcompile")]
     if opcompile_dirs:
-        compile_dir = get_compile_dir(opcompile_dirs[0])
-        if not any(compile_dir.iterdir()):
-            logger.debug(f"Static compilation skipped: no operators in {compile_dir}")
-            return
-        chosen_dir = compile_dir
-        logger.debug(f"Using compile directory: {chosen_dir}")
+        if is_cache_compile is False:
+            compile_dir = get_compile_dir(opcompile_dirs[0])
+            if not any(compile_dir.iterdir()):
+                logger.debug(f"Static compilation skipped: no operators in {compile_dir}")
+                return
+            chosen_dir = compile_dir
+            logger.debug(f"Using compile directory: {chosen_dir}")
+        else:
+            # 对于cache compile场景，每次都需要全量编译
+            chosen_dir = opcompile_dirs[0]
+            logger.debug(f"Using opcompile directory: {chosen_dir}")
     else:
         debug_dirs = [d for d in result_root.iterdir() if d.is_dir() and d.name.endswith("_debug")]
         if not debug_dirs:
@@ -66,12 +116,16 @@ def compile_static_kernel(fx_func, *args, build_dir=None, **kwargs):
     log_level = _get_compiler_log_level()
     if log_level is not None:
         cmd.extend(["-l", log_level])
+    import torch_npu
+    is_gte = torch_npu.npu.utils._is_gte_cann_version("9.0.0", module="CANN")
+    if is_gte:
+        cmd.extend(["-f", "true"])
 
     try:
         res = static_compile(cmd)
         logger.debug(f"execute op_compiler, msg: {res.stdout}")
     except subprocess.CalledProcessError as e:
-        logger.warning(f"execute op_compiler error, msg: {e.stderr}")
+        warnings.warn(f"execute op_compiler error, msg: {e.stderr}")
         return
 
     # 3.安装静态kernel run包
@@ -109,6 +163,18 @@ def _is_single_card() -> bool:
         return True
 
 
+def _is_multicard_env_valid() -> bool:
+    if not _is_single_card() and "LOCAL_WORLD_SIZE" not in os.environ:
+        warnings.warn(
+            "Environment variables 'LOCAL_WORLD_SIZE' is not set in a multi-card context. "
+            "As a result, the static kernel feature will be disabled. "
+            "To resolve this, please either launch the process via torchrun,"
+            "or manually configure the 'LOCAL_WORLD_SIZE' environment variables. "
+        )
+        return False
+    return True
+
+
 def _install_run_packages(result_root: Path, rank: int = None):
     run_pkgs = list(result_root.glob("*.run"))
     prefix = f"Rank {rank}: " if rank is not None else ""
@@ -116,12 +182,18 @@ def _install_run_packages(result_root: Path, rank: int = None):
         logger.debug(f"{prefix}no static kernel run packages to install")
         return
 
+    global _installed_run_pkgs
     for run_pkg in run_pkgs:
+        run_pkg_hash = get_op_hash(run_pkg.resolve())
+        if run_pkg_hash in _installed_run_pkgs:
+            logger.info(f"Since {run_pkg.resolve()} is already installed, skipping installation.")
+            continue
         filename = run_pkg.name
         try:
             res = subprocess.run([str(run_pkg)], check=True, capture_output=True, text=True)
             logger.debug(f"{prefix}{filename} install success, msg: {res.stdout}")
             save_uninstall_info(filename[:-4])
+            _installed_run_pkgs.add(run_pkg_hash)
         except subprocess.CalledProcessError as e:
             logger.warning(f"{prefix}{filename} install failed, msg: {e.stderr}")
 
@@ -369,8 +441,11 @@ def get_op_hash(op_json: Path, algo: str = "sha256") -> str:
     Returns:
         Hexadecimal digest string.
     """
-    data = op_json.read_bytes()
-    return hashlib.new(algo, data).hexdigest()
+    hash_obj = hashlib.new(algo)
+    with op_json.open("rb") as f:
+        while chunk := f.read(65536):
+            hash_obj.update(chunk)
+    return hash_obj.hexdigest()
 
 
 def _get_compiler_log_level():
