@@ -228,6 +228,7 @@ class AclGraphSt(unittest.TestCase):
         config = CompilerConfig()
         config.mode = "reduce-overhead"
         config.debug.aclgraph.clone_input = False
+        config.debug.aclgraph.remove_cat_ops = False
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
         aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
@@ -2523,9 +2524,9 @@ class AclGraphSt(unittest.TestCase):
             "aot_forward_graph_after_apply_pattern_passes.txt",
             "aot_forward_graph_after_view_to_reshape.txt",
             "aot_forward_graph_after_post_grad_custom_post_pass.txt",
+            "aot_forward_graph_after_remove_cat_ops.txt",
             "aot_forward_graph_after_apply_event_closure_with_multi_stream.txt",
             "aot_forward_graph_after_apply_event_record.txt",
-            "aot_forward_graph_after_remove_cat_ops.txt",
             "aot_forward_graph_after_eliminate_dead_code.txt",
             "aot_forward_graph_after_reinplace_inplaceable_ops_pass.txt",
             "aot_forward_graph_after_reinplace_input_mutated_ops.txt",
@@ -2542,9 +2543,9 @@ class AclGraphSt(unittest.TestCase):
             "aot_backward_graph_after_apply_pattern_passes.txt",
             "aot_backward_graph_after_view_to_reshape.txt",
             "aot_backward_graph_after_post_grad_custom_post_pass.txt",
+            "aot_backward_graph_after_remove_cat_ops.txt",
             "aot_backward_graph_after_apply_event_closure_with_multi_stream.txt",
             "aot_backward_graph_after_apply_event_record.txt",
-            "aot_backward_graph_after_remove_cat_ops.txt",
             "aot_backward_graph_after_eliminate_dead_code.txt",
             "aot_backward_graph_after_reinplace_inplaceable_ops_pass.txt",
             "aot_backward_graph_after_reinplace_input_mutated_ops.txt",
@@ -2655,9 +2656,9 @@ class AclGraphSt(unittest.TestCase):
             "aot_forward_graph_after_apply_pattern_passes.txt",
             "aot_forward_graph_after_view_to_reshape.txt",
             "aot_forward_graph_after_post_grad_custom_post_pass.txt",
+            "aot_forward_graph_after_remove_cat_ops.txt",
             "aot_forward_graph_after_apply_event_closure_with_multi_stream.txt",
             "aot_forward_graph_after_apply_event_record.txt",
-            "aot_forward_graph_after_remove_cat_ops.txt",
             "aot_forward_graph_after_eliminate_dead_code.txt",
             "aot_forward_graph_after_reinplace_input_mutated_ops.txt",
             "aot_forward_graph_after_replace_dynamic_workspace_ops.txt",
@@ -2672,9 +2673,9 @@ class AclGraphSt(unittest.TestCase):
             "aot_backward_graph_after_apply_pattern_passes.txt",
             "aot_backward_graph_after_view_to_reshape.txt",
             "aot_backward_graph_after_post_grad_custom_post_pass.txt",
+            "aot_backward_graph_after_remove_cat_ops.txt",
             "aot_backward_graph_after_apply_event_closure_with_multi_stream.txt",
             "aot_backward_graph_after_apply_event_record.txt",
-            "aot_backward_graph_after_remove_cat_ops.txt",
             "aot_backward_graph_after_eliminate_dead_code.txt",
             "aot_backward_graph_after_reinplace_input_mutated_ops.txt",
             "aot_backward_graph_after_replace_dynamic_workspace_ops.txt",
@@ -3422,6 +3423,7 @@ class AclGraphSt(unittest.TestCase):
             "After fx graph pass(decompose_auto_functionalized) optimization",
             "After fx graph pass(reinplace_inplaceable_ops_pass) optimization",
             "After fx graph pass(reinplace_input_mutated_ops) optimization",
+            "After fx graph pass(remove_cat_ops) optimization",
             "After fx graph pass(apply_event_closure_with_multi_stream) optimization",
             "After fx graph pass(apply_event_record) optimization",
             "After fx graph pass(replace_core_limit_nodes) optimization",
@@ -3635,19 +3637,17 @@ class AclGraphSt(unittest.TestCase):
         expected = torch.cat([x.exp(), x.exp()], dim=0)
         self.assertTrue(torch.allclose(result, expected, atol=1e-5))
 
-    def test_cat_optimization_wrong_order(self):
-        """Test basic cat optimization: cat replaced with empty + slice + out operations."""
+    def test_cat_optimization_wrong_order_success(self):
+        """Test cat optimization with wrong order: now succeeds (no order check)."""
         def f(x):
             output2 = x.exp()
             output1 = x.exp()
             result = torch.cat([output1, output2], dim=0)
             return result
 
-        x = torch.randn(8, dtype=torch.float32)
-        
         from torchair._acl_concrete_graph import cat_optimization
-        cat_optimization.optimize_cat_with_out_tensor = create_cat_optimization_pass_wrapper(self.assert_optimization_skipped)
-        
+        cat_optimization.optimize_cat_with_out_tensor = create_cat_optimization_pass_wrapper(self.assert_cat_optimization_success)
+
         config = CompilerConfig()
         config.mode = "reduce-overhead"
         aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
@@ -3655,6 +3655,9 @@ class AclGraphSt(unittest.TestCase):
         model = torch.compile(f, backend=aclgraph_backend, dynamic=True)
         x = torch.randn(8, dtype=torch.float32)
         result = model(x)
+
+        expected = torch.cat([x.exp(), x.exp()], dim=0)
+        self.assertTrue(torch.allclose(result, expected, atol=1e-5))
 
     def test_cat_optimization_skip_non_first_dim(self):
         """Test that cat optimization is skipped for non-first dimension concatenation."""
@@ -3720,83 +3723,6 @@ class AclGraphSt(unittest.TestCase):
         result = model(x, y)
 
         expected = torch.cat([x.exp(), x.sin(), x + y], dim=0)
-        self.assertTrue(torch.allclose(result, expected, atol=1e-5))
-
-    def test_cat_optimization_cross_stream_without_event_skip(self):
-        """Test that cat optimization is skipped for cross-stream without event synchronization."""
-        def f(x):
-            output1 = x.exp()
-            with torchair.scope.npu_stream_switch('1'):
-                output2 = x.exp()
-            result = torch.cat([output1, output2], dim=0)
-            return result
-
-        x = torch.randn(8, dtype=torch.float32)
-        
-        from torchair._acl_concrete_graph import cat_optimization
-        cat_optimization.optimize_cat_with_out_tensor = create_cat_optimization_pass_wrapper(self.assert_optimization_skipped)
-        
-        config = CompilerConfig()
-        config.mode = "reduce-overhead"
-        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
-
-        model = torch.compile(f, backend=aclgraph_backend, dynamic=True)
-        result = model(x)
-
-    def test_cat_optimization_cross_stream_with_event_success(self):
-        """Test that cat optimization succeeds for cross-stream with event synchronization."""
-        def f(x):
-            output1 = x.exp()
-            record = torchair.ops.record()
-            with torchair.scope.npu_stream_switch('1'):
-                torchair.ops.wait([record])
-                output2 = x.exp()
-            result = torch.cat([output1, output2], dim=0)
-            return result
-
-        x = torch.randn(8, dtype=torch.float32)
-        
-        from torchair._acl_concrete_graph import cat_optimization
-        cat_optimization.optimize_cat_with_out_tensor = create_cat_optimization_pass_wrapper(self.assert_cat_optimization_success)
-        
-        config = CompilerConfig()
-        config.mode = "reduce-overhead"
-        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
-
-        model = torch.compile(f, backend=aclgraph_backend, dynamic=True)
-        result = model(x)
-        
-        expected = torch.cat([x.exp(), x.exp()], dim=0)
-        self.assertTrue(torch.allclose(result, expected, atol=1e-5))
-
-    def test_cat_optimization_cross_stream_multiple_streams_with_event(self):
-        """Test cat optimization with multiple streams and event synchronization."""
-        def f(x):
-            with torchair.scope.npu_stream_switch('1'):
-                output1 = x.exp()
-                record1 = torchair.ops.record()
-            with torchair.scope.npu_stream_switch('2'):
-                torchair.ops.wait([record1])
-                output2 = x.exp()
-            with torchair.scope.npu_stream_switch('3'):
-                torchair.ops.wait([output2])
-                output3 = x.exp()
-            result = torch.cat([output1, output2, output3], dim=0)
-            return result
-
-        x = torch.randn(8, dtype=torch.float32)
-        
-        from torchair._acl_concrete_graph import cat_optimization
-        cat_optimization.optimize_cat_with_out_tensor = create_cat_optimization_pass_wrapper(self.assert_cat_optimization_success)
-        
-        config = CompilerConfig()
-        config.mode = "reduce-overhead"
-        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
-
-        model = torch.compile(f, backend=aclgraph_backend, dynamic=True)
-        result = model(x)
-        
-        expected = torch.cat([x.exp(), x.exp(), x.exp()], dim=0)
         self.assertTrue(torch.allclose(result, expected, atol=1e-5))
    
 
