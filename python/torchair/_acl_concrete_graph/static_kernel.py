@@ -74,19 +74,17 @@ def _install_or_compile_for_multi(fx_func, *args, cached_cann_version=None, comp
     logger.debug(f"Rank {rank}: the received_run_package_status is {received_run_package_status}")
 
     # 3.如果是install，则所有卡执行reselect并销毁通信组，否则进行编译
-    if received_run_package_status == RunPackageStatus.INSTALLED:
-        _reselect_static_kernel(rank)
-
     if received_run_package_status != RunPackageStatus.NEED_COMPILE:
+        if received_run_package_status == RunPackageStatus.INSTALLED:
+            _reselect_static_kernel(rank)
         logger.debug(f"Rank {rank}: barrier before destroy (Gloo)")
         dist.barrier(group=gloo_group)
         try:
             destroy_local_gloo_groups()
         except Exception as e:
             logger.warning(f"failed to destroy local gloo groups after install_and_sync_run_pkgs: {e}")
-        return
-
-    _compile_static_kernel_for_multi_card(fx_func, *args, gloo_group=gloo_group, is_cache_compile=True, build_dir=compile_cache_dir, **kwargs)
+    else:
+        _compile_static_kernel_for_multi_card(fx_func, *args, gloo_group=gloo_group, is_cache_compile=True, build_dir=compile_cache_dir, **kwargs)
 
 def compile_static_kernel(fx_func, *args, is_cache_compile=False, build_dir=None, **kwargs):
     if not _is_multicard_env_valid():
@@ -155,12 +153,14 @@ def _compile_static_kernel_for_multi_card(fx_func, *args, gloo_group=None, is_ca
         _merge_and_compile_install(gathered_json_dirs, result_root, rank)
 
     # 4.等待local rank 0执行完
+    logger.debug(f"Rank {rank}: barrier after install (Gloo)")
     dist.barrier(group=gloo_group)
 
     # 5.执行reselect
     _reselect_static_kernel(rank)
 
     # 6.通信完成后销毁本地 gloo 分组，释放资源，防止重复创建
+    logger.debug(f"Rank {rank}: barrier after reselect (Gloo)")
     dist.barrier(group=gloo_group)
     try:
         destroy_local_gloo_groups()
@@ -319,6 +319,7 @@ def _find_and_install_run_pkgs(compile_cache_dir, rank: int = None) -> RunPackag
     warnings.warn(
         f"{prefix}no run files were found, the static compilation might have failed, it is recommended to delete the compilation cache and recompile.")
     return RunPackageStatus.NEED_SKIP
+
 
 @debug_time(phase_name="[static kernel] execute dump json")
 def _fx_func_run(args, fx_func, kwargs, result_root, rank: int = None):
