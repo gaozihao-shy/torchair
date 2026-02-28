@@ -65,6 +65,10 @@ def stub_is_gte_cann_version(version, module="CANN"):
     logger.debug('[Stub] run stub func _is_gte_cann_version, and return True.')
     return True
 
+def stub_get_cann_version():
+    logger.debug('[Stub] run stub func get_cann_version, and return 0.')
+    return "0"
+
 
 def enable_remove_noop_ops_pattern(model, assert_func):
     def wrapper(*args, **kwargs):
@@ -91,6 +95,7 @@ class StubUtils:
     def __init__(self):
         logger.debug('[Stub] new stub module utils.')
         self._is_gte_cann_version = stub_is_gte_cann_version
+        self.get_cann_version = stub_get_cann_version
 
 
 # define stub npu submodule

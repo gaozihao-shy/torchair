@@ -1606,8 +1606,8 @@ class AclGraphSt(unittest.TestCase):
             except ValueError as e:
                 messages = [str(w.message) for w in caught]
                 self.assertTrue(
-                    any("Starting static kernel compilation" in m for m in messages),
-                    f"Expected warning 'Starting static kernel compilation' not found in {messages}"
+                    any("The current version now supports caching run packages from static kernel compilation" in m for m in messages),
+                    f"Expected warning 'The current version now supports caching run packages from static kernel compilation' not found in {messages}"
                 )
 
     def test_aclgraph_cache_npu_stream_switch_with_tagged_event(self):
@@ -3673,8 +3673,8 @@ class AclGraphSt(unittest.TestCase):
         with capture_logger() as stdout:
             try:
                 result = model(x)
-            except Exception:
-                pass
+            except Exception as e:
+                logger.error(f"error is == {e}")
         self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
         self.assertTrue("compile_configs[\"run_eagerly\"] = \"1\"" in stdout.getvalue())
         self.assertTrue("compile_configs[\"_aclnn_static_shape_kernel\"] = \"1\"" in stdout.getvalue())

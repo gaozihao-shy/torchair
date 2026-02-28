@@ -317,6 +317,21 @@ class Stub_C:
                                    dtype=metadata['dtype'],
                                    device=metadata['device'])
 
+def stub_is_gte_cann_version(version, module="CANN"):
+    logger.debug('[Stub] run stub func _is_gte_cann_version, and return True.')
+    return True
+
+
+def stub_get_cann_version():
+    logger.debug('[Stub] run stub func get_cann_version, and return 0.')
+    return "0"
+
+
+class StubUtils:
+    def __init__(self):
+        logger.debug('[Stub] new stub module utils.')
+        self._is_gte_cann_version = stub_is_gte_cann_version
+        self.get_cann_version = stub_get_cann_version
 
 def _stub_npu_add_rms_norm_default(self, *args, **kwargs):
     return torch.randn([3, 2]), None, torch.randn([3, 2])
@@ -361,6 +376,7 @@ class StubNpu:
         self.amp = StubAmp
         self.is_initialized = stub_is_initialized
         self._get_deterministic_level = stub_get_deterministic_level
+        self.utils = StubUtils
         self.npu_add_rms_norm = types.SimpleNamespace(
             default=_stub_npu_add_rms_norm_default
         )
