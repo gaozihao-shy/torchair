@@ -59,7 +59,7 @@ class AclConcreteGraph(ConcreteGraphBase):
             import torch_npu
         except ImportError as e:
             raise RuntimeError(
-                f"Couldn't import torch_npu. When the CompilerConfig.mode is {config.mode.value}, "
+                f"Couldn't import torch_npu. When the torch.compile backend is npgraph_ex, "
                 "it is necessary to use torch_npu.npu.NPUGraph(), so importing torch_npu is essential.") from e
         # for AclConcreteGraph only
         self._config = config
@@ -316,9 +316,9 @@ class AclConcreteGraph(ConcreteGraphBase):
         self.graph.load(self._aclgraph_cache_info)
 
     def normalize_config(self):
-        aclgraph_config_options, debug_global_options = self.config.debug.as_dict(self.config.mode.value)
-        dump_local_options, dump_global_options = self.config.dump_config.as_dict(self.config.mode.value)
-        exp_local_options, exp_global_options = self.config.experimental_config.as_dict(self.config.mode.value)
+        aclgraph_config_options, debug_global_options = self.config.debug.as_dict()
+        dump_local_options, dump_global_options = self.config.dump_config.as_dict()
+        exp_local_options, exp_global_options = self.config.experimental_config.as_dict()
         aclgraph_config_options.update(dump_global_options)
         aclgraph_config_options.update(exp_local_options)
         # Although the dump_local_options, debug_global_options and exp_global_options are currently empty ({}).
