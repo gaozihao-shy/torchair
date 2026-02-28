@@ -214,7 +214,7 @@ def get_node_all_placeholder_inputs(node, excluded_kwargs=None, excluded_arg_ind
         elif isinstance(cur_input, (list, tuple)):
             processing_input_queue.extend(cur_input)
         elif isinstance(cur_input, dict):
-            processing_input_queue.extend(cur_input.valus())
+            processing_input_queue.extend(cur_input.values())
         elif isinstance(cur_input, (int, float, bool, str, None)):
             # constant value, must not be a placeholder
             pass
