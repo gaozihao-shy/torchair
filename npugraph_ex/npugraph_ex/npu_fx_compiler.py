@@ -4,19 +4,16 @@ import functools
 import operator
 import math
 import copy
-from typing import List, Optional, Callable, Any, Dict, Tuple, Union
+from typing import List, Callable, Any, Dict, Tuple
 import logging
 import sys
 import os
 import fcntl
 import dataclasses
-import types
 from types import ModuleType
-from packaging import version
 
 import torch
 from torch._subclasses.fake_tensor import is_fake
-import torch.utils._pytree as pytree
 from torch.fx import Interpreter
 from torch.fx.node import Argument, Target
 from torch._functorch.aot_autograd import aot_module_simplified
