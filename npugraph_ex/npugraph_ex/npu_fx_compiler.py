@@ -52,6 +52,7 @@ from ._utils.graph_transform_observer import (GraphTransformObserver, dump_fx_sa
                                               get_phase_path)
 from ._utils.graph_utils import debug_compare_fx_graphs
 from .patterns.pattern_util import _apply_pattern_passes
+from ._acl_concrete_graph.replace_stream_event import replace_stream_event_pass
 
 aten = torch.ops.aten
 
