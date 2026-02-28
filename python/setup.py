@@ -1,13 +1,10 @@
-"""Basic configration for setting up NPU device"""
-
-from setuptools import setup
-from setuptools import find_packages
+from setuptools import setup, find_packages
 
 setup(name='torchair',
       version='0.1',
-      description='em...',
-      long_description='em!!!',
-      packages=find_packages(),
+      description='TorchAir',
+      long_description='Torch Ascend Intermediate Representation',
+      packages=find_packages(where='torchair'),
       include_package_data=True,
       ext_modules=[],
       install_requires=[
