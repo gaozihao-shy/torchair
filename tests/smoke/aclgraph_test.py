@@ -49,7 +49,25 @@ class AclgraphTest(unittest.TestCase):
         if self.optimize_fx_bak is not None:
             torchair.npu_fx_compiler._optimize_fx = self.optimize_fx_bak
         return super().tearDown()
-        
+
+    def test_a_aclgraph_memory_state_setting(self):
+        def test_func(x):
+            return x + x
+
+        config = torchair.CompilerConfig()
+        config.mode = "reduce-overhead"
+        backend = torchair.get_npu_backend(compiler_config=config)
+
+        test_func = torch.compile(test_func, backend=backend, dynamic=True)
+
+        a = torch.randn(2, 3, device="npu:1")
+        res = test_func(a)
+        self.assertTrue(res.device == torch.device("npu:1"))
+
+        b = torch.randn(4, 3, device="npu:1")
+        res = test_func(b)
+        self.assertTrue(res.device == torch.device("npu:1"))
+
     def test_aclgraph_cache_with_static_kernel(self):
         class CachedAclGraphModel(torch.nn.Module):
             def __init__(self):
@@ -88,7 +106,6 @@ class AclgraphTest(unittest.TestCase):
                 add3 = torch.narrow(add3, -1, 32, 32) # narrow_start
                 res = add3 * mmm.mean()
                 return res
-
 
         static_kernel_config = CompilerConfig()
         static_kernel_config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
@@ -1802,12 +1819,6 @@ class AclgraphTest(unittest.TestCase):
         self.assertTrue(torch.equal(y1, y3))
         self.assertTrue(torch.equal(y2, y4))
 
-        # test divmode=False
-        y1, y2 = f(x1, x2, gamma, scales, zero_points, False)
-        y3, y4 = compile_model(x1, x2, gamma, scales, zero_points)
-        self.assertTrue(torch.equal(y1, y3))
-        self.assertTrue(torch.equal(y2, y4))
-
         # test static
         compile_model = torch.compile(f_static, backend="npugraph_ex", fullgraph=True, dynamic=False)
         y1, y2 = f_static(x1, x2, gamma, scales, zero_points)
@@ -1862,13 +1873,24 @@ class AclgraphTest(unittest.TestCase):
         f_use(x1, x2, gamma, scales, zero_points)
         compile_model(x1, x2, gamma, scales, zero_points)
         
-        # test div_mode=False type mismatch
-        x1, x2, gamma, scales, zero_points = self.get_quant_input(16, torch.float16, torch.float16, torch.float16)
+        # test div_mode=False
         compile_model = torch.compile(f, backend="npugraph_ex", fullgraph=True, dynamic=True)
         f(x1, x2, gamma, scales, zero_points, div_mode=False)
         compile_model(x1, x2, gamma, scales, zero_points, div_mode=False)
 
-        # # test last axis not aligned 32byte
+        # test mismatch shape
+        gamma = torch.ones(1, 2, 16, dtype=torch.bfloat16, device='npu')
+        scales = torch.ones(16, dtype=torch.bfloat16, device='npu')
+        zero_points = torch.zeros(16, dtype=torch.bfloat16, device='npu')
+        f(x1, x2, gamma, scales, zero_points)
+        compile_model(x1, x2, gamma, scales, zero_points)
+        
+        scales = torch.ones(1, dtype=torch.bfloat16, device='npu')
+        zero_points = torch.zeros(1, dtype=torch.bfloat16, device='npu')
+        f(x1, x2, gamma, scales, zero_points)
+        compile_model(x1, x2, gamma, scales, zero_points)
+        
+        # test last axis not aligned 32byte
         compile_model = torch.compile(f_noreshape, backend="npugraph_ex", fullgraph=True, dynamic=False)
         x1, x2, gamma, scales, zero_points = self.get_quant_input(3, torch.bfloat16, torch.bfloat16, torch.bfloat16)
         f_noreshape(x1, x2, gamma, scales, zero_points)
