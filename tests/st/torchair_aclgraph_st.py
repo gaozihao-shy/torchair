@@ -3673,8 +3673,8 @@ class AclGraphSt(unittest.TestCase):
         with capture_logger() as stdout:
             try:
                 result = model(x)
-            except Exception:
-                pass
+            except Exception as e:
+                logger.error(f"error is == {e}")
         self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
         self.assertTrue("compile_configs[\"run_eagerly\"] = \"1\"" in stdout.getvalue())
         self.assertTrue("compile_configs[\"_aclnn_static_shape_kernel\"] = \"1\"" in stdout.getvalue())
