@@ -934,7 +934,8 @@ class AclGraph(object):
                                                      **kwargs)
                 else:
                     warn_msg = ("The current version now supports caching run packages from static kernel compilation, "
-                                "it is recommended to delete the compilation cache and recompile when you use `torchair.inference.cache_compile`.")
+                                "it is recommended to delete the compilation cache and recompile "
+                                "when you use `torchair.inference.cache_compile` and do not use debug.run_eagerly=True.")
                     warnings.warn(warn_msg)
                     warnings.filterwarnings("ignore", message=warn_msg)
                     compile_static_kernel(self.fx_forward, *args, build_dir=path, **kwargs)
