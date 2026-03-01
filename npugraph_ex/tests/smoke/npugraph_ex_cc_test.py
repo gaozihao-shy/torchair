@@ -41,7 +41,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
                 return self._forward(x)
 
         config = CompilerConfig()
-        config.mode = "reduce-overhead"
+        config.mode = "npugraph_ex"
         config.debug.aclgraph.clone_input = False
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
 
@@ -79,7 +79,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
 
 
         config = CompilerConfig()
-        config.mode = "reduce-overhead"
+        config.mode = "npugraph_ex"
         config.debug.aclgraph.clone_input = False
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
         model = CacheModel()
@@ -123,7 +123,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
 
 
         config = CompilerConfig()
-        config.mode = "reduce-overhead"
+        config.mode = "npugraph_ex"
         config.debug.aclgraph.clone_input = False
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
         model = CacheModel()
@@ -170,7 +170,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
                 return x + 1
 
         config = CompilerConfig()
-        config.mode = "reduce-overhead"
+        config.mode = "npugraph_ex"
         config.debug.aclgraph.clone_input = False
         config.experimental_config.keep_inference_input_mutations = True
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
@@ -227,7 +227,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
         ext_event2 = torch.npu.npugraph_ex.ops.npu_create_tagged_event(tag="7777")
 
         config = CompilerConfig()
-        config.mode = "reduce-overhead"
+        config.mode = "npugraph_ex"
         config.debug.aclgraph.clone_input = False
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
         model = Model()
@@ -272,7 +272,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
                 return self._forward(x, y)
 
         config = CompilerConfig()
-        config.mode = "reduce-overhead"
+        config.mode = "npugraph_ex"
         config.debug.aclgraph.clone_input = False
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
 
@@ -316,7 +316,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
                 return self._forward(x, y)
 
         config = CompilerConfig()
-        config.mode = "reduce-overhead"
+        config.mode = "npugraph_ex"
         config.debug.aclgraph.clone_input = False
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
 
@@ -354,7 +354,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
                 return input + input
 
         config = CompilerConfig()
-        config.mode = "reduce-overhead"
+        config.mode = "npugraph_ex"
         config.debug.aclgraph.clone_input = False
         config.debug.aclgraph.static_capture_size_limit = 1
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
@@ -398,7 +398,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
                 return self._forward(x, y)
 
         config = CompilerConfig()
-        config.mode = "reduce-overhead"
+        config.mode = "npugraph_ex"
         config.debug.aclgraph.clone_input = False
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
 
@@ -443,7 +443,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
                 return self._forward(x)
 
         config = CompilerConfig()
-        config.mode = "reduce-overhead"
+        config.mode = "npugraph_ex"
         config.debug.aclgraph.clone_input = False
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
         config.experimental_config.aclgraph._aclnn_static_shape_kernel = True
@@ -494,7 +494,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
                 return sub
 
         config = CompilerConfig()
-        config.mode = "reduce-overhead"
+        config.mode = "npugraph_ex"
         config.debug.aclgraph.clone_input = False
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
         model = Model()
@@ -528,7 +528,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
                 return self._forward(x, is_prompt)
 
         config = CompilerConfig()
-        config.mode = "reduce-overhead"
+        config.mode = "npugraph_ex"
         config.debug.aclgraph.clone_input = False
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
 
@@ -561,7 +561,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
     @unittest.skipIf(torch.__version__ < "2.4.0", "_mark_static_inputs_attr is unsupported when torch < 2.4")
     def test_aclgraph_cache_compile_with_parameters_in_high_version_of_torch(self):
         config = CompilerConfig()
-        config.mode = "reduce-overhead"
+        config.mode = "npugraph_ex"
         config.debug.aclgraph.clone_input = False
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
 
@@ -631,7 +631,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
                 return self._forward(x)
 
         config = CompilerConfig()
-        config.mode = "reduce-overhead"
+        config.mode = "npugraph_ex"
         config.debug.run_eagerly = True
         config.experimental_config.aclgraph._aclnn_static_shape_kernel = True
 
