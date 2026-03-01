@@ -3340,10 +3340,11 @@ class AclGraphSt(unittest.TestCase):
         config.mode = "reduce-overhead"
         config.experimental_config.aclgraph._aclnn_static_shape_kernel = True
 
-        npu_utils = sys.modules['torch_npu'].npu.utils
-        with patch.object(
-                npu_utils, '_is_gte_cann_version',
-                staticmethod(lambda version, module="CANN": True)):
+        orig_override = _stub_mod._stub_is_gte_cann_version_override
+        _stub_mod._stub_is_gte_cann_version_override = lambda version, module="CANN": True
+        self.stub_module = StubNpu()
+        self.original_torch_npu_module = patch_torch_npu_module(self.stub_module)
+        try:
             aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
             model = torch.compile(Model(), backend=aclgraph_backend, dynamic=False)
             x = torch.randn([5, 5])
@@ -3351,16 +3352,9 @@ class AclGraphSt(unittest.TestCase):
             import warnings
             with warnings.catch_warnings(record=True) as caught:
                 warnings.simplefilter("always")
-<<<<<<< HEAD
                 model(x)
             except Exception:
                 pass
-=======
-                try:
-                    model(x)
-                except Exception:
-                    pass
->>>>>>> 362d8c9e... kernel
             target_warning = "When both static shape kernel and core limit are enabled"
             messages = [str(w.message) for w in caught]
             self.assertFalse(
@@ -3368,7 +3362,9 @@ class AclGraphSt(unittest.TestCase):
                 f"Expected warning '{target_warning}' found in {messages}"
             )
             self.assertTrue(config.experimental_config.aclgraph._aclnn_static_shape_kernel)
-
+        finally:
+            _stub_mod._stub_is_gte_cann_version_override = orig_override
+ 
     def test_capture_and_recapture_cnt(self):
         class Model(torch.nn.Module):
             def __init__(self):
