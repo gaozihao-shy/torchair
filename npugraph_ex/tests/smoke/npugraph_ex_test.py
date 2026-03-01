@@ -444,5 +444,301 @@ class NpuGraphExTest(unittest.TestCase):
         self.assertTrue("Find captured AclGraph" not in stdout.getvalue())
         self.assertTrue("Success to capture fx_graph" not in stdout.getvalue())
 
+    def test_recapture_non_mutated_input_with_address_change_and_input_with_no_address_change(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x):
+                return x + 1
+
+        model = Model()
+        options = {"clone_input": False, "inplace_pass": False}
+        model = torch.compile(model, backend="npugraph_ex", options=options, dynamic=True)
+        x_ = torch.randn([3, 2])
+        x = x_.clone()
+
+        model(x_)
+        with self.assertLogs(logger, level="DEBUG") as cm:
+            output = model(x)
+
+        self.assertTrue(
+            any("The current AclGraph no needs to be recaptured" in log for log in cm.output),
+            f"Expected DEBUG 'The current AclGraph no needs to be recaptured'"
+            f"not found in logs: {cm.output}"
+        )
+
+        with capture_logger() as stdout:
+            model(x)
+        captured_output = stdout.getvalue()
+        self.assertTrue("Find captured AclGraph" in captured_output)
+        self.assertTrue("The current AclGraph no needs to be recaptured" in captured_output)
+
+    def test_recapture_mutated_input_with_address_change(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x):
+                x.mul_(2)
+                return x + 1
+
+        model = Model()
+        options = {"clone_input": False, "inplace_pass": False}
+        model = torch.compile(model, backend="npugraph_ex", options=options, dynamic=True)
+        x_ = torch.randn([3, 2])
+        x = x_.clone()
+        with self.assertLogs(logger, level="DEBUG") as cm:
+            model(x_)
+            output = model(x)
+        self.assertTrue(
+            any("The current AclGraph needs to be recaptured" in log for log in cm.output),
+            f"Expected DEBUG 'The current AclGraph needs to be recaptured'"
+            f"not found in logs: {cm.output}"
+        )
+
+    def test_recapture_multi_graph_with_address_change(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x):
+                x.mul_(2)
+                return x + 1
+
+        model = Model()
+        options = {"clone_input": False, "inplace_pass": False}
+        model = torch.compile(model, backend="npugraph_ex", options=options, dynamic=True)
+        x = torch.ones([3, 2])
+        y = torch.ones([4, 2])
+        z = torch.ones([2, 1])
+        x_ = x.clone()
+
+        with capture_logger() as stdout:
+            model(x)
+            model(y)
+            model(z)
+        captured_output = stdout.getvalue()
+        self.assertTrue("No find captured AclGraph" in captured_output)
+
+        with self.assertLogs(logger, level="DEBUG") as cm:
+            model(x_)
+        self.assertTrue(
+            any("The current AclGraph needs to be recaptured" in log for log in cm.output),
+            f"Expected DEBUG 'The current AclGraph needs to be recaptured'"
+            f"not found in logs: {cm.output}"
+        )
+
+    def test_recapture_with_parameter_address_change(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.linear = torch.nn.Linear(2, 2)
+
+            def forward(self, x):
+                return self.linear(x)
+
+        model = Model()
+        options = {"clone_input": False, "inplace_pass": False}
+        model = torch.compile(model, backend="npugraph_ex", options=options, dynamic=True)
+        x = torch.randn([3, 2])
+        a = torch.ones(2, 2)
+        model.linear.weight.data = a
+        model(x)
+
+        b = torch.zeros(2, 2)
+        model.linear.weight.data = b
+        with capture_logger() as stdout:
+            model(x)
+        captured_output = stdout.getvalue()
+        self.assertFalse("The current AclGraph needs to be recaptured" in captured_output)
+
+        with self.assertLogs(logger, level="DEBUG") as cm:
+            model(x)
+        self.assertTrue(
+            any("The current AclGraph no needs to be recaptured" in log for log in cm.output),
+            f"Expected DEBUG 'The current AclGraph no needs to be recaptured'"
+            f"not found in logs: {cm.output}"
+        )
+
+    def test_recapture_with_parameter_address_change_with_frozen_parameter(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.linear = torch.nn.Linear(2, 2)
+
+            def forward(self, x):
+                return self.linear(x)
+
+        model = Model()
+        options = {"frozen_parameter": True, "clone_input": False, "inplace_pass": False}
+        model = torch.compile(model, backend="npugraph_ex", options=options, dynamic=True)
+        x = torch.randn([3, 2])
+        a = torch.ones(2, 2)
+        model.linear.weight.data = a
+
+        model(x)
+        b = torch.zeros(2, 2)
+        model.linear.weight.data = b
+
+        with self.assertLogs(logger, level="DEBUG") as cm:
+            model(x)
+        self.assertTrue(
+            any("The current AclGraph no needs to be recaptured" in log for log in cm.output),
+            f"Expected DEBUG 'The current AclGraph no needs to be recaptured'"
+            f"not found in logs: {cm.output}"
+        )
+
+    def test_multi_mutated_input(self):
+        def f(x, out_sin, out_cos):
+            return torch.ops.custom.sin_cos_inplace.default(x, out_sin, out_cos)
+
+        x = torch.randn(3)
+        sin = torch.randn(3)
+        cos = torch.randn(3)
+        model = torch.compile(f, backend="npugraph_ex", options={"clone_input": False})
+        with self.assertLogs(logger, level="DEBUG") as cm:
+            res = model(x, sin, cos)
+        self.assertTrue(
+            any("call_function[target=torch.ops.custom.sin_cos_inplace.default]" in log for log in cm.output),
+            f"Expected DEBUG log 'call_function[target=torch.ops.custom.sin_cos_inplace.default]' in logs: {cm.output}"
+        )
+
+    def test_multi_mutated_input_with_view_before(self):
+        def f(x, out_sin, out_cos):
+            sin_view = out_sin.view(-1, 1)
+            y = torch.ops.custom.sin_cos_inplace.default(x, sin_view, out_cos)
+            res = out_cos + 1
+            return y, res
+
+        x = torch.ones(3)
+        sin = torch.ones(3)
+        cos = torch.ones(3)
+        model = torch.compile(f, backend="npugraph_ex", options={"clone_input": False})
+        with self.assertLogs(logger, level="DEBUG") as cm:
+            res = model(x, sin, cos)
+        self.assertTrue(
+            any("reinplace failed" in log for log in cm.output),
+            f"Expected DEBUG log 'reinplace failed' in logs: {cm.output}"
+        )
+
+    def test_multi_mutated_input_with_view_after(self):
+        def f(x, out_sin, out_cos):
+            y = torch.ops.custom.sin_cos_inplace.default(x, out_sin, out_cos)
+            sin_view = out_sin.view(-1, 1)
+            res = sin_view + 1
+            return y, res
+
+        x = torch.ones(3)
+        sin = torch.ones(3)
+        cos = torch.ones(3)
+        model = torch.compile(f, backend="npugraph_ex", options={"clone_input": False})
+        with self.assertLogs(logger, level="DEBUG") as cm:
+            res = model(x, sin, cos)
+        self.assertTrue(
+            any("call_function[target=torch.ops.custom.sin_cos_inplace.default]" in log for log in cm.output),
+            f"Expected DEBUG log 'call_function[target=torch.ops.custom.sin_cos_inplace.default]' in logs: {cm.output}"
+        )
+
+    def test_enable_remove_noop_ops_slice_acl(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x, y):
+                slice_x = x[:]
+                slice_y = y[:]
+                return slice_x + slice_y
+
+        def assert_func(concrete_graph):
+            graph_ = concrete_graph.fx_graph.graph
+            nodes = graph_.nodes
+            has_slice_node = any(node.op == "call_function"
+                                 and node.target.overloadpacket == torch.ops.aten.slice for node in nodes)
+            assert not has_slice_node
+
+        def wrapper_call(call):
+            def wrapper(*args, **kwargs):
+                ret = call(*args, **kwargs)
+                assert_func(args[0])
+                return ret
+
+            return wrapper
+
+        from npugraph_ex._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
+        call_bak = AclConcreteGraph.__call__
+        AclConcreteGraph.__call__ = wrapper_call(AclConcreteGraph.__call__)
+
+        try:
+            compiled_model = torch.compile(Model(), backend="npugraph_ex", options={"inplace_pass": False}, dynamic=True)
+            _ = compiled_model(x=torch.randn([2, 2]), y=torch.randn([2, 2]))
+        finally:
+            AclConcreteGraph.__call__ = call_bak
+
+    def test_enable_remove_noop_ops_and_eliminate_dead_code_acl(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x):
+                zeros_tensor = torch.zeros_like(x)
+                zeros_copy = zeros_tensor.copy_(x)
+                res = zeros_copy + 1
+                return res
+
+        def assert_func(concrete_graph):
+            graph_ = concrete_graph.fx_graph.graph
+            nodes = graph_.nodes
+            has_zeros_like_node = any(node.op == "call_function"
+                                 and node.target.overloadpacket == torch.ops.aten.zeros_like for node in nodes)
+            assert not has_zeros_like_node
+
+        def wrapper_call(call):
+            def wrapper(*args, **kwargs):
+                ret = call(*args, **kwargs)
+                assert_func(args[0])
+                return ret
+
+            return wrapper
+
+        from npugraph_ex._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
+        AclConcreteGraph.__call__ = wrapper_call(AclConcreteGraph.__call__)
+
+        compiled_model = torch.compile(Model(), backend="npugraph_ex", options={"clone_input": False}, dynamic=True)
+        compiled_model(x=torch.randn([2, 2]))
+
+    def test_disable_remove_noop_ops_and_eliminate_dead_code_acl(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x):
+                zeros_tensor = torch.zeros_like(x)
+                zeros_copy = zeros_tensor.copy_(x)
+                res = zeros_copy + 2
+                return res
+
+        def assert_func(concrete_graph):
+            graph_ = concrete_graph.fx_graph.graph
+            nodes = graph_.nodes
+            has_zeros_like_node = any(node.op == "call_function"
+                                and node.target.overloadpacket == torch.ops.aten.zeros_like for node in nodes)
+            assert has_zeros_like_node
+
+        def wrapper_call(call):
+            def wrapper(*args, **kwargs):
+                ret = call(*args, **kwargs)
+                assert_func(args[0])
+                return ret
+
+            return wrapper
+
+        from npugraph_ex._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
+        AclConcreteGraph.__call__ = wrapper_call(AclConcreteGraph.__call__)
+
+        options = {"clone_input": False, "remove_noop_ops": False}
+        compiled_model = torch.compile(Model(), backend="npugraph_ex", options=options, dynamic=True)
+        compiled_model(x=torch.randn([2, 2]))
+
 if __name__ == '__main__':
     unittest.main()
