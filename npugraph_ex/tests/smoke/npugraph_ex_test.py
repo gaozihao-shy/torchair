@@ -671,7 +671,9 @@ class NpuGraphExTest(unittest.TestCase):
 
         try:
             compiled_model = torch.compile(Model(), backend="npugraph_ex", options={"inplace_pass": False}, dynamic=True)
-            _ = compiled_model(x=torch.randn([2, 2]), y=torch.randn([2, 2]))
+            x = torch.randn([2, 2], device="npu")
+            y = torch.randn([2, 2], device="npu")
+            _ = compiled_model(x, y)
         finally:
             AclConcreteGraph.__call__ = call_bak
 
