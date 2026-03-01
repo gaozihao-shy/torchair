@@ -3331,8 +3331,9 @@ class AclGraphSt(unittest.TestCase):
         config.mode = "reduce-overhead"
         config.experimental_config.aclgraph._aclnn_static_shape_kernel = True
 
+        npu_utils = sys.modules['torch_npu'].npu.utils
         with patch.object(
-                StubUtils, '_is_gte_cann_version',
+                npu_utils, '_is_gte_cann_version',
                 staticmethod(lambda version, module="CANN": True)):
             aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
             model = torch.compile(Model(), backend=aclgraph_backend, dynamic=False)
