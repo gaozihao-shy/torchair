@@ -76,7 +76,12 @@ def stub_is_initialized(*args):
     pass
 
 
+_stub_is_gte_cann_version_override = None
+
+
 def stub_is_gte_cann_version(version, module="CANN"):
+    if _stub_is_gte_cann_version_override is not None:
+        return _stub_is_gte_cann_version_override(version, module)
     logger.debug('[Stub] run stub _is_gte_cann_version(version=%s, module=%s), return False.', version, module)
     return False
 
@@ -136,7 +141,7 @@ class StubNPUGraph:
     def debug_dump(self, path):
         logger.debug('[Stub] run stub API debug_dump, path=%s.', path)
         pass
-    
+
     def capture_begin(self, pool=None, capture_error_mode="global"):
         logger.debug('[Stub] run stub API capture_begin with args[].')
         pass
