@@ -7,7 +7,7 @@ from typing import Any, Callable, Mapping, NamedTuple, Optional, Tuple, Type
 
 import torch
 
-from torchair.core.utils import logger
+from npugraph_ex.core.utils import logger
 
 logger.setLevel(logging.DEBUG)
 
@@ -522,7 +522,7 @@ def register_custom_ops():
             torch._sync(cos)
             return res
 
-    from torchair._acl_concrete_graph.graph_pass import (
+    from npugraph_ex._acl_concrete_graph.graph_pass import (
         inplaceable_npu_ops,
         InplaceableNpuOp,
         check_multi_stream_for_multi_reinplace
