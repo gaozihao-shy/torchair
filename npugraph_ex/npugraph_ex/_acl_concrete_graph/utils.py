@@ -409,7 +409,7 @@ class ReinplaceStreamChecker:
     
     def check_multi_reinplace(self, node: torch.fx.Node) -> bool:
         """Check stream consistency for multi-input reinplace operations."""
-        from torchair._acl_concrete_graph.graph_pass import inplaceable_npu_ops
+        from npugraph_ex._acl_concrete_graph.graph_pass import inplaceable_npu_ops
         inplace_op = inplaceable_npu_ops.get(node.target)
         if inplace_op is None:
             return False
@@ -435,7 +435,7 @@ class ReinplaceStreamChecker:
     
     def _verify_and_log(self, node: Node, users: List[Node], check_name: str) -> bool:
         """Verify if user nodes are on the same stream and log the result."""
-        from torchair._utils.graph_utils import verify_nodes_on_same_stream
+        from npugraph_ex._utils.graph_utils import verify_nodes_on_same_stream
         
         if verify_nodes_on_same_stream(users):
             logger.debug("[%s]Current node: %s, type: %s check no multi stream users success for reinplace. "
