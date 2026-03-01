@@ -1,0 +1,658 @@
+import unittest
+import os
+import logging
+from typing import List
+
+import torch
+
+import torch_npu
+
+from npugraph_ex.inference._cache_compiler import CompiledModel, ModelCacheSaver, CacheBackend
+from npugraph_ex.configs.compiler_config import CompilerConfig
+
+from torchair_st_utils import capture_logger, capture_warnings
+from torchair_st_stub_aclgraph_utils import forbidden_attr
+
+from npugraph_ex.core.utils import logger
+
+logger.setLevel(logging.DEBUG)
+
+class NpuGraphExCacheCompileTest(unittest.TestCase):
+    def __init__(self, methodName='runTest'):
+        super().__init__(methodName)
+
+    def test_aclgraph_cache(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.linear1 = torch.nn.Linear(2, 2)
+                self.linear2 = torch.nn.Linear(2, 2)
+                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, config=config)
+
+            def forward(self, x):
+                return self.cached_prompt(x)
+
+            def _forward(self, x):
+                ln1 = self.linear1(x)
+                ln2 = self.linear2(x)
+                return ln1 + ln2
+
+            def prompt(self, x):
+                return self._forward(x)
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.aclgraph.clone_input = False
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+
+        model = Model()
+
+        prompt_cache_bin = CompiledModel.get_cache_bin(model.prompt, config=config)
+        ModelCacheSaver.remove_cache(os.path.abspath(os.path.dirname(prompt_cache_bin)))
+
+        x = torch.randn([3, 2])
+
+        prompt_cache_dir = os.path.abspath(os.path.dirname(prompt_cache_bin))
+
+        self.assertFalse(os.path.exists(prompt_cache_dir))
+        model(x)
+        self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
+        model(x)
+        self.assertTrue(os.path.exists(prompt_cache_dir))  # not recompile
+
+        model_match_cache = Model()
+        with forbidden_attr(ModelCacheSaver, '__call__'):
+            model_match_cache(x)  # cache hint
+            model_match_cache(x)  # cache hint
+
+    def test_aclgraph_cache_assert_size_stride(self):
+        class CacheModel(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.cached = torch.npu.npugraph_ex.inference.cache_compile(self._forward, config=config, dynamic=False)
+
+            def forward(self, t1, t2, t3, s1, s2):
+                return self.cached(t1, t2, t3, s1, s2)
+
+            def _forward(self, t1, t2, t3, s1, s2):
+                return t1 + s1, t2 + 1, torch.split(t3, s2)
+
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.aclgraph.clone_input = False
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        model = CacheModel()
+
+        prompt_cache_dir = CompiledModel.get_cache_bin(model._forward, config=config, dynamic=False)
+        ModelCacheSaver.remove_cache(prompt_cache_dir)
+
+        t1 = torch.zeros(1, 10)
+        t2 = torch.zeros(2, 5)[:, 0:1]
+        t3 = torch.zeros(5, 2)
+        s1 = 5
+        s2 = [2, 3]
+
+        t12 = torch.zeros(1, 5)
+        t22 = torch.zeros(2, 5)[:, 0:1]
+        t32 = torch.zeros(5, 2)
+        s12 = 5
+        s22 = [2, 3]
+        self.assertFalse(os.path.exists(prompt_cache_dir))
+        model(t1, t2, t3, s1, s2)
+        self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
+
+        model_match_cache = CacheModel()
+        with forbidden_attr(ModelCacheSaver, '__call__'):
+            with self.assertRaises(AssertionError) as cm:
+                model_match_cache(t12, t22, t32, s12, s22)  # cache hint
+            exception = cm.exception
+            self.assertIn("expected size 5==10, stride 1==1 at dim=1", str(exception))
+
+    def test_aclgraph_cache_dynamic_assert_size_stride(self):
+        class CacheModel(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.cached = torch.npu.npugraph_ex.inference.cache_compile(self._forward, config=config)
+
+            def forward(self, t1, t2, t3, s1, s2):
+                return self.cached(t1, t2, t3, s1, s2)
+
+            def _forward(self, t1, t2, t3, s1, s2):
+                return t1 + s1, t2 + 1, torch.split(t3, s2)
+
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.aclgraph.clone_input = False
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        model = CacheModel()
+
+        prompt_cache_dir = CompiledModel.get_cache_bin(model._forward, config=config)
+        ModelCacheSaver.remove_cache(prompt_cache_dir)
+
+        t1 = torch.zeros(1, 10)
+        t2 = torch.zeros(2, 5)[:, 0:1]
+        t3 = torch.zeros(5, 2)
+        s1 = 5
+        s2 = [2, 3]
+
+        t12 = torch.zeros(2, 5)
+        t22 = torch.zeros(2, 5)[:, 0:1]
+        t32 = torch.zeros(5, 2)
+        s12 = 5
+        s22 = [2, 3]
+        self.assertFalse(os.path.exists(prompt_cache_dir))
+        model(t1, t2, t3, s1, s2)
+        self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
+
+        model_match_cache = CacheModel()
+        with forbidden_attr(ModelCacheSaver, '__call__'):
+            with self.assertRaises(AssertionError) as cm:
+                model_match_cache(t12, t22, t32, s12, s22)  # cache hint
+            exception = cm.exception
+            self.assertIn("expected size 2==1, stride 5==5 at dim=0", str(exception))
+
+    def test_aclgraph_cache_capture_and_replay_keep_inference_input_mutations_true(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, config=config)
+
+            def forward(self, x):
+                return self.cached_prompt(x)
+
+            def prompt(self, x):
+                return self._forward(x)
+
+            def _forward(self, x):
+                x.mul_(2)
+                return x + 1
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.aclgraph.clone_input = False
+        config.experimental_config.keep_inference_input_mutations = True
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        model = Model()
+
+        prompt_cache_dir = CompiledModel.get_cache_bin(model.prompt, config=config)
+        ModelCacheSaver.remove_cache(prompt_cache_dir)
+
+        x_ = torch.randn([3, 2])
+        x = x_.clone()
+
+        self.assertFalse(os.path.exists(prompt_cache_dir))
+        model(x_)
+        self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
+
+        # inference
+        with self.assertLogs(logger, level="DEBUG") as cm:
+            for _ in range(2):
+                output = model(x)
+
+        self.assertTrue(
+            any("The current AclGraph needs to be recaptured" in log for log in cm.output),
+            f"Expected DEBUG 'The current AclGraph needs to be recaptured' "
+            f"not found in logs: {cm.output}"
+        )
+
+    def test_aclgraph_cache_npu_stream_switch_with_tagged_event(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, config=config)
+
+            def forward(self, in1, in2, in3, in4):
+                return self.cached_prompt(in1, in2, in3, in4)
+
+            def prompt(self, in1, in2, in3, in4):
+                return self._forward(in1, in2, in3, in4)
+
+
+            def _forward(self, in1, in2, in3, in4):
+                sub_result = torch.sub(in1, in2)
+                torch.npu.npugraph_ex.ops.npu_tagged_event_record(ext_event1)
+                torch.npu.npugraph_ex.ops.npu_tagged_event_record(ext_event2)
+                with torch.npu.npugraph_ex.scope.npu_stream_switch('2'):
+                    torch.npu.npugraph_ex.ops.npu_tagged_event_wait(ext_event1)
+                    add_result1 = torch.add(in3, in4)
+                    with torch.npu.npugraph_ex.scope.npu_stream_switch('1'):
+                        torch.npu.npugraph_ex.ops.npu_tagged_event_wait(ext_event2)
+                        add_result2 = torch.add(in3, in4)
+                return sub_result, add_result1, add_result2
+
+
+        ext_event1 = torch.npu.npugraph_ex.ops.npu_create_tagged_event(tag="6666")
+        ext_event2 = torch.npu.npugraph_ex.ops.npu_create_tagged_event(tag="7777")
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.aclgraph.clone_input = False
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        model = Model()
+
+        prompt_cache_dir = CompiledModel.get_cache_bin(model.prompt, config=config)
+        ModelCacheSaver.remove_cache(prompt_cache_dir)
+        self.assertFalse(os.path.exists(prompt_cache_dir))
+        x = torch.randn([3, 3])
+        y = torch.randn([3, 3])
+        z = torch.randn([3, 3])
+        w = torch.randn([3, 3])
+
+        model = Model()
+        with self.assertLogs(logger, level="DEBUG") as cm:
+            model(x, y, z, w)
+        self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
+        self.assertTrue(
+            any("with torch.npu.stream" in log for log in cm.output),
+            f"Expected fx_forward DEBUG log 'with torch.npu.stream'"
+            f"not found in logs: {cm.output}"
+        )
+        model2 = Model()
+        model2(x, y, z, w)
+        self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
+
+    def test_aclgraph_cache_closure_vars(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, config=config)
+
+            def forward(self, x, y):
+                return self.cached_prompt(x, y)
+
+            def _forward(self, x, y):
+                x = x + y
+                y = y + float('inf')
+                empty = torch.ops.aten.empty([2, 2])
+                return (x, y, empty)
+
+            def prompt(self, x, y):
+                return self._forward(x, y)
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.aclgraph.clone_input = False
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+
+        model = Model()
+
+        prompt_cache_bin = CompiledModel.get_cache_bin(model.prompt, config=config)
+        ModelCacheSaver.remove_cache(os.path.abspath(os.path.dirname(prompt_cache_bin)))
+
+        x = torch.randn([2, 2])
+        y = torch.randn([2, 2])
+
+        prompt_cache_dir = os.path.abspath(os.path.dirname(prompt_cache_bin))
+
+        self.assertFalse(os.path.exists(prompt_cache_dir))
+        model(x, y)
+        self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
+        model(x, y)
+        self.assertTrue(os.path.exists(prompt_cache_dir))  # not recompile
+
+        model_match_cache = Model()
+        with forbidden_attr(ModelCacheSaver, '__call__'):
+            model_match_cache(x, y)  # cache hint
+            model_match_cache(x, y)  # cache hint
+
+    def test_aclgraph_cache_with_nan(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, config=config)
+
+            def forward(self, x, y):
+                return self.cached_prompt(x, y)
+
+            def _forward(self, x, y):
+                x = x + y
+                y = y + float('nan')
+                empty = torch.ops.aten.empty([2, 2])
+                return (x, y, empty)
+
+            def prompt(self, x, y):
+                return self._forward(x, y)
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.aclgraph.clone_input = False
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+
+        model = Model()
+
+        prompt_cache_bin = CompiledModel.get_cache_bin(model.prompt, config=config)
+        ModelCacheSaver.remove_cache(os.path.abspath(os.path.dirname(prompt_cache_bin)))
+
+        x = torch.randn([2, 2])
+        y = torch.randn([2, 2])
+
+        prompt_cache_dir = os.path.abspath(os.path.dirname(prompt_cache_bin))
+
+        self.assertFalse(os.path.exists(prompt_cache_dir))
+        model(x, y)
+        self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
+        model(x, y)
+        self.assertTrue(os.path.exists(prompt_cache_dir))  # not recompile
+
+        model_match_cache = Model()
+        with forbidden_attr(ModelCacheSaver, '__call__'):
+            model_match_cache(x, y)  # cache hint
+            model_match_cache(x, y)  # cache hint
+
+    def test_aclgraph_static_capture_size_limit_cache(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, config=config)
+
+            def forward(self, input):
+                return self.cached_prompt(input)
+
+            def prompt(self, input):
+                return input + input
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.aclgraph.clone_input = False
+        config.debug.aclgraph.static_capture_size_limit = 1
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        model1 = Model()
+
+        prompt_cache_dir = CompiledModel.get_cache_bin(model1.prompt, config=config)
+        ModelCacheSaver.remove_cache(prompt_cache_dir)
+        self.assertFalse(os.path.exists(prompt_cache_dir))
+
+        with capture_logger() as stdout:
+            model1(torch.randn([3, 2]))
+        self.assertTrue("Success to capture fx_graph" in stdout.getvalue())
+
+        with capture_logger() as stdout:
+            model1(torch.randn([4, 2]))
+        self.assertTrue("static_capture_size_limit reached" in stdout.getvalue())
+
+        with capture_logger() as stdout:
+            model1(torch.randn([3, 2]))
+        # fall back to eager no aclgraph log
+        self.assertTrue("Find captured AclGraph" not in stdout.getvalue())
+        self.assertTrue("Success to capture fx_graph" not in stdout.getvalue())
+
+        self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
+
+    def test_aclgraph_cache_tensor_constant(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, config=config)
+
+            def forward(self, x, y):
+                return self.cached_prompt(x, y)
+
+            def _forward(self, x, y):
+                x = x + y
+                x = torch.maximum(x, torch.tensor(torch.finfo(x.dtype).min, device=x.device))
+                return x
+
+            def prompt(self, x, y):
+                return self._forward(x, y)
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.aclgraph.clone_input = False
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+
+        model = Model()
+
+        prompt_cache_bin = CompiledModel.get_cache_bin(model.prompt, config=config)
+        ModelCacheSaver.remove_cache(os.path.abspath(os.path.dirname(prompt_cache_bin)))
+
+        x = torch.randn([2, 2])
+        y = torch.randn([2, 2])
+
+        prompt_cache_dir = os.path.abspath(os.path.dirname(prompt_cache_bin))
+
+        self.assertFalse(os.path.exists(prompt_cache_dir))
+        model(x, y)
+        self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
+        model(x, y)
+        self.assertTrue(os.path.exists(prompt_cache_dir))  # not recompile
+
+        model_match_cache = Model()
+        with forbidden_attr(ModelCacheSaver, '__call__'):
+            model_match_cache(x, y)  # cache hint
+            model_match_cache(x, y)  # cache hint
+
+    def test_aclgraph_cache_compile_with_static_kernel(self):
+        class StaticKernelModel(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.linear1 = torch.nn.Linear(2, 2)
+                self.linear2 = torch.nn.Linear(2, 2)
+                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, config=config)
+
+            def forward(self, x):
+                return self.cached_prompt(x)
+
+            def _forward(self, x):
+                ln1 = self.linear1(x)
+                ln2 = self.linear2(x)
+                return ln1 + ln2
+
+            def prompt(self, x):
+                return self._forward(x)
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.aclgraph.clone_input = False
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        config.experimental_config.aclgraph._aclnn_static_shape_kernel = True
+        config.experimental_config.aclgraph._aclnn_static_shape_kernel_build_dir = ".."
+        model = StaticKernelModel()
+
+        prompt_cache_bin = CompiledModel.get_cache_bin(model.prompt, config=config)
+        ModelCacheSaver.remove_cache(os.path.abspath(os.path.dirname(prompt_cache_bin)))
+        prompt_cache_dir = os.path.abspath(os.path.dirname(prompt_cache_bin))
+
+        config.experimental_config.aclgraph._aclnn_static_shape_kernel = False
+        model2 = StaticKernelModel()
+        prompt2_cache_bin = CompiledModel.get_cache_bin(model2.prompt, config=config)
+        ModelCacheSaver.remove_cache(os.path.abspath(os.path.dirname(prompt2_cache_bin)))
+        prompt2_cache_dir = os.path.abspath(os.path.dirname(prompt2_cache_bin))
+        self.assertNotEqual(prompt2_cache_dir, prompt_cache_dir,
+                            "Cache bin dir with different config should not be the same.")
+
+        config.experimental_config.aclgraph._aclnn_static_shape_kernel = True
+        model3 = StaticKernelModel()
+        prompt3_cache_bin = CompiledModel.get_cache_bin(model3.prompt, config=config)
+        ModelCacheSaver.remove_cache(os.path.abspath(os.path.dirname(prompt3_cache_bin)))
+        prompt3_cache_dir = os.path.abspath(os.path.dirname(prompt3_cache_bin))
+        self.assertEqual(prompt3_cache_dir, prompt_cache_dir,
+                            "Cache bin dir with same config and same model should be the same.")
+
+    def test_aclgraph_cache_with_record_wait(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, config=config)
+
+            def forward(self, x):
+                return self.cached_prompt(x)
+
+            def prompt(self, x):
+                return self._forward(x)
+
+            def _forward(self, x):
+                mm = torch.mm(x, x)
+                with torch.npu.npugraph_ex.scope.npu_stream_switch('1'):
+                    torch.npu.npugraph_ex.ops.wait([mm])
+                    abs1 = torch.abs(mm)
+                    add1 = torch.add(abs1, 1)
+                with torch.npu.npugraph_ex.scope.npu_stream_switch('2'):
+                    torch.npu.npugraph_ex.ops.wait([mm, abs1])
+                    sub = torch.sub(add1, mm)
+                return sub
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.aclgraph.clone_input = False
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        model = Model()
+
+        prompt_cache_dir = CompiledModel.get_cache_bin(model.prompt, config=config)
+        ModelCacheSaver.remove_cache(prompt_cache_dir)
+        self.assertFalse(os.path.exists(prompt_cache_dir))
+        x = torch.randn([3, 3])
+        model(x)
+        self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
+
+    def test_aclgraph_cache_recompile_with_warning(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.linear1 = torch.nn.Linear(2, 2)
+                self.linear2 = torch.nn.Linear(2, 2)
+                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, config=config)
+
+            def forward(self, x, is_prompt):
+                return self.cached_prompt(x, is_prompt)
+
+            def _forward(self, x, is_prompt):
+                ln1 = self.linear1(x)
+                ln2 = ln1
+                if is_prompt:
+                    ln2 = self.linear2(x)
+                return ln1 + ln2
+
+            def prompt(self, x, is_prompt):
+                return self._forward(x, is_prompt)
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.aclgraph.clone_input = False
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+
+        model = Model()
+
+        prompt_cache_bin = CompiledModel.get_cache_bin(model.prompt, config=config)
+        ModelCacheSaver.remove_cache(os.path.abspath(os.path.dirname(prompt_cache_bin)))
+
+        x = torch.randn([3, 2])
+
+        prompt_cache_dir = os.path.abspath(os.path.dirname(prompt_cache_bin))
+
+        self.assertFalse(os.path.exists(prompt_cache_dir))
+        model(x, True)
+        self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
+        with capture_warnings() as stdout:
+            model(x, False)
+        self.assertFalse(os.path.exists(prompt_cache_dir))  # recompile
+        self.assertTrue(
+            "UserWarning: Skip cache as" in stdout.getvalue(),
+            f"Expect that UserWarning 'UserWarning: Skip cache as'"
+            f"not found in logs: {stdout.getvalue()}"
+        )
+        self.assertTrue(
+            "recompiled, set torch._logging.set_logs(recompiles=True) for details" in stdout.getvalue(),
+            f"Expect that warning 'recompiled, set torch._logging.set_logs(recompiles=True) for details'"
+            f"not found in logs: {stdout.getvalue()}"
+        )
+
+    @unittest.skipIf(torch.__version__ < "2.4.0", "_mark_static_inputs_attr is unsupported when torch < 2.4")
+    def test_aclgraph_cache_compile_with_parameters_in_high_version_of_torch(self):
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.aclgraph.clone_input = False
+        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.linear1 = torch.nn.Linear(2, 2)
+                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, config=config)
+
+            def forward(self, x):
+                return self.cached_prompt(x)
+
+            def _forward(self, x):
+                ln1 = self.linear1(x)
+                ln2 = ln1
+                return ln1 + ln2
+
+            def prompt(self, x):
+                return self._forward(x)
+
+        def check_inputs(inputs):
+            has_parameter = False
+            for _, input in enumerate(inputs):
+                if hasattr(input, "_torchair_is_parameter"):
+                    has_parameter = True
+            assert has_parameter == True, f"expect cachebackend set '_torchair_is_parameter' attr to inputs, but None."
+
+        def decorator(fw_compiler):
+            def wrapper(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor]):
+                ret = fw_compiler(self, gm, example_inputs)
+                check_inputs(example_inputs)
+                return ret
+
+            return wrapper
+
+        CacheBackend.fw_compiler = decorator(CacheBackend.fw_compiler)
+
+        model = Model()
+        prompt_cache_bin = CompiledModel.get_cache_bin(model.prompt, config=config)
+        ModelCacheSaver.remove_cache(os.path.abspath(os.path.dirname(prompt_cache_bin)))
+
+        x = torch.randn([3, 2])
+
+        prompt_cache_dir = os.path.abspath(os.path.dirname(prompt_cache_bin))
+
+        self.assertFalse(os.path.exists(prompt_cache_dir))
+        model(x)
+        self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
+
+    def test_aclgraph_cache_compile_static_kernel_run_eagerly(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.linear1 = torch.nn.Linear(2, 2)
+                self.linear2 = torch.nn.Linear(2, 2)
+                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, config=config)
+
+            def forward(self, x):
+                return self.cached_prompt(x)
+
+            def _forward(self, x):
+                ln1 = self.linear1(x)
+                ln2 = self.linear2(x)
+                return ln1 + ln2
+
+            def prompt(self, x):
+                return self._forward(x)
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.run_eagerly = True
+        config.experimental_config.aclgraph._aclnn_static_shape_kernel = True
+
+        model = Model()
+
+        prompt_cache_bin = CompiledModel.get_cache_bin(model.prompt, config=config)
+        ModelCacheSaver.remove_cache(os.path.abspath(os.path.dirname(prompt_cache_bin)))
+
+        x = torch.randn([3, 2])
+
+        prompt_cache_dir = os.path.abspath(os.path.dirname(prompt_cache_bin))
+
+        self.assertFalse(os.path.exists(prompt_cache_dir))
+        with capture_logger() as stdout:
+            try:
+                result = model(x)
+            except Exception:
+                pass
+        self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
+        self.assertTrue("compile_configs[\"run_eagerly\"] = \"1\"" in stdout.getvalue())
+        self.assertTrue("compile_configs[\"_aclnn_static_shape_kernel\"] = \"1\"" in stdout.getvalue())
+
+if __name__ == '__main__':
+    unittest.main()
