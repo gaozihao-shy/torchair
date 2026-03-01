@@ -9,8 +9,8 @@ from npugraph_ex.core.utils import logger
 logger.setLevel(logging.DEBUG)
 
 class NpuGraphExSt(unittest.TestCase):
-    def __init__(self):
-        super().__init__()
+    def __init__(self, methodName='runTest'):
+        super().__init__(methodName)
 
     def test_force_eager(self):
         class Model(torch.nn.Module):
