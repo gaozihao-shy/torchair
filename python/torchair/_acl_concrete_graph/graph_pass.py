@@ -697,8 +697,17 @@ def replace_core_limit_nodes(gm: torch.fx.GraphModule, config: CompilerConfig):
             enable_core_limit = True
     enable_static_shape_kernel = config.experimental_config.aclgraph._aclnn_static_shape_kernel
     if enable_core_limit and enable_static_shape_kernel:
+<<<<<<< HEAD
         from torch_npu.npu.utils import _is_gte_cann_version
         cann_supports_both = _is_gte_cann_version("9.0.0", module="CANN")
+=======
+        cann_supports_both = False
+        try:
+            from torch_npu.npu.utils import _is_gte_cann_version
+            cann_supports_both = _is_gte_cann_version("9.0.0", module="CANN")
+        except Exception:
+            pass
+>>>>>>> 8ae6e829... kernel
         if not cann_supports_both:
             config.experimental_config.aclgraph._aclnn_static_shape_kernel = False
             warnings.warn('When both static shape kernel and core limit are enabled, '

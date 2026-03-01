@@ -76,6 +76,15 @@ def stub_is_initialized(*args):
     pass
 
 
+def stub_is_gte_cann_version(version, module="CANN"):
+    logger.debug('[Stub] run stub _is_gte_cann_version(version=%s, module=%s), return False.', version, module)
+    return False
+
+
+class StubUtils:
+    _is_gte_cann_version = staticmethod(stub_is_gte_cann_version)
+
+
 @contextlib.contextmanager
 def stub_stream(stream=None):
     """Stub function for stream context manager."""
