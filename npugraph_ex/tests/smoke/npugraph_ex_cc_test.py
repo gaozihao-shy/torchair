@@ -8,7 +8,6 @@ import torch
 import torch_npu
 
 from npugraph_ex.inference._cache_compiler import CompiledModel, ModelCacheSaver, CacheBackend
-from npugraph_ex.configs.compiler_config import CompilerConfig
 
 from torchair_st_utils import capture_logger, capture_warnings
 from torchair_st_stub_aclgraph_utils import forbidden_attr
@@ -27,7 +26,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
                 super().__init__()
                 self.linear1 = torch.nn.Linear(2, 2)
                 self.linear2 = torch.nn.Linear(2, 2)
-                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, config=config)
+                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, options=options)
 
             def forward(self, x):
                 return self.cached_prompt(x)
@@ -40,14 +39,9 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
             def prompt(self, x):
                 return self._forward(x)
 
-        config = CompilerConfig()
-        config.mode = "npugraph_ex"
-        config.debug.aclgraph.clone_input = False
-        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
-
         model = Model()
-
-        prompt_cache_bin = CompiledModel.get_cache_bin(model.prompt, config=config)
+        options = {"clone_input": False, "inplace": False}
+        prompt_cache_bin = CompiledModel.get_cache_bin(model.prompt, options=options)
         ModelCacheSaver.remove_cache(os.path.abspath(os.path.dirname(prompt_cache_bin)))
 
         x = torch.randn([3, 2])
@@ -69,7 +63,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
         class CacheModel(torch.nn.Module):
             def __init__(self):
                 super().__init__()
-                self.cached = torch.npu.npugraph_ex.inference.cache_compile(self._forward, config=config, dynamic=False)
+                self.cached = torch.npu.npugraph_ex.inference.cache_compile(self._forward, options=options, dynamic=False)
 
             def forward(self, t1, t2, t3, s1, s2):
                 return self.cached(t1, t2, t3, s1, s2)
@@ -77,14 +71,9 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
             def _forward(self, t1, t2, t3, s1, s2):
                 return t1 + s1, t2 + 1, torch.split(t3, s2)
 
-
-        config = CompilerConfig()
-        config.mode = "npugraph_ex"
-        config.debug.aclgraph.clone_input = False
-        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
         model = CacheModel()
-
-        prompt_cache_dir = CompiledModel.get_cache_bin(model._forward, config=config, dynamic=False)
+        options = {"clone_input": False, "inplace": False}
+        prompt_cache_dir = CompiledModel.get_cache_bin(model._forward, options=options, dynamic=False)
         ModelCacheSaver.remove_cache(prompt_cache_dir)
 
         t1 = torch.zeros(1, 10)
@@ -113,7 +102,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
         class CacheModel(torch.nn.Module):
             def __init__(self):
                 super().__init__()
-                self.cached = torch.npu.npugraph_ex.inference.cache_compile(self._forward, config=config)
+                self.cached = torch.npu.npugraph_ex.inference.cache_compile(self._forward, options=options)
 
             def forward(self, t1, t2, t3, s1, s2):
                 return self.cached(t1, t2, t3, s1, s2)
@@ -121,14 +110,9 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
             def _forward(self, t1, t2, t3, s1, s2):
                 return t1 + s1, t2 + 1, torch.split(t3, s2)
 
-
-        config = CompilerConfig()
-        config.mode = "npugraph_ex"
-        config.debug.aclgraph.clone_input = False
-        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
         model = CacheModel()
-
-        prompt_cache_dir = CompiledModel.get_cache_bin(model._forward, config=config)
+        options = {"clone_input": False, "inplace": False}
+        prompt_cache_dir = CompiledModel.get_cache_bin(model._forward, options=options)
         ModelCacheSaver.remove_cache(prompt_cache_dir)
 
         t1 = torch.zeros(1, 10)
@@ -157,7 +141,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
         class Model(torch.nn.Module):
             def __init__(self):
                 super().__init__()
-                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, config=config)
+                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, options=options)
 
             def forward(self, x):
                 return self.cached_prompt(x)
@@ -169,14 +153,9 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
                 x.mul_(2)
                 return x + 1
 
-        config = CompilerConfig()
-        config.mode = "npugraph_ex"
-        config.debug.aclgraph.clone_input = False
-        config.experimental_config.keep_inference_input_mutations = True
-        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
         model = Model()
-
-        prompt_cache_dir = CompiledModel.get_cache_bin(model.prompt, config=config)
+        options = {"clone_input": False, "inplace": False}
+        prompt_cache_dir = CompiledModel.get_cache_bin(model.prompt, options=options)
         ModelCacheSaver.remove_cache(prompt_cache_dir)
 
         x_ = torch.randn([3, 2])
@@ -201,7 +180,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
         class Model(torch.nn.Module):
             def __init__(self):
                 super().__init__()
-                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, config=config)
+                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, options=options)
 
             def forward(self, in1, in2, in3, in4):
                 return self.cached_prompt(in1, in2, in3, in4)
@@ -226,13 +205,9 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
         ext_event1 = torch.npu.npugraph_ex.ops.npu_create_tagged_event(tag="6666")
         ext_event2 = torch.npu.npugraph_ex.ops.npu_create_tagged_event(tag="7777")
 
-        config = CompilerConfig()
-        config.mode = "npugraph_ex"
-        config.debug.aclgraph.clone_input = False
-        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
         model = Model()
-
-        prompt_cache_dir = CompiledModel.get_cache_bin(model.prompt, config=config)
+        options = {"clone_input": False, "inplace": False}
+        prompt_cache_dir = CompiledModel.get_cache_bin(model.prompt, options=options)
         ModelCacheSaver.remove_cache(prompt_cache_dir)
         self.assertFalse(os.path.exists(prompt_cache_dir))
         x = torch.randn([3, 3])
@@ -257,7 +232,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
         class Model(torch.nn.Module):
             def __init__(self):
                 super().__init__()
-                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, config=config)
+                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, options=options)
 
             def forward(self, x, y):
                 return self.cached_prompt(x, y)
@@ -271,14 +246,9 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
             def prompt(self, x, y):
                 return self._forward(x, y)
 
-        config = CompilerConfig()
-        config.mode = "npugraph_ex"
-        config.debug.aclgraph.clone_input = False
-        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
-
         model = Model()
-
-        prompt_cache_bin = CompiledModel.get_cache_bin(model.prompt, config=config)
+        options = {"clone_input": False, "inplace": False}
+        prompt_cache_bin = CompiledModel.get_cache_bin(model.prompt, options=options)
         ModelCacheSaver.remove_cache(os.path.abspath(os.path.dirname(prompt_cache_bin)))
 
         x = torch.randn([2, 2])
@@ -301,7 +271,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
         class Model(torch.nn.Module):
             def __init__(self):
                 super().__init__()
-                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, config=config)
+                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, options=options)
 
             def forward(self, x, y):
                 return self.cached_prompt(x, y)
@@ -315,14 +285,9 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
             def prompt(self, x, y):
                 return self._forward(x, y)
 
-        config = CompilerConfig()
-        config.mode = "npugraph_ex"
-        config.debug.aclgraph.clone_input = False
-        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
-
         model = Model()
-
-        prompt_cache_bin = CompiledModel.get_cache_bin(model.prompt, config=config)
+        options = {"clone_input": False, "inplace": False}
+        prompt_cache_bin = CompiledModel.get_cache_bin(model.prompt, options=options)
         ModelCacheSaver.remove_cache(os.path.abspath(os.path.dirname(prompt_cache_bin)))
 
         x = torch.randn([2, 2])
@@ -345,7 +310,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
         class Model(torch.nn.Module):
             def __init__(self):
                 super().__init__()
-                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, config=config)
+                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, options=options)
 
             def forward(self, input):
                 return self.cached_prompt(input)
@@ -353,14 +318,9 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
             def prompt(self, input):
                 return input + input
 
-        config = CompilerConfig()
-        config.mode = "npugraph_ex"
-        config.debug.aclgraph.clone_input = False
-        config.debug.aclgraph.static_capture_size_limit = 1
-        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
         model1 = Model()
-
-        prompt_cache_dir = CompiledModel.get_cache_bin(model1.prompt, config=config)
+        options = {"clone_input": False, "inplace": False, "capture_limit": 1}
+        prompt_cache_dir = CompiledModel.get_cache_bin(model1.prompt, options=options)
         ModelCacheSaver.remove_cache(prompt_cache_dir)
         self.assertFalse(os.path.exists(prompt_cache_dir))
 
@@ -384,7 +344,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
         class Model(torch.nn.Module):
             def __init__(self):
                 super().__init__()
-                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, config=config)
+                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, options=options)
 
             def forward(self, x, y):
                 return self.cached_prompt(x, y)
@@ -397,14 +357,9 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
             def prompt(self, x, y):
                 return self._forward(x, y)
 
-        config = CompilerConfig()
-        config.mode = "npugraph_ex"
-        config.debug.aclgraph.clone_input = False
-        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
-
         model = Model()
-
-        prompt_cache_bin = CompiledModel.get_cache_bin(model.prompt, config=config)
+        options = {"clone_input": False, "inplace": False}
+        prompt_cache_bin = CompiledModel.get_cache_bin(model.prompt, options=options)
         ModelCacheSaver.remove_cache(os.path.abspath(os.path.dirname(prompt_cache_bin)))
 
         x = torch.randn([2, 2])
@@ -429,7 +384,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
                 super().__init__()
                 self.linear1 = torch.nn.Linear(2, 2)
                 self.linear2 = torch.nn.Linear(2, 2)
-                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, config=config)
+                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, options=options)
 
             def forward(self, x):
                 return self.cached_prompt(x)
@@ -442,29 +397,23 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
             def prompt(self, x):
                 return self._forward(x)
 
-        config = CompilerConfig()
-        config.mode = "npugraph_ex"
-        config.debug.aclgraph.clone_input = False
-        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
-        config.experimental_config.aclgraph._aclnn_static_shape_kernel = True
-        config.experimental_config.aclgraph._aclnn_static_shape_kernel_build_dir = ".."
         model = StaticKernelModel()
-
-        prompt_cache_bin = CompiledModel.get_cache_bin(model.prompt, config=config)
+        options = {"clone_input": False, "inplace": False, "static_kernel_compile": True}
+        prompt_cache_bin = CompiledModel.get_cache_bin(model.prompt, options=options)
         ModelCacheSaver.remove_cache(os.path.abspath(os.path.dirname(prompt_cache_bin)))
         prompt_cache_dir = os.path.abspath(os.path.dirname(prompt_cache_bin))
 
-        config.experimental_config.aclgraph._aclnn_static_shape_kernel = False
+        options["static_kernel_compile"] = False
         model2 = StaticKernelModel()
-        prompt2_cache_bin = CompiledModel.get_cache_bin(model2.prompt, config=config)
+        prompt2_cache_bin = CompiledModel.get_cache_bin(model2.prompt, options=options)
         ModelCacheSaver.remove_cache(os.path.abspath(os.path.dirname(prompt2_cache_bin)))
         prompt2_cache_dir = os.path.abspath(os.path.dirname(prompt2_cache_bin))
         self.assertNotEqual(prompt2_cache_dir, prompt_cache_dir,
                             "Cache bin dir with different config should not be the same.")
 
-        config.experimental_config.aclgraph._aclnn_static_shape_kernel = True
+        options["static_kernel_compile"] = True
         model3 = StaticKernelModel()
-        prompt3_cache_bin = CompiledModel.get_cache_bin(model3.prompt, config=config)
+        prompt3_cache_bin = CompiledModel.get_cache_bin(model3.prompt, options=options)
         ModelCacheSaver.remove_cache(os.path.abspath(os.path.dirname(prompt3_cache_bin)))
         prompt3_cache_dir = os.path.abspath(os.path.dirname(prompt3_cache_bin))
         self.assertEqual(prompt3_cache_dir, prompt_cache_dir,
@@ -474,7 +423,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
         class Model(torch.nn.Module):
             def __init__(self):
                 super().__init__()
-                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, config=config)
+                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, options=options)
 
             def forward(self, x):
                 return self.cached_prompt(x)
@@ -493,13 +442,9 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
                     sub = torch.sub(add1, mm)
                 return sub
 
-        config = CompilerConfig()
-        config.mode = "npugraph_ex"
-        config.debug.aclgraph.clone_input = False
-        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
         model = Model()
-
-        prompt_cache_dir = CompiledModel.get_cache_bin(model.prompt, config=config)
+        options = {"clone_input": False, "inplace": False}
+        prompt_cache_dir = CompiledModel.get_cache_bin(model.prompt, options=options)
         ModelCacheSaver.remove_cache(prompt_cache_dir)
         self.assertFalse(os.path.exists(prompt_cache_dir))
         x = torch.randn([3, 3])
@@ -512,7 +457,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
                 super().__init__()
                 self.linear1 = torch.nn.Linear(2, 2)
                 self.linear2 = torch.nn.Linear(2, 2)
-                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, config=config)
+                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, options=options)
 
             def forward(self, x, is_prompt):
                 return self.cached_prompt(x, is_prompt)
@@ -527,14 +472,9 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
             def prompt(self, x, is_prompt):
                 return self._forward(x, is_prompt)
 
-        config = CompilerConfig()
-        config.mode = "npugraph_ex"
-        config.debug.aclgraph.clone_input = False
-        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
-
         model = Model()
-
-        prompt_cache_bin = CompiledModel.get_cache_bin(model.prompt, config=config)
+        options = {"clone_input": False, "inplace": False}
+        prompt_cache_bin = CompiledModel.get_cache_bin(model.prompt, options=options)
         ModelCacheSaver.remove_cache(os.path.abspath(os.path.dirname(prompt_cache_bin)))
 
         x = torch.randn([3, 2])
@@ -560,16 +500,11 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
 
     @unittest.skipIf(torch.__version__ < "2.4.0", "_mark_static_inputs_attr is unsupported when torch < 2.4")
     def test_aclgraph_cache_compile_with_parameters_in_high_version_of_torch(self):
-        config = CompilerConfig()
-        config.mode = "npugraph_ex"
-        config.debug.aclgraph.clone_input = False
-        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
-
         class Model(torch.nn.Module):
             def __init__(self):
                 super().__init__()
                 self.linear1 = torch.nn.Linear(2, 2)
-                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, config=config)
+                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, options=options)
 
             def forward(self, x):
                 return self.cached_prompt(x)
@@ -600,7 +535,8 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
         CacheBackend.fw_compiler = decorator(CacheBackend.fw_compiler)
 
         model = Model()
-        prompt_cache_bin = CompiledModel.get_cache_bin(model.prompt, config=config)
+        options = {"clone_input": False, "inplace": False}
+        prompt_cache_bin = CompiledModel.get_cache_bin(model.prompt, options=options)
         ModelCacheSaver.remove_cache(os.path.abspath(os.path.dirname(prompt_cache_bin)))
 
         x = torch.randn([3, 2])
@@ -617,7 +553,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
                 super().__init__()
                 self.linear1 = torch.nn.Linear(2, 2)
                 self.linear2 = torch.nn.Linear(2, 2)
-                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, config=config)
+                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, options=options)
 
             def forward(self, x):
                 return self.cached_prompt(x)
@@ -630,14 +566,9 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
             def prompt(self, x):
                 return self._forward(x)
 
-        config = CompilerConfig()
-        config.mode = "npugraph_ex"
-        config.debug.run_eagerly = True
-        config.experimental_config.aclgraph._aclnn_static_shape_kernel = True
-
         model = Model()
-
-        prompt_cache_bin = CompiledModel.get_cache_bin(model.prompt, config=config)
+        options = {"force_eager": True, "static_kernel_compile": True}
+        prompt_cache_bin = CompiledModel.get_cache_bin(model.prompt, options=options)
         ModelCacheSaver.remove_cache(os.path.abspath(os.path.dirname(prompt_cache_bin)))
 
         x = torch.randn([3, 2])
