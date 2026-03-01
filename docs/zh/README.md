@@ -20,6 +20,7 @@
 -   [reduce-overhead模式功能](context/reduce-overhead模式功能.md)
     -   [reduce-overhead模式配置](context/reduce-overhead模式配置.md)
     -   [FX Pass配置功能](context/FX-Pass配置功能.md)
+    -   [Cat算子优化功能](context/Cat算子优化功能.md)
     -   [模型编译缓存功能（aclgraph）](context/模型编译缓存功能（aclgraph）.md)
     -   [图内多流表达功能（aclgraph）](context/图内多流表达功能（aclgraph）.md)
     -   [aclgraph间内存复用功能](context/aclgraph间内存复用功能.md)
