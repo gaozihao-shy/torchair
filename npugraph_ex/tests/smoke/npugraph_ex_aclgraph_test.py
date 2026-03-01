@@ -4,8 +4,6 @@ import logging
 import sympy
 
 import torch
-import torch.nn.functional as F
-from torch import fx
 
 from npugraph_ex.core.utils import logger
 
@@ -17,19 +15,19 @@ class NpuGraphExAclGraphTest(unittest.TestCase):
 
     def test_fx_node_shape_analysis(self):
         class Dim:
-            def __init__(self, node: fx.Node):
+            def __init__(self, node: torch.fx.Node):
                 self.node = node
 
             def __repr__(self):
                 return str(self.node.expr)
 
-        def create_placeholder_node(graph, name, expr) -> fx.Node:
+        def create_placeholder_node(graph, name, expr) -> torch.fx.Node:
             node = graph.placeholder(name)
             node.expr = expr
             dim = Dim(node)
             return dim
 
-        graph = fx.Graph()
+        graph = torch.fx.Graph()
         sym_nodes = {}
         sym_int3 = sympy.Integer(3)
         sym_nodes[sym_int3] = create_placeholder_node(graph, "arg0_1", sym_int3)
@@ -117,7 +115,7 @@ class NpuGraphExAclGraphTest(unittest.TestCase):
         ref_out = [ref() for ref in weak_ref_list]
         for idx, ref_i in enumerate(ref_out):
             if isinstance(ref_i, torch.Tensor):
-                cosine_sim_val = F.cosine_similarity(ref_out[idx], ori_list[idx])
+                cosine_sim_val = torch.nn.functional.cosine_similarity(ref_out[idx], ori_list[idx])
                 self.assertTrue(cosine_sim_val.min().item() >= 0.9999)
             else:
                 self.assertTrue(ref_out[idx] == ori_list[idx])
@@ -131,7 +129,7 @@ class NpuGraphExAclGraphTest(unittest.TestCase):
         ref_out = [ref() for ref in weak_ref_list]
         for idx, ref_i in enumerate(ref_out):
             if isinstance(ref_i, torch.Tensor):
-                cosine_sim_val = F.cosine_similarity(ref_out[idx], ori_list[idx])
+                cosine_sim_val = torch.nn.functional.cosine_similarity(ref_out[idx], ori_list[idx])
                 self.assertTrue(cosine_sim_val.min().item() >= 0.9999)
             else:
                 self.assertTrue(ref_out[idx] == ori_list[idx])

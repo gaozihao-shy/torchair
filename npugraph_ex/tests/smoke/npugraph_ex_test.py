@@ -52,6 +52,35 @@ class NpuGraphExTest(unittest.TestCase):
         for i in range(2):
             model(x)
 
+    def test_capture_and_replay_keep_inference_input_mutations_true(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x):
+                x.mul_(2)
+                return x + 1
+
+        model = Model()
+        options = {"clone_input": False}
+        model = torch.compile(model, backend="npugraph_ex", options=options, dynamic=False)
+        x_ = torch.randn([3, 2])
+        x = x_.clone()
+
+        # warm up
+        model(x_)
+
+        # inference
+        with self.assertLogs(logger, level="DEBUG") as cm:
+            for _ in range(2):
+                output = model(x)
+
+        self.assertTrue(
+            any("The current AclGraph needs to be recaptured" in log for log in cm.output),
+            f"Expected DEBUG 'The current AclGraph needs to be recaptured'"
+            f"not found in logs: {cm.output}"
+        )
+
     def test_aclgraph_update(self):
         from npugraph_ex._acl_concrete_graph.acl_graph import _REPLACE_FUNC_MAP, StaticWorkspaceReplaceFunc
         _REPLACE_FUNC_MAP[torch.ops.aten.max_unpool2d.default] = StaticWorkspaceReplaceFunc(
@@ -116,35 +145,6 @@ class NpuGraphExTest(unittest.TestCase):
         with capture_logger() as stdout:
             model(x, y, 1)
         self.assertTrue("Record all created sym expr and fx node" in stdout.getvalue())
-
-    def test_capture_and_replay_keep_inference_input_mutations_true(self):
-        class Model(torch.nn.Module):
-            def __init__(self):
-                super().__init__()
-
-            def forward(self, x):
-                x.mul_(2)
-                return x + 1
-
-        model = Model()
-        options = {"clone_input": False}
-        model = torch.compile(model, backend="npugraph_ex", options=options, dynamic=False)
-        x_ = torch.randn([3, 2])
-        x = x_.clone()
-
-        # warm up
-        model(x_)
-
-        # inference
-        with self.assertLogs(logger, level="DEBUG") as cm:
-            for _ in range(2):
-                output = model(x)
-
-        self.assertTrue(
-            any("The current AclGraph needs to be recaptured" in log for log in cm.output),
-            f"Expected DEBUG 'The current AclGraph needs to be recaptured'"
-            f"not found in logs: {cm.output}"
-        )
 
     def test_dynamic_sym_in_tensor(self):
         class Model(torch.nn.Module):
@@ -785,7 +785,7 @@ class NpuGraphExTest(unittest.TestCase):
             f"Expected DEBUG log 'call_function[target=torch.ops.custom.sin_cos_inplace.default]' in logs: {cm.output}"
         )
 
-    def test_enable_remove_noop_ops_slice_acl(self):
+    def test_enable_remove_noop_ops_slice(self):
         class Model(torch.nn.Module):
             def __init__(self):
                 super().__init__()
@@ -822,7 +822,7 @@ class NpuGraphExTest(unittest.TestCase):
         finally:
             AclConcreteGraph.__call__ = call_bak
 
-    def test_enable_remove_noop_ops_and_eliminate_dead_code_acl(self):
+    def test_enable_remove_noop_ops_and_eliminate_dead_code(self):
         class Model(torch.nn.Module):
             def __init__(self):
                 super().__init__()
@@ -854,7 +854,7 @@ class NpuGraphExTest(unittest.TestCase):
         compiled_model = torch.compile(Model(), backend="npugraph_ex", options={"clone_input": False}, dynamic=True)
         compiled_model(x=torch.randn([2, 2]))
 
-    def test_disable_remove_noop_ops_and_eliminate_dead_code_acl(self):
+    def test_disable_remove_noop_ops_and_eliminate_dead_code(self):
         class Model(torch.nn.Module):
             def __init__(self):
                 super().__init__()
