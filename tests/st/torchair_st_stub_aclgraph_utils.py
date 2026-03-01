@@ -136,7 +136,11 @@ class StubNPUGraph:
     def debug_dump(self, path):
         logger.debug('[Stub] run stub API debug_dump, path=%s.', path)
         pass
+<<<<<<< HEAD
 
+=======
+    
+>>>>>>> 362d8c9e... kernel
     def capture_begin(self, pool=None, capture_error_mode="global"):
         logger.debug('[Stub] run stub API capture_begin with args[].')
         pass
