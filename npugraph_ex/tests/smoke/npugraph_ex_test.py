@@ -1,16 +1,16 @@
-import unittest
+import os
 import logging
-import sympy
+import unittest
 
 import torch
-import torch.nn.functional as F
-from torch import fx
-from torch._dynamo.testing import same
 
 import torch_npu
+
 from torchair_st_utils import capture_logger
 from npugraph_ex.core.utils import logger
+
 logger.setLevel(logging.DEBUG)
+_get_pool_id = None
 
 class NpuGraphExTest(unittest.TestCase):
     def __init__(self, methodName='runTest'):
@@ -32,7 +32,7 @@ class NpuGraphExTest(unittest.TestCase):
         print(out)
         self.assertEqual(out[0, 0].item(), 2)
 
-    def test_aclgraph_capture_and_replay(self):
+    def test_capture_and_replay(self):
         class Model(torch.nn.Module):
             def __init__(self):
                 super().__init__()
@@ -81,7 +81,7 @@ class NpuGraphExTest(unittest.TestCase):
             f"not found in logs: {cm.output}"
         )
 
-    def test_aclgraph_dynamic_sym_in_tensor(self):
+    def test_dynamic_sym_in_tensor(self):
         class Model(torch.nn.Module):
             def __init__(self):
                 super().__init__()
@@ -155,6 +155,294 @@ class NpuGraphExTest(unittest.TestCase):
             any("processing reinplace_input_mutated_ops_pass" in log for log in cm.output),
             f"Expected DEBUG log 'processing reinplace_input_mutated_ops_pass' in logs: {cm.output}"
         )
+
+    def test_disable_reinplace_mutated_input(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x, y):
+                a = x.clone()
+                b = a.add(1)
+                y.mul(3)
+                return b, y
+
+        model = Model()
+        options = {"clone_input": False, "inplace_pass": False, "remove_noop_ops": False}
+        model = torch.compile(model, backend="npugraph_ex", options=options, dynamic=True)
+        x = torch.randn([8, 8])
+        y = torch.randn([8, 8])
+        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
+            model(x, y)
+
+        self.assertTrue(
+            any("call_function[target=torch.ops.aten.add_.Tensor]" in log for log in cm.output),
+            f"Expected DEBUG log 'call_function[target=torch.ops.aten.add_.Tensor]' "
+            f"not found in logs: {cm.output}"
+        )
+
+        self.assertFalse(
+            any("call_function[target=torch.ops.aten.copy_.default]" in log for log in cm.output),
+            f"Expected no DEBUG log 'call_function[target=torch.ops.aten.copy_.default]' "
+            f"not found in logs: {cm.output}"
+        )
+
+    def test_disable_reinplace_inplaceable_ops(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x):
+                x.mul_(2)
+                x.add_(1)
+                return x
+
+        model = Model()
+        options = {"clone_input": False, "inplace_pass": False}
+        model = torch.compile(model, backend="npugraph_ex", options=options, dynamic=True)
+        x = torch.randn([5, 8])
+        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
+            model(x)
+
+        self.assertTrue(
+            any("call_function[target=torch.ops.aten.add_.Tensor]" in log for log in cm.output),
+            f"Expected DEBUG log 'call_function[target=torch.ops.aten.add_.Tensor]' "
+            f"not found in logs: {cm.output}"
+        )
+
+        self.assertTrue(
+            any("call_function[target=torch.ops.aten.mul.Tensor]" in log for log in cm.output),
+            f"Expected DEBUG log 'call_function[target=torch.ops.aten.mul.Tensor]' "
+            f"not found in logs: {cm.output}"
+        )
+
+        # cannot erase copy_ node in this case, need ".out" fx pass, should be optimize in the future.
+        self.assertTrue(
+            any("call_function[target=torch.ops.aten.copy_.default]" in log for log in cm.output),
+            f"Expected DEBUG log 'call_function[target=torch.ops.aten.copy_.default]' "
+            f"not found in logs: {cm.output}"
+        )
+
+    def test_dynamic_output_construct_in_share_memory(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.linear1 = torch.nn.Linear(2, 2)
+
+            def forward(self, input):
+                ln1 = self.linear1(input)
+                # shape of viewed tensor may be changed after reconstructing outputs
+                # will test view of outputs after forward fixing
+                return ln1
+
+        torch._dynamo.reset()
+        x = torch.randn([4, 2])
+
+        # when only one graph, no need reconstruct
+        model1 = Model()
+        options = {"clone_input": False, "inplace_pass": False}
+        model1 = torch.compile(model1, backend="npugraph_ex", options=options, dynamic=True)
+        with capture_logger() as stdout:
+            res1 = model1(x)
+        captured_output = stdout.getvalue()
+        self.assertTrue("When mempool reuse is enabled in fx_graph" in captured_output)
+
+        # second graph with valid output ref, need reconstruct
+        y = torch.randn([5, 2])
+        with capture_logger() as stdout:
+            res1 = model1(y)
+        captured_output = stdout.getvalue()
+        self.assertTrue("After reconstructing fx_graph" in captured_output)  # should be true in real env
+
+        # same graph with valid output ref, no need reconstruct
+        with capture_logger() as stdout:
+            res1 = model1(y)
+        captured_output = stdout.getvalue()
+        self.assertTrue("no need to reconstruct output tensors for" in captured_output)  # should be true in real env
+
+        # same graph with invalid output ref, need reconstruct
+        del res1
+        with capture_logger() as stdout:
+            res1 = model1(y)
+        captured_output = stdout.getvalue()
+        self.assertTrue("After reconstructing fx_graph" in captured_output)
+
+    def test_dynamic_disable_mempool_reuse_in_same_fx(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.linear1 = torch.nn.Linear(2, 2)
+                self.linear2 = torch.nn.Linear(2, 2)
+
+            def forward(self, input, bias):
+                ln1 = self.linear1(input)
+                ln2 = self.linear2(input)
+                return ln1, torch.add(ln2, bias)
+
+        model = Model()
+        options = {"clone_input": False, "inplace_pass": False, "reuse_graph_pool_in_same_fx": False}
+        model = torch.compile(model, backend="npugraph_ex", options=options, dynamic=True)
+        x = torch.randn([3, 2])
+
+        torch._dynamo.reset()
+        with capture_logger() as stdout:
+            model(x, 9.9)
+        captured_output = stdout.getvalue()
+        self.assertTrue("memory pool reuse is disable" in captured_output)
+        self.assertTrue("no mempool reuse in fx_graph" in captured_output)
+
+    def test_dynamic_use_custom_pool(self):
+        class Model1(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.linear1 = torch.nn.Linear(2, 2)
+
+            def forward(self, input):
+                ln1 = self.linear1(input)
+                return ln1
+
+        class Model2(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.linear2 = torch.nn.Linear(2, 2)
+
+            def forward(self, input):
+                ln2 = self.linear2(input)
+                return ln2 + 1
+
+        x = torch.randn([3, 2])
+        y = torch.randn([4, 2])
+        torch._dynamo.reset()
+
+        from npugraph_ex._acl_concrete_graph.acl_graph import AclGraph
+
+        def wrapper_call(func):
+            def wrapper(*args, **kwargs):
+                ret = func(*args, **kwargs)
+
+                assert len(args) > 0
+                acl_graph = args[0]
+                global _get_pool_id
+                _get_pool_id = acl_graph.pool
+                return ret
+
+            return wrapper
+
+        AclGraph.__call__ = wrapper_call(AclGraph.__call__)
+
+        # test no set custom pool, check different pool, and reconstruct outputs
+        model1 = Model1()
+        options = {"clone_input": False, "inplace_pass": False}
+        model1 = torch.compile(model1, backend="npugraph_ex", options=options, dynamic=True)
+        with capture_logger() as stdout:
+            res = model1(x)
+        captured_output = stdout.getvalue()
+        self.assertTrue("When mempool reuse is enabled in" in captured_output)
+
+        with capture_logger() as stdout:
+            res = model1(y)
+        captured_output = stdout.getvalue()
+        self.assertTrue("After reconstructing fx_graph" in captured_output)
+        pool_id1 = _get_pool_id
+
+        model2 = Model2()
+        model2 = torch.compile(model2, backend="npugraph_ex", options=options, dynamic=True)
+        with capture_logger() as stdout:
+            res = model2(x)
+        captured_output = stdout.getvalue()
+        self.assertTrue("When mempool reuse is enabled in" in captured_output)
+
+        with capture_logger() as stdout:
+            res = model2(y)
+        captured_output = stdout.getvalue()
+        self.assertTrue("After reconstructing fx_graph" in captured_output)
+        pool_id2 = _get_pool_id
+
+        self.assertTrue(pool_id1 != pool_id2)
+
+        # test set custom pool, check same pool, and no reconstruct outputs
+        options["use_graph_pool"] = torch.npu.graph_pool_handle()
+
+        model1 = Model1()
+        model1 = torch.compile(model1, backend="npugraph_ex", options=options, dynamic=True)
+        with capture_logger() as stdout:
+            res = model1(x)
+        captured_output = stdout.getvalue()
+        self.assertTrue("no mempool reuse in fx_graph" in captured_output)
+        pool_id1 = _get_pool_id
+
+        model2 = Model2()
+        model2 = torch.compile(model2, backend="npugraph_ex", options=options, dynamic=True)
+        with capture_logger() as stdout:
+            res = model2(x)
+        captured_output = stdout.getvalue()
+        self.assertTrue("no mempool reuse in fx_graph" in captured_output)
+        pool_id2 = _get_pool_id
+
+        self.assertTrue(pool_id1 == pool_id2)
+
+    def test_supported_blocking_env(self):
+        class Model(torch.nn.Module):
+            def forward(self, x):
+                return x + x
+
+        model = Model()
+        options = {"clone_input": False, "inplace_pass": False}
+        model = torch.compile(model, backend="npugraph_ex", options=options, dynamic=False)
+
+        os.environ['ASCEND_LAUNCH_BLOCKING'] = '1'
+        with capture_logger() as stdout:
+            model(torch.randn([4, 2]))
+        self.assertIn("Success to capture fx_graph", stdout.getvalue())
+
+        with capture_logger() as stdout:
+            model(torch.randn([5, 2]))
+        self.assertIn("Success to capture fx_graph", stdout.getvalue())
+        os.environ['ASCEND_LAUNCH_BLOCKING'] = '0'
+
+    def test_static_capture_size_limit(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.linear = torch.nn.Linear(2, 2)
+
+            def forward(self, input):
+                return self.linear(input)
+
+        # test use default static_capture_size_limit, and do not fall back to eager
+        torch._dynamo.reset()
+        model = Model()
+        options = {"clone_input": False, "inplace_pass": False}
+        model1 = torch.compile(model, backend="npugraph_ex", options=options, dynamic=True)
+        with capture_logger() as stdout:
+            model1(torch.randn([3, 2]))
+        self.assertTrue("Success to capture fx_graph" in stdout.getvalue())
+
+        with capture_logger() as stdout:
+            model1(torch.randn([4, 2]))
+        self.assertTrue("Success to capture fx_graph" in stdout.getvalue())
+
+        with capture_logger() as stdout:
+            model1(torch.randn([5, 2]))
+        self.assertTrue("Success to capture fx_graph" in stdout.getvalue())
+
+        # test set custom static_capture_size_limit, and fall back to eager
+        options["capture_limit"] = 1
+        torch._dynamo.reset()
+        model1 = torch.compile(Model(), backend="npugraph_ex", options=options, dynamic=True)
+        with capture_logger() as stdout:
+            model1(torch.randn([3, 2]))
+        self.assertTrue("Success to capture fx_graph" in stdout.getvalue())
+
+        with capture_logger() as stdout:
+            model1(torch.randn([4, 2]))
+        self.assertTrue("static_capture_size_limit reached" in stdout.getvalue())
+
+        with capture_logger() as stdout:
+            model1(torch.randn([3, 2]))
+        # fall back to eager no aclgraph log
+        self.assertTrue("Find captured AclGraph" not in stdout.getvalue())
+        self.assertTrue("Success to capture fx_graph" not in stdout.getvalue())
 
 if __name__ == '__main__':
     unittest.main()
