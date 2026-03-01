@@ -1,8 +1,10 @@
 import unittest
 import logging
+import sympy
 
 import torch
 import torch.nn.functional as F
+from torch import fx
 from torch._dynamo.testing import same
 
 import torch_npu
@@ -102,6 +104,57 @@ class NpuGraphExTest(unittest.TestCase):
         second_model_id = id(model)
         self.assertTrue(first_model_id == second_model_id)
 
+    def test_enable_inplace_pass(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x, y):
+                a = x.clone()
+                b = a.add(1)
+                y.mul_(2)
+                return b, y
+
+        model = Model()
+        options = {"clone_input": False, "inplace_pass": True, "remove_noop_ops": False}
+        model = torch.compile(model, backend="npugraph_ex", options=options, dynamic=True)
+        x = torch.randn([8, 8])
+        y = torch.randn([8, 8])
+        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
+            model(x, y)
+
+        self.assertTrue(
+            any("call_function[target=torch.ops.aten.add_.Tensor]" in log for log in cm.output),
+            f"Expected DEBUG log 'call_function[target=torch.ops.aten.add_.Tensor]' in logs: {cm.output}"
+        )
+
+        self.assertTrue(
+            any("call_function[target=torch.ops.aten.mul_.Tensor]" in log for log in cm.output),
+            f"Expected DEBUG log 'call_function[target=torch.ops.aten.mul_.Tensor]' in logs: {cm.output}"
+        )
+
+    def test_disable_inplace_pass_with_slice(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x):
+                x = x[:2]
+                x.add_(5)
+                x.mul_(7)
+                return x
+
+        model = Model()
+        options = {"clone_input": False, "inplace_pass": False}
+        model = torch.compile(model, backend="npugraph_ex", options=options, dynamic=True)
+        x = torch.randn([8, 8])
+        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
+            model(x)
+
+        self.assertTrue(
+            any("processing reinplace_input_mutated_ops_pass" in log for log in cm.output),
+            f"Expected DEBUG log 'processing reinplace_input_mutated_ops_pass' in logs: {cm.output}"
+        )
 
 if __name__ == '__main__':
     unittest.main()
