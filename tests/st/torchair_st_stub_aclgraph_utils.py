@@ -76,6 +76,15 @@ def stub_is_initialized(*args):
     pass
 
 
+def stub_is_gte_cann_version(version, module="CANN"):
+    logger.debug('[Stub] run stub _is_gte_cann_version(version=%s, module=%s), return False.', version, module)
+    return False
+
+
+class StubUtils:
+    _is_gte_cann_version = staticmethod(stub_is_gte_cann_version)
+
+
 @contextlib.contextmanager
 def stub_stream(stream=None):
     """Stub function for stream context manager."""
@@ -336,6 +345,7 @@ def _stub_npu_dtype_cast_default(self, *args, **kwargs):
 class StubNpu:
     def __init__(self):
         logger.debug('[Stub] new stub module npu.')
+        self.utils = StubUtils
         self.npu_fused_infer_attention_score = stub_fa
         self._npu_fused_infer_attention_score_get_max_workspace = stub_fa
         self.npu_fused_infer_attention_score_v2 = stub_fa
