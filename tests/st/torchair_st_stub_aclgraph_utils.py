@@ -133,6 +133,10 @@ class StubNPUGraph:
         logger.debug('[Stub] new stub class NPUGraph.')
         pass
 
+    def debug_dump(self, path):
+        logger.debug('[Stub] run stub API debug_dump, path=%s.', path)
+        pass
+    
     def capture_begin(self, pool=None, capture_error_mode="global"):
         logger.debug('[Stub] run stub API capture_begin with args[].')
         pass
