@@ -4,7 +4,7 @@ import re
 import sys
 from typing import Tuple, List
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 import torch
 import torch.nn.functional as F
@@ -3290,8 +3290,6 @@ class AclGraphSt(unittest.TestCase):
                 "(type: <class 'str'>) not in optional list [True, False] (type: <class 'bool'>)")
 
     def test_aclgraph_core_limit_with_static_kernel(self):
-        """CANN < 9.0.0：同时开启 core limit 和 static kernel 时应告警并禁用 static kernel。
-        通过 stub 中 stub_is_gte_cann_version 默认返回 False 模拟该场景。"""
         class Model(torch.nn.Module):
             def __init__(self):
                 super().__init__()
@@ -3358,7 +3356,7 @@ class AclGraphSt(unittest.TestCase):
                 f"Expected warning '{target_warning}' found in {messages}"
             )
             self.assertTrue(config.experimental_config.aclgraph._aclnn_static_shape_kernel)
- 
+
     def test_capture_and_recapture_cnt(self):
         class Model(torch.nn.Module):
             def __init__(self):
