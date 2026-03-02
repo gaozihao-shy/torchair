@@ -83,7 +83,21 @@ def convert_npu_moe_distribute_dispatch_v2(
                                    const_expert_num=const_expert_num,
                                    y_dtype=expand_x_dtype)
 
-    expand_x.desc.dtype = ge_dtype_to_ge_proto_dtype(expand_x_dtype)
+    if y_dtype == 296 or y_dtype == 297:
+        dim_num = x.rank
+        bit_shape = []
+        for _ in range(dim_num - 1):
+            bit_shape.append(1)
+        bit_shape.append(2)
+        div_x2 = ge.Cast(ge.Const(bit_shape), dst_dtype = DataType.DT_INT32)
+        y_shape_int4 = ge.Shape(expand_x)
+        y_shape_uint8 = ge.Div(y_shape_int4, div_x2)
+        y_shape_int4_2bit = ge.ConcatV2([y_shape_uint8, ge.Cast(ge.Const([2]), dst_dtype = DataType.DT_INT32)],
+                                        concat_dim = 0, N = 2)
+        expand_x = ge.Bitcast(ge.Reshape(expand_x, y_shape_int4_2bit), type = DataType.DT_UINT8)
+        expand_x = ge.Reshape(expand_x, y_shape_uint8)
+    else:
+        expand_x.desc.dtype = ge_dtype_to_ge_proto_dtype(expand_x_dtype)
 
     dynamic_scales_dtype = DataType.DT_FLOAT
     if quant_mode == 0:
