@@ -2,6 +2,7 @@ import os
 from enum import Enum
 import warnings
 import subprocess
+from typing import Union
 from pathlib import Path
 import datetime
 import hashlib 
@@ -186,7 +187,7 @@ def _merge_and_compile_install(gathered_json_dirs: list[Path], result_root: Path
 
 
 @debug_time(phase_name="[static kernel] merge jump json")
-def _merge_dump_json(gathered_json_dirs: list[Path], result_root: Path) -> Path | None:
+def _merge_dump_json(gathered_json_dirs: list[Path], result_root: Path) -> Union[Path, None]:
     gathered_opcompile_dir = result_root / f"{os.getpid()}_opcompile_gathered"
     try:
         gathered_opcompile_dir.mkdir(exist_ok=True)
@@ -213,7 +214,7 @@ def _merge_dump_json(gathered_json_dirs: list[Path], result_root: Path) -> Path 
     return gathered_opcompile_dir
 
 
-def _get_dumpjson_dir_for_opcompile(result_root: Path, compile_cache_dir=False, rank: int = None) -> None | Path:
+def _get_dumpjson_dir_for_opcompile(result_root: Path, compile_cache_dir=False, rank: int = None) -> Union[None, Path]:
     prefix = _get_log_prefix(rank)
     opcompile_dirs = [d for d in result_root.iterdir() if d.is_dir() and d.name.endswith("_opcompile")]
     if opcompile_dirs:
@@ -261,6 +262,7 @@ def static_compile(result_root: Path, chosen_dir, rank: int = None) -> bool:
         is_gte = torch_npu.npu.utils._is_gte_cann_version("9.0.0", module="CANN")
         if is_gte:
             cmd.extend(["-f", "true"])
+        logger.debug(f"{prefix}the cmd is {cmd}")
         res = subprocess.run(cmd, check=True, capture_output=True, text=True)
         logger.debug(f"{prefix}execute op_compiler, msg: {res.stdout}")
         return True
