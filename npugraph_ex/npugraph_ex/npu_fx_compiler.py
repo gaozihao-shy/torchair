@@ -883,15 +883,6 @@ def _compile_graph_with_aot(gm: torch.fx.GraphModule,
     # 5. Handle Normal Mode (Non-Cache) Specifics
     if not is_cache:
         # 5.1 Joint Graph Strategy (Early Return)
-        if compiler_config.experimental_config.aot_config_enable_joint_graph:
-            joint_compiler = _create_stage_compiler(compiler, "joint")
-            output_loss_index = int(compiler_config.experimental_config.aot_config_output_loss_index.value)
-            return aot_module_simplified_joint(
-                gm, example_inputs,
-                compiler=joint_compiler,
-                decompositions=decompositions,
-                output_loss_index=output_loss_index
-            )
 
         # 5.2 Setup Backward Compiler
         # Normal 模式下，Backward Compiler 基于同一个 NPU Compiler 实例，但标记为 backward phase

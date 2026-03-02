@@ -1,7 +1,6 @@
 import logging
 import types
 import unittest
-import pickle
 from pathlib import Path
 from typing import List, Optional
 from packaging import version
