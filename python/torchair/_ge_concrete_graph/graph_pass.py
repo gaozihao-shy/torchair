@@ -548,3 +548,52 @@ def move_transpose_into_mm(graph: GeGraph):
             remove_transpose_node(*weight_relate_nodes)
             remove_transpose_node(*antiquant_scale_relate_nodes)
             logger.debug('set attr transpose_weight to True in %s.', gmm_node.name)
+
+def move_transpose_after_bitcast(graph: GeGraph):
+    # find all QuantBatchMatmulV3 nodes
+    quantmatmul_nodes = [node for node in graph.op if node.type == "QuantBatchMatmulV3"]
+
+    for quantmatmul_node in quantmatmul_nodes:
+        # check if the 2nd input of is Bitcast
+        if len(quantmatmul_node.input) < 2:
+            continue
+        bitcast_output_name = quantmatmul_node.input[1]
+        if "Bitcast" not in bitcast_output_name:
+            continue
+
+        # find the Bitcast node
+        bitcast_name = bitcast_output_name.split(":")[0]
+        bitcast_node = None
+        for node in graph.op:
+            if node.name == bitcast_name and node.type == "Bitcast":
+                bitcast_node = node
+                break
+        if bitcast_node is None:
+            continue
+
+        # check the input of Bitcast is Transpose
+        if len(bitcast_node.input) < 1:
+            continue
+        transpose_output_name = bitcast_node.input[0]
+        if "Transpose" not in transpose_output_name:
+            continue
+
+        # find the Transpose node
+        transpose_name = transpose_output_name.split(":")[0]
+        transpose_node = None
+        for node in graph.op:
+            if node.name == transpose_name and node.type == "Transpose":
+                transpose_node = node
+                break
+        if transpose_node is None:
+            continue
+
+        # save ori input of Transpose
+        original_transpose_input = transpose_node.input[0]
+
+        # update nodes's input
+        bitcast_node.input[0] = original_transpose_input
+        transpose_node.input[0] = f"{bitcast_node.name}:0"
+        quantmatmul_node.input[1] = f"{transpose_node.name}:0"
+
+    return

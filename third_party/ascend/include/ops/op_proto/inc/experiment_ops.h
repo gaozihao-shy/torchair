@@ -3808,6 +3808,27 @@ REG_OP(DequantSwigluQuant)
     .OP_END_FACTORY_REG(DequantSwigluQuant)
 
 
+REG_OP(FusedQuantMatMul)
+    .INPUT(x1, TensorType({DT_INT8}))
+    .INPUT(x2, TensorType({DT_INT8, DT_INT4}))
+    .OPTIONAL_INPUT(bias, TensorType({DT_INT32}))
+    .OPTIONAL_INPUT(x1_scale, TensorType({DT_FLOAT32}))
+    .OPTIONAL_INPUT(x2_scale, TensorType({DT_UINT64, DT_INT64}))
+    .OPTIONAL_INPUT(y_scale, TensorType({DT_UINT64}))
+    .OPTIONAL_INPUT(x1_offset, TensorType({DT_FLOAT32}))
+    .OPTIONAL_INPUT(x2_offset, TensorType({DT_FLOAT32}))
+    .OPTIONAL_INPUT(y_offset, TensorType({DT_FLOAT32}))
+    .OPTIONAL_INPUT(x2_table, TensorType({DT_INT8}))
+    .OPTIONAL_INPUT(x3, TensorType({DT_FLOAT16, DT_FLOAT32}))
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_INT8}))
+    .REQUIRED_ATTR(dtype, Int)
+    .ATTR(compute_type, Int, -1)
+    .ATTR(transpose_x1, Bool, false)
+    .ATTR(transpose_x2, Bool, false)
+    .ATTR(group_size, Int, -1)
+    .ATTR(fused_op_type, String, "")
+    .OP_END_FACTORY_REG(FusedQuantMatMul)
+
 /**
 * @brief Activation function of SwiGlu with clipping.
 

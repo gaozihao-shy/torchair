@@ -2,6 +2,9 @@ from torchair._ge_concrete_graph.ge_converter.converter_utils import *
 from torchair._utils.check_platform import is_arch35
 from torchair.ge._ge_graph import DataType, torch_dtype_value_to_ge_proto_type, torch_dtype_value_to_ge_type
 
+def generate_perm(dim):
+    """generate perm with tranpose last two dim"""
+    return  list(range(dim-2)) + [dim-1, dim-2]
 
 @register_fx_node_ge_converter(torch.ops.npu.npu_quant_matmul.default)
 def conveter_npu_npu_quant_matmul(
@@ -27,57 +30,37 @@ def conveter_npu_npu_quant_matmul(
                                  Tensor? pertoken_scale=None, Tensor? bias=None,
                                  ScalarType? output_dtype=None) -> Tensor
     """
-    import torch_npu
-
-    if (not is_arch35() and x1.dtype not in [DataType.DT_INT8, DataType.DT_INT32]
-        and x2.dtype not in [DataType.DT_INT8, DataType.DT_INT32]):
-        raise RuntimeError("In soc versions prior to A5, x1 and x2 only supports int8 or int32.")
     if output_dtype is None:
         output_dtype = 1
     dtype = torch_dtype_value_to_ge_type(output_dtype)
 
-    is_a8w4 = x1.dtype == DataType.DT_FLOAT8_E4M3FN and \
-                          (x2_dtype == torch_npu.float4_e2m1fn_x2 or x2.dtype == DataType.DT_FLOAT)
-    need_reshape = (x1.dtype == DataType.DT_INT32 and x2.dtype == DataType.DT_INT32) or \
-                   (x1_dtype is not None and x2_dtype is not None and x1_dtype == torch_npu.float4_e2m1fn_x2) or \
-                   (is_a8w4 and x2.dtype != DataType.DT_FLOAT)
-    if need_reshape:
-        shape_multiples = 2
-        x1_ge_dtype = 0
-        x2_ge_dtype = 0
-        if x1.dtype == DataType.DT_INT32:
-            shape_multiples = 8
-            x1_ge_dtype = DataType.DT_INT4
-            x2_ge_dtype = DataType.DT_INT4
-        else:
-            if x1_dtype is not None:
-                x1_ge_dtype = torch_dtype_value_to_ge_type(x1_dtype)
-            if x2_dtype is not None:
-                x2_ge_dtype = torch_dtype_value_to_ge_type(x2_dtype)
-        perm = [i for i in range(x2.rank)]
-        if(x2.rank < 2):
-            raise RuntimeError("Input x2 dimension can't be less than 2, actual x2 dimension is " + str(x2.rank) + ".")
-        perm[-1], perm[-2] = perm[-2], perm[-1]
-        const_x1 = ge.Const([1] * (x1.rank - 1) + [shape_multiples])
-        const_x2 = ge.Const([1] * (x2.rank - 1) + [shape_multiples])
+    is_1952 = True
+    if is_1952 and x2.dtype == DataType.DT_INT32:
+        perm = generate_perm(x2.rank)
+        trans_x2 = ("Transpose" in x2.tensor)
+        if trans_x2:
+            x2 = ge.Transpose(x2, perm)
+        x2 = ge.Bitcast(x2, type=DataType.DT_INT4, keep_dim=True)
+        if trans_x2:
+            x2 = ge.Transpose(x2, perm)
+
+    if x1.dtype == DataType.DT_INT32 and x2.dtype == DataType.DT_INT32:
+        perm = [1, 0]
+        # 1个INT32数据存储8个有效的INT4数据，数据类型转换后内轴维度放大8倍
+        const_x1 = ge.Const([1] * (x1.rank - 1) + [8])
+        const_x2 = ge.Const([1] * (x2.rank - 1) + [8])
         trans_x2 = x1.symsize[-1] == x2.symsize[-2]
 
-        # A8W4 per-group场景把int64的y_scale转成uint64。 同时，A8W4不需要修改x1的数据类型
-        if is_a8w4:
-            if pertoken_scale is None and y_scale is not None and y_scale.dtype == DataType.DT_INT64:
-                y_scale = ge.Bitcast(y_scale, type=DataType.DT_UINT64)
-                trans_x2 = x1.symsize[-1] == (x2.symsize[-2] * 2)
-        else:
-            shape_x1 = ge.Shape(x1)
-            shape_x1 = ge.Mul(shape_x1, const_x1)
-            x1 = ge.Bitcast(x1, type=x1_ge_dtype)
-            x1 = ge.Reshape(x1, shape_x1)
+        shape_x1 = ge.Shape(x1)
+        shape_x1 = ge.Mul(shape_x1, const_x1)
+        x1 = ge.Bitcast(x1, type=DataType.DT_INT4)
+        x1 = ge.Reshape(x1, shape_x1)
 
         if trans_x2:
             x2 = ge.Transpose(x2, perm)
         shape_x2 = ge.Shape(x2)
         shape_x2 = ge.Mul(shape_x2, const_x2)
-        x2 = ge.Bitcast(x2, type=x2_ge_dtype)
+        x2 = ge.Bitcast(x2, type=DataType.DT_INT4)
         x2 = ge.Reshape(x2, shape_x2)
         if trans_x2:
             x2 = ge.Transpose(x2, perm)
