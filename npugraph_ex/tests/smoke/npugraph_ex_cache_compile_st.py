@@ -40,7 +40,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
             def prompt(self, x):
                 return self._forward(x)
 
-        options = {"clone_input": False, "inplace": False}
+        options = {"clone_input": False, "inplace_pass": False}
         model = Model()
 
         config = CompilerConfig()
@@ -75,7 +75,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
             def _forward(self, t1, t2, t3, s1, s2):
                 return t1 + s1, t2 + 1, torch.split(t3, s2)
 
-        options = {"clone_input": False, "inplace": False}
+        options = {"clone_input": False, "inplace_pass": False}
         model = CacheModel()
 
         config = CompilerConfig()
@@ -117,7 +117,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
             def _forward(self, t1, t2, t3, s1, s2):
                 return t1 + s1, t2 + 1, torch.split(t3, s2)
 
-        options = {"clone_input": False, "inplace": False}
+        options = {"clone_input": False, "inplace_pass": False}
         model = CacheModel()
 
         config = CompilerConfig()
@@ -163,7 +163,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
                 x.mul_(2)
                 return x + 1
 
-        options = {"clone_input": False, "inplace": False}
+        options = {"clone_input": False, "inplace_pass": False}
         model = Model()
 
         config = CompilerConfig()
@@ -218,7 +218,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
         ext_event1 = torch.npu.npugraph_ex.ops.npu_create_tagged_event(tag="6666")
         ext_event2 = torch.npu.npugraph_ex.ops.npu_create_tagged_event(tag="7777")
 
-        options = {"clone_input": False, "inplace": False}
+        options = {"clone_input": False, "inplace_pass": False}
         model = Model()
 
         config = CompilerConfig()
@@ -262,7 +262,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
             def prompt(self, x, y):
                 return self._forward(x, y)
 
-        options = {"clone_input": False, "inplace": False}
+        options = {"clone_input": False, "inplace_pass": False}
         model = Model()
 
         config = CompilerConfig()
@@ -304,7 +304,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
             def prompt(self, x, y):
                 return self._forward(x, y)
 
-        options = {"clone_input": False, "inplace": False}
+        options = {"clone_input": False, "inplace_pass": False}
         model = Model()
 
         config = CompilerConfig()
@@ -340,7 +340,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
             def prompt(self, input):
                 return input + input
 
-        options = {"clone_input": False, "inplace": False, "capture_limit": 1}
+        options = {"clone_input": False, "inplace_pass": False, "capture_limit": 1}
         model1 = Model()
 
         config = CompilerConfig()
@@ -382,7 +382,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
             def prompt(self, x, y):
                 return self._forward(x, y)
 
-        options = {"clone_input": False, "inplace": False}
+        options = {"clone_input": False, "inplace_pass": False}
         model = Model()
 
         config = CompilerConfig()
@@ -425,7 +425,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
             def prompt(self, x):
                 return self._forward(x)
 
-        options = {"clone_input": False, "inplace": False, "static_kernel_compile": True}
+        options = {"clone_input": False, "inplace_pass": False, "static_kernel_compile": True}
         model = StaticKernelModel()
 
         config = CompilerConfig()
@@ -475,7 +475,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
                     sub = torch.sub(add1, mm)
                 return sub
 
-        options = {"clone_input": False, "inplace": False}
+        options = {"clone_input": False, "inplace_pass": False}
         model = Model()
 
         config = CompilerConfig()
@@ -508,7 +508,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
             def prompt(self, x, is_prompt):
                 return self._forward(x, is_prompt)
 
-        options = {"clone_input": False, "inplace": False}
+        options = {"clone_input": False, "inplace_pass": False}
         model = Model()
 
         config = CompilerConfig()
@@ -573,7 +573,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
 
         CacheBackend.fw_compiler = decorator(CacheBackend.fw_compiler)
 
-        options = {"clone_input": False, "inplace": False}
+        options = {"clone_input": False, "inplace_pass": False}
         model = Model()
 
         config = CompilerConfig()
