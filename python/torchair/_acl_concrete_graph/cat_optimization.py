@@ -1,23 +1,31 @@
-from typing import List, Optional, Tuple, Any
+from typing import List, Optional, Tuple, Any, Union
+
+import operator as op_mod
 
 import torch
 from torch.fx import GraphModule
 from torchair.core.utils import logger
 from torchair._utils.graph_utils import debug_compare_fx_graphs
+from torchair._acl_concrete_graph.acl_graph import (
+    is_constant,
+    is_sym,
+    have_sym_in_meta,
+    construct_fx_node_shape,
+)
 
 
-def _to_serializable(value: Any) -> Any:
-    if isinstance(value, torch.SymInt):
-        return int(value)
-    if isinstance(value, torch.SymFloat):
-        return float(value)
-    if isinstance(value, torch.SymBool):
-        return bool(value)
-    if isinstance(value, torch.device):
-        return str(value)
-    if isinstance(value, (list, tuple, torch.Size)):
-        return [_to_serializable(v) for v in value]
-    return value
+def _build_sym_inputs_from_placeholders(gm: GraphModule) -> dict:
+    """
+    Build symbol -> placeholder mapping. When all SymInts come from model inputs
+    (e.g. arg0_1: Sym(s77), arg1_1: Sym(s27)), we can use placeholders to replace them.
+    """
+    sym_inputs = {}
+    for node in gm.graph.nodes:
+        if node.op == 'placeholder' and 'val' in node.meta:
+            val = node.meta['val']
+            if is_sym(val):
+                sym_inputs[val.node.expr] = node
+    return sym_inputs
 
 
 def _get_out_variant(op_target) -> Optional[Any]:
@@ -63,12 +71,45 @@ def _validate_cat_node(cat_node: torch.fx.Node) -> Tuple[bool, Optional[str]]:
     return True, None
 
 
+def _add_sym_or_int(gm: GraphModule, a: Union[int, torch.fx.Node], b: Union[int, torch.fx.Node], insert_after: Optional[torch.fx.Node] = None) -> Union[int, torch.fx.Node]:
+    """Add two values; if both int return int, else create add node."""
+    if is_constant(a) and is_constant(b):
+        return int(a) + int(b)
+    if insert_after is not None:
+        with gm.graph.inserting_after(insert_after):
+            return gm.graph.call_function(op_mod.add, args=(a, b))
+    return gm.graph.call_function(op_mod.add, args=(a, b))
+
+
 def _create_slice_node(gm: GraphModule, output_tensor: torch.fx.Node,
-                       offset: int, size: int) -> torch.fx.Node:
-    """Create slice node at dim=0."""
+                       offset: Union[int, torch.fx.Node], size: Union[int, torch.fx.Node],
+                       insert_after: Optional[torch.fx.Node] = None) -> torch.fx.Node:
+    """Create slice node at dim=0. offset and size can be int or fx.Node for symbolic."""
+    if is_constant(offset) and is_constant(size):
+        end = int(offset) + int(size)
+        if insert_after is not None:
+            with gm.graph.inserting_after(insert_after):
+                return gm.graph.call_function(
+                    torch.ops.aten.slice.Tensor,
+                    args=(output_tensor, 0, offset, end)
+                )
+        return gm.graph.call_function(
+            torch.ops.aten.slice.Tensor,
+            args=(output_tensor, 0, offset, end)
+        )
+    
+    if insert_after is not None:
+        with gm.graph.inserting_after(insert_after):
+            add_node = gm.graph.call_function(op_mod.add, args=(offset, size))
+        with gm.graph.inserting_after(add_node):
+            return gm.graph.call_function(
+                torch.ops.aten.slice.Tensor,
+                args=(output_tensor, 0, offset, add_node)
+            )
+    add_node = gm.graph.call_function(op_mod.add, args=(offset, size))
     return gm.graph.call_function(
         torch.ops.aten.slice.Tensor,
-        args=(output_tensor, 0, offset, offset + size)
+        args=(output_tensor, 0, offset, add_node)
     )
 
 
@@ -107,8 +148,39 @@ def optimize_cat_with_out_tensor(gm: GraphModule, config=None) -> GraphModule:
         output_meta = cat_node.meta['val']
         logger.debug(f"Optimizing {cat_node.name} ({len(tensors)} inputs)")
 
-        cat_stream = cat_node.meta.get('stream_label')
+        sym_inputs = _build_sym_inputs_from_placeholders(gm) if have_sym_in_meta(output_meta) else {}
         first_input = tensors[0]
+        if have_sym_in_meta(output_meta):
+            with gm.graph.inserting_before(first_input):
+                output_shape = tuple(construct_fx_node_shape(
+                    list(output_meta.shape), sym_inputs, id(gm)
+                ))
+        else:
+            output_shape = output_meta.shape
+
+        sizes_resolved = []
+        for input_node in tensors:
+            if len(input_node.args) == 0:
+                break
+            input_tensor = input_node.args[0]
+            if not isinstance(input_tensor, torch.fx.Node):
+                break
+            input_meta = input_tensor.meta.get('val')
+            if input_meta is None:
+                break
+            size = input_meta.shape[0]
+            if is_constant(size):
+                sizes_resolved.append(int(size))
+            elif sym_inputs:
+                with gm.graph.inserting_before(first_input):
+                    size_node = construct_fx_node_shape([size], sym_inputs, id(gm))[0]
+                sizes_resolved.append(size_node)
+            else:
+                break
+        if len(sizes_resolved) != len(tensors):
+            continue
+
+        cat_stream = cat_node.meta.get('stream_label')
         with gm.graph.inserting_before(first_input):
             if cat_stream is not None:
                 gm.graph.call_function(
@@ -117,10 +189,10 @@ def optimize_cat_with_out_tensor(gm: GraphModule, config=None) -> GraphModule:
                 )
             output_tensor = gm.graph.call_function(
                 torch.ops.aten.empty.memory_format,
-                args=(_to_serializable(output_meta.shape),),
+                args=(output_shape,),
                 kwargs={
                     'dtype': output_meta.dtype,
-                    'device': _to_serializable(output_meta.device),
+                    'device': output_meta.device,
                     'pin_memory': False,
                     'memory_format': None
                 }
@@ -130,26 +202,29 @@ def optimize_cat_with_out_tensor(gm: GraphModule, config=None) -> GraphModule:
 
         output_tensor.meta['stream_label'] = cat_stream
 
-        offset = 0
+        offsets = [0]
+        last_offset_node = output_tensor
+        for i in range(1, len(tensors)):
+            prev_offset = offsets[-1]
+            size = sizes_resolved[i - 1]
+            if is_constant(prev_offset) and is_constant(size):
+                offsets.append(int(prev_offset) + int(size))
+            else:
+                with gm.graph.inserting_after(last_offset_node):
+                    offset_node = gm.graph.call_function(op_mod.add, args=(prev_offset, size))
+                offsets.append(offset_node)
+                last_offset_node = offset_node
+
         replacement_map = {}
-        node_to_idx = {node: idx for idx, node in enumerate(gm.graph.nodes)}
-        output_idx = node_to_idx.get(output_tensor, -1)
+        last_inserted_node = last_offset_node
         for i, input_node in enumerate(tensors):
-            input_meta = input_node.meta.get('val')
-            if input_meta is None:
-                logger.warning(f"Input node {input_node.name} missing metadata")
-                continue
-            insert_after = input_node
-            insert_idx = node_to_idx.get(insert_after, -1)
-            if insert_idx >= 0 and output_idx >= 0 and insert_idx < output_idx:
-                insert_after = output_tensor
-            size = _to_serializable(input_meta.shape[0])
-            with gm.graph.inserting_after(insert_after):
-                slice_node = _create_slice_node(gm, output_tensor, offset, size)
+            size = sizes_resolved[i]
+            offset = offsets[i]
+            slice_node = _create_slice_node(gm, output_tensor, offset, size, last_inserted_node)
             with gm.graph.inserting_after(slice_node):
                 out_op_node = _create_out_op_node(gm, input_node, slice_node)
             replacement_map[input_node] = out_op_node
-            offset += size
+            last_inserted_node = out_op_node
 
         for old_node, new_node in replacement_map.items():
             old_node.replace_all_uses_with(new_node)
