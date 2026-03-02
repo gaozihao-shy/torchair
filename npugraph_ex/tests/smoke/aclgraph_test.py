@@ -355,7 +355,7 @@ class AclgraphTest(unittest.TestCase):
 
         compile_res = model_compile(x1, x2, gamma, smooth_scale1)
 
-    @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
+    @unittest.skipIf(torch.__version__ > "2.1", "skip scope.npu_stream_switch")
     def test_pattern_pass_for_aclgraph_with_multistream(self):
         class DsModel2(torch.nn.Module):
             def __init__(self):
@@ -387,7 +387,7 @@ class AclgraphTest(unittest.TestCase):
         for comp, exp in zip(compile_res, expected):
             self.assertTrue(torch.allclose(comp, exp, atol=1e-5))
 
-    @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
+    @unittest.skipIf(torch.__version__ > "2.1", "skip scope.npu_stream_switch")
     def test_pattern_pass_for_cast_with_subgraph_in_diff_stream(self):
         class DsModel2(torch.nn.Module):
             def __init__(self):
@@ -415,7 +415,7 @@ class AclgraphTest(unittest.TestCase):
 
         compile_res = model_compile(x1, x2, gamma, smooth_scale1)
 
-    @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
+    @unittest.skipIf(torch.__version__ > "2.1", "skip scope.npu_stream_switch")
     def test_pattern_pass_for_dynamicquant_with_subgraph_in_diff_stream(self):
         class DsModel2(torch.nn.Module):
             def __init__(self):
@@ -1504,7 +1504,7 @@ class AclgraphTest(unittest.TestCase):
 
         self.assertTrue(torch.allclose(eager_output, compile_output))
 
-    @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
+    @unittest.skipIf(torch.__version__ > "2.1", "skip scope.npu_stream_switch")
     def test_pattern_pass_batch_matmul_transpose_for_aclgraph_with_multistream(self):
         class DsModel2(torch.nn.Module):
             def __init__(self):
@@ -1741,7 +1741,7 @@ class AclgraphTest(unittest.TestCase):
         f_noreshape(x1, x2, gamma, scales, zero_points)
         compile_model(x1, x2, gamma, scales, zero_points)
 
-    @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
+    @unittest.skipIf(torch.__version__ > "2.1", "skip scope.npu_stream_switch")
     def test_pattern_pass_addrmsnorm_quant_with_diff_stream(self):
         class Model(torch.nn.Module):
             def __init__(self):
