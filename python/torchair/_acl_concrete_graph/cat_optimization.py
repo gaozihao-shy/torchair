@@ -71,16 +71,6 @@ def _validate_cat_node(cat_node: torch.fx.Node) -> Tuple[bool, Optional[str]]:
     return True, None
 
 
-def _add_sym_or_int(gm: GraphModule, a: Union[int, torch.fx.Node], b: Union[int, torch.fx.Node], insert_after: Optional[torch.fx.Node] = None) -> Union[int, torch.fx.Node]:
-    """Add two values; if both int return int, else create add node."""
-    if is_constant(a) and is_constant(b):
-        return int(a) + int(b)
-    if insert_after is not None:
-        with gm.graph.inserting_after(insert_after):
-            return gm.graph.call_function(op_mod.add, args=(a, b))
-    return gm.graph.call_function(op_mod.add, args=(a, b))
-
-
 def _create_slice_node(gm: GraphModule, output_tensor: torch.fx.Node,
                        offset: Union[int, torch.fx.Node], size: Union[int, torch.fx.Node],
                        insert_after: Optional[torch.fx.Node] = None) -> torch.fx.Node:
