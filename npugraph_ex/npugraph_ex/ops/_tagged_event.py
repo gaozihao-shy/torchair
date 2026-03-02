@@ -139,7 +139,7 @@ def _npu_tagged_event_record(event: torch.npu.Event):
     if tag is None:
         raise AssertionError(
             "call npu_tagged_event_record failed while event tag is None, please use "
-            "npugraph_ex.ops.npu_create_tagged_tagged_event(tag: str) to create event then do event record!")
+            "npu_create_tagged_tagged_event(tag: str) to create event then do event record!")
     return torch.ops.air.tagged_event_record(tag)
 
 
@@ -148,7 +148,7 @@ def _npu_tagged_event_wait(event: torch.npu.Event):
     if tag is None:
         raise AssertionError(
             "call npu_tagged_event_wait failed while event tag is None, please use "
-            "npugraph_ex.ops.npu_create_tagged_tagged_event(tag: str) to create event then do event wait!")
+            "npu_create_tagged_tagged_event(tag: str) to create event then do event wait!")
     return torch.ops.air.tagged_event_wait(tag)
 
 

@@ -1,5 +1,3 @@
-from typing import List
-
 import torch
 from torch.fx.node import has_side_effect
 
@@ -37,16 +35,3 @@ if not hasattr(torch.ops.air, "wait"):
     @torch.library.impl(lib, "wait", "Meta")
     def wait_meta(tensors):
         return None
-
-
-def _wait(tensors: List[torch.Tensor]):
-    if tensors is None or len(tensors) == 0:
-        raise ValueError("npugraph_ex.ops.wait() requires at least one tensor input")
-    for tensor in tensors:
-        if not isinstance(tensor, torch.Tensor):
-            raise ValueError("arguments of npugraph_ex.ops.wait() must be torch.Tensor")
-    return torch.ops.air.wait(tensors)
-
-
-def _record():
-    return torch.ops.air.record()   

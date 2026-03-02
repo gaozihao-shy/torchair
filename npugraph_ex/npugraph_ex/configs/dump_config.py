@@ -35,12 +35,6 @@ class _DataDumpConfig(NpuBaseConfig):
 
     def as_dict(self):
         dump_option = {}
-        if self.dump_config_path.value is not None:
-            dump_option['ge_dump_with_acl_config'] = self.dump_config_path.value
-        dump_option['aclgraph.enableDump'] = '1'
-        dump_option['aclgraph.dumpPath'] = self.full_path()
-        dump_option['aclgraph.dumpStage'] = self.data_dump_stage.value
-
         if self.enable_dump:
             dump_option['aclgraph.enableDump'] = '1'
             dump_option['aclgraph.dumpPath'] = self.full_path()

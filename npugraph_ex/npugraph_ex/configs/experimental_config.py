@@ -14,8 +14,6 @@ class _ExperimentalConfig(NpuBaseConfig):
         self.keep_inference_input_mutations = OptionValue(True, [True, False])
         self.frozen_parameter = OptionValue(False, [True, False])
         self.npu_fx_pass = OptionValue(False, [True, False])
-        self.aot_config_enable_joint_graph = OptionValue(False, [True, False])
-        self.aot_config_output_loss_index = OptionValue(0, None)
         self.remove_noop_ops = OptionValue(True, [True, False])
         self.pattern_fusion_pass = OptionValue(True, [True, False])
         self.aclgraph = _AclGraphExperimentalConfig()

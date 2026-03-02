@@ -16,6 +16,7 @@ def register_joint_graph_pass(name):
 
 @init_once_fakemode
 def lazy_init():
+    import npugraph_ex._utils.npu_fx_passes.joint_graph_passes
     logger.info(f'Enable npu joint graph passes: {list(registered_joint_graph_passes.keys())}')
     for _, joint_graph_pass in registered_joint_graph_passes.items():
         joint_graph_pass()
