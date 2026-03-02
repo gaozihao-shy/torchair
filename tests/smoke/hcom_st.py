@@ -443,7 +443,7 @@ class HcomTest(unittest.TestCase):
         dist.destroy_process_group()
 
     @classmethod
-    def test_with_group(rank, world_size, init_pg, dynamic, results):
+    def _test_with_group(cls, rank, world_size, init_pg, dynamic, results):
         HcomTest._test_broadcast(rank, world_size, init_pg, dynamic, results, use_group=True)
 
     @classmethod
@@ -778,9 +778,9 @@ class HcomTest(unittest.TestCase):
 
     def test_broadcast_with_group(self):
         world_size = 2
-        self.assertTrue(self._test_multiprocess(HcomTest.test_with_group,
+        self.assertTrue(self._test_multiprocess(HcomTest._test_with_group,
                                                 HcomTest._init_dist_hccl_with_patch, world_size, True))
-        self.assertTrue(self._test_multiprocess(HcomTest.test_with_group,
+        self.assertTrue(self._test_multiprocess(HcomTest._test_with_group,
                                                 HcomTest._init_dist_hccl_with_patch, world_size, False))
 
     def test_allgather_in_tensor_uneven(self):
