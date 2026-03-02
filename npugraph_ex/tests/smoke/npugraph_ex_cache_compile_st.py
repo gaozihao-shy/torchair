@@ -27,7 +27,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
                 super().__init__()
                 self.linear1 = torch.nn.Linear(2, 2)
                 self.linear2 = torch.nn.Linear(2, 2)
-                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, {"options": options})
+                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, options=options)
 
             def forward(self, x):
                 return self.cached_prompt(x)
@@ -67,7 +67,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
         class CacheModel(torch.nn.Module):
             def __init__(self):
                 super().__init__()
-                self.cached = torch.npu.npugraph_ex.inference.cache_compile(self._forward, {"options": options}, dynamic=False)
+                self.cached = torch.npu.npugraph_ex.inference.cache_compile(self._forward, options=options, dynamic=False)
 
             def forward(self, t1, t2, t3, s1, s2):
                 return self.cached(t1, t2, t3, s1, s2)
@@ -109,7 +109,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
         class CacheModel(torch.nn.Module):
             def __init__(self):
                 super().__init__()
-                self.cached = torch.npu.npugraph_ex.inference.cache_compile(self._forward, {"options": options})
+                self.cached = torch.npu.npugraph_ex.inference.cache_compile(self._forward, options=options)
 
             def forward(self, t1, t2, t3, s1, s2):
                 return self.cached(t1, t2, t3, s1, s2)
@@ -151,7 +151,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
         class Model(torch.nn.Module):
             def __init__(self):
                 super().__init__()
-                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, {"options": options})
+                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, options=options)
 
             def forward(self, x):
                 return self.cached_prompt(x)
@@ -193,7 +193,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
         class Model(torch.nn.Module):
             def __init__(self):
                 super().__init__()
-                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, {"options": options})
+                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, options=options)
 
             def forward(self, in1, in2, in3, in4):
                 return self.cached_prompt(in1, in2, in3, in4)
@@ -248,7 +248,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
         class Model(torch.nn.Module):
             def __init__(self):
                 super().__init__()
-                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, {"options": options})
+                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, options=options)
 
             def forward(self, x, y):
                 return self.cached_prompt(x, y)
@@ -290,7 +290,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
         class Model(torch.nn.Module):
             def __init__(self):
                 super().__init__()
-                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, {"options": options})
+                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, options=options)
 
             def forward(self, x, y):
                 return self.cached_prompt(x, y)
@@ -332,7 +332,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
         class Model(torch.nn.Module):
             def __init__(self):
                 super().__init__()
-                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, {"options": options})
+                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, options=options)
 
             def forward(self, input):
                 return self.cached_prompt(input)
@@ -369,7 +369,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
         class Model(torch.nn.Module):
             def __init__(self):
                 super().__init__()
-                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, {"options": options})
+                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, options=options)
 
             def forward(self, x, y):
                 return self.cached_prompt(x, y)
@@ -412,7 +412,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
                 super().__init__()
                 self.linear1 = torch.nn.Linear(2, 2)
                 self.linear2 = torch.nn.Linear(2, 2)
-                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, {"options": options})
+                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, options=options)
 
             def forward(self, x):
                 return self.cached_prompt(x)
@@ -456,7 +456,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
         class Model(torch.nn.Module):
             def __init__(self):
                 super().__init__()
-                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, {"options": options})
+                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, options=options)
 
             def forward(self, x):
                 return self.cached_prompt(x)
@@ -493,7 +493,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
                 super().__init__()
                 self.linear1 = torch.nn.Linear(2, 2)
                 self.linear2 = torch.nn.Linear(2, 2)
-                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, {"options": options})
+                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, options=options)
 
             def forward(self, x, is_prompt):
                 return self.cached_prompt(x, is_prompt)
@@ -543,7 +543,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
             def __init__(self):
                 super().__init__()
                 self.linear1 = torch.nn.Linear(2, 2)
-                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, {"options": options})
+                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, options=options)
 
             def forward(self, x):
                 return self.cached_prompt(x)
@@ -595,7 +595,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
                 super().__init__()
                 self.linear1 = torch.nn.Linear(2, 2)
                 self.linear2 = torch.nn.Linear(2, 2)
-                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, {"options": options})
+                self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, options=options)
 
             def forward(self, x):
                 return self.cached_prompt(x)
