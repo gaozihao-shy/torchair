@@ -269,9 +269,6 @@ class CompiledModel:
             from npugraph_ex.npu_fx_compiler import _compile_py_code
             ge_mod = _compile_py_code(self.compiled_fx.py_code)
             ge_kernel = getattr(ge_mod, 'kernel')
-            if hasattr(ge_mod, '_update_ge_cache_dir'):
-                ge_update_cache_dir = getattr(ge_mod, '_update_ge_cache_dir')
-                ge_update_cache_dir(cache_dir)
 
         parameters = self._get_used_params(model, func)
 
@@ -410,8 +407,7 @@ class ModelCacheSaver:
         self.cache_dir = os.path.realpath(os.path.dirname(cache_bin))
         self.compiled_model = CompiledModel(func)
         self.name = self.compiled_model.name
-        extend_config = {"ge.graph_compiler_cache_dir": self.cache_dir} if ge_cache else {}
-        cache_backend = CacheBackend(config, self, decompositions=decompositions, extend_config=extend_config)
+        cache_backend = CacheBackend(config, self, decompositions=decompositions, extend_config={})
         self.compiled_func = torch.compile(func, backend=cache_backend, fullgraph=True, dynamic=dynamic)
 
         self._code_id = None
@@ -587,10 +583,6 @@ def cache_compile(func, *, config: Optional[CompilerConfig] = None, backend: Opt
             _validate_owner(cache_dir)
         except PermissionError as e:
             raise ValueError(f"Cache dir {cache_dir} must be owned by the current user ") from e
-
-    if config is not None and ge_cache:
-        if config.mode.value in ["reduce-overhead", "npugraph_ex"]:
-            logger.warning_once(f"Ge_cache will not take effect when config.mode is set to {config.mode.value}.")
 
     # Lazy trigger cache load and determine the cache directory by distributed global_rank
     return LazyCompiledModel(func, config=config, dynamic=dynamic, cache_dir=cache_dir, global_rank=global_rank,
