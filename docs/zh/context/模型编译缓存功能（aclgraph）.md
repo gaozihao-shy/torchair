@@ -204,7 +204,8 @@ torch.compile是一种即时编译器（Just-In-Time compiler），成图首次�
         \$\{cache\_dir\}默认为“.torchair\_cache”（若无会新建，请确保有读写权限），\$\{work\_dir\}为当前工作目录，\$\{model\_info\}为模型信息，\$\{func\}为封装的func函数。reduce-overhead模式下，\$\{model\_info\}里会自动增加"**aclgraphcache**"关键词。
 
         > **说明：** 
-        >若编译缓存的模型涉及多机多卡，缓存路径包含集合通信相关的world\_size以及global\_rank信息，路径为\$\{work\_dir\}/\$\{cache\_dir\}/\$\{model\_info\}/world\$\{world\_size\}global\_rank\$\{global\_rank\}/\$\{func\}/。
+        >- 若编译缓存的模型涉及多机多卡，缓存路径包含集合通信相关的world\_size以及global\_rank信息，路径为\$\{work\_dir\}/\$\{cache\_dir\}/\$\{model\_info\}/world\$\{world\_size\}global\_rank\$\{global\_rank\}/\$\{func\}/。
+        >- 若同时启用了[静态Kernel编译配置](静态Kernel编译配置.md)功能，但未启用[run-eagerly](run-eagerly功能.md)功能，则func函数缓存文件路径下将同步缓存静态Kernel编译的产物。
 
 4.  再次执行脚本，验证模型启动时间。
 
