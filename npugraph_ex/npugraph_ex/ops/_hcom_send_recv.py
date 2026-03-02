@@ -5,7 +5,7 @@ import torch.distributed.distributed_c10d as c10d
 from torch.fx.node import has_side_effect
 from torch._C._distributed_c10d import ProcessGroup
 
-from ._lib import npu_define_lib
+from ._npu_define_lib import npu_define_lib
 
 
 # added the 'shape' parameter because dynamic shape is not supported

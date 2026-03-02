@@ -4,7 +4,7 @@ import torch
 import torch.distributed.distributed_c10d as c10d
 from torch._decomp import register_decomposition
 
-from ._lib import npu_define_lib
+from ._npu_define_lib import npu_define_lib
 
 op_allgather = npu_define_lib.define(
     "allgather(Tensor[] tensor_list,Tensor input, str tag, int[] ranks, int group_size) -> Tensor[]")

@@ -3,7 +3,7 @@ from typing import List
 import torch
 import torch.distributed.distributed_c10d as c10d
 
-from ._lib import npu_define_lib
+from ._npu_define_lib import npu_define_lib
 
 
 op_broadcast = npu_define_lib.define(
