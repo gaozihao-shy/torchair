@@ -189,6 +189,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
             f"not found in logs: {cm.output}"
         )
 
+    @unittest.skipIf(torch.__version__ > "2.1", "skip ops.npu_tagged_event_record")
     def test_aclgraph_cache_npu_stream_switch_with_tagged_event(self):
         class Model(torch.nn.Module):
             def __init__(self):
@@ -452,6 +453,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
         self.assertEqual(prompt3_cache_dir, prompt_cache_dir,
                             "Cache bin dir with same config and same model should be the same.")
 
+    @unittest.skipIf(torch.__version__ > "2.1", "skip scope.npu_stream_switch")
     def test_aclgraph_cache_with_record_wait(self):
         class Model(torch.nn.Module):
             def __init__(self):
