@@ -8,6 +8,7 @@ import torch_npu
 from torch._subclasses.fake_tensor import FakeTensorMode
 
 import npugraph_ex
+from npugraph_ex._acl_concrete_graph import replace_stream_event
 from npugraph_ex.configs.compiler_config import CompilerConfig
 from npugraph_ex.configs.npugraphex_config import _process_kwargs_options
 from npugraph_ex.core.utils import logger
@@ -43,7 +44,7 @@ class AclgraphTest(unittest.TestCase):
         self.optimize_fx_bak = npugraph_ex.npu_fx_compiler._optimize_fx
         if not hasattr(torch.npu, "fake_record_stream"):
             patch_dynamo()
-        npugraph_ex._acl_concrete_graph.replace_stream_event.GraphCounter.set_graph_id(-1)
+        replace_stream_event.GraphCounter.set_graph_id(-1)
         return super().setUp()
 
     def tearDown(self) -> None:
