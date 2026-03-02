@@ -39,8 +39,9 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
             def prompt(self, x):
                 return self._forward(x)
 
-        model = Model()
         options = {"clone_input": False, "inplace": False}
+        model = Model()
+
         config = CompilerConfig()
         config.debug.aclgraph.clone_input = False
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
@@ -74,8 +75,9 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
             def _forward(self, t1, t2, t3, s1, s2):
                 return t1 + s1, t2 + 1, torch.split(t3, s2)
 
-        model = CacheModel()
         options = {"clone_input": False, "inplace": False}
+        model = CacheModel()
+
         config = CompilerConfig()
         config.debug.aclgraph.clone_input = False
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
@@ -116,8 +118,9 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
             def _forward(self, t1, t2, t3, s1, s2):
                 return t1 + s1, t2 + 1, torch.split(t3, s2)
 
-        model = CacheModel()
         options = {"clone_input": False, "inplace": False}
+        model = CacheModel()
+
         config = CompilerConfig()
         config.debug.aclgraph.clone_input = False
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
@@ -162,8 +165,9 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
                 x.mul_(2)
                 return x + 1
 
-        model = Model()
         options = {"clone_input": False, "inplace": False}
+        model = Model()
+
         config = CompilerConfig()
         config.debug.aclgraph.clone_input = False
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
@@ -217,8 +221,9 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
         ext_event1 = torch.npu.npugraph_ex.ops.npu_create_tagged_event(tag="6666")
         ext_event2 = torch.npu.npugraph_ex.ops.npu_create_tagged_event(tag="7777")
 
-        model = Model()
         options = {"clone_input": False, "inplace": False}
+        model = Model()
+
         config = CompilerConfig()
         config.debug.aclgraph.clone_input = False
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
@@ -261,8 +266,9 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
             def prompt(self, x, y):
                 return self._forward(x, y)
 
-        model = Model()
         options = {"clone_input": False, "inplace": False}
+        model = Model()
+
         config = CompilerConfig()
         config.debug.aclgraph.clone_input = False
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
@@ -303,8 +309,9 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
             def prompt(self, x, y):
                 return self._forward(x, y)
 
-        model = Model()
         options = {"clone_input": False, "inplace": False}
+        model = Model()
+
         config = CompilerConfig()
         config.debug.aclgraph.clone_input = False
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
@@ -339,8 +346,9 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
             def prompt(self, input):
                 return input + input
 
-        model1 = Model()
         options = {"clone_input": False, "inplace": False, "capture_limit": 1}
+        model1 = Model()
+
         config = CompilerConfig()
         config.debug.aclgraph.clone_input = False
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
@@ -382,8 +390,9 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
             def prompt(self, x, y):
                 return self._forward(x, y)
 
-        model = Model()
         options = {"clone_input": False, "inplace": False}
+        model = Model()
+
         config = CompilerConfig()
         config.debug.aclgraph.clone_input = False
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
@@ -425,8 +434,9 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
             def prompt(self, x):
                 return self._forward(x)
 
-        model = StaticKernelModel()
         options = {"clone_input": False, "inplace": False, "static_kernel_compile": True}
+        model = StaticKernelModel()
+
         config = CompilerConfig()
         config.debug.aclgraph.clone_input = False
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
@@ -476,8 +486,9 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
                     sub = torch.sub(add1, mm)
                 return sub
 
-        model = Model()
         options = {"clone_input": False, "inplace": False}
+        model = Model()
+
         config = CompilerConfig()
         config.debug.aclgraph.clone_input = False
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
@@ -509,8 +520,9 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
             def prompt(self, x, is_prompt):
                 return self._forward(x, is_prompt)
 
-        model = Model()
         options = {"clone_input": False, "inplace": False}
+        model = Model()
+
         config = CompilerConfig()
         config.debug.aclgraph.clone_input = False
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
@@ -574,8 +586,9 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
 
         CacheBackend.fw_compiler = decorator(CacheBackend.fw_compiler)
 
-        model = Model()
         options = {"clone_input": False, "inplace": False}
+        model = Model()
+
         config = CompilerConfig()
         config.debug.aclgraph.clone_input = False
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
@@ -609,8 +622,9 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
             def prompt(self, x):
                 return self._forward(x)
 
-        model = Model()
         options = {"force_eager": True, "static_kernel_compile": True}
+        model = Model()
+
         config = CompilerConfig()
         config.debug.run_eagerly = True
         config.experimental_config.aclgraph._aclnn_static_shape_kernel = True

@@ -637,6 +637,19 @@ def compile_fx(options: dict = None):
     _process_kwargs_options(compiler_config, options)
     return _NpuFxCompiler(compiler_config)
 
+def get_compiler(compiler_config: CompilerConfig = None):
+    """
+    Retrieves the NPU compiler instance.
+
+    Args:
+        compiler_config (CompilerConfig, optional): Compiler configuration. Defaults to None.
+
+    Returns:
+        _NpuFxCompiler: NPU compiler instance.
+    """
+    if compiler_config is None:
+        compiler_config = CompilerConfig()
+    return _NpuFxCompiler(compiler_config)
 
 def _npu_joint_graph_passes(graph):
     from torch._inductor.fx_passes.joint_graph import joint_graph_passes
