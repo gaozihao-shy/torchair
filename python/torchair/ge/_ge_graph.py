@@ -82,6 +82,7 @@ class Format(Enum):
     FORMAT_FRACTAL_NZ_C0_2 = 52
     FORMAT_FRACTAL_NZ_C0_4 = 53
     FORMAT_FRACTAL_NZ_C0_8 = 54
+    FORMAT_FRACTAL_NZ_C0_64 = 55
 
     __module__ = "torchair.ge"
 

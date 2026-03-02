@@ -22,6 +22,10 @@ m.define("npu_dequant_swiglu_quant(Tensor x, *, Tensor? weight_scale=None, Tenso
           bool activate_left=False, int quant_mode=0, int? dst_type=None, int? round_mode=None, \
           int? activate_dim=None, int swiglu_mode=0, float clamp_limit=7.0, float glu_alpha=1.702, \
           float glu_bias=1.0) -> (Tensor, Tensor)")
+m.define("npu_fused_quant_matmul(Tensor x1, Tensor x2, Tensor scale, *, Tensor? offset=None, \
+          Tensor? pertoken_scale=None, Tensor? bias=None, Tensor? x3=None, str fused_op_type='', \
+          int? output_dtype=None, int? x1_dtype=None, int? x2_dtype=None, int? pertoken_scale_dtype=None, \
+          int? scale_dtype=None, int? x3_dtype=None, int[]? group_sizes=None, Tensor? y_scale=None) -> Tensor")
 
 
 @impl(m, "npu_tome_merge", "PrivateUse1")
@@ -34,6 +38,78 @@ def plug_npu_tome_merge(
 ):
     return token_a, token_b, arg_max
 
+TORCH_DTYPE_MAP = {
+    torch.float16: 5,
+    torch.bfloat16: 15,
+    torch.float32: 6,
+    torch.float8_e5m2: 23,
+    torch.float8_e4m3fn: 24,
+    torch.bits8: 21,
+    torch.int8: 1,
+    torch.int32: 3,
+}
+
+TORCH_DTYPE_ENUM_VALUE_TO_SCALAR_TYPE_MAP = {
+    0: torch.uint8,
+    1: torch.int8,
+    2: torch.int16,
+    3: torch.int32,
+    4: torch.int64,
+    5: torch.float16,
+    6: torch.float32,
+    7: torch.float64,
+    8: torch.complex32,
+    9: torch.complex64,
+    10: torch.complex128,
+    11: torch.bool,
+    12: torch.qint8,
+    13: torch.quint8,
+    14: torch.qint32,
+    15: torch.bfloat16,
+    16: torch.quint4x2,
+    21: torch.bits8,
+    23: torch.float8_e5m2,
+    24: torch.float8_e4m3fn,
+    285: torch.uint8,  # torch_npu.int4 use torch.uint8
+    290: torch.uint8,  # torch_npu.hifloat8 use torch.uint8
+    291: torch.float8_e5m2,
+    292: torch.float8_e4m3fn,
+    296: torch.uint8,  # torch_npu.float4_e2m1fn_x2 use torch.uint8
+    297: torch.uint8,  # torch_npu.float4_e1m2fn_x2 use torch.uint8
+}
+
+
+TORCH_NPU_DTYPE_TO_STRING_MAP = {
+    290: "torch_npu.hifloat8",
+    293: "torch_npu.float8_e8m0fnu",
+    296: "torch_npu.float4_e2m1fn_x2",
+    297: "torch_npu.float4_e1m2fn_x2",
+}
+
+@impl(m, "npu_fused_quant_matmul", "Meta")
+def npu_fused_quant_matmul_meta(x1, x2, scale, *, offset=None, pertoken_scale=None, bias=None, x3=None,
+                          fused_op_type='', output_dtype=None, x1_dtype=None, x2_dtype=None,
+                          pertoken_scale_dtype=None, scale_dtype=None, x3_dtype=None, group_sizes=None, y_scale=None):
+    INT4_IN_INT32 = 8
+    is_a8w4_int = x1.dtype == torch.int8 and x2.dtype == torch.int32
+    if not is_a8w4_int:
+        raise RuntimeError("fused_quant_matmul only support a8w4.")
+    dim_list = []
+
+    dimm = x1.size(x1.din() - 2)
+    dimn = x2.size(x2.dim() - 1) * INT4_IN_INT32
+    dim_list.append(dimm)
+    dim_list.append(dimn)
+    transpose_x2 = False
+    if bias is not None:
+        raise RuntimeError("fused_quant_matmul not support bias.")
+
+    tensor_dtype = torch.int8
+    if output_dtype is not None:
+        tensor_dtype = TORCH_DTYPE_ENUM_VALUE_TO_SCALAR_TYPE_MAP.get(output_dtype)
+        if tensor_dtype is None or (tensor_dtype not in TORCH_DTYPE_MAP.keys() and tensor_dtype != torch.uint8):
+            raise RuntimeError("Not supported output dtype is " + npu_dtype_to_str(output_dtype))
+    return shape_long.new_empty(tuple(dim_list), dtype=tensor_dtype, device=x1.device)
 
 @impl(m, "npu_tome_merge", "Meta")
 def npu_tome_merge_meta(token_a, token_b, topk_indice, arg_max, top_rate=0.5):
