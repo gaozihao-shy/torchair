@@ -438,9 +438,9 @@ class ModelCacheSaver:
         extend_config = {"ge.graph_compiler_cache_dir": self.cache_dir} if ge_cache else {}
 
         if config.mode.value in ["reduce-overhead", "npugraph_ex"] and config.experimental_config.aclgraph._aclnn_static_shape_kernel:
-            from torch_npu.utils.collect_env import get_cann_version
+            import torch_npu
             extend_config["_aclnn_static_shape_kernel.use_cache_compile"] = "1"
-            extend_config["_aclnn_static_shape_kernel.cann_version"] = get_cann_version()
+            extend_config["_aclnn_static_shape_kernel.cann_version"] = torch_npu.npu.utils.get_cann_version()
             extend_config["_aclnn_static_shape_kernel.compile_cache_dir"] = self.cache_dir
             extend_config["_aclnn_static_shape_kernel.deterministic"] = "1" if torch.are_deterministic_algorithms_enabled() else "0"
 

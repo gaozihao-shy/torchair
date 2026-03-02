@@ -283,7 +283,7 @@ def _check_for_load_run_pkg(cached_cann_version, compile_cache_dir, cached_deter
         return False
 
     import torch_npu
-    current_version = torch_npu.utils.collect_env.get_cann_version()
+    current_version = torch_npu.npu.utils.get_cann_version()
     if current_version != cached_cann_version:
         warnings.warn(
             f"There is a mismatch between the cached CANN version {cached_cann_version} and the current CANN version {current_version}, "
