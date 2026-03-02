@@ -80,14 +80,14 @@ _stub_is_gte_cann_version_override = None
 
 
 def stub_is_gte_cann_version(version, module="CANN"):
-    if _stub_is_gte_cann_version_override is not None:
-        return _stub_is_gte_cann_version_override(version, module)
     logger.debug('[Stub] run stub _is_gte_cann_version(version=%s, module=%s), return False.', version, module)
-    return False
+    return True
 
 
 class StubUtils:
-    _is_gte_cann_version = staticmethod(stub_is_gte_cann_version)
+    def __init__(self):
+        logger.debug('[Stub] new stub module utils.')
+        self._is_gte_cann_version = stub_is_gte_cann_version
 
 
 @contextlib.contextmanager
