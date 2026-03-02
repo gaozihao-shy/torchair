@@ -9,6 +9,7 @@ import torch_npu
 
 from npugraph_ex.inference._cache_compiler import CompiledModel, ModelCacheSaver, CacheBackend
 from npugraph_ex.configs.compiler_config import CompilerConfig
+from npugraph_ex.configs.npugraphex_config import _process_kwargs_options
 from torchair_st_utils import capture_logger, capture_warnings
 from torchair_st_stub_aclgraph_utils import forbidden_attr
 
@@ -43,8 +44,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
         model = Model()
 
         config = CompilerConfig()
-        config.debug.aclgraph.clone_input = False
-        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        _process_kwargs_options(config, {"options": options})
         prompt_cache_bin = CompiledModel.get_cache_bin(model.prompt, config=config)
         ModelCacheSaver.remove_cache(os.path.abspath(os.path.dirname(prompt_cache_bin)))
 
@@ -79,8 +79,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
         model = CacheModel()
 
         config = CompilerConfig()
-        config.debug.aclgraph.clone_input = False
-        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        _process_kwargs_options(config, {"options": options})
         prompt_cache_dir = CompiledModel.get_cache_bin(model._forward, config=config, dynamic=False)
         ModelCacheSaver.remove_cache(prompt_cache_dir)
 
@@ -122,8 +121,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
         model = CacheModel()
 
         config = CompilerConfig()
-        config.debug.aclgraph.clone_input = False
-        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        _process_kwargs_options(config, {"options": options})
         prompt_cache_dir = CompiledModel.get_cache_bin(model._forward, config=config)
         ModelCacheSaver.remove_cache(prompt_cache_dir)
 
@@ -169,8 +167,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
         model = Model()
 
         config = CompilerConfig()
-        config.debug.aclgraph.clone_input = False
-        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        _process_kwargs_options(config, {"options": options})
         prompt_cache_dir = CompiledModel.get_cache_bin(model.prompt, config=config)
         ModelCacheSaver.remove_cache(prompt_cache_dir)
 
@@ -225,8 +222,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
         model = Model()
 
         config = CompilerConfig()
-        config.debug.aclgraph.clone_input = False
-        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        _process_kwargs_options(config, {"options": options})
         prompt_cache_dir = CompiledModel.get_cache_bin(model.prompt, config=config)
         ModelCacheSaver.remove_cache(prompt_cache_dir)
         self.assertFalse(os.path.exists(prompt_cache_dir))
@@ -270,8 +266,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
         model = Model()
 
         config = CompilerConfig()
-        config.debug.aclgraph.clone_input = False
-        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        _process_kwargs_options(config, {"options": options})
         prompt_cache_bin = CompiledModel.get_cache_bin(model.prompt, config=config)
         ModelCacheSaver.remove_cache(os.path.abspath(os.path.dirname(prompt_cache_bin)))
 
@@ -313,8 +308,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
         model = Model()
 
         config = CompilerConfig()
-        config.debug.aclgraph.clone_input = False
-        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        _process_kwargs_options(config, {"options": options})
         prompt_cache_bin = CompiledModel.get_cache_bin(model.prompt, config=config)
         ModelCacheSaver.remove_cache(os.path.abspath(os.path.dirname(prompt_cache_bin)))
 
@@ -350,9 +344,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
         model1 = Model()
 
         config = CompilerConfig()
-        config.debug.aclgraph.clone_input = False
-        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
-        config.debug.aclgraph.static_capture_size_limit = 1
+        _process_kwargs_options(config, {"options": options})
         prompt_cache_dir = CompiledModel.get_cache_bin(model1.prompt, config=config)
         ModelCacheSaver.remove_cache(prompt_cache_dir)
         self.assertFalse(os.path.exists(prompt_cache_dir))
@@ -394,8 +386,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
         model = Model()
 
         config = CompilerConfig()
-        config.debug.aclgraph.clone_input = False
-        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        _process_kwargs_options(config, {"options": options})
         prompt_cache_bin = CompiledModel.get_cache_bin(model.prompt, config=config)
         ModelCacheSaver.remove_cache(os.path.abspath(os.path.dirname(prompt_cache_bin)))
 
@@ -438,9 +429,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
         model = StaticKernelModel()
 
         config = CompilerConfig()
-        config.debug.aclgraph.clone_input = False
-        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
-        config.experimental_config.aclgraph._aclnn_static_shape_kernel = True
+        _process_kwargs_options(config, {"options": options})
         prompt_cache_bin = CompiledModel.get_cache_bin(model.prompt, config=config)
         ModelCacheSaver.remove_cache(os.path.abspath(os.path.dirname(prompt_cache_bin)))
         prompt_cache_dir = os.path.abspath(os.path.dirname(prompt_cache_bin))
@@ -490,8 +479,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
         model = Model()
 
         config = CompilerConfig()
-        config.debug.aclgraph.clone_input = False
-        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        _process_kwargs_options(config, {"options": options})
         prompt_cache_dir = CompiledModel.get_cache_bin(model.prompt, config=config)
         ModelCacheSaver.remove_cache(prompt_cache_dir)
         self.assertFalse(os.path.exists(prompt_cache_dir))
@@ -524,8 +512,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
         model = Model()
 
         config = CompilerConfig()
-        config.debug.aclgraph.clone_input = False
-        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        _process_kwargs_options(config, {"options": options})
         prompt_cache_bin = CompiledModel.get_cache_bin(model.prompt, config=config)
         ModelCacheSaver.remove_cache(os.path.abspath(os.path.dirname(prompt_cache_bin)))
 
@@ -590,8 +577,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
         model = Model()
 
         config = CompilerConfig()
-        config.debug.aclgraph.clone_input = False
-        config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        _process_kwargs_options(config, {"options": options})
         prompt_cache_bin = CompiledModel.get_cache_bin(model.prompt, config=config)
         ModelCacheSaver.remove_cache(os.path.abspath(os.path.dirname(prompt_cache_bin)))
 
@@ -626,8 +612,7 @@ class NpuGraphExCacheCompileTest(unittest.TestCase):
         model = Model()
 
         config = CompilerConfig()
-        config.debug.run_eagerly = True
-        config.experimental_config.aclgraph._aclnn_static_shape_kernel = True
+        _process_kwargs_options(config, {"options": options})
         prompt_cache_bin = CompiledModel.get_cache_bin(model.prompt, config=config)
         ModelCacheSaver.remove_cache(os.path.abspath(os.path.dirname(prompt_cache_bin)))
 
