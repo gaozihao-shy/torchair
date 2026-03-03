@@ -431,8 +431,8 @@ def _valid_graph(graph_module):
                 super_kernel_scope_stack.append(node)
             elif str(node.target) == "npu.super_kernel_scope_end.default":  
                 if not super_kernel_scope_stack:
-                    raise RuntimeError(f"When you call the torch.npu.super_kernel_scope_begin operator: {node.name}, "
-                                       f"you must first call the torch.npu.super_kernel_scope_end, as they must be called in pairs. "
+                    raise RuntimeError(f"When you call the torch.npu.super_kernel_scope_end operator: {node.name}, "
+                                       f"you must first call the torch.npu.super_kernel_scope_begin, as they must be called in pairs. "
                                        f"Please check your code or your post_grad_custom_pre_pass post_grad_custom_post_pass!"
                                        f"This error may also occur in a Dynamo graph break scenario.")                
 
