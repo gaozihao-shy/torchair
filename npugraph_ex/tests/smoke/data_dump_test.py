@@ -25,7 +25,7 @@ class DataDumpTest(unittest.TestCase):
         input1 = torch.randn(2, 2, dtype=torch.float16).npu()
 
         npu_mode = Network()
-        npu_mode = torch.compile(npu_mode, backend="npugraph_ex", options = {"dump_tensor_data": True})
+        npu_mode = torch.compile(npu_mode, backend="npugraph_ex", options={"dump_tensor_data": True})
         npu_mode(input0, input1)
         torch.npu.synchronize()
         from pathlib import Path
@@ -57,7 +57,7 @@ class DataDumpTest(unittest.TestCase):
         input1 = torch.randn(2, 2, dtype=torch.float16).npu()
 
         npu_mode = Network()
-        npu_mode = torch.compile(npu_mode, backend="npugraph_ex", options = {"dump_tensor_data": True})
+        npu_mode = torch.compile(npu_mode, backend="npugraph_ex", options={"dump_tensor_data": True})
         npu_mode(input0, input1)
         torch.npu.synchronize()
         from pathlib import Path

@@ -60,11 +60,11 @@ class AclgraphTest(unittest.TestCase):
 
         a = torch.randn(2, 3, device="npu:1")
         res = test_func(a)
-        self.assertTrue(res.device == torch.device("npu:1"))
+        self.assertEqual(res.device, torch.device("npu:1"))
 
         b = torch.randn(4, 3, device="npu:1")
         res = test_func(b)
-        self.assertTrue(res.device == torch.device("npu:1"))
+        self.assertEqual(res.device, torch.device("npu:1"))
 
     def assert_pattern_pass(self, graph_after, check_exist):
         fusion_cast_op_found_after = False
@@ -749,7 +749,7 @@ class AclgraphTest(unittest.TestCase):
             x1 = x1.reshape([1, -1, 16])
             x2 = x2.reshape([1, -1, 16])
             y, _, xOut = torch_npu.npu_add_rms_norm(x1, x2, gamma)
-            yOut = torch_npu.npu_quantize(y, scales, zero_points, out_dtype, axis=-1, div_mode = div_mode)
+            yOut = torch_npu.npu_quantize(y, scales, zero_points, out_dtype, axis=-1, div_mode=div_mode)
             return yOut, xOut
 
         def f_use(x1, x2, gamma, scales, zero_points):
@@ -820,6 +820,7 @@ class AclgraphTest(unittest.TestCase):
     def test_pattern_pass_addrmsnorm_quant_skip_duplicates(self):
         def f(x1, x2):
             return x1 + x2
+
         def search_fn(x1, x2, gamma, scales, zero_points, epsilon, dtype):
             y, _, x_out = torch.ops.npu.npu_add_rms_norm.default(x1, x2, gamma, epsilon)
             y_out = torch.ops.npu.npu_quantize.default(y, scales, zero_points=zero_points, dtype=dtype, axis=-1)
@@ -1175,6 +1176,7 @@ def patch_dynamo():
 
     def patch_variable_builder():
         original_warp = torch._dynamo.variables.builder.VariableBuilder._wrap
+
         def _patch_wrapper(self, value):
             if isinstance(value, torch.npu.Event):
                 self.install_guards(torch._dynamo.guards.GuardBuilder.ID_MATCH)

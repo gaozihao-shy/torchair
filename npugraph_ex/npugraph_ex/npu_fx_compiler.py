@@ -537,7 +537,6 @@ class _NpuFxCompiler:
 
         return self._get_compiled_gm(gm, example_inputs)
 
-
     def _get_compiled_gm(self, gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor]):
         """
         Internal method to generate the compiled graph module.
@@ -637,6 +636,7 @@ def compile_fx(options: dict = None):
     _process_kwargs_options(compiler_config, options)
     return _NpuFxCompiler(compiler_config)
 
+
 def get_compiler(compiler_config: CompilerConfig = None):
     """
     Retrieves the NPU compiler instance.
@@ -650,6 +650,7 @@ def get_compiler(compiler_config: CompilerConfig = None):
     if compiler_config is None:
         compiler_config = CompilerConfig()
     return _NpuFxCompiler(compiler_config)
+
 
 def _npu_joint_graph_passes(graph):
     from torch._inductor.fx_passes.joint_graph import joint_graph_passes

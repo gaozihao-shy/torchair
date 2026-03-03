@@ -15,17 +15,17 @@ def _pattern_extra_check(match: Match) -> bool:
     """
     Perform additional checks on the matched pattern.
 
- 	This function validates:
- 	1. K*B or K constraint based on perm_x1 configuration
- 	2. Input tensor dtype and K/N alignment
- 	3. View/Expand node input/output meta consistency (must be no-op)
- 	4. Transpose dimension arguments
+    This function validates:
+    1. K*B or K constraint based on perm_x1 configuration
+    2. Input tensor dtype and K/N alignment
+    3. View/Expand node input/output meta consistency (must be no-op)
+    4. Transpose dimension arguments
 
- 	Args:
- 	    match: The pattern match object.
+    Args:
+        match: The pattern match object.
 
- 	Returns:
- 	    True if all checks pass, False otherwise.
+    Returns:
+        True if all checks pass, False otherwise.
     """
     from torch._inductor.fx_passes.post_grad import same_meta
 
