@@ -215,6 +215,10 @@ def ge_type_to_torch_type(dtype: DataType) -> torch.dtype:
         return torch.quint8
     if dtype == DataType.DT_QINT32:
         return torch.qint32
+    if dtype == DataType.DT_UINT16:
+        return torch.uint16
+    if dtype == DataType.DT_UINT32:
+        return torch.uint32
 
     raise RuntimeError(f"Unsupported ge type {dtype} by torch")
 
