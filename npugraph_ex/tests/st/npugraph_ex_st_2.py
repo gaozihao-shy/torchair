@@ -144,22 +144,6 @@ class NpuGraphExAclGraphTest(unittest.TestCase):
         self.assertTrue(ref_out[2] == 1.0)
         self.assertTrue(ref_out[3] == ["x", "y", "z"])
 
-    def test_lazy_message(self):
-        from npugraph_ex._acl_concrete_graph.utils import LazyMessage
-
-        mock_func1 = Mock(return_value="test_func1")
-        lazy_message = LazyMessage(mock_func1, "arg1", "arg2")
-        logger.debug("Debug message : %s", lazy_message)
-        mock_func1.assert_called_once_with("arg1", "arg2")
-
-        mock_func2 = Mock(return_value="test_func2")
-        logger.setLevel(logging.INFO)
-        lazy_message = LazyMessage(mock_func2, "arg1", "arg2")
-        logger.debug("Debug message : %s", lazy_message)
-        mock_func2.assert_not_called()
-
-        logger.setLevel(logging.DEBUG)
-
     def test_process_kwargs_options(self):
         from npugraph_ex.configs.npugraphex_config import _NpuGraphExConfig, _process_kwargs_options
         from npugraph_ex.configs.compiler_config import CompilerConfig

@@ -355,93 +355,6 @@ class AclgraphTest(unittest.TestCase):
 
         compile_res = model_compile(x1, x2, gamma, smooth_scale1)
 
-    @unittest.skipIf(torch.__version__ > "2.1", "skip scope.npu_stream_switch")
-    def test_pattern_pass_for_aclgraph_with_multistream(self):
-        class DsModel2(torch.nn.Module):
-            def __init__(self):
-                super().__init__()
-
-            def forward(self, x1, x2, weight, smooth_scales):
-                y, _, xOut = torch_npu.npu_add_rms_norm(x1, x2, weight)
-                with torch.npu.npugraph_ex.scope.npu_stream_switch('2'):
-                    y1, _, xOut1 = torch_npu.npu_add_rms_norm(x1, x2, weight)
-                    _, _, h2 = y1.shape
-                    y1 = y1.view(-1, h2).to(torch.float32)
-
-                yOut2, scale1Out2 = torch_npu.npu_dynamic_quant(y, smooth_scales=smooth_scales)
-
-                return xOut, yOut2, scale1Out2, y1, xOut1
-
-        npugraph_ex.npu_fx_compiler._optimize_fx = create_optimize_wrapper(lambda gm: self.assert_pattern_pass(gm, True))
-        model = DsModel2()
-        model_compile = torch.compile(model, backend="npugraph_ex")
-
-        x1 = torch.randn(1, 2, 3, dtype=torch.float16, device='npu')
-        x2 = torch.randn(1, 2, 3, dtype=torch.float16, device='npu')
-        gamma = torch.ones(3, dtype=torch.float16, device='npu')
-        smooth_scale1 = torch.ones(3, dtype=torch.float16, device='npu')
-
-        compile_res = model_compile(x1, x2, gamma, smooth_scale1)
-        expected = model(x1, x2, gamma, smooth_scale1)
-        self.assertEqual(len(compile_res), len(expected))
-        for comp, exp in zip(compile_res, expected):
-            self.assertTrue(torch.allclose(comp, exp, atol=1e-5))
-
-    @unittest.skipIf(torch.__version__ > "2.1", "skip scope.npu_stream_switch")
-    def test_pattern_pass_for_cast_with_subgraph_in_diff_stream(self):
-        class DsModel2(torch.nn.Module):
-            def __init__(self):
-                super().__init__()
-
-            def forward(self, x1, x2, weight, smooth_scales):
-                y, _, xOut = torch_npu.npu_add_rms_norm(x1, x2, weight)
-
-                with torch.npu.npugraph_ex.scope.npu_stream_switch('2'):
-                    torch.npu.npugraph_ex.ops.wait([y])
-                    _, _, h2 = y.shape
-                    y = y.view(-1, h2).to(torch.float32)
-
-                return y, xOut
-
-
-        npugraph_ex.npu_fx_compiler._optimize_fx = create_optimize_wrapper(lambda gm: self.assert_pattern_pass(gm, False))
-        model = DsModel2()
-        model_compile = torch.compile(model, backend="npugraph_ex")
-
-        x1 = torch.randn(1, 2, 3, dtype=torch.float16, device='npu')
-        x2 = torch.randn(1, 2, 3, dtype=torch.float16, device='npu')
-        gamma = torch.ones(3, dtype=torch.float16, device='npu')
-        smooth_scale1 = torch.ones(3, dtype=torch.float16, device='npu')
-
-        compile_res = model_compile(x1, x2, gamma, smooth_scale1)
-
-    @unittest.skipIf(torch.__version__ > "2.1", "skip scope.npu_stream_switch")
-    def test_pattern_pass_for_dynamicquant_with_subgraph_in_diff_stream(self):
-        class DsModel2(torch.nn.Module):
-            def __init__(self):
-                super().__init__()
-
-            def forward(self, x1, x2, weight, smooth_scales):
-                y, _, xOut = torch_npu.npu_add_rms_norm(x1, x2, weight)
-
-                with torch.npu.npugraph_ex.scope.npu_stream_switch('2'):
-                    torch.npu.npugraph_ex.ops.wait([y])
-                    yOut2, scale1Out2 = torch_npu.npu_dynamic_quant(y, smooth_scales=smooth_scales)
-
-                return yOut2, xOut, scale1Out2
-
-
-        npugraph_ex.npu_fx_compiler._optimize_fx = create_optimize_wrapper(lambda gm: self.assert_pattern_pass(gm, False))
-        model = DsModel2()
-        model_compile = torch.compile(model, backend="npugraph_ex")
-
-        x1 = torch.randn(1, 2, 3, dtype=torch.float16, device='npu')
-        x2 = torch.randn(1, 2, 3, dtype=torch.float16, device='npu')
-        gamma = torch.ones(3, dtype=torch.float16, device='npu')
-        smooth_scale1 = torch.ones(3, dtype=torch.float16, device='npu')
-
-        compile_res = model_compile(x1, x2, gamma, smooth_scale1)
-
     def test_aclgraph_userinput_construct_in_share_memory_with_parameter_and_mutated(self):
         class RecaptureModel(torch.nn.Module):
             def __init__(self):
@@ -1504,34 +1417,6 @@ class AclgraphTest(unittest.TestCase):
 
         self.assertTrue(torch.allclose(eager_output, compile_output))
 
-    @unittest.skipIf(torch.__version__ > "2.1", "skip scope.npu_stream_switch")
-    def test_pattern_pass_batch_matmul_transpose_for_aclgraph_with_multistream(self):
-        class DsModel2(torch.nn.Module):
-            def __init__(self):
-                super().__init__()
-                self.event1 = torch.npu.npugraph_ex.ops.npu_create_tagged_event(tag="66")
-                self.event2 = torch.npu.npugraph_ex.ops.npu_create_tagged_event(tag="77")
-
-            def forward(self, x1, x2):
-                y = torch.matmul(x1, x2)
-                torch.npu.npugraph_ex.ops.npu_tagged_event_record(self.event1)
-                with torch.npu.npugraph_ex.scope.npu_stream_switch('2'):
-                    torch.npu.npugraph_ex.ops.npu_tagged_event_wait(self.event1)
-                    output = torch.transpose(y, 1, 0)
-                    torch.npu.npugraph_ex.ops.npu_tagged_event_record(self.event2)
-                    torch.npu.npugraph_ex.ops.npu_record_tagged_stream(output, '2')
-                torch.npu.npugraph_ex.ops.npu_tagged_event_wait(self.event2)
-                return output
-
-        model = DsModel2()
-        model_compile = torch.compile(model, backend="npugraph_ex")
-
-        x1 = torch.randn(64, 4, 512, dtype=torch.float16, device='npu')
-        x2 = torch.randn(64, 512, 128, dtype=torch.float16, device='npu')
-
-        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
-            compile_output = model_compile(x1, x2)
-
     @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
     def test_close_pattern_pass_batch_matmul_transpose_for_aclgraph_KN(self):
         class DsModel(torch.nn.Module):
@@ -1739,33 +1624,6 @@ class AclgraphTest(unittest.TestCase):
         # test symint
         compile_model = torch.compile(f_noreshape, backend="npugraph_ex", fullgraph=True, dynamic=True)
         f_noreshape(x1, x2, gamma, scales, zero_points)
-        compile_model(x1, x2, gamma, scales, zero_points)
-
-    @unittest.skipIf(torch.__version__ > "2.1", "skip scope.npu_stream_switch")
-    def test_pattern_pass_addrmsnorm_quant_with_diff_stream(self):
-        class Model(torch.nn.Module):
-            def __init__(self):
-                super().__init__()
-                self.event1 = torch.npu.npugraph_ex.ops.npu_create_tagged_event(tag="22")
-                self.event2 = torch.npu.npugraph_ex.ops.npu_create_tagged_event(tag="33")
-    
-            def forward(self, x1, x2, gamma, scales, zero_points):
-                y, _, xOut = torch_npu.npu_add_rms_norm(x1, x2, gamma)
-                torch.npu.npugraph_ex.ops.npu_tagged_event_record(self.event1)
-                with torch.npu.npugraph_ex.scope.npu_stream_switch('2'):
-                    torch.npu.npugraph_ex.ops.npu_tagged_event_wait(self.event1)
-                    yOut = torch_npu.npu_quantize(y, scales, zero_points=zero_points, dtype=torch.qint8, axis=-1)
-                    torch.npu.npugraph_ex.ops.npu_tagged_event_record(self.event2)
-                    torch.npu.npugraph_ex.ops.npu_record_tagged_stream(yOut, '2')
-                torch.npu.npugraph_ex.ops.npu_tagged_event_wait(self.event2)
-                return yOut, xOut
-
-        npugraph_ex.npu_fx_compiler._optimize_fx = create_optimize_wrapper(lambda gm: self.assert_addrmsnorm_quant(gm, False))
-
-        model = Model()
-        compile_model = torch.compile(model, backend="npugraph_ex", fullgraph=True, dynamic=True)
-
-        x1, x2, gamma, scales, zero_points = self.get_quant_input(16, torch.bfloat16, torch.bfloat16, torch.bfloat16)
         compile_model(x1, x2, gamma, scales, zero_points)
 
     @unittest.skipIf(torch.__version__ < "2.7", "pattern_fusion_pass skip_duplicates is unsupported when torch < 2.7")

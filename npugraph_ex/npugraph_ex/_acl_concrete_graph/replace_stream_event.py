@@ -23,6 +23,9 @@ def replace_stream_event_pass(gm: torch.fx.GraphModule):
         logger.warning("torch has no attr npu or npu.fake_record_stream, skip replace_stream_event_pass")
         return gm
 
+    from npugraph_ex.ops._tagged_event import (_npu_create_tagged_event, _npu_tagged_event_record,
+                                               _npu_tagged_event_wait, _npu_record_tagged_stream)
+
     logger.debug(f'after dynamo out, graph is: {gm.graph}')
     stream_stack = []
     new_stream_list = []
