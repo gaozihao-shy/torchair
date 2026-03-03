@@ -1,6 +1,15 @@
 from torchair._ge_concrete_graph.ge_converter.converter_utils import *
 
 
+INPUT_AND_SCALE_SUPPORT_MAP = {
+    DataType.DT_HIFLOAT8: torch_npu.hifloat8,
+    DataType.DT_FLOAT8_E4M3FN: torch.float8_e4m3fn,
+    DataType.DT_FLOAT8_E5M2: torch.float8_e5m2,
+    DataType.DT_INT8: torch.int8,
+    DataType.DT_INT32: torch.quint4x2
+}
+
+
 @declare_supported([
     Support(I8(3, 12, 20, 5), F32(1)),
     Support(I8(3, 12, 17, 5), F32(1), dst_dtype=torch.bfloat16),
@@ -22,29 +31,30 @@ def convert_npu_anti_quant_default(
 ):
     """NB: npu::npu_anti_quant(Tensor x, Tensor scale, *, Tensor? offset, ScalarType? dst_dtype,
                                ScalarType? src_dtype) -> (Tensor)"""
+    
+    if x.dtype in INPUT_AND_SCALE_SUPPORT_MAP:
+        if x.dtype != DataType.DT_INT32:
+            if all((src_dtype is not None, src_dtype != INPUT_AND_SCALE_SUPPORT_MAP.get(x.dtype))):
+                raise RuntimeError("torch.ops.npu.npu_anti_quant.default: x data type is not int32, "
+                    f"src_dtype should be same to x, but current src_dtype is {src_dtype}")
+        else:
+            if all((src_dtype is not None, src_dtype != INPUT_AND_SCALE_SUPPORT_MAP.get(x.dtype))):
+                raise RuntimeError("torch.ops.npu.npu_anti_quant.default: x data type is int32, "
+                    f"src_dtype should be torch.quint4x2, but current src_dtype is {src_dtype}")
 
-    if x.dtype == DataType.DT_INT8:
-        if all((src_dtype is not None, src_dtype != torch.int8)):
-            raise RuntimeError("torch.ops.npu.npu_anti_quant.default: x data type is int8, "
-                f"src_dtype should be same to x, but current src_dtype is {src_dtype}")
-    elif x.dtype == DataType.DT_INT32:
-        if all((src_dtype is not None, src_dtype != torch.quint4x2)):
-            raise RuntimeError("torch.ops.npu.npu_anti_quant.default: x data type is int32, "
-                f"src_dtype should be torch.quint4x2, but current src_dtype is {src_dtype}")
+            x_dim_num = x.rank
+            if x_dim_num == 0:
+                raise RuntimeError(f"torch.ops.npu.npu_anti_quant.default: when x data type is int32, "
+                    "AntiQuant no support for x is scalar")
 
-        x_dim_num = x.rank
-        if x_dim_num == 0:
-            raise RuntimeError(f"torch.ops.npu.npu_anti_quant.default: when x data type is int32, "
-                "AntiQuant no support for x is scalar")
-
-        bit_shape = [1, ] * (x_dim_num - 1) + [8, ]
-        const = ge.Const(bit_shape)
-        x_shape_int32 = ge.Shape(x)
-        x_shape_int4 = ge.Mul(x_shape_int32, const)
-        x = ge.Bitcast(x, type=DataType.DT_INT4)
-        x = ge.Reshape(x, x_shape_int4)
+            bit_shape = [1, ] * (x_dim_num - 1) + [8, ]
+            const = ge.Const(bit_shape)
+            x_shape_int32 = ge.Shape(x)
+            x_shape_int4 = ge.Mul(x_shape_int32, const)
+            x = ge.Bitcast(x, type=DataType.DT_INT4)
+            x = ge.Reshape(x, x_shape_int4)
     else:
-        raise RuntimeError("torch.ops.npu.npu_anti_quant.default: AntiQuant only support int8 or int32 for input x")
+        raise RuntimeError("torch.ops.npu.npu_anti_quant.default: AntiQuant only support int8, int32, hifloat8, float8_e5m2 or float8_e4m3fn for input x")
 
     attr_dst_type = DataType.DT_FLOAT16
     if dst_dtype is not None:
