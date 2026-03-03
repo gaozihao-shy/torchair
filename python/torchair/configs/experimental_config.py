@@ -62,7 +62,9 @@ class _AclGraphExperimentalConfig(NpuBaseConfig):
         self._aclnn_static_shape_kernel_sym_value_range = IntListValue(None)
         self._aclnn_static_shape_kernel_sym_index = IntRangeValue(0, 0, INT64_MAX)
         self._super_kernel_optimize = OptionValue(False, [True, False])
-        
+        self._super_kernel_optimize_configs = DictOptionValue(None)
+        self._super_kernel_debug_configs = DictOptionValue(None)               
+
         super(_AclGraphExperimentalConfig, self).__init__()
 
     def as_dict(self, mode: Optional[str] = "max-autotune"):
@@ -99,5 +101,7 @@ class _AclGraphExperimentalConfig(NpuBaseConfig):
 
         if self._super_kernel_optimize.value == "1":
             local_aclgraph_experimental_options["_super_kernel_optimize"] = self._super_kernel_optimize.value
+            local_aclgraph_experimental_options["_super_kernel_optimize_configs"] = self._super_kernel_optimize_configs.value
+            local_aclgraph_experimental_options["_super_kernel_debug_configs"] = self._super_kernel_debug_configs.value
         return local_aclgraph_experimental_options, global_aclgraph_experimental_options
 
