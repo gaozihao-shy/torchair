@@ -46,7 +46,15 @@ def convert_npu_all_to_all_quant_matmul(
     y_dtype: int = None,
     meta_outputs: TensorSpec = None
 ):
-    # transpose_x1 is set to False by default
+    '''
+    NB: npu::npu_quant_all_to_all_matmul(Tensor x1, Tensor x2, str hcom, int world_size, bool all2all_out_flag=True, Tensor? bias=None, Tensor? x1_scale=None,
+    Tensor? x2_scale=None, Tensor? common_scale=None, Tensor? x1_offset=None, Tensor? x2_offset=None, int? x1_quant_mode=0, int? x2_quant_mode=0, int? common_quant_mode=0,
+    int[]? group_sizes=None, int[]? all2all_axes=[-2, -1], int? comm_quant_dtype=28, int? x1_quant_dtype=28, int? x1_dtype=None, int? x2_dtype=None, int? x1_scale_dtype=None,
+    int? x2_scale_dtype=None, int? output_scale_dtype=None, int? comm_scale_dtype=None, int? y_dtype=None) -> (Tensor, Tensor)
+    '''
+    import torch_npu
+
+    # transpose_x1 and transpose_x2 is default set to False
     transpose_x1 = False
     transpose_x2 = False
     common_quant_mode = 0
@@ -56,27 +64,59 @@ def convert_npu_all_to_all_quant_matmul(
         all2all_axes = [-2, -1]
     if world_size not in [2, 4, 8, 16]:
         raise RuntimeError(f"world_size only supports value in [2, 4, 8, 16], but got {world_size}.")
-    if x1_quant_mode != 7:
-        raise RuntimeError(f"x1_quant_mode only supports value 7, whitch indicates dynamic per-token quantization, but got {x1_quant_mode}.")
-    if x2_quant_mode != 2:
-        raise RuntimeError(f"x2_quant_mode only supports value 2, whitch indicates per-channel quantization, but got {x2_quant_mode}.")
+
     if x2_scale is None:
         raise RuntimeError(f"per-token per-channel quantization need x2_scale, but got None.")
     if x1_quant_dtype is None:
         raise RuntimeError(f"per-token per-channel quantization need x1_quant_dtype, but got None.")
-    
+
     if x1_dtype is not None:
         x1 = ge.Bitcast(x1, type=torch_dtype_value_to_ge_type(x1_dtype))
         x1.desc.dtype = torch_dtype_value_to_ge_proto_type(x1_dtype)
     if x2_dtype is not None:
         x2 = ge.Bitcast(x2, type=torch_dtype_value_to_ge_type(x2_dtype))
         x2.desc.dtype = torch_dtype_value_to_ge_proto_type(x2_dtype)
-    if x1_scale_dtype is not None:
-        x1_scale = ge.Bitcast(x1_scale, type=torch_dtype_value_to_ge_type(x1_scale_dtype))
-        x1_scale.desc.dtype = torch_dtype_value_to_ge_proto_type(x1_scale_dtype)
-    if x2_scale_dtype is not None:
-        x2_scale = ge.Bitcast(x2_scale, type=torch_dtype_value_to_ge_type(x2_scale_dtype))
+
+    if x1_quant_mode == 7 and x2_quant_mode == 2:
+        if x1_scale_dtype is None:
+            x1_scale_dtype = 6  # default torch type of "float" is 6
+        x1_scale_ge_type = torch_dtype_value_to_ge_type(x1_scale_dtype)
+        # in kc quant mode，x1_scale was to be down dynamic quantization，so x1_scale was None default in this scene
+
+        if x2_scale_dtype is None:
+            x2_scale_dtype = 6  # default torch type of "float" is 6
+        x2_scale_ge_type = torch_dtype_value_to_ge_type(x2_scale_dtype)
+        x2_scale = ge.Bitcast(x2_scale, type=x2_scale_ge_type)
         x2_scale.desc.dtype = torch_dtype_value_to_ge_proto_type(x2_scale_dtype)
+
+        if x1_scale_ge_type != DataType.DT_FLOAT or x2_scale_ge_type != DataType.DT_FLOAT:
+            raise AssertionError(f"if x1_scale or x2_scale is not none, the data type should be float32, "
+                                 f"but actual x1_scale dtype is:{ge_type_to_torch_type(x1_scale_ge_type)}, "
+                                 f"x2_scale dtype is:{ge_type_to_torch_type(x2_scale_ge_type)}.")
+
+        if x1_quant_dtype not in X2_DTYPE_SUPPORT_LIST:
+            raise RuntimeError(f"x1_quant_dtype should be {[d for d in X2_DTYPE_SUPPORT_LIST]}, but got {x1_quant_dtype}.")
+    elif x1_quant_mode == 6 and x2_quant_mode == 6:
+        if x1_scale_dtype is None:
+            x1_scale_dtype = torch_npu.float8_e8m0fnu  # default torch type of "float8_e8m0" is 44, to ge type 37
+        x1_scale_ge_type = torch_dtype_value_to_ge_type(x1_scale_dtype)
+        x1_scale = ge.Bitcast(x1_scale, type=x1_scale_ge_type)
+        x1_scale.desc.dtype = torch_dtype_value_to_ge_proto_type(x1_scale_dtype)
+
+        if x2_scale_dtype is None:
+            x2_scale_dtype = torch_npu.float8_e8m0fnu  # default torch type of "float8_e8m0" is 44, to ge type 37
+        x2_scale_ge_type = torch_dtype_value_to_ge_type(x2_scale_dtype)
+        x2_scale = ge.Bitcast(x2_scale, type=x2_scale_ge_type)
+        x2_scale.desc.dtype = torch_dtype_value_to_ge_proto_type(x2_scale_dtype)
+
+        if x1_scale_ge_type != DataType.DT_FLOAT8_E8M0 or x2_scale_ge_type != DataType.DT_FLOAT8_E8M0:
+            raise AssertionError(f"if x1_scale or x2_scale is not none, the data type should be float8_e8m0, "
+                                 f"but actual x1_scale dtype is:{ge_type_to_torch_type(x1_scale_ge_type)}, "
+                                 f"x2_scale dtype is:{ge_type_to_torch_type(x2_scale_ge_type)}.")
+    else:
+        raise RuntimeError(f"x1 and x2 quant_mode only support 7(pertoken quant) and 2(perchannel quant) or 6(mx quant) and 6(mx quant), "
+                           f"but got x1_quant_mode is:{x1_quant_mode} and x2_quant_mode is:{x2_quant_mode}.")
+
     output_dtype = None
     if y_dtype is None:
         output_dtype = DataType.DT_FLOAT
@@ -84,14 +124,8 @@ def convert_npu_all_to_all_quant_matmul(
         output_dtype = torch_dtype_value_to_ge_type(y_dtype)
         if output_dtype not in Y_DTYPE_SUPPORT_LIST:
             raise RuntimeError(f"y_dtype should be {[ge_type_to_torch_type(d) for d in Y_DTYPE_SUPPORT_LIST]}, but got {y_dtype}.")
-    if x1_quant_dtype not in X2_DTYPE_SUPPORT_LIST:
-        raise RuntimeError(f"x1_quant_dtype should be {[d for d in X2_DTYPE_SUPPORT_LIST]}, but got {x1_quant_dtype}.")
 
-    '''NB: npu::npu_quant_all_to_all_matmul(Tensor x1, Tensor x2, str hcom, int world_size, bool all2all_out_flag=True, Tensor? bias=None, Tensor? x1_scale=None,
-    Tensor? x2_scale=None, Tensor? common_scale=None, Tensor? x1_offset=None, Tensor? x2_offset=None, int? x1_quant_mode=0, int? x2_quant_mode=0, int? common_quant_mode=0,
-    int[]? group_sizes=None, int[]? all2all_axes=[-2, -1], int? comm_quant_dtype=28, int? x1_quant_dtype=28, int? x1_dtype=None, int? x2_dtype=None, int? x1_scale_dtype=None,
-    int? x2_scale_dtype=None, int? output_scale_dtype=None, int? comm_scale_dtype=None, int? y_dtype=None) -> (Tensor, Tensor)'''
-    check_dtype(x1, x2, bias=bias, x2_scale=x2_scale)
+    check_dtype(x1, x2, bias=bias)
 
     group_max = 65535 # 65535是指group_size中的值最大不能超过16位可表示的范围
     group_size = 0
@@ -133,7 +167,7 @@ def convert_npu_all_to_all_quant_matmul(
     return (out, all2all_out)
 
 
-def check_dtype(x1: Tensor, x2: Tensor, bias: Optional[Tensor], x2_scale: Optional[Tensor]):
+def check_dtype(x1: Tensor, x2: Tensor, bias: Optional[Tensor]):
     if x1.dtype not in X1_DTYPE_SUPPORT_LIST:
         raise AssertionError(f"Type of x1:{ge_type_to_torch_type(x1.dtype)} is error, x1 should be {[ge_type_to_torch_type(d) for d in X1_DTYPE_SUPPORT_LIST]}.")
     if x2.dtype not in X2_DTYPE_SUPPORT_LIST:
@@ -141,6 +175,3 @@ def check_dtype(x1: Tensor, x2: Tensor, bias: Optional[Tensor], x2_scale: Option
     if bias is not None:
         if bias.dtype != DataType.DT_FLOAT:
             raise AssertionError(f"data type of bias:{ge_type_to_torch_type(bias.dtype)} is error, bias only supports float32.")
-    if x2_scale is not None:
-        if x2_scale.dtype != DataType.DT_FLOAT:
-            raise AssertionError(f"data type of x2_scale:{ge_type_to_torch_type(x2_scale.dtype)} is error, x2_scale should be float32.")
