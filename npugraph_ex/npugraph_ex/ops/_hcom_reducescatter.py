@@ -6,9 +6,10 @@ import torch.distributed.distributed_c10d as c10d
 from ._npu_define_lib import npu_define_lib
 
 
-op_reduce_scatter_tensor_uneven = npu_define_lib.define(
-    "reduce_scatter_tensor_uneven(Tensor input_tensor, SymInt[] send_counts, SymInt recv_count, \
-    str reduce_type, str tag, int[] rank_list, int group_size, SymInt[] send_displacements) -> Tensor")
+if not hasattr(getattr(torch.ops, "npu_define"), "reduce_scatter_tensor_uneven"):
+    op_reduce_scatter_tensor_uneven = npu_define_lib.define(
+        "reduce_scatter_tensor_uneven(Tensor input_tensor, SymInt[] send_counts, SymInt recv_count, \
+        str reduce_type, str tag, int[] rank_list, int group_size, SymInt[] send_displacements) -> Tensor")
 
 
 def convert_reduce_type(op):
@@ -67,7 +68,7 @@ def reduce_scatter_tensor_uneven_npu(
         group_size: int,
         send_displacements: List[int]
 ):
-    from torchair import REDUCE_SCATTER_TENSOR_UNEVEN
+    from npugraph_ex import REDUCE_SCATTER_TENSOR_UNEVEN
     pg = c10d._find_or_create_pg_by_ranks_and_tag(tag, rank_list, group_size)
     out_size = list(input_tensor.size())
     out_size[0] = recv_count
@@ -93,8 +94,9 @@ def reduce_scatter_tensor_uneven_meta(
     return input_tensor.new_empty(out_size)
 
 
-npu_define_lib.impl(op_reduce_scatter_tensor_uneven, reduce_scatter_tensor_uneven_meta, 'Meta')
-npu_define_lib.impl(op_reduce_scatter_tensor_uneven, reduce_scatter_tensor_uneven_npu, 'PrivateUse1')
+if not hasattr(getattr(torch.ops, "npu_define"), "reduce_scatter_tensor_uneven"):
+    npu_define_lib.impl(op_reduce_scatter_tensor_uneven, reduce_scatter_tensor_uneven_meta, 'Meta')
+    npu_define_lib.impl(op_reduce_scatter_tensor_uneven, reduce_scatter_tensor_uneven_npu, 'PrivateUse1')
 
 
 def npu_reduce_scatter_tensor_uneven_patch_dist(
@@ -106,7 +108,7 @@ def npu_reduce_scatter_tensor_uneven_patch_dist(
         async_op=False,
 ):
     if not torch.distributed._functional_collectives._are_we_tracing():
-        from torchair import REDUCE_SCATTER_TENSOR_UNEVEN
+        from npugraph_ex import REDUCE_SCATTER_TENSOR_UNEVEN
         if REDUCE_SCATTER_TENSOR_UNEVEN is None:
             raise AttributeError(f'torch_npu.distributed has no attribute: reduce_scatter_tensor_uneven')
         REDUCE_SCATTER_TENSOR_UNEVEN(output, input, input_split_sizes, op, group, async_op)
