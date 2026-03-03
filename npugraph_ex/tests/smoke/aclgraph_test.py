@@ -66,6 +66,36 @@ class AclgraphTest(unittest.TestCase):
         res = test_func(b)
         self.assertTrue(res.device == torch.device("npu:1"))
 
+    def assert_pattern_pass(self, graph_after, check_exist):
+        fusion_cast_op_found_after = False
+        fusion_dq_op_found_after = False
+
+        for node in graph_after.graph.nodes:
+            if node.op == "call_function":
+                if node.target == torch.ops.npu.npu_add_rms_norm_dynamic_quant.default:
+                    fusion_dq_op_found_after = True
+                if node.target == torch.ops.npu.npu_add_rms_norm_cast.default:
+                    fusion_cast_op_found_after = True
+
+        if check_exist:
+            self.assertTrue(
+                fusion_cast_op_found_after,
+                "npu_add_rms_norm_cast should exist in the graph after fusion"
+            )
+            self.assertTrue(
+                fusion_dq_op_found_after,
+                "npu_add_rms_norm_dynamic_quant should exist in the graph after fusion"
+            )
+        else:
+            self.assertFalse(
+                fusion_cast_op_found_after,
+                "npu_add_rms_norm_cast should not exist in the graph after fusion"
+            )
+            self.assertFalse(
+                fusion_dq_op_found_after,
+                "npu_add_rms_norm_dynamic_quant should not exist in the graph after fusion"
+            )
+
     @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
     def test_pattern_pass_for_aclgraph(self):
         class DsModel(torch.nn.Module):
