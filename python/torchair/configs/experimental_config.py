@@ -2,7 +2,7 @@ __all__ = []
 
 from typing import Optional
 
-from torchair.configs._option_base import OptionValue, IntRangeValue, StrOptionValue, IntListValue
+from torchair.configs._option_base import OptionValue, IntRangeValue, StrOptionValue, IntListValue, DictOptionValue
 from torchair.configs._option_base import NpuBaseConfig
 
 INT64_MAX = 2 ** 63 - 1

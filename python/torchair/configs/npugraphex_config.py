@@ -13,7 +13,7 @@ class _NpuGraphExConfig:
     static_kernel_compile: bool = False
     super_kernel_optimize: bool = False
     super_kernel_optimize_configs: dict = None
-    super_kernel_debug_configs：dict = None
+    super_kernel_debug_configs: dict = None
     frozen_parameter: bool = False
     remove_noop_ops: bool = True
     inplace_pass: bool = True
@@ -33,8 +33,8 @@ class _NpuGraphExConfig:
     OPTIONS_TO_CONFIG_MAP = {
         "static_kernel_compile": "experimental_config.aclgraph._aclnn_static_shape_kernel",
         "super_kernel_optimize": "experimental_config.aclgraph._super_kernel_optimize",
-        "super_kernel_optimize_configs": "experimental_config.aclgraph.super_kernel_optimize_configs",
-        "super_kernel_debug_configs": "experimental_config.aclgraph.super_kernel_debug_configs",
+        "super_kernel_optimize_configs": "experimental_config.aclgraph._super_kernel_optimize_configs",
+        "super_kernel_debug_configs": "experimental_config.aclgraph._super_kernel_debug_configs",
         "inplace_pass": "debug.aclgraph.disable_reinplace_inplaceable_ops_pass",
         "input_inplace_pass": "debug.aclgraph.disable_reinplace_input_mutated_ops_pass",
         "remove_noop_ops": "experimental_config.remove_noop_ops",
