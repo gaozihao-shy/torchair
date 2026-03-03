@@ -49,10 +49,8 @@ def convert_npu_quant_matmul_all_to_all(
 
     if world_size not in [2, 4, 8, 16]:
         raise RuntimeError(f"world_size only supports value in [2, 4, 8, 16], but got {world_size}.")
-    if x1_quant_mode != 3:
-        raise RuntimeError(f"x1_quant_mode only supports value 3, whitch indicates dynamic per-token quantization, but got {x1_quant_mode}.")
-    if x2_quant_mode != 2:
-        raise RuntimeError(f"x2_quant_mode only supports value 2, whitch indicates per-channel quantization, but got {x2_quant_mode}.")
+    if not (x1_quant_mode == 3 and x2_quant_mode == 2 or x1_quant_mode == 6 and x2_quant_mode == 6):
+        raise RuntimeError(f"x1 and x2 quant_mode only support 3(dynamic pertoken quant) and 2(perchannel quant) or 6(mx quant) and 6(mx quant), but got {x1_quant_mode} and {x2_quant_mode}.")
     if x1_scale is None:
         raise RuntimeError(f"per-token per-channel quantization need x1_scale, but got None.")
     if x2_scale is None:
@@ -70,7 +68,7 @@ def convert_npu_quant_matmul_all_to_all(
     Tensor? common_scale=None, Tensor? x1_offset=None, Tensor? x1_offset=None, int? x1_quant_mode=0, int? x2_quant_mode=0, int? common_quant_mode=0,
     int[]? group_sizes=None, int[]? all2all_axes=[-1, -2]), int? comm_quant_dtype=28, int? x1_dtype=None, int? x2_dtype=None, int? x1_scale_dtype=None,
     int? x2_scale_dtype=None, int? output_scale_dtype=None, int? comm_scale_dtype=None, int? y_dtype=28) -> Tensor'''
-    check_dtype(x1, x2, bias=bias, x1_scale=x1_scale, x2_scale=x2_scale)
+    check_dtype(x1, x2, bias=bias, x1_scale=x1_scale, x2_scale=x2_scale, x1_quant_mode=x1_quant_mode, x2_quant_mode=x2_quant_mode)
 
     group_max = 65535 # 65535是指group_size中的值最大不能超过16位可表示的范围
     group_size = 0
@@ -108,7 +106,20 @@ def convert_npu_quant_matmul_all_to_all(
     return out
 
 
-def check_dtype(x1: Tensor, x2: Tensor, bias: Optional[Tensor], x1_scale: Optional[Tensor], x2_scale: Optional[Tensor]):
+def check_x_scale(x_scale: Optional[Tensor], x1_quant_mode: int = 3, x2_quant_mode: int = 2):
+    if x_scale is not None:
+        if x1_quant_mode == 3 and x2_quant_mode == 2:
+            if x_scale.dtype != DataType.DT_FLOAT:
+                raise AssertionError(f"if this x_scale is not none, the data type of x_scale:{ge_type_to_torch_type(x_scale.dtype)} should be float32.")
+        elif x1_quant_mode == 6 and x2_quant_mode == 6:
+             if x_scale.dtype != DataType.DT_FLOAT8_E8M0:
+                 raise AssertionError(f"if this x_scale is not none, the data type of x_scale:{ge_type_to_torch_type(x_scale.dtype)} should be float8_e8m0.")
+        else:
+            raise AssertionError(f"x1_quant_mode:{x1_quant_mode} or x2_quant_mode:{x2_quant_mode} is invalid.")
+
+
+def check_dtype(x1: Tensor, x2: Tensor, bias: Optional[Tensor], x1_scale: Optional[Tensor], x2_scale: Optional[Tensor],
+                x1_quant_mode: int = 3, x2_quant_mode: int = 2):
     if x1.dtype not in X_DTYPE_SUPPORT_LIST:
         raise AssertionError(f"Type of x1:{ge_type_to_torch_type(x1.dtype)} is error, x1 should be {[ge_type_to_torch_type(d) for d in X_DTYPE_SUPPORT_LIST]}.")
     if x2.dtype not in X_DTYPE_SUPPORT_LIST:
@@ -116,9 +127,6 @@ def check_dtype(x1: Tensor, x2: Tensor, bias: Optional[Tensor], x1_scale: Option
     if bias is not None:
         if bias.dtype != DataType.DT_FLOAT:
             raise AssertionError(f"if bias is not none, the data type of bias:{ge_type_to_torch_type(bias.dtype)} should be float32.")
-    if x1_scale is not None:
-        if x1_scale.dtype != DataType.DT_FLOAT:
-            raise AssertionError(f"if x1_scale is not none, the data type of x1_scale:{ge_type_to_torch_type(x1_scale.dtype)} should be float32.")
-    if x2_scale is not None:
-        if x2_scale.dtype != DataType.DT_FLOAT:
-            raise AssertionError(f"if x2_scale is not none, the data type of x2_scale:{ge_type_to_torch_type(x2_scale.dtype)} should be float32.")
+
+    check_x_scale(x1_scale, x1_quant_mode, x2_quant_mode)
+    check_x_scale(x2_scale, x1_quant_mode, x2_quant_mode)
