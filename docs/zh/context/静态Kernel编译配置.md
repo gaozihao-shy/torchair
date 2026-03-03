@@ -81,7 +81,7 @@ aclnn_static_shape_kernel_outputs               // 固定的产物文件名
 |    |—— ${pid_1}_opcompile_selected             // 模型中实际用于静态编译的算子信息导出目录；若同时启用了模型编译缓存功能，则不会生成该目录，实际使用的目录为${pid_1}_opcompile
 |        |—— MatMulV2_float_ND_1_2048_0.json     
 |        |—— ......json
-|    |—— ${pid_1}_opcompile_gathered             // 多卡场景时模型中实际用于静态编译的算子信息导出目录，汇聚所有卡实际用于静态编译的算子信息目录，仅在0卡生成
+|    |—— ${pid_1}_opcompile_gathered             // 多卡场景时模型中实际用于静态编译的算子信息导出目录，汇聚所有卡实际用于静态编译的算子信息目录，仅在rank 0生成
 |        |—— MatMulV2_float_ND_1_2048_0.json     
 |        |—— ......json  
 |    |—— static_kernel_${datetime}.run         // 编译好的静态Kernel文件；当使用多卡场景时，单次编译仅生成一份。
