@@ -390,6 +390,9 @@ class CacheBackend:
             logger.warning(f"Skip cache as compiler {type(self.compiler)} codegen return non-str {type(py_code)}")
             return py_code
 
+        # need to create static_shape_kernel cache dir
+        static_shape_kernel_cache_dir = os.path.dirname(os.path.realpath(self.saver.cache_bin))
+        os.makedirs(static_shape_kernel_cache_dir, exist_ok=True)
         self.saver.save_compiled_fx(gm, example_inputs, self.config, py_code)
         with timer(f"{self.saver.name} compile graph"):
             from npugraph_ex.npu_fx_compiler import _compile_py_code

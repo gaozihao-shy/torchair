@@ -99,6 +99,7 @@ class AclgraphTest(unittest.TestCase):
                 fusion_dq_op_found_after,
                 "npu_add_rms_norm_dynamic_quant should not exist in the graph after fusion"
             )
+
     def test_aclgraph_cache_with_static_kernel(self):
         class CachedAclGraphModel(torch.nn.Module):
             def __init__(self):
@@ -170,7 +171,7 @@ class AclgraphTest(unittest.TestCase):
         from npugraph_ex.inference._cache_compiler import CompiledModel, ModelCacheSaver
         from npugraph_ex.configs.npugraphex_config import _process_kwargs_options
         static_kernel_config = npugraph_ex.CompilerConfig()
-        _process_kwargs_options(static_kernel_config, options)
+        _process_kwargs_options(static_kernel_config, {"options":options})
         prompt_cache_bin = CompiledModel.get_cache_bin(mm.prompt, config=static_kernel_config)
         ModelCacheSaver.remove_cache(os.path.abspath(os.path.dirname(prompt_cache_bin)))
         prompt_cache_dir = os.path.abspath(os.path.dirname(prompt_cache_bin))
@@ -243,10 +244,10 @@ class AclgraphTest(unittest.TestCase):
         options = {"static_kernel_compile": True, "inplace_pass": False, "input_inplace_pass": False}
         from npugraph_ex.configs.npugraphex_config import _process_kwargs_options
         static_kernel_config = npugraph_ex.CompilerConfig()
-        _process_kwargs_options(static_kernel_config, options)
+        _process_kwargs_options(static_kernel_config, {"options":options})
 
         model = Model().npu()
-        from torchair.inference._cache_compiler import CompiledModel, ModelCacheSaver
+        from npugraph_ex.inference._cache_compiler import CompiledModel, ModelCacheSaver
         prompt_cache_bin = CompiledModel.get_cache_bin(model.prompt, config=static_kernel_config)
         ModelCacheSaver.remove_cache(os.path.abspath(os.path.dirname(prompt_cache_bin)))
 
