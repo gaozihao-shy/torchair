@@ -84,6 +84,7 @@ def npu_allgather_in_tensor_patch_dist(output_tensor, input_tensor, group=None, 
     #allgather中的output_tensor输入只是使用它的size，并不会对tensor做改变，后续版本会变更为size输入
     out = torch.ops.npu_define._allgather_in_tensor_shape(input_tensor, output_tensor.shape, tag, ranklist, size_)
     output_tensor.copy_(out)
+    return None
 
 
 def allgather_meta(
@@ -182,6 +183,7 @@ def npu_all_gather_patch_dist(output_tensor_list, tensor, group=None, async_op=F
     npu_out_list = torch.ops.npu_define.allgather(output_tensor_list, tensor, tag, ranklist, size_)
     for i, _ in enumerate(output_tensor_list):
         output_tensor_list[i].copy_(npu_out_list[i])
+    return None
 
 
 def allgather_in_tensor_uneven_npu(

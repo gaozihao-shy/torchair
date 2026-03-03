@@ -292,7 +292,7 @@ def safe_resolve_output_dir(build_dir: str):
     base_output_dir = script_dir / "aclnn_static_shape_kernel_outputs"
     try:
         base_output_dir.mkdir(exist_ok=True)
-    except (PermissionError, OSError) as e:
+    except OSError as e:
         raise RuntimeError(f"failed to create base output directory {base_output_dir}: {e}") from e
 
     timestamp = datetime.datetime.now().strftime('%Y%m%d%H%M%S%f')
@@ -300,7 +300,7 @@ def safe_resolve_output_dir(build_dir: str):
 
     try:
         result_root.mkdir(exist_ok=True)
-    except (PermissionError, OSError) as e:
+    except OSError as e:
         raise RuntimeError(f"failed to create output directory {result_root}: {e}") from e
 
     return result_root
