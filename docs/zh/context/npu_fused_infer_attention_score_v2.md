@@ -8,7 +8,7 @@
 
 ## 功能说明
 
-推理场景下，Ascend Extension for PyTorch提供的**torch\_npu.npu\_fused\_infer\_attention\_score\_v2**（参考《Ascend Extension for PyTorch 自定义 API参考》中的“torch\_npu.npu\_fused\_infer\_attention\_score”章节），适配增量和全量推理场景的FlashAttention算子，既可以支持全量计算场景（PromptFlashAttention），也可支持增量计算场景（IncreFlashAttention）。
+推理场景下，Ascend Extension for PyTorch提供的**torch\_npu.npu\_fused\_infer\_attention\_score\_v2**（参考《Ascend Extension for PyTorch 自定义 API参考》中的“torch\_npu.npu\_fused\_infer\_attention\_score\_v2”章节），适配增量和全量推理场景的FlashAttention算子，既可以支持全量计算场景（PromptFlashAttention），也可支持增量计算场景（IncreFlashAttention）。
 
 该接口在图模式场景下，如果开启[Tiling调度优化功能](Tiling调度优化功能.md)（config.experimental\_config.tiling\_schedule\_optimize），模型中actual\_seq\_length类参数会存在从Host到Device的拷贝开销，模型执行性能会下降。为此，**TorchAir提供了相应的定制化接口**，保障该算子Tiling调度优化效果。
 
@@ -17,22 +17,21 @@
 ## 函数原型
 
 ```
-npu_fused_infer_attention_score_v2(Tensor query, Tensor key, Tensor value, *, Tensor? query_rope=None, Tensor? key_rope=None, Tensor? pse_shift=None, Tensor? atten_mask=None, Tensor? actual_seq_lengths=None, Tensor? actual_seq_lengths_kv=None, Tensor? block_table=None, Tensor? dequant_scale_query=None, Tensor? dequant_scale_key=None, Tensor? dequant_offset_key=None, Tensor? dequant_scale_value=None, Tensor? dequant_offset_value=None, Tensor? dequant_scale_key_rope=None, Tensor? quant_scale_out=None, Tensor? quant_offset_out=None, Tensor? learnable_sink=None, int num_query_heads=1, int num_key_value_heads=1, float softmax_scale=1.0, int pre_tokens=2147483647, int next_tokens=2147483647, str input_layout="BSH", int sparse_mode=0, int block_size=0, int query_quant_mode=0, int key_quant_mode=0, int value_quant_mode=0, int inner_precise, bool return_softmax_lse=False, int? query_dtype=None, int? key_dtype=None, int? value_dtype=None, int? query_rope_dtype=None, int? key_rope_dtype=None, int? key_shared_prefix_dtype=None, int? value_shared_prefix_dtype=None, int? dequant_scale_query_dtype=None, int? dequant_scale_key_dtype=None, int? dequant_scale_value_dtype=None, int? dequant_scale_key_rope_dtype=None, int? out_dtype=None, ) -> (Tensor, Tensor)
+npu_fused_infer_attention_score_v2(Tensor query, Tensor key, Tensor value, *, Tensor? query_rope=None, Tensor? key_rope=None, Tensor? pse_shift=None, Tensor? atten_mask=None, Tensor? actual_seq_qlen=None, Tensor? actual_seq_kvlen=None, Tensor? block_table=None, Tensor? dequant_scale_query=None, Tensor? dequant_scale_key=None, Tensor? dequant_offset_key=None, Tensor? dequant_scale_value=None, Tensor? dequant_offset_value=None, Tensor? dequant_scale_key_rope=None, Tensor? quant_scale_out=None, Tensor? quant_offset_out=None, Tensor? learnable_sink=None, int num_query_heads=1, int num_key_value_heads=1, float softmax_scale=1.0, int pre_tokens=2147483647, int next_tokens=2147483647, str input_layout="BSH", int sparse_mode=0, int block_size=0, int query_quant_mode=0, int key_quant_mode=0, int value_quant_mode=0, int inner_precise, bool return_softmax_lse=False, int? query_dtype=None, int? key_dtype=None, int? value_dtype=None, int? query_rope_dtype=None, int? key_rope_dtype=None, int? key_shared_prefix_dtype=None, int? value_shared_prefix_dtype=None, int? dequant_scale_query_dtype=None, int? dequant_scale_key_dtype=None, int? dequant_scale_value_dtype=None, int? dequant_scale_key_rope_dtype=None, int? out_dtype=None, ) -> (Tensor, Tensor)
 ```
 
 ## 参数说明
 
 > **说明：** 
->-   actual\_seq\_length类参数：本接口是指actual\_seq\_lengths、actual\_seq\_lengths\_kv、actual\_shared\_prefix\_len参数。
+>-   actual\_seq\_length类参数：本接口是指actual\_seq\_qlen、actual\_seq\_kvlen参数，本接口不支持prefix。
 >-   与torch\_npu.npu\_fused\_infer\_attention\_score\_v2接口相比，参数区别在actual\_seq\_length类参数类型支持Tensor，而非int型数组。
 
 
 | 参数 | 输入/输出 | 说明 | 是否必选 |
 | --- | --- | --- | --- |
 | 其他参数 | 输入 | 与torch_npu.npu_fused_infer_attention_score_v2接口同名参数要求一致。 | - |
-| actual_seq_lengths | 输入 | Tensor类型，代表不同Batch中query的有效Sequence Length，数据类型支持int64。 | 否 |
-| actual_seq_lengths_kv | 输入 | Tensor类型，代表不同Batch中key/value的有效Sequence Length，数据类型支持int64。 | 否 |
-| actual_shared_prefix_len | 输入 | Tensor类型，代表key_shared_prefix/value_shared_prefix的有效Sequence Length。数据类型支持int64。 | 否 |
+| actual_seq_qlen | 输入 | Tensor类型，代表不同Batch中query的有效Sequence Length，数据类型支持int64。 | 否 |
+| actual_seq_kvlen | 输入 | Tensor类型，代表不同Batch中key/value的有效Sequence Length，数据类型支持int64。 | 否 |
 
 ## 返回值说明
 
@@ -70,21 +69,17 @@ from torch.library import Library, impl
 q = torch.randn(1, 8, 164, 128, dtype=torch.float16).npu()
 k = torch.randn(1, 8, 1024, 128, dtype=torch.float16).npu()
 v = torch.randn(1, 8, 1024, 128, dtype=torch.float16).npu()
-k_prefix = torch.randn(1, 8, 1024, 128, dtype=torch.float16).npu()
-v_prefix = torch.randn(1, 8, 1024, 128, dtype=torch.float16).npu()
 actualSeqLengthkvs = [512]
 actualSeqLengthkvs = torch.tensor(actualSeqLengthkvs).npu()
 actualSeqLengths = [50]
 actualSeqLengths = torch.tensor(actualSeqLengths).npu()
-actualSeqLengthsPrefix = [50]
-actualSeqLengthsPrefix = torch.tensor(actualSeqLengthsPrefix).npu()
 scale = 1/math.sqrt(128.0)
 
 class Model(torch.nn.Module):
     def __init__(self):
         super().__init__()
     def forward(self):
-        return tng.ops.npu_fused_infer_attention_score(q, k, v, actual_seq_lengths = actualSeqLengths, actual_seq_lengths_kv = actualSeqLengthkvs, key_shared_prefix = k_prefix, value_shared_prefix = v_prefix, actual_shared_prefix_len = actualSeqLengthsPrefix, num_heads = 8, input_layout = "BNSD", scale=scale, pre_tokens=65535, next_tokens=65535)
+        return tng.ops.npu_fused_infer_attention_score_v2(q, k, v, actual_seq_qlen = actualSeqLengths, actual_seq_kvlen = actualSeqLengthkvs, num_query_heads = 8, input_layout = "BNSD", scale=scale, pre_tokens=65535, next_tokens=65535)
 def MetaInfershape():
     with torch.no_grad():
         model = Model()
