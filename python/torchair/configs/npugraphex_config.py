@@ -29,6 +29,7 @@ class _NpuGraphExConfig:
     """
     OPTIONS_TO_CONFIG_MAP = {
         "static_kernel_compile": "experimental_config.aclgraph._aclnn_static_shape_kernel",
+        "super_kernel_optimize": "experimental_config.aclgraph._super_kernel_optimize",
         "inplace_pass": "debug.aclgraph.disable_reinplace_inplaceable_ops_pass",
         "input_inplace_pass": "debug.aclgraph.disable_reinplace_input_mutated_ops_pass",
         "remove_noop_ops": "experimental_config.remove_noop_ops",
