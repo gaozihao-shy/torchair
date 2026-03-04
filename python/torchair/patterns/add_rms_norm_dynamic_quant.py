@@ -104,6 +104,33 @@ def _register_addrmsnormdynamicquant_pattern(pattern_pass_manager: _PatternPassM
         )
         return yOut, xOut, scale1Out
 
+    def search_fn_no_xout(x1, x2, gamma, smooth_scales):
+        y, _, _ = torch.ops.npu.npu_add_rms_norm.default(x1, x2, gamma)
+        yOut, scale1Out = torch.ops.npu.npu_dynamic_quant.default(y, smooth_scales=smooth_scales)
+        return yOut, scale1Out
+
+    def replace_fn_no_xout(x1, x2, gamma, smooth_scales):
+        yOut, _, _, scale1Out, _ = torch.ops.npu.npu_add_rms_norm_dynamic_quant.default(
+            x1, x2, gamma,
+            smooth_scale1=smooth_scales,
+            output_mask=[True, False],
+        )
+        return yOut, scale1Out
+
+    def search_fn_no_xout_with_epsilon(x1, x2, gamma, smooth_scales, epsilon):
+        y, _, _ = torch.ops.npu.npu_add_rms_norm.default(x1, x2, gamma, epsilon)
+        yOut, scale1Out = torch.ops.npu.npu_dynamic_quant.default(y, smooth_scales=smooth_scales)
+        return yOut, scale1Out
+
+    def replace_fn_no_xout_with_epsilon(x1, x2, gamma, smooth_scales, epsilon):
+        yOut, _, _, scale1Out, _ = torch.ops.npu.npu_add_rms_norm_dynamic_quant.default(
+            x1, x2, gamma,
+            smooth_scale1=smooth_scales,
+            epsilon=epsilon,
+            output_mask=[True, False],
+        )
+        return yOut, scale1Out
+
     fake_mode = FakeTensorMode()
     with fake_mode:
         # sizes/values don't actually matter for initial trace
@@ -119,6 +146,17 @@ def _register_addrmsnormdynamicquant_pattern(pattern_pass_manager: _PatternPassM
         pattern_pass_manager.register_pattern(
             search_fn=search_fn_with_epsilon,
             replace_fn=replace_fn_with_epsilon,
+            example_inputs=example_inputs,
+            scalar_workaround={"epsilon": 2e-6}
+        )
+        pattern_pass_manager.register_pattern(
+            search_fn=search_fn_no_xout,
+            replace_fn=replace_fn_no_xout,
+            example_inputs=example_inputs
+        )
+        pattern_pass_manager.register_pattern(
+            search_fn=search_fn_no_xout_with_epsilon,
+            replace_fn=replace_fn_no_xout_with_epsilon,
             example_inputs=example_inputs,
             scalar_workaround={"epsilon": 2e-6}
         )
