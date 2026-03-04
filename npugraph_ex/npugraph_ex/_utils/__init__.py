@@ -1,21 +1,21 @@
 import os
-import sys
 import operator
 from functools import wraps, reduce, lru_cache
 from typing import Callable, Optional, Tuple
+
 import torch
 from torch import Tensor
 from torch._ops import OpOverload, OpOverloadPacket
 from torch._subclasses import fake_tensor as _subclasses_fake_tensor
 from torch._C import DispatchKey
-from torch._refs import div as refs_div, _broadcast_shapes
-from torch._prims_common import corresponding_real_dtype, corresponding_complex_dtype
+from torch._refs import div as refs_div
 from torch._prims_common.wrappers import out_wrapper
-from torch._decomp import decomposition_table, decompositions_for_rng, get_decompositions
+from torch._decomp import decomposition_table, decompositions_for_rng, register_decomposition
 from torch._dynamo.symbolic_convert import break_graph_if_unsupported, InstructionTranslatorBase, stack_op
 from torch._dynamo.exc import Unsupported
 from torch._dynamo.variables.lists import TupleVariable
 from torch._dynamo.variables.nn_module import NNModuleVariable
+
 from .adjust_implicit_decomposition import adjust_implicit_decomposition
 
 
@@ -456,7 +456,7 @@ def add_npu_patch(decompositions, compiler_config):
 def get_npu_default_decompositions():
     default_decompositions = {}
     from npugraph_ex.ops._hcom_allgather import allgather_decomposition
-    from torch._decomp import register_decomposition, decomposition_table
+
     if torch.ops.npu_define.allgather not in decomposition_table:
         register_decomposition(torch.ops.npu_define.allgather)
         default_decompositions.update({torch.ops.npu_define.allgather.default: allgather_decomposition})
