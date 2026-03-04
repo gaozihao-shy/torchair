@@ -4,9 +4,9 @@ import operator as op_mod
 
 import torch
 from torch.fx import GraphModule
-from torchair.core.utils import logger
-from torchair._utils.graph_utils import debug_compare_fx_graphs
-from torchair._acl_concrete_graph.acl_graph import (
+from npugraph_ex.core.utils import logger
+from npugraph_ex._utils.graph_utils import debug_compare_fx_graphs
+from npugraph_ex._acl_concrete_graph.acl_graph import (
     is_constant,
     is_sym,
     have_sym_in_meta,
