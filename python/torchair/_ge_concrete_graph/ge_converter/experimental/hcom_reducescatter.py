@@ -77,28 +77,29 @@ if not hasattr(getattr(torch.ops, "npu_define"), "reduce_scatter_tensor_uneven")
     npu_define_lib.impl(op_reduce_scatter_tensor_uneven, reduce_scatter_tensor_uneven_meta, 'Meta')
     npu_define_lib.impl(op_reduce_scatter_tensor_uneven, reduce_scatter_tensor_uneven_npu, 'PrivateUse1')
 
-    @register_fx_node_ge_converter(torch.ops.npu_define.reduce_scatter_tensor_uneven.default)
-    def convert_reduce_scatter_tensor_uneven(
-            input_tensor: Tensor,
-            send_counts: List[int],
-            recv_count: int,
-            reduce_type: str,
-            tag: str,
-            rank_list: List,
-            group_size: int,
-            send_displacements: List[int],
-            meta_outputs: Any = None,
-    ):
-        send_counts, send_displacements, recv_count = dtype_promote(send_counts,
-                                                                    send_displacements, recv_count,
-                                                                    target_dtype=DataType.DT_INT64)
-        group_name = get_group_name_and_record(tag, rank_list, group_size)
-        op = ge.HcomReduceScatterV(input_tensor, send_counts=send_counts, send_displacements=send_displacements,
-                                   reduction=normalize_reduceop_type(reduce_type), recv_count=recv_count,
-                                   group=group_name)
-        # send_counts could be 0
-        dont_prune_me(op)
-        return op
+
+@register_fx_node_ge_converter(torch.ops.npu_define.reduce_scatter_tensor_uneven.default)
+def convert_reduce_scatter_tensor_uneven(
+        input_tensor: Tensor,
+        send_counts: List[int],
+        recv_count: int,
+        reduce_type: str,
+        tag: str,
+        rank_list: List,
+        group_size: int,
+        send_displacements: List[int],
+        meta_outputs: Any = None,
+):
+    send_counts, send_displacements, recv_count = dtype_promote(send_counts,
+                                                                send_displacements, recv_count,
+                                                                target_dtype=DataType.DT_INT64)
+    group_name = get_group_name_and_record(tag, rank_list, group_size)
+    op = ge.HcomReduceScatterV(input_tensor, send_counts=send_counts, send_displacements=send_displacements,
+                               reduction=normalize_reduceop_type(reduce_type), recv_count=recv_count,
+                               group=group_name)
+    # send_counts could be 0
+    dont_prune_me(op)
+    return op
 
 
 def npu_reduce_scatter_tensor_uneven_patch_dist(

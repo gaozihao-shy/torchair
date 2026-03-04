@@ -54,7 +54,7 @@
         "signature": "()"
     },
     "torch_npu.dynamo.torchair.ge.Format": {
-        "signature": "(value, names=None, *, module=None, qualname=None, type=None, start=1)"
+        "signature": "(*values)"
     },
     "torch_npu.dynamo.torchair.ge.Tensor": {
         "signature": "()"
@@ -155,6 +155,12 @@
     "torch_npu.dynamo.npugraph_ex.npu_fx_compiler.get_npu_backend": {
         "signature": "(*, compiler_config: torch_npu.dynamo.npugraph_ex.configs.compiler_config.CompilerConfig = None, custom_decompositions: Dict = {})"
     },
+    "torch_npu.dynamo.npugraph_ex.get_compiler": {
+        "signature": "(compiler_config: torch_npu.dynamo.npugraph_ex.configs.compiler_config.CompilerConfig = None)"
+    },
+    "torch_npu.dynamo.npugraph_ex.npu_fx_compiler.get_compiler": {
+        "signature": "(compiler_config: torch_npu.dynamo.npugraph_ex.configs.compiler_config.CompilerConfig = None)"
+    },
     "torch_npu.dynamo.npugraph_ex.compile_fx": {
         "signature": "(options: dict = None)"
     },
@@ -184,8 +190,5 @@
     },
     "torch_npu.dynamo.npugraph_ex.patterns.pattern_pass_manager.register_replacement": {
         "signature": "(search_fn, replace_fn, example_inputs, trace_fn=<function fwd_only>, extra_check=<function _return_true>, search_fn_pattern=None, scalar_workaround=None, skip_duplicates=False)"
-    },
-    "torch_npu.dynamo.npugraph_ex.ops.c10d_functional.decomp_c10d_functional_all_to_all_single": {
-        "signature": "(input_tensor: torch.Tensor, output_split_sizes: Optional[List[int]], input_split_sizes: Optional[List[int]], group_name: str)"
     }
 }

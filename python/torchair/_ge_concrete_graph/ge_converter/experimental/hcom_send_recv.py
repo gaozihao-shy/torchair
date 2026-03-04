@@ -45,23 +45,24 @@ if not hasattr(getattr(torch.ops, "npu_define"), "_send"):
     npu_define_lib.impl(op_send, send_meta, 'Meta')
     npu_define_lib.impl(op_send, send_npu, 'PrivateUse1')
 
-    @register_fx_node_ge_converter(torch.ops.npu_define._send.default)
-    def convert_send(
-            tensor: Tensor,
-            dst: Optional[int] = None,
-            ranks: List[int] = None,
-            pg_tag: str = "",
-            tag: int = 0,
-            group_dst: Optional[int] = None,
-            shape: List[int] = None,
-            meta_outputs: Any = None,
-    ):
-        group_name = get_group_name_and_record(pg_tag, ranks, len(ranks))
-        group = c10d._find_or_create_pg_by_ranks_and_tag(pg_tag, ranks, len(ranks))
-        dest_rank = c10d._canonicalize_group_rank(group, dst, group_dst)
-        ge.HcomSend(tensor, group=group_name, sr_tag=tag, dest_rank=dest_rank)
-
     has_side_effect(torch.ops.npu_define._send.default)
+
+
+@register_fx_node_ge_converter(torch.ops.npu_define._send.default)
+def convert_send(
+        tensor: Tensor,
+        dst: Optional[int] = None,
+        ranks: List[int] = None,
+        pg_tag: str = "",
+        tag: int = 0,
+        group_dst: Optional[int] = None,
+        shape: List[int] = None,
+        meta_outputs: Any = None,
+):
+    group_name = get_group_name_and_record(pg_tag, ranks, len(ranks))
+    group = c10d._find_or_create_pg_by_ranks_and_tag(pg_tag, ranks, len(ranks))
+    dest_rank = c10d._canonicalize_group_rank(group, dst, group_dst)
+    ge.HcomSend(tensor, group=group_name, sr_tag=tag, dest_rank=dest_rank)
 
 
 def npu_send_patch_dist(
@@ -118,25 +119,26 @@ if not hasattr(getattr(torch.ops, "npu_define"), "_recv"):
     npu_define_lib.impl(op_recv, recv_meta, 'Meta')
     npu_define_lib.impl(op_recv, recv_npu, 'PrivateUse1')
 
-    @register_fx_node_ge_converter(torch.ops.npu_define._recv.default)
-    def convert_recv(
-            tensor: Tensor,
-            src: Optional[int] = None,
-            ranks: List[int] = None,
-            pg_tag: str = "",
-            tag: int = 0,
-            group_src: Optional[int] = None,
-            shape: List[int] = None,
-            meta_outputs: Any = None,
-    ):
-        group_name = get_group_name_and_record(pg_tag, ranks, len(ranks))
-        group = c10d._find_or_create_pg_by_ranks_and_tag(pg_tag, ranks, len(ranks))
-        src_rank = c10d._canonicalize_group_rank(group, src, group_src)
-        op = ge.HcomReceive(group=group_name, src_rank=src_rank, sr_tag=tag, shape=shape, dtype=tensor.dtype)
-        dont_prune_me(op)
-        return op
-
     has_side_effect(torch.ops.npu_define._recv.default)
+
+
+@register_fx_node_ge_converter(torch.ops.npu_define._recv.default)
+def convert_recv(
+        tensor: Tensor,
+        src: Optional[int] = None,
+        ranks: List[int] = None,
+        pg_tag: str = "",
+        tag: int = 0,
+        group_src: Optional[int] = None,
+        shape: List[int] = None,
+        meta_outputs: Any = None,
+):
+    group_name = get_group_name_and_record(pg_tag, ranks, len(ranks))
+    group = c10d._find_or_create_pg_by_ranks_and_tag(pg_tag, ranks, len(ranks))
+    src_rank = c10d._canonicalize_group_rank(group, src, group_src)
+    op = ge.HcomReceive(group=group_name, src_rank=src_rank, sr_tag=tag, shape=shape, dtype=tensor.dtype)
+    dont_prune_me(op)
+    return op
 
 
 def npu_recv_patch_dist(

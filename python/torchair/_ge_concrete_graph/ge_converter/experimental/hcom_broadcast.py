@@ -33,20 +33,21 @@ if not hasattr(getattr(torch.ops, "npu_define"), "broadcast"):
     npu_define_lib.impl(op_broadcast, broadcast_meta, 'Meta')
     npu_define_lib.impl(op_broadcast, broadcast_npu, 'PrivateUse1')
 
-    @register_fx_node_ge_converter(torch.ops.npu_define.broadcast.default)
-    def conveter_broadcast(
-            input_tensor: torch.Tensor,
-            src: int,
-            tag: str,
-            rank_list: List[int],
-            group_size: int,
-            meta_outputs: Any = None,
-    ):
-        """broadcast(Tensor self, int src, str tag, int[] ranks, int group_size) -> Tensor"""
-        group_name = get_group_name_and_record(tag, rank_list, group_size)
-        group = c10d._find_or_create_pg_by_ranks_and_tag(tag, rank_list, group_size)
-        src_rank = c10d._canonicalize_group_rank(group, src, None)
-        return ge.HcomBroadcast([input_tensor], root_rank=src_rank, group=group_name, fusion=0)[0]
+
+@register_fx_node_ge_converter(torch.ops.npu_define.broadcast.default)
+def conveter_broadcast(
+        input_tensor: torch.Tensor,
+        src: int,
+        tag: str,
+        rank_list: List[int],
+        group_size: int,
+        meta_outputs: Any = None,
+):
+    """broadcast(Tensor self, int src, str tag, int[] ranks, int group_size) -> Tensor"""
+    group_name = get_group_name_and_record(tag, rank_list, group_size)
+    group = c10d._find_or_create_pg_by_ranks_and_tag(tag, rank_list, group_size)
+    src_rank = c10d._canonicalize_group_rank(group, src, None)
+    return ge.HcomBroadcast([input_tensor], root_rank=src_rank, group=group_name, fusion=0)[0]
 
 
 # The parameter names must be consistent with the original function, otherwise an error will occur.

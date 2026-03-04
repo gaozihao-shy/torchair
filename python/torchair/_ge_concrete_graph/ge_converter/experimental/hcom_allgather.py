@@ -52,19 +52,21 @@ if not hasattr(getattr(torch.ops, "npu_define"), "allgather_in_tensor"):
     npu_define_lib.impl(op_allgather_in_tensor, allgather_in_tensor_meta, 'Meta')
     npu_define_lib.impl(op_allgather_in_tensor, allgather_in_tensor_npu, 'PrivateUse1')
 
-    @register_fx_node_ge_converter(torch.ops.npu_define.allgather_in_tensor.default)
-    def conveter_allgather_in_tensor(
-            output_tensor: torch.Tensor,
-            input_tensor: torch.Tensor,
-            tag: str,
-            rank_list,
-            group_size: int,
-            meta_outputs: Any = None,
-    ):
-        """allgather_in_tensor(Tensor out, Tensor input, str tag, int[] ranks, int group_size) -> Tensor"""
-        group_name = get_group_name_and_record(tag, rank_list, group_size)
-        res = ge.HcomAllGather(input_tensor, rank_size=group_size, group=group_name, fusion=0)
-        return ge.Reshape(res, ge.Shape(output_tensor, dtype=DataType.DT_INT64))
+
+@register_fx_node_ge_converter(torch.ops.npu_define.allgather_in_tensor.default)
+def conveter_allgather_in_tensor(
+        output_tensor: torch.Tensor,
+        input_tensor: torch.Tensor,
+        tag: str,
+        rank_list,
+        group_size: int,
+        meta_outputs: Any = None,
+):
+    """allgather_in_tensor(Tensor out, Tensor input, str tag, int[] ranks, int group_size) -> Tensor"""
+    group_name = get_group_name_and_record(tag, rank_list, group_size)
+    res = ge.HcomAllGather(input_tensor, rank_size=group_size, group=group_name, fusion=0)
+    return ge.Reshape(res, ge.Shape(output_tensor, dtype=DataType.DT_INT64))
+
 
 if not hasattr(getattr(torch.ops, "npu_define"), "_allgather_in_tensor_shape"):
     _op_allgather_in_tensor_shape = npu_define_lib.define(
@@ -93,19 +95,21 @@ if not hasattr(getattr(torch.ops, "npu_define"), "_allgather_in_tensor_shape"):
     npu_define_lib.impl(_op_allgather_in_tensor_shape, _allgather_in_tensor_shape_meta, 'Meta')
     npu_define_lib.impl(_op_allgather_in_tensor_shape, _allgather_in_tensor_shape_npu, 'PrivateUse1')
 
-    @register_fx_node_ge_converter(torch.ops.npu_define._allgather_in_tensor_shape.default)
-    def conveter_allgather_in_tensor_shape(
-            input_tensor: torch.Tensor,
-            output_shape: List[int],
-            tag: str,
-            rank_list,
-            group_size: int,
-            meta_outputs: Any = None,
-    ):
-        """allgather_in_tensor(Tensor out, Tensor input, str tag, int[] ranks, int group_size) -> Tensor"""
-        group_name = get_group_name_and_record(tag, rank_list, group_size)
-        res = ge.HcomAllGather(input_tensor, rank_size=group_size, group=group_name, fusion=0)
-        return ge.Reshape(res, output_shape)
+
+@register_fx_node_ge_converter(torch.ops.npu_define._allgather_in_tensor_shape.default)
+def conveter_allgather_in_tensor_shape(
+        input_tensor: torch.Tensor,
+        output_shape: List[int],
+        tag: str,
+        rank_list,
+        group_size: int,
+        meta_outputs: Any = None,
+):
+    """allgather_in_tensor(Tensor out, Tensor input, str tag, int[] ranks, int group_size) -> Tensor"""
+    group_name = get_group_name_and_record(tag, rank_list, group_size)
+    res = ge.HcomAllGather(input_tensor, rank_size=group_size, group=group_name, fusion=0)
+    return ge.Reshape(res, output_shape)
+
 
 if not hasattr(getattr(torch.ops, "npu_define"), "allgather_in_tensor_uneven"):
     op_allgather_in_tensor_uneven = npu_define_lib.define(
@@ -147,25 +151,26 @@ if not hasattr(getattr(torch.ops, "npu_define"), "allgather_in_tensor_uneven"):
     npu_define_lib.impl(op_allgather_in_tensor_uneven, allgather_in_tensor_uneven_meta, 'Meta')
     npu_define_lib.impl(op_allgather_in_tensor_uneven, allgather_in_tensor_uneven_npu, 'PrivateUse1')
 
-    @register_fx_node_ge_converter(torch.ops.npu_define.allgather_in_tensor_uneven.default)
-    def convert_allgather_in_tensor_uneven(
-            input_tensor: Tensor,
-            send_count: int,
-            recv_counts: List[int],
-            tag: str,
-            rank_list: List,
-            group_size: int,
-            recv_displacements: List[int],
-            meta_outputs: Any = None,
-    ):
-        send_count, recv_counts, recv_displacements = dtype_promote(send_count, recv_counts, recv_displacements,
-                                                                    target_dtype=DataType.DT_INT64)
-        group_name = get_group_name_and_record(tag, rank_list, group_size)
-        op = ge.HcomAllGatherV(input_tensor, send_count=send_count, recv_counts=recv_counts,
-                               recv_displacements=recv_displacements, group=group_name)
-        # send_counts could be 0
-        dont_prune_me(op)
-        return op
+
+@register_fx_node_ge_converter(torch.ops.npu_define.allgather_in_tensor_uneven.default)
+def convert_allgather_in_tensor_uneven(
+        input_tensor: Tensor,
+        send_count: int,
+        recv_counts: List[int],
+        tag: str,
+        rank_list: List,
+        group_size: int,
+        recv_displacements: List[int],
+        meta_outputs: Any = None,
+):
+    send_count, recv_counts, recv_displacements = dtype_promote(send_count, recv_counts, recv_displacements,
+                                                                target_dtype=DataType.DT_INT64)
+    group_name = get_group_name_and_record(tag, rank_list, group_size)
+    op = ge.HcomAllGatherV(input_tensor, send_count=send_count, recv_counts=recv_counts,
+                           recv_displacements=recv_displacements, group=group_name)
+    # send_counts could be 0
+    dont_prune_me(op)
+    return op
 
 
 def npu_allgather_in_tensor_patch_dist(output_tensor, input_tensor, group=None, async_op=False):
