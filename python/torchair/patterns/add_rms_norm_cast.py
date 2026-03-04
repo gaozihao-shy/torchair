@@ -50,7 +50,7 @@ def _pattern_extra_check(match: Match) -> bool:
     return view_arg_val and str(view_arg_val) == str(x1_last_dim)
 
 
-def _build_search_pattern(is_use_aten_copy: bool) -> MultiOutputPattern:
+def _build_search_pattern(is_use_aten_copy: bool, with_epsilon=False) -> MultiOutputPattern:
     """
     Multi-output matching pattern equivalent to the operator combination in search_fn:
     
@@ -64,11 +64,17 @@ def _build_search_pattern(is_use_aten_copy: bool) -> MultiOutputPattern:
     - add_rms_norm_output2: 3rd output of npu_add_rms_norm.default (corresponds to xOut in search_fn)
     - cast_output: Output of y.view(-1, h).to(torch.float32) (h = y.size(-1), corresponds to y_cast in search_fn)
     """
+    norm_args = [
+        torch.ops.npu.npu_add_rms_norm.default,
+        KeywordArg('x1'),
+        KeywordArg('x2'),
+        KeywordArg('gamma'),
+    ]
+    if with_epsilon:
+        norm_args.append(KeywordArg('epsilon'))
+
     npu_add_rms_norm_func = CallFunction(
-        torch.ops.npu.npu_add_rms_norm.default, 
-        KeywordArg('x1'), 
-        KeywordArg('x2'), 
-        KeywordArg('gamma'), 
+        *norm_args,
         _users=2
     )
 
@@ -124,10 +130,21 @@ def _register_addrmsnormcast_pattern(pattern_pass_manager: _PatternPassManager):
 
     def search_fn(x1, x2, gamma):
         pass
-    
+
     def replace_fn(x1, x2, gamma):
         y_cast, y, _, xOut = torch.ops.npu.npu_add_rms_norm_cast.default(
             x1, x2, gamma
+        )
+        h = y.size(-1)
+        y_cast1 = y_cast.view(-1, h)
+        return y, xOut, y_cast1
+
+    def search_fn_with_epsilon(x1, x2, gamma, epsilon):
+        pass
+
+    def replace_fn_with_epsilon(x1, x2, gamma, epsilon):
+        y_cast, y, _, xOut = torch.ops.npu.npu_add_rms_norm_cast.default(
+            x1, x2, gamma, epsilon
         )
         h = y.size(-1)
         y_cast1 = y_cast.view(-1, h)
@@ -139,17 +156,20 @@ def _register_addrmsnormcast_pattern(pattern_pass_manager: _PatternPassManager):
         # once we get a possible match we re-trace with the actual values and verify the match still holds
         input_tensor = functools.partial(torch.empty, (1, 1, 2), dtype=torch.float16)
         kwargs_tensor = functools.partial(torch.empty, 2, dtype=torch.float16)
-        pattern_pass_manager.register_pattern(
-            search_fn=search_fn,
-            replace_fn=replace_fn,
-            example_inputs=(input_tensor(), input_tensor(), kwargs_tensor()),
-            extra_check=_pattern_extra_check,
-            search_fn_pattern=_build_search_pattern(True)
-        )
-        pattern_pass_manager.register_pattern(
-            search_fn=search_fn,
-            replace_fn=replace_fn,
-            example_inputs=(input_tensor(), input_tensor(), kwargs_tensor()),
-            extra_check=_pattern_extra_check,
-            search_fn_pattern=_build_search_pattern(False)
-        )
+        example_inputs = (input_tensor(), input_tensor(), kwargs_tensor())
+        for is_use_aten_copy in [True, False]:
+            pattern_pass_manager.register_pattern(
+                search_fn=search_fn,
+                replace_fn=replace_fn,
+                example_inputs=example_inputs,
+                extra_check=_pattern_extra_check,
+                search_fn_pattern=_build_search_pattern(is_use_aten_copy)
+            )
+            pattern_pass_manager.register_pattern(
+                search_fn=search_fn_with_epsilon,
+                replace_fn=replace_fn_with_epsilon,
+                example_inputs=example_inputs,
+                extra_check=_pattern_extra_check,
+                search_fn_pattern=_build_search_pattern(is_use_aten_copy, with_epsilon=True),
+                scalar_workaround={"epsilon": 2e-6}
+            )
