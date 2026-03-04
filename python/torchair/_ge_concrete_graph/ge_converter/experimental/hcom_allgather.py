@@ -205,18 +205,17 @@ def convert_allgather_in_tensor_uneven(
     return op
 
 
-if not hasattr(getattr(torch.ops, "npu_define"), "allgather"):
-    @register_decomposition(torch.ops.npu_define.allgather)
-    def allgather_decomposition(output_tensor_list: List[torch.Tensor],
-                                input_tensor: Tensor,
-                                tag: str,
-                                ranks: List[int],
-                                group_size: int,
-                                ):
-        if check_same_size(output_tensor_list):
-            return allgather_in_same_size(output_tensor_list, input_tensor, tag, ranks, group_size)
-        else:
-            return allgather_in_different_size(output_tensor_list, input_tensor, tag, ranks, group_size)
+@register_decomposition(torch.ops.npu_define.allgather)
+def allgather_decomposition(output_tensor_list: List[torch.Tensor],
+                            input_tensor: Tensor,
+                            tag: str,
+                            ranks: List[int],
+                            group_size: int,
+                            ):
+    if check_same_size(output_tensor_list):
+        return allgather_in_same_size(output_tensor_list, input_tensor, tag, ranks, group_size)
+    else:
+        return allgather_in_different_size(output_tensor_list, input_tensor, tag, ranks, group_size)
 
 
 def npu_all_gather_patch_dist(output_tensor_list, tensor, group=None, async_op=False):
@@ -240,7 +239,6 @@ def npu_all_gather_patch_dist(output_tensor_list, tensor, group=None, async_op=F
     npu_out_list = torch.ops.npu_define.allgather(output_tensor_list, tensor, tag, ranklist, size_)
     for i, _ in enumerate(output_tensor_list):
         output_tensor_list[i].copy_(npu_out_list[i])
-    return None
 
 
 def allgather_in_tensor_uneven_npu(
