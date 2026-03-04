@@ -295,49 +295,49 @@ class NPUKernel(Kernel):
                     expr).free_symbols if isinstance(expr, sympy.Expr) else [])
 
         with open(file_path, "w") as f:
-            becnhmark_code = IndentedBuffer()
-            becnhmark_code.writeline(f"import sys")
-            becnhmark_code.writeline(f"import torch")
-            becnhmark_code.writeline(f"import torch_npu")
-            becnhmark_code.writeline(
+            benchmark_code = IndentedBuffer()
+            benchmark_code.writeline(f"import sys")
+            benchmark_code.writeline(f"import torch")
+            benchmark_code.writeline(f"import torch_npu")
+            benchmark_code.writeline(
                 "from inductor_npu_ext.compiler import async_compile as async_compile_ascendc")
             kernel_obj = f"{self._artifacts.name}_artifacts"
-            becnhmark_code.writeline(f"{kernel_obj} = {{}}")
-            becnhmark_code.splice(f"{kernel_obj}['name'] = r'''{self._artifacts.name}'''")
-            becnhmark_code.splice(f"{kernel_obj}['cpp_wrapper'] = r'''{self._artifacts.cpp_wrapper}'''")
+            benchmark_code.writeline(f"{kernel_obj} = {{}}")
+            benchmark_code.splice(f"{kernel_obj}['name'] = r'''{self._artifacts.name}'''")
+            benchmark_code.splice(f"{kernel_obj}['cpp_wrapper'] = r'''{self._artifacts.cpp_wrapper}'''")
 
-            becnhmark_code.writelines(["\n"] * 2)
-            becnhmark_code.writeline("if __name__ == '__main__':")
-            with becnhmark_code.indent():
-                becnhmark_code.writeline(
+            benchmark_code.writelines(["\n"] * 2)
+            benchmark_code.writeline("if __name__ == '__main__':")
+            with benchmark_code.indent():
+                benchmark_code.writeline(
                     f"assert len(sys.argv) == 1 or sys.argv[-1] == 'e2e', 'Usage: python {file_path} [e2e]'")
-                becnhmark_code.writeline(f"if sys.argv[-1] == 'e2e':")
-                with becnhmark_code.indent():
+                benchmark_code.writeline(f"if sys.argv[-1] == 'e2e':")
+                with benchmark_code.indent():
                     with open(os.path.join(os.path.dirname(file_path), "asc_graph.py"), "r") as asc_graph:
-                        becnhmark_code.splice(asc_graph.read())
-                    becnhmark_code.splice(f"{kernel_obj}['tiling_def'] = tiling_def")
-                    becnhmark_code.splice(f"{kernel_obj}['host_impl'] = host_impl")
-                    becnhmark_code.splice(f"{kernel_obj}['device_impl'] = device_impl")
-                becnhmark_code.writeline(f"else:")
-                with becnhmark_code.indent():
-                    becnhmark_code.splice(f"{kernel_obj}['tiling_def'] = r'''{self._artifacts.tiling_def}'''")
-                    becnhmark_code.splice(f"{kernel_obj}['host_impl'] = r'''{self._artifacts.host_impl}'''")
-                    becnhmark_code.splice(f"{kernel_obj}['device_impl'] = r'''{self._artifacts.device_impl}'''")
+                        benchmark_code.splice(asc_graph.read())
+                    benchmark_code.splice(f"{kernel_obj}['tiling_def'] = tiling_def")
+                    benchmark_code.splice(f"{kernel_obj}['host_impl'] = host_impl")
+                    benchmark_code.splice(f"{kernel_obj}['device_impl'] = device_impl")
+                benchmark_code.writeline(f"else:")
+                with benchmark_code.indent():
+                    benchmark_code.splice(f"{kernel_obj}['tiling_def'] = r'''{self._artifacts.tiling_def}'''")
+                    benchmark_code.splice(f"{kernel_obj}['host_impl'] = r'''{self._artifacts.host_impl}'''")
+                    benchmark_code.splice(f"{kernel_obj}['device_impl'] = r'''{self._artifacts.device_impl}'''")
 
-                becnhmark_code.writeline(f"{self.kernel_name} = async_compile_ascendc(None, {kernel_obj})")
-                becnhmark_code.writeline(f"from torch._dynamo.testing import rand_strided")
+                benchmark_code.writeline(f"{self.kernel_name} = async_compile_ascendc(None, {kernel_obj})")
+                benchmark_code.writeline(f"from torch._dynamo.testing import rand_strided")
                 for s, ks in self.args.sizevars.items():
-                    becnhmark_code.writeline(f"{ks} = {s} = {self.size_hint(s)}")
+                    benchmark_code.writeline(f"{ks} = {s} = {self.size_hint(s)}")
                 for k in seen_symbols:
                     if k not in self.args.sizevars.keys():
-                        becnhmark_code.writeline(f"{k} = {self.size_hint(k)} # buffer size hint")
+                        benchmark_code.writeline(f"{k} = {self.size_hint(k)} # buffer size hint")
                 for buffer in used_buffers:
                     layout = V.graph.get_buffer(buffer).layout
-                    becnhmark_code.writeline(
+                    benchmark_code.writeline(
                         f"{buffer} = rand_strided({tuple(layout.size)}, {tuple(layout.stride)}, "
                         f"device='{layout.device if layout.device.type != 'npu' else 'npu'}', dtype={layout.dtype})")
 
-                becnhmark_code.splice("""
+                benchmark_code.splice("""
                     experimental_config = torch_npu.profiler._ExperimentalConfig(
                         export_type=[
                             torch_npu.profiler.ExportType.Text,
@@ -367,12 +367,12 @@ class NPUKernel(Kernel):
                         with_flops=False,
                         experimental_config=experimental_config) as prof:
                 """)
-                with becnhmark_code.indent():
-                    becnhmark_code.splice("for _ in range(11):")
-                    with becnhmark_code.indent():
-                        becnhmark_code.writeline(f"{self.kernel_name}({', '.join([str(v) for v in call_args])})")
-                        becnhmark_code.writeline(f"prof.step()")
-            f.write(becnhmark_code.getvalue())
+                with benchmark_code.indent():
+                    benchmark_code.splice("for _ in range(11):")
+                    with benchmark_code.indent():
+                        benchmark_code.writeline(f"{self.kernel_name}({', '.join([str(v) for v in call_args])})")
+                        benchmark_code.writeline(f"prof.step()")
+            f.write(benchmark_code.getvalue())
 
     def load(self, name: str, index: sympy.Expr):
         index = self.rename_indexing(index)
