@@ -54,7 +54,7 @@
         "signature": "()"
     },
     "torch_npu.dynamo.torchair.ge.Format": {
-        "signature": "(*values)"
+        "signature": "(value, names=None, *, module=None, qualname=None, type=None, start=1)"
     },
     "torch_npu.dynamo.torchair.ge.Tensor": {
         "signature": "()"
