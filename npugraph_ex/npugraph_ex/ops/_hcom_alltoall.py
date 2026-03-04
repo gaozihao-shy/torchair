@@ -56,6 +56,7 @@ if not hasattr(getattr(torch.ops, "npu_define"), "all_to_all_single_npu"):
     npu_define_lib.impl(op_all_to_all_single_npu, npu_all_to_all_single_npu_meta, 'Meta')
     npu_define_lib.impl(op_all_to_all_single_npu, npu_all_to_all_single_npu, 'PrivateUse1')
 
+
 def _all_to_all_single(
     input_tensor: torch.Tensor,
     output_split_sizes: Optional[List[int]],

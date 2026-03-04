@@ -32,6 +32,7 @@ if not hasattr(getattr(torch.ops, "npu_define"), "broadcast"):
     npu_define_lib.impl(op_broadcast, broadcast_meta, 'Meta')
     npu_define_lib.impl(op_broadcast, broadcast_npu, 'PrivateUse1')
 
+
 # The parameter names must be consistent with the original function, otherwise an error will occur.
 def npu_broadcast_patch_dist(tensor, src, group=None, async_op=False):
     if not torch.distributed._functional_collectives._are_we_tracing():
