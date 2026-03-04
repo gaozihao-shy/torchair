@@ -43794,11 +43794,12 @@ def ApplyRotaryPosEmb(query: Tensor, key: Tensor, cos: Tensor, sin: Tensor, *, l
 
 # This api is auto-generated from IR RotaryPositionEmbedding
 @auto_convert_to_tensor([False, False, False], [False, False, False])
-def RotaryPositionEmbedding(x: Tensor, cos: Tensor, sin: Tensor, *, mode: int = 0, dependencies = [], node_name = None):
+def RotaryPositionEmbedding(x: Tensor, cos: Tensor, sin: Tensor, *, mode: int = 0, rotate: Optional[Tensor] = None, dependencies = [], node_name = None):
     """REG_OP(RotaryPositionEmbedding)\n
 .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BFLOAT16}))\n
 .INPUT(cos, TensorType({DT_FLOAT16, DT_FLOAT, DT_BFLOAT16}))\n
 .INPUT(sin, TensorType({DT_FLOAT16, DT_FLOAT, DT_BFLOAT16}))\n
+.OPTIONAL_INPUT(rotate, TensorType({DT_FLOAT16, DT_FLOAT, DT_BFLOAT16}))\n
 .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BFLOAT16}))\n
 .ATTR(mode, Int, 0)\n
 """
@@ -43808,6 +43809,7 @@ def RotaryPositionEmbedding(x: Tensor, cos: Tensor, sin: Tensor, *, mode: int = 
         "x": x,
         "cos": cos,
         "sin": sin,
+        "rotate": rotate,
     }
 
     # process attrs
@@ -43830,6 +43832,7 @@ def RotaryPositionEmbedding(x: Tensor, cos: Tensor, sin: Tensor, *, mode: int = 
         .input("x", "DT_FLOAT16, DT_FLOAT, DT_BFLOAT16") \
         .input("cos", "DT_FLOAT16, DT_FLOAT, DT_BFLOAT16") \
         .input("sin", "DT_FLOAT16, DT_FLOAT, DT_BFLOAT16") \
+        .optional_input("rotate", "DT_FLOAT16, DT_FLOAT, DT_BFLOAT16") \
         .attr("mode", attr.Int(0)) \
         .output("y", "DT_FLOAT16, DT_FLOAT, DT_BFLOAT16")
     )
@@ -48585,11 +48588,11 @@ def AvgPoolGradD(input_grad: Tensor, mean_matrix: Tensor, kernel_matrix: Tensor,
 
 # This api is auto-generated from IR AvgPoolV2Grad
 @auto_convert_to_tensor([False, False], [False, False])
-def AvgPoolV2Grad(orig_input_shape: Tensor, input_grad: Tensor, *, ksize: List[int], strides: List[int], padding_mode: str="CALCULATED", pads: List[int]=[0, 0, 0, 0], data_format: str="NCHW", global_pooling: bool=False, ceil_mode: bool=False, exclusive: bool=True, dependencies=[], node_name=None):
+def AvgPoolV2Grad(orig_input_shape: Tensor, input_grad: Tensor, *, ksize: List[int], strides: List[int], padding_mode: str="CALCULATED", pads: List[int]=[0, 0, 0, 0], data_format: str="NCHW", global_pooling: bool=False, ceil_mode: bool=False, exclusive: bool=True, divisor_override: int=0, dependencies=[], node_name=None):
     """REG_OP(AvgPoolV2Grad)\n
 .INPUT(orig_input_shape, TensorType({DT_INT32}))\n
-.INPUT(input_grad, TensorType({DT_FLOAT16, DT_FLOAT32, DT_DOUBLE}))\n
-.OUTPUT(out_grad, TensorType({DT_FLOAT16, DT_FLOAT32, DT_DOUBLE}))\n
+.INPUT(input_grad, TensorType({DT_FLOAT16, DT_FLOAT32, DT_DOUBLE, DT_BF16}))\n
+.OUTPUT(out_grad, TensorType({DT_FLOAT16, DT_FLOAT32, DT_DOUBLE, DT_BF16}))\n
 .REQUIRED_ATTR(ksize, ListInt)\n
 .REQUIRED_ATTR(strides, ListInt)\n
 .ATTR(padding_mode, String, "CALCULATED")\n
@@ -48598,6 +48601,7 @@ def AvgPoolV2Grad(orig_input_shape: Tensor, input_grad: Tensor, *, ksize: List[i
 .ATTR(global_pooling, Bool, false)\n
 .ATTR(ceil_mode, Bool, false)\n
 .ATTR(exclusive, Bool, true)\n
+.ATTR(divisor_override, Int, 0)\n
 """
 
     op = get_default_ge_graph().op.add()
@@ -48628,6 +48632,7 @@ def AvgPoolV2Grad(orig_input_shape: Tensor, input_grad: Tensor, *, ksize: List[i
     op.attr["global_pooling"].b = global_pooling
     op.attr["ceil_mode"].b = ceil_mode
     op.attr["exclusive"].b = exclusive
+    op.attr["divisor_override"].i = divisor_override
 
     # process outputs
     output_index = 0
@@ -79418,7 +79423,7 @@ def MoeInitRoutingV3(x: Tensor,
                     node_name=None
                     ):
     """ REG_OP(MoeInitRoutingV3)\n
-    .INPUT(x, TensorType({DT_INT8, DT_FLOAT16, DT_FLOAT, DT_BF16}))\n
+    .INPUT(x, TensorType({DT_INT8, DT_FLOAT16, DT_FLOAT, DT_BF16, DT_HIFLOAT8}))\n
     .INPUT(expert_idx, TensorType({DT_INT32}))\n
     .OPTIONAL_INPUT(scale, TensorType({DT_FLOAT}))\n
     .OPTIONAL_INPUT(offset, TensorType({DT_FLOAT}))\n

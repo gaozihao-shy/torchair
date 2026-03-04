@@ -336,6 +336,21 @@ class Stub_C:
                                    device=metadata['device'])
 
 
+class StubUtils:
+    def __init__(self):
+        logger.debug('[Stub] new stub module utils.')
+
+    @staticmethod
+    def _is_gte_cann_version(version, module="CANN"):
+        logger.debug('[Stub] run stub _is_gte_cann_version(version=%s, module=%s), return True.', version, module)
+        return True
+
+    @staticmethod
+    def get_cann_version():
+        logger.debug('[Stub] run stub func get_cann_version, and return 0.')
+        return "0"
+
+
 def _stub_npu_add_rms_norm_default(self, *args, **kwargs):
     return torch.randn([3, 2]), None, torch.randn([3, 2])
 
