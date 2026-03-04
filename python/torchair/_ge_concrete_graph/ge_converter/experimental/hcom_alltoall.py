@@ -14,6 +14,89 @@ if not hasattr(getattr(torch.ops, "npu_define"), "all_to_all_single_npu"):
         "all_to_all_single_npu(Tensor input, SymInt[] send_counts, SymInt[] send_displacements, \
          SymInt[] recv_counts, SymInt[] recv_displacements, str tag, int[] ranks, int group_size) -> Tensor")
 
+    def npu_all_to_all_single_npu(
+            input_tensor: Tensor,
+            send_counts: List[int],
+            send_displacements: List[int],
+            recv_counts: List[int],
+            recv_displacements: List[int],
+            tag: str,
+            ranklist: List,
+            group_size: int,
+    ):
+        pg = c10d._find_or_create_pg_by_ranks_and_tag(tag, ranklist, group_size)
+
+        if recv_counts is not None:
+            if input_tensor.dim() == 0:
+                raise AssertionError(input_tensor.dim())
+            out_size = list(input_tensor.size())
+            out_size[0] = sum(recv_counts)
+            out_tensor = input_tensor.new_empty(out_size)
+        else:
+            out_tensor = input_tensor.new_empty(input_tensor.size())
+
+        work = c10d.all_to_all_single(out_tensor, input_tensor, output_split_sizes=recv_counts,
+                                      input_split_sizes=send_counts, group=pg, async_op=False)
+        return out_tensor
+
+    def npu_all_to_all_single_npu_meta(
+            input_tensor: Tensor,
+            send_counts: List[int],
+            send_displacements: List[int],
+            recv_counts: List[int],
+            recv_displacements: List[int],
+            tag: str,
+            ranklist: List,
+            group_size: int,
+    ):
+        out_size = list(input_tensor.size())
+        input_non_0_dim_size = (input_tensor.numel() // out_size[0])
+        if len(recv_counts) == 0:
+            recv_counts = [out_size[0] * input_non_0_dim_size // group_size] * group_size
+
+        out_size[0] = sum(recv_counts) // input_non_0_dim_size
+        return input_tensor.new_empty(out_size)
+
+    npu_define_lib.impl(op_all_to_all_single_npu, npu_all_to_all_single_npu_meta, 'Meta')
+    npu_define_lib.impl(op_all_to_all_single_npu, npu_all_to_all_single_npu, 'PrivateUse1')
+
+    @register_fx_node_ge_converter(torch.ops.npu_define.all_to_all_single_npu.default)
+    def convert_all_to_all_single_npu(
+            input_tensor: Tensor,
+            send_counts: Union[Tensor, List[int]],
+            send_displacements: Union[Tensor, List[int]],
+            recv_counts: Union[Tensor, List[int]],
+            recv_displacements: Union[Tensor, List[int]],
+            tag: str,
+            rank_list: List,
+            group_size: int,
+            out: Tensor = None,
+            meta_outputs: Any = None,
+    ):
+        """NB: npu_define::all_to_all_single_npu(Tensor input, SymInt[] send_counts, SymInt[] send_displacements, \
+            SymInt[] recv_counts, SymInt[] recv_displacements, str tag, int[] ranks, int group_size) -> Tensor"""
+        group_name = get_group_name_and_record(tag, rank_list, group_size)
+
+        try:
+            from torch_npu.npu.utils import _is_gte_cann_version
+            is_supported_version = _is_gte_cann_version("8.2.RC1", module="CANN")
+        except (ImportError, RuntimeError):
+            is_supported_version = False
+        check_all_to_all_supported = isinstance(send_counts, List) and isinstance(recv_counts, List) and len(
+            set(send_counts + recv_counts)) == 1
+        if is_supported_version and check_all_to_all_supported:
+            return ge.HcomAllToAll(input_tensor, group=group_name)
+
+        send_counts, send_displacements, recv_counts, recv_displacements = dtype_promote(send_counts,
+                                                                                         send_displacements,
+                                                                                         recv_counts,
+                                                                                         recv_displacements,
+                                                                                         target_dtype=DataType.DT_INT64)
+        op = ge.HcomAllToAllV(send_data=input_tensor, send_counts=send_counts, send_displacements=send_displacements,
+                              recv_counts=recv_counts, recv_displacements=recv_displacements, group=group_name)
+        dont_prune_me(op)
+        return op
+
 
 def _all_to_all_single(
     input_tensor: torch.Tensor,
@@ -44,93 +127,6 @@ def _all_to_all_single(
     recv_displacements = [sum(recv_counts[:i]) for i in range(len(recv_counts))]
     return torch.ops.npu_define.all_to_all_single_npu(input_tensor,
         send_counts, send_displacements, recv_counts, recv_displacements, tag, ranks, group_size)
-
-
-def npu_all_to_all_single_npu(
-    input_tensor: Tensor,
-    send_counts: List[int],
-    send_displacements: List[int],
-    recv_counts: List[int],
-    recv_displacements: List[int],
-    tag: str,
-    ranklist: List,
-    group_size: int,
-):
-    pg = c10d._find_or_create_pg_by_ranks_and_tag(tag, ranklist, group_size)
-
-    if recv_counts is not None:
-        if input_tensor.dim() == 0:
-            raise AssertionError(input_tensor.dim())
-        out_size = list(input_tensor.size())
-        out_size[0] = sum(recv_counts)
-        out_tensor = input_tensor.new_empty(out_size)
-    else:
-        out_tensor = input_tensor.new_empty(input_tensor.size())
-
-    work = c10d.all_to_all_single(out_tensor, input_tensor, output_split_sizes=recv_counts,
-                                  input_split_sizes=send_counts, group=pg, async_op=False)
-    return out_tensor
-
-
-def npu_all_to_all_single_npu_meta(
-    input_tensor: Tensor,
-    send_counts: List[int],
-    send_displacements: List[int],
-    recv_counts: List[int],
-    recv_displacements: List[int],
-    tag: str,
-    ranklist: List,
-    group_size: int,
-):
-    out_size = list(input_tensor.size())
-    input_non_0_dim_size = (input_tensor.numel() // out_size[0])
-    if len(recv_counts) == 0:
-        recv_counts = [out_size[0] * input_non_0_dim_size // group_size] * group_size
-
-    out_size[0] = sum(recv_counts) // input_non_0_dim_size
-    return input_tensor.new_empty(out_size)
-
-if not hasattr(getattr(torch.ops, "npu_define"), "all_to_all_single_npu"):
-    npu_define_lib.impl(op_all_to_all_single_npu, npu_all_to_all_single_npu_meta, 'Meta')
-    npu_define_lib.impl(op_all_to_all_single_npu, npu_all_to_all_single_npu, 'PrivateUse1')
-
-
-@register_fx_node_ge_converter(torch.ops.npu_define.all_to_all_single_npu.default)
-def convert_all_to_all_single_npu(
-        input_tensor: Tensor,
-        send_counts: Union[Tensor, List[int]],
-        send_displacements: Union[Tensor, List[int]],
-        recv_counts: Union[Tensor, List[int]],
-        recv_displacements: Union[Tensor, List[int]],
-        tag: str,
-        rank_list: List,
-        group_size: int,
-        out: Tensor = None,
-        meta_outputs: Any = None,
-):
-    """NB: npu_define::all_to_all_single_npu(Tensor input, SymInt[] send_counts, SymInt[] send_displacements, \
-        SymInt[] recv_counts, SymInt[] recv_displacements, str tag, int[] ranks, int group_size) -> Tensor"""
-    group_name = get_group_name_and_record(tag, rank_list, group_size)
-
-    try:
-        from torch_npu.npu.utils import _is_gte_cann_version
-        is_supported_version = _is_gte_cann_version("8.2.RC1", module="CANN")
-    except (ImportError, RuntimeError):
-        is_supported_version = False
-    check_all_to_all_supported = isinstance(send_counts, List) and isinstance(recv_counts, List) and len(
-        set(send_counts + recv_counts)) == 1
-    if is_supported_version and check_all_to_all_supported:
-        return ge.HcomAllToAll(input_tensor, group=group_name)
-
-    send_counts, send_displacements, recv_counts, recv_displacements = dtype_promote(send_counts,
-                                                                                     send_displacements,
-                                                                                     recv_counts,
-                                                                                     recv_displacements,
-                                                                                     target_dtype=DataType.DT_INT64)
-    op = ge.HcomAllToAllV(send_data=input_tensor, send_counts=send_counts, send_displacements=send_displacements,
-                          recv_counts=recv_counts, recv_displacements=recv_displacements, group=group_name)
-    dont_prune_me(op)
-    return op
 
 
 def npu_all_to_all_single_patch_dist(
