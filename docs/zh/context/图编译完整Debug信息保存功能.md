@@ -23,7 +23,7 @@ TorchAir目前提供了多种定位方法，包括日志和文件dump等，这�
 
 ## 使用约束
 
-使用该功能时，需使用[NPU图编译后端](.\get_npu_backend.md)。
+使用该功能时，需使用[NPU图编译后端](get_npu_backend.md)。
 
 ## 使用方法
 
