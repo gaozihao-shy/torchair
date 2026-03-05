@@ -43794,11 +43794,12 @@ def ApplyRotaryPosEmb(query: Tensor, key: Tensor, cos: Tensor, sin: Tensor, *, l
 
 # This api is auto-generated from IR RotaryPositionEmbedding
 @auto_convert_to_tensor([False, False, False], [False, False, False])
-def RotaryPositionEmbedding(x: Tensor, cos: Tensor, sin: Tensor, *, mode: int = 0, dependencies = [], node_name = None):
+def RotaryPositionEmbedding(x: Tensor, cos: Tensor, sin: Tensor, *, mode: int = 0, rotate: Optional[Tensor] = None, dependencies = [], node_name = None):
     """REG_OP(RotaryPositionEmbedding)\n
 .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BFLOAT16}))\n
 .INPUT(cos, TensorType({DT_FLOAT16, DT_FLOAT, DT_BFLOAT16}))\n
 .INPUT(sin, TensorType({DT_FLOAT16, DT_FLOAT, DT_BFLOAT16}))\n
+.OPTIONAL_INPUT(rotate, TensorType({DT_FLOAT16, DT_FLOAT, DT_BFLOAT16}))\n
 .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BFLOAT16}))\n
 .ATTR(mode, Int, 0)\n
 """
@@ -43808,6 +43809,7 @@ def RotaryPositionEmbedding(x: Tensor, cos: Tensor, sin: Tensor, *, mode: int = 
         "x": x,
         "cos": cos,
         "sin": sin,
+        "rotate": rotate,
     }
 
     # process attrs
@@ -43830,6 +43832,7 @@ def RotaryPositionEmbedding(x: Tensor, cos: Tensor, sin: Tensor, *, mode: int = 
         .input("x", "DT_FLOAT16, DT_FLOAT, DT_BFLOAT16") \
         .input("cos", "DT_FLOAT16, DT_FLOAT, DT_BFLOAT16") \
         .input("sin", "DT_FLOAT16, DT_FLOAT, DT_BFLOAT16") \
+        .optional_input("rotate", "DT_FLOAT16, DT_FLOAT, DT_BFLOAT16") \
         .attr("mode", attr.Int(0)) \
         .output("y", "DT_FLOAT16, DT_FLOAT, DT_BFLOAT16")
     )
@@ -48585,11 +48588,11 @@ def AvgPoolGradD(input_grad: Tensor, mean_matrix: Tensor, kernel_matrix: Tensor,
 
 # This api is auto-generated from IR AvgPoolV2Grad
 @auto_convert_to_tensor([False, False], [False, False])
-def AvgPoolV2Grad(orig_input_shape: Tensor, input_grad: Tensor, *, ksize: List[int], strides: List[int], padding_mode: str="CALCULATED", pads: List[int]=[0, 0, 0, 0], data_format: str="NCHW", global_pooling: bool=False, ceil_mode: bool=False, exclusive: bool=True, dependencies=[], node_name=None):
+def AvgPoolV2Grad(orig_input_shape: Tensor, input_grad: Tensor, *, ksize: List[int], strides: List[int], padding_mode: str="CALCULATED", pads: List[int]=[0, 0, 0, 0], data_format: str="NCHW", global_pooling: bool=False, ceil_mode: bool=False, exclusive: bool=True, divisor_override: int=0, dependencies=[], node_name=None):
     """REG_OP(AvgPoolV2Grad)\n
 .INPUT(orig_input_shape, TensorType({DT_INT32}))\n
-.INPUT(input_grad, TensorType({DT_FLOAT16, DT_FLOAT32, DT_DOUBLE}))\n
-.OUTPUT(out_grad, TensorType({DT_FLOAT16, DT_FLOAT32, DT_DOUBLE}))\n
+.INPUT(input_grad, TensorType({DT_FLOAT16, DT_FLOAT32, DT_DOUBLE, DT_BF16}))\n
+.OUTPUT(out_grad, TensorType({DT_FLOAT16, DT_FLOAT32, DT_DOUBLE, DT_BF16}))\n
 .REQUIRED_ATTR(ksize, ListInt)\n
 .REQUIRED_ATTR(strides, ListInt)\n
 .ATTR(padding_mode, String, "CALCULATED")\n
@@ -48598,6 +48601,7 @@ def AvgPoolV2Grad(orig_input_shape: Tensor, input_grad: Tensor, *, ksize: List[i
 .ATTR(global_pooling, Bool, false)\n
 .ATTR(ceil_mode, Bool, false)\n
 .ATTR(exclusive, Bool, true)\n
+.ATTR(divisor_override, Int, 0)\n
 """
 
     op = get_default_ge_graph().op.add()
@@ -48628,6 +48632,7 @@ def AvgPoolV2Grad(orig_input_shape: Tensor, input_grad: Tensor, *, ksize: List[i
     op.attr["global_pooling"].b = global_pooling
     op.attr["ceil_mode"].b = ceil_mode
     op.attr["exclusive"].b = exclusive
+    op.attr["divisor_override"].i = divisor_override
 
     # process outputs
     output_index = 0
@@ -58465,6 +58470,7 @@ def DynamicMxQuant(x: Tensor,
                       round_mode: str = "rint",
                       dst_type: int = 40,
                       block_size: int = 32,
+                      scale_alg: int = 0,
                       dependencies=[],
                       node_name=None):
     """REG_OP(DynamicMxQuant)\n
@@ -58475,6 +58481,7 @@ def DynamicMxQuant(x: Tensor,
     .ATTR(round_mode, String, "rint")\n
     .ATTR(dst_type, Int, DT_FLOAT4_E2M1)\n
     .ATTR(block_size, Int, 32)\n
+    .ATTR(scale_alg, Int, 0)\n
     """
     op = get_default_ge_graph().op.add()
     op.type = "DynamicMxQuant"
@@ -58494,6 +58501,7 @@ def DynamicMxQuant(x: Tensor,
     op.attr["round_mode"].s = compat_as_bytes(round_mode)
     op.attr["dst_type"].i = dst_type
     op.attr["blocksize"].i = block_size
+    op.attr["scale_alg"].i = scale_alg
 
     # process outputs
     output_index = 0
@@ -79255,9 +79263,9 @@ def GroupedMatmulFinalizeRouting(x: Tensor, w: Tensor, scale: Optional[Tensor], 
                                 transpose_x: bool = False, transpose_w: bool = False, output_bs: int = 0,
                                 group_list_type=1, tuning_config=[], dependencies=[], node_name=None):
     """REG_OP(GroupedMatmulFinalizeRouting)\n
-    .INPUT(x, TensorType({DT_INT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3, DT_FLOAT4_E2M1}))\n
-    .INPUT(w, TensorType({DT_INT8, DT_INT4, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3, DT_FLOAT4_E2M1}))\n
-    .OPTIONAL_INPUT(scale, TensorType({DT_FLOAT, DT_INT64, DT_FLOAT8_E8M0}))\n
+    .INPUT(x, TensorType({DT_INT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3, DT_FLOAT4_E2M1, DT_HIFLOAT8}))\n
+    .INPUT(w, TensorType({DT_INT8, DT_INT4, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3, DT_FLOAT4_E2M1, DT_HIFLOAT8}))\n
+    .OPTIONAL_INPUT(scale, TensorType({DT_FLOAT, DT_INT64, DT_FLOAT8_E8M0, DT_BF16}))\n
     .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT, DT_BF16}))\n
     .OPTIONAL_INPUT(pertoken_scale, TensorType({DT_FLOAT, DT_FLOAT8_E8M0}))\n
     .OPTIONAL_INPUT(group_list, TensorType({DT_INT64}))\n
@@ -79315,9 +79323,9 @@ def GroupedMatmulFinalizeRouting(x: Tensor, w: Tensor, scale: Optional[Tensor], 
         outputs=outputs,
         dependencies=dependencies,
         ir=IrDef("GroupedMatmulFinalizeRouting") \
-        .input("x", "DT_INT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3, DT_FLOAT4_E2M1") \
-        .input("w", "DT_INT8, DT_INT4, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3, DT_FLOAT4_E2M1") \
-        .optional_input("scale", "DT_FLOAT, DT_INT64, DT_FLOAT8_E8M0") \
+        .input("x", "DT_INT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3, DT_FLOAT4_E2M1, DT_HIFLOAT8") \
+        .input("w", "DT_INT8, DT_INT4, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3, DT_FLOAT4_E2M1, DT_HIFLOAT8") \
+        .optional_input("scale", "DT_FLOAT, DT_INT64, DT_FLOAT8_E8M0, DT_BF16") \
         .optional_input("bias", "DT_FLOAT, DT_BF16") \
         .optional_input("pertoken_scale", "DT_FLOAT, DT_FLOAT8_E8M0") \
         .optional_input("group_list", "DT_INT64") \
@@ -79415,11 +79423,11 @@ def MoeInitRoutingV3(x: Tensor,
                     node_name=None
                     ):
     """ REG_OP(MoeInitRoutingV3)\n
-    .INPUT(x, TensorType({DT_INT8, DT_FLOAT16, DT_FLOAT, DT_BF16}))\n
+    .INPUT(x, TensorType({DT_INT8, DT_FLOAT16, DT_FLOAT, DT_BF16, DT_HIFLOAT8}))\n
     .INPUT(expert_idx, TensorType({DT_INT32}))\n
     .OPTIONAL_INPUT(scale, TensorType({DT_FLOAT}))\n
     .OPTIONAL_INPUT(offset, TensorType({DT_FLOAT}))\n
-    .OUTPUT(expanded_x, TensorType({DT_INT8, DT_FLOAT16, DT_FLOAT, DT_BF16, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN}))\n
+    .OUTPUT(expanded_x, TensorType({DT_INT8, DT_FLOAT16, DT_FLOAT, DT_BF16, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_HIFLOAT8}))\n
     .OUTPUT(expanded_row_idx, TensorType({DT_INT32}))\n
     .OUTPUT(expert_tokens_count_or_cumsum, TensorType({DT_INT64}))\n
     .OUTPUT(expanded_scale, TensorType({DT_FLOAT, DT_FLOAT8_E8M0}))\n

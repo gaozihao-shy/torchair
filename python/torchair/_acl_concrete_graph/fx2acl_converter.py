@@ -182,7 +182,7 @@ class AclConcreteGraph(ConcreteGraphBase):
         forward_code = self.fx_forward
         head.splice(forward_code)
         head.writeline('')
-        init_code = self._codegen_init()
+        init_code = self._codegen_init(extend_config)
         head.splice(init_code)
         need_update_user_stream_label = (len(self._aclgraph_cache_info.user_stream_label) > 0)
         if need_update_user_stream_label:
@@ -235,6 +235,11 @@ class AclConcreteGraph(ConcreteGraphBase):
             # which will cause unpredictable errors. Reusing inputs is safe because they are no longer alive
             # by the time a subsequent aclgraph executes.
             self.config.debug.aclgraph.disable_mempool_reuse_in_same_fx = True
+
+        if self.config.debug.aclgraph.remove_cat_ops:
+            from torchair._acl_concrete_graph.cat_optimization import optimize_cat_with_out_tensor
+            optimize_cat_with_out_tensor(self.fx_graph)
+            observer.dump_gm(self.fx_graph, "graph_after_remove_cat_ops")
 
         # _stream_scope_enter_nodes_dict is initilized as an empty dict,
         # _stream_scope_exit_nodes_list is initialized as an empty list. Both of them will not be None.
@@ -317,17 +322,18 @@ class AclConcreteGraph(ConcreteGraphBase):
         self.graph.load(self._aclgraph_cache_info)
 
     def normalize_config(self):
-        aclgraph_config_options = self.config.debug.aclgraph.as_dict()
-        _, dump_options = self.config.dump_config.as_dict(self.config.mode.value)
-        aclgraph_config_options.update(dump_options)
-        aclnn_static_shape_kernel = self.config.experimental_config.aclgraph._aclnn_static_shape_kernel
-        if aclnn_static_shape_kernel:
-            aclgraph_config_options['_aclnn_static_shape_kernel'] = aclnn_static_shape_kernel.value
-        build_dir = self.config.experimental_config.aclgraph._aclnn_static_shape_kernel_build_dir.value
-        if build_dir:
-            aclgraph_config_options['_aclnn_static_shape_kernel_build_dir'] = build_dir
-        frozen_parameter_enable = self.config.experimental_config.frozen_parameter
-        if frozen_parameter_enable:
+        aclgraph_config_options, debug_global_options = self.config.debug.as_dict(self.config.mode.value)
+        dump_local_options, dump_global_options = self.config.dump_config.as_dict(self.config.mode.value)
+        exp_local_options, exp_global_options = self.config.experimental_config.as_dict(self.config.mode.value)
+        aclgraph_config_options.update(dump_global_options)
+        aclgraph_config_options.update(exp_local_options)
+        # Although the dump_local_options, debug_global_options and exp_global_options are currently empty ({}).
+        # We still merge them into aclgraph_config_options to ensure future compatibility.
+        aclgraph_config_options.update(dump_local_options)
+        aclgraph_config_options.update(debug_global_options)
+        aclgraph_config_options.update(exp_global_options)
+
+        if aclgraph_config_options.get('frozen_parameter', '0') == '1':
             if version.parse(torch.__version__) < version.parse("2.5.1"):
                 warnings.warn('When enable frozen_parameter, Parameters will be considered static. '
                               'Please make sure that the Parameters data address remain the same '
@@ -337,7 +343,14 @@ class AclConcreteGraph(ConcreteGraphBase):
                               'marked by `torch._dynamo.mark_static_address()` will be considered static. '
                               'Please make sure that the Parameters data address remain the same '
                               'throughout the program runtime.')
-            aclgraph_config_options['frozen_parameter'] = frozen_parameter_enable.value
+
+        if aclgraph_config_options.get('run_eagerly', '0') == '1':
+            sym_input_index = [x[0] for x in self._aclgraph_cache_info.unupdated_sym_input_index if x[1]]
+            aclgraph_config_options['sym_input_index'] = str(sym_input_index)
+        
+        # All values within aclgraph_config_options must be strings.
+        aclgraph_config_options = {k: str(v) for k, v in aclgraph_config_options.items()}
+
         logger.debug("aclgraph compile options:")
         for k, v in aclgraph_config_options.items():
             logger.debug("  %s: %s", k, v)
@@ -478,7 +491,7 @@ class AclConcreteGraph(ConcreteGraphBase):
         tensor_constant_code.writeline("")
         return tensor_constant_code.getvalue()
 
-    def _codegen_init(self):
+    def _codegen_init(self, extend_config):
         from torch._inductor.utils import IndentedBuffer
         init_code = IndentedBuffer()
         # Please make sure that fx graph will not be changed/optimized after generate fx_forward
@@ -488,6 +501,14 @@ class AclConcreteGraph(ConcreteGraphBase):
         configs = self.normalize_config()
         for k, v in configs.items():
             init_code.writeline(f'compile_configs["{k}"] = "{v}"')
+
+        if self.config.experimental_config.aclgraph._aclnn_static_shape_kernel and extend_config:
+            for k, v in extend_config.items():
+                init_code.writeline(f'compile_configs["{k}"] = "{v}"')
+            init_code.splice(f'''
+                        def _update_static_kernel_cache_dir(path):
+                            compile_configs["_aclnn_static_shape_kernel.compile_cache_dir"] = path
+                        ''')
 
         init_code.writelines(['',
                               f'acl_graph = AclGraph(fx_forward=forward, '
@@ -559,10 +580,7 @@ class AclConcreteGraph(ConcreteGraphBase):
                 kernel_code.splice(input_code)
                 assert_code = self._codegen_assert_size_stride()
                 kernel_code.splice(assert_code)
-            if self.config.debug.run_eagerly:
-                kernel_code.writeline('''return forward(*args, **kwargs)''')
-            else:
-                kernel_code.writeline('''return acl_graph(*args, **kwargs)''')
+            kernel_code.writeline('''return acl_graph(*args, **kwargs)''')
         return kernel_code.getvalue()
 
     def _codegen_assert_size_stride(self):

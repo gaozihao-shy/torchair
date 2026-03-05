@@ -24,13 +24,14 @@ from torchair.configs._option_base import CallableValue
 
 from torchair_st_stub_aclgraph_utils import (
     StubNpu,
+    StubUtils,
     patch_ops_npu_module,
     patch_torch_point_npu_module,
     patch_torch_npu_module,
     forbidden_attr,
     register_custom_ops,
 )
-from torchair_st_utils import capture_logger, capture_warnings, generate_faked_module, register_is_npu
+from torchair_st_utils import capture_logger, capture_warnings, generate_faked_module, register_is_npu, create_cat_optimization_pass_wrapper
 
 
 logger.setLevel(logging.DEBUG)
@@ -61,6 +62,8 @@ class AclGraphSt(unittest.TestCase):
         self.call_bak = AclConcreteGraph.__call__
         from torchair.inference._cache_compiler import CacheBackend
         self.cachebackend_fw_compiler = CacheBackend.fw_compiler
+        from torchair._acl_concrete_graph import cat_optimization
+        self.optimize_cat_with_out_tensor = cat_optimization.optimize_cat_with_out_tensor
         return super().setUp()
 
     def tearDown(self) -> None:
@@ -71,6 +74,8 @@ class AclGraphSt(unittest.TestCase):
         AclConcreteGraph.__call__ = self.call_bak
         from torchair.inference._cache_compiler import CacheBackend
         CacheBackend.fw_compiler = self.cachebackend_fw_compiler
+        from torchair._acl_concrete_graph import cat_optimization
+        cat_optimization.optimize_cat_with_out_tensor = self.optimize_cat_with_out_tensor
         return super().tearDown()
 
     def test_aclgraph_capture_and_replay(self):
@@ -263,6 +268,7 @@ class AclGraphSt(unittest.TestCase):
         config = CompilerConfig()
         config.mode = "reduce-overhead"
         config.debug.aclgraph.clone_input = False
+        config.debug.aclgraph.remove_cat_ops = False
         config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
         aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
 
@@ -1606,8 +1612,8 @@ class AclGraphSt(unittest.TestCase):
             except ValueError as e:
                 messages = [str(w.message) for w in caught]
                 self.assertTrue(
-                    any("Starting static kernel compilation" in m for m in messages),
-                    f"Expected warning 'Starting static kernel compilation' not found in {messages}"
+                    any("The current version now supports caching run packages from static kernel compilation" in m for m in messages),
+                    f"Expected warning 'The current version now supports caching run packages from static kernel compilation' not found in {messages}"
                 )
 
     def test_aclgraph_cache_npu_stream_switch_with_tagged_event(self):
@@ -2559,6 +2565,7 @@ class AclGraphSt(unittest.TestCase):
             "aot_forward_graph_after_apply_pattern_passes.txt",
             "aot_forward_graph_after_view_to_reshape.txt",
             "aot_forward_graph_after_post_grad_custom_post_pass.txt",
+            "aot_forward_graph_after_remove_cat_ops.txt",
             "aot_forward_graph_after_apply_event_closure_with_multi_stream.txt",
             "aot_forward_graph_after_apply_event_record.txt",
             "aot_forward_graph_after_eliminate_dead_code.txt",
@@ -2577,6 +2584,7 @@ class AclGraphSt(unittest.TestCase):
             "aot_backward_graph_after_apply_pattern_passes.txt",
             "aot_backward_graph_after_view_to_reshape.txt",
             "aot_backward_graph_after_post_grad_custom_post_pass.txt",
+            "aot_backward_graph_after_remove_cat_ops.txt",
             "aot_backward_graph_after_apply_event_closure_with_multi_stream.txt",
             "aot_backward_graph_after_apply_event_record.txt",
             "aot_backward_graph_after_eliminate_dead_code.txt",
@@ -2689,6 +2697,7 @@ class AclGraphSt(unittest.TestCase):
             "aot_forward_graph_after_apply_pattern_passes.txt",
             "aot_forward_graph_after_view_to_reshape.txt",
             "aot_forward_graph_after_post_grad_custom_post_pass.txt",
+            "aot_forward_graph_after_remove_cat_ops.txt",
             "aot_forward_graph_after_apply_event_closure_with_multi_stream.txt",
             "aot_forward_graph_after_apply_event_record.txt",
             "aot_forward_graph_after_eliminate_dead_code.txt",
@@ -2705,6 +2714,7 @@ class AclGraphSt(unittest.TestCase):
             "aot_backward_graph_after_apply_pattern_passes.txt",
             "aot_backward_graph_after_view_to_reshape.txt",
             "aot_backward_graph_after_post_grad_custom_post_pass.txt",
+            "aot_backward_graph_after_remove_cat_ops.txt",
             "aot_backward_graph_after_apply_event_closure_with_multi_stream.txt",
             "aot_backward_graph_after_apply_event_record.txt",
             "aot_backward_graph_after_eliminate_dead_code.txt",
@@ -3189,8 +3199,7 @@ class AclGraphSt(unittest.TestCase):
                 "inplace_pass": False,
                 "input_inplace_pass": False,
                 "remove_noop_ops": False,
-                "graph_dump_type": "pbtxt",
-                "graph_dump_path": "/test",
+                "remove_cat_ops": False,
                 "force_eager": False,
                 "pattern_fusion_pass": False,
                 "clone_input": False,
@@ -3213,8 +3222,7 @@ class AclGraphSt(unittest.TestCase):
         assert config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass.value == '1'
         assert config.debug.aclgraph.disable_reinplace_input_mutated_ops_pass.value == '1'
         assert config.experimental_config.remove_noop_ops.value == '0'
-        assert config.debug.graph_dump.type.value == 'pbtxt'
-        assert config.debug.graph_dump.path == '/test'
+        assert config.debug.aclgraph.remove_cat_ops.value == '0'
         assert config.debug.run_eagerly.value == '0'
         assert config.experimental_config.pattern_fusion_pass.value == '0'
         assert config.experimental_config.frozen_parameter.value == '0'
@@ -3229,6 +3237,7 @@ class AclGraphSt(unittest.TestCase):
         assert _NpuGraphExConfig.inplace_pass is False
         assert _NpuGraphExConfig.input_inplace_pass is False
         assert _NpuGraphExConfig.remove_noop_ops is False
+        assert _NpuGraphExConfig.remove_cat_ops is False
         assert _NpuGraphExConfig.force_eager is False
         assert _NpuGraphExConfig.pattern_fusion_pass is False
         assert _NpuGraphExConfig.clone_input is False
@@ -3248,6 +3257,7 @@ class AclGraphSt(unittest.TestCase):
         assert options_dict["inplace_pass"] is False
         assert options_dict["input_inplace_pass"] is False
         assert options_dict["remove_noop_ops"] is False
+        assert options_dict["remove_cat_ops"] is False
         assert options_dict["force_eager"] is False
         assert options_dict["clone_input"] is False
         assert options_dict["frozen_parameter"] is False
@@ -3293,8 +3303,8 @@ class AclGraphSt(unittest.TestCase):
         config.mode = "reduce-overhead"
         config.experimental_config.aclgraph._aclnn_static_shape_kernel = True
 
-        model = Model()
-
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+        model = torch.compile(Model(), backend=aclgraph_backend, dynamic=False)
         x = torch.randn([5, 5])
 
         import warnings
@@ -3302,13 +3312,15 @@ class AclGraphSt(unittest.TestCase):
             warnings.simplefilter("always")
             try:
                 model(x)
-            except ValueError as e:
-                target_warning = "When both static shape kernel and core limit are enabled"
-                messages = [str(w.message) for w in caught]
-                self.assertTrue(
-                    any(target_warning in m for m in messages),
-                    f"Expected warning '{target_warning}' not found in {messages}"
-                )
+            except Exception:
+                pass
+            target_warning = "When both static shape kernel and core limit are enabled"
+            messages = [str(w.message) for w in caught]
+            self.assertFalse(
+                any(target_warning in m for m in messages),
+                f"Expected warning '{target_warning}' found in {messages}"
+            )
+            self.assertTrue(config.experimental_config.aclgraph._aclnn_static_shape_kernel)
 
     def test_capture_and_recapture_cnt(self):
         class Model(torch.nn.Module):
@@ -3496,6 +3508,7 @@ class AclGraphSt(unittest.TestCase):
             "After fx graph pass(decompose_auto_functionalized) optimization",
             "After fx graph pass(reinplace_inplaceable_ops_pass) optimization",
             "After fx graph pass(reinplace_input_mutated_ops) optimization",
+            "After fx graph pass(remove_cat_ops) optimization",
             "After fx graph pass(apply_event_closure_with_multi_stream) optimization",
             "After fx graph pass(apply_event_record) optimization",
             "After fx graph pass(replace_core_limit_nodes) optimization",
@@ -3635,7 +3648,211 @@ class AclGraphSt(unittest.TestCase):
             re.DOTALL
         )
         self.assertIsNotNone(expected_pattern.search(stdout.getvalue()))
+    
+    def test_aclgraph_cache_compile_static_kernel_run_eagerly(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.linear1 = torch.nn.Linear(2, 2)
+                self.linear2 = torch.nn.Linear(2, 2)
+                self.cached_prompt = torchair.inference.cache_compile(self.prompt, config=config)
 
+            def forward(self, x):
+                return self.cached_prompt(x)
+
+            def _forward(self, x):
+                ln1 = self.linear1(x)
+                ln2 = self.linear2(x)
+                return ln1 + ln2
+
+            def prompt(self, x):
+                return self._forward(x)
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        config.debug.run_eagerly = True
+        config.experimental_config.aclgraph._aclnn_static_shape_kernel = True
+
+        model = Model()
+
+        prompt_cache_bin = CompiledModel.get_cache_bin(model.prompt, config=config)
+        ModelCacheSaver.remove_cache(os.path.abspath(os.path.dirname(prompt_cache_bin)))
+
+        x = torch.randn([3, 2])
+
+        prompt_cache_dir = os.path.abspath(os.path.dirname(prompt_cache_bin))
+
+        self.assertFalse(os.path.exists(prompt_cache_dir))
+        with capture_logger() as stdout:
+            try:
+                result = model(x)
+            except Exception:
+                pass
+        self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
+        self.assertTrue("compile_configs[\"run_eagerly\"] = \"1\"" in stdout.getvalue())
+        self.assertTrue("compile_configs[\"_aclnn_static_shape_kernel\"] = \"1\"" in stdout.getvalue())
+
+    def assert_cat_optimization_success(self, graph_before, graph_after):
+        """Verify that cat was replaced with empty + slice + out operations."""
+        cat_found_after = False
+        empty_found_after = False
+        slice_found_after = False
+        out_ops_found_after = False
+        
+        # Check graph after optimization
+        for node in graph_after.graph.nodes:
+            if node.op == "call_function":
+                if node.target == torch.ops.aten.cat.default:
+                    cat_found_after = True
+                if node.target == torch.ops.aten.empty.memory_format:
+                    empty_found_after = True
+                if node.target == torch.ops.aten.slice.Tensor:
+                    slice_found_after = True
+                # Check for operations with 'out' in kwargs
+                if node.kwargs and 'out' in node.kwargs:
+                    out_ops_found_after = True
+        
+        # Cat optimization should succeed: cat removed, empty+slice+out ops added
+        self.assertFalse(
+            cat_found_after,
+            "cat node should be removed after optimization"
+        )
+        self.assertTrue(
+            empty_found_after,
+            "empty.memory_format node should be created after optimization"
+        )
+        self.assertTrue(
+            slice_found_after,
+            "slice.Tensor node should be created after optimization"
+        )
+        self.assertTrue(
+            out_ops_found_after,
+            "operations with .out parameter should be created after optimization"
+        )
+
+    def assert_optimization_skipped(self, graph_before, graph_after):
+        """Verify that optimization was skipped."""
+        cat_nodes_before = [n for n in graph_before.graph.nodes 
+                            if n.op == "call_function" and n.target == torch.ops.aten.cat.default]
+        cat_nodes_after = [n for n in graph_after.graph.nodes 
+                            if n.op == "call_function" and n.target == torch.ops.aten.cat.default]
+        
+        # Cat node should still exist (optimization skipped)
+        self.assertEqual(len(cat_nodes_before), len(cat_nodes_after),
+                           "Cat node should still exist when optimization is skipped")
+
+    def test_cat_optimization_basic(self):
+        """Test basic cat optimization: cat replaced with empty + slice + out operations."""
+        def f(x):
+            output1 = x.exp()
+            output2 = x.exp()
+            result = torch.cat([output1, output2], dim=0)
+            return result
+
+        x = torch.randn(8, dtype=torch.float32)
+        
+        from torchair._acl_concrete_graph import cat_optimization
+        cat_optimization.optimize_cat_with_out_tensor = create_cat_optimization_pass_wrapper(self.assert_cat_optimization_success)
+        
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+
+        model = torch.compile(f, backend=aclgraph_backend, dynamic=True)
+        x = torch.randn(8, dtype=torch.float32)
+        result = model(x)
+        
+        expected = torch.cat([x.exp(), x.exp()], dim=0)
+        self.assertTrue(torch.allclose(result, expected, atol=1e-5))
+
+    def test_cat_optimization_wrong_order_success(self):
+        """Test cat optimization with wrong order: now succeeds (no order check)."""
+        def f(x):
+            output2 = x.exp()
+            output1 = x.exp()
+            result = torch.cat([output1, output2], dim=0)
+            return result
+
+        from torchair._acl_concrete_graph import cat_optimization
+        cat_optimization.optimize_cat_with_out_tensor = create_cat_optimization_pass_wrapper(self.assert_cat_optimization_success)
+
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+
+        model = torch.compile(f, backend=aclgraph_backend, dynamic=True)
+        x = torch.randn(8, dtype=torch.float32)
+        result = model(x)
+
+        expected = torch.cat([x.exp(), x.exp()], dim=0)
+        self.assertTrue(torch.allclose(result, expected, atol=1e-5))
+
+    def test_cat_optimization_skip_non_first_dim(self):
+        """Test that cat optimization is skipped for non-first dimension concatenation."""
+        def f(x):
+            output1 = x.exp()
+            output2 = x.exp()
+            result = torch.cat([output1, output2], dim=1)
+            return result
+
+        x = torch.randn(2, 8, dtype=torch.float32)
+        
+        from torchair._acl_concrete_graph import cat_optimization
+        cat_optimization.optimize_cat_with_out_tensor = create_cat_optimization_pass_wrapper(self.assert_optimization_skipped)
+        
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+
+        model = torch.compile(f, backend=aclgraph_backend, dynamic=True)
+        result = model(x)
+
+    def test_cat_optimization_skip_no_out_variant(self):
+        """Test that cat optimization is skipped when upstream ops don't support .out variant."""
+        def f(x):
+            # view doesn't support .out variant
+            output1 = x.view(-1)
+            output2 = x.view(-1)
+            result = torch.cat([output1, output2], dim=0)
+            return result
+
+        x = torch.randn(8, dtype=torch.float32)
+        
+        from torchair._acl_concrete_graph import cat_optimization
+        cat_optimization.optimize_cat_with_out_tensor = create_cat_optimization_pass_wrapper(self.assert_optimization_skipped)
+        
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+
+        model = torch.compile(f, backend=aclgraph_backend, dynamic=True)
+        result = model(x)
+
+    def test_cat_optimization_different_ops(self):
+        """Test cat optimization with different upstream operations."""
+        def f(x, y):
+            output1 = x.exp()
+            output2 = x.sin()
+            output3 = x.clone()
+            output3.add_(y)
+            result = torch.cat([output1, output2, output3], dim=0)
+            return result
+        
+        from torchair._acl_concrete_graph import cat_optimization
+        cat_optimization.optimize_cat_with_out_tensor = create_cat_optimization_pass_wrapper(self.assert_cat_optimization_success)
+        
+        config = CompilerConfig()
+        config.mode = "reduce-overhead"
+        aclgraph_backend = torchair.get_npu_backend(compiler_config=config)
+
+        model = torch.compile(f, backend=aclgraph_backend, dynamic=True)
+        x = torch.randn(8, 3, dtype=torch.float32)
+        y = torch.randn(8, 3, dtype=torch.float32)
+        result = model(x, y)
+
+        expected = torch.cat([x.exp(), x.sin(), x + y], dim=0)
+        self.assertTrue(torch.allclose(result, expected, atol=1e-5))
+   
 
 if __name__ == '__main__':
     unittest.main()

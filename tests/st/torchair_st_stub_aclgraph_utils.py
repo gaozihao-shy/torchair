@@ -124,6 +124,10 @@ class StubNPUGraph:
         logger.debug('[Stub] new stub class NPUGraph.')
         pass
 
+    def debug_dump(self, path):
+        logger.debug('[Stub] run stub API debug_dump, path=%s.', path)
+        pass
+
     def capture_begin(self, pool=None, capture_error_mode="global"):
         logger.debug('[Stub] run stub API capture_begin with args[].')
         pass
@@ -318,6 +322,21 @@ class Stub_C:
                                    device=metadata['device'])
 
 
+class StubUtils:
+    def __init__(self):
+        logger.debug('[Stub] new stub module utils.')
+
+    @staticmethod
+    def _is_gte_cann_version(version, module="CANN"):
+        logger.debug('[Stub] run stub _is_gte_cann_version(version=%s, module=%s), return True.', version, module)
+        return True
+
+    @staticmethod
+    def get_cann_version():
+        logger.debug('[Stub] run stub func get_cann_version, and return 0.')
+        return "0"
+
+
 def _stub_npu_add_rms_norm_default(self, *args, **kwargs):
     return torch.randn([3, 2]), None, torch.randn([3, 2])
 
@@ -336,6 +355,7 @@ def _stub_npu_dtype_cast_default(self, *args, **kwargs):
 class StubNpu:
     def __init__(self):
         logger.debug('[Stub] new stub module npu.')
+        self.utils = StubUtils
         self.npu_fused_infer_attention_score = stub_fa
         self._npu_fused_infer_attention_score_get_max_workspace = stub_fa
         self.npu_fused_infer_attention_score_v2 = stub_fa

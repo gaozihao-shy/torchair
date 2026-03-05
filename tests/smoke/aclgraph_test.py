@@ -1,8 +1,12 @@
+import dataclasses
+import copy
 import logging
 import os
 import unittest
+from typing import List
 from unittest.mock import Mock, patch
 import shutil
+from pathlib import Path
 
 import torch
 import torch_npu
@@ -10,6 +14,7 @@ import torchair
 from torch._subclasses.fake_tensor import FakeTensorMode
 from torchair.configs.compiler_config import CompilerConfig
 from torchair.core.utils import logger
+from torchair._acl_concrete_graph.static_kernel import static_compile
 
 torch._logging.set_logs(dynamo=logging.INFO)
 torch.manual_seed(7)
@@ -49,7 +54,25 @@ class AclgraphTest(unittest.TestCase):
         if self.optimize_fx_bak is not None:
             torchair.npu_fx_compiler._optimize_fx = self.optimize_fx_bak
         return super().tearDown()
-        
+
+    def test_a_aclgraph_memory_state_setting(self):
+        def test_func(x):
+            return x + x
+
+        config = torchair.CompilerConfig()
+        config.mode = "reduce-overhead"
+        backend = torchair.get_npu_backend(compiler_config=config)
+
+        test_func = torch.compile(test_func, backend=backend, dynamic=True)
+
+        a = torch.randn(2, 3, device="npu:1")
+        res = test_func(a)
+        self.assertTrue(res.device == torch.device("npu:1"))
+
+        b = torch.randn(4, 3, device="npu:1")
+        res = test_func(b)
+        self.assertTrue(res.device == torch.device("npu:1"))
+
     def test_aclgraph_cache_with_static_kernel(self):
         class CachedAclGraphModel(torch.nn.Module):
             def __init__(self):
@@ -89,6 +112,16 @@ class AclgraphTest(unittest.TestCase):
                 res = add3 * mmm.mean()
                 return res
 
+        static_compile_call_count = 0
+        def wrapped_static_compile(func):
+            def wrapper(*args, **kwargs):
+                nonlocal static_compile_call_count
+                static_compile_call_count += 1
+                return func(*args, **kwargs)
+            return wrapper
+
+        static_compile_bak = torchair._acl_concrete_graph.static_kernel.static_compile
+        torchair._acl_concrete_graph.static_kernel.static_compile = wrapped_static_compile(static_compile_bak)
 
         static_kernel_config = CompilerConfig()
         static_kernel_config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
@@ -126,6 +159,18 @@ class AclgraphTest(unittest.TestCase):
         self.assertFalse(os.path.exists(prompt_cache_dir))
         graph_res1 = mmc(query_prefill, query, key, value, scale, lengthq, length, length2, narrow_start)
         self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
+        prompt_cache_dir_path = Path(prompt_cache_dir)
+        outputs_dirs = [d for d in prompt_cache_dir_path.iterdir() if d.is_dir() and d.name == "aclnn_static_shape_kernel_outputs"]
+        self.assertEqual(len(outputs_dirs), 1)
+        ts_outputs_dirs = [d for d in outputs_dirs[0].iterdir() if
+                        d.is_dir() and d.name.endswith("_outputs") and d.name.startswith("ts")]
+        self.assertEqual(len(ts_outputs_dirs), 1)
+        run_pkgs = list(ts_outputs_dirs[0].glob("*.run"))
+        self.assertTrue(len(run_pkgs) >= 1)
+        self.assertTrue(static_compile_call_count, 1)
+        static_kernel_path = Path("./static_kernel")
+        static_kernel_path_dirs = [d for d in static_kernel_path.iterdir()]
+        self.assertEqual(len(static_kernel_path_dirs), 0)
 
         mm2 = CachedAclGraphModel().npu()
         with self.assertLogs(logger, level="DEBUG") as cm:
@@ -135,12 +180,101 @@ class AclgraphTest(unittest.TestCase):
             f"Expected DEBUG cache_compile 'Rebasing'"
             f"not found in logs: {cm.output}"
         )
-        self.assertTrue(
+        self.assertFalse(
             any("static kernel run eager success" in log for log in cm.output),
-            f"Expected DEBUG 'static kernel run eager success'"
-            f"not found in logs: {cm.output}"
+            f"Not Expected DEBUG 'static kernel run eager success'"
+            f"found in logs: {cm.output}"
         )
+        self.assertTrue(static_compile_call_count, 1) # no static compile
         self.assertTrue(os.path.exists(prompt_cache_dir))  # cache compiled
+
+
+    def test_aclgraph_cache_with_static_kernel_multi_model(self):
+        @dataclasses.dataclass
+        class InputMeta:
+            data: torch.Tensor
+            is_prompt: bool
+
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.linear1 = torch.nn.Linear(2, 1)
+                self.linear2 = torch.nn.Linear(2, 1)
+                for param in self.parameters():
+                    torch.nn.init.ones_(param)
+
+                # 通过torchair.inference.cache_compile实现编译缓存
+                self.cached_prompt = torchair.inference.cache_compile(self.prompt, config=static_kernel_config)
+                self.cached_decode = torchair.inference.cache_compile(self.decode, config=static_kernel_config)
+
+            def forward(self, x: InputMeta, kv: List[torch.Tensor]):
+                # 添加调用新函数的判断逻辑
+                if x.is_prompt:
+                    return self.cached_prompt(x, kv)
+                return self.cached_decode(x, kv)
+
+            def _forward(self, x, kv):
+                return self.linear2(x.data) + self.linear2(kv[0])
+
+            # 重新封装为prompt函数
+            def prompt(self, x, y):
+                return self._forward(x, y)
+
+            # 重新封装为decode函数
+            def decode(self, x, y):
+                return self._forward(x, y)
+
+        static_kernel_config = CompilerConfig()
+        static_kernel_config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass = True
+        static_kernel_config.debug.aclgraph.disable_reinplace_input_mutated_ops_pass = True
+        static_kernel_config.mode = "reduce-overhead"
+        static_kernel_config.experimental_config.aclgraph._aclnn_static_shape_kernel = True
+        static_kernel_config.experimental_config.aclgraph._aclnn_static_shape_kernel_build_dir = "./static_kernel_2"
+
+        model = Model().npu()
+        from torchair.inference._cache_compiler import CompiledModel, ModelCacheSaver
+        prompt_cache_bin = CompiledModel.get_cache_bin(model.prompt, config=static_kernel_config)
+        ModelCacheSaver.remove_cache(os.path.abspath(os.path.dirname(prompt_cache_bin)))
+
+        decode_cache_bin = CompiledModel.get_cache_bin(model.decode, config=static_kernel_config)
+        ModelCacheSaver.remove_cache(os.path.abspath(os.path.dirname(decode_cache_bin)))
+
+        x = InputMeta(data=torch.randn(2, 2).npu(), is_prompt=True)
+        kv = [torch.randn(2, 2).npu()]
+
+        res_prompt = model(x, kv)
+        x.is_prompt = False
+        res_decode = model(x, kv)
+
+        pid = os.getpid()
+        prompt_cache_dir = os.path.abspath(os.path.dirname(prompt_cache_bin))
+        prompt_cache_dir_path = Path(prompt_cache_dir)
+        prompt_out_path = [d for d in prompt_cache_dir_path.iterdir() if d.is_dir() and d.name.endswith("_outputs")]
+        self.assertEqual(len(prompt_out_path), 1)
+        prompt_ts_path = [d for d in prompt_out_path[0].iterdir() if d.is_dir() and str(pid) in d.name]
+        self.assertEqual(len(prompt_ts_path), 1)
+
+        decode_cache_dir = os.path.abspath(os.path.dirname(decode_cache_bin))
+        decode_cache_dir_path = Path(decode_cache_dir)
+        decode_out_path = [d for d in decode_cache_dir_path.iterdir() if d.is_dir() and d.name.endswith("_outputs")]
+        self.assertEqual(len(decode_out_path), 1)
+        decode_ts_path = [d for d in decode_out_path[0].iterdir() if d.is_dir() and str(pid) in d.name]
+        self.assertEqual(len(decode_ts_path), 1)
+
+        first_opcompile_path = [d for d in prompt_ts_path[0].iterdir() if d.is_dir() and d.name.endswith("_opcompile")]
+        second_opcompile_path = [d for d in decode_ts_path[0].iterdir() if d.is_dir() and d.name.endswith("_opcompile")]
+        self.assertEqual(len(first_opcompile_path), 1)
+        self.assertEqual(len(second_opcompile_path), 1)
+        first_opcompile_selected_path = [d for d in prompt_ts_path[0].iterdir() if d.is_dir() and d.name.endswith("_opcompile_selected")]
+        second_opcompile_selected_path = [d for d in decode_ts_path[0].iterdir() if d.is_dir() and d.name.endswith("_opcompile_selected")]
+        self.assertEqual(len(first_opcompile_selected_path), 0)
+        self.assertEqual(len(second_opcompile_selected_path), 0)
+        first_json = [d for d in first_opcompile_path[0].iterdir() if d.is_dir() and d.name.endswith(".json")]
+        second_json = [d for d in second_opcompile_path[0].iterdir() if d.is_dir() and d.name.endswith(".json")]
+        self.assertEqual(len(first_json), len(second_json))
+        from collections import Counter
+        self.assertEqual(Counter(first_json), Counter(second_json))
+
 
     def test_aclgraph_cache_recapture_with_ops_update(self):
         class RecaptureModel(torch.nn.Module):
@@ -308,6 +442,46 @@ class AclgraphTest(unittest.TestCase):
 
         compile_res = model_compile(x1, x2, gamma, smooth_scale1)
         expected = model(x1, x2, gamma, smooth_scale1)
+        self.assertEqual(len(compile_res), len(expected))
+        for comp, exp in zip(compile_res, expected):
+            self.assertTrue(torch.allclose(comp, exp, atol=1e-5))
+
+    @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
+    def test_pattern_pass_for_aclgraph_with_epsilon(self):
+        class DsModel(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x1, x2, weight, smooth_scales, epilson1, epilson2):
+                y, _, _ = torch_npu.npu_add_rms_norm(x1, x2, weight, epilson1)
+                yOut, scale1Out = torch_npu.npu_dynamic_quant(y, smooth_scales=smooth_scales)
+
+                y1, _, xOut1 = torch_npu.npu_add_rms_norm(x1, x2, weight, epilson2)
+                h1 = y1.size(-1)
+                y2 = y1.view(-1, h1)
+                yOut2, scale1Out2 = torch_npu.npu_dynamic_quant(y2, smooth_scales=smooth_scales)
+
+                y1 = y1.to(torch.float32)
+
+                y3, _, xOut3 = torch_npu.npu_add_rms_norm(x1, x2, weight, epilson1)
+                yOut3, scale1Out3 = torch_npu.npu_dynamic_quant(y3.flatten(0, 1))
+                scale1Out3_view = scale1Out3.view(-1, 1)
+                return yOut, scale1Out, y1, xOut1, yOut2, scale1Out2, xOut3, yOut3, scale1Out3_view
+
+        torchair.npu_fx_compiler._optimize_fx = create_optimize_wrapper(lambda gm: self.assert_pattern_pass(gm, True))
+        npu_config = torchair.CompilerConfig()
+        npu_config.mode = "reduce-overhead"
+        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
+        model = DsModel()
+        model_compile = torch.compile(model, backend=npu_backend)
+
+        x1 = torch.randn(1, 2, 3, dtype=torch.float16, device='npu')
+        x2 = torch.randn(1, 2, 3, dtype=torch.float16, device='npu')
+        gamma = torch.ones(3, dtype=torch.float16, device='npu')
+        smooth_scale1 = torch.ones(3, dtype=torch.float16, device='npu')
+
+        compile_res = model_compile(x1, x2, gamma, smooth_scale1, 1e-05, 1e-06)
+        expected = model(x1, x2, gamma, smooth_scale1, 1e-05, 1e-06)
         self.assertEqual(len(compile_res), len(expected))
         for comp, exp in zip(compile_res, expected):
             self.assertTrue(torch.allclose(comp, exp, atol=1e-5))
@@ -1802,12 +1976,6 @@ class AclgraphTest(unittest.TestCase):
         self.assertTrue(torch.equal(y1, y3))
         self.assertTrue(torch.equal(y2, y4))
 
-        # test divmode=False
-        y1, y2 = f(x1, x2, gamma, scales, zero_points, False)
-        y3, y4 = compile_model(x1, x2, gamma, scales, zero_points)
-        self.assertTrue(torch.equal(y1, y3))
-        self.assertTrue(torch.equal(y2, y4))
-
         # test static
         compile_model = torch.compile(f_static, backend="npugraph_ex", fullgraph=True, dynamic=False)
         y1, y2 = f_static(x1, x2, gamma, scales, zero_points)
@@ -1862,13 +2030,24 @@ class AclgraphTest(unittest.TestCase):
         f_use(x1, x2, gamma, scales, zero_points)
         compile_model(x1, x2, gamma, scales, zero_points)
         
-        # test div_mode=False type mismatch
-        x1, x2, gamma, scales, zero_points = self.get_quant_input(16, torch.float16, torch.float16, torch.float16)
+        # test div_mode=False
         compile_model = torch.compile(f, backend="npugraph_ex", fullgraph=True, dynamic=True)
         f(x1, x2, gamma, scales, zero_points, div_mode=False)
         compile_model(x1, x2, gamma, scales, zero_points, div_mode=False)
 
-        # # test last axis not aligned 32byte
+        # test mismatch shape
+        gamma = torch.ones(1, 2, 16, dtype=torch.bfloat16, device='npu')
+        scales = torch.ones(16, dtype=torch.bfloat16, device='npu')
+        zero_points = torch.zeros(16, dtype=torch.bfloat16, device='npu')
+        f(x1, x2, gamma, scales, zero_points)
+        compile_model(x1, x2, gamma, scales, zero_points)
+        
+        scales = torch.ones(1, dtype=torch.bfloat16, device='npu')
+        zero_points = torch.zeros(1, dtype=torch.bfloat16, device='npu')
+        f(x1, x2, gamma, scales, zero_points)
+        compile_model(x1, x2, gamma, scales, zero_points)
+        
+        # test last axis not aligned 32byte
         compile_model = torch.compile(f_noreshape, backend="npugraph_ex", fullgraph=True, dynamic=False)
         x1, x2, gamma, scales, zero_points = self.get_quant_input(3, torch.bfloat16, torch.bfloat16, torch.bfloat16)
         f_noreshape(x1, x2, gamma, scales, zero_points)
@@ -1931,6 +2110,227 @@ class AclgraphTest(unittest.TestCase):
                 skip_duplicates=True
         )
         torch.compile(f, backend="npugraph_ex", fullgraph=True, dynamic=True)
+
+    @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
+    def test_pattern_pass_transpose_batch_matmul_transpose_for_aclgraph(self):
+        """Test transpose+bmm+transpose pattern fusion (perm_x1=[1,0,2])."""
+        class DsModel(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x1, x2):
+                output = torch.matmul(x1.transpose(0, 1), x2).transpose(0, 1)
+                return output
+
+        npu_config = torchair.CompilerConfig()
+        npu_config.mode = "reduce-overhead"
+        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
+        model = DsModel()
+        model_compile = torch.compile(model, backend=npu_backend)
+
+        # x1 (M, B, K) -> transpose(0,1) -> (B, M, K)，与 x2 (B, K, N) batch 对齐
+        x1 = torch.randn(4, 64, 512, dtype=torch.float16, device='npu')
+        x2 = torch.randn(64, 512, 128, dtype=torch.float16, device='npu')
+
+        eager_output = model(x1, x2)
+        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
+            compile_output = model_compile(x1, x2)
+
+        self.assertTrue(torch.allclose(eager_output, compile_output))
+
+    @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
+    def test_close_pattern_pass_transpose_batch_matmul_transpose_for_aclgraph(self):
+        """Test transpose+bmm+transpose with pattern_fusion_pass disabled."""
+        class DsModel(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x1, x2):
+                output = torch.matmul(x1.transpose(0, 1), x2).transpose(0, 1)
+                return output
+
+        npu_config = torchair.CompilerConfig()
+        npu_config.mode = "reduce-overhead"
+        npu_config.experimental_config.pattern_fusion_pass = False
+        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
+        model = DsModel()
+        model_compile = torch.compile(model, backend=npu_backend)
+
+        x1 = torch.randn(4, 64, 512, dtype=torch.float16, device='npu')
+        x2 = torch.randn(64, 512, 128, dtype=torch.float16, device='npu')
+
+        eager_output = model(x1, x2)
+        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
+            compile_output = model_compile(x1, x2)
+
+        self.assertTrue(torch.allclose(eager_output, compile_output))
+
+    @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
+    def test_pattern_pass_transpose_batch_matmul_transpose_for_aclgraph_with_multistream(self):
+        """Test transpose+bmm+transpose with multistream (event record/wait)."""
+        class DsModel2(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.event1 = torchair.ops.npu_create_tagged_event(tag="88")
+                self.event2 = torchair.ops.npu_create_tagged_event(tag="99")
+
+            def forward(self, x1, x2):
+                y = torch.matmul(x1.transpose(0, 1), x2)
+                torchair.ops.npu_tagged_event_record(self.event1)
+                with torchair.scope.npu_stream_switch('2', 3):
+                    torchair.ops.npu_tagged_event_wait(self.event1)
+                    output = torch.transpose(y, 0, 1)
+                    torchair.ops.npu_tagged_event_record(self.event2)
+                    torchair.ops.npu_record_tagged_stream(output, '2')
+                torchair.ops.npu_tagged_event_wait(self.event2)
+                return output
+
+        npu_config = torchair.CompilerConfig()
+        npu_config.mode = "reduce-overhead"
+        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
+        model = DsModel2()
+        model_compile = torch.compile(model, backend=npu_backend)
+
+        x1 = torch.randn(4, 64, 512, dtype=torch.float16, device='npu')
+        x2 = torch.randn(64, 512, 128, dtype=torch.float16, device='npu')
+
+        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
+            compile_output = model_compile(x1, x2)
+
+    @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
+    def test_close_pattern_pass_transpose_batch_matmul_transpose_for_aclgraph_KN(self):
+        """Test transpose+bmm+transpose when K/N not aligned (no fusion)."""
+        class DsModel(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x1, x2):
+                output = torch.matmul(x1.transpose(0, 1), x2).transpose(0, 1)
+                return output
+
+        npu_config = torchair.CompilerConfig()
+        npu_config.mode = "reduce-overhead"
+        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
+        model = DsModel()
+        model_compile = torch.compile(model, backend=npu_backend)
+
+        x1 = torch.randn(4, 64, 511, dtype=torch.float16, device='npu')
+        x2 = torch.randn(64, 511, 128, dtype=torch.float16, device='npu')
+
+        eager_output = model(x1, x2)
+        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
+            compile_output = model_compile(x1, x2)
+
+        self.assertTrue(torch.allclose(eager_output, compile_output))
+
+    @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
+    def test_close_pattern_pass_transpose_batch_matmul_transpose_for_aclgraph_view(self):
+        """Test transpose+bmm+transpose with transpose(1, 0) on output (no-op view case)."""
+        class DsModel(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x1, x2):
+                output = torch.matmul(x1.transpose(0, 1), x2).transpose(1, 0)
+                return output
+
+        npu_config = torchair.CompilerConfig()
+        npu_config.mode = "reduce-overhead"
+        npu_config.experimental_config.remove_noop_ops = False
+        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
+        model = DsModel()
+        model_compile = torch.compile(model, backend=npu_backend)
+
+        x1 = torch.randn(4, 64, 512, dtype=torch.float16, device='npu')
+        x2 = torch.randn(64, 512, 128, dtype=torch.float16, device='npu')
+
+        eager_output = model(x1, x2)
+        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
+            compile_output = model_compile(x1, x2)
+
+        self.assertTrue(torch.allclose(eager_output, compile_output))
+
+    @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
+    def test_close_pattern_pass_transpose_batch_matmul_transpose_for_aclgraph_view1(self):
+        """Test transpose+bmm+transpose with transpose(0, 2) on output (unsupported dims, no fusion)."""
+        class DsModel(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x1, x2):
+                output = torch.matmul(x1.transpose(0, 1), x2).transpose(0, 2)
+                return output
+
+        npu_config = torchair.CompilerConfig()
+        npu_config.mode = "reduce-overhead"
+        npu_config.experimental_config.remove_noop_ops = False
+        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
+        model = DsModel()
+        model_compile = torch.compile(model, backend=npu_backend)
+
+        x1 = torch.randn(4, 64, 512, dtype=torch.float16, device='npu')
+        x2 = torch.randn(64, 512, 128, dtype=torch.float16, device='npu')
+
+        eager_output = model(x1, x2)
+        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
+            compile_output = model_compile(x1, x2)
+
+        self.assertTrue(torch.allclose(eager_output, compile_output))
+
+    @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
+    def test_close_pattern_pass_transpose_batch_matmul_transpose_for_aclgraph_view2(self):
+        """Test matmul(x1.transpose(0,2), x2).transpose(0, 1); input transpose(0,2) unsupported (dims>1), no fusion."""
+        class DsModel(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x1, x2):
+                output = torch.matmul(x1.transpose(0, 2), x2).transpose(0, 1)
+                return output
+
+        npu_config = torchair.CompilerConfig()
+        npu_config.mode = "reduce-overhead"
+        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
+        model = DsModel()
+        model_compile = torch.compile(model, backend=npu_backend)
+
+        # x1 按 transpose(0,2) 反向：输入为 (K, M, B)，transpose(0,2) 后得 (B, M, K)，再与 x2 matmul
+        x1 = torch.randn(512, 4, 64, dtype=torch.float16, device='npu')
+        x2 = torch.randn(64, 512, 128, dtype=torch.float16, device='npu')
+
+        eager_output = model(x1, x2)
+        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
+            compile_output = model_compile(x1, x2)
+
+        self.assertTrue(torch.allclose(eager_output, compile_output))
+
+    @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
+    def test_close_pattern_pass_transpose_batch_matmul_transpose_for_aclgraph_KB_constraint(self):
+        """Test perm_x1=[1,0,2] constraint K*B < 65536: when K*M >= 65536 fusion is skipped, result still correct."""
+        class DsModel(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, x1, x2):
+                output = torch.matmul(x1.transpose(0, 1), x2).transpose(0, 1)
+                return output
+
+        npu_config = torchair.CompilerConfig()
+        npu_config.mode = "reduce-overhead"
+        npu_backend = torchair.get_npu_backend(compiler_config=npu_config)
+        model = DsModel()
+        model_compile = torch.compile(model, backend=npu_backend)
+
+        # x1 (M, B, K) -> transpose(0,1) -> (B, M, K)；bmm 左输入 (B, M, K) 约束取 b=B,k=K 则 K*B
+        # 要 K*B>65536 且 128 倍数：B=64, K=1152 -> K*B=73728，fusion rejected
+        x1 = torch.randn(4, 64, 1152, dtype=torch.float16, device='npu')
+        x2 = torch.randn(64, 1152, 128, dtype=torch.float16, device='npu')
+
+        eager_output = model(x1, x2)
+        with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
+            compile_output = model_compile(x1, x2)
+
+        self.assertTrue(torch.allclose(eager_output, compile_output))
 
 
     @unittest.skipIf(torch.__version__ < "2.6", "torch_npu stream api is unsupported when torch < 2.6")
@@ -2131,6 +2531,99 @@ def patch_dynamo():
     patch_variable_builder()
     patch_builtin_variable()
 
+    def create_cat_optimization_pass_wrapper(self, assert_func):
+        """
+        Create a wrapper for optimize_cat_with_out_tensor to capture FX graphs before and after.
+
+        Args:
+            assert_func: Function that takes (graph_before, graph_after) and performs assertions.
+                        graph_before and graph_after are torch.fx.GraphModule instances.
+
+        Returns:
+            A wrapper function that can be used to replace optimize_cat_with_out_tensor.
+        """
+        # Import and save reference to original function at wrapper creation time
+        from torchair._acl_concrete_graph.cat_optimization import optimize_cat_with_out_tensor
+        original_func = optimize_cat_with_out_tensor
+
+        def wrapper(gm, config=None):
+            # Save graph before optimization
+            graph_before = copy.deepcopy(gm)
+
+            # Call original function
+            ret = original_func(gm, config)
+
+            # Save graph after optimization
+            graph_after = copy.deepcopy(gm)
+
+            # Call assertion function
+            assert_func(graph_before, graph_after)
+
+            return ret
+
+        return wrapper
+
+    def assert_cat_optimization_success(self, graph_before, graph_after):
+        """Verify that cat was replaced with empty + slice + out operations."""
+        cat_found_after = False
+        empty_found_after = False
+        slice_found_after = False
+        out_ops_found_after = False
+
+        # Check graph after optimization
+        for node in graph_after.graph.nodes:
+            if node.op == "call_function":
+                if node.target == torch.ops.aten.cat.default:
+                    cat_found_after = True
+                if node.target == torch.ops.aten.empty.memory_format:
+                    empty_found_after = True
+                if node.target == torch.ops.aten.slice.Tensor:
+                    slice_found_after = True
+                # Check for operations with 'out' in kwargs
+                if node.kwargs and 'out' in node.kwargs:
+                    out_ops_found_after = True
+
+        # Cat optimization should succeed: cat removed, empty+slice+out ops added
+        self.assertFalse(
+            cat_found_after,
+            "cat node should be removed after optimization"
+        )
+        self.assertTrue(
+            empty_found_after,
+            "empty.memory_format node should be created after optimization"
+        )
+        self.assertTrue(
+            slice_found_after,
+            "slice.Tensor node should be created after optimization"
+        )
+        self.assertTrue(
+            out_ops_found_after,
+            "operations with .out parameter should be created after optimization"
+        )
+
+    def test_cat_optimization_cross_stream_multiple_streams_success(self):
+        """Test cat optimization with multiple streams and event synchronization."""
+        stream1 = torch.npu.Stream()
+        stream2 = torch.npu.Stream()
+        def f(x, stream1, stream2):
+            output1 = x.exp()
+            with torch.npu.stream(stream1):
+                output2 = x.exp()
+            with torch.npu.stream(stream2):
+                output3 = x.exp()
+                result = torch.cat([output1, output2, output3], dim=0)
+            return result
+
+        x = torch.randn(8, dtype=torch.float32)
+
+        from torchair._acl_concrete_graph import cat_optimization
+        cat_optimization.optimize_cat_with_out_tensor = self.create_cat_optimization_pass_wrapper(self.assert_cat_optimization_success)
+
+        model = torch.compile(f, backend="npugraph_ex", dynamic=True)
+        result = model(x, stream1, stream2)
+
+        expected = torch.cat([x.exp(), x.exp(), x.exp()], dim=0)
+        self.assertTrue(torch.allclose(result, expected, atol=1e-5))
 
 if __name__ == '__main__':
     unittest.main()

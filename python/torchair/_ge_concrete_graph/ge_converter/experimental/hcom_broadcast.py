@@ -6,28 +6,32 @@ from torchair._ge_concrete_graph.fx2ge_converter import register_fx_node_ge_conv
 from torchair._ge_concrete_graph.hcom_utils import get_group_name_and_record
 from .hcom_allreduce import npu_define_lib
 
-op_broadcast = npu_define_lib.define(
-    "broadcast(Tensor self, int src, str tag, int[] ranks, int group_size) -> Tensor")
+
+if not hasattr(getattr(torch.ops, "npu_define"), "broadcast"):
+    op_broadcast = npu_define_lib.define(
+        "broadcast(Tensor self, int src, str tag, int[] ranks, int group_size) -> Tensor")
+
+    def broadcast_npu(
+            input_tensor: torch.Tensor,
+            src: int,
+            tag: str,
+            ranks: List[int],
+            group_size: int, ):
+        pg = c10d._find_or_create_pg_by_ranks_and_tag(tag, ranks, group_size)
+        c10d.broadcast(input_tensor, src, group=pg, async_op=False)
+        return input_tensor
 
 
-def broadcast_npu(
-        input_tensor: torch.Tensor,
-        src: int,
-        tag: str,
-        ranks: List[int],
-        group_size: int, ):
-    pg = c10d._find_or_create_pg_by_ranks_and_tag(tag, ranks, group_size)
-    c10d.broadcast(input_tensor, src, group=pg, async_op=False)
-    return input_tensor
+    def broadcast_meta(
+            input_tensor: torch.Tensor,
+            src: int,
+            tag: str,
+            ranks: List[int],
+            group_size: int, ):
+        return torch.empty_like(input_tensor)
 
-
-def broadcast_meta(
-        input_tensor: torch.Tensor,
-        src: int,
-        tag: str,
-        ranks: List[int],
-        group_size: int, ):
-    return torch.empty_like(input_tensor)
+    npu_define_lib.impl(op_broadcast, broadcast_meta, 'Meta')
+    npu_define_lib.impl(op_broadcast, broadcast_npu, 'PrivateUse1')
 
 
 @register_fx_node_ge_converter(torch.ops.npu_define.broadcast.default)
@@ -41,7 +45,9 @@ def conveter_broadcast(
 ):
     """broadcast(Tensor self, int src, str tag, int[] ranks, int group_size) -> Tensor"""
     group_name = get_group_name_and_record(tag, rank_list, group_size)
-    return ge.HcomBroadcast([input_tensor], root_rank=src, group=group_name, fusion=0)[0]
+    group = c10d._find_or_create_pg_by_ranks_and_tag(tag, rank_list, group_size)
+    src_rank = c10d._canonicalize_group_rank(group, src, None)
+    return ge.HcomBroadcast([input_tensor], root_rank=src_rank, group=group_name, fusion=0)[0]
 
 
 # The parameter names must be consistent with the original function, otherwise an error will occur.
@@ -61,6 +67,3 @@ def npu_broadcast_patch_dist(tensor, src, group=None, async_op=False):
     out = torch.ops.npu_define.broadcast(tensor, src, tag, ranks, len(ranks))
     tensor.copy_(out)
     return
-
-npu_define_lib.impl(op_broadcast, broadcast_meta, 'Meta')
-npu_define_lib.impl(op_broadcast, broadcast_npu, 'PrivateUse1')

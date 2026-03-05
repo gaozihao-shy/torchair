@@ -9,75 +9,56 @@ from torchair._ge_concrete_graph.hcom_utils import get_group_name_and_record
 from .hcom_allreduce import npu_define_lib
 
 
-op_all_to_all_single_npu = npu_define_lib.define(
-    "all_to_all_single_npu(Tensor input, SymInt[] send_counts, SymInt[] send_displacements, \
-     SymInt[] recv_counts, SymInt[] recv_displacements, str tag, int[] ranks, int group_size) -> Tensor")
+if not hasattr(getattr(torch.ops, "npu_define"), "all_to_all_single_npu"):
+    op_all_to_all_single_npu = npu_define_lib.define(
+        "all_to_all_single_npu(Tensor input, SymInt[] send_counts, SymInt[] send_displacements, \
+         SymInt[] recv_counts, SymInt[] recv_displacements, str tag, int[] ranks, int group_size) -> Tensor")
 
+    def npu_all_to_all_single_npu(
+            input_tensor: Tensor,
+            send_counts: List[int],
+            send_displacements: List[int],
+            recv_counts: List[int],
+            recv_displacements: List[int],
+            tag: str,
+            ranklist: List,
+            group_size: int,
+    ):
+        pg = c10d._find_or_create_pg_by_ranks_and_tag(tag, ranklist, group_size)
 
-def _all_to_all_single(
-    input_tensor: torch.Tensor,
-    output_split_sizes: Optional[List[int]],
-    input_split_sizes: Optional[List[int]],
-    tag: str,
-    ranks: List[int],
-    group_size: int,
-):
-    if input_split_sizes is None and output_split_sizes is None:
-        input_split_sizes = [input_tensor.numel() // group_size] * group_size
-        output_split_sizes = [input_tensor.numel() // group_size] * group_size
+        if recv_counts is not None:
+            if input_tensor.dim() == 0:
+                raise AssertionError(input_tensor.dim())
+            out_size = list(input_tensor.size())
+            out_size[0] = sum(recv_counts)
+            out_tensor = input_tensor.new_empty(out_size)
+        else:
+            out_tensor = input_tensor.new_empty(input_tensor.size())
 
-    if len(input_split_sizes) != len(output_split_sizes):
-        raise AssertionError
+        work = c10d.all_to_all_single(out_tensor, input_tensor, output_split_sizes=recv_counts,
+                                      input_split_sizes=send_counts, group=pg, async_op=False)
+        return out_tensor
 
-    send_displacements = [sum(input_split_sizes[:i]) for i in range(len(input_split_sizes))]
-    recv_displacements = [sum(output_split_sizes[:i]) for i in range(len(output_split_sizes))]
-    return torch.ops.npu_define.all_to_all_single_npu(input_tensor,
-        input_split_sizes, send_displacements, output_split_sizes, recv_displacements, tag, ranks, group_size)
-
-
-def npu_all_to_all_single_npu(
-    input_tensor: Tensor,
-    send_counts: List[int],
-    send_displacements: List[int],
-    recv_counts: List[int],
-    recv_displacements: List[int],
-    tag: str,
-    ranklist: List,
-    group_size: int,
-):
-    pg = c10d._find_or_create_pg_by_ranks_and_tag(tag, ranklist, group_size)
-
-    if recv_counts is not None:
-        if input_tensor.dim() == 0:
-            raise AssertionError(input_tensor.dim())
+    def npu_all_to_all_single_npu_meta(
+            input_tensor: Tensor,
+            send_counts: List[int],
+            send_displacements: List[int],
+            recv_counts: List[int],
+            recv_displacements: List[int],
+            tag: str,
+            ranklist: List,
+            group_size: int,
+    ):
         out_size = list(input_tensor.size())
-        out_size[0] = sum(recv_counts)
-        out_tensor = input_tensor.new_empty(out_size)
-    else:
-        out_tensor = input_tensor.new_empty(input_tensor.size())
+        input_non_0_dim_size = (input_tensor.numel() // out_size[0])
+        if len(recv_counts) == 0:
+            recv_counts = [out_size[0] * input_non_0_dim_size // group_size] * group_size
 
-    work = c10d.all_to_all_single(out_tensor, input_tensor, output_split_sizes=recv_counts,
-                                  input_split_sizes=send_counts, group=pg, async_op=False)
-    return out_tensor
+        out_size[0] = sum(recv_counts) // input_non_0_dim_size
+        return input_tensor.new_empty(out_size)
 
-
-def npu_all_to_all_single_npu_meta(
-    input_tensor: Tensor,
-    send_counts: List[int],
-    send_displacements: List[int],
-    recv_counts: List[int],
-    recv_displacements: List[int],
-    tag: str,
-    ranklist: List,
-    group_size: int,
-):
-    out_size = list(input_tensor.size())
-    out_size[0] = sum(recv_counts)
-    return input_tensor.new_empty(out_size)
-
-
-npu_define_lib.impl(op_all_to_all_single_npu, npu_all_to_all_single_npu_meta, 'Meta')
-npu_define_lib.impl(op_all_to_all_single_npu, npu_all_to_all_single_npu, 'PrivateUse1')
+    npu_define_lib.impl(op_all_to_all_single_npu, npu_all_to_all_single_npu_meta, 'Meta')
+    npu_define_lib.impl(op_all_to_all_single_npu, npu_all_to_all_single_npu, 'PrivateUse1')
 
 
 @register_fx_node_ge_converter(torch.ops.npu_define.all_to_all_single_npu.default)
@@ -116,6 +97,37 @@ def convert_all_to_all_single_npu(
                           recv_counts=recv_counts, recv_displacements=recv_displacements, group=group_name)
     dont_prune_me(op)
     return op
+
+
+def _all_to_all_single(
+    input_tensor: torch.Tensor,
+    output_split_sizes: Optional[List[int]],
+    input_split_sizes: Optional[List[int]],
+    tag: str,
+    ranks: List[int],
+    group_size: int,
+):
+    out_size = list(input_tensor.size())
+    if len(out_size) <= 0:
+        raise AssertionError
+    input_non_0_dim_size = input_tensor.numel() if out_size[0] == 0 else (input_tensor.numel() // out_size[0])
+    if input_split_sizes is None:
+        send_counts = [input_tensor.numel() // group_size] * group_size
+    else:
+        send_counts = [input_split_sizes[i] * input_non_0_dim_size for i in range(len(input_split_sizes))]
+
+    if output_split_sizes is None:
+        recv_counts = [input_tensor.numel() // group_size] * group_size
+    else:
+        recv_counts = [output_split_sizes[i] * input_non_0_dim_size for i in range(len(output_split_sizes))]
+
+    if len(send_counts) != len(recv_counts):
+        raise AssertionError
+
+    send_displacements = [sum(send_counts[:i]) for i in range(len(send_counts))]
+    recv_displacements = [sum(recv_counts[:i]) for i in range(len(recv_counts))]
+    return torch.ops.npu_define.all_to_all_single_npu(input_tensor,
+        send_counts, send_displacements, recv_counts, recv_displacements, tag, ranks, group_size)
 
 
 def npu_all_to_all_single_patch_dist(
