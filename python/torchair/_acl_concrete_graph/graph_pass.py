@@ -706,6 +706,23 @@ def replace_core_limit_nodes(gm: torch.fx.GraphModule, config: CompilerConfig):
                           'CANN 9.0.0 or later supports enabling both features.')
 
 
+@debug_compare_fx_graphs(pass_name="insert_current_stream_for_stream_limit")
+def insert_current_stream_for_stream_limit(gm: torch.fx.GraphModule):
+    for node in gm.graph.nodes:
+        if str(node.target) == "npu_define.set_stream_limit.default":
+            user_stream_label = node.args[0]
+            aicore_num = node.args[4]
+            vectorcore_num = node.args[5]
+            if user_stream_label == "current_stream":
+                with gm.graph.inserting_before(node):
+                    stream_node = gm.graph.call_function(torch.npu.current_stream)
+                    stream_id = gm.graph.call_function(getattr, args=(stream_node, 'stream_id'))
+                    device_index = gm.graph.call_function(getattr, args=(stream_node, 'device_index'))
+                    device_type = gm.graph.call_function(getattr, args=(stream_node, 'device_type'))
+                    node.args = (user_stream_label, stream_id, device_index, device_type, int(aicore_num),
+                                 int(vectorcore_num))
+
+
 def _core_limit_handle_scope_enter(node: torch.fx.Node, gm: torch.fx.GraphModule, core_limit_stack: List, scope_enter_stack: List):
     core_limit_label = ["_op_aicore_num", "_op_vectorcore_num"]
     stream_switch_label = ["_user_stream_label", "_user_stream_priority"]

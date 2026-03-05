@@ -22,7 +22,7 @@ from torchair._utils.path_manager import PathManager
 from torchair._acl_concrete_graph.acl_graph import AclGraph, AclGraphCacheInfo, is_sym
 from torchair._acl_concrete_graph.acl_graph_cache_utils import SerializableGraphModule
 from torchair._acl_concrete_graph.graph_pass import apply_event_closure_with_multi_stream
-from torchair._acl_concrete_graph.graph_pass import apply_event_record, replace_core_limit_nodes
+from torchair._acl_concrete_graph.graph_pass import apply_event_record, replace_core_limit_nodes, insert_current_stream_for_stream_limit
 from torchair._acl_concrete_graph.utils import insert_save_npugraph_tensor
 
 try:
@@ -284,6 +284,7 @@ class AclConcreteGraph(ConcreteGraphBase):
 
         # replace core limit call function nodes with torch_npu api
         replace_core_limit_nodes(self.fx_graph, self.config)
+        insert_current_stream_for_stream_limit(self.fx_graph)
         observer.dump_gm(self.fx_graph, "graph_after_replace_core_limit_nodes")
 
         logger.debug('after graph optimization, graph is %s', self.fx_graph.graph)
@@ -543,10 +544,28 @@ class AclConcreteGraph(ConcreteGraphBase):
         update_code.writeline("")
         update_code.splice('''
         def _update_user_stream_label_dict():
-            with _GLOBAL_USER_TAGGED_STREAM_LOCK:
-                for i, tag in enumerate(aclgraph_cache_info.user_stream_label):
-                    stream = torch_npu.npu.Stream()
-                    _GLOBAL_USER_TAG_TO_STREAM[tag] = stream
+                    with _GLOBAL_USER_TAGGED_STREAM_LOCK:
+                        for i, tag in enumerate(aclgraph_cache_info.user_stream_label):
+                            if tag.startswith("stream"):
+                                try:
+                                    parts = tag.split("_")
+                                    if len(parts) == 4:
+                                        stream_id = int(parts[1])
+                                        device_index = int(parts[2])
+                                        device_type = int(parts[3])
+                                        stream = torch_npu.npu.streams.Stream(
+                                            stream_id=stream_id,
+                                            device_index=device_index,
+                                            device_type=device_type
+                                        )
+                                    else:
+                                        stream = torch_npu.npu.Stream()
+                                except (ValueError, IndexError):
+                                    stream = torch_npu.npu.Stream()
+                            else:
+                                stream = torch_npu.npu.Stream()
+
+                            _GLOBAL_USER_TAG_TO_STREAM[tag] = stream
         ''')
         return update_code.getvalue()
 
