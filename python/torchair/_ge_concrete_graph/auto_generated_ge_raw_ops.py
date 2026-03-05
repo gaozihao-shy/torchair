@@ -82022,112 +82022,6 @@ def AttentionWorkerCombine(
     return y, next_layer_id
 
 
-# This api is auto-generated from IR AlltoAllvGroupedMatMul
-@auto_convert_to_tensor([False, False, False, False, False, False], [False, False, True, True, True, True],
-                        inputs_tensor_type=[TensorType.TT_UNKNOWN, TensorType.TT_UNKNOWN, TensorType.TT_INDEX_NUMBER,
-                        TensorType.TT_INDEX_NUMBER, TensorType.TT_UNKNOWN, TensorType.TT_UNKNOWN])
-def AlltoAllvGroupedMatMul(gmm_x: Tensor, gmm_weight: Tensor,
-                           send_counts_tensor: Optional[Tensor], recv_counts_tensor: Optional[Tensor],
-                           mm_x: Optional[Tensor], mm_weight: Optional[Tensor],
-                           *,
-                           group: str,
-                           ep_world_size: int,
-                           send_counts: List[int], recv_counts: List[int],
-                           trans_gmm_weight: bool = False,
-                           trans_mm_weight: bool = False,
-                           permute_out_flag: bool = False,
-                           dependencies = [], node_name = None):
-    """REG_OP(AlltoAllvGroupedMatMul)\n
-.INPUT(gmm_x, TensorType({DT_FLOAT16, DT_BF16}))\n
-.INPUT(gmm_weight, TensorType({DT_FLOAT16, DT_BF16}))\n
-.OPTIONAL_INPUT(send_counts_tensor, TensorType({DT_INT32, DT_INT64}))\n
-.OPTIONAL_INPUT(recv_counts_tensor, TensorType({DT_INT32, DT_INT64}))\n
-.OPTIONAL_INPUT(mm_x, TensorType({DT_FLOAT16, DT_BF16}))\n
-.OPTIONAL_INPUT(mm_weight, TensorType({DT_FLOAT16, DT_BF16}))\n
-.OUTPUT(gmm_y, TensorType({DT_FLOAT16, DT_BF16}))\n
-.OUTPUT(mm_y, TensorType({DT_FLOAT16, DT_BF16}))\n
-.OUTPUT(permute_out, TensorType({DT_FLOAT16, DT_BF16}))\n
-.REQUIRED_ATTR(group, String)\n
-.REQUIRED_ATTR(ep_world_size, Int)\n
-.REQUIRED_ATTR(send_counts, ListInt)\n
-.REQUIRED_ATTR(recv_counts, ListInt)\n
-.ATTR(trans_gmm_weight, Bool, false)\n
-.ATTR(trans_mm_weight, Bool, false)\n
-.ATTR(permute_out_flag, Bool, false)\n
-"""
-    op = get_default_ge_graph().op.add()
-    op.type = "AlltoAllvGroupedMatMul"
-    op.name = next_unique_name(node_name, "AlltoAllvGroupedMatMul")
-
-    # process dependices
-    for dependency in dependencies:
-        op.input.append(dependency.controller)
-
-    # process inputs
-    op.input.append(gmm_x.tensor)
-    op.input_desc.add().CopyFrom(gmm_x.desc)
-    op.input_desc[-1].name = "gmm_x"
-    op.input.append(gmm_weight.tensor)
-    op.input_desc.add().CopyFrom(gmm_weight.desc)
-    op.input_desc[-1].name = "gmm_weight"
-    if send_counts_tensor is not None:
-        op.input.append(send_counts_tensor.tensor)
-        op.input_desc.add().CopyFrom(send_counts_tensor.desc)
-        op.input_desc[-1].name = "send_counts_tensor"
-    else:
-        op.input.append('')
-        op.input_desc.add().CopyFrom(get_invalid_desc())
-        op.input_desc[-1].name = "send_counts_tensor"
-    if recv_counts_tensor is not None:
-        op.input.append(recv_counts_tensor.tensor)
-        op.input_desc.add().CopyFrom(recv_counts_tensor.desc)
-        op.input_desc[-1].name = "recv_counts_tensor"
-    else:
-        op.input.append('')
-        op.input_desc.add().CopyFrom(get_invalid_desc())
-        op.input_desc[-1].name = "recv_counts_tensor"
-    if mm_x is not None:
-        op.input.append(mm_x.tensor)
-        op.input_desc.add().CopyFrom(mm_x.desc)
-        op.input_desc[-1].name = "mm_x"
-    else:
-        op.input.append('')
-        op.input_desc.add().CopyFrom(get_invalid_desc())
-        op.input_desc[-1].name = "mm_x"
-    if mm_weight is not None:
-        op.input.append(mm_weight.tensor)
-        op.input_desc.add().CopyFrom(mm_weight.desc)
-        op.input_desc[-1].name = "mm_weight"
-    else:
-        op.input.append('')
-        op.input_desc.add().CopyFrom(get_invalid_desc())
-        op.input_desc[-1].name = "mm_weight"
-
-    # process attrs
-    op.attr["group"].s = compat_as_bytes(group)
-    op.attr["ep_world_size"].i = ep_world_size
-    op.attr["send_counts"].list.val_type = 2
-    op.attr["send_counts"].list.i.extend(send_counts)
-    op.attr["recv_counts"].list.val_type = 2
-    op.attr["recv_counts"].list.i.extend(recv_counts)
-    op.attr["trans_gmm_weight"].b = trans_gmm_weight
-    op.attr["trans_mm_weight"].b = trans_mm_weight
-    op.attr["permute_out_flag"].b = permute_out_flag
-
-    # process outputs
-    output_index = 0
-    op.output_desc.add().name = "gmm_y"
-    gmm_y = Tensor(op, output_index)
-    output_index += 1
-    op.output_desc.add().name = "mm_y"
-    mm_y = Tensor(op, output_index)
-    output_index += 1
-    op.output_desc.add().name = "permute_out"
-    permute_out = Tensor(op, output_index)
-    output_index += 1
-    return gmm_y, mm_y, permute_out
-
-
 # This api is auto-generated from IR MoeUpdateExpert
 @auto_convert_to_tensor([False, False, False, False, False], [False, False, True, True, True],
                         inputs_tensor_type=[TensorType.TT_INDEX_NUMBER, TensorType.TT_UNKNOWN, TensorType.TT_UNKNOWN,
@@ -83417,4 +83311,155 @@ def AlltoAllMatmul(x1: Tensor,
         .attr("alltoall_out_flag", attr.Bool(True)) \
         .output("y", "DT_BF16, DT_FLOAT16, DT_FLOAT") \
         .output("all2all_out", "DT_BF16, DT_FLOAT16") \
+    )
+
+
+# This api is auto-generated from IR AlltoAllvGroupedMatMul
+@auto_convert_to_tensor([False, False, False, False, False, False, False, False, False, False, False, False, False, False], [False, False, True, True, True, True, True, True, True, True, True, True, True, True], inputs_tensor_type=[TensorType.TT_UNKNOWN, TensorType.TT_UNKNOWN, TensorType.TT_INDEX_NUMBER, TensorType.TT_INDEX_NUMBER, TensorType.TT_UNKNOWN, TensorType.TT_UNKNOWN, TensorType.TT_UNKNOWN, TensorType.TT_UNKNOWN, TensorType.TT_UNKNOWN, TensorType.TT_UNKNOWN, TensorType.TT_UNKNOWN, TensorType.TT_UNKNOWN, TensorType.TT_UNKNOWN, TensorType.TT_UNKNOWN])
+def AlltoAllvGroupedMatMul(gmm_x: Tensor,
+                        gmm_weight: Tensor,
+                        send_counts_tensor: Optional[Tensor],
+                        recv_counts_tensor: Optional[Tensor],
+                        mm_x: Optional[Tensor],
+                        mm_weight: Optional[Tensor],
+                        gmm_x_scale: Optional[Tensor],
+                        gmm_weight_scale: Optional[Tensor],
+                        gmm_x_offset: Optional[Tensor],
+                        gmm_weight_offset: Optional[Tensor],
+                        mm_x_scale: Optional[Tensor],
+                        mm_weight_scale: Optional[Tensor],
+                        mm_x_offset: Optional[Tensor],
+                        mm_weight_offset: Optional[Tensor],
+                        *,
+                        group: str,
+                        ep_world_size: int,
+                        send_counts: List[int],
+                        recv_counts: List[int],
+                        trans_gmm_weight: bool=False,
+                        trans_mm_weight: bool=False,
+                        permute_out_flag: bool=False,
+                        gmm_x_quant_mode: int=0,
+                        gmm_weight_quant_mode: int=0,
+                        mm_x_quant_mode: int=0,
+                        mm_weight_quant_mode: int=0,
+                        group_size: int=0,
+                        y_dtype: int=-1,
+                        mm_dtype: int=-1,
+                        dependencies=[],
+                        node_name=None):
+    """REG_OP(AlltoAllvGroupedMatMul)\n
+      .INPUT(gmm_x, TensorType({DT_FLOAT16, DT_BF16, DT_HIFLOAT8}))\n
+      .INPUT(gmm_weight, TensorType({DT_FLOAT16, DT_BF16, DT_HIFLOAT8}))\n
+      .OPTIONAL_INPUT(send_counts_tensor, TensorType({DT_INT32, DT_INT64}))\n
+      .OPTIONAL_INPUT(recv_counts_tensor, TensorType({DT_INT32, DT_INT64}))\n
+      .OPTIONAL_INPUT(mm_x, TensorType({DT_FLOAT16, DT_BF16, DT_HIFLOAT8}))\n
+      .OPTIONAL_INPUT(mm_weight, TensorType({DT_FLOAT16, DT_BF16, DT_HIFLOAT8}))\n
+      .OPTIONAL_INPUT(gmm_x_scale, TensorType({DT_FLOAT}))\n
+      .OPTIONAL_INPUT(gmm_weight_scale, TensorType({DT_FLOAT}))\n
+      .OPTIONAL_INPUT(gmm_x_offset, TensorType({DT_FLOAT}))\n
+      .OPTIONAL_INPUT(gmm_weight_offset, TensorType({DT_FLOAT}))\n
+      .OPTIONAL_INPUT(mm_x_scale, TensorType({DT_FLOAT}))\n
+      .OPTIONAL_INPUT(mm_weight_scale, TensorType({DT_FLOAT}))\n
+      .OPTIONAL_INPUT(mm_x_offset, TensorType({DT_FLOAT}))\n
+      .OPTIONAL_INPUT(mm_weight_offset, TensorType({DT_FLOAT}))\n
+      .OUTPUT(gmm_y, TensorType({DT_FLOAT16, DT_BF16}))\n
+      .OUTPUT(mm_y, TensorType({DT_FLOAT16, DT_BF16}))\n
+      .OUTPUT(permute_out, TensorType({DT_FLOAT16, DT_BF16, DT_HIFLOAT8}))\n
+      .REQUIRED_ATTR(group, String)\n
+      .REQUIRED_ATTR(ep_world_size, Int)\n
+      .REQUIRED_ATTR(send_counts, ListInt)\n
+      .REQUIRED_ATTR(recv_counts, ListInt)\n
+      .ATTR(trans_gmm_weight, Bool, false)\n
+      .ATTR(trans_mm_weight, Bool, false)\n
+      .ATTR(permute_out_flag, Bool, false)\n
+      .ATTR(gmm_x_quant_mode, Int, 0)\n
+      .ATTR(gmm_weight_quant_mode, Int, 0)\n
+      .ATTR(mm_x_quant_mode, Int, 0)\n
+      .ATTR(mm_weight_quant_mode, Int, 0)\n
+      .ATTR(group_size, Int, 0)\n
+      .ATTR(y_dtype, Int, 28)\n
+      .ATTR(mm_dtype, Int, 28)\n
+"""
+
+    # process inputs
+    inputs = {
+        "gmm_x": gmm_x,
+        "gmm_weight": gmm_weight,
+        "send_counts_tensor": send_counts_tensor,
+        "recv_counts_tensor": recv_counts_tensor,
+        "mm_x": mm_x,
+        "mm_weight": mm_weight,
+        "gmm_x_scale": gmm_x_scale,
+        "gmm_weight_scale": gmm_weight_scale,
+        "gmm_x_offset": gmm_x_offset,
+        "gmm_weight_offset": gmm_weight_offset,
+        "mm_x_scale": mm_x_scale,
+        "mm_weight_scale": mm_weight_scale,
+        "mm_x_offset": mm_x_offset,
+        "mm_weight_offset": mm_weight_offset,
+    }
+
+    # process attrs
+    attrs = {
+        "group": attr.Str(group),
+        "ep_world_size": attr.Int(ep_world_size),
+        "send_counts": attr.ListInt(send_counts),
+        "recv_counts": attr.ListInt(recv_counts),
+        "trans_gmm_weight": attr.Bool(trans_gmm_weight),
+        "trans_mm_weight": attr.Bool(trans_mm_weight),
+        "permute_out_flag": attr.Bool(permute_out_flag),
+        "gmm_x_quant_mode": attr.Int(gmm_x_quant_mode),
+        "gmm_weight_quant_mode": attr.Int(gmm_weight_quant_mode),
+        "mm_x_quant_mode": attr.Int(mm_x_quant_mode),
+        "mm_weight_quant_mode": attr.Int(mm_weight_quant_mode),
+        "group_size": attr.Int(group_size),
+        "y_dtype": attr.Int(y_dtype),
+        "mm_dtype": attr.Int(mm_dtype),
+    }
+
+    # process outputs
+    outputs = [
+    "gmm_y",
+    "mm_y",
+    "permute_out",
+    ]
+
+    return ge_op(
+        op_type="AlltoAllvGroupedMatmul",
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
+        dependencies=dependencies,
+        ir=IrDef("AlltoAllvGroupedMatmul") \
+        .input("gmm_x", "DT_FLOAT16, DT_BF16, DT_HIFLOAT8") \
+        .input("gmm_weight", "DT_FLOAT16, DT_BF16, DT_HIFLOAT8") \
+        .optional_input("send_counts_tensor", "DT_INT32, DT_INT64") \
+        .optional_input("recv_counts_tensor", "DT_INT32, DT_INT64") \
+        .optional_input("mm_x", "DT_FLOAT16, DT_BF16, DT_HIFLOAT8") \
+        .optional_input("mm_weight", "DT_FLOAT16, DT_BF16, DT_HIFLOAT8") \
+        .optional_input("gmm_x_scale", "DT_FLOAT") \
+        .optional_input("gmm_weight_scale", "DT_FLOAT") \
+        .optional_input("gmm_x_offset", "DT_FLOAT") \
+        .optional_input("gmm_weight_offset", "DT_FLOAT") \
+        .optional_input("mm_x_scale", "DT_FLOAT") \
+        .optional_input("mm_weight_scale", "DT_FLOAT") \
+        .optional_input("mm_x_offset", "DT_FLOAT") \
+        .optional_input("mm_weight_offset", "DT_FLOAT") \
+        .required_attr("group", attr.Str) \
+        .required_attr("ep_world_size", attr.Int) \
+        .required_attr("send_counts", attr.ListInt) \
+        .required_attr("recv_counts", attr.ListInt) \
+        .attr("trans_gmm_weight", attr.Bool(False)) \
+        .attr("trans_mm_weight", attr.Bool(False)) \
+        .attr("permute_out_flag", attr.Bool(False)) \
+        .attr("gmm_x_quant_mode", attr.Int(0)) \
+        .attr("gmm_weight_quant_mode", attr.Int(0)) \
+        .attr("mm_x_quant_mode", attr.Int(0)) \
+        .attr("mm_weight_quant_mode", attr.Int(0)) \
+        .attr("group_size", attr.Int(0)) \
+        .attr("y_dtype", attr.Int(28)) \
+        .attr("mm_dtype", attr.Int(28)) \
+        .output("gmm_y", "DT_FLOAT16, DT_BF16") \
+        .output("mm_y", "DT_FLOAT16, DT_BF16") \
+        .output("permute_out", "DT_FLOAT16, DT_BF16, DT_HIFLOAT8")
     )
