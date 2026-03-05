@@ -54,13 +54,13 @@ def _build_search_pattern(is_use_aten_copy: bool, is_use_view: bool, with_epsilo
     """
     Multi-output matching pattern equivalent to the operator combination in search_fn:
     
-    def search_fn(x1, x2, gamma, epsilon(optional)):
+    def search_fn(x1, x2, gamma, epilson(optional)):
         y, _, xOut = torch.ops.npu.npu_add_rms_norm.default(x1, x2, gamma)
         h = y.size(-1)
         y_cast = y.view(-1, h).to(torch.float32)
         return y, xOut, y_cast
     
-    def search_fn(x1, x2, gamma, epsilon(optional)):
+    def search_fn(x1, x2, gamma, epilson(optional)):
         y, _, xOut = torch.ops.npu.npu_add_rms_norm.default(x1, x2, gamma)
         y_cast = y.to(torch.float32)
         return y, xOut, y_cast
