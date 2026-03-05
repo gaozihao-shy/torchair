@@ -1,5 +1,5 @@
 from torchair._ge_concrete_graph.ge_converter.converter_utils import *
-from torchair.ge._ge_graph import torch_dtype_value_to_ge_type
+from torchair.ge._ge_graph import torch_dtype_value_to_ge_type, torch_dtype_value_to_ge_proto_type
 
 
 @declare_supported(
@@ -241,15 +241,36 @@ def convert_npu_npu_mla_prolog_v3(
     qc_qr_scale: float = 1.0,
     kc_scale: float = 1.0,
     meta_outputs: TensorSpec = None,
+    token_x_dtype: Optional[int] = None,
+    weight_dq_dtype: Optional[int] = None,
+    weight_uq_qr_dtype: Optional[int] = None,
+    weight_dkv_kr_dtype: Optional[int] = None,
+    kv_cache_dtype: Optional[int] = None
 ):
     """NB: npu_mla_prolog_v3(Tensor token_x, Tensor weight_dq, Tensor weight_uq_qr, Tensor weight_uk, Tensor weight_dkv_kr, Tensor rmsnorm_gamma_cq,
         Tensor rmsnorm_gamma_ckv, Tensor rope_sin, Tensor rope_cos, Tensor(a!) kv_cache, Tensor(b!) kr_cache, *, Tensor cache_index, Tensor? dequant_scale_x=None,
         Tensor? dequant_scale_w_dq=None, Tensor? dequant_scale_w_uq_qr=None, Tensor? dequant_scale_w_dkv_kr=None, Tensor? quant_scale_ckv=None,
         Tensor? quant_scale_ckr=None, Tensor? smooth_scales_cq=None, Tensor? actual_seq_len=None, Tensor? k_nope_clip_alpha=None, float rmsnorm_epsilon_cq=1e-05,
         float rmsnorm_epsilon_ckv=1e-05, str cache_mode="PA_BSND", bool query_norm_flag=false, int weight_quant_mode=0, int kv_quant_mode=0, int query_quant_mode=0,
-        int ckvkr_repo_mode=0, int quant_scale_repo_mode=0, int tile_size=128, float qc_qr_scale=1.0, float kc_scale=1.0) -> (Tensor, Tensor, Tensor, Tensor, Tensor)"""
+        int ckvkr_repo_mode=0, int quant_scale_repo_mode=0, int tile_size=128, float qc_qr_scale=1.0, float kc_scale=1.0, int? token_x_dtype=None,
+        int? weight_dq_dtype=None, int? weight_uq_qr_dtype=None, int? weight_dkv_kr_dtype=None, int? kv_cache_dtype=None) -> (Tensor, Tensor, Tensor, Tensor, Tensor)"""
+    if weight_quant_mode == 2 and token_x_dtype is not None and weight_dq_dtype is not None and weight_uq_qr_dtype is not None and weight_dkv_kr_dtype is not None and kv_cache_dtype is not None:
+        token_x = ge.Bitcast(token_x, type=torch_dtype_value_to_ge_type(token_x_dtype))
+        token_x.desc.dtype = torch_dtype_value_to_ge_proto_type(token_x_dtype)
 
-    return ge.MlaPrologV3(
+        weight_dq = ge.Bitcast(weight_dq, type=torch_dtype_value_to_ge_type(weight_dq_dtype))
+        weight_dq.desc.dtype = torch_dtype_value_to_ge_proto_type(weight_dq_dtype)
+
+        weight_uq_qr = ge.Bitcast(weight_uq_qr, type=torch_dtype_value_to_ge_type(weight_uq_qr_dtype))
+        weight_uq_qr.desc.dtype = torch_dtype_value_to_ge_proto_type(weight_uq_qr_dtype)
+
+        weight_dkv_kr = ge.Bitcast(weight_dkv_kr, type=torch_dtype_value_to_ge_type(weight_dkv_kr_dtype))
+        weight_dkv_kr.desc.dtype = torch_dtype_value_to_ge_proto_type(weight_dkv_kr_dtype)
+
+        kv_cache = ge.Bitcast(kv_cache, type=torch_dtype_value_to_ge_type(kv_cache_dtype))
+        kv_cache.desc.dtype = torch_dtype_value_to_ge_proto_type(kv_cache_dtype)
+
+    query, query_rope, kv_cache, kr_cache, dequant_scale_q_nope, query_norm, dequant_scale_q_norm = ge.MlaPrologV3(
         token_x,
         weight_dq,
         weight_uq_qr,
@@ -283,7 +304,13 @@ def convert_npu_npu_mla_prolog_v3(
         tile_size=tile_size,
         qc_qr_scale=qc_qr_scale,
         kc_scale=kc_scale
-    ) 
+    )
+    if weight_quant_mode == 2 and token_x_dtype is not None and weight_dq_dtype is not None and weight_uq_qr_dtype is not None and weight_dkv_kr_dtype is not None and kv_cache_dtype is not None:
+        query.desc.dtype = torch_dtype_value_to_ge_proto_type(token_x_dtype)
+        kv_cache.desc.dtype = torch_dtype_value_to_ge_proto_type(kv_cache_dtype)
+        if query_norm_flag:
+            query_norm.desc.dtype = torch_dtype_value_to_ge_proto_type(token_x_dtype)
+    return query, query_rope, kv_cache, kr_cache, dequant_scale_q_nope, query_norm, dequant_scale_q_norm
 
 
 @register_fx_node_ge_converter(torch.ops.npu.npu_mla_prolog_v3_functional.default)
@@ -327,6 +354,23 @@ def conveter_npu_mla_prolog_v3_functional(
     # 保证非原地算子的输入不会被修改
     kv_cache_copy = ge.TensorMove(kv_cache)
     kr_cache_copy = ge.TensorMove(kr_cache)
+
+    if weight_quant_mode == 2 and token_x_dtype is not None and weight_dq_dtype is not None and weight_uq_qr_dtype is not None and weight_dkv_kr_dtype is not None and kv_cache_dtype is not None:
+        token_x = ge.Bitcast(token_x, type=torch_dtype_value_to_ge_type(token_x_dtype))
+        token_x.desc.dtype = torch_dtype_value_to_ge_proto_type(token_x_dtype)
+
+        weight_dq = ge.Bitcast(weight_dq, type=torch_dtype_value_to_ge_type(weight_dq_dtype))
+        weight_dq.desc.dtype = torch_dtype_value_to_ge_proto_type(weight_dq_dtype)
+
+        weight_uq_qr = ge.Bitcast(weight_uq_qr, type=torch_dtype_value_to_ge_type(weight_uq_qr_dtype))
+        weight_uq_qr.desc.dtype = torch_dtype_value_to_ge_proto_type(weight_uq_qr_dtype)
+
+        weight_dkv_kr = ge.Bitcast(weight_dkv_kr, type=torch_dtype_value_to_ge_type(weight_dkv_kr_dtype))
+        weight_dkv_kr.desc.dtype = torch_dtype_value_to_ge_proto_type(weight_dkv_kr_dtype)
+
+        kv_cache_copy = ge.Bitcast(kv_cache_copy, type=torch_dtype_value_to_ge_type(kv_cache_dtype))
+        kv_cache_copy.desc.dtype = torch_dtype_value_to_ge_proto_type(kv_cache_dtype)
+
     (
         query,
         query_rope,
@@ -370,6 +414,12 @@ def conveter_npu_mla_prolog_v3_functional(
         qc_qr_scale=qc_qr_scale,
         kc_scale=kc_scale
     )
+    if weight_quant_mode == 2 and token_x_dtype is not None and weight_dq_dtype is not None and weight_uq_qr_dtype is not None and weight_dkv_kr_dtype is not None and kv_cache_dtype is not None:
+        query.desc.dtype = torch_dtype_value_to_ge_proto_type(token_x_dtype)
+        kv_cache_out.desc.dtype = torch_dtype_value_to_ge_proto_type(kv_cache_dtype)
+        if query_norm_flag:
+            query_norm.desc.dtype = torch_dtype_value_to_ge_proto_type(token_x_dtype)
+
     return (
         query,
         query_rope,
