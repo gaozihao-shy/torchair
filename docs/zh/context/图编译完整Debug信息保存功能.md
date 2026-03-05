@@ -21,6 +21,10 @@ TorchAir目前提供了多种定位方法，包括日志和文件dump等，这�
 | max-autotune模式Debug信息 | - **公共Debug信息**<br>- ④GE图优化前后及不同Pass处理后的图结构信息：该图结构信息可通过config.debug.graph_dump.type设置txt、pbtxt、py文件类型，可参考[图结构dump功能](图结构dump功能.md)。 |
 | reduce-overhead模式Debug信息 | - **公共Debug信息**<br>- ⑤aclgraph优化中不同Pass处理后的FX图（txt文件）<br>- ⑥aclgraph在Capture阶段捕获的算子执行图信息（*.json文件）：注意仅当配套的CANN商发版本是8.5及之后的版本，才会有该文件生成，否则不会生成。<br>- ⑦aclgraph编译后的FX图结构信息（output_code.py文件） |
 
+## 使用约束
+
+使用该功能时，需使用[NPU图编译后端](.\get_npu_backend.md)。
+
 ## 使用方法
 
 -   方法一：在终端设置环境变量
