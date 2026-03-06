@@ -131,24 +131,6 @@ def _build_search_pattern(is_use_aten_copy: bool, is_use_view: bool, with_epsilo
                 dtype=torch.float32
             )
 
-    if is_use_aten_copy:
-        if is_use_view:
-            cast_output = CallFunction(
-                torch.ops.aten._to_copy.default,
-                CallFunction(
-                    torch.ops.aten.view.default,
-                    add_rms_norm_output0,
-                    [-1, Ignored()]
-                ),
-                dtype=torch.float32
-            )
-        else:
-            cast_output = CallFunction(
-                torch.ops.aten._to_copy.default,
-                add_rms_norm_output0,
-                dtype=torch.float32
-            )
-
     return MultiOutputPattern(
         [
             add_rms_norm_output0,
