@@ -131,7 +131,8 @@ def optimize_cat_with_out_tensor(gm: GraphModule, config=None) -> GraphModule:
         logger.debug(f"Optimizing {cat_node.name} ({len(tensors)} inputs)")
 
         sym_inputs = _build_sym_inputs_from_placeholders(gm) if have_sym_in_meta(output_meta) else {}
-        first_input = tensors[0]
+        node_order = {n: idx for idx, n in enumerate(gm.graph.nodes)}
+        first_input = min(tensors, key=lambda t: node_order[t])
         if have_sym_in_meta(output_meta):
             with gm.graph.inserting_before(first_input):
                 output_shape = tuple(construct_fx_node_shape(
