@@ -1427,10 +1427,12 @@ class AclgraphTest(unittest.TestCase):
         add_stream_label_to_node_meta(graph_after)
 
         # 1) empty's stream should equal cat's stream
-        empty_nodes = [n for n in graph_after.graph.nodes
-                       if n.op == 'call_function'
-                       and n.target == torch.ops.aten.empty.memory_format]
-        self.assertTrue(len(empty_nodes) > 0, "empty node not found after optimization")
+        empty_nodes = []
+        for n in graph_after.graph.nodes:
+            if (n.op == 'call_function'
+                    and n.target == torch.ops.aten.empty.memory_format):
+                empty_nodes.append(n)
+        self.assertGreater(len(empty_nodes), 0, "empty node not found after optimization")
         for empty_node in empty_nodes:
             self.assertEqual(
                 empty_node.meta.get('stream_label'), cat_stream,
@@ -1440,11 +1442,13 @@ class AclgraphTest(unittest.TestCase):
 
         # Collect optimization-created slices (first arg is the empty tensor)
         empty_set = set(empty_nodes)
-        opt_slices = [n for n in graph_after.graph.nodes
-                      if n.op == 'call_function'
-                      and n.target == torch.ops.aten.slice.Tensor
-                      and isinstance(n.args[0], torch.fx.Node)
-                      and n.args[0] in empty_set]
+        opt_slices = []
+        for n in graph_after.graph.nodes:
+            if (n.op == 'call_function'
+                    and n.target == torch.ops.aten.slice.Tensor
+                    and isinstance(n.args[0], torch.fx.Node)
+                    and n.args[0] in empty_set):
+                opt_slices.append(n)
 
         # Collect .out ops (in graph order, matching original input order)
         out_ops = [n for n in graph_after.graph.nodes
@@ -1485,6 +1489,7 @@ class AclgraphTest(unittest.TestCase):
         """
         stream1 = torch.npu.Stream()
         stream2 = torch.npu.Stream()
+
         def f(x, stream1, stream2):
             output1 = x.exp()
             with torch.npu.stream(stream1):
