@@ -2601,8 +2601,90 @@ def patch_dynamo():
             "operations with .out parameter should be created after optimization"
         )
 
+    def assert_cat_stream_consistency(self, graph_before, graph_after):
+        """
+        Verify stream label consistency after cat optimization:
+        1. Pre-allocated empty tensor is on the same stream as original cat
+        2. Each slice is on the same stream as its corresponding original input op
+        3. Each .out op is on the same stream as its corresponding original input op
+        """
+        from torchair._utils.graph_utils import add_stream_label_to_node_meta
+
+        # --- Derive original stream labels from graph_before ---
+        add_stream_label_to_node_meta(graph_before)
+
+        cat_node_before = None
+        for node in graph_before.graph.nodes:
+            if node.op == 'call_function' and node.target == torch.ops.aten.cat.default:
+                cat_node_before = node
+                break
+        self.assertIsNotNone(cat_node_before, "Cat node not found in graph_before")
+
+        cat_stream = cat_node_before.meta.get('stream_label')
+        original_input_streams = [
+            t.meta.get('stream_label') for t in cat_node_before.args[0]
+        ]
+
+        # --- Re-derive positional stream labels on graph_after ---
+        add_stream_label_to_node_meta(graph_after)
+
+        # 1) empty's stream should equal cat's stream
+        empty_nodes = [n for n in graph_after.graph.nodes
+                       if n.op == 'call_function'
+                       and n.target == torch.ops.aten.empty.memory_format]
+        self.assertTrue(len(empty_nodes) > 0, "empty node not found after optimization")
+        for empty_node in empty_nodes:
+            self.assertEqual(
+                empty_node.meta.get('stream_label'), cat_stream,
+                f"Pre-allocated empty should be on cat's stream ({cat_stream}), "
+                f"got {empty_node.meta.get('stream_label')}"
+            )
+
+        # Collect optimization-created slices (first arg is the empty tensor)
+        empty_set = set(empty_nodes)
+        opt_slices = [n for n in graph_after.graph.nodes
+                      if n.op == 'call_function'
+                      and n.target == torch.ops.aten.slice.Tensor
+                      and isinstance(n.args[0], torch.fx.Node)
+                      and n.args[0] in empty_set]
+
+        # Collect .out ops (in graph order, matching original input order)
+        out_ops = [n for n in graph_after.graph.nodes
+                   if n.op == 'call_function' and n.kwargs and 'out' in n.kwargs]
+
+        self.assertEqual(
+            len(out_ops), len(original_input_streams),
+            f"Expected {len(original_input_streams)} out ops, got {len(out_ops)}"
+        )
+        self.assertEqual(
+            len(opt_slices), len(original_input_streams),
+            f"Expected {len(original_input_streams)} slices, got {len(opt_slices)}"
+        )
+
+        # 2) Each slice's positional stream should match original input's stream
+        for i, (sl, expected) in enumerate(zip(opt_slices, original_input_streams)):
+            self.assertEqual(
+                sl.meta.get('stream_label'), expected,
+                f"slice[{i}] should be on stream {expected}, "
+                f"got {sl.meta.get('stream_label')}"
+            )
+
+        # 3) Each .out op's positional stream should match original input's stream
+        for i, (op, expected) in enumerate(zip(out_ops, original_input_streams)):
+            self.assertEqual(
+                op.meta.get('stream_label'), expected,
+                f"out_op[{i}] should be on stream {expected}, "
+                f"got {op.meta.get('stream_label')}"
+            )
+
     def test_cat_optimization_cross_stream_multiple_streams_success(self):
-        """Test cat optimization with multiple streams and event synchronization."""
+        """Test cat optimization with multiple streams and event synchronization.
+        Also verifies stream consistency:
+        - empty should be on stream2 (same as cat)
+        - out_op/slice for output1 should be on default stream
+        - out_op/slice for output2 should be on stream1
+        - out_op/slice for output3 should be on stream2
+        """
         stream1 = torch.npu.Stream()
         stream2 = torch.npu.Stream()
         def f(x, stream1, stream2):
@@ -2616,8 +2698,13 @@ def patch_dynamo():
 
         x = torch.randn(8, dtype=torch.float32)
 
+        def assert_success_and_stream(graph_before, graph_after):
+            self.assert_cat_optimization_success(graph_before, graph_after)
+            self.assert_cat_stream_consistency(graph_before, graph_after)
+
         from torchair._acl_concrete_graph import cat_optimization
-        cat_optimization.optimize_cat_with_out_tensor = self.create_cat_optimization_pass_wrapper(self.assert_cat_optimization_success)
+        cat_optimization.optimize_cat_with_out_tensor = \
+            self.create_cat_optimization_pass_wrapper(assert_success_and_stream)
 
         model = torch.compile(f, backend="npugraph_ex", dynamic=True)
         result = model(x, stream1, stream2)
