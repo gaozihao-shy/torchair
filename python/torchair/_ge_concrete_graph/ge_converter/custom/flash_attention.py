@@ -240,12 +240,12 @@ def convert_npu_npu_mla_prolog_v3(
     tile_size: int = 128,
     qc_qr_scale: float = 1.0,
     kc_scale: float = 1.0,
-    meta_outputs: TensorSpec = None,
     token_x_dtype: Optional[int] = None,
     weight_dq_dtype: Optional[int] = None,
     weight_uq_qr_dtype: Optional[int] = None,
     weight_dkv_kr_dtype: Optional[int] = None,
-    kv_cache_dtype: Optional[int] = None
+    kv_cache_dtype: Optional[int] = None,
+    meta_outputs: TensorSpec = None,
 ):
     """NB: npu_mla_prolog_v3(Tensor token_x, Tensor weight_dq, Tensor weight_uq_qr, Tensor weight_uk, Tensor weight_dkv_kr, Tensor rmsnorm_gamma_cq,
         Tensor rmsnorm_gamma_ckv, Tensor rope_sin, Tensor rope_cos, Tensor(a!) kv_cache, Tensor(b!) kr_cache, *, Tensor cache_index, Tensor? dequant_scale_x=None,
@@ -254,7 +254,7 @@ def convert_npu_npu_mla_prolog_v3(
         float rmsnorm_epsilon_ckv=1e-05, str cache_mode="PA_BSND", bool query_norm_flag=false, int weight_quant_mode=0, int kv_quant_mode=0, int query_quant_mode=0,
         int ckvkr_repo_mode=0, int quant_scale_repo_mode=0, int tile_size=128, float qc_qr_scale=1.0, float kc_scale=1.0, int? token_x_dtype=None,
         int? weight_dq_dtype=None, int? weight_uq_qr_dtype=None, int? weight_dkv_kr_dtype=None, int? kv_cache_dtype=None) -> (Tensor, Tensor, Tensor, Tensor, Tensor)"""
-    if weight_quant_mode == 2 and token_x_dtype is not None and weight_dq_dtype is not None and weight_uq_qr_dtype is not None and weight_dkv_kr_dtype is not None and kv_cache_dtype is not None:
+    if weight_quant_mode == 5 and token_x_dtype is not None and weight_dq_dtype is not None and weight_uq_qr_dtype is not None and weight_dkv_kr_dtype is not None and kv_cache_dtype is not None:
         token_x = ge.Bitcast(token_x, type=torch_dtype_value_to_ge_type(token_x_dtype))
         token_x.desc.dtype = torch_dtype_value_to_ge_proto_type(token_x_dtype)
 
@@ -305,7 +305,7 @@ def convert_npu_npu_mla_prolog_v3(
         qc_qr_scale=qc_qr_scale,
         kc_scale=kc_scale
     )
-    if weight_quant_mode == 2 and token_x_dtype is not None and weight_dq_dtype is not None and weight_uq_qr_dtype is not None and weight_dkv_kr_dtype is not None and kv_cache_dtype is not None:
+    if weight_quant_mode == 5 and token_x_dtype is not None and weight_dq_dtype is not None and weight_uq_qr_dtype is not None and weight_dkv_kr_dtype is not None and kv_cache_dtype is not None:
         query.desc.dtype = torch_dtype_value_to_ge_proto_type(token_x_dtype)
         kv_cache.desc.dtype = torch_dtype_value_to_ge_proto_type(kv_cache_dtype)
         if query_norm_flag:
@@ -349,13 +349,18 @@ def conveter_npu_mla_prolog_v3_functional(
     tile_size: int = 128,
     qc_qr_scale: float = 1.0,
     kc_scale: float = 1.0,
+    token_x_dtype: Optional[int] = None,
+    weight_dq_dtype: Optional[int] = None,
+    weight_uq_qr_dtype: Optional[int] = None,
+    weight_dkv_kr_dtype: Optional[int] = None,
+    kv_cache_dtype: Optional[int] = None,
     meta_outputs: List[TensorSpec] = None,
 ):
     # 保证非原地算子的输入不会被修改
     kv_cache_copy = ge.TensorMove(kv_cache)
     kr_cache_copy = ge.TensorMove(kr_cache)
 
-    if weight_quant_mode == 2 and token_x_dtype is not None and weight_dq_dtype is not None and weight_uq_qr_dtype is not None and weight_dkv_kr_dtype is not None and kv_cache_dtype is not None:
+    if weight_quant_mode == 5 and token_x_dtype is not None and weight_dq_dtype is not None and weight_uq_qr_dtype is not None and weight_dkv_kr_dtype is not None and kv_cache_dtype is not None:
         token_x = ge.Bitcast(token_x, type=torch_dtype_value_to_ge_type(token_x_dtype))
         token_x.desc.dtype = torch_dtype_value_to_ge_proto_type(token_x_dtype)
 
@@ -414,7 +419,7 @@ def conveter_npu_mla_prolog_v3_functional(
         qc_qr_scale=qc_qr_scale,
         kc_scale=kc_scale
     )
-    if weight_quant_mode == 2 and token_x_dtype is not None and weight_dq_dtype is not None and weight_uq_qr_dtype is not None and weight_dkv_kr_dtype is not None and kv_cache_dtype is not None:
+    if weight_quant_mode == 5 and token_x_dtype is not None and weight_dq_dtype is not None and weight_uq_qr_dtype is not None and weight_dkv_kr_dtype is not None and kv_cache_dtype is not None:
         query.desc.dtype = torch_dtype_value_to_ge_proto_type(token_x_dtype)
         kv_cache_out.desc.dtype = torch_dtype_value_to_ge_proto_type(kv_cache_dtype)
         if query_norm_flag:
