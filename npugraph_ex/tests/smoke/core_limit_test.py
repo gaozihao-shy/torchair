@@ -1,6 +1,7 @@
 import unittest
 import torch
 
+
 class CoreLimitTest(unittest.TestCase):
     def test_npugraph_ex_device_limit(self):
         class Model(torch.nn.Module):

@@ -586,7 +586,7 @@ def _create_event_by_name(name: str):
 
 def _create_stream_from_tag(tag: str, config: CompilerConfig) -> str:
     #  根据标签字符串创建对应的 NPU 流对象
-    if config.mode.value == "npugraph_ex" and tag.startswith("stream") :
+    if config.mode.value == "npugraph_ex" and tag.startswith("stream"):
         try:
             parts = tag.split("_")
             if len(parts) == 4:
