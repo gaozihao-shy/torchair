@@ -1,8 +1,8 @@
 import torch
+import torch_npu
 import torchair
 from torchair.core.utils import logger
 from torchair._acl_concrete_graph.graph_pass import _create_event_by_name
-import torch_npu
 
 
 class GraphCounter:

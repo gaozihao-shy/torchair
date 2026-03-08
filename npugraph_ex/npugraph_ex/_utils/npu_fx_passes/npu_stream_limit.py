@@ -8,9 +8,11 @@ lib.define(
 has_side_effect(torch.ops.npu_define.set_stream_limit.default)
 ori_npu_set_stream_limit = torch.npu.set_stream_limit
 
+
 @torch.library.impl(lib, "set_stream_limit", "Meta")
 def _set_stream_limit_meta(user_stream_label, stream_id, device_index, device_type, cube_num=-1, vector_num=-1):
     return None
+
 
 @torch.library.impl(lib, "set_stream_limit", "CompositeExplicitAutograd")
 def _set_stream_limit_impl(user_stream_label, stream_id, device_index, device_type, cube_num=-1, vector_num=-1):
@@ -18,6 +20,7 @@ def _set_stream_limit_impl(user_stream_label, stream_id, device_index, device_ty
         return
     stream = torch_npu.npu.streams.Stream(stream_id=stream_id, device_index=device_index, device_type=device_type)
     ori_npu_set_stream_limit(stream, cube_num, vector_num)
+
 
 def _patch_npu_set_stream_limit(stream, cube_num=-1, vector_num=-1):
     if not torch.distributed._functional_collectives._are_we_tracing():
@@ -30,9 +33,11 @@ lib.define("reset_stream_limit(str user_stream_label, int stream_id, int device_
 has_side_effect(torch.ops.npu_define.reset_stream_limit.default)
 ori_npu_reset_stream_limit = torch.npu.reset_stream_limit
 
+
 @torch.library.impl(lib, "reset_stream_limit", "Meta")
 def _reset_stream_limit_meta(user_stream_label, stream_id, device_index, device_type):
     return None
+
 
 @torch.library.impl(lib, "reset_stream_limit", "CompositeExplicitAutograd")
 def _reset_stream_limit_impl(user_stream_label, stream_id, device_index, device_type):

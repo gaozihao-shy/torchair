@@ -585,21 +585,21 @@ def _create_event_by_name(name: str):
 
 
 def _create_stream_from_tag(tag: str, config: CompilerConfig) -> str:
-     """根据标签字符串创建对应的 NPU 流对象。"""
-     if config.mode.value == "npugraph_ex" and tag.startswith("stream") :
-         try:
-             parts = tag.split("_")
-             if len(parts) == 4:
-                 stream_id = int(parts[1])
-                 device_index = int(parts[2])
-                 device_type = int(parts[3])
-                 return f"torch_npu.npu.streams.Stream(stream_id={stream_id}, device_index={device_index}, device_type={device_type})"
-             else:
-                 return f"torch_npu.npu.Stream()"
-         except (ValueError, IndexError):
-             return f"torch_npu.npu.Stream()"
-     else:
-         return f"torch_npu.npu.Stream()"
+    #  根据标签字符串创建对应的 NPU 流对象
+    if config.mode.value == "npugraph_ex" and tag.startswith("stream") :
+        try:
+            parts = tag.split("_")
+            if len(parts) == 4:
+                stream_id = int(parts[1])
+                device_index = int(parts[2])
+                device_type = int(parts[3])
+                return f"torch_npu.npu.streams.Stream(stream_id={stream_id}, device_index={device_index}, device_type={device_type})"
+            else:
+                return f"torch_npu.npu.Stream()"
+        except (ValueError, IndexError):
+            return f"torch_npu.npu.Stream()"
+    else:
+        return f"torch_npu.npu.Stream()"
 
 
 @debug_compare_fx_graphs(pass_name="apply_event_closure_with_multi_stream")

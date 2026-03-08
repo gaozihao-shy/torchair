@@ -2,6 +2,7 @@ import torch
 import torch_npu
 from torchair.core.utils import logger
 
+
 def set_tag_for_stream_limit(gm: torch.fx.GraphModule):
     SET_STREAM_LIMIT = torch_npu.npu.npu_config.set_stream_limit
     RESET_STREAM_LIMIT = torch_npu.npu.npu_config.reset_stream_limit

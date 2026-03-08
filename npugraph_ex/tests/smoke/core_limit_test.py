@@ -24,8 +24,8 @@ class CoreLimitTest(unittest.TestCase):
         cube_num = 2
         vector_core_num = 3
         _, _, cube_num_output, vector_core_num_output = model(in1, in2, in3, in4, cube_num, vector_core_num)
-        self.assertTrue(cube_num_output == cube_num)
-        self.assertTrue(vector_core_num_output == vector_core_num)
+        self.assertEqual(cube_num_output, cube_num)
+        self.assertEqual(vector_core_num_output, vector_core_num)
 
     def test_npugraph_ex_set_and_reset_stream_limit_multstream(self):
         class Model(torch.nn.Module):
@@ -40,11 +40,9 @@ class CoreLimitTest(unittest.TestCase):
                 set_vector_core_num_output = _dict['vector_core_num']
                 torch.npu.reset_stream_limit(stream)
                 with torch.npu.stream(stream):
-                    mm1_result = torch.mm(in3, in4)
-                    add1_result = torch.add(in1, in2)
+                    add_result = torch.add(in1, in2)
                 mm_result = torch.mm(in3, in4)
-                add_result = torch.add(in1, in2)
-                return add_result, mm_result, mm1_result, add1_result, set_cube_num_output, set_vector_core_num_output
+                return add_result, mm_result, set_cube_num_output, set_vector_core_num_output
 
         model = torch.compile(Model().npu(), backend="npugraph_ex", dynamic=False, fullgraph=False)
         in1 = torch.randn(2, 2, dtype=torch.float16).npu()
@@ -53,9 +51,9 @@ class CoreLimitTest(unittest.TestCase):
         in4 = torch.randn(2, 2, dtype=torch.float16).npu()
         cube_num = 2
         vector_core_num = 3
-        _, _, _, _, set_cube_num_output, set_vector_core_num_output = model(in1, in2, in3, in4, cube_num, vector_core_num)
-        self.assertTrue(set_cube_num_output == cube_num)
-        self.assertTrue(set_vector_core_num_output == vector_core_num)
+        _, _, set_cube_num_output, set_vector_core_num_output = model(in1, in2, in3, in4, cube_num, vector_core_num)
+        self.assertEqual(set_cube_num_output, cube_num)
+        self.assertEqual(set_vector_core_num_output, vector_core_num)
 
 
     def test_npugraph_ex_set_stream_limit_current_stream(self):
@@ -82,8 +80,8 @@ class CoreLimitTest(unittest.TestCase):
         cube_num = 2
         vector_core_num = 3
         _, _, set_cube_num_output, set_vector_core_num_output = model(in1, in2, in3, in4, cube_num, vector_core_num)
-        self.assertTrue(set_cube_num_output == cube_num)
-        self.assertTrue(set_vector_core_num_output == vector_core_num)
+        self.assertEqual(set_cube_num_output, cube_num)
+        self.assertEqual(set_vector_core_num_output, vector_core_num)
 
 
 if __name__ == '__main__':

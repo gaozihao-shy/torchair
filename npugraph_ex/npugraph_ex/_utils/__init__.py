@@ -16,8 +16,8 @@ from torch._dynamo.exc import Unsupported
 from torch._dynamo.variables.lists import TupleVariable
 from torch._dynamo.variables.nn_module import NNModuleVariable
 
-from .adjust_implicit_decomposition import adjust_implicit_decomposition
 from npugraph_ex._utils.npu_fx_passes.npu_stream_limit import _patch_npu_set_stream_limit, _patch_npu_reset_stream_limit
+from .adjust_implicit_decomposition import adjust_implicit_decomposition
 
 
 aten = torch.ops.aten
