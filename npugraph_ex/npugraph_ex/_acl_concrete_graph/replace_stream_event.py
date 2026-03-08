@@ -86,8 +86,6 @@ def replace_stream_event_pass(gm: torch.fx.GraphModule):
                         node.target = torch.ops.air.scope_enter
                         node.args = (["_user_stream_label", "_user_stream_priority"],
                                      ["stream_" + str(stream_id) + "_" + str(device_index) + "_" + str(device_type), "0"])
-                node.target = torch.ops.air.scope_enter
-                node.args = (["_user_stream_label", "_user_stream_priority"], [graph_id + _to_set_stream.name, "0"])
             elif _to_set_stream in stream_stack:
                 # 如果是已经栈里，则出栈，并创建scope_exit节点
                 while(_to_set_stream != stream_stack[-1]):
