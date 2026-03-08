@@ -246,7 +246,7 @@ class AclConcreteGraph(ConcreteGraphBase):
         multi_stream_enabled, _stream_scope_enter_nodes_dict, _stream_scope_exit_nodes_list = \
         apply_event_closure_with_multi_stream(self.fx_graph, self.fx_graph_name,
                                               self._aclgraph_cache_info.tagged_event_names,
-                                              self._aclgraph_cache_info.user_stream_label, self.config)
+                                              self._aclgraph_cache_info.user_stream_label, self._aclgraph_cache_info.tag_stream_map, self.config)
         observer.dump_gm(self.fx_graph, "graph_after_apply_event_closure_with_multi_stream")
 
         logger.debug('after apply_stream_event_closure optimization, '

@@ -592,7 +592,6 @@ def _create_event_by_name(name: str):
 def _create_stream_from_tag(tag: str, config: CompilerConfig) -> str:
     """根据标签字符串创建对应的 NPU 流对象。"""
     if config.mode.value == "npugraph_ex" and tag.startswith("stream") :
-        logger.debug("11111111111111111111111111111111111.")
         try:
             parts = tag.split("_")
             if len(parts) == 4:
@@ -605,7 +604,6 @@ def _create_stream_from_tag(tag: str, config: CompilerConfig) -> str:
         except (ValueError, IndexError):
             return f"torch_npu.npu.Stream()"
     else:
-        logger.debug("22222222222222222222222222222222.")
         return f"torch_npu.npu.Stream()"
 
 
@@ -737,25 +735,23 @@ def insert_current_stream_for_stream_limit(gm: torch.fx.GraphModule):
             user_stream_label = node.args[0]
             aicore_num = node.args[4]
             vectorcore_num = node.args[5]
-            for node_item in gm.graph.nodes:
-                if str(node_item.target) == "npu_define.current_stream.default" and node_item.name == user_stream_label:
-                    with gm.graph.inserting_before(node_item):
-                        current_stream_node = gm.graph.call_function(torch.npu.current_stream)
-                        stream_id = gm.graph.call_function(getattr, args=(current_stream_node, 'stream_id'))
-                        device_index = gm.graph.call_function(getattr, args=(current_stream_node, 'device_index'))
-                        device_type = gm.graph.call_function(getattr, args=(current_stream_node, 'device_type'))
-                        node.args = (user_stream_label, stream_id, device_index, device_type, int(aicore_num), int(vectorcore_num))
-
+            if user_stream_label == "current_stream":
+                with gm.graph.inserting_before(node):
+                    stream_node = gm.graph.call_function(torch.npu.current_stream)
+                    stream_id = gm.graph.call_function(getattr, args=(stream_node, 'stream_id'))
+                    device_index = gm.graph.call_function(getattr, args=(stream_node, 'device_index'))
+                    device_type = gm.graph.call_function(getattr, args=(stream_node, 'device_type'))
+                    node.args = (user_stream_label, stream_id, device_index, device_type, int(aicore_num),
+                                 int(vectorcore_num))
         elif str(node.target) == "npu_define.reset_stream_limit.default":
             user_stream_label = node.args[0]
-            for node_item in gm.graph.nodes:
-                if str(node_item.target) == "npu_define.current_stream.default" and node_item.name == user_stream_label:
-                    with gm.graph.inserting_before(node_item):
-                        current_stream_node = gm.graph.call_function(torch.npu.current_stream)
-                        stream_id = gm.graph.call_function(getattr, args=(current_stream_node, 'stream_id'))
-                        device_index = gm.graph.call_function(getattr, args=(current_stream_node, 'device_index'))
-                        device_type = gm.graph.call_function(getattr, args=(current_stream_node, 'device_type'))
-                        node.args = (user_stream_label, stream_id, device_index, device_type)
+            if user_stream_label == "current_stream":
+                with gm.graph.inserting_before(node):
+                    stream_node = gm.graph.call_function(torch.npu.current_stream)
+                    stream_id = gm.graph.call_function(getattr, args=(stream_node, 'stream_id'))
+                    device_index = gm.graph.call_function(getattr, args=(stream_node, 'device_index'))
+                    device_type = gm.graph.call_function(getattr, args=(stream_node, 'device_type'))
+                    node.args = (user_stream_label, stream_id, device_index, device_type)
 
 
 def _core_limit_handle_scope_enter(node: torch.fx.Node, gm: torch.fx.GraphModule, core_limit_stack: List, scope_enter_stack: List):

@@ -45,20 +45,3 @@ def _patch_npu_reset_stream_limit(stream):
         return ori_npu_reset_stream_limit(stream)
     return torch.ops.npu_define.reset_stream_limit(stream.stream_id, stream.device_index, stream.device_type)
 
-
-lib.define("current_stream(int? device=None) -> None")
-has_side_effect(torch.ops.npu_define.current_stream.default)
-ori_npu_current_stream = torch.npu.current_stream
-
-@torch.library.impl(lib, "current_stream", "Meta")
-def _current_stream_meta(device=None):
-    return None
-
-@torch.library.impl(lib, "current_stream", "CompositeExplicitAutograd")
-def _current_stream_impl(device=None):
-    ori_npu_current_stream(device)
-
-def _patch_npu_current_stream(device=None):
-    if not torch.distributed._functional_collectives._are_we_tracing():
-        return ori_npu_current_stream(device)
-    return torch.ops.npu_define.current_stream(device)
