@@ -17,12 +17,7 @@ from torch._dynamo.exc import Unsupported
 from torch._dynamo.variables.lists import TupleVariable
 from torch._dynamo.variables.nn_module import NNModuleVariable
 from .adjust_implicit_decomposition import adjust_implicit_decomposition
-from .npu_stream_limit import _patch_npu_set_stream_limit
-from torch._dynamo.variables.builder import handle_traced_output as original_handle_traced_output
-from torch._dynamo.variables.constant import ConstantVariable
-from torch._dynamo.variables.base import VariableTracker
-from torch._dynamo.variables import builder
-from typing import Any
+from .npu_fx_passes.npu_stream_limit import _patch_npu_set_stream_limit, _patch_npu_reset_stream_limit, _patch_npu_current_stream
 
 
 aten = torch.ops.aten
@@ -468,20 +463,3 @@ def get_npu_default_decompositions():
         default_decompositions.update(
             {torch.ops._c10d_functional.all_to_all_single.default: decomp_c10d_functional_all_to_all_single})
     return default_decompositions
-
-
-class ConstantDictVariable(ConstantVariable):
-    @staticmethod
-    def create(value: Any, **kwargs: Any) -> VariableTracker:
-        return ConstantDictVariable(value, **kwargs)
-    def __init__(self, value: Any, **kwargs: Any) -> None:
-        self.value = value
-
-def patched_handle_traced_output(example_value, tx, proxy, options, subclass_type, target_cls):
-    if proxy.node.target is torch.npu.get_device_limit:
-        return ConstantDictVariable.create(example_value, **options)
-    if proxy.node.target is torch.npu.get_stream_limit:
-        return ConstantDictVariable.create(example_value, **options)
-    return original_handle_traced_output(example_value, tx, proxy, options, subclass_type, target_cls)
-
-builder.handle_traced_output = patched_handle_traced_output

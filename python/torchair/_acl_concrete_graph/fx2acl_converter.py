@@ -246,7 +246,7 @@ class AclConcreteGraph(ConcreteGraphBase):
         multi_stream_enabled, _stream_scope_enter_nodes_dict, _stream_scope_exit_nodes_list = \
         apply_event_closure_with_multi_stream(self.fx_graph, self.fx_graph_name,
                                               self._aclgraph_cache_info.tagged_event_names,
-                                              self._aclgraph_cache_info.user_stream_label)
+                                              self._aclgraph_cache_info.user_stream_label, self.config)
         observer.dump_gm(self.fx_graph, "graph_after_apply_event_closure_with_multi_stream")
 
         logger.debug('after apply_stream_event_closure optimization, '
@@ -530,6 +530,7 @@ class AclConcreteGraph(ConcreteGraphBase):
                 tagged_event_names={self._aclgraph_cache_info.tagged_event_names},
                 parameter_user_inputs={self._aclgraph_cache_info.parameter_user_inputs},
                 user_stream_label={self._aclgraph_cache_info.user_stream_label},
+                tag_stream_map={self._aclgraph_cache_info.tag_stream_map},
                 userinput_ref_with_output={self._aclgraph_cache_info.userinput_ref_with_output}
             )
             acl_graph.load(aclgraph_cache_info)
@@ -544,28 +545,10 @@ class AclConcreteGraph(ConcreteGraphBase):
         update_code.writeline("")
         update_code.splice('''
         def _update_user_stream_label_dict():
-                    with _GLOBAL_USER_TAGGED_STREAM_LOCK:
-                        for i, tag in enumerate(aclgraph_cache_info.user_stream_label):
-                            if tag.startswith("stream"):
-                                try:
-                                    parts = tag.split("_")
-                                    if len(parts) == 4:
-                                        stream_id = int(parts[1])
-                                        device_index = int(parts[2])
-                                        device_type = int(parts[3])
-                                        stream = torch_npu.npu.streams.Stream(
-                                            stream_id=stream_id,
-                                            device_index=device_index,
-                                            device_type=device_type
-                                        )
-                                    else:
-                                        stream = torch_npu.npu.Stream()
-                                except (ValueError, IndexError):
-                                    stream = torch_npu.npu.Stream()
-                            else:
-                                stream = torch_npu.npu.Stream()
-
-                            _GLOBAL_USER_TAG_TO_STREAM[tag] = stream
+            with _GLOBAL_USER_TAGGED_STREAM_LOCK:
+                for i, tag in enumerate(aclgraph_cache_info.user_stream_label):
+                    stream_obj = eval(aclgraph_cache_info.tag_stream_map[tag])
+                    _GLOBAL_USER_TAG_TO_STREAM[tag] = stream_obj
         ''')
         return update_code.getvalue()
 

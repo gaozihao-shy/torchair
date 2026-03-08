@@ -589,9 +589,29 @@ def _create_event_by_name(name: str):
             logger.debug(f"[Multi-stream] Created new event {new_event} with key '{name}'.")
 
 
+def _create_stream_from_tag(tag: str, config: CompilerConfig) -> str:
+    """根据标签字符串创建对应的 NPU 流对象。"""
+    if config.mode.value == "npugraph_ex" and tag.startswith("stream") :
+        logger.debug("11111111111111111111111111111111111.")
+        try:
+            parts = tag.split("_")
+            if len(parts) == 4:
+                stream_id = int(parts[1])
+                device_index = int(parts[2])
+                device_type = int(parts[3])
+                return f"torch_npu.npu.streams.Stream(stream_id={stream_id}, device_index={device_index}, device_type={device_type})"
+            else:
+                return f"torch_npu.npu.Stream()"
+        except (ValueError, IndexError):
+            return f"torch_npu.npu.Stream()"
+    else:
+        logger.debug("22222222222222222222222222222222.")
+        return f"torch_npu.npu.Stream()"
+
+
 @debug_compare_fx_graphs(pass_name="apply_event_closure_with_multi_stream")
 def apply_event_closure_with_multi_stream(graph_module: fx.GraphModule, graph_name: str, tagged_event_names: List[str],
-                                          user_stream_label: Set[str]):
+                                          user_stream_label: Set[str], tag_stream_map: Dict[str, str], config: CompilerConfig):
     stream_scope_enter_nodes = []
     stream_scope_exit_nodes = []
     stream_scope_enter_nodes_dict = {}
@@ -608,6 +628,10 @@ def apply_event_closure_with_multi_stream(graph_module: fx.GraphModule, graph_na
                 # Use a set for storage to eliminate duplicate values.
                 user_stream_label.add(node.args[1][0])
                 stream_scope_enter_nodes_dict[node.name] = node.args[1][0]
+                # 根据标签字符串创建对应的 NPU 流对象, 并保存到stream全局字典中。
+                tag = node.args[1][0]
+                stream_str = _create_stream_from_tag(tag, config)
+                tag_stream_map[tag] = stream_str
             scope_enter_nodes_stack.append(node)
         elif str(node.target) == "air.scope_exit.default":
             node.kwargs = {**node.kwargs, 'need_execute': True}
@@ -704,6 +728,34 @@ def replace_core_limit_nodes(gm: torch.fx.GraphModule, config: CompilerConfig):
             warnings.warn('When both static shape kernel and core limit are enabled, '
                           'only core limit will take effect, static shape kernel will be disabled. '
                           'CANN 9.0.0 or later supports enabling both features.')
+
+
+@debug_compare_fx_graphs(pass_name="insert_current_stream_for_stream_limit")
+def insert_current_stream_for_stream_limit(gm: torch.fx.GraphModule):
+    for node in gm.graph.nodes:
+        if str(node.target) == "npu_define.set_stream_limit.default":
+            user_stream_label = node.args[0]
+            aicore_num = node.args[4]
+            vectorcore_num = node.args[5]
+            for node_item in gm.graph.nodes:
+                if str(node_item.target) == "npu_define.current_stream.default" and node_item.name == user_stream_label:
+                    with gm.graph.inserting_before(node_item):
+                        current_stream_node = gm.graph.call_function(torch.npu.current_stream)
+                        stream_id = gm.graph.call_function(getattr, args=(current_stream_node, 'stream_id'))
+                        device_index = gm.graph.call_function(getattr, args=(current_stream_node, 'device_index'))
+                        device_type = gm.graph.call_function(getattr, args=(current_stream_node, 'device_type'))
+                        node.args = (user_stream_label, stream_id, device_index, device_type, int(aicore_num), int(vectorcore_num))
+
+        elif str(node.target) == "npu_define.reset_stream_limit.default":
+            user_stream_label = node.args[0]
+            for node_item in gm.graph.nodes:
+                if str(node_item.target) == "npu_define.current_stream.default" and node_item.name == user_stream_label:
+                    with gm.graph.inserting_before(node_item):
+                        current_stream_node = gm.graph.call_function(torch.npu.current_stream)
+                        stream_id = gm.graph.call_function(getattr, args=(current_stream_node, 'stream_id'))
+                        device_index = gm.graph.call_function(getattr, args=(current_stream_node, 'device_index'))
+                        device_type = gm.graph.call_function(getattr, args=(current_stream_node, 'device_type'))
+                        node.args = (user_stream_label, stream_id, device_index, device_type)
 
 
 @debug_compare_fx_graphs(pass_name="insert_current_stream_for_stream_limit")

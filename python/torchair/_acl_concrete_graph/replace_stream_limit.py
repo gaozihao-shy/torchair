@@ -40,7 +40,10 @@ def set_tag_for_stream_limit(gm: torch.fx.GraphModule):
             info = _get_stream_info(stream_node)
             if info is not None:
                 tag, sid, did, dtype = info
-                node.args = (tag, sid, did, dtype, node.args[1], node.args[2])
+                node.args = (tag, sid, did, dtype)
+    for node in graph.nodes:
+        if node.target == CURRENT_STREAM:
+            node.target = torch.ops.npu_define.current_stream.default
 
     logger.debug(f'after set_tag_for_stream_limit, graph is: {gm.graph}')
     return gm
