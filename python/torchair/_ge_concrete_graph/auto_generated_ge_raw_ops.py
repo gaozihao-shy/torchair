@@ -79210,7 +79210,7 @@ def _GroupedMatmul(x: List[Tensor], weight: List[Tensor], bias: List[Tensor], sc
     op.type = "GroupedMatmul"
     op.name = next_unique_name(node_name, "GroupedMatmul")
 
-    # process dependices
+    # process dependencies
     for dependency in dependencies:
         op.input.append(dependency.controller)
 
