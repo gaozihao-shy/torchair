@@ -94,19 +94,10 @@ Status &Status::operator=(Status &&other) noexcept {
 }
 Status Status::Error(const ge::char_t *message, ...) {
   Status status;
-  if (message == nullptr) {
-    const ge::char_t *default_msg = "Status is error and the message is nullptr";
-    size_t len = strlen(default_msg) + 1;
-    status.status_ = new ge::char_t[len];
-    (void)strcpy_s(status.status_, len, default_msg);
-    return status;
-  }
-
   va_list arg;
   va_start(arg, message);
   ge::char_t *created_msg = CreateMessage(message, arg);
   va_end(arg);
-
   if (created_msg != nullptr) {
     status.status_ = created_msg;
   } else {
@@ -114,7 +105,6 @@ Status Status::Error(const ge::char_t *message, ...) {
     status.status_ = new ge::char_t[len];
     (void)strcpy_s(status.status_, len, message);
   }
-
   return status;
 }
 }  // namespace tng
