@@ -2,12 +2,12 @@ __all__ = ['get_npu_backend', 'get_compiler', 'compile_fx', 'CompilerConfig', 'l
 
 import atexit
 
+from npugraph_ex._acl_concrete_graph.replace_stream_limit import _patch_npu_set_stream_limit, _patch_npu_reset_stream_limit
 from .npu_fx_compiler import compile_fx, get_npu_backend, get_compiler
 from .configs.compiler_config import CompilerConfig
 from .core.utils import logger
 from .patterns.pattern_pass_manager import register_replacement
 from ._utils.adjust_traceable_collective_remaps import adjust_traceable_collective_remaps
-from npugraph_ex._acl_concrete_graph.replace_stream_limit import _patch_npu_set_stream_limit, _patch_npu_reset_stream_limit
 from . import inference
 from . import ops
 from . import scope
