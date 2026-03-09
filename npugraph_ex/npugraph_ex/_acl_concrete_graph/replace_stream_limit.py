@@ -56,6 +56,7 @@ def _patch_npu_reset_stream_limit(stream):
 
 
 def set_tag_for_stream_limit(gm: torch.fx.GraphModule):
+    import torch_npu
     SET_STREAM_LIMIT = torch_npu.npu.npu_config.set_stream_limit
     RESET_STREAM_LIMIT = torch_npu.npu.npu_config.reset_stream_limit
     NPU_STREAM = torch.npu.Stream
