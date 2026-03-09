@@ -1,5 +1,4 @@
 import torch
-import torch_npu
 import torchair
 from torchair.core.utils import logger
 from torchair._acl_concrete_graph.graph_pass import _create_event_by_name, global_label_stream_dict
@@ -76,21 +75,7 @@ def replace_stream_event_pass(gm: torch.fx.GraphModule):
                 # 如果是set_stream创建的流，且不在栈里，则入栈，并创建scope_enter节点
                 logger.debug(f"replace_stream_event: push stream: {graph_id + node.name} to stack")
                 stream_stack.append(_to_set_stream)
-                if (len(node.args) >= 1 and node.args[0].op == "call_function" and node.args[0].target == torch_npu.npu.streams.Stream):
-                    stream_node = node.args[0]
-                    example_value = stream_node.meta.get('example_value')
-                    if example_value is not None and hasattr(example_value, 'stream_id'):
-                        node.target = torch.ops.air.scope_enter
-                        label = graph_id + _to_set_stream.name
-                        node.args = (["_user_stream_label", "_user_stream_priority"], [label, "0"])
-                        stream_id = example_value.stream_id
-                        device_index = example_value.device_index
-                        device_type = example_value.device_type
-                        global_label_stream_dict[label] = {
-                            "stream_id": stream_id,
-                            "device_index": device_index,
-                            "device_type": device_type
-                        }
+                set_stream_info_to_dict(_to_set_stream.name, graph_id, node)
             elif _to_set_stream in stream_stack:
                 # 如果是已经栈里，则出栈，并创建scope_exit节点
                 while(_to_set_stream != stream_stack[-1]):
@@ -121,3 +106,25 @@ def replace_stream_event_pass(gm: torch.fx.GraphModule):
     gm.recompile()
     logger.debug(f'after replace_stream_event, graph is: {gm.graph}')
     return gm
+
+
+def set_stream_info_to_dict(_to_set_stream_name: str, graph_id: str, node):
+    target = node.args[0].target
+    target_str = ""
+    if hasattr(target, '__module__') and hasattr(target, '__name__'):
+        target_str = f"{target.__module__}.{target.__name__}"
+    if (len(node.args) >= 1 and node.args[0].op == "call_function" and target_str == "torch_npu.npu.streams.Stream"):
+        stream_node = node.args[0]
+        example_value = stream_node.meta.get('example_value')
+        if example_value is not None and hasattr(example_value, 'stream_id'):
+            node.target = torch.ops.air.scope_enter
+            label = graph_id + _to_set_stream_name
+            node.args = (["_user_stream_label", "_user_stream_priority"], [label, "0"])
+            stream_id = example_value.stream_id
+            device_index = example_value.device_index
+            device_type = example_value.device_type
+            global_label_stream_dict[label] = {
+                "stream_id": stream_id,
+                "device_index": device_index,
+                "device_type": device_type
+            }
