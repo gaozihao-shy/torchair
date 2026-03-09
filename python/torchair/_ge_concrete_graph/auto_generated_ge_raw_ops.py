@@ -79948,6 +79948,162 @@ def FusedInferAttentionScore(query: Tensor, key: List[Tensor], value: List[Tenso
 
     return attention_out, softmax_lse
 
+# This api is auto-generated from IR FusedInferAttentionScore
+@auto_convert_to_tensor(
+    [False, True, True, False, False, False, False, False, False, False, False, False],
+    [False, False, False, True, True, True, True, True, True, True, True, True, True])
+def AttentionPioneer(query: Tensor, key: List[Tensor], value: List[Tensor],
+    atten_mask: Optional[Tensor], actual_seq_lengths: Optional[Tensor], actual_seq_lengths_kv: Optional[Tensor],
+    block_table: Optional[Tensor], query_rope: Optional[Tensor], key_rope: Optional[Tensor],
+    key_sink: Optional[Tensor], key_rope_sink: Optional[Tensor], value_sink: Optional[Tensor], *,
+    num_heads: int, scale: float=1.000000, pre_tokens: int=2147483647, next_tokens: int=2147483647,
+    input_layout: str="BSH", num_key_value_heads: int=0, sparse_mode: int=0,
+    block_size: int=0, softmax_lse_flag: bool=False, key_antiquant_mode: int=0,
+    value_antiquant_mode: int=0, query_quant_mode: int=0, pse_type: int=0, out_dtype: int=0,
+    dependencies=[], node_name=None):
+    """REG_OP(AttentionPioneer)\n
+.INPUT(query, TensorType({DT_INT8, DT_FLOAT16, DT_BF16, DT_HIFLOAT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN}))\n
+.DYNAMIC_INPUT(key, TensorType({DT_INT8, DT_FLOAT16, DT_BF16, DT_HIFLOAT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_FLOAT4_E2M1, DT_FLOAT4_E1M2, DT_INT4}))\n
+.DYNAMIC_INPUT(value, TensorType({DT_INT8, DT_FLOAT16, DT_BF16, DT_HIFLOAT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_FLOAT4_E2M1, DT_FLOAT4_E1M2, DT_INT4}))\n
+.OPTIONAL_INPUT(atten_mask, TensorType({DT_FLOAT16, DT_BOOL, DT_UINT8, DT_INT8}))\n
+.OPTIONAL_INPUT(actual_seq_lengths, TensorType({DT_INT64}))\n
+.OPTIONAL_INPUT(actual_seq_lengths_kv, TensorType({DT_INT64}))\n
+.OPTIONAL_INPUT(block_table, TensorType({DT_INT32}))\n
+.OPTIONAL_INPUT(query_rope, TensorType({DT_INT8, DT_FLOAT16, DT_BF16}))\n
+.OPTIONAL_INPUT(key_rope, TensorType({DT_INT8, DT_FLOAT16, DT_BF16}))\n
+.OPTIONAL_INPUT(key_sink, TensorType({DT_FLOAT16, DT_BF16}))\n
+.OPTIONAL_INPUT(key_rope_sink, TensorType({DT_FLOAT16, DT_BF16}))\n
+.OPTIONAL_INPUT(value_sink, TensorType({DT_FLOAT16, DT_BF16}))\n
+.OUTPUT(attention_out, TensorType({DT_FLOAT16, DT_FLOAT32, DT_INT8, DT_BF16}))\n
+.OUTPUT(softmax_lse, TensorType({DT_FLOAT16, DT_FLOAT32, DT_BF16}))\n
+.REQUIRED_ATTR(num_heads, Int)\n
+.ATTR(scale, Float, 1.0)\n
+.ATTR(pre_tokens, Int, 2147483647)\n
+.ATTR(next_tokens, Int, 2147483647)\n
+.ATTR(input_layout, String, "BSH")\n
+.ATTR(num_key_value_heads, Int, 0)\n
+.ATTR(sparse_mode, Int, 0)\n
+.ATTR(block_size, Int, 0)\n
+.ATTR(softmax_lse_flag, Bool, false)\n
+"""
+    op = get_default_ge_graph().op.add()
+    op.type = "AttentionPioneer"
+    op.name = next_unique_name(node_name, "AttentionPioneer")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    op.input.append(query.tensor)
+    op.input_desc.add().CopyFrom(query.desc)
+    op.input_desc[-1].name = "query"
+    if not isinstance(key, (tuple, list)):
+        raise AssertionError("key must be a tuple or a list.")
+    for i, v in enumerate(key):
+        op.input.append(v.tensor)
+        op.input_desc.add().CopyFrom(v.desc)
+        op.input_desc[-1].name = "key" + str(i)
+    if not isinstance(value, (tuple, list)):
+        raise AssertionError("value must be a tuple or a list.")
+    for i, v in enumerate(value):
+        op.input.append(v.tensor)
+        op.input_desc.add().CopyFrom(v.desc)
+        op.input_desc[-1].name = "value" + str(i)
+    if atten_mask is not None:
+        op.input.append(atten_mask.tensor)
+        op.input_desc.add().CopyFrom(atten_mask.desc)
+        op.input_desc[-1].name = "atten_mask"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "atten_mask"
+    if actual_seq_lengths is not None:
+        op.input.append(actual_seq_lengths.tensor)
+        op.input_desc.add().CopyFrom(actual_seq_lengths.desc)
+        op.input_desc[-1].name = "actual_seq_lengths"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "actual_seq_lengths"
+    if actual_seq_lengths_kv is not None:
+        op.input.append(actual_seq_lengths_kv.tensor)
+        op.input_desc.add().CopyFrom(actual_seq_lengths_kv.desc)
+        op.input_desc[-1].name = "actual_seq_lengths_kv"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "actual_seq_lengths_kv"
+    if block_table is not None:
+        op.input.append(block_table.tensor)
+        op.input_desc.add().CopyFrom(block_table.desc)
+        op.input_desc[-1].name = "block_table"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "block_table"
+    if query_rope is not None:
+        op.input.append(query_rope.tensor)
+        op.input_desc.add().CopyFrom(query_rope.desc)
+        op.input_desc[-1].name = "query_rope"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "query_rope"
+    if key_rope is not None:
+        op.input.append(key_rope.tensor)
+        op.input_desc.add().CopyFrom(key_rope.desc)
+        op.input_desc[-1].name = "key_rope"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "key_rope"
+    if key_sink is not None:
+        op.input.append(key_sink.tensor)
+        op.input_desc.add().CopyFrom(key_sink.desc)
+        op.input_desc[-1].name = "key_sink"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "key_sink"
+    if key_rope_sink is not None:
+        op.input.append(key_rope_sink.tensor)
+        op.input_desc.add().CopyFrom(key_rope_sink.desc)
+        op.input_desc[-1].name = "key_rope_sink"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "key_rope_sink"
+    if value_sink is not None:
+        op.input.append(value_sink.tensor)
+        op.input_desc.add().CopyFrom(value_sink.desc)
+        op.input_desc[-1].name = "value_sink"
+    else:
+        op.input.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "value_sink"
+
+    # process attrs
+    op.attr["num_heads"].i = num_heads
+    op.attr["scale"].f = scale
+    op.attr["pre_tokens"].i = pre_tokens
+    op.attr["next_tokens"].i = next_tokens
+    op.attr["input_layout"].s = compat_as_bytes(input_layout)
+    op.attr["num_key_value_heads"].i = num_key_value_heads
+    op.attr["sparse_mode"].i = sparse_mode
+    op.attr["block_size"].i = block_size
+    op.attr["softmax_lse_flag"].b = softmax_lse_flag
+
+    # process outputs
+    output_index = 0
+    op.output_desc.add().name = "attention_out"
+    attention_out = Tensor(op, output_index)
+    output_index += 1
+    op.output_desc.add().name = "softmax_lse"
+    softmax_lse = Tensor(op, output_index)
+    output_index += 1
+
+    return attention_out, softmax_lse
 
 # This api is auto-generated from IR MoeFinalizeRoutingV2
 @auto_convert_to_tensor([False, False, False, False, False, False, False], [False, False, True, True, True, True, True])
