@@ -2865,7 +2865,7 @@ class TorchairSt(unittest.TestCase):
             executor.load(graph)
             executor.compile()
         with self.assertRaises(RuntimeError) as cm:
-            executor.run([torch.randn(2, 2).npu()], [123])
+            executor.run([torch.randn(2, 2)], [123])
         self.assertTrue("element 0 is not a Tensor" in str(cm.exception))
 
     def test_get_ir_def_invalid_op(self):
