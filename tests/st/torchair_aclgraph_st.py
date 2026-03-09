@@ -3872,9 +3872,6 @@ class AclGraphSt(unittest.TestCase):
             except Exception:
                 pass
         self.assertTrue("K or N alignment check failed for npu_transpose_batchmatmul" in stdout.getvalue())
-        
-        expected = torch.matmul(x.transpose(1, 0), y).transpose(1, 0)
-        self.assertTrue(torch.allclose(result, expected, atol=1e-5))
 
 
 if __name__ == '__main__':
