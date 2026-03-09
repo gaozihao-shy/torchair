@@ -79133,12 +79133,12 @@ def MoeComputeExpertTokens(sorted_experts: Tensor, *, num_experts: int=1, depend
   y = Tensor(op, output_index)
   output_index += 1
 
-
   return y
+
 
 # This api is auto-generated from IR MhcSinkhorn
 @auto_convert_to_tensor([False], [False])
-def MhcSinkhorn(h_res: Tensor, *, eps: float = 1e-6, num_iters: int = 20, out_flag: int = 0, dependencies=[], node_name=None):
+def MhcSinkhorn(h_res: Tensor, *, eps: float, num_iters: int, out_flag: int, dependencies=[], node_name=None):
     """REG_OP(MhcSinkhorn)\n
     .INPUT(h_res, TensorType({DT_FLOAT}))\n
     .OUTPUT(y, TensorType({DT_FLOAT}))\n
@@ -79180,8 +79180,8 @@ def MhcSinkhorn(h_res: Tensor, *, eps: float = 1e-6, num_iters: int = 20, out_fl
     sum_out = Tensor(op, output_index)
     output_index += 1
 
-    # return outputs
     return y, norm_out, sum_out
+
 
 # This api is auto-generated from IR GroupedMatmul
 @auto_convert_to_tensor([True, True, True, True, True, True, True, False, False], [False, False, False, False, False, False, False, True, True])
