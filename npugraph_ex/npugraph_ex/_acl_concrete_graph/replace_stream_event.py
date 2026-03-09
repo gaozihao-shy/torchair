@@ -109,11 +109,8 @@ def replace_stream_event_pass(gm: torch.fx.GraphModule):
 
 
 def set_stream_info_to_dict(_to_set_stream_name: str, graph_id: str, node):
-    target = node.args[0].target
-    target_str = ""
-    if hasattr(target, '__module__') and hasattr(target, '__name__'):
-        target_str = f"{target.__module__}.{target.__name__}"
-    if (len(node.args) >= 1 and node.args[0].op == "call_function" and target_str == "torch_npu.npu.streams.Stream"):
+    import torch_npu
+    if (len(node.args) >= 1 and node.args[0].op == "call_function" and node.args[0].target == torch_npu.npu.streams.Stream):
         stream_node = node.args[0]
         example_value = stream_node.meta.get('example_value')
         if example_value is not None and hasattr(example_value, 'stream_id'):

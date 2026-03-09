@@ -1,5 +1,6 @@
 import torch
 from torch.fx.node import has_side_effect
+import torch_npu
 from torchair.core.utils import logger
 
 
@@ -19,7 +20,6 @@ def _set_stream_limit_meta(user_stream_label, stream_id, device_index, device_ty
 def _set_stream_limit_impl(user_stream_label, stream_id, device_index, device_type, cube_num=-1, vector_num=-1):
     if cube_num == vector_num == -1:
         return
-    import torch_npu
     stream = torch_npu.npu.streams.Stream(stream_id=stream_id, device_index=device_index, device_type=device_type)
     ori_npu_set_stream_limit(stream, cube_num, vector_num)
 
@@ -44,7 +44,6 @@ def _reset_stream_limit_meta(user_stream_label, stream_id, device_index, device_
 
 @torch.library.impl(lib, "reset_stream_limit", "CompositeExplicitAutograd")
 def _reset_stream_limit_impl(user_stream_label, stream_id, device_index, device_type):
-    import torch_npu
     stream = torch_npu.npu.streams.Stream(stream_id=stream_id, device_index=device_index, device_type=device_type)
     ori_npu_reset_stream_limit(stream)
 
@@ -56,7 +55,6 @@ def _patch_npu_reset_stream_limit(stream):
 
 
 def set_tag_for_stream_limit(gm: torch.fx.GraphModule):
-    import torch_npu
     SET_STREAM_LIMIT = torch_npu.npu.npu_config.set_stream_limit
     RESET_STREAM_LIMIT = torch_npu.npu.npu_config.reset_stream_limit
     NPU_STREAM = torch.npu.Stream
