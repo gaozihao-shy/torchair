@@ -96,15 +96,8 @@ Status Status::Error(const ge::char_t *message, ...) {
   Status status;
   va_list arg;
   va_start(arg, message);
-  ge::char_t *created_msg = CreateMessage(message, arg);
+  status.status_ = CreateMessage(message, arg);
   va_end(arg);
-  if (created_msg != nullptr) {
-    status.status_ = created_msg;
-  } else {
-    size_t len = strlen(message) + 1;
-    status.status_ = new ge::char_t[len];
-    (void)strcpy_s(status.status_, len, message);
-  }
   return status;
 }
 }  // namespace tng
