@@ -2871,7 +2871,7 @@ class TorchairSt(unittest.TestCase):
     def test_get_ir_def_invalid_op(self):
         from torchair.core import _torchair
         (status, _, _, _) = _torchair.get_registered_ir_def("MyOpTestv5")
-        self.assertTrue(status == "FAILED", f"Actual status: {status}")
+        self.assertTrue(status == "ERROR", f"Actual status: {status}")
 
 
 if __name__ == '__main__':
