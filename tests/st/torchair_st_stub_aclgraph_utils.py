@@ -240,6 +240,21 @@ def set_stream_limit(stream, aicore_num, vectorcore_num):
     return "set_stream_limit"
 
 
+def reset_stream_limit(stream, aicore_num, vectorcore_num):
+    logger.debug('[Stub] run stub API reset_stream_limit.')
+    return "reset_stream_limit"
+
+
+def get_device_limit(stream, aicore_num, vectorcore_num):
+    logger.debug('[Stub] run stub API get_device_limit.')
+    return {"cube_core_num": 24, 'vector_core_num': 48}
+
+
+def set_device_limit(stream, aicore_num, vectorcore_num):
+    logger.debug('[Stub] run stub API set_device_limit.')
+    return "set_device_limit"
+
+
 def memory_snapshot():
     segments = [
         {'device': 0, 'address': 140366409891840, 'total_size': 1342177280, 'allocated_size': 0, 'requested_size': 0,
@@ -368,6 +383,12 @@ class StubNpu:
         self.current_stream = current_stream
         self.set_stream_limit = set_stream_limit
         self.get_stream_limit = get_stream_limit
+        self.npu_config = types.SimpleNamespace()
+        self.npu_config.set_stream_limit = set_stream_limit
+        self.npu_config.reset_stream_limit = reset_stream_limit
+        self.npu_config.get_stream_limit = get_stream_limit
+        self.npu_config.set_device_limit = set_device_limit
+        self.npu_config.get_device_limit = get_device_limit
         self.set_stream = set_stream
         self.current_device = current_device
         self.stream = stub_stream

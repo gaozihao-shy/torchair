@@ -737,6 +737,7 @@ class AclGraphCacheInfo:
     tagged_event_names: List[str] = field(default_factory=list)
     # To ensure that npu_stream_switch obtains the correct stream in a cache_compile scenario
     user_stream_label: Set[str] = field(default_factory=set)
+    tag_stream_map: Dict[str, str] = field(default_factory=dict)
     # dict for inputs and outputs which are same tensor.
     userinput_ref_with_output: Dict[int, List] = field(default_factory=dict)
 
@@ -912,6 +913,7 @@ class AclGraph(object):
         self._fx_graph_name = aclgraph_cache_info.fx_graph_name
         self._tagged_event_names = aclgraph_cache_info.tagged_event_names
         self._user_stream_label = aclgraph_cache_info.user_stream_label
+        self.tag_stream_map = aclgraph_cache_info.tag_stream_map
         self._userinput_ref_with_output = aclgraph_cache_info.userinput_ref_with_output
 
     def compile(self, *args: Any, **kwargs: Any):

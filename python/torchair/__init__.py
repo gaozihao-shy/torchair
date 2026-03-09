@@ -18,6 +18,7 @@ from torchair.experimental.inference import use_internal_format_weight
 from torchair.core.utils import logger
 from torchair.patterns.pattern_pass_manager import register_replacement
 from torchair._utils.adjust_traceable_collective_remaps import adjust_traceable_collective_remaps
+from torchair._acl_concrete_graph.replace_stream_limit import _patch_npu_set_stream_limit, _patch_npu_reset_stream_limit
 
 import torchair.inference
 import torchair.llm_datadist

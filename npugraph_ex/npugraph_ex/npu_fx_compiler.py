@@ -50,6 +50,7 @@ from ._utils.graph_transform_observer import (GraphTransformObserver, dump_fx_sa
 from ._utils.graph_utils import debug_compare_fx_graphs
 from .patterns.pattern_util import _apply_pattern_passes
 from ._acl_concrete_graph.replace_stream_event import replace_stream_event_pass
+from ._acl_concrete_graph.replace_stream_limit import set_tag_for_stream_limit
 
 aten = torch.ops.aten
 
@@ -845,8 +846,9 @@ def _compile_graph_with_aot(gm: torch.fx.GraphModule,
         folder_path = DebugContext.next_path()
         dump_fx_safety(gm, os.path.join(folder_path, "dynamo_out_graph.txt"))
 
-    # 1.1 replace torch.npu.Event and stream if need
+    # 1.1 replace torch.npu.Event and stream if need. 1.2 Set stream tag for stream limit
     gm = replace_stream_event_pass(gm)
+    gm = set_tag_for_stream_limit(gm)
 
     # 2. Prepare common attributes
     num_example_inputs = len(example_inputs)

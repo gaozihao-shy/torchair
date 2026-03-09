@@ -22,7 +22,7 @@ from torchair._utils.path_manager import PathManager
 from torchair._acl_concrete_graph.acl_graph import AclGraph, AclGraphCacheInfo, is_sym
 from torchair._acl_concrete_graph.acl_graph_cache_utils import SerializableGraphModule
 from torchair._acl_concrete_graph.graph_pass import apply_event_closure_with_multi_stream
-from torchair._acl_concrete_graph.graph_pass import apply_event_record, replace_core_limit_nodes
+from torchair._acl_concrete_graph.graph_pass import apply_event_record, replace_core_limit_nodes, insert_current_stream_for_stream_limit
 from torchair._acl_concrete_graph.utils import insert_save_npugraph_tensor
 
 try:
@@ -185,7 +185,8 @@ class AclConcreteGraph(ConcreteGraphBase):
         init_code = self._codegen_init(extend_config)
         head.splice(init_code)
         need_update_user_stream_label = (len(self._aclgraph_cache_info.user_stream_label) > 0)
-        if need_update_user_stream_label:
+        need_update_tag_stream_map = (len(self._aclgraph_cache_info.tag_stream_map) > 0)
+        if need_update_user_stream_label or need_update_tag_stream_map:
             head.writeline('')
             update_code_stream = self._codegen_user_stream_label_dict()
             head.splice(update_code_stream)
@@ -195,7 +196,7 @@ class AclConcreteGraph(ConcreteGraphBase):
             update_code = self._codegen_update_tagged_event()
             head.splice(update_code)
         head.writeline('')
-        kernel_code = self._codegen_kernel(need_update_tagged_event, need_update_user_stream_label)
+        kernel_code = self._codegen_kernel(need_update_tagged_event, need_update_user_stream_label, need_update_tag_stream_map)
         head.splice(kernel_code)
         example_inputs_code = self._codegen_example_input_run()
         head.splice(example_inputs_code)
@@ -246,7 +247,7 @@ class AclConcreteGraph(ConcreteGraphBase):
         multi_stream_enabled, _stream_scope_enter_nodes_dict, _stream_scope_exit_nodes_list = \
         apply_event_closure_with_multi_stream(self.fx_graph, self.fx_graph_name,
                                               self._aclgraph_cache_info.tagged_event_names,
-                                              self._aclgraph_cache_info.user_stream_label)
+                                              self._aclgraph_cache_info.user_stream_label, self._aclgraph_cache_info.tag_stream_map, self.config)
         observer.dump_gm(self.fx_graph, "graph_after_apply_event_closure_with_multi_stream")
 
         logger.debug('after apply_stream_event_closure optimization, '
@@ -284,6 +285,7 @@ class AclConcreteGraph(ConcreteGraphBase):
 
         # replace core limit call function nodes with torch_npu api
         replace_core_limit_nodes(self.fx_graph, self.config)
+        insert_current_stream_for_stream_limit(self.fx_graph)
         observer.dump_gm(self.fx_graph, "graph_after_replace_core_limit_nodes")
 
         logger.debug('after graph optimization, graph is %s', self.fx_graph.graph)
@@ -529,6 +531,7 @@ class AclConcreteGraph(ConcreteGraphBase):
                 tagged_event_names={self._aclgraph_cache_info.tagged_event_names},
                 parameter_user_inputs={self._aclgraph_cache_info.parameter_user_inputs},
                 user_stream_label={self._aclgraph_cache_info.user_stream_label},
+                tag_stream_map={self._aclgraph_cache_info.tag_stream_map},
                 userinput_ref_with_output={self._aclgraph_cache_info.userinput_ref_with_output}
             )
             acl_graph.load(aclgraph_cache_info)
@@ -547,6 +550,9 @@ class AclConcreteGraph(ConcreteGraphBase):
                 for i, tag in enumerate(aclgraph_cache_info.user_stream_label):
                     stream = torch_npu.npu.Stream()
                     _GLOBAL_USER_TAG_TO_STREAM[tag] = stream
+                for tag, stream_str in aclgraph_cache_info.tag_stream_map.items():
+                    stream_obj = eval(stream_str)
+                    _GLOBAL_USER_TAG_TO_STREAM[tag] = stream_obj
         ''')
         return update_code.getvalue()
 
@@ -563,7 +569,7 @@ class AclConcreteGraph(ConcreteGraphBase):
         ''')
         return update_code.getvalue()
 
-    def _codegen_kernel(self, need_update_tagged_event=False, need_update_user_stream_label=False):
+    def _codegen_kernel(self, need_update_tagged_event=False, need_update_user_stream_label=False, need_update_tag_stream_map=False):
         from torch._inductor.utils import IndentedBuffer
         kernel_code = IndentedBuffer()
         kernel_code.writelines(['', '_is_first_run = True', f'def kernel(*args, **kwargs):'])
@@ -574,7 +580,7 @@ class AclConcreteGraph(ConcreteGraphBase):
                 kernel_code.writelines(['_is_first_run = False', ''])
                 if need_update_tagged_event:
                     kernel_code.writelines(['_update_tagged_event_dict()', ''])
-                if need_update_user_stream_label:
+                if need_update_user_stream_label or need_update_tag_stream_map:
                     kernel_code.writelines(['_update_user_stream_label_dict()', ''])
                 input_code = self._codegen_input()
                 kernel_code.splice(input_code)
