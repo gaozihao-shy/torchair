@@ -17,7 +17,7 @@ def _pattern_extra_check(match: Match) -> bool:
 
     This function validates:
     1. K*B or K constraint based on perm_x1 configuration
-    2. Input tensor dtype and K/N alignment
+    2. Input tensor dtype and K or N alignment
     3. View/Expand node input/output meta consistency (must be no-op)
     4. Transpose dimension arguments
 
