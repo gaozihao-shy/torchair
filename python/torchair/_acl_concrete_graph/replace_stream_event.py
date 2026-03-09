@@ -2,7 +2,7 @@ import torch
 import torch_npu
 import torchair
 from torchair.core.utils import logger
-from torchair._acl_concrete_graph.graph_pass import _create_event_by_name
+from torchair._acl_concrete_graph.graph_pass import _create_event_by_name, global_label_stream_dict
 
 
 class GraphCounter:
@@ -80,12 +80,17 @@ def replace_stream_event_pass(gm: torch.fx.GraphModule):
                     stream_node = node.args[0]
                     example_value = stream_node.meta.get('example_value')
                     if example_value is not None and hasattr(example_value, 'stream_id'):
+                        node.target = torch.ops.air.scope_enter
+                        label = graph_id + _to_set_stream.name
+                        node.args = (["_user_stream_label", "_user_stream_priority"], [label, "0"])
                         stream_id = example_value.stream_id
                         device_index = example_value.device_index
                         device_type = example_value.device_type
-                        node.target = torch.ops.air.scope_enter
-                        node.args = (["_user_stream_label", "_user_stream_priority"],
-                                     ["stream_" + str(stream_id) + "_" + str(device_index) + "_" + str(device_type), "0"])
+                        global_label_stream_dict[label] = {
+                            "stream_id": stream_id,
+                            "device_index": device_index,
+                            "device_type": device_type
+                        }
             elif _to_set_stream in stream_stack:
                 # 如果是已经栈里，则出栈，并创建scope_exit节点
                 while(_to_set_stream != stream_stack[-1]):

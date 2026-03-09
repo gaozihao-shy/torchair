@@ -185,7 +185,8 @@ class AclConcreteGraph(ConcreteGraphBase):
         init_code = self._codegen_init(extend_config)
         head.splice(init_code)
         need_update_user_stream_label = (len(self._aclgraph_cache_info.user_stream_label) > 0)
-        if need_update_user_stream_label:
+        need_update_tag_stream_map = (len(self._aclgraph_cache_info.tag_stream_map) > 0)
+        if need_update_user_stream_label or need_update_tag_stream_map:
             head.writeline('')
             update_code_stream = self._codegen_user_stream_label_dict()
             head.splice(update_code_stream)
@@ -195,7 +196,7 @@ class AclConcreteGraph(ConcreteGraphBase):
             update_code = self._codegen_update_tagged_event()
             head.splice(update_code)
         head.writeline('')
-        kernel_code = self._codegen_kernel(need_update_tagged_event, need_update_user_stream_label)
+        kernel_code = self._codegen_kernel(need_update_tagged_event, need_update_user_stream_label, need_update_tag_stream_map)
         head.splice(kernel_code)
         example_inputs_code = self._codegen_example_input_run()
         head.splice(example_inputs_code)
@@ -547,7 +548,10 @@ class AclConcreteGraph(ConcreteGraphBase):
         def _update_user_stream_label_dict():
             with _GLOBAL_USER_TAGGED_STREAM_LOCK:
                 for i, tag in enumerate(aclgraph_cache_info.user_stream_label):
-                    stream_obj = eval(aclgraph_cache_info.tag_stream_map[tag])
+                    stream = torch_npu.npu.Stream()
+                    _GLOBAL_USER_TAG_TO_STREAM[tag] = stream
+                for tag, stream_str in aclgraph_cache_info.tag_stream_map.items():
+                    stream_obj = eval(stream_str)
                     _GLOBAL_USER_TAG_TO_STREAM[tag] = stream_obj
         ''')
         return update_code.getvalue()
@@ -565,7 +569,7 @@ class AclConcreteGraph(ConcreteGraphBase):
         ''')
         return update_code.getvalue()
 
-    def _codegen_kernel(self, need_update_tagged_event=False, need_update_user_stream_label=False):
+    def _codegen_kernel(self, need_update_tagged_event=False, need_update_user_stream_label=False, need_update_tag_stream_map=False):
         from torch._inductor.utils import IndentedBuffer
         kernel_code = IndentedBuffer()
         kernel_code.writelines(['', '_is_first_run = True', f'def kernel(*args, **kwargs):'])
@@ -576,7 +580,7 @@ class AclConcreteGraph(ConcreteGraphBase):
                 kernel_code.writelines(['_is_first_run = False', ''])
                 if need_update_tagged_event:
                     kernel_code.writelines(['_update_tagged_event_dict()', ''])
-                if need_update_user_stream_label:
+                if need_update_user_stream_label or need_update_tag_stream_map:
                     kernel_code.writelines(['_update_user_stream_label_dict()', ''])
                 input_code = self._codegen_input()
                 kernel_code.splice(input_code)
