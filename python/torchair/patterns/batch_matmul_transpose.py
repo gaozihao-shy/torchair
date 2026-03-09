@@ -55,7 +55,7 @@ def _pattern_extra_check(match: Match) -> bool:
                 logger.debug(
                     f"K/N alignment check failed for npu_transpose_batchmatmul. "
                     f"input{i} size: {input_arg.shape}. "
-                    f"Fusion is not supported because K/N must be divisible by {kn_alignment}."
+                    f"Fusion is not supported because K or N must be divisible by {kn_alignment}."
                 )
                 return False
 
@@ -151,6 +151,18 @@ def _pattern_extra_check(match: Match) -> bool:
             return False
         return True
 
+    def _log_pattern_match_success() -> None:
+        """Called when extra_check passes; logs match success and the matched node list."""
+        node_infos = [
+            f"  [{i}] {node.name} -> {str(node.target)}"
+            for i, node in enumerate(match.nodes)
+        ]
+        node_list_str = "\n".join(node_infos)
+        logger.info(
+            f"Pattern match succeeded for npu_transpose_batchmatmul. "
+            f"matched_nodes({len(match.nodes)}):\n{node_list_str}"
+        )
+
     # Check K*B constraint
     if not _check_kb_constraint():
         return False
@@ -170,6 +182,8 @@ def _pattern_extra_check(match: Match) -> bool:
             if not _check_transpose_args(node):
                 return False
 
+    # Match succeeded: log matched node list
+    _log_pattern_match_success()
     return True
 
 
