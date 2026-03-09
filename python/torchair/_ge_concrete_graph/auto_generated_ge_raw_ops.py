@@ -79136,6 +79136,52 @@ def MoeComputeExpertTokens(sorted_experts: Tensor, *, num_experts: int=1, depend
 
   return y
 
+# This api is auto-generated from IR MhcSinkhorn
+@auto_convert_to_tensor([False], [False])
+def MhcSinkhorn(h_res: Tensor, *, eps: float = 1e-6, num_iters: int = 20, out_flag: int = 0, dependencies=[], node_name=None):
+    """REG_OP(MhcSinkhorn)\n
+    .INPUT(h_res, TensorType({DT_FLOAT}))\n
+    .OUTPUT(y, TensorType({DT_FLOAT}))\n
+    .OUTPUT(norm_out, TensorType({DT_FLOAT}))\n
+    .OUTPUT(sum_out, TensorType({DT_FLOAT}))\n
+    .ATTR(eps, Float, 1.00e-06)\n
+    .ATTR(num_iters, Int, 20)\n
+    .ATTR(out_flag, Int, 0)\n
+    .OP_END_FACTORY_REG(MhcSinkhorn)\n
+    """
+
+    op = get_default_ge_graph().op.add()
+    op.type = "MhcSinkhorn"
+    op.name = next_unique_name(node_name, "MhcSinkhorn")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    op.input.append(h_res.tensor)
+    op.input_desc.add().CopyFrom(h_res.desc)
+    op.input_desc[-1].name = "h_res"
+
+    # process attrs
+    op.attr["eps"].f = eps
+    op.attr["num_iters"].i = num_iters
+    op.attr["out_flag"].i = out_flag
+
+    # process outputs
+    output_index = 0
+    op.output_desc.add().name = "y"
+    y = Tensor(op, output_index)
+    output_index += 1
+    op.output_desc.add().name = "norm_out"
+    norm_out = Tensor(op, output_index)
+    output_index += 1
+    op.output_desc.add().name = "sum_out"
+    sum_out = Tensor(op, output_index)
+    output_index += 1
+
+    # return outputs
+    return y, norm_out, sum_out
 
 # This api is auto-generated from IR GroupedMatmul
 @auto_convert_to_tensor([True, True, True, True, True, True, True, False, False], [False, False, False, False, False, False, False, True, True])
