@@ -184,5 +184,3 @@ def _register_addrmsnormquant_pattern_default(pattern_pass_manager, div_mode):
 def _register_addrmsnormquant_patterns(pattern_pass_manager: _PatternPassManager):
     _register_addrmsnormquant_pattern_default(pattern_pass_manager, div_mode=True)
     _register_addrmsnormquant_pattern(pattern_pass_manager, div_mode=True)
-    _register_addrmsnormquant_pattern_default(pattern_pass_manager, div_mode=False)
-    _register_addrmsnormquant_pattern(pattern_pass_manager, div_mode=False)
