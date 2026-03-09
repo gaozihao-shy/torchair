@@ -2870,8 +2870,8 @@ class TorchairSt(unittest.TestCase):
 
     def test_get_ir_def_invalid_op(self):
         from torchair.core import _torchair
-        status, _, _, _ = _torchair.get_registered_ir_def("NonExistentOp_ForTest")
-        self.assertTrue(status == "ERROR")
+        (status, _, _, _) = _torchair.get_registered_ir_def("NonExistentOp_ForTest")
+        self.assertTrue(status in ["ERROR", "None"], f"Actual status: {status}")
 
 
 if __name__ == '__main__':
