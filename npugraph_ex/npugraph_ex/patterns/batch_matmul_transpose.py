@@ -219,9 +219,9 @@ def _register_batchmatmultranspose_pattern(pattern_pass_manager: _PatternPassMan
     The search matching pattern equivalent to the operator combination in search_fn:
 
         def search_fn(x1, x2):
-        y_bmm = torch.ops.aten.bmm.default(x1, x2)
-        yOut= torch.ops.aten.transpose.int(y_bmm, 1, 0)
-        return yOut
+            y_bmm = torch.ops.aten.bmm.default(x1, x2)
+            y_out = torch.ops.aten.transpose.int(y_bmm, dim1, dim2)
+            return y_out
     """
     def _build_search_pattern():
         return CallFunction(
@@ -245,9 +245,9 @@ def _register_batchmatmultranspose_pattern1(pattern_pass_manager: _PatternPassMa
 
         def search_fn(x1, x2):
             y_bmm = torch.ops.aten.bmm.default(x1, x2)
-            y_shape = torch.ops.aten.reshape.default(y_bmm, y_bmm.size)
-            yOut= torch.ops.aten.transpose.int(y_shape, 1, 0)
-            return yOut
+            y_shape = torch.ops.aten.view.default(y_bmm, ...)
+            y_out = torch.ops.aten.transpose.int(y_shape, dim1, dim2)
+            return y_out
     """
     def _build_search_pattern():
         bmm_output = CallFunction(

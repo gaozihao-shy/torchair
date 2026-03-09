@@ -181,7 +181,7 @@ class CompiledModel:
     @staticmethod
     def get_cache_bin(func, *, config: Optional[CompilerConfig] = None, dynamic: bool = True,
                       cache_dir: Optional[str] = None, global_rank: Optional[int] = None, tp_rank: Optional[int] = None,
-                      pp_rank: Optional[int] = None, ge_cache: bool = False, **kwargs) -> str:
+                      pp_rank: Optional[int] = None, **kwargs) -> str:
         cache_dir = cache_dir or os.getenv('TORCHAIR_CACHE_HOME', os.path.join(os.getcwd(), ".torchair_cache"))
         config = config or CompilerConfig()
         if isinstance(func, types.MethodType):
