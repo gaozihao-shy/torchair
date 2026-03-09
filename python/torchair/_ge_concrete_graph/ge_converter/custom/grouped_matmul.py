@@ -299,6 +299,10 @@ def conveter_npu_npu_grouped_matmul(
                                                    x[0].symsize[-1] == weight[0].symsize[-2] * INT4_NUMS_IN_INT32)
     elif arch35_mxa8w4_weight_zip_mode(input_x_dtype, w_dtype, weight_dtype):
         x_list = x
+        m = x[0].shape[0]
+        g,n,k = *(weight[0].shape)
+        if (m == 1 or g == 1 or n == 1 or k == 1):
+            raise ValueError("For MxA8W4 with compact weight, m/n/k/group_num cannot be 1, but m={%s}, n={%s}, k={%s}, group_num={%s}",m,n,k,g)
         for w_item in weight:
             w_list.append(ge.Bitcast(w_item, type=torch_dtype_value_to_ge_type(weight_dtype), keep_dim=True))
     elif x_dtype is not None and weight_dtype is not None and \
