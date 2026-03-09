@@ -19,8 +19,10 @@ def conveter_aten_gelu_backward_default(
                        "Others might be supported in our future version.")
     # Due to the pattern of IR 'GeluGrad', 'unused' is fed into the input 'y'.
     unused = grad_output
-    return ge.GeluGrad(grad_output, self, unused)
-
+    if is_arch35():
+        return ge.GeluGradV2(grad_output, self, unused)
+    else:
+        return ge.GeluGrad(grad_output, self, unused)
 
 @register_fx_node_ge_converter(torch.ops.aten.gelu_backward.grad_input)
 def conveter_aten_gelu_backward_grad_input(
