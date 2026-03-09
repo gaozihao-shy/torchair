@@ -1576,10 +1576,19 @@ class GeConcreteGraph(ConcreteGraphBase):
             # support output memory reuse while output is not ref to input
             local_compile_options["ge.exec.outputReuseMemIndexes"] = ",".join(str(x) for x in output_reuse_indexes)
         if self._graph_output_ref_input:
-            # supports memory reuse options between input and output of the muted inplace operator
-            local_compile_options["ge.exec.outputReuseInputMemIndexes"] = (
-                "|".join(f"{input_},{output_}" for output_, input_ in self._graph_output_ref_input.items())
-            )
+            check_output_reuse_input_mem = True
+            for output_, input_ in self._graph_output_ref_input.items():
+                if self.inputs[input_].is_cpu:
+                    check_output_reuse_input_mem = False
+                    logger.info(
+                        "if the input of the inplace operator is the Host scene, "
+                        "there is no need to set this configuration ge.exe.exportReuseInputMemIndices!")
+                    break
+            # supports memory reuse options between input and output of the muted inplace operatorperform
+            if check_output_reuse_input_mem:
+                local_compile_options["ge.exec.outputReuseInputMemIndexes"] = (
+                    "|".join(f"{input_},{output_}" for output_, input_ in self._graph_output_ref_input.items())
+                )
         local_compile_options["ge.deterministic"] = "1" if torch.are_deterministic_algorithms_enabled() else "0"
         if 'torch_npu' not in sys.modules:
             local_compile_options["ge.deterministicLevel"] = "0"
