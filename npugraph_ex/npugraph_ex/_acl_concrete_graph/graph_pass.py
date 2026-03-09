@@ -28,6 +28,9 @@ except ImportError:
     ReInplaceTrigger = None
     logger.debug("function[ReinplaceCounters] and function[ReInplaceTrigger] is not support on torch < 2.6")
 
+
+global_label_stream_dict = {}
+
 # try to import necessary tools from pytorch for reinplace
 (
     _FunctionalizationMetadataProp,
@@ -585,19 +588,12 @@ def _create_event_by_name(name: str):
 
 
 def _create_stream_from_tag(tag: str, config: CompilerConfig) -> str:
-    #  根据标签字符串创建对应的 NPU 流对象
-    if config.mode.value == "npugraph_ex" and tag.startswith("stream"):
-        try:
-            parts = tag.split("_")
-            if len(parts) == 4:
-                stream_id = int(parts[1])
-                device_index = int(parts[2])
-                device_type = int(parts[3])
-                return f"torch_npu.npu.streams.Stream(stream_id={stream_id}, device_index={device_index}, device_type={device_type})"
-            else:
-                return f"torch_npu.npu.Stream()"
-        except (ValueError, IndexError):
-            return f"torch_npu.npu.Stream()"
+    stream_info = global_label_stream_dict.get(tag)
+    if stream_info is not None:
+        stream_id = stream_info["stream_id"]
+        device_index = stream_info["device_index"]
+        device_type = stream_info["device_type"]
+        return f"torch_npu.npu.streams.Stream(stream_id={stream_id}, device_index={device_index}, device_type={device_type})"
     else:
         return f"torch_npu.npu.Stream()"
 
@@ -619,12 +615,13 @@ def apply_event_closure_with_multi_stream(graph_module: fx.GraphModule, graph_na
                 # there must be an 'args[1]' to store value associated with that key.
                 # We store that value for later stream switch.
                 # Use a set for storage to eliminate duplicate values.
-                user_stream_label.add(node.args[1][0])
-                stream_scope_enter_nodes_dict[node.name] = node.args[1][0]
-                # 根据标签字符串创建对应的 NPU 流对象, 并保存到stream全局字典中。
                 tag = node.args[1][0]
-                stream_str = _create_stream_from_tag(tag, config)
-                tag_stream_map[tag] = stream_str
+                if len(global_label_stream_dict) > 0:
+                    stream_str = _create_stream_from_tag(tag, config)
+                    tag_stream_map[tag] = stream_str
+                else:
+                    user_stream_label.add(tag)
+                stream_scope_enter_nodes_dict[node.name] = tag
             scope_enter_nodes_stack.append(node)
         elif str(node.target) == "air.scope_exit.default":
             node.kwargs = {**node.kwargs, 'need_execute': True}
