@@ -368,6 +368,7 @@ class StubNpu:
         self.current_stream = current_stream
         self.set_stream_limit = set_stream_limit
         self.get_stream_limit = get_stream_limit
+        self.npu_config = types.SimpleNamespace()
         self.npu_config.set_stream_limit = set_stream_limit
         self.set_stream = set_stream
         self.current_device = current_device
