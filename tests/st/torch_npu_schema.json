@@ -113,6 +113,9 @@
     "torch_npu.dynamo.torchair.ops.npu_fused_infer_attention_score_v2": {
         "signature": "(*args, **kwargs)"
     },
+    "torch_npu.dynamo.torchair.ops.npu_attention_pioneer": {
+        "signature": "(*args, **kwargs)"
+    },
     "torch_npu.dynamo.torchair.ops.npu_tagged_event_wait": {
         "signature": "(event)"
     },

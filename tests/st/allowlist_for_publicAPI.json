@@ -49,6 +49,7 @@
         "npu_record_tagged_stream",
         "npu_fused_infer_attention_score",
         "npu_fused_infer_attention_score_v2",
+        "npu_attention_pioneer",
         "record",
         "wait"
     ],
