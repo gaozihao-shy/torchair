@@ -12,6 +12,11 @@ def npu_fused_infer_attention_score_v2(*args, **kwargs):
     return _npu_fused_infer_attention_score_v2(*args, **kwargs)
 
 
+def npu_attention_pioneer(*args, **kwargs):
+    from ._npu_attention_pioneer import _npu_attention_pioneer
+    return _npu_attention_pioneer(*args, **kwargs)
+
+
 def npu_print(*args, summarize_size=3, tensor_detail=False):
     from ._print_ops import _npu_print
     return _npu_print(*args, summarize_size=summarize_size, tensor_detail=tensor_detail)
