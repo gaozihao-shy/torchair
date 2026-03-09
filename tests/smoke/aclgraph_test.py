@@ -1983,6 +1983,13 @@ class AclgraphTest(unittest.TestCase):
         self.assertTrue(torch.equal(y1, y3))
         self.assertTrue(torch.equal(y2, y4))
 
+        # test div_mode=False
+        compile_model = torch.compile(f, backend="npugraph_ex", fullgraph=True, dynamic=True)
+        y1, y2 = f(x1, x2, gamma, scales, zero_points, div_mode=False)
+        y3, y4 = compile_model(x1, x2, gamma, scales, zero_points, div_mode=False)
+        self.assertTrue(torch.equal(y1, y3))
+        self.assertTrue(torch.equal(y2, y4))
+
 
     @unittest.skipIf(torch.__version__ < "2.6", "pattern_fusion_pass is unsupported when torch < 2.6")
     def test_pattern_pass_addrmsnorm_quant_mismatched(self):
@@ -2029,11 +2036,6 @@ class AclgraphTest(unittest.TestCase):
         compile_model = torch.compile(f_use, backend="npugraph_ex", fullgraph=True, dynamic=True)
         f_use(x1, x2, gamma, scales, zero_points)
         compile_model(x1, x2, gamma, scales, zero_points)
-        
-        # test div_mode=False
-        compile_model = torch.compile(f, backend="npugraph_ex", fullgraph=True, dynamic=True)
-        f(x1, x2, gamma, scales, zero_points, div_mode=False)
-        compile_model(x1, x2, gamma, scales, zero_points, div_mode=False)
 
         # test mismatch shape
         gamma = torch.ones(1, 2, 16, dtype=torch.bfloat16, device='npu')
