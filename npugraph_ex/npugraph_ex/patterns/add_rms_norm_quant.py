@@ -95,12 +95,12 @@ def _register_addrmsnormquant_pattern(pattern_pass_manager, div_mode):
         y1, _, x_out = torch.ops.npu.npu_add_rms_norm_quant.default(x1, x2, gamma, scales, zero_points, axis=-1, epsilon=epsilon)
         return y1, x_out
 
-    def search_fn_no_xout(x1, x2, gamma, scales, zero_points, epsilon, dtype):
+    def search_fn_no_xout_with_epsilon(x1, x2, gamma, scales, zero_points, epsilon, dtype):
         y, _, _ = torch.ops.npu.npu_add_rms_norm.default(x1, x2, gamma, epsilon)
         y_out = torch.ops.npu.npu_quantize.default(y, scales, zero_points=zero_points, dtype=dtype, axis=-1, div_mode=div_mode)
         return y_out
 
-    def replace_fn_no_xout(x1, x2, gamma, scales, zero_points, epsilon, _):
+    def replace_fn_no_xout_with_epsilon(x1, x2, gamma, scales, zero_points, epsilon, _):
         # output dtype only supports INT8, axis currently only supports -1, passing other values will not take effect
         y1, _, _ = torch.ops.npu.npu_add_rms_norm_quant.default(x1, x2, gamma, scales, zero_points, axis=-1, epsilon=epsilon)
         return y1
@@ -119,8 +119,8 @@ def _register_addrmsnormquant_pattern(pattern_pass_manager, div_mode):
         )
 
         pattern_pass_manager.register_pattern(
-            search_fn=search_fn_no_xout,
-            replace_fn=replace_fn_no_xout,
+            search_fn=search_fn_no_xout_with_epsilon,
+            replace_fn=replace_fn_no_xout_with_epsilon,
             example_inputs=_get_inputs(),
             extra_check=_pattern_extra_check,
             scalar_workaround={"epsilon": 2e-6, "dtype": 1},
