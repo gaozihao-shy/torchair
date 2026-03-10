@@ -39,9 +39,7 @@ def _get_schema_arg_signature(op) -> Optional[List[Tuple[str, str]]]:
 def _get_out_variant(op_target) -> Optional[Any]:
     """
     Find the out variant whose schema matches the original op's arguments
-    by both name and type. Simply grabbing _overloadpacket.out is wrong for
-    ops like sum where sum.dim_IntList needs IntList_out, not sum.out.
-    Comparing types is also necessary to distinguish overloads like
+    by both name and type. Comparing types is also necessary to distinguish overloads like
     sum.IntList_out (int[1]? dim) vs sum.DimnameList_out (Dimname[1] dim).
     """
     if not hasattr(op_target, '_overloadpacket'):
