@@ -2235,6 +2235,28 @@ REG_OP(MoeGatingTopKSoftmax)
     .REQUIRED_ATTR(k, Int)
     .OP_END_FACTORY_REG(MoeGatingTopKSoftmax)
 
+/**
+* @brief MhcSinkhorn stabilizes hyper-connections in deep Transformers via doubly stochastic constraints.
+* @par Inputs:
+* @li h_res: A Tensor. Type is:Float32.
+* @par Outputs:
+* @li y: A Tensor. Type is:Float32.
+* @li norm_out: A Tensor. Type is:Float32.
+* @li sum_out: A Tensor. Type is:Float32.
+* @par Attributes:
+* @li eps: Optional parameter. Type is:Float32.
+* @li num_iters: Optional parameter. Type is:Int64.
+* @li out_flag: Optional parameter. Type is:Int64.
+*/
+REG_OP(MhcSinkhorn)
+    .INPUT(h_res, TensorType({DT_FLOAT}))
+    .OUTPUT(y, TensorType({DT_FLOAT}))
+    .OUTPUT(norm_out, TensorType({DT_FLOAT}))
+    .OUTPUT(sum_out, TensorType({DT_FLOAT}))
+    .ATTR(eps, Float, 1.00e-06)
+    .ATTR(num_iters, Int, 20)
+    .ATTR(out_flag, Int, 0)
+    .OP_END_FACTORY_REG(MhcSinkhorn)
 
 /**
 * @brief compute softmax and topk for moe input v2.
