@@ -23,7 +23,7 @@ except (ImportError, AttributeError) as e:
 adjust_traceable_collective_remaps()
 
 
-def _finalize_graph_engine():
+def _finalize():
     import torch
     from npugraph_ex._acl_concrete_graph import static_kernel
 
@@ -31,4 +31,4 @@ def _finalize_graph_engine():
     static_kernel.uninstall_static_kernel()
 
 
-atexit.register(_finalize_graph_engine)
+atexit.register(_finalize)

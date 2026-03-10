@@ -1350,7 +1350,7 @@ class AclGraph(object):
             return ret
 
         # reconstructing step 1: set alive output of last execution to stale storage.
-        self.set_to_original_state_bofore_reconstruct(graph_key)
+        self.set_to_original_state_before_reconstruct(graph_key)
 
         # reconstructing step 2: reconstruct output tensor based on tensor meta info.
         outputs = []
@@ -1426,7 +1426,7 @@ class AclGraph(object):
                               tensor_i.storage_offset(), tensor_i.shape, tensor_i.stride())
         return returned_outputs
 
-    def set_to_original_state_bofore_reconstruct(self, graph_key: str) -> None:
+    def set_to_original_state_before_reconstruct(self, graph_key: str) -> None:
         """
         In the case of memory reuse for aclgraphs,
         in order to set the memory state for the reconstructed outputs,

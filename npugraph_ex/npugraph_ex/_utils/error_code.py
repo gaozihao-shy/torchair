@@ -38,11 +38,11 @@ def get_error_msg(e):
 
 
 def pretty_error_msg(func):
-    def wapper(*args, **kwargs):
+    def wrapper(*args, **kwargs):
         try:
             return func(*args, **kwargs)
         except Exception as e:
             msg = [str(e), traceback.format_exc(), get_error_msg(e)]
             raise type(e)("\n".join(msg))
 
-    return wapper
+    return wrapper

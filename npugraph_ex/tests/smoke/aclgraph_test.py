@@ -14,7 +14,6 @@ from torch._subclasses.fake_tensor import FakeTensorMode
 import npugraph_ex
 from npugraph_ex._acl_concrete_graph import replace_stream_event
 from npugraph_ex.configs.compiler_config import CompilerConfig
-from npugraph_ex.configs.npugraphex_config import _process_kwargs_options
 from npugraph_ex.core.utils import logger
 from npugraph_ex._acl_concrete_graph.static_kernel import static_compile
 
@@ -226,7 +225,7 @@ class AclgraphTest(unittest.TestCase):
                 for param in self.parameters():
                     torch.nn.init.ones_(param)
 
-                # 通过torchair.inference.cache_compile实现编译缓存
+                # 通过torch.npu.npugraph_ex.inference.cache_compile实现编译缓存
                 self.cached_prompt = torch.npu.npugraph_ex.inference.cache_compile(self.prompt, options=options)
                 self.cached_decode = torch.npu.npugraph_ex.inference.cache_compile(self.decode, options=options)
 
