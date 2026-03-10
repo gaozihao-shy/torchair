@@ -27,6 +27,7 @@ def replace_stream_event_pass(gm: torch.fx.GraphModule):
                                                _npu_tagged_event_wait, _npu_record_tagged_stream)
 
     logger.debug(f'after dynamo out, graph is: {gm.graph}')
+    event_index_to_node_name = {}
     stream_stack = []
     new_stream_list = []
     current_stream_map = {}
@@ -36,22 +37,33 @@ def replace_stream_event_pass(gm: torch.fx.GraphModule):
     logger.debug(f"replace_stream_event: graph_id is: {graph_id}")
     graph = gm.graph
     for node in graph.nodes:
-        if node.op == "call_function" and (node.target == torch.npu.Event
-                                           or node.target == torch._dynamo.utils.get_user_object_from_id):
+        if node.op == "call_function" and _is_event(node):
             _create_event_by_name(graph_id + node.name)
+            if _torch_high_version():
+                event_index_to_node_name[node.args[0]] = node.name
         if node.op == "call_method" and node.target == "record":
             node.target = torch.ops.air.tagged_event_record
             node.op = "call_function"
             node.args = (graph_id + node.args[0].name, True)
+        if (node.op == "call_function" and _torch_high_version()
+            and node.target == torch.ops.streams.record_event):
+            node.target = torch.ops.air.tagged_event_record
+            node.op = "call_function"
+            node.args = (graph_id + event_index_to_node_name[node.args[0]], True)
         if node.op == "call_method" and node.target == "wait":
             node.target = torch.ops.air.tagged_event_wait
             node.op = "call_function"
             node.args = (graph_id + node.args[0].name, True)
+        if (node.op == "call_function" and _torch_high_version()
+            and node.target == torch.ops.streams.wait_event):
+            node.target = torch.ops.air.tagged_event_wait
+            node.op = "call_function"
+            node.args = (graph_id + event_index_to_node_name[node.args[0]], True)    
         if node.op == "call_function" and node.target == torch.npu.fake_record_stream:
             node.target = torch.ops.air.record_tagged_stream_
             node.args = (node.args[0], node.args[1].name,)
 
-        if node.op == "call_function" and node.target == torch.npu.Stream:
+        if node.op == "call_function" and _is_stream(node):
             new_stream_list.append(node)
         if node.op == "call_function" and node.target == torch.npu.current_stream:
             # 将current_stream对应的实际的流记录到字典里
@@ -107,3 +119,32 @@ def replace_stream_event_pass(gm: torch.fx.GraphModule):
     gm.recompile()
     logger.debug(f'after replace_stream_event, graph is: {gm.graph}')
     return gm
+
+
+def _is_event(node):
+    if node.target == torch.npu.Event:
+        return True
+    if hasattr(torch._dynamo.utils, "get_user_object_from_id") and node.target == torch._dynamo.utils.get_user_object_from_id:
+        return True
+    if (_torch_high_version()
+        and node.target == torch._dynamo.graph_bytecode_inputs.get_external_object_by_index):
+        if isinstance(torch._dynamo.graph_bytecode_inputs.get_external_object_by_index(node.args[0]), torch.npu.Event):
+            return True
+    return False
+
+
+def _is_stream(node):
+    if node.target == torch.npu.Stream:
+        return True
+    if (_torch_high_version() 
+        and node.target == torch._dynamo.graph_bytecode_inputs.get_external_object_by_index):
+        if isinstance(torch._dynamo.graph_bytecode_inputs.get_external_object_by_index(node.args[0]), torch.npu.Stream):
+            return True
+    return False        
+            
+
+def _torch_high_version():
+    if (hasattr(torch._dynamo, "graph_bytecode_inputs") 
+        and hasattr(torch._dynamo.graph_bytecode_inputs, "get_external_object_by_index")):
+        return True
+    return False
