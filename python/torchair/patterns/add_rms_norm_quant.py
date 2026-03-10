@@ -118,13 +118,13 @@ def _register_addrmsnormquant_pattern_no_xout(pattern_pass_manager, div_mode):
         return
 
     def search_fn_no_xout_with_epsilon(x1, x2, gamma, scales, zero_points, epsilon, dtype):
-        y, _, _ = torch.ops.npu.npu_add_rms_norm.default(x1, x2, gamma, epsilon)
+        y, _, xout = torch.ops.npu.npu_add_rms_norm.default(x1, x2, gamma, epsilon)
         y_out = torch.ops.npu.npu_quantize.default(y, scales, zero_points=zero_points, dtype=dtype, axis=-1, div_mode=div_mode)
         return y_out
 
-    def replace_fn_no_xout_with_epsilon(x1, x2, gamma, scales, zero_points, epsilon, dtype):
+    def replace_fn_no_xout_with_epsilon(x1, x2, gamma, scales, zero_points, epsilon=2e-6, dtype=torch.int8):
         # output dtype only supports INT8, axis currently only supports -1, passing other values will not take effect
-        y1, _, _ = torch.ops.npu.npu_add_rms_norm_quant.default(x1, x2, gamma, scales, zero_points, axis=-1, epsilon=epsilon)
+        y1, _, xout = torch.ops.npu.npu_add_rms_norm_quant.default(x1, x2, gamma, scales, zero_points, axis=-1, epsilon=epsilon)
         return y1
 
     fake_mode = FakeTensorMode()
