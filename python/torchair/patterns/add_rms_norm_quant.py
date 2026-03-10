@@ -20,9 +20,10 @@ def _pattern_extra_check(match: Match) -> bool:
         if node.target == torch.ops.npu.npu_quantize.default:
             # zero_points dtype only supports INT32 BFLOAT16
             zero_points_val = node.args[2].meta['val']
-            if zero_points_val.dtype in [torch.uint8, torch.int8]:
-                logger.debug("Zero_points dtype mismatch in pattern match for npu_add_rms_norm_quant fusion pass.")
-                return False
+            if node.args[2] != None:
+                if zero_points_val.dtype in [torch.uint8, torch.int8]:
+                    logger.debug("Zero_points dtype mismatch in pattern match for npu_add_rms_norm_quant fusion pass.")
+                    return False
 
             # output dtype only supports INT8, QINT8
             if node.args[3] not in [1, 12]:  # 1: INT8, 12: QINT8
@@ -52,7 +53,7 @@ def _pattern_extra_check(match: Match) -> bool:
                 )
                 return False
 
-    if gamma_val.shape != zero_points_val.shape:
+    if zero_points_val!= None and gamma_val.shape != zero_points_val.shape:
         logger.debug(f"Gamma, zero_points or scales shape mismatch in pattern match for npu_add_rms_norm_quant fusion pass.")
         return False
 
@@ -95,6 +96,26 @@ def _register_addrmsnormquant_pattern(pattern_pass_manager, div_mode):
         y1, _, x_out = torch.ops.npu.npu_add_rms_norm_quant.default(x1, x2, gamma, scales, zero_points, axis=-1, epsilon=epsilon)
         return y1, x_out
 
+    fake_mode = FakeTensorMode()
+    with fake_mode:
+        # sizes/values don't actually matter for initial trace
+        # once we get a possible match we re-trace with the actual values and verify the match still holds
+        pattern_pass_manager.register_pattern(
+            search_fn=search_fn,
+            replace_fn=replace_fn,
+            example_inputs=_get_inputs(),
+            extra_check=_pattern_extra_check,
+            scalar_workaround={"epsilon": 2e-6, "dtype": 1},
+            skip_duplicates=True
+        )
+
+@functools.lru_cache(None)
+def _register_addrmsnormquant_pattern_no_xout(pattern_pass_manager, div_mode):
+    if 'torch_npu' not in sys.modules:
+        logger.info(f'The addrmsnormquant fusion will only be enabled in a torch npu env.'
+                    'When there is no torch_npu in the env, skip fusion.')
+        return
+
     def search_fn_no_xout_with_epsilon(x1, x2, gamma, scales, zero_points, epsilon, dtype):
         y, _, _ = torch.ops.npu.npu_add_rms_norm.default(x1, x2, gamma, epsilon)
         y_out = torch.ops.npu.npu_quantize.default(y, scales, zero_points=zero_points, dtype=dtype, axis=-1, div_mode=div_mode)
@@ -109,15 +130,6 @@ def _register_addrmsnormquant_pattern(pattern_pass_manager, div_mode):
     with fake_mode:
         # sizes/values don't actually matter for initial trace
         # once we get a possible match we re-trace with the actual values and verify the match still holds
-        pattern_pass_manager.register_pattern(
-            search_fn=search_fn,
-            replace_fn=replace_fn,
-            example_inputs=_get_inputs(),
-            extra_check=_pattern_extra_check,
-            scalar_workaround={"epsilon": 2e-6, "dtype": 1},
-            skip_duplicates=True
-        )
-
         pattern_pass_manager.register_pattern(
             search_fn=search_fn_no_xout_with_epsilon,
             replace_fn=replace_fn_no_xout_with_epsilon,
@@ -147,6 +159,27 @@ def _register_addrmsnormquant_pattern_default(pattern_pass_manager, div_mode):
         y1, _, x_out = torch.ops.npu.npu_add_rms_norm_quant.default(x1, x2, gamma, scales, zero_points, axis=-1)
         return y1, x_out
 
+    fake_mode = FakeTensorMode()
+    with fake_mode:
+        # sizes/values don't actually matter for initial trace
+        # once we get a possible match we re-trace with the actual values and verify the match still holds
+        pattern_pass_manager.register_pattern(
+            search_fn=search_fn,
+            replace_fn=replace_fn,
+            example_inputs=_get_inputs(),
+            extra_check=_pattern_extra_check,
+            scalar_workaround={"dtype": 1},
+            skip_duplicates=True
+        )
+
+
+@functools.lru_cache(None)
+def _register_addrmsnormquant_pattern_default_no_xout(pattern_pass_manager, div_mode):
+    if 'torch_npu' not in sys.modules:
+        logger.info(f'The addrmsnormquant fusion will only be enabled in a torch npu env.'
+                    'When there is no torch_npu in the env, skip fusion.')
+        return
+
     def search_fn_no_xout(x1, x2, gamma, scales, zero_points, dtype):
         y, _, _ = torch.ops.npu.npu_add_rms_norm.default(x1, x2, gamma)
         y_out = torch.ops.npu.npu_quantize.default(y, scales, zero_points=zero_points, dtype=dtype, axis=-1, div_mode=div_mode)
@@ -162,15 +195,6 @@ def _register_addrmsnormquant_pattern_default(pattern_pass_manager, div_mode):
         # sizes/values don't actually matter for initial trace
         # once we get a possible match we re-trace with the actual values and verify the match still holds
         pattern_pass_manager.register_pattern(
-            search_fn=search_fn,
-            replace_fn=replace_fn,
-            example_inputs=_get_inputs(),
-            extra_check=_pattern_extra_check,
-            scalar_workaround={"dtype": 1},
-            skip_duplicates=True
-        )
-
-        pattern_pass_manager.register_pattern(
             search_fn=search_fn_no_xout,
             replace_fn=replace_fn_no_xout,
             example_inputs=_get_inputs(),
@@ -184,3 +208,5 @@ def _register_addrmsnormquant_pattern_default(pattern_pass_manager, div_mode):
 def _register_addrmsnormquant_patterns(pattern_pass_manager: _PatternPassManager):
     _register_addrmsnormquant_pattern_default(pattern_pass_manager, div_mode=True)
     _register_addrmsnormquant_pattern(pattern_pass_manager, div_mode=True)
+    _register_addrmsnormquant_pattern_no_xout(pattern_pass_manager, div_mode=True)
+    _register_addrmsnormquant_pattern_default_no_xout(pattern_pass_manager, div_mode=True)
