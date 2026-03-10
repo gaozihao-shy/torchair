@@ -20,7 +20,7 @@ def _pattern_extra_check(match: Match) -> bool:
         if node.target == torch.ops.npu.npu_quantize.default:
             # zero_points dtype only supports INT32 BFLOAT16
             zero_points_val = node.args[2].meta['val']
-            if node.args[2] != None:
+            if node.args[2] is not None:
                 if zero_points_val.dtype in [torch.uint8, torch.int8]:
                     logger.debug("Zero_points dtype mismatch in pattern match for npu_add_rms_norm_quant fusion pass.")
                     return False
@@ -53,7 +53,7 @@ def _pattern_extra_check(match: Match) -> bool:
                 )
                 return False
 
-    if zero_points_val!= None and gamma_val.shape != zero_points_val.shape:
+    if zero_points_val is not None and gamma_val.shape != zero_points_val.shape:
         logger.debug(f"Gamma, zero_points or scales shape mismatch in pattern match for npu_add_rms_norm_quant fusion pass.")
         return False
 
@@ -108,6 +108,7 @@ def _register_addrmsnormquant_pattern(pattern_pass_manager, div_mode):
             scalar_workaround={"epsilon": 2e-6, "dtype": 1},
             skip_duplicates=True
         )
+
 
 @functools.lru_cache(None)
 def _register_addrmsnormquant_pattern_no_xout(pattern_pass_manager, div_mode):
@@ -208,5 +209,3 @@ def _register_addrmsnormquant_pattern_default_no_xout(pattern_pass_manager, div_
 def _register_addrmsnormquant_patterns(pattern_pass_manager: _PatternPassManager):
     _register_addrmsnormquant_pattern_default(pattern_pass_manager, div_mode=True)
     _register_addrmsnormquant_pattern(pattern_pass_manager, div_mode=True)
-    _register_addrmsnormquant_pattern_no_xout(pattern_pass_manager, div_mode=True)
-    _register_addrmsnormquant_pattern_default_no_xout(pattern_pass_manager, div_mode=True)
