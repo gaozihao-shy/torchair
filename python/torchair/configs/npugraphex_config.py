@@ -22,11 +22,17 @@ class _NpuGraphExConfig:
     dump_tensor_data: bool = False
     data_dump_stage: str = "optimized"
     data_dump_dir: str = "./"
+    _vllm_aclnn_static_kernel_sym_index = None
+    _vllm_aclnn_static_kernel_sym_range = None
+
 
     """
     Config for NpuGraphEx option
     """
     OPTIONS_TO_CONFIG_MAP = {
+        "_vllm_aclnn_static_kernel_sym_index": "experimental_config.aclgraph._aclnn_static_shape_kernel_sym_value_range",
+        "_vllm_aclnn_static_kernel_sym_range": "experimental_config.aclgraph._aclnn_static_shape_kernel_sym_index",
+        "static_kernel_compile": "experimental_config.aclgraph._aclnn_static_shape_kernel",
         "static_kernel_compile": "experimental_config.aclgraph._aclnn_static_shape_kernel",
         "inplace_pass": "debug.aclgraph.disable_reinplace_inplaceable_ops_pass",
         "input_inplace_pass": "debug.aclgraph.disable_reinplace_input_mutated_ops_pass",
@@ -45,7 +51,7 @@ class _NpuGraphExConfig:
         "dump_tensor_data": "dump_config.enable_dump",
         "data_dump_stage": "dump_config.data_dump_stage",
         "data_dump_dir": "dump_config.dump_path",
-        
+
         # More mapping relationships can be extended here
     }
 
