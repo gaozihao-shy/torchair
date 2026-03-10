@@ -19,8 +19,8 @@ def _pattern_extra_check(match: Match) -> bool:
     for node in match.nodes:
         if node.target == torch.ops.npu.npu_quantize.default:
             # zero_points dtype only supports INT32 BFLOAT16
-            zero_points_val = node.args[2].meta['val']
             if node.args[2] is not None:
+                zero_points_val = node.args[2].meta['val']
                 if zero_points_val.dtype in [torch.uint8, torch.int8]:
                     logger.debug("Zero_points dtype mismatch in pattern match for npu_add_rms_norm_quant fusion pass.")
                     return False
@@ -122,7 +122,7 @@ def _register_addrmsnormquant_pattern_no_xout(pattern_pass_manager, div_mode):
         y_out = torch.ops.npu.npu_quantize.default(y, scales, zero_points=zero_points, dtype=dtype, axis=-1, div_mode=div_mode)
         return y_out
 
-    def replace_fn_no_xout_with_epsilon(x1, x2, gamma, scales, zero_points, epsilon, _):
+    def replace_fn_no_xout_with_epsilon(x1, x2, gamma, scales, zero_points, epsilon, dtype):
         # output dtype only supports INT8, axis currently only supports -1, passing other values will not take effect
         y1, _, _ = torch.ops.npu.npu_add_rms_norm_quant.default(x1, x2, gamma, scales, zero_points, axis=-1, epsilon=epsilon)
         return y1
@@ -186,7 +186,7 @@ def _register_addrmsnormquant_pattern_default_no_xout(pattern_pass_manager, div_
         y_out = torch.ops.npu.npu_quantize.default(y, scales, zero_points=zero_points, dtype=dtype, axis=-1, div_mode=div_mode)
         return y_out
 
-    def replace_fn_no_xout(x1, x2, gamma, scales, zero_points, _):
+    def replace_fn_no_xout(x1, x2, gamma, scales, zero_points, dtype):
         # output dtype only supports INT8, axis currently only supports -1, passing other values will not take effect
         y1, _, _ = torch.ops.npu.npu_add_rms_norm_quant.default(x1, x2, gamma, scales, zero_points, axis=-1)
         return y1
@@ -209,3 +209,4 @@ def _register_addrmsnormquant_pattern_default_no_xout(pattern_pass_manager, div_
 def _register_addrmsnormquant_patterns(pattern_pass_manager: _PatternPassManager):
     _register_addrmsnormquant_pattern_default(pattern_pass_manager, div_mode=True)
     _register_addrmsnormquant_pattern(pattern_pass_manager, div_mode=True)
+    _register_addrmsnormquant_pattern_no_xout(pattern_pass_manager, div_mode=True)
