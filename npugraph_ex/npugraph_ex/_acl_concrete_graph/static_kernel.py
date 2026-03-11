@@ -88,7 +88,7 @@ def _install_or_compile_for_multi(fx_func, *args, cached_cann_version=None, comp
 
     # 2.广播local rank 0的执行结果
     run_package_status_list = [run_package_status]
-    dist.broadcast_object_list(run_package_status_list, src=0, group=gloo_group)
+    dist.broadcast_object_list(run_package_status_list, src=_get_group_root_rank(rank), group=gloo_group)
     received_run_package_status = run_package_status_list[0]
     logger.debug(f"Rank {rank}: the received_run_package_status is {received_run_package_status}")
 
@@ -165,7 +165,7 @@ def _compile_static_kernel_for_multi_card(fx_func, *args, gloo_group=None, is_ca
         gathered_json_dirs = [None] * local_world_size
     else:
         gathered_json_dirs = None
-    dist.gather_object(obj=chosen_dir, object_gather_list=gathered_json_dirs, dst=0, group=gloo_group)
+    dist.gather_object(obj=chosen_dir, object_gather_list=gathered_json_dirs, dst=_get_group_root_rank(rank), group=gloo_group)
 
     # 3.local rank 0进行静态编译并install
     if local_rank == 0:
@@ -471,6 +471,11 @@ def _get_local_gloo_group():
         _local_gloo_groups[node_idx] = dist.new_group(ranks=ranks, backend="gloo")
 
     return _local_gloo_groups[global_rank // local_world_size]
+
+
+def _get_group_root_rank(rank: int):
+    local_world_size = int(os.environ['LOCAL_WORLD_SIZE'])
+    return (rank // local_world_size) * local_world_size
 
 
 def destroy_local_gloo_groups():
