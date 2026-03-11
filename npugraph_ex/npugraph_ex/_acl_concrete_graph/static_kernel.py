@@ -213,6 +213,8 @@ def _merge_dump_json(gathered_json_dirs: list[Path], result_root: Path) -> Union
         return None
 
     _selected_json = set()
+    _copied_json_filenames = set()
+    filename_counter = {}
     for json_dir in gathered_json_dirs:
         if json_dir is None:
             continue
@@ -224,7 +226,20 @@ def _merge_dump_json(gathered_json_dirs: list[Path], result_root: Path) -> Union
             if json_hash not in _selected_json:
                 _selected_json.add(json_hash)
                 try:
-                    shutil.copy2(json_file.resolve(), gathered_opcompile_dir)
+                    stem = json_file.stem
+                    suffix = json_file.suffix
+                    counter = filename_counter.get(stem, 0)
+                    if counter == 0:
+                        dest_filename = json_file.name
+                    else:
+                        dest_filename = f"{stem}_{counter}{suffix}"
+                    while dest_filename in _copied_json_filenames:
+                        counter += 1
+                        dest_filename = f"{stem}_{counter}{suffix}"
+                    _copied_json_filenames.add(dest_filename)
+                    filename_counter[stem] = counter + 1
+                    dest_path = gathered_opcompile_dir / dest_filename
+                    shutil.copy2(json_file.resolve(), dest_path)
                 except Exception as e:
                     warnings.warn(f"failed to copy {json_dir} to {gathered_opcompile_dir}: {e}")
                     return None
