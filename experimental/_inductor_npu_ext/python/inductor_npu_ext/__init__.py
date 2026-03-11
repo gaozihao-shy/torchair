@@ -286,7 +286,6 @@ def _fallback_node_due_to_unsupported_type(node: torch.fx.Node, allow_cpu_inputs
 
 def _stub_debugging_host_only():
     import logging
-    from inductor_npu_ext.common import logger
     logger.setLevel(logging.DEBUG)
     from inductor_npu_ext import config
     config._debugging_host_only = True
