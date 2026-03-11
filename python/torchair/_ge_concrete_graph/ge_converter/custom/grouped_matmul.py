@@ -15,7 +15,7 @@ TORCH_DTYPE_MAP = {
 }
 
 INT4_NUMS_IN_INT32 = 8
-
+INT4_NUMS_IN_INT8 = 2
 
 def fill_empty_tensorlist(input_data, desired_dtype):
     if not input_data:
@@ -263,7 +263,8 @@ def conveter_npu_npu_grouped_matmul(
     
     if antiquant_scale[0].dtype == DataType.DT_UINT8:
         perm_mx = [0, 2, 1, 3]
-        trans = x[0].symsize[-1] == weight[0].symsize[-2] * INT4_NUMS_IN_INT32
+        trans = x[0].symsize[-1] == weight[0].symsize[-2] * INT4_NUMS_IN_INT32 or \
+                x[0].symsize[-1] == weight[0].symsize[-2] * INT4_NUMS_IN_INT8
         # gmm MxA8W4场景下，k==64场景下，图融合会存在，单reshape的pattern，没有匹配的已支持pattern的
         # 在bitCast前后插入，transpose节点，使得图能正确融合
         if trans:
@@ -299,6 +300,8 @@ def conveter_npu_npu_grouped_matmul(
                                                    x[0].symsize[-1] == weight[0].symsize[-2] * INT4_NUMS_IN_INT32)
     elif arch35_mxa8w4_weight_zip_mode(input_x_dtype, w_dtype, weight_dtype):
         x_list = x
+        if(weight[0].symsize[0] == 1):
+            raise ValueError("Current GMM-MxA8W4 does not support group_num = 1 when using weight with compact layout")
         for w_item in weight:
             w_list.append(ge.Bitcast(w_item, type=torch_dtype_value_to_ge_type(weight_dtype), keep_dim=True))
     elif x_dtype is not None and weight_dtype is not None and \
