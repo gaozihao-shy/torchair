@@ -82022,7 +82022,6 @@ def AttentionWorkerCombine(
     return y, next_layer_id
 
 
-# This api is auto-generated from IR AlltoAllvGroupedMatMul
 @auto_convert_to_tensor([False, False, False, False, False, False], [False, False, True, True, True, True],
                         inputs_tensor_type=[TensorType.TT_UNKNOWN, TensorType.TT_UNKNOWN, TensorType.TT_INDEX_NUMBER,
                         TensorType.TT_INDEX_NUMBER, TensorType.TT_UNKNOWN, TensorType.TT_UNKNOWN])
