@@ -82026,17 +82026,24 @@ def AttentionWorkerCombine(
 @auto_convert_to_tensor([False, False, False, False, False, False], [False, False, True, True, True, True],
                         inputs_tensor_type=[TensorType.TT_UNKNOWN, TensorType.TT_UNKNOWN, TensorType.TT_INDEX_NUMBER,
                         TensorType.TT_INDEX_NUMBER, TensorType.TT_UNKNOWN, TensorType.TT_UNKNOWN])
-def AlltoAllvGroupedMatMul(gmm_x: Tensor, gmm_weight: Tensor,
-                           send_counts_tensor: Optional[Tensor], recv_counts_tensor: Optional[Tensor],
-                           mm_x: Optional[Tensor], mm_weight: Optional[Tensor],
-                           *,
-                           group: str,
-                           ep_world_size: int,
-                           send_counts: List[int], recv_counts: List[int],
-                           trans_gmm_weight: bool = False,
-                           trans_mm_weight: bool = False,
-                           permute_out_flag: bool = False,
-                           dependencies=None, node_name=None):
+def AlltoAllvGroupedMatMul(
+    gmm_x: Tensor,
+    gmm_weight: Tensor,
+    send_counts_tensor: Optional[Tensor],
+    recv_counts_tensor: Optional[Tensor],
+    mm_x: Optional[Tensor],
+    mm_weight: Optional[Tensor],
+    *,
+    group: str,
+    ep_world_size: int,
+    send_counts: List[int],
+    recv_counts: List[int],
+    trans_gmm_weight: bool = False,
+    trans_mm_weight: bool = False,
+    permute_out_flag: bool = False,
+    dependencies=None,
+    node_name=None
+):
     """REG_OP(AlltoAllvGroupedMatMul)\n
 .INPUT(gmm_x, TensorType({DT_FLOAT16, DT_BF16}))\n
 .INPUT(gmm_weight, TensorType({DT_FLOAT16, DT_BF16}))\n
