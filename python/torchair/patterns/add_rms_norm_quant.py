@@ -155,7 +155,9 @@ def _register_addrmsnormquant_pattern_no_xout(pattern_pass_manager, div_mode):
         return
 
     def search_fn_no_xout_with_epsilon(x1, x2, gamma, scales, zero_points, epsilon, dtype):
-        pass
+        y, _, x_out = torch.ops.npu.npu_add_rms_norm.default(x1, x2, gamma, epsilon)
+        y_out = torch.ops.npu.npu_quantize.default(y, scales, zero_points=zero_points, dtype=dtype, axis=-1, div_mode=div_mode)
+        return y_out
 
     def replace_fn_no_xout_with_epsilon(x1, x2, gamma, scales, zero_points, epsilon, dtype):
         # output dtype only supports INT8, axis currently only supports -1, passing other values will not take effect
@@ -163,48 +165,14 @@ def _register_addrmsnormquant_pattern_no_xout(pattern_pass_manager, div_mode):
         return y1
     
     def search_fn_no_xout(x1, x2, gamma, scales, zero_points, dtype):
-        pass
+        y, _, x_out = torch.ops.npu.npu_add_rms_norm.default(x1, x2, gamma)
+        y_out = torch.ops.npu.npu_quantize.default(y, scales, zero_points=zero_points, dtype=dtype, axis=-1, div_mode=div_mode)
+        return y_out
 
     def replace_fn_no_xout(x1, x2, gamma, scales, zero_points, dtype):
         # output dtype only supports INT8, axis currently only supports -1, passing other values will not take effect
         y1, _, _ = torch.ops.npu.npu_add_rms_norm_quant.default(x1, x2, gamma, scales, zero_points, axis=-1)
         return y1
-
-    def _build_search_pattern(with_epsilon=False):
-        norm_args = [
-            torch.ops.npu.npu_add_rms_norm.default,
-            KeywordArg('x1'),
-            KeywordArg('x2'),
-            KeywordArg('gamma'),
-        ]
-        if with_epsilon:
-            norm_args.append(KeywordArg('epsilon'))
-
-        npu_add_rms_norm_func = CallFunction(
-            *norm_args,
-            _users=1
-        )
-
-        add_rms_norm_output0 = CallFunction(
-            operator.getitem,
-            npu_add_rms_norm_func,
-            0
-        )
-
-        npu_quantize_func = CallFunction(
-            torch.ops.npu.npu_quantize.default, 
-            add_rms_norm_output0,
-            scales = KeywordArg('scales'),
-            zero_points=KeywordArg('zero_points'),
-            dtype=KeywordArg('dtype'),
-            _users=1
-        )
-
-        return CallFunction(
-            operator.getitem,
-            npu_quantize_func,
-            0
-        )
 
     fake_mode = FakeTensorMode()
     with fake_mode:
@@ -215,7 +183,6 @@ def _register_addrmsnormquant_pattern_no_xout(pattern_pass_manager, div_mode):
             replace_fn=replace_fn_no_xout,
             example_inputs=_get_inputs(),
             extra_check=_pattern_extra_check,
-            search_fn_pattern=_build_search_pattern(),
             scalar_workaround={"dtype": 1},
             skip_duplicates=True
         )
@@ -225,7 +192,6 @@ def _register_addrmsnormquant_pattern_no_xout(pattern_pass_manager, div_mode):
             replace_fn=replace_fn_no_xout_with_epsilon,
             example_inputs=_get_inputs(),
             extra_check=_pattern_extra_check,
-            search_fn_pattern=_build_search_pattern(with_epsilon=True),
             scalar_workaround={"epsilon": 2e-6, "dtype": 1},
             skip_duplicates=True
         )
