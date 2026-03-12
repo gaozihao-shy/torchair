@@ -167,6 +167,8 @@ def torch_type_to_ge_type(dtype, m=DataType):
         return m.DT_INT8
     if dtype == torch.uint8:
         return m.DT_UINT8
+    if dtype == torch.uint16:
+        return m.DT_UINT16
     if dtype == torch.int16:
         return m.DT_INT16
     if dtype == torch.int64:
@@ -375,10 +377,14 @@ def _ge_dtype_to_ge_proto_dtype(dtype: DataType) -> np.dtype:
         return ProtoDataType.DT_INT8
     if dtype == DataType.DT_UINT8:
         return ProtoDataType.DT_UINT8
+    if dtype == DataType.DT_UINT16:
+        return ProtoDataType.DT_UINT16
     if dtype == DataType.DT_INT32:
         return ProtoDataType.DT_INT32
     if dtype == DataType.DT_UINT32:
         return ProtoDataType.DT_UINT32
+    if dtype == DataType.DT_UINT64:
+        return ProtoDataType.DT_UINT64
     if dtype == DataType.DT_INT64:
         return ProtoDataType.DT_INT64
     if dtype == DataType.DT_BOOL:
