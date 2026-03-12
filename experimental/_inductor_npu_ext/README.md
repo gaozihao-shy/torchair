@@ -79,6 +79,7 @@ source /usr/local/Ascend/cann/set_env.sh
 
 ```python
 import torch
+import torch_npu
 import inductor_npu_ext
 
 @torch.compile
