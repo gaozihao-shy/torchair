@@ -340,12 +340,14 @@ class StubUtils:
 def _stub_npu_add_rms_norm_default(self, *args, **kwargs):
     return torch.randn([3, 2]), None, torch.randn([3, 2])
 
+def _stub_npu_add_rms_norm_quant_default(self, *args, **kwargs):
+    return torch.randn([3, 2]), torch.randn([3, 2]), torch.randn([3, 2])
 
 def _stub_npu_dynamic_quant_default(self, *args, **kwargs):
     return torch.randn([3, 2]), torch.randn([3, 2])
 
 def _stub_npu_quantize_default(self, *args, **kwargs):
-    return torch.randn([3, 2])
+    return torch.randn([4, 5])
 
 def _stub_npu_dtype_cast_default(self, *args, **kwargs):
     return torch.randn([3, 2]), torch.randn([3, 2])
@@ -383,6 +385,9 @@ class StubNpu:
         self._get_deterministic_level = stub_get_deterministic_level
         self.npu_add_rms_norm = types.SimpleNamespace(
             default=_stub_npu_add_rms_norm_default
+        )
+        self.npu_add_rms_norm_quant = types.SimpleNamespace(
+            default=_stub_npu_add_rms_norm_quant_default
         )
         self.npu_dynamic_quant = types.SimpleNamespace(
             default=_stub_npu_dynamic_quant_default
