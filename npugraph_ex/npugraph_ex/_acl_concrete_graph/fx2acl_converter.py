@@ -548,9 +548,10 @@ class AclConcreteGraph(ConcreteGraphBase):
             with _GLOBAL_USER_TAGGED_STREAM_LOCK:
                 for i, tag in enumerate(aclgraph_cache_info.user_stream_label):
                     if tag in aclgraph_cache_info.user_stream_info:
-                           stream = torch_npu.npu.streams.Stream(stream_id=aclgraph_cache_info.user_stream_info["stream_id"], 
-                                                                 device_index=aclgraph_cache_info.user_stream_info["device_index"], 
-                                                                 device_type=aclgraph_cache_info.user_stream_info["device_type"])
+                           stream_info = aclgraph_cache_info.user_stream_info[tag]
+                           stream = torch_npu.npu.streams.Stream(stream_id=stream_info["stream_id"], 
+                                                                 device_index=stream_info["device_index"], 
+                                                                 device_type=stream_info["device_type"])
                     else:
                         stream = torch_npu.npu.Stream()
                     _GLOBAL_USER_TAG_TO_STREAM[tag] = stream 
