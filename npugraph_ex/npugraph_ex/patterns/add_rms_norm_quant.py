@@ -190,19 +190,13 @@ def _register_addrmsnormquant_pattern_no_xout(pattern_pass_manager, div_mode):
             0
         )
 
-        npu_quantize_func = CallFunction(
+        return CallFunction(
             torch.ops.npu.npu_quantize.default, 
             add_rms_norm_output0,
-            scales=KeywordArg('scales'),
-            zero_points=KeywordArg('zero_points'),
-            dtype=KeywordArg('dtype'),
-            _users=1
-        )
-
-        return CallFunction(
-            operator.getitem,
-            npu_quantize_func,
-            0
+            KeywordArg('scales'),
+            KeywordArg('zero_points'),
+            KeywordArg('dtype'),
+            -1
         )
 
     fake_mode = FakeTensorMode()
