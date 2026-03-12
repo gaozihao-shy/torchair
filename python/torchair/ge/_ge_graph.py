@@ -428,8 +428,6 @@ def _ge_proto_dtype_to_ge_dtype(dtype: ProtoDataType):
         return DataType.DT_UINT8
     if dtype == ProtoDataType.DT_INT32:
         return DataType.DT_INT32
-    if dtype == ProtoDataType.DT_UINT32:
-        return DataType.DT_UINT32
     if dtype == ProtoDataType.DT_INT64:
         return DataType.DT_INT64
     if dtype == ProtoDataType.DT_BOOL:
