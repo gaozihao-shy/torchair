@@ -2203,7 +2203,7 @@ class AclgraphTest(unittest.TestCase):
         model = DsModel2()
         model_compile = torch.compile(model, backend=npu_backend)
 
-        x1 = torch.randn(4, 64, 512, dtype=torch.float16, device='npu')
+        x1 = torch.randn(64, 64, 512, dtype=torch.float16, device='npu')
         x2 = torch.randn(64, 512, 128, dtype=torch.float16, device='npu')
 
         with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
@@ -2226,7 +2226,7 @@ class AclgraphTest(unittest.TestCase):
         model = DsModel()
         model_compile = torch.compile(model, backend=npu_backend)
 
-        x1 = torch.randn(4, 64, 511, dtype=torch.float16, device='npu')
+        x1 = torch.randn(64, 64, 511, dtype=torch.float16, device='npu')
         x2 = torch.randn(64, 511, 128, dtype=torch.float16, device='npu')
 
         eager_output = model(x1, x2)
@@ -2253,7 +2253,7 @@ class AclgraphTest(unittest.TestCase):
         model = DsModel()
         model_compile = torch.compile(model, backend=npu_backend)
 
-        x1 = torch.randn(4, 64, 512, dtype=torch.float16, device='npu')
+        x1 = torch.randn(64, 64, 512, dtype=torch.float16, device='npu')
         x2 = torch.randn(64, 512, 128, dtype=torch.float16, device='npu')
 
         eager_output = model(x1, x2)
@@ -2280,7 +2280,7 @@ class AclgraphTest(unittest.TestCase):
         model = DsModel()
         model_compile = torch.compile(model, backend=npu_backend)
 
-        x1 = torch.randn(4, 64, 512, dtype=torch.float16, device='npu')
+        x1 = torch.randn(64, 64, 512, dtype=torch.float16, device='npu')
         x2 = torch.randn(64, 512, 128, dtype=torch.float16, device='npu')
 
         eager_output = model(x1, x2)
@@ -2307,7 +2307,7 @@ class AclgraphTest(unittest.TestCase):
         model_compile = torch.compile(model, backend=npu_backend)
 
         # x1 按 transpose(0,2) 反向：输入为 (K, M, B)，transpose(0,2) 后得 (B, M, K)，再与 x2 matmul
-        x1 = torch.randn(512, 4, 64, dtype=torch.float16, device='npu')
+        x1 = torch.randn(512, 64, 64, dtype=torch.float16, device='npu')
         x2 = torch.randn(64, 512, 128, dtype=torch.float16, device='npu')
 
         eager_output = model(x1, x2)
@@ -2335,7 +2335,7 @@ class AclgraphTest(unittest.TestCase):
 
         # x1 (M, B, K) -> transpose(0,1) -> (B, M, K)；bmm 左输入 (B, M, K) 约束取 b=B,k=K 则 K*B
         # 要 K*B>65536 且 128 倍数：B=64, K=1152 -> K*B=73728，fusion rejected
-        x1 = torch.randn(4, 64, 1152, dtype=torch.float16, device='npu')
+        x1 = torch.randn(64, 64, 1152, dtype=torch.float16, device='npu')
         x2 = torch.randn(64, 1152, 128, dtype=torch.float16, device='npu')
 
         eager_output = model(x1, x2)

@@ -199,7 +199,7 @@ def _register_pattern_for_bmm_transpose(
     perm_x1 = [1, 0, 2] if input_x1 else [0, 1, 2]
 
     def replace_fn(x1, x2):
-        return torch.ops.npu.npu_transpose_batchmatmul.default(x1, x2, perm_x1=perm_x1)
+        return torch.ops.npu.npu_transpose_batchmatmul.default(x1, x2, perm_x1=perm_x1, perm_x2=[0, 1, 2], perm_y=[1, 0, 2])
 
     fake_mode = FakeTensorMode()
     with fake_mode:
