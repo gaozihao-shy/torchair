@@ -82036,7 +82036,7 @@ def AlltoAllvGroupedMatMul(gmm_x: Tensor, gmm_weight: Tensor,
                            trans_gmm_weight: bool = False,
                            trans_mm_weight: bool = False,
                            permute_out_flag: bool = False,
-                           dependencies = [], node_name = None):
+                           dependencies=None, node_name=None):
     """REG_OP(AlltoAllvGroupedMatMul)\n
 .INPUT(gmm_x, TensorType({DT_FLOAT16, DT_BF16}))\n
 .INPUT(gmm_weight, TensorType({DT_FLOAT16, DT_BF16}))\n
@@ -82055,6 +82055,8 @@ def AlltoAllvGroupedMatMul(gmm_x: Tensor, gmm_weight: Tensor,
 .ATTR(trans_mm_weight, Bool, false)\n
 .ATTR(permute_out_flag, Bool, false)\n
 """
+    if dependencies is None:
+        dependencies = []
     op = get_default_ge_graph().op.add()
     op.type = "AlltoAllvGroupedMatMul"
     op.name = next_unique_name(node_name, "AlltoAllvGroupedMatMul")
