@@ -5,8 +5,7 @@ import operator
 import sys
 import torch
 
-from torch._inductor.pattern_matcher import Match, MultiOutputPattern, CallFunction, KeywordArg, Ignored
-from torch._inductor.pattern_matcher import Match
+from torch._inductor.pattern_matcher import Match, CallFunction, KeywordArg
 from torch._subclasses.fake_tensor import FakeTensorMode
 
 from torchair.core.utils import logger
@@ -194,7 +193,7 @@ def _register_addrmsnormquant_pattern_no_xout(pattern_pass_manager, div_mode):
         npu_quantize_func = CallFunction(
             torch.ops.npu.npu_quantize.default, 
             add_rms_norm_output0,
-            scales = KeywordArg('scales'),
+            scales=KeywordArg('scales'),
             zero_points=KeywordArg('zero_points'),
             dtype=KeywordArg('dtype'),
             _users=1
@@ -229,6 +228,7 @@ def _register_addrmsnormquant_pattern_no_xout(pattern_pass_manager, div_mode):
             scalar_workaround={"epsilon": 2e-6, "dtype": 1},
             skip_duplicates=True
         )
+
 
 @functools.lru_cache(None)
 def _register_addrmsnormquant_patterns(pattern_pass_manager: _PatternPassManager):
