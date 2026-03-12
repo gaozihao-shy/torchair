@@ -167,6 +167,8 @@ def torch_type_to_ge_type(dtype, m=DataType):
         return m.DT_INT8
     if dtype == torch.uint8:
         return m.DT_UINT8
+    if dtype == torch.uint16:
+        return m.DT_UINT16
     if dtype == torch.int16:
         return m.DT_INT16
     if dtype == torch.int64:
