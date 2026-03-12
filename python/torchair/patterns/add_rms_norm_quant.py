@@ -1,9 +1,11 @@
 __all__ = []
 
 import functools
+import operator
 import sys
 import torch
 
+from torch._inductor.pattern_matcher import Match, MultiOutputPattern, CallFunction, KeywordArg, Ignored
 from torch._inductor.pattern_matcher import Match
 from torch._subclasses.fake_tensor import FakeTensorMode
 
@@ -146,6 +148,56 @@ def _register_addrmsnormquant_pattern_default(pattern_pass_manager, div_mode):
 
 
 @functools.lru_cache(None)
+def _register_addrmsnormquant_pattern_no_xout(pattern_pass_manager, div_mode):
+    if 'torch_npu' not in sys.modules:
+        logger.info(f'The addrmsnormquant fusion will only be enabled in a torch npu env.'
+                    'When there is no torch_npu in the env, skip fusion.')
+        return
+
+    def search_fn_no_xout_with_epsilon(x1, x2, gamma, scales, zero_points, epsilon, dtype):
+        y, _, _ = torch.ops.npu.npu_add_rms_norm.default(x1, x2, gamma, epsilon)
+        y_out = torch.ops.npu.npu_quantize.default(y, scales, zero_points=zero_points, dtype=dtype, axis=-1, div_mode=div_mode)
+        return y_out
+
+    def replace_fn_no_xout_with_epsilon(x1, x2, gamma, scales, zero_points, epsilon, _):
+        # output dtype only supports INT8, axis currently only supports -1, passing other values will not take effect
+        y1, _, _ = torch.ops.npu.npu_add_rms_norm_quant.default(x1, x2, gamma, scales, zero_points, axis=-1, epsilon=epsilon)
+        return y1
+
+    def search_fn_no_xout(x1, x2, gamma, scales, zero_points, dtype):
+        y, _, _ = torch.ops.npu.npu_add_rms_norm.default(x1, x2, gamma)
+        y_out = torch.ops.npu.npu_quantize.default(y, scales, zero_points=zero_points, dtype=dtype, axis=-1, div_mode=div_mode)
+        return y_out
+
+    def replace_fn_no_xout(x1, x2, gamma, scales, zero_points, _):
+        # output dtype only supports INT8, axis currently only supports -1, passing other values will not take effect
+        y1, _, _ = torch.ops.npu.npu_add_rms_norm_quant.default(x1, x2, gamma, scales, zero_points, axis=-1)
+        return y1
+
+    fake_mode = FakeTensorMode()
+    with fake_mode:
+        # sizes/values don't actually matter for initial trace
+        # once we get a possible match we re-trace with the actual values and verify the match still holds
+        pattern_pass_manager.register_pattern(
+            search_fn=search_fn_no_xout,
+            replace_fn=replace_fn_no_xout,
+            example_inputs=_get_inputs(),
+            extra_check=_pattern_extra_check,
+            scalar_workaround={"dtype": 1},
+            skip_duplicates=True
+        )
+
+        pattern_pass_manager.register_pattern(
+            search_fn=search_fn_no_xout_with_epsilon,
+            replace_fn=replace_fn_no_xout_with_epsilon,
+            example_inputs=_get_inputs(),
+            extra_check=_pattern_extra_check,
+            scalar_workaround={"epsilon": 2e-6, "dtype": 1},
+            skip_duplicates=True
+        )
+
+@functools.lru_cache(None)
 def _register_addrmsnormquant_patterns(pattern_pass_manager: _PatternPassManager):
     _register_addrmsnormquant_pattern_default(pattern_pass_manager, div_mode=True)
     _register_addrmsnormquant_pattern(pattern_pass_manager, div_mode=True)
+    _register_addrmsnormquant_pattern_no_xout(pattern_pass_manager, div_mode=True)
