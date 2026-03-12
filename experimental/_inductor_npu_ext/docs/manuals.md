@@ -24,7 +24,7 @@ import inductor_npu_ext
 
 ### TORCH_COMPILE_DEBUG
 
-**作用：** 启用详细调试日志，以及编译中间产物保存等，参见 [DEBUG 信息说明](#3-DEBUG信息说明)。
+**作用：** 启用详细调试日志，以及编译中间产物保存等，参见 [调测输出说明](#3-调测输出说明)。
 
 **使用方法：**
 
@@ -67,7 +67,7 @@ export ASCEND_LAUNCH_BLOCKING=1
 
 ## 3. 调测输出说明
 
-本节结合以具体示例，说明在启用 TORCH_COMPILE_DEBUG=1 后，相关的调试信息和编译产物的输出位置和内容。
+本节结合具体示例，说明在启用 TORCH_COMPILE_DEBUG=1 后，相关的调试日志和编译产物。
 
 **测试脚本：**
 
@@ -160,10 +160,14 @@ class op0_loop_body:
 **Sync compile ...** / **Async compile ...** / **g++ -shared ...**
 > 该日志表示 inductor-npu-ext 正在对某个融合结构生成的 kernel 与 wrapper 代码进行编译。
 ```
-[2026-03-12 19:26:40] [RANK0] [DEBUG] Sync compile for /home/medivh/codes/torchair/experimental/_inductor_npu_ext/tests/.npu_kernels_medivh/autofused_add_sum_31aba041b5d992c026cdfc574b77ec24/0b9cb30a2e017a8ba74972338f6e37fa/wrapper.so
-[2026-03-12 19:26:40] [RANK0] [DEBUG] g++ -shared -std=c++17 -fPIC -Wall -O2 -o /home/medivh/codes/torchair/experimental/_inductor_npu_ext/tests/.npu_kernels_medivh/autofused_add_sum_31aba041b5d992c026cdfc574b77ec24/0b9cb30a2e017a8ba74972338f6e37fa/kernel.so /tmp/tmpe2sjcypu.cpp
-W0312 19:26:40.470000 797352 site-packages/torch/_inductor/debug.py:507] [0/0] model__0_inference_0 debug trace: /home/medivh/codes/torchair/experimental/_inductor_npu_ext/tests/torch_compile_debug/run_2026_03_12_19_26_39_343839-pid_797352/torchinductor/model__0_inference_0.0
+[2026-03-12 19:26:40] [RANK0] [DEBUG] Sync compile for torchair/experimental/_inductor_npu_ext/tests/.npu_kernels_medivh/autofused_add_sum_31aba041b5d992c026cdfc574b77ec24/0b9cb30a2e017a8ba74972338f6e37fa/wrapper.so
+[2026-03-12 19:26:40] [RANK0] [DEBUG] g++ -shared -std=c++17 -fPIC -Wall -O2 -o torchair/experimental/_inductor_npu_ext/tests/.npu_kernels_medivh/autofused_add_sum_31aba041b5d992c026cdfc574b77ec24/0b9cb30a2e017a8ba74972338f6e37fa/kernel.so /tmp/tmpe2sjcypu.cpp
+W0312 19:26:40.470000 797352 site-packages/torch/_inductor/debug.py:507] [0/0] model__0_inference_0 debug trace: torchair/experimental/_inductor_npu_ext/tests/torch_compile_debug/run_2026_03_12_19_26_39_343839-pid_797352/torchinductor/model__0_inference_0.0
 ```
+
+**Cache hint ...** / **Reuse cached kernel ...**
+> 该日志表示 inductor-npu-ext 在编译某个融合 kernel 时命中缓存。
+
 **Launch args for  ...**
 > 该日志表示 inductor-npu-ext 生成的 kernel 正在执行下发。
 ```
@@ -180,7 +184,7 @@ W0312 19:26:40.470000 797352 site-packages/torch/_inductor/debug.py:507] [0/0] m
 **Lowered ...** / **Fallback ... as ...**
 > 该日志为进程退出时打印的统计信息，Lowered 表示出现并且 inductor-npu-ext 允许 Lowering 的 aten 算子，Fallback 则表示出现但是不允许被 Lowering 的算子。
 
-> 需要注意的是，Lowered 并不意味着实际参与融合，还需要结合该算子是否实现了 Lowering。而 Fallback 日志则会解释不允许 Lowering 的原因。
+> 需要注意的是，Lowered 日志并不代表一定参与融合，需要结合该算子是否实现了 Lowering。Fallback 日志则会解释放弃 Lowering 的原因。
 
 ```
 [2026-03-12 19:26:40] [RANK0] [INFO] Lowered 1x aten.add.Tensor(Tensor(torch.float32, torch.Size([32, 1024]), npu),Tensor(torch.float32, torch.Size([1, 1024]), npu)) -> (Tensor(torch.float32, torch.Size([32, 1024]), npu))
@@ -200,7 +204,7 @@ W0312 19:26:40.470000 797352 site-packages/torch/_inductor/debug.py:507] [0/0] m
 │       └── torchinductor
 │           ├── aot_model___0_debug.log
 │           └── model__0_inference_0.0 # FX图的编译产物目录，与@torch.compile装饰的函数对应。
-│               ├── autofused_add_sum_31aba041b5d992c026cdfc574b77ec24 # inductor-npu-ext 相关产物目录，目录目与融合kernel同名，如果FX图中有多个融合kernel，则会有多个以autofused_开头的目录。
+│               ├── autofused_add_sum_31aba041b5d992c026cdfc574b77ec24 # inductor-npu-ext 相关产物目录，目录名与融合kernel同名，如果FX图中有多个融合kernel，则会有多个以autofused_开头的目录。
 │               │   ├── asc_graph.py # 融合kernel对应的AscIR图结构代码
 │               │   ├── asc_kernel.py # 融合kernel对应的Ascendc Kernel实现及Tiling实现
 │               │   ├── benchmark.py # 融合kernel的基准测试代码，用于评估融合kernel的性能
