@@ -25,7 +25,7 @@ import inductor_npu_ext
 
 ### TORCH_COMPILE_DEBUG
 
-**作用：** 启用详细调试日志，以及编译中间产物保存等，参见 [调测输出说明](#3-调测输出说明)。
+**作用：** torch原生环境变量，启用详细调试日志，以及编译中间产物保存等，参见 [调测输出说明](#3-调测输出说明)。
 
 **使用方法：**
 
@@ -40,7 +40,7 @@ export TORCH_COMPILE_DEBUG=1
 
 ### TORCHINDUCTOR_FORCE_DISABLE_CACHES
 
-**作用：** 禁用 Inductor 缓存，每次执行都会重新编译。
+**作用：** torch原生环境变量，禁用 Inductor 缓存，每次执行都会重新编译。
 
 **使用方法：**
 
@@ -55,7 +55,7 @@ export TORCHINDUCTOR_FORCE_DISABLE_CACHES=1
 
 ### ASCEND_LAUNCH_BLOCKING
 
-**作用：** 启用 Ascend 内核同步执行，每次kernel下发都会等待完成，便于确定首个报错的 kernel。
+**作用：** torch_npu原生环境变量，启用 Ascend 内核同步执行，每次kernel下发都会等待完成，便于确定首个报错的 kernel。
 
 **使用方法：**
 
