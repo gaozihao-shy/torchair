@@ -1735,8 +1735,8 @@ REG_OP(Dilation2DBackpropInput)
 * Compatible with the Pytorch operator AdaptiveAvgPool2d.
 */
 REG_OP(AdaptiveAvgPool2d)
-    .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16}))
-    .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16}))
+    .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .REQUIRED_ATTR(output_size, ListInt)
     .OP_END_FACTORY_REG(AdaptiveAvgPool2d)
 
