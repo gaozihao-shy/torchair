@@ -390,8 +390,7 @@ def _mutated_input_reinplace(gm: GraphModule) -> GraphModule:
             should_attempt_reinplace = not tensor_with_same_storage_already_reinplaced(
                 mutated_arg
             )
-            if should_attempt_reinplace and can_inplace(node, mutated_arg) and \
-                check_multi_stream_for_auto_functionalize(node, mutated_arg):
+            if should_attempt_reinplace and can_inplace(node, mutated_arg):
                 # In general, we probably do not need those optimizations.
                 copy_node = copy_args_to_copy_nodes.get((mutated_arg, node))
                 if copy_node is not None:
