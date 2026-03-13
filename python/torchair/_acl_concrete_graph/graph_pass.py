@@ -338,7 +338,7 @@ def _mutated_input_reinplace(gm: GraphModule) -> GraphModule:
                 missed_bytes += node_bytes(node)
 
         logger.info(
-            "Reinplace for custom op %s (wrapped by %s): candidates=%s, successfully reinplaced=%s, "
+            "Reinplace for %s (wrapped by %s): candidates=%s, successfully reinplaced=%s, "
             "remaining clones=%s, missed opportunities=%s, missed static bytes=%s.",
             old_node_name,
             node_name,
@@ -469,7 +469,7 @@ def _mutated_input_reinplace(gm: GraphModule) -> GraphModule:
             new_bases_to_clone: list[int] = reinplace_and_refine_tensors_to_clone(
                 bases_to_clone,
                 base_tensors_dct,
-                node.target,
+                node.name,
                 _mutable_op._name,
                 ReInplaceTrigger.AUTO_FUNC_V2,
             )
