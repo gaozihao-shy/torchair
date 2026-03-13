@@ -414,13 +414,7 @@ class ReinplaceStreamChecker:
         if inplace_op is None:
             return False
         return self._check_reinplace_streams(node, inplace_op.mutated_arg)
-    
-    def check_auto_functionalize(self, node: torch.fx.Node, mutated_arg: torch.fx.Node) -> bool:
-        """Check stream consistency for auto_functionalize scenarios."""
-        # Use unified user collection interface
-        users = get_inplace_op_mutated_input_users(node, mutated_arg)
-        return self._verify_and_log(node, users, "multi_stream_auto_functionalize")
-    
+
     def _check_reinplace_streams(self, node: torch.fx.Node, input_indices: List[int]) -> bool:
         """Internal method: Check stream consistency for specified input indices."""
         all_inputs_users = get_inplace_op_mutated_input_users(node, input_indices)
@@ -432,7 +426,7 @@ class ReinplaceStreamChecker:
             if not self._verify_and_log(node, users, check_name):
                 return False
         return True
-    
+
     def _verify_and_log(self, node: Node, users: List[Node], check_name: str) -> bool:
         """Verify if user nodes are on the same stream and log the result."""
         from npugraph_ex._utils.graph_utils import verify_nodes_on_same_stream
