@@ -64,6 +64,7 @@ def npu_broadcast_patch_dist(tensor, src, group=None, async_op=False):
         group = c10d._world.default_pg
     ranks = torch.distributed.get_process_group_ranks(group)
     tag = c10d._get_group_tag(group)
-    out = torch.ops.npu_define.broadcast(tensor, src, tag, ranks, len(ranks))
+    group_src = c10d.get_group_rank(group, src)
+    out = torch.ops.npu_define.broadcast(tensor, group_src, tag, ranks, len(ranks))
     tensor.copy_(out)
     return
