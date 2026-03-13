@@ -28,11 +28,6 @@ except ImportError:
     ReInplaceTrigger = None
     logger.debug("function[ReinplaceCounters] and function[ReInplaceTrigger] is not support on torch < 2.6")
 
-try:
-    from torch.utils._ordered_set import OrderedSet
-except Exception:
-    logger.debug("function[OrderedSet] is not support on torch < 2.6")
-
 # try to import necessary tools from pytorch for reinplace
 (
     _FunctionalizationMetadataProp,
@@ -105,18 +100,6 @@ def check_multi_stream_for_multi_reinplace(node: torch.fx.Node) -> bool:
     from torchair._acl_concrete_graph.utils import ReinplaceStreamChecker
     checker = ReinplaceStreamChecker()
     return checker.check_multi_reinplace(node)
-
-
-def check_multi_stream_for_auto_functionalize(node: torch.fx.Node, mutated_arg: torch.fx.Node) -> bool:
-    """
-    Check whether there are multiple streams in the current node when reinplacing.
-
-    Note: For operators with auto_functionalize scenarios.
-          we need to verify that all inputs support reinplaces under multiple streams
-    """
-    from torchair._acl_concrete_graph.utils import ReinplaceStreamChecker
-    checker = ReinplaceStreamChecker()
-    return checker.check_auto_functionalize(node, mutated_arg)
 
 
 @dataclass(frozen=True)
@@ -325,6 +308,7 @@ def _mutated_input_reinplace(gm: GraphModule) -> GraphModule:
             )
     
     def log_inplace_results(
+        old_node_name,
         node_name,
         old_tensors_to_clone,
         tensors_to_clone,
@@ -354,12 +338,12 @@ def _mutated_input_reinplace(gm: GraphModule) -> GraphModule:
                 missed_bytes += node_bytes(node)
 
         logger.info(
-            "For node %s, attempted to reinplace %s. We were unable to reinplace %s; "
-            "%s (if non-empty) are possible missed reinplacing opportunities that may be bad for "
-            "memory usage and performance. Total size of missed opportunities with static shapes is"
-            " : %s bytes.",
+            "Reinplace for custom op %s (wrapped by %s): candidates=%s, successfully reinplaced=%s, "
+            "remaining clones=%s, missed opportunities=%s, missed static bytes=%s.",
+            old_node_name,
             node_name,
             old_tensors_to_clone,
+            [a for a in old_tensors_to_clone if a not in tensors_to_clone],
             tensors_to_clone,
             missed_args,
             missed_bytes,
@@ -371,7 +355,7 @@ def _mutated_input_reinplace(gm: GraphModule) -> GraphModule:
     replace_dict: dict[torch.fx.Node, torch.fx.Node] = {}
 
     def reinplace_and_refine_tensors_to_clone(
-        old_tensors_to_clone, kwargs, node_name, trigger
+        old_tensors_to_clone, kwargs, node_name, old_node_name, trigger
     ):
         tensors_to_clone: list[str] = []
         storage_of_reinplaced_args = set()
@@ -406,8 +390,7 @@ def _mutated_input_reinplace(gm: GraphModule) -> GraphModule:
             should_attempt_reinplace = not tensor_with_same_storage_already_reinplaced(
                 mutated_arg
             )
-            if should_attempt_reinplace and can_inplace(node, mutated_arg) and \
-                check_multi_stream_for_auto_functionalize(node, mutated_arg):
+            if should_attempt_reinplace and can_inplace(node, mutated_arg):
                 # In general, we probably do not need those optimizations.
                 copy_node = copy_args_to_copy_nodes.get((mutated_arg, node))
                 if copy_node is not None:
@@ -434,6 +417,7 @@ def _mutated_input_reinplace(gm: GraphModule) -> GraphModule:
                 tensors_to_clone.append(arg)
 
         log_inplace_results(
+            old_node_name,
             node_name,
             old_tensors_to_clone,
             tensors_to_clone,
@@ -486,6 +470,7 @@ def _mutated_input_reinplace(gm: GraphModule) -> GraphModule:
                 bases_to_clone,
                 base_tensors_dct,
                 node.target,
+                _mutable_op._name,
                 ReInplaceTrigger.AUTO_FUNC_V2,
             )
             # Stash the metadata. There is a pass later on where we decompose
