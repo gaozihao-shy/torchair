@@ -1195,8 +1195,9 @@ class AclGraph(object):
                     self.name, graph_key, id(self.graph[graph_key]), len(self._updated_node_infos))
 
         if self.config.get('_super_kernel_optimize', False):
-            import ast
+
             def parse_config(config_str):
+                import ast
                 return ast.literal_eval(config_str) if config_str is not None else None
 
             super_kernel_optimize_configs = parse_config(
@@ -1205,7 +1206,7 @@ class AclGraph(object):
             super_kernel_debug_configs = parse_config(
                 self.config.get('_super_kernel_debug_configs')
             )
-            self.graph[graph_key].super_kernel_optimize(optimize_options=super_kernel_optimize_configs , debug_options=super_kernel_debug_configs)
+            self.graph[graph_key].super_kernel_optimize(optimize_options=super_kernel_optimize_configs, debug_options=super_kernel_debug_configs)
             
         if os.getenv("TORCH_COMPILE_DEBUG", "0") == "1":
             try:

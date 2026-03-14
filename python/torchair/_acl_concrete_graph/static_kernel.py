@@ -63,8 +63,7 @@ def _install_or_compile_for_single(fx_func, *args, cached_cann_version=None, com
     if run_package_status == RunPackageStatus.INSTALLED:
         _reselect_static_kernel()
     elif run_package_status == RunPackageStatus.NEED_COMPILE:
-        _compile_static_kernel_for_single_card(fx_func, *args, is_cache_compile=True, build_dir=compile_cache_dir, super_kernel_optimize=super_kernel_optimize
-                                               **kwargs)
+        _compile_static_kernel_for_single_card(fx_func, *args, is_cache_compile=True, build_dir=compile_cache_dir, super_kernel_optimize=super_kernel_optimize, **kwargs)
 
 
 def _install_or_compile_for_multi(fx_func, *args, cached_cann_version=None, compile_cache_dir=None, cached_deterministic=None, super_kernel_optimize=None, **kwargs):

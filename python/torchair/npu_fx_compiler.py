@@ -454,6 +454,7 @@ def _valid_graph(graph_module):
 
     _check_scope_enter_exit(graph_module)
 
+
 @dataclasses.dataclass
 class _CompiledFxArtifacts:
     """
