@@ -416,6 +416,7 @@ def _valid_graph(graph_module):
 
     def _check_scope_enter_exit(graph_module):
         scope_enter_stack = []
+        super_kernel_scope_stack = []
         for node in graph_module.graph.nodes:
             if str(node.target) == "air.scope_enter.default":
                 scope_enter_stack.append(node)
@@ -426,7 +427,15 @@ def _valid_graph(graph_module):
                                        f"Please check your code or your post_grad_custom_pre_pass post_grad_custom_post_pass!"
                                        f"This error may also occur in a Dynamo graph break scenario.")
                 scope_enter_stack.pop()
-
+            elif str(node.target) == "npu.super_kernel_scope_begin.default":
+                super_kernel_scope_stack.append(node)
+            elif str(node.target) == "npu.super_kernel_scope_end.default":
+                if not super_kernel_scope_stack:
+                    raise RuntimeError(f"When you call the torch.npu.super_kernel_scope_end operator: {node.name}, "
+                                       f"you must first call the torch.npu.super_kernel_scope_begin, as they must be called in pairs. "
+                                       f"Please check your code or your post_grad_custom_pre_pass post_grad_custom_post_pass!"
+                                       f"This error may also occur in a Dynamo graph break scenario.")         
+                super_kernel_scope_stack.pop()
         if scope_enter_stack:
             args_list = [node.args for node in scope_enter_stack]
             raise RuntimeError(f"After you call the torch.ops.air.scope_enter operator, "
@@ -435,8 +444,15 @@ def _valid_graph(graph_module):
                                f"Please check your code or your post_grad_custom_pre_pass post_grad_custom_post_pass!"
                                f"This error may also occur in a Dynamo graph break scenario.")
 
-    _check_scope_enter_exit(graph_module)
+        if super_kernel_scope_stack:
+            args_list = [node.args for node in super_kernel_scope_stack]
+            raise RuntimeError(f"After you call the torch.npu.super_kernel_scope_begin operator, "
+                               f"there is no paired call to the torch.npu.super_kernel_scope_end operator. "
+                               f"The parameters for these torch.npu.super_kernel_scope_begin calls are:{args_list}. "
+                               f"Please check your code or your post_grad_custom_pre_pass post_grad_custom_post_pass!"
+                               f"This error may also occur in a Dynamo graph break scenario.")    
 
+    _check_scope_enter_exit(graph_module)
 
 @dataclasses.dataclass
 class _CompiledFxArtifacts:
