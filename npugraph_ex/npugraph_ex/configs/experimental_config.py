@@ -1,6 +1,8 @@
 __all__ = []
 
 
+from ._option_base import OptionValue, IntRangeValue, StrOptionValue, IntListValue, DictOptionValue
+from ._option_base import NpuBaseConfig
 from npugraph_ex.configs._option_base import OptionValue, IntRangeValue, StrOptionValue, IntListValue
 from npugraph_ex.configs._option_base import NpuBaseConfig
 
@@ -37,6 +39,9 @@ class _AclGraphExperimentalConfig(NpuBaseConfig):
         self._aclnn_static_shape_kernel_build_dir = StrOptionValue()
         self._aclnn_static_shape_kernel_sym_value_range = IntListValue(None)
         self._aclnn_static_shape_kernel_sym_index = IntRangeValue(0, 0, INT64_MAX)
+        self._super_kernel_optimize = OptionValue(False, [True, False])
+        self._super_kernel_optimize_configs = DictOptionValue(None)
+        self._super_kernel_debug_configs = DictOptionValue(None)
 
         super(_AclGraphExperimentalConfig, self).__init__()
 
@@ -69,6 +74,15 @@ class _AclGraphExperimentalConfig(NpuBaseConfig):
             # whether the value is within the specified range by "_aclnn_static_shape_kernel_sym_value_range".
             local_aclgraph_experimental_options["_aclnn_static_shape_kernel_sym_index"] = \
                 self._aclnn_static_shape_kernel_sym_index.value
+
+        if self._super_kernel_optimize.value == "1":
+            local_aclgraph_experimental_options["_super_kernel_optimize"] = self._super_kernel_optimize.value
+            if self._super_kernel_optimize_configs.value is not None:
+                local_aclgraph_experimental_options[
+                    "_super_kernel_optimize_configs"] = self._super_kernel_optimize_configs.value
+            if self._super_kernel_debug_configs.value is not None:
+                local_aclgraph_experimental_options[
+                    "_super_kernel_debug_configs"] = self._super_kernel_debug_configs.value
 
         return local_aclgraph_experimental_options, global_aclgraph_experimental_options
 
