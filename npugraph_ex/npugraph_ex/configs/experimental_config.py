@@ -1,9 +1,7 @@
 __all__ = []
 
 
-from ._option_base import OptionValue, IntRangeValue, StrOptionValue, IntListValue, DictOptionValue
-from ._option_base import NpuBaseConfig
-from npugraph_ex.configs._option_base import OptionValue, IntRangeValue, StrOptionValue, IntListValue
+from npugraph_ex.configs._option_base import OptionValue, IntRangeValue, StrOptionValue, IntListValue, DictOptionValue
 from npugraph_ex.configs._option_base import NpuBaseConfig
 
 INT64_MAX = 2 ** 63 - 1
