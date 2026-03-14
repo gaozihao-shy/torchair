@@ -1200,7 +1200,6 @@ class AclGraph(object):
         if self.config.get('_super_kernel_optimize', False):
 
             def parse_config(config_str):
-                import ast
                 return ast.literal_eval(config_str) if config_str is not None else None
 
             super_kernel_optimize_configs = parse_config(
