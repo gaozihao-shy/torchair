@@ -22,11 +22,11 @@ def _apply_pattern_passes(graph_module: torch.fx.GraphModule, example_inputs=Non
         return
 
     # Register pattern replacement rules
-    _register_addrmsnormdynamicquant_pattern(pattern_pass_manager)
-    _register_addrmsnormdynamicquant_pattern2(pattern_pass_manager)
-    _register_addrmsnormcast_pattern(pattern_pass_manager)
-    _register_batchmatmultranspose_patterns(pattern_pass_manager)
-    _register_addrmsnormquant_patterns(pattern_pass_manager)
+    # _register_addrmsnormdynamicquant_pattern(pattern_pass_manager)
+    # _register_addrmsnormdynamicquant_pattern2(pattern_pass_manager)
+    # _register_addrmsnormcast_pattern(pattern_pass_manager)
+    # _register_batchmatmultranspose_patterns(pattern_pass_manager)
+    # _register_addrmsnormquant_patterns(pattern_pass_manager)
 
     # Set stream labels for all nodes before pattern pass
     add_stream_label_to_node_meta(graph_module)
