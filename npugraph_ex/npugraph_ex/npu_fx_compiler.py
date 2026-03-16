@@ -630,7 +630,7 @@ def compile_fx(gm, example_inputs: List[torch.Tensor] = None, options: dict = No
     Args:
         gm (torch.fx.GraphModule): The FX graph module to compile.
         example_inputs (List[torch.Tensor]): Example inputs for compilation.
-        options: torch.compile backend options.
+        options (dict, optional): torch.compile options. Defaults to None.
 
     Returns:
         _CompiledFxGraph: Runner wrapping the compiled graph.
