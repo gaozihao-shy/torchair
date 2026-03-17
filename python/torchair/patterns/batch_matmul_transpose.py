@@ -209,7 +209,8 @@ def _register_pattern_for_bmm_transpose(
             replace_fn=replace_fn,
             example_inputs=(input_tensor(), input_tensor()),
             extra_check=_pattern_extra_check,
-            search_fn_pattern=build_search_pattern()
+            search_fn_pattern=build_search_pattern(),
+            skip_duplicates=True
         )
 
 
