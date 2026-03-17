@@ -19,7 +19,7 @@ npugraph\_ex提供**Stream级核数配置**，用户可按实际情况配置最�
 
 -   仅支持对Ascend C算子控核；对于非Ascend C算子暂不支持控核，并且micro batch多流并行场景下存在卡死可能或其他影响，不推荐使用本功能。
     -   通信类算子仅支持对AI Vector算子控核。
-    -   对于支持[静态Kernel编译功能](../basic/static_kernel_compile.md)的算子，在静态kernel和控核功能同时开启的情况下，优先保证控核功能生效，静态kernel功能将失效。
+    -   对于支持[静态Kernel编译功能](../basic/static_kernel_compile.md)的算子，在CANN包版本小于等于8.5.0时，在静态kernel和控核功能同时开启的情况下，优先保证控核功能生效，静态kernel功能将失效。
     -   主要适用于micro batch多流并行，如果存在不支持控核的算子，可能会影响多流并行效果。
     -   不支持多线程并发设置同一条流上的控核数，无法保证算子执行时的控核生效值。
 
