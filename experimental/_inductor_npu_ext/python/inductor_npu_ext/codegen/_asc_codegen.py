@@ -1,10 +1,12 @@
 import itertools
+import os
 
 from typing import Dict
 from torch._inductor.codegen.common import IndentedBuffer
 from inductor_npu_ext.common.asc_graph import FusedASCGraph
 from inductor_npu_ext.common.debug import save_asserts
 from inductor_npu_ext.common.utils import load_autofuser
+from inductor_npu_ext import config as ext_config
 
 
 class KernelArg:
@@ -66,6 +68,8 @@ def PythonMod(x, y):
 
 
 def codegen_cpp_wrapper(graph: FusedASCGraph):
+    enable_taskqueue = getattr(ext_config, "_enable_taskqueue", False) and not ext_config._debugging_host_only
+
     wrapper = IndentedBuffer()
     inputs = [TensorArg(f"asc_input{v}") for v in range(len(graph.inputs))]
     outputs = [TensorArg(f"asc_output{v}") for v in range(len(graph.outputs))]
@@ -91,6 +95,8 @@ def codegen_cpp_wrapper(graph: FusedASCGraph):
     for in_arg, out_name in zip(inputs + outputs, graph.inputs_outer + graph.outputs_outer):
         buffer_assign += f'\n    auto *{in_arg.name} = {out_name};'
         buffer_assign += f'\n    DLOG() << "{in_arg.name}: " << {in_arg.name} << std::endl;'
+    # One more indent when buffer_assign is emitted inside the TaskQueue lambda
+    buffer_assign_in_lambda = buffer_assign.replace('\n    ', '\n        ')
 
     tiling_args = [v.name for v in symbol_args]
     tiling_signature = [v.signature for v in symbol_args]
@@ -184,7 +190,10 @@ extern "C" int init(const char *kernel_file) {{
     initialized = true;
     return 0;
 }}
+''')
 
+    if not enable_taskqueue:
+        wrapper.splice(f'''
 extern "C" int wrapper({signature}) {{
     uint32_t workspace_size = default_workspace_size;
     uint32_t block_dim = default_block_dim;
@@ -234,6 +243,80 @@ extern "C" int wrapper({signature}) {{
     if (result != 0) {{
         std::cerr << "{graph.name} kernel launch failed" << std::endl;
         return -1;
+    }}
+    return 0;
+}}
+    ''')
+    else:
+        # TaskQueue: get current_stream in *calling* thread and capture in lambda so kernel
+        # runs on the same stream the caller expects (sync works). Tiling stays inside lambda.
+        wrapper.splice(f'''
+extern "C" int wrapper({signature}) {{
+    if (tiling_fn == nullptr || launch_fn == nullptr) {{
+        if (tiling_fn == nullptr) std::cerr << "[WRAPPER_TQ] {graph.name} tiling func null" << std::endl;
+        if (launch_fn == nullptr) std::cerr << "[WRAPPER_TQ] {graph.name} launch func null" << std::endl;
+        return -1;
+    }}
+
+    void *current_stream = GetStream(stream);
+    if (current_stream == nullptr) {{
+        std::cerr << "[WRAPPER_TQ] {graph.name} GetStream failed in wrapper thread" << std::endl;
+        return -1;
+    }}
+    if (std::getenv("INDUCTOR_NPU_EXT_TASKQUEUE_DEBUG") != nullptr) {{
+        std::cerr << "[WRAPPER_TQ] {graph.name} wrapper enter stream=" << current_stream << std::endl;
+    }}
+
+    auto launch_call = [=]() -> int {{
+        if (std::getenv("INDUCTOR_NPU_EXT_TASKQUEUE_DEBUG") != nullptr) {{
+            std::cerr << "[WRAPPER_TQ] {graph.name} lambda exec start stream=" << current_stream << std::endl;
+        }}
+
+        uint32_t workspace_size = default_workspace_size;
+        uint32_t block_dim = default_block_dim;
+        {tiling_dtype} tiling_data = default_tiling_data;
+        if (!static_tiling) {{
+            int64_t tiling_result = tiling_fn({', '.join(tiling_args + ["&tiling_data", "&workspace_size", "&block_dim", "nullptr"])});
+            if (tiling_result != 0) {{
+                std::cerr << "[WRAPPER_TQ] {graph.name} tiling failed in lambda" << std::endl;
+                return -1;
+            }}
+        }}
+
+        void *workspace = nullptr;
+        if (workspace_size > 0) {{
+            workspace = MallocWorkspace(workspace_size, current_stream);
+            if (workspace == nullptr) {{
+                std::cerr << "[WRAPPER_TQ] {graph.name} malloc workspace failed" << std::endl;
+                return -1;
+            }}
+        }}
+        DLOG() << "Launch args for {graph.name}: block_dim=" << block_dim << " stream=" << current_stream << " workspace_size=" << workspace_size << std::endl;
+        DLOG() << "workspace: " << workspace << std::endl;
+
+        {buffer_assign_in_lambda}
+
+        int64_t inner_result = launch_fn({', '.join(["block_dim", "current_stream"] + launch_args + ["&tiling_data"])});
+        if (workspace != nullptr) {{
+            FreeWorkspace(workspace);
+        }}
+        if (std::getenv("INDUCTOR_NPU_EXT_TASKQUEUE_DEBUG") != nullptr) {{
+            std::cerr << "[WRAPPER_TQ] {graph.name} lambda exec end result=" << inner_result << std::endl;
+        }}
+        if (inner_result != 0) {{
+            std::cerr << "[WRAPPER_TQ] {graph.name} launch failed" << std::endl;
+            return -1;
+        }}
+        return 0;
+    }};
+
+    if (std::getenv("INDUCTOR_NPU_EXT_TASKQUEUE_DEBUG") != nullptr) {{
+        std::cerr << "[WRAPPER_TQ] {graph.name} before OpCommand.Run()" << std::endl;
+    }}
+    at_npu::native::OpCommand cmd;
+    cmd.Name("{graph.name}").SetCustomHandler(launch_call).Run();
+    if (std::getenv("INDUCTOR_NPU_EXT_TASKQUEUE_DEBUG") != nullptr) {{
+        std::cerr << "[WRAPPER_TQ] {graph.name} after OpCommand.Run()" << std::endl;
     }}
     return 0;
 }}
