@@ -40,6 +40,11 @@ def codegen_cpp_source(kernel_spec: FusedKernelSpec, kernel_path: str, lib_dir: 
     #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
     ''')
 
+    if config._enable_taskqueue and not config._debugging_host_only:
+        wrapper.splice('''
+    #include "torch_npu/csrc/framework/OpCommand.h"
+    ''')
+
     wrapper.splice(kernel_spec.tiling_def)
     wrapper.splice("""
     const static bool debug = std::getenv("TORCH_COMPILE_DEBUG") != nullptr;
