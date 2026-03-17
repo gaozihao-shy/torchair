@@ -16,32 +16,36 @@ class CompilerConfig(NpuBaseConfig):
     """Set CompilerConfig configuration"""
 
     def __init__(self):
-        self.debug = _DebugConfig()
-        self.dump_config = _DataDumpConfig()
-        self.experimental_config = _ExperimentalConfig()
-        self.aclgraph_config = _AclGraphConfig()
-        self.npugraphex_config = _NpuGraphExConfig()
+        self.force_eager: bool = False
+        self.use_graph_pool = None
+        self.reuse_graph_pool_in_same_fx: bool = True
+        self.capture_limit: int = 64
+        self.clone_input: bool = True
+        self.clone_output: bool = False
+        self.static_kernel_compile: bool = False
+        self.frozen_parameter: bool = False
+        self.remove_noop_ops: bool = True
+        self.remove_cat_ops: bool = True
+        self.inplace_pass: bool = True
+        self.input_inplace_pass: bool = True
+        self.pattern_fusion_pass: bool = True
+        self.post_grad_custom_pre_pass: Callable = None
+        self.post_grad_custom_post_pass: Callable = None
+        self.dump_tensor_data: bool = False
+        self.data_dump_stage: str = "optimized"
+        self.data_dump_dir: str = "./"
+        self._vllm_aclnn_static_kernel_sym_index: int = 0
+        self._vllm_aclnn_static_kernel_sym_range: list = None
         self.mode = OptionValue("npugraph_ex", ["npugraph_ex"])
-        self.post_grad_custom_pre_pass = CallableValue(None)
-        self.post_grad_custom_post_pass = CallableValue(None)
 
         super(CompilerConfig, self).__init__()
-        self._fixed_attrs.append("post_grad_custom_pre_pass")
-        self._fixed_attrs.append("post_grad_custom_post_pass")
 
-    def __eq__(self, other):
-        if not isinstance(other, CompilerConfig):
-            return False
-        self_dict = dict(_get_all_leaf_properties(self))
-        other_dict = dict(_get_all_leaf_properties(other))
-        return self_dict == other_dict
+
+
 
     def as_dict(self):
         local_options, global_options = super().as_dict()
-        if "post_grad_custom_pre_pass" in local_options.keys():
-            local_options.pop("post_grad_custom_pre_pass")
-        if "post_grad_custom_post_pass" in local_options.keys():
-            local_options.pop("post_grad_custom_post_pass")
+        local_options.update(global_options)
         return local_options, global_options
 
 

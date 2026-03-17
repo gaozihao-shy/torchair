@@ -310,7 +310,7 @@ def _optimize_fx(graph_module: torch.fx.GraphModule, config: CompilerConfig, obs
                      "post_grad_custom_pre_pass",
                                enable_log=True)
 
-    if config.experimental_config.remove_noop_ops:
+    if config.remove_noop_ops:
         observer.apply_gm_pass(_optimize_noop_ops, "optimize_noop_ops")
 
     from npugraph_ex.patterns._recover_view_inplace_pattern import recover_view_inplace_pattern
@@ -609,10 +609,10 @@ class _NpuFxCompiler:
         # optimize different concrete graph for ge or acl.
         concrete_graph.optimize_graph_without_runtime(*example_inputs, observer=observer, aot_gm=gm)
 
-        if self.config.debug.run_eagerly:
-            logger.warning(f'When debug.run_eagerly=True is enabled, '
+        if self.config.force_eager:
+            logger.warning(f'When force_eager=True is enabled, '
                            'the graph FALLS BACK to EAGER execution. Once running finished, please make sure to disable '
-                           'the debug.run_eagerly=True config to ensure that the graph is compiled and executed.')
+                           'the force_eager=True config to ensure that the graph is compiled and executed.')
             if not graph.fx_graph:
                 raise RuntimeError('When using debug.run_eagerly=True, the FX graph should not be None.')
 

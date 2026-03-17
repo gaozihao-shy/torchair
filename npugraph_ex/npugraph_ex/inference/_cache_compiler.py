@@ -416,7 +416,7 @@ class ModelCacheSaver:
         self.name = self.compiled_model.name
         extend_config = {}
 
-        if config.experimental_config.aclgraph._aclnn_static_shape_kernel:
+        if config.static_kernel_compile:
             import torch_npu
             extend_config["_aclnn_static_shape_kernel.use_cache_compile"] = "1"
             extend_config["_aclnn_static_shape_kernel.cann_version"] = torch_npu.npu.utils.get_cann_version()
