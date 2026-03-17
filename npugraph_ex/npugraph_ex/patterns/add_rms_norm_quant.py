@@ -96,7 +96,9 @@ def _register_addrmsnormquant_pattern(pattern_pass_manager, div_mode):
 
     def replace_fn(x1, x2, gamma, scales, zero_points, epsilon, _):
         # output dtype only supports INT8, axis currently only supports -1, passing other values will not take effect
-        y1, _, x_out = torch.ops.npu.npu_add_rms_norm_quant.default(x1, x2, gamma, scales, zero_points, axis=-1, epsilon=epsilon)
+        res = torch.ops.npu.npu_add_rms_norm_quant.default(x1, x2, gamma, scales, zero_points, axis=-1, epsilon=epsilon)
+        y1 = res[0]
+        x_out = res[2]
         return y1, x_out
 
     fake_mode = FakeTensorMode()
@@ -129,7 +131,9 @@ def _register_addrmsnormquant_pattern_default(pattern_pass_manager, div_mode):
 
     def replace_fn(x1, x2, gamma, scales, zero_points, _):
         # output dtype only supports INT8, axis currently only supports -1, passing other values will not take effect
-        y1, _, x_out = torch.ops.npu.npu_add_rms_norm_quant.default(x1, x2, gamma, scales, zero_points, axis=-1)
+        res = torch.ops.npu.npu_add_rms_norm_quant.default(x1, x2, gamma, scales, zero_points, axis=-1)
+        y1 = res[0]
+        x_out = res[2]
         return y1, x_out
 
     fake_mode = FakeTensorMode()
@@ -158,7 +162,8 @@ def _register_addrmsnormquant_pattern_no_xout(pattern_pass_manager, div_mode):
 
     def replace_fn_no_xout_with_epsilon(x1, x2, gamma, scales, zero_points, epsilon, dtype):
         # output dtype only supports INT8, axis currently only supports -1, passing other values will not take effect
-        y1, _, _ = torch.ops.npu.npu_add_rms_norm_quant.default(x1, x2, gamma, scales, zero_points, axis=-1, epsilon=epsilon)
+        res = torch.ops.npu.npu_add_rms_norm_quant.default(x1, x2, gamma, scales, zero_points, axis=-1, epsilon=epsilon)
+        y1 = res[0]
         return y1
     
     def search_fn_no_xout(x1, x2, gamma, scales, zero_points, dtype):
@@ -166,7 +171,8 @@ def _register_addrmsnormquant_pattern_no_xout(pattern_pass_manager, div_mode):
 
     def replace_fn_no_xout(x1, x2, gamma, scales, zero_points, dtype):
         # output dtype only supports INT8, axis currently only supports -1, passing other values will not take effect
-        y1, _, _ = torch.ops.npu.npu_add_rms_norm_quant.default(x1, x2, gamma, scales, zero_points, axis=-1)
+        res = torch.ops.npu.npu_add_rms_norm_quant.default(x1, x2, gamma, scales, zero_points, axis=-1)
+        y1 = res[0]
         return y1
 
     def _build_search_pattern(with_epsilon=False):
