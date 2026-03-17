@@ -264,14 +264,14 @@ class AclConcreteGraph(ConcreteGraphBase):
         _wrap_eliminate_dead_code()
         observer.dump_gm(self.fx_graph, "graph_after_eliminate_dead_code")
 
-        if not self.config.debug.aclgraph.disable_reinplace_inplaceable_ops_pass:
+        if not self.config.inplace_pass:
             logger.debug("Start to process reinplace inplaceable ops fx pass for graph: %s", self.fx_graph_name)
             from npugraph_ex._acl_concrete_graph.graph_pass import _reinplace_inplaceable_ops_pass
             _reinplace_inplaceable_ops_pass(self.fx_graph, multi_stream_enabled, *sample_args)
             observer.dump_gm(self.fx_graph, "graph_after_reinplace_inplaceable_ops_pass")
 
         # Note: this will modify mutated input ops in fx graph, should be executed LAST.
-        if not self.config.debug.aclgraph.disable_reinplace_input_mutated_ops_pass:
+        if not self.config.input_inplace_pass:
             logger.debug("Start to process reinplace input mutated ops fx pass for graph: %s", self.fx_graph_name)
             from npugraph_ex._acl_concrete_graph.graph_pass import _reinplace_input_mutated_ops
             _reinplace_input_mutated_ops(self.fx_graph)
@@ -502,7 +502,7 @@ class AclConcreteGraph(ConcreteGraphBase):
         for k, v in configs.items():
             init_code.writeline(f'compile_configs["{k}"] = "{v}"')
 
-        if self.config.experimental_config.aclgraph._aclnn_static_shape_kernel and extend_config:
+        if self.config.static_kernel_compile and extend_config:
             for k, v in extend_config.items():
                 init_code.writeline(f'compile_configs["{k}"] = "{v}"')
             init_code.splice(f'''

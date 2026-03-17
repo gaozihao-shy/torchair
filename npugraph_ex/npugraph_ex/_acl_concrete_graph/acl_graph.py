@@ -803,7 +803,7 @@ class AclGraph(object):
         # members for run eagerly X static kernel
         if self.config.get('run_eagerly', '0') == '1' and self.config.get('_aclnn_static_shape_kernel', '0') == '1':
             self.compiled_shape = set()
-            self.checked_sym_index = ast.literal_eval(self.config.get('_aclnn_static_shape_kernel_sym_index', '0'))
+            self.checked_sym_index = ast.literal_eval(self.config.get('_vllm_aclnn_static_kernel_sym_index', '0'))
             self.checked_sym_value_range = ast.literal_eval(self.config.get('_aclnn_static_shape_kernel_sym_value_range', 'None'))
             self.sym_input_index = ast.literal_eval(self.config.get('sym_input_index', '[]'))
             self.sym_input_name = [f"input_{idx}" for idx in self.sym_input_index]

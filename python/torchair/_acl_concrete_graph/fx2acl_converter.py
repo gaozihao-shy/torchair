@@ -271,7 +271,7 @@ class AclConcreteGraph(ConcreteGraphBase):
             observer.dump_gm(self.fx_graph, "graph_after_reinplace_inplaceable_ops_pass")
 
         # Note: this will modify mutated input ops in fx graph, should be executed LAST.
-        if not self.config.debug.aclgraph.disable_reinplace_input_mutated_ops_pass:
+        if not self.config.input_inplace_pass:
             logger.debug("Start to process reinplace input mutated ops fx pass for graph: %s", self.fx_graph_name)
             from torchair._acl_concrete_graph.graph_pass import _reinplace_input_mutated_ops
             _reinplace_input_mutated_ops(self.fx_graph)
