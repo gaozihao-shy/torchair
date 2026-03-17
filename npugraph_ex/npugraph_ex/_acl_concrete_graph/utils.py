@@ -7,6 +7,8 @@ import weakref
 import sys
 import operator
 import os
+import subprocess
+from pathlib import Path
 
 import torch
 from torch.types import Device, Number
@@ -495,3 +497,28 @@ def insert_save_npugraph_tensor(gm: torch.fx.GraphModule, configs):
 
     gm.recompile()
     return gm
+
+
+def run_deadlock_check(input_json_path):
+    logger.debug("start run deadlock check")
+    current_dir = Path(__file__).resolve().parent
+    script_path = current_dir / "deadlock_check.py"
+
+    if not script_path.exists():
+        raise FileNotFoundError(f"can not find script file: {script_path}")
+
+    command = [
+        sys.executable,
+        str(script_path),
+        str(input_json_path),
+        "-o", "output.json",
+        "--aivec-total", "48",
+        "--merge-gap", "0.0"
+    ]
+
+    try:
+        subprocess.run(command, check=True)
+        logger.debug("deadlock check finish")
+    except subprocess.CalledProcessError as e:
+        logger.debug(f"run deadlock check failed, error code: {e.returncode}")
+        raise e
