@@ -17,6 +17,8 @@ from torch._dynamo.exc import Unsupported
 from torch._dynamo.variables.lists import TupleVariable
 from torch._dynamo.variables.nn_module import NNModuleVariable
 from .adjust_implicit_decomposition import adjust_implicit_decomposition
+from .op_never_timeout import _patch_set_op_timeout_ms
+import torch_npu
 
 
 aten = torch.ops.aten
@@ -440,6 +442,8 @@ def npu_patch_register_fast_op_impl():
         return FAST_OP_IMPLEMENTATIONS
     _subclasses_fake_tensor.get_fast_op_impls = new_get_fast_op_impls
 
+def patch_set_op_timeout_ms():
+    torch_npu.npu.set_op_timeout_ms = _patch_set_op_timeout_ms
 
 @run_once
 def add_npu_patch(decompositions, compiler_config):
