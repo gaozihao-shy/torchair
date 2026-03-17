@@ -2135,7 +2135,9 @@ class AclgraphTest(unittest.TestCase):
             return y_out, x_out
 
         def replace_fn(x1, x2, gamma, scales, zero_points, epsilon, _):
-            y1, _, x_out = torch.ops.npu.npu_add_rms_norm_quant.default(x1, x2, gamma, scales, zero_points, axis=-1, epsilon=epsilon)
+            res = torch.ops.npu.npu_add_rms_norm_quant.default(x1, x2, gamma, scales, zero_points, axis=-1, epsilon=epsilon)
+            y1 = res[0]
+            x_out = res[2]
             return y1, x_out
 
         fake_mode = FakeTensorMode()
