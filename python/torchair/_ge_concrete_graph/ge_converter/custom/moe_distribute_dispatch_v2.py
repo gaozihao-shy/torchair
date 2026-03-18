@@ -44,16 +44,20 @@ def convert_npu_moe_distribute_dispatch_v2(
         expand_scales: Tensor
 
     if x_dtype is not None:
+        original_x_shape = x.desc.shape
         x = ge.Bitcast(x, type=torch_dtype_value_to_ge_type(x_dtype))
         x.desc.dtype = torch_dtype_value_to_ge_proto_type(x_dtype)
+        x.desc.shape = original_x_shape
     if scales_dtype is not None:
+        original_scales_shape = scales.desc.shape
         scales = ge.Bitcast(scales, type=torch_dtype_value_to_ge_type(scales_dtype))
         scales.desc.dtype = torch_dtype_value_to_ge_proto_type(scales_dtype)
+        scales.desc.shape = original_scales_shape
 
     expand_x_dtype = DataType.DT_INT8
     if quant_mode == 0:
         expand_x_dtype = x.dtype
-    elif y_dtype is not None:
+    if y_dtype is not None:
         expand_x_dtype = torch_dtype_value_to_ge_type(y_dtype)
 
     (expand_x, dynamic_scales, expand_idx, expert_token_nums, ep_recv_count, tp_recv_count, expand_scales) = \
@@ -83,14 +87,30 @@ def convert_npu_moe_distribute_dispatch_v2(
                                    const_expert_num=const_expert_num,
                                    y_dtype=expand_x_dtype)
 
-    expand_x.desc.dtype = ge_dtype_to_ge_proto_dtype(expand_x_dtype)
+    if y_dtype == 296 or y_dtype == 297:
+        dim_num = x.rank
+        bit_shape = []
+        for _ in range(dim_num - 1):
+            bit_shape.append(1)
+        bit_shape.append(2)
+        div_x2 = ge.Cast(ge.Const(bit_shape), dst_type = DataType.DT_INT32)
+        y_shape_int4 = ge.Shape(expand_x)
+        y_shape_uint8 = ge.Div(y_shape_int4, div_x2)
+        y_shape_int4_2bit = ge.ConcatV2([y_shape_uint8, ge.Cast(ge.Const([2]), dst_type = DataType.DT_INT32)],
+                                        concat_dim = 0, N = 2)
+        expand_x = ge.Bitcast(ge.Reshape(expand_x, y_shape_int4_2bit), type = DataType.DT_UINT8)
+        expand_x = ge.Reshape(expand_x, y_shape_uint8)
+    else:
+        expand_x.desc.dtype = ge_dtype_to_ge_proto_dtype(expand_x_dtype)
 
-    dynamic_scales_dtype = DataType.DT_FLOAT
-    if quant_mode == 0:
-        if x.dtype not in (DataType.DT_FLOAT16, DataType.DT_BF16) and scales is not None:
-            dynamic_scales_dtype = scales.dtype
+    if (quant_mode == 0) and (x.dtype not in (DataType.DT_FLOAT16, DataType.DT_BF16) and scales is not None):
+        dynamic_scales_dtype.desc.dtype = scales.desc.dtype
     elif quant_mode == 4:
         dynamic_scales_dtype = DataType.DT_FLOAT8_E8M0
-    dynamic_scales.desc.dtype = ge_dtype_to_ge_proto_dtype(dynamic_scales_dtype)
+        dynamic_scales.desc.dtype = ge_dtype_to_ge_proto_dtype(dynamic_scales_dtype)
+    else:
+        dynamic_scales_dtype = DataType.DT_FLOAT
+        dynamic_scales.desc.dtype = ge_dtype_to_ge_proto_dtype(dynamic_scales_dtype)
+        
     dispatch_results = DispatchResults(expand_x, dynamic_scales, expand_idx, expert_token_nums, ep_recv_count, tp_recv_count, expand_scales)
     return dispatch_results
