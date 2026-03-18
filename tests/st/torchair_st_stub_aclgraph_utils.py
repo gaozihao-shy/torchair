@@ -183,8 +183,8 @@ class StubStream:
 
     def __new__(cls, device=None, priority=0, **kwargs):
         stream_id = f"stream{cls._counter}"
-        cls._counter += 1
-        logger.debug('[Stub] new stub class Stream %s.', stream_id)
+        #cls._counter += 1
+        #logger.debug('[Stub] new stub class Stream %s.', stream_id)
         return super().__new__(cls)
 
     def __init__(self, device=None, priority=0, **kwargs) -> None:
@@ -201,6 +201,12 @@ class StubStream:
 
     def synchronize(self, event=None):
         logger.debug('[Stub] run stub API Stream::synchronize.')
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        pass
 
         
 class StubStreams:
