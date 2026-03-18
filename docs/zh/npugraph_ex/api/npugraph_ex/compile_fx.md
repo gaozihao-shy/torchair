@@ -2,24 +2,26 @@
 
 ## 功能说明
 
-获取能够在NPU上运行的图编译器，可以将获取的图编译器传入自定义的后端中，以实现用户自定义的特性。
+返回编译后的可执行图对象，可直接调用执行推理。
 
 ## 函数原型
 
 ```python
-compile_fx(options: dict = None)
+compile_fx(gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor] = None, options: dict = None)
 ```
 
 ## 参数说明
 
 |**参数**|**输入/输出**|**说明**|
 |--|--|--|
+|gm|输入|表示AOT（Ahead-of-Time）编译后的GraphModule类对象，gm.graph为其FX图。|
+|example_inputs|输入|模型的示例输入张量。|
 |options|输入|模型编译的功能配置项。|
 
 
 ## 返回值说明
 
-返回NpuFxCompiler。
+返回编译后的可执行图对象（`_CompiledFxGraph`）。
 
 ## 约束说明
 
@@ -48,14 +50,17 @@ class Model(torch.nn.Module):
         x = x + y
         return x
 
+# 构建自定义的compiler
+def custom_compiler(gm: torch.fx.GraphModule, example_inputs):
+    compiled_graph = torch.npu.npugraph_ex.compile_fx(gm, example_inputs)
+    return compiled_graph
+
 # 构建自定义的backend
 def custom_backend(gm: torch.fx.GraphModule, example_inputs):
-    compiler = torch.npu.npugraph_ex.compile_fx()
-    return aot_module_simplified(gm, example_inputs, fw_compiler=compiler)
+    return aot_module_simplified(gm, example_inputs, fw_compiler=custom_compiler)
                         
 x = torch.ones([2, 2], dtype=torch.int32).npu()
 y = torch.ones([2, 2], dtype=torch.int32).npu()
 model = torch.compile(Model().npu(), backend=custom_backend, fullgraph=True, dynamic=False)
 ret = model(x, y)
 ```
-
