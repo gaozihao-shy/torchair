@@ -2,6 +2,8 @@ from torchair._ge_concrete_graph.ge_converter.converter_utils import *
 from torchair.ge._ge_graph import Tensor, TensorSpec, DataType, torch_dtype_value_to_ge_type, \
 torch_dtype_value_to_ge_proto_type, _ge_dtype_to_ge_proto_dtype
 
+ALL_TO_ALL_AXES_SUPPORT_LIST = [(-1, -2)]
+
 WORLD_SIZE_SUPPORT_LIST = [2, 4, 8, 16]
 
 X_DTYPE_SUPPORT_LIST = {
@@ -69,6 +71,10 @@ def convert_npu_quant_matmul_all_to_all(
 
     if all2all_axes is None:
         all2all_axes = [-1, -2]
+    if not isinstance(all2all_axes, list):
+        raise RuntimeError(f"all2all_axes must be list type, but got {type(all2all_axes).__name__}")
+    elif tuple(all2all_axes) not in ALL_TO_ALL_AXES_SUPPORT_LIST:
+        raise RuntimeError(f"all2all_axes must be in {str(ALL_TO_ALL_AXES_SUPPORT_LIST)}, but got {all2all_axes}")
 
     if world_size not in WORLD_SIZE_SUPPORT_LIST:
         raise RuntimeError(f"world_size only supports value in {WORLD_SIZE_SUPPORT_LIST}, but got {world_size}.")
