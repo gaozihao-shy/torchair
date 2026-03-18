@@ -228,16 +228,16 @@ class AclConcreteGraph(ConcreteGraphBase):
         """
         from npugraph_ex._utils.graph_utils import _compare_fx_graphs
         logger.debug('begin graph optimization for graph: %s', id(self.fx_graph.graph))
-        if self.config.aclgraph_config.use_custom_pool is not None:
+        if self.config.use_custom_pool is not None:
             # When a custom memory pool is provided by the user, avoid reusing it within the same FX graph
             # or across multiple FX graphs. Enabling reuse would lead to stale storage persisting across
             # different FX graphs, creating a maintenance nightmare. Specifically, outputs that remain alive
             # after a graph replay can be passed to a user via an aclgraph captured from another FX context,
             # which will cause unpredictable errors. Reusing inputs is safe because they are no longer alive
             # by the time a subsequent aclgraph executes.
-            self.config.debug.aclgraph.disable_mempool_reuse_in_same_fx = True
+            self.config.disable_mempool_reuse_in_same_fx = True
 
-        if self.config.debug.aclgraph.remove_cat_ops:
+        if self.config.remove_cat_ops:
             from npugraph_ex._acl_concrete_graph.cat_optimization import optimize_cat_with_out_tensor
             optimize_cat_with_out_tensor(self.fx_graph)
             observer.dump_gm(self.fx_graph, "graph_after_remove_cat_ops")
@@ -295,8 +295,6 @@ class AclConcreteGraph(ConcreteGraphBase):
             after_node_info = _get_node_info(self.fx_graph.graph.nodes)
             _compare_fx_graphs(before_node_info, after_node_info, "all npugraph_ex pass")
 
-        if self.config.debug.graph_dump.enabled:
-            self.dump(self.config.debug.graph_dump.full_path(f"dynamo_optimized_{self.fx_graph_name}"))
         # get info for get_unupdated_input_fn and get_updated_ops_fn from fx_graph
         from npugraph_ex._acl_concrete_graph.acl_graph import get_unupdated_sym_input_index, get_updated_ops_rulers_param
         self._aclgraph_cache_info.unupdated_sym_input_index = \
@@ -311,8 +309,8 @@ class AclConcreteGraph(ConcreteGraphBase):
         sgm = SerializableGraphModule(self.fx_graph)
         self._serialized_gm = sgm.convert_to_bytes()
 
-        if self.config.dump_config.enable_dump.value == '1' and \
-            self.config.dump_config.data_dump_stage.value == "optimized":
+        if self.config.dump_tensor_data and \
+            self.config.data_dump_stage.value == "optimized":
             insert_save_npugraph_tensor(self.fx_graph, configs)
 
         self._fx_forward = self._codegen_fx_forward(self.fx_graph, self.fx_graph.code,

@@ -39,7 +39,7 @@ def compile_static_kernel(fx_func, *args, use_cache_compile=None, cached_cann_ve
     else:
         warn_msg = ("The current version now supports caching run packages from static kernel compilation, "
                     "it is recommended to delete the compilation cache and recompile "
-                    "when you use `torch.npu.npugraph_ex.inference.cache_compile` and do not use debug.run_eagerly=True.")
+                    "when you use `torch.npu.npugraph_ex.inference.cache_compile` and do not use force_eager=True.")
         warnings.warn(warn_msg)
         warnings.filterwarnings("ignore", message=warn_msg)
         _compile_static_kernel(fx_func, *args, build_dir=build_dir, **kwargs)

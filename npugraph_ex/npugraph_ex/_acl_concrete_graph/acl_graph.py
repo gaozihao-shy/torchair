@@ -993,7 +993,7 @@ class AclGraph(object):
                        f"This may lead to program error: The resources are insufficient. " \
                        f"The current static_capture_size_limit " \
                        f"is {self.config.get('static_capture_size_limit', '-1')}. If recapture are expected, " \
-                       f"consider increasing debug.aclgraph.static_capture_size_limit to an appropriate value."
+                       f"consider increasing static_capture_size_limit to an appropriate value."
             warnings.warn(warn_msg)
             logger.warning(warn_msg)
             self._fallback_to_eager = True
@@ -1325,7 +1325,7 @@ class AclGraph(object):
                         and self.config["disable_mempool_reuse_in_same_fx"] == "1"
         if disable_reuse:
             # When no mempool reuse in same fx, the retained outputs no need to reconstruct.
-            logger.debug('When config.debug.aclgraph.disable_mempool_reuse_in_same_fx is True, '
+            logger.debug('When config.disable_mempool_reuse_in_same_fx is True, '
                          'no mempool reuse in fx_graph %s for graph key{%s}, all the outputs are retained.',
                          self.name, graph_key)
             self.set_stale_storages_ptr_exclude_ref_userinputs(self._graphs_meta[graph_key].retained_outputs, graph_key)
@@ -1387,7 +1387,7 @@ class AclGraph(object):
                        "See https://docs.pytorch.org/docs/main/torch.compiler_cudagraph_trees.html#limitations " \
                        "for more details. To resolve this, you can either: " \
                        "1. Remove the memory retention of all the output tensors in your script; " \
-                       "2. Enable debug option by setting debug.aclgraph.enable_output_clone=True."
+                       "2. Enable debug option by setting enable_output_clone=True."
             warnings.warn(warn_msg)
             warnings.filterwarnings("ignore", message=warn_msg)
 
