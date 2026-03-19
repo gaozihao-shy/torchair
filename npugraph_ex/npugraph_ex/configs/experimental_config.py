@@ -75,10 +75,10 @@ class _AclGraphExperimentalConfig(NpuBaseConfig):
 
         if self._super_kernel_optimize.value == "1":
             local_aclgraph_experimental_options["_super_kernel_optimize"] = self._super_kernel_optimize.value
-            if self._super_kernel_optimize_configs.value is not None:
+            if self._super_kernel_optimize_options.value is not None:
                 local_aclgraph_experimental_options[
                     "_super_kernel_optimize_options"] = self._super_kernel_optimize_options.value
-            if self._super_kernel_debug_configs.value is not None:
+            if self._super_kernel_debug_options.value is not None:
                 local_aclgraph_experimental_options[
                     "_super_kernel_debug_options"] = self._super_kernel_debug_options.value
 
