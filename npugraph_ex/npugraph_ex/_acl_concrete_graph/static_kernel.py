@@ -218,7 +218,7 @@ def _merge_dump_json(gathered_json_dirs: list[Path], result_root: Path) -> Union
     for json_dir in gathered_json_dirs:
         if json_dir is None:
             continue
-        json_files = list(json_dir.rglob("*.json"))
+        json_files = list(json_dir.glob("*.json"))
         if not json_files:
             continue
         for json_file in json_files:
@@ -243,7 +243,12 @@ def _merge_dump_json(gathered_json_dirs: list[Path], result_root: Path) -> Union
                 except Exception as e:
                     warnings.warn(f"failed to copy {json_dir} to {gathered_opcompile_dir}: {e}")
                     return None
-    return gathered_opcompile_dir
+    g_json_files = list(gathered_opcompile_dir.glob("*.json"))
+    if not g_json_files:
+        logger.debug(f"No JSON files in {gathered_opcompile_dir}, skip op_compiler")
+        return None
+    else:
+        return gathered_opcompile_dir
 
 
 def _get_dumpjson_dir_for_opcompile(result_root: Path, compile_cache_dir=False, rank: int = None) -> Union[None, Path]:
@@ -338,7 +343,7 @@ def _find_and_install_run_pkgs(compile_cache_dir, rank: int = None) -> RunPackag
     prefix = _get_log_prefix(rank)
     compile_cache_dir_path = Path(compile_cache_dir)
     run_pkgs_dir = [d for d in compile_cache_dir_path.iterdir() if
-                    d.is_dir() and d.name == "aclnn_static_shape_kernel_outputs"]
+                    d.is_dir() and d.name == "static_kernel_compile_outputs"]
     if len(run_pkgs_dir) == 0:
         return RunPackageStatus.NEED_COMPILE
     ts_outputs_dirs = [d for d in run_pkgs_dir[0].iterdir() if
@@ -553,7 +558,7 @@ def safe_resolve_output_dir(build_dir: str):
     else:
         script_dir = base_dir  # 在同目录生成临时dump的文件夹，用于保存生成的算子信息json
 
-    base_output_dir = script_dir / "aclnn_static_shape_kernel_outputs"
+    base_output_dir = script_dir / "static_kernel_compile_outputs"
     try:
         base_output_dir.mkdir(exist_ok=True)
     except OSError as e:
