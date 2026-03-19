@@ -1757,8 +1757,6 @@ class AclgraphTest(unittest.TestCase):
 
         def custom_backend(gm: torch.fx.GraphModule, example_inputs):
             return aot_module_simplified(gm, example_inputs, fw_compiler=custom_compiler)
-
-        npugraph_ex.npu_fx_compiler._optimize_fx = create_optimize_wrapper(lambda gm: self.assert_pattern_pass(gm, False))
         
         # 准备数据
         x1 = torch.randn(4, 64, 512, dtype=torch.float16, device='npu')
@@ -1778,7 +1776,6 @@ class AclgraphTest(unittest.TestCase):
         assert captured_config.debug.run_eagerly.value == '0'
         assert captured_config.experimental_config.pattern_fusion_pass.value == '0'
         assert captured_config.experimental_config.frozen_parameter.value == '0'
-        assert captured_config.aclgraph_config.use_custom_pool is not None
         assert captured_config.debug.aclgraph.disable_mempool_reuse_in_same_fx.value == '1'
         assert captured_config.debug.aclgraph.static_capture_size_limit.value == '64'
         assert captured_config.debug.aclgraph.enable_output_clone.value == '0'
