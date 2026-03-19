@@ -2,7 +2,7 @@
 
 ## 功能说明
 
-返回编译后的可执行FX图对象，可直接调用执行推理。
+返回编译后的可执行FX图对象，可直接调用执行。
 
 ## 函数原型
 
@@ -63,5 +63,4 @@ x = torch.ones([2, 2], dtype=torch.int32).npu()
 y = torch.ones([2, 2], dtype=torch.int32).npu()
 model = torch.compile(Model().npu(), backend=custom_backend, fullgraph=True, dynamic=False)
 ret = model(x, y)
-print(ret)
 ```
