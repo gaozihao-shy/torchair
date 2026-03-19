@@ -46,11 +46,13 @@ def convert_npu_kv_quant_sparse_flash_attention_pioneer(
     value_dtype: Optional[int] = None,
     meta_outputs: TensorSpec = None,
 ):
+
     import torch_npu
-    if key is not None and key_dtype == torch_npu.hifloat8:
-        key = ge.Bitcast(key, type=DataType.DT_HIFLOAT8)
-    if value is not None and value_dtype == torch_npu.hifloat8:
-        value = ge.Bitcast(value, type=DataType.DT_HIFLOAT8)
+    if hasattr(torch_npu, "hifloat8") and torch_npu.hifloat8 is not None:
+        if key is not None and key_dtype == torch_npu.hifloat8:
+            key = ge.Bitcast(key, type=DataType.DT_HIFLOAT8)
+        if value is not None and value_dtype == torch_npu.hifloat8:
+            value = ge.Bitcast(value, type=DataType.DT_HIFLOAT8)
     return torchair.ge.custom_op(
         "KvQuantSparseFlashAttentionPioneer",
         inputs={"query": query, 
