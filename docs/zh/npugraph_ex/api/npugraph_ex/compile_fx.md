@@ -50,9 +50,7 @@ class Model(torch.nn.Module):
 # 构建自定义的compiler
 def custom_compiler(gm: torch.fx.GraphModule, example_inputs):
     test_options = {
-    "options": {
         "clone_input": False
-        }
     }
     compiled_graph = torch.npu.npugraph_ex.compile_fx(gm, example_inputs, test_options)
     return compiled_graph

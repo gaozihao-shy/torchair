@@ -1701,8 +1701,7 @@ class AclgraphTest(unittest.TestCase):
             return original_get_compiler(config)
 
         # 使用 compile_fx 编译图
-        test_kwargs = {
-            "options": {
+        test_options = {
                 "static_kernel_compile": False,
                 "inplace_pass": False,
                 "input_inplace_pass": False,
@@ -1719,7 +1718,6 @@ class AclgraphTest(unittest.TestCase):
                 "data_dump_stage": "optimized",
                 "data_dump_dir": "./"
             }
-        }
 
         def custom_compiler(gm: torch.fx.GraphModule, example_inputs):
             npugraph_ex.npu_fx_compiler.get_compiler = wrapped_get_compiler
@@ -1727,7 +1725,7 @@ class AclgraphTest(unittest.TestCase):
                 compiled_graph = npugraph_ex.compile_fx(
                     gm,
                     example_inputs,
-                    test_kwargs
+                    test_options
                 )
             finally:
                 npugraph_ex.npu_fx_compiler.get_compiler = original_get_compiler
