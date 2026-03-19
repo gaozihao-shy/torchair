@@ -1206,6 +1206,7 @@ class AclGraph(object):
                 self.config.get('_super_kernel_debug_options')
             )
             self.graph[graph_key].super_kernel_optimize(optimize_options=super_kernel_optimize_options, debug_options=super_kernel_debug_options)
+            logger.info('Success to optimize AclGraph{id: %s} with super kernel.', id(self.graph[graph_key]))
             
         if os.getenv("TORCH_COMPILE_DEBUG", "0") == "1":
             try:

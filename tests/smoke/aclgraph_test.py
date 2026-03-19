@@ -2502,10 +2502,9 @@ class AclgraphTest(unittest.TestCase):
                 super().__init__()
 
             def forward(self, x, y):
-                # torch.add(x,y)
                 torch.npu.super_kernel_scope_begin("sk1")
                 z = torch.add(x, y)
-                torch.npu.super_kernel_scope_end("sk2")
+                torch.npu.super_kernel_scope_end("sk1")
                 return z
 
         npu_config = torchair.CompilerConfig()
@@ -2601,8 +2600,6 @@ def patch_dynamo():
     patch_record_stream()
     patch_variable_builder()
     patch_builtin_variable()
-
-
 
 
 if __name__ == '__main__':
