@@ -2,12 +2,12 @@
 
 ## 功能说明
 
-返回编译后的可执行图对象，可直接调用执行推理。
+返回编译后的可执行FX图对象，可直接调用执行推理。
 
 ## 函数原型
 
 ```python
-compile_fx(gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor] = None, options: dict = None)
+compile_fx(gm, example_inputs=None, options=None)
 ```
 
 ## 参数说明
@@ -15,13 +15,13 @@ compile_fx(gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor] = None, 
 |**参数**|**输入/输出**|**说明**|
 |--|--|--|
 |gm|输入|表示AOT（Ahead-of-Time）编译后的GraphModule类对象，gm.graph为其FX图。|
-|example_inputs|输入|模型的示例输入张量。|
+|example_inputs|输入|模型的示例输入。|
 |options|输入|模型编译的功能配置项。|
 
 
 ## 返回值说明
 
-返回编译后的可执行图对象（`_CompiledFxGraph`）。
+返回编译后的可执行FX图对象。
 
 ## 约束说明
 
@@ -31,9 +31,6 @@ compile_fx(gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor] = None, 
 - [多流表达功能](../../advanced/multi_stream.md)
 - [AI-Core和Vector-Core限核功能](../../advanced/limit_cores.md)
 - [FX图优化Pass配置功能](../../basic/inplace_pass.md)的input_inplace_pass配置
-
-
-
 
 
 ## 调用示例
@@ -52,7 +49,12 @@ class Model(torch.nn.Module):
 
 # 构建自定义的compiler
 def custom_compiler(gm: torch.fx.GraphModule, example_inputs):
-    compiled_graph = torch.npu.npugraph_ex.compile_fx(gm, example_inputs)
+    test_options = {
+    "options": {
+        "clone_input": False
+        }
+    }
+    compiled_graph = torch.npu.npugraph_ex.compile_fx(gm, example_inputs, test_options)
     return compiled_graph
 
 # 构建自定义的backend
