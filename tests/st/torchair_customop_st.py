@@ -37,6 +37,12 @@ class CustomOpSt(unittest.TestCase):
             self.assertEqual(len(op_def.output_desc), 1)
             self.assertEqual(op_def.output_desc[0].name, 'y')
 
+    def test_custom_with_unregistered(self):
+        with self.assertRaises(RuntimeError) as cm, GeGraph():
+            ge.custom_op('MyOpTestv5', inputs=None, outputs=None)
+
+        self.assertIn(str(cm.exception), "Custom op not find Ascend ir CustomOpUnregistered")
+
     def test_custom_not_change_input(self):
         with GeGraph():
             data1 = raw_ops.Data(index=0, dtype=ge.DataType.DT_FLOAT, placement='CPU', node_name='data1')
