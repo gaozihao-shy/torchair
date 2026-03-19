@@ -670,7 +670,7 @@ def compile_fx(gm: torch.fx.GraphModule, example_inputs: List = None, options: d
         options (dict, optional): torch.compile options. Defaults to None.
 
     Returns:
-        _CompiledFxGraph: Runner wrapping the compiled graph.
+        _CompiledFxGraph: The compiled graph.
     """       
     compiler_config = CompilerConfig()
     _process_kwargs_options(compiler_config, {"options": {} if options is None else options})
