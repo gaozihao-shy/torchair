@@ -41,7 +41,7 @@ class CustomOpSt(unittest.TestCase):
         with self.assertRaises(RuntimeError) as cm, GeGraph():
             ge.custom_op('MyOpTestv5', inputs=None, outputs=None)
 
-        self.assertIn(str(cm.exception), "Custom op not find Ascend ir CustomOpUnregistered")
+        self.assertIn(str(cm.exception), "No AscendIR MyOpTestv5 was found to be registered")
 
     def test_custom_not_change_input(self):
         with GeGraph():

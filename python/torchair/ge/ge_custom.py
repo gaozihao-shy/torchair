@@ -13,9 +13,11 @@ def custom_op(op_type: str, *args, inputs: Optional[Dict[str, Optional[Union['Te
               node_name: Optional[str] = None):
     (status, ge_inputs, ge_outputs, ge_attrs) = _torchair.get_registered_ir_def(op_type)
     if status != "SUCCESS":
-        raise RuntimeError(f"No AscendIR {op_type} was found to be registered. Please make sure the custom op is successfully registered, "
-           f"if you need to check the plog assistance to locate the problem, you can refer to: "
-           f"https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/900beta1/maintenref/envvar/envref_07_0122.html")
+        raise RuntimeError(f"No AscendIR {op_type} was found to be registered. "
+           f"Please make sure the custom op is successfully registered, "
+           f"If you need to view logs to assist in positioning, "
+           f"you can set the environment variable ASCEND_GLOBAL_LOG_LEVEL and ASCEND_PROCESS_LOG_PATH view op registration related logs，"
+           f"For a detailed description of environment variables, please refer to the official website of CANN.")
 
     if len(args) == 0:
         return ge_op(op_type=op_type, inputs=inputs, outputs=outputs, attrs=attrs, node_name=node_name)
