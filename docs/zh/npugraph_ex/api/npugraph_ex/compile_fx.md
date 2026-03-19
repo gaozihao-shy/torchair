@@ -63,4 +63,5 @@ x = torch.ones([2, 2], dtype=torch.int32).npu()
 y = torch.ones([2, 2], dtype=torch.int32).npu()
 model = torch.compile(Model().npu(), backend=custom_backend, fullgraph=True, dynamic=False)
 ret = model(x, y)
+print(ret)
 ```
