@@ -38,8 +38,8 @@ class _AclGraphExperimentalConfig(NpuBaseConfig):
         self._aclnn_static_shape_kernel_sym_value_range = IntListValue(None)
         self._aclnn_static_shape_kernel_sym_index = IntRangeValue(0, 0, INT64_MAX)
         self._super_kernel_optimize = OptionValue(False, [True, False])
-        self._super_kernel_optimize_configs = DictOptionValue(None)
-        self._super_kernel_debug_configs = DictOptionValue(None)
+        self._super_kernel_optimize_options = DictOptionValue(None)
+        self._super_kernel_debug_options = DictOptionValue(None)
 
         super(_AclGraphExperimentalConfig, self).__init__()
 
@@ -77,10 +77,10 @@ class _AclGraphExperimentalConfig(NpuBaseConfig):
             local_aclgraph_experimental_options["_super_kernel_optimize"] = self._super_kernel_optimize.value
             if self._super_kernel_optimize_configs.value is not None:
                 local_aclgraph_experimental_options[
-                    "_super_kernel_optimize_configs"] = self._super_kernel_optimize_configs.value
+                    "_super_kernel_optimize_options"] = self._super_kernel_optimize_options.value
             if self._super_kernel_debug_configs.value is not None:
                 local_aclgraph_experimental_options[
-                    "_super_kernel_debug_configs"] = self._super_kernel_debug_configs.value
+                    "_super_kernel_debug_options"] = self._super_kernel_debug_options.value
 
         return local_aclgraph_experimental_options, global_aclgraph_experimental_options
 
