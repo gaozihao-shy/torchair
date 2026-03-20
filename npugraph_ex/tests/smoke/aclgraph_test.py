@@ -1691,7 +1691,7 @@ class AclgraphTest(unittest.TestCase):
                 return z
 
         model = Module()
-        model_compile = torch.compile(model, backend="npugraph_ex", options = {"static_kernel_compile": True, "super_kernel_optimize": True})
+        model_compile = torch.compile(model, backend="npugraph_ex", options={"static_kernel_compile": True, "super_kernel_optimize": True})
 
         x1 = torch.randn(64, 4, 512, dtype=torch.float16, device='npu')
         x2 = torch.randn(64, 512, 128, dtype=torch.float16, device='npu')

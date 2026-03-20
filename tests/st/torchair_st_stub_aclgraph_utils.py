@@ -70,6 +70,14 @@ def stub_get_deterministic_level():
     logger.debug('[Stub] run stub API get_deterministic_level')
     return 0
 
+def stub_super_kernel_scope_begin(*args):
+    logger.debug('[Stub] run stub super_kernel_scope_begin')
+    pass
+
+def stub_super_kernel_scope_end(*args):
+    logger.debug('[Stub] run stub super_kernel_scope_end')
+    pass
+
 
 def stub_is_initialized(*args):
     logger.debug('[Stub] run stub API _is_initialized')
@@ -381,6 +389,8 @@ class StubNpu:
         self.amp = StubAmp
         self.is_initialized = stub_is_initialized
         self._get_deterministic_level = stub_get_deterministic_level
+        self.super_kernel_scope_begin = stub_super_kernel_scope_begin
+        self.super_kernel_scope_end = stub_super_kernel_scope_end
         self.npu_add_rms_norm = types.SimpleNamespace(
             default=_stub_npu_add_rms_norm_default
         )
