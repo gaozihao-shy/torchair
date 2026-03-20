@@ -25,7 +25,6 @@ import torchair.ops
 import torchair.ge
 import torchair.scope
 
-
 # Dependency library version verification
 protobuf_version = version("protobuf")
 
