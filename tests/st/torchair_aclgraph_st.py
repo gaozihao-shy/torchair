@@ -12,7 +12,6 @@ import _privateuse1_backend
 from torch import fx
 from torch import nn
 from torch.fx import Node, Proxy
-from torch.fx.node import has_side_effect
 import sympy
 
 import torchair
