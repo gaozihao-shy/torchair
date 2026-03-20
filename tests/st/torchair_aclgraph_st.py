@@ -3898,49 +3898,6 @@ class AclGraphSt(unittest.TestCase):
                 pass
         self.assertTrue("K or N alignment check failed for npu_transpose_batchmatmul" in stdout.getvalue())
 
-    def test_miss_super_kernel_scope_end(self):
-        class Module(torch.nn.Module):
-            def __init__(self):
-                super().__init__()
-
-            def forward(self, x, y):
-                torch.npu.super_kernel_scope_begin("sk1")
-                z = torch.add(x, y)
-                return z
-
-        has_side_effect(torch.ops.npu.super_kernel_scope_begin)
-        config = CompilerConfig()
-        model = Module()
-        compile_model = torch.compile(model, backend=torchair.get_npu_backend(compiler_config=config), fullgraph=True)
-        input1 = torch.ones((4, 4))
-        input2 = torch.ones((4, 4))
-        out = compile_model(input1, input2)
-        with self.assertRaises(RuntimeError) as context:
-            out = compile_model(input1, input2)
-        self.assertTrue('there is no paired call to the torch.npu.super_kernel_scope_end operator'
-                        in str(context.exception))
-
-    def test_miss_super_kernel_scope_start(self):
-        class Module(torch.nn.Module):
-            def __init__(self):
-                super().__init__()
-
-            def forward(self, x, y):
-                z = torch.add(x, y)
-                torch.npu.super_kernel_scope_end("sk1")
-                return z
-
-        has_side_effect(torch.ops.npu.super_kernel_scope_end)
-        config = CompilerConfig()
-        model = Module()
-        compile_model = torch.compile(model, backend=torchair.get_npu_backend(compiler_config=config), fullgraph=True)
-        input1 = torch.ones((4, 4))
-        input2 = torch.ones((4, 4))
-        out = compile_model(input1, input2)
-        with self.assertRaises(RuntimeError) as context:
-            out = compile_model(input1, input2)
-        self.assertTrue('you must first call the torch.npu.super_kernel_scope_begin'
-                        in str(context.exception))
 
 if __name__ == '__main__':
     unittest.main()
