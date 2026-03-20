@@ -3914,6 +3914,7 @@ class AclGraphSt(unittest.TestCase):
         compile_model = torch.compile(model, backend=torchair.get_npu_backend(compiler_config=config), fullgraph=True)
         input1 = torch.ones((4, 4))
         input2 = torch.ones((4, 4))
+        out = compile_model(input1, input2)
         with self.assertRaises(RuntimeError) as context:
             out = compile_model(input1, input2)
         self.assertTrue('there is no paired call to the torch.npu.super_kernel_scope_end operator'
@@ -3935,6 +3936,7 @@ class AclGraphSt(unittest.TestCase):
         compile_model = torch.compile(model, backend=torchair.get_npu_backend(compiler_config=config), fullgraph=True)
         input1 = torch.ones((4, 4))
         input2 = torch.ones((4, 4))
+        out = compile_model(input1, input2)
         with self.assertRaises(RuntimeError) as context:
             out = compile_model(input1, input2)
         self.assertTrue('you must first call the torch.npu.super_kernel_scope_begin'
