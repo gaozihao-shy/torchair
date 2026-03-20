@@ -4,6 +4,7 @@ import logging
 import os
 import unittest
 import re
+import io
 from typing import List
 from pathlib import Path
 
@@ -134,15 +135,18 @@ class StreamTest(unittest.TestCase):
                 super().__init__()
 
             def forward(self, in1, in2, in3, in4):
+                stream1 = torch.npu.Stream()
+                stream2 = torch.npu.Stream()
                 ext_event1 = torch.npu.Event()
                 ext_event2 = torch.npu.Event()
+
                 add_result = torch.add(in1, in2)
                 ext_event1.record()
                 ext_event2.record()
-                with torchair.scope.npu_stream_switch('1', 3):
+                with torch.npu.stream(stream1):
                     ext_event1.wait()
                     mm_result1 = torch.mm(in3, in4)
-                    with torchair.scope.npu_stream_switch('2', 3):
+                    with torch.npu.stream(stream2):
                         ext_event2.wait()
                         mm_result2 = torch.mm(in3, in4)
                 return add_result, mm_result1, mm_result2
@@ -193,7 +197,7 @@ class StreamTest(unittest.TestCase):
                 B = A.add(1)
                 # A在secend_stream参与计算，同时主流对A所在内存进行释放，此时，需要插入record_stream延长A所在内存的生命周期，
                 # 避免被提前释放, 导致出现A在secend stream计算时数据错误改写的问题
-                A.record(stream1)
+                A.record_stream(stream1)
             del A # 在主流上释放A内存，如果在second_stream流上没有插入record_stream，则可能导致A内存被提前释放，
                   # 而正好C又恰好申请到了A相同的内存地址，如果C.add_(2)在B = A.Add(1)之前执行完，则B的结果将是错误的
             C = torch.ones([100, 100])
@@ -201,7 +205,7 @@ class StreamTest(unittest.TestCase):
             return B, C
 
         options = {"inplace_pass": True}
-        model = torch.compile(model, backend="npugraph_ex", options=options, dynamic=False)
+        model = torch.compile(func, backend="npugraph_ex", options=options, dynamic=False)
 
         with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
             model()
@@ -318,7 +322,7 @@ class StreamTest(unittest.TestCase):
                     mm_result = torch.mm(in3, in4)
                     event2.record()
                     B = in3 + in4
-                    B.recored_stream(stream1)
+                    B.record_stream(stream1)
                 mm1 = torch.mm(in3, in4)
                 del B
                 C = torch.ones(1000, 1000, dtype = torch.float16)
@@ -333,7 +337,6 @@ class StreamTest(unittest.TestCase):
             "static_kernel_compile": True,
             "force_eager": True
         }
-
         model = torch.compile(model, backend="npugraph_ex", dynamic=False, fullgraph=True, options=options)
         in1 = torch.randn(1000, 1000, dtype = torch.float16)
         in2 = torch.randn(1000, 1000, dtype = torch.float16)
@@ -344,7 +347,7 @@ class StreamTest(unittest.TestCase):
                 result = model(in1, in2, in3, in4)
             except Exception:
                 pass
-        
+
         expected_pattern = re.compile(
             r'def forward\(\*args,\s*node_info=\[\],\s*is_capturing:\s*bool\s*=\s*False\):'
             r'.*?'
@@ -352,11 +355,11 @@ class StreamTest(unittest.TestCase):
             r'.*?'
             r'global\s+_GLOBAL_USER_TAG_TO_STREAM'
             r'.*?'
-            r'with torch\.npu\.stream\(_GLOBAL_USER_TAG_TO_STREAM\[\'1\'\]\):'
+            r'with torch\.npu\.stream\(_GLOBAL_USER_TAG_TO_STREAM\[\'graph_0_stream\'\]\):'
             r'.*?'
             r'ones = torch\.ops\.aten\.ones.*?\(.*?device\(type=\'cpu\'\).*?\)'
             r'.*?'
-            r'with torch\.npu\.stream\(_GLOBAL_USER_TAG_TO_STREAM\[\'2\'\]\):'
+            r'with torch\.npu\.stream\(_GLOBAL_USER_TAG_TO_STREAM\[\'graph_0_stream_1\'\]\):'
             r'.*?'
             r'return\s+\(add,\s+mm,\s+mm_1,\s+add_3,\s+add_2\)',
             re.DOTALL
@@ -369,7 +372,7 @@ class StreamTest(unittest.TestCase):
                 super().__init__()
                 self.stream1 = torch.npu.Stream()
                 self.stream2 = torch.npu.Stream()
-                self.ext_event = torch.npu.Evnet()
+                self.ext_event = torch.npu.Event()
 
             def forward(self, x):
                 def branch1(xx):
