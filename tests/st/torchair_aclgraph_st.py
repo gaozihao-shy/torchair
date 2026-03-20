@@ -3908,7 +3908,7 @@ class AclGraphSt(unittest.TestCase):
                 z = torch.add(x, y)
                 return z
 
-        has_side_effect(torch.ops.npu.super_kernel_scope_begin.default)
+        has_side_effect(torch.ops.npu.super_kernel_scope_begin)
         config = CompilerConfig()
         model = Module()
         compile_model = torch.compile(model, backend=torchair.get_npu_backend(compiler_config=config), fullgraph=True)
@@ -3929,7 +3929,7 @@ class AclGraphSt(unittest.TestCase):
                 torch.npu.super_kernel_scope_end("sk1")
                 return z
 
-        has_side_effect(torch.ops.npu.super_kernel_scope_end.default)
+        has_side_effect(torch.ops.npu.super_kernel_scope_end)
         config = CompilerConfig()
         model = Module()
         compile_model = torch.compile(model, backend=torchair.get_npu_backend(compiler_config=config), fullgraph=True)
