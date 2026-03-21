@@ -41,7 +41,7 @@ class _ExperimentalConfig(NpuBaseConfig):
         if mode == "max-autotune":
             sorting_strategy_dict = {"BFS": "0", "DFS": "1", "RDFS": "2", "StableRDFS": "3"}
             global_experiment_option["ge.exec.enableEngineParallel"] = "1" if self.cc_parallel_enable else "0"
-            if self.tiling_schedule_optimize_graph.value != None:
+            if self.tiling_schedule_optimize_graph.value is not None:
                 local_experiment_option["ge.tiling_schedule_optimize"] = "1" if self.tiling_schedule_optimize_graph else "0"
             
             global_experiment_option["ge.tiling_schedule_optimize"] = "1" if self.tiling_schedule_optimize else "0"

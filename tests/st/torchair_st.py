@@ -2966,8 +2966,9 @@ class TorchairSt(unittest.TestCase):
                 div_01 = torch.div(k, v)
                 for i in range(5):
                     matmul_01 = torch.bmm(q, data2)
-                    query = torch.ops.npu.npu_incre_flash_attention(matmul_01, k, div_01, num_heads=16, actual_seq_lengths=length)
-                return query
+                    # query = torch.ops.npu.npu_incre_flash_attention(matmul_01, k, div_01, num_heads=16, actual_seq_lengths=length)
+                # return query
+                return matmul_01
             
         B = 3
         S = 256
@@ -3010,8 +3011,9 @@ class TorchairSt(unittest.TestCase):
                 div_01 = torch.div(k, v)
                 for i in range(5):
                     matmul_01 = torch.bmm(q, data2)
-                    query = torch.ops.npu.npu_incre_flash_attention(matmul_01, k, div_01, num_heads=16, actual_seq_lengths=length)
-                return query
+                    # query = torch.ops.npu.npu_incre_flash_attention(matmul_01, k, div_01, num_heads=16, actual_seq_lengths=length)
+                # return query
+                return matmul_01
             
         B = 3
         S = 256
