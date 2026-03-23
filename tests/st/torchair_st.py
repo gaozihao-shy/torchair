@@ -751,8 +751,8 @@ class TorchairSt(unittest.TestCase):
         from torchair.core import _npu_graph_executor
 
         with GeGraph() as graph:
-            x = ge.Data(index=0, shape=[1, 2], dtype=DataType.DT_FLOAT8_E8M0, placement='CPU')
-            y = ge.Data(index=1, shape=[100, 2], dtype=DataType.DT_FLOAT8_E8M0, placement='CPU')
+            x = ge.Data(index=0, shape=[1, 2], dtype=DataType.DT_FLOAT8_E8M0, placement='NPU')
+            y = ge.Data(index=1, shape=[100, 2], dtype=DataType.DT_FLOAT8_E8M0, placement='NPU')
             z = ge.Add(x, y)
             output = ge.NetOutput([z])
 
