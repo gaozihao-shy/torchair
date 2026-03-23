@@ -2175,8 +2175,8 @@ class NpugraphExSt(unittest.TestCase):
             return aot_module_simplified(gm, example_inputs, fw_compiler=custom_compiler)
         
         # 准备数据
-        x1 = torch.randn(4, 64, 512, dtype=torch.float16, device='npu')
-        x2 = torch.randn(64, 512, 128, dtype=torch.float16, device='npu')
+        x1 = torch.randn(4, 64, 512, dtype=torch.float16)
+        x2 = torch.randn(64, 512, 128, dtype=torch.float16)
         model = DsModel()
         # 编译并执行
         model = torch.compile(model, backend=custom_backend, dynamic=False, fullgraph=True)
