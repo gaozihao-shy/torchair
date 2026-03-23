@@ -12,6 +12,8 @@ from npugraph_ex.core.utils import logger
 
 _global_pattern_pass_manager = None
 
+DEFAULT_EPSILON = 2e-6
+
 
 def _return_true(match: Match):
     return True
