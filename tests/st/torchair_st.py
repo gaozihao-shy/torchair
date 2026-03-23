@@ -747,6 +747,8 @@ class TorchairSt(unittest.TestCase):
             result = executor2.run((x, y))
     
     def test_npu_static_executor_fp8_e8m0(self):
+        key = "ST_MXFPX_DTYPE_STUB"
+        os.environ[key] = "DT_FLOAT8_E8M0"
         initialize_graph_engine()
         from torchair.core import _npu_graph_executor
 
