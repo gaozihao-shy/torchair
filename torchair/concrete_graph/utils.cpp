@@ -247,6 +247,9 @@ Status AtDtypeToGeDtype(const c10::ScalarType &dtype, ge::DataType &ge_dtype) {
   switch (dtype) {
     ATEN2GE_MAP_TYPE(c10::ScalarType::Bool, ge::DataType::DT_BOOL);
     ATEN2GE_MAP_TYPE(c10::ScalarType::Byte, ge::DataType::DT_UINT8);
+    ATEN2GE_MAP_TYPE(c10::ScalarType::UINT16, ge::DataType::DT_UINT16);
+    ATEN2GE_MAP_TYPE(c10::ScalarType::UINT32, ge::DataType::DT_UINT32);
+    ATEN2GE_MAP_TYPE(c10::ScalarType::UINT64, ge::DataType::DT_UINT64);
     ATEN2GE_MAP_TYPE(c10::ScalarType::Char, ge::DataType::DT_INT8);
     ATEN2GE_MAP_TYPE(c10::ScalarType::Short, ge::DataType::DT_INT16);
     ATEN2GE_MAP_TYPE(c10::ScalarType::Int, ge::DataType::DT_INT32);
@@ -260,6 +263,8 @@ Status AtDtypeToGeDtype(const c10::ScalarType &dtype, ge::DataType &ge_dtype) {
     ATEN2GE_MAP_TYPE(c10::ScalarType::ComplexDouble, ge::DataType::DT_COMPLEX128);
     ATEN2GE_MAP_TYPE(c10::ScalarType::Float8_e5m2, ge::DataType::DT_FLOAT8_E5M2);
     ATEN2GE_MAP_TYPE(c10::ScalarType::Float8_e4m3fn, ge::DataType::DT_FLOAT8_E4M3FN);
+    ATEN2GE_MAP_TYPE(c10::ScalarType::Float8_e8m0fnu, ge::DataType::DT_FLOAT8_E8M0);
+    ATEN2GE_MAP_TYPE(c10::ScalarType::Float4_e2m1fn_x2, ge::DataType::DT_FLOAT4_E2M1);
     default:
       return Status::Error("Unsupported torch type %d by ge", dtype);
   }
@@ -283,6 +288,9 @@ Status GeDtypeToAtDtype(const ge::DataType &ge_dtype, c10::ScalarType &dtype) {
   switch (ge_dtype) {
     GE2ATEN_MAP_TYPE(ge::DataType::DT_BOOL, c10::ScalarType::Bool);
     GE2ATEN_MAP_TYPE(ge::DataType::DT_UINT8, c10::ScalarType::Byte);
+    GE2ATEN_MAP_TYPE(ge::DataType::DT_UINT16, c10::ScalarType::UINT16);
+    GE2ATEN_MAP_TYPE(ge::DataType::DT_UINT32, c10::ScalarType::UINT32);
+    GE2ATEN_MAP_TYPE(ge::DataType::DT_UINT64, c10::ScalarType::UINT64);
     GE2ATEN_MAP_TYPE(ge::DataType::DT_INT8, c10::ScalarType::Char);
     GE2ATEN_MAP_TYPE(ge::DataType::DT_INT16, c10::ScalarType::Short);
     GE2ATEN_MAP_TYPE(ge::DataType::DT_INT32, c10::ScalarType::Int);
@@ -301,6 +309,8 @@ Status GeDtypeToAtDtype(const ge::DataType &ge_dtype, c10::ScalarType &dtype) {
     GE2ATEN_MAP_TYPE(ge::DataType::DT_INT4, c10::ScalarType::QUInt4x2);
     GE2ATEN_MAP_TYPE(ge::DataType::DT_FLOAT8_E5M2, c10::ScalarType::Float8_e5m2);
     GE2ATEN_MAP_TYPE(ge::DataType::DT_FLOAT8_E4M3FN, c10::ScalarType::Float8_e4m3fn);
+    GE2ATEN_MAP_TYPE(ge::DataType::DT_FLOAT8_E8M0, c10::ScalarType::Float8_e8m0fnu);
+    GE2ATEN_MAP_TYPE(ge::DataType::DT_FLOAT4_E2M1, c10::ScalarType::Float4_e2m1fn_x2);
     default:
       return Status::Error("Unsupported ge type %d by torch", ge_dtype);
   }
