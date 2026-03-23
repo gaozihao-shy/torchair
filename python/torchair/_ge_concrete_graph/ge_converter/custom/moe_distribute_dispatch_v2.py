@@ -47,12 +47,12 @@ def convert_npu_moe_distribute_dispatch_v2(
         original_x_shape = x.desc.shape
         x = ge.Bitcast(x, type=torch_dtype_value_to_ge_type(x_dtype))
         x.desc.dtype = torch_dtype_value_to_ge_proto_type(x_dtype)
-        x.desc.shape = original_x_shape
+        x.shape = original_x_shape
     if scales_dtype is not None:
         original_scales_shape = scales.desc.shape
         scales = ge.Bitcast(scales, type=torch_dtype_value_to_ge_type(scales_dtype))
         scales.desc.dtype = torch_dtype_value_to_ge_proto_type(scales_dtype)
-        scales.desc.shape = original_scales_shape
+        scales.shape = original_scales_shape
 
     expand_x_dtype = DataType.DT_INT8
     if quant_mode == 0:
@@ -104,7 +104,7 @@ def convert_npu_moe_distribute_dispatch_v2(
         expand_x.desc.dtype = ge_dtype_to_ge_proto_dtype(expand_x_dtype)
 
     if (quant_mode == 0) and (x.dtype not in (DataType.DT_FLOAT16, DataType.DT_BF16) and scales is not None):
-        dynamic_scales_dtype.desc.dtype = scales.desc.dtype
+        dynamic_scales.desc.dtype = scales.desc.dtype
     elif quant_mode == 4:
         dynamic_scales_dtype = DataType.DT_FLOAT8_E8M0
         dynamic_scales.desc.dtype = ge_dtype_to_ge_proto_dtype(dynamic_scales_dtype)
