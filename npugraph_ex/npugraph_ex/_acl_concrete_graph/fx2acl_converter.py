@@ -348,7 +348,7 @@ class AclConcreteGraph(ConcreteGraphBase):
                               'Please make sure that the Parameters data address remain the same '
                               'throughout the program runtime.')
 
-        if aclgraph_config_options.get('run_eagerly', '0') == '1':
+        if aclgraph_config_options.get('force_eager', '0') == '1':
             sym_input_index = [x[0] for x in self._aclgraph_cache_info.unupdated_sym_input_index if x[1]]
             aclgraph_config_options['sym_input_index'] = str(sym_input_index)
 

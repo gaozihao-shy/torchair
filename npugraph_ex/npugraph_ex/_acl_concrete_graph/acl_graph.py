@@ -801,7 +801,7 @@ class AclGraph(object):
         self._userinput_ref_data_ptr = {}
 
         # members for run eagerly X static kernel
-        if self.config.get('run_eagerly', '0') == '1' and self.config.get('_aclnn_static_shape_kernel', '0') == '1':
+        if self.config.get('force_eager', '0') == '1' and self.config.get('static_kernel_compile', '0') == '1':
             self.compiled_shape = set()
             self.checked_sym_index = ast.literal_eval(self.config.get('_vllm_aclnn_static_kernel_sym_index', '0'))
             self.checked_sym_value_range = ast.literal_eval(self.config.get('_aclnn_static_shape_kernel_sym_value_range', 'None'))
@@ -810,8 +810,8 @@ class AclGraph(object):
 
     def __call__(self, *args, **kwargs):
         # run eagerly / force eager
-        if self.config.get('run_eagerly', '0') == '1':
-            if self.config.get('_aclnn_static_shape_kernel', '0') == '1':
+        if self.config.get('force_eager', '0') == '1':
+            if self.config.get('static_kernel_compile', '0') == '1':
                 self.run_eagerly_compile(*args, **kwargs)
             return self.fx_run_eagerly(*args, **kwargs)
 
