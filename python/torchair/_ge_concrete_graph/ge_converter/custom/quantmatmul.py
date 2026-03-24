@@ -100,14 +100,7 @@ def conveter_npu_npu_quant_matmul(
                 y_scale = ge.Bitcast(y_scale, type=DataType.DT_UINT64)
                 trans_x2 = x1.symsize[-1] == (x2.symsize[-2] * 2)
         else:
-            if trans_x1:
-                x1 = ge.Transpose(x1, perm)
-            shape_x1 = ge.Shape(x1)
-            shape_x1 = ge.Mul(shape_x1, const_x1)
             x1 = ge.Bitcast(x1, type=x1_ge_dtype)
-            x1 = ge.Reshape(x1, shape_x1)
-            if trans_x1:
-                x1 = ge.Transpose(x1, perm)
 
         x2 = ge.Bitcast(x2, type=x2_ge_dtype)
 
