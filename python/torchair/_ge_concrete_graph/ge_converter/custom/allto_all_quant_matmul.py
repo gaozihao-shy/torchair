@@ -102,10 +102,7 @@ def convert_npu_all_to_all_quant_matmul(
         raise RuntimeError(f"world_size only supports value in {WORLD_SIZE_SUPPORT_LIST}, but got {world_size}.")
 
     if x2_scale is None:
-        raise RuntimeError(f"per-token per-channel quantization need x2_scale, but got None.")
-    if x1_quant_dtype is None:
-        raise RuntimeError(f"per-token per-channel quantization need x1_quant_dtype, but got None.")
-    x1_quant_dtype_ge = torch_dtype_value_to_ge_type(x1_quant_dtype)
+        raise RuntimeError(f"KC or MX quantization need x2_scale, but got None.")
 
     if x1_dtype is not None:
         x1 = ge.Bitcast(x1, type=torch_dtype_value_to_ge_type(x1_dtype))
@@ -139,7 +136,10 @@ def convert_npu_all_to_all_quant_matmul(
             raise AssertionError(f"if x1_scale or x2_scale is not none, the data type should be float32, "
                                  f"but actual x1_scale dtype is:{ge_type_to_torch_type(x1_scale_ge_type)}, "
                                  f"x2_scale dtype is:{ge_type_to_torch_type(x2_scale_ge_type)}.")
-        
+
+        if x1_quant_dtype is None:
+            raise RuntimeError(f"per-token per-channel quantization need x1_quant_dtype, but got None.")
+        x1_quant_dtype_ge = torch_dtype_value_to_ge_type(x1_quant_dtype)
         if x1_quant_dtype_ge not in X1_QUANT_DTYPE_WITH_KC_SUPPORT_LIST:
             raise RuntimeError(f"x1_quant_dtype should be {[ge_type_to_torch_type(d) for d in X1_QUANT_DTYPE_WITH_KC_SUPPORT_LIST]}, but got {ge_type_to_torch_type(x1_quant_dtype_ge)}.")
     elif x1_quant_mode == X1_MX_QUANT_MODE and x2_quant_mode == X2_MX_QUANT_MODE:
@@ -165,6 +165,10 @@ def convert_npu_all_to_all_quant_matmul(
                                  f"but actual x1_scale dtype is:{ge_type_to_torch_type(x1_scale_ge_type)}, "
                                  f"x2_scale dtype is:{ge_type_to_torch_type(x2_scale_ge_type)}.")
 
+        if x1_quant_dtype is None:
+            x1_quant_dtype_ge = DataType.DT_FLOAT
+        else:
+            x1_quant_dtype_ge = torch_dtype_value_to_ge_type(x1_quant_dtype)
         if x1_quant_dtype_ge not in X1_QUANT_DTYPE_WITH_MX_SUPPORT_LIST:
             raise RuntimeError(f"x1_quant_dtype should be {[ge_type_to_torch_type(d) for d in X1_QUANT_DTYPE_WITH_MX_SUPPORT_LIST]}, but got {ge_type_to_torch_type(x1_quant_dtype_ge)}.")
     else:
