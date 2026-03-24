@@ -139,18 +139,6 @@ class AclConcreteGraph(ConcreteGraphBase):
         finally:
             pass
 
-    def dump(self, path: str):
-        if path is None:
-            raise RuntimeError("Path is none, please report a bug.")
-        if not path.endswith('.py'):
-            raise NotImplementedError(
-                f"Graph dump for aclGraph only support 'py' type, but got: {self.config.debug.graph_dump.type.value}."
-                f"Please check compile config setting: config.debug.graph_dump.type")
-        else:
-            PathManager.check_path_writeable_and_safety(path)
-            with open(path, "w+") as f:
-                f.write(self.fx_graph.print_readable(False))
-
     def codegen(self, extend_config, enable_cache=False):
         from torch._inductor.utils import IndentedBuffer
         head = IndentedBuffer()
@@ -228,14 +216,14 @@ class AclConcreteGraph(ConcreteGraphBase):
         """
         from npugraph_ex._utils.graph_utils import _compare_fx_graphs
         logger.debug('begin graph optimization for graph: %s', id(self.fx_graph.graph))
-        if self.config.use_custom_pool is not None:
+        if self.config.use_graph_pool is not None:
             # When a custom memory pool is provided by the user, avoid reusing it within the same FX graph
             # or across multiple FX graphs. Enabling reuse would lead to stale storage persisting across
             # different FX graphs, creating a maintenance nightmare. Specifically, outputs that remain alive
             # after a graph replay can be passed to a user via an aclgraph captured from another FX context,
             # which will cause unpredictable errors. Reusing inputs is safe because they are no longer alive
             # by the time a subsequent aclgraph executes.
-            self.config.disable_mempool_reuse_in_same_fx = True
+            self.config.reuse_graph_pool_in_same_fx = True
 
         if self.config.remove_cat_ops:
             from npugraph_ex._acl_concrete_graph.cat_optimization import optimize_cat_with_out_tensor
@@ -315,7 +303,7 @@ class AclConcreteGraph(ConcreteGraphBase):
                       f"the dump_tensor_data configuration becomes invalid."
                 warnings.warn(msg)
             else:
-                insert_save_npugraph_tensor(self.fx_graph, configs)
+                insert_save_npugraph_tensor(self.fx_graph, configs.get('data_dump_path'))
 
         self._fx_forward = self._codegen_fx_forward(self.fx_graph, self.fx_graph.code,
                                                     self._aclgraph_cache_info.updated_ops_param,
@@ -326,17 +314,7 @@ class AclConcreteGraph(ConcreteGraphBase):
         self.graph.load(self._aclgraph_cache_info)
 
     def normalize_config(self):
-        aclgraph_config_options, debug_global_options = self.config.debug.as_dict()
-        dump_local_options, dump_global_options = self.config.dump_config.as_dict()
-        exp_local_options, exp_global_options = self.config.experimental_config.as_dict()
-        aclgraph_config_options.update(dump_global_options)
-        aclgraph_config_options.update(exp_local_options)
-        # Although the dump_local_options, debug_global_options and exp_global_options are currently empty ({}).
-        # We still merge them into aclgraph_config_options to ensure future compatibility.
-        aclgraph_config_options.update(dump_local_options)
-        aclgraph_config_options.update(debug_global_options)
-        aclgraph_config_options.update(exp_global_options)
-
+        aclgraph_config_options, _ = self.config.as_dict()
         if aclgraph_config_options.get('frozen_parameter', '0') == '1':
             if version.parse(torch.__version__) < version.parse("2.5.1"):
                 warnings.warn('When enable frozen_parameter, Parameters will be considered static. '
@@ -348,7 +326,7 @@ class AclConcreteGraph(ConcreteGraphBase):
                               'Please make sure that the Parameters data address remain the same '
                               'throughout the program runtime.')
 
-        if aclgraph_config_options.get('run_eagerly', '0') == '1':
+        if aclgraph_config_options.get('force_eager', '0') == '1':
             sym_input_index = [x[0] for x in self._aclgraph_cache_info.unupdated_sym_input_index if x[1]]
             aclgraph_config_options['sym_input_index'] = str(sym_input_index)
 
@@ -511,7 +489,7 @@ class AclConcreteGraph(ConcreteGraphBase):
                 init_code.writeline(f'compile_configs["{k}"] = "{v}"')
             init_code.splice(f'''
                         def _update_static_kernel_cache_dir(path):
-                            compile_configs["_aclnn_static_shape_kernel.compile_cache_dir"] = path
+                            compile_configs["static_kernel_compile.compile_cache_dir"] = path
                         ''')
 
         init_code.writelines(['',

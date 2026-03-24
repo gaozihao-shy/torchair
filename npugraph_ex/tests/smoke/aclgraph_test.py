@@ -13,7 +13,7 @@ from torch._subclasses.fake_tensor import FakeTensorMode
 
 import npugraph_ex
 from npugraph_ex._acl_concrete_graph import replace_stream_event
-from npugraph_ex.configs.compiler_config import CompilerConfig
+from npugraph_ex.configs.compiler_config import CompilerConfig, _process_kwargs_options
 from npugraph_ex.configs.npugraphex_config import _process_kwargs_options
 from npugraph_ex.core.utils import logger
 from npugraph_ex._acl_concrete_graph.static_kernel import static_compile

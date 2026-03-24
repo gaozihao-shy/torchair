@@ -39,8 +39,7 @@ from torch._dynamo.utils import detect_fake_mode
 
 from npugraph_ex.core._concrete_graph import ConcreteGraphBase, ValuePack, _is_sym, _is_symlist
 from npugraph_ex.core.utils import logger
-from npugraph_ex.configs.compiler_config import CompilerConfig
-from npugraph_ex.configs.npugraphex_config import _process_kwargs_options
+from npugraph_ex.configs.compiler_config import CompilerConfig, _process_kwargs_options
 from npugraph_ex.fx_dumper import _NpuFxDumper
 from npugraph_ex._utils.custom_aot_functions import aot_module_simplified_joint
 from npugraph_ex._utils import add_npu_patch, get_npu_default_decompositions
@@ -588,11 +587,11 @@ class _NpuFxCompiler:
         observer = GraphTransformObserver(gm, example_inputs, self.config)
         observer.dump_gm(gm, "graph")
 
-        if self.config.debug.data_dump.enabled:
+        if self.config.force_eager and self.config.dump_tensor_data:
             logger.warning(f'When dumping data of FX Graph, npu run will be skipped, '
                            'and FALLBACK to EAGER execution, once dump finished, please make sure to disable '
                            'the data dump config to ensure that the graph is compiled and executed.')
-            data_dumper = _NpuFxDumper(gm, config=self.config.debug.data_dump,
+            data_dumper = _NpuFxDumper(gm, config=self.config,
                                        name="graph_" + str(_next_unique_graph_id()))
             return _CompiledFxGraph(data_dumper, self.config)
 
@@ -612,11 +611,9 @@ class _NpuFxCompiler:
                     logger.warning(f'To temporarily fix weight_quant_batchmatmul bug, close enable_view_optimize.')
                     break
 
-        if (self.config.dump_config.enable_dump.value == '1'
-                and self.config.data_dump_stage == "original"):
-            _, dump_options = self.config.dump_config.as_dict()
+        if (self.config.dump_tensor_data and self.config.data_dump_stage.value == "original"):
             from npugraph_ex._acl_concrete_graph.utils import insert_save_npugraph_tensor
-            return insert_save_npugraph_tensor(gm, dump_options)
+            return insert_save_npugraph_tensor(gm, self.config.data_dump_full_path())
 
         # generate different concrete graph based on config
         with no_dispatch():
@@ -629,7 +626,7 @@ class _NpuFxCompiler:
         from npugraph_ex._acl_concrete_graph.fx2acl_converter import AclConcreteGraph
         graph = AclConcreteGraph(self.config,
                                  name="graph_" + str(_next_unique_graph_id()),
-                                 pool=self.config.use_custom_pool,
+                                 pool=self.config.use_graph_pool,
                                  mutated_user_inputs=mutated_user_inputs)
 
         # do common optimization for fx graph based on config
