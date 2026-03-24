@@ -44,15 +44,19 @@ def convert_npu_moe_distribute_dispatch_v2(
         expand_scales: Tensor
 
     if x_dtype is not None:
-        original_x_shape = x.desc.shape
-        x = ge.Bitcast(x, type=torch_dtype_value_to_ge_type(x_dtype))
+        if x_dtype == 296 or x_dtype == 297:
+            const_x = ge.Const([1] * (x.rank - 1) + [2])
+            shape_x = ge.Shape(x)
+            shape_x = ge.Mul(shape_x, const_x)
+            x = ge.Bitcast(x, type=torch_dtype_value_to_ge_type(x_dtype))
+            x = ge.Reshape(x, shape_x)
+        else:
+            x = ge.Bitcast(x, type=torch_dtype_value_to_ge_type(x_dtype))
         x.desc.dtype = torch_dtype_value_to_ge_proto_type(x_dtype)
-        x.shape = original_x_shape
+
     if scales_dtype is not None:
-        original_scales_shape = scales.desc.shape
         scales = ge.Bitcast(scales, type=torch_dtype_value_to_ge_type(scales_dtype))
         scales.desc.dtype = torch_dtype_value_to_ge_proto_type(scales_dtype)
-        scales.shape = original_scales_shape
 
     expand_x_dtype = DataType.DT_INT8
     if quant_mode == 0:
@@ -88,12 +92,7 @@ def convert_npu_moe_distribute_dispatch_v2(
                                    y_dtype=expand_x_dtype)
 
     if y_dtype == 296 or y_dtype == 297:
-        dim_num = x.rank
-        bit_shape = []
-        for _ in range(dim_num - 1):
-            bit_shape.append(1)
-        bit_shape.append(2)
-        div_x2 = ge.Cast(ge.Const(bit_shape), dst_type = DataType.DT_INT32)
+        div_x2 = ge.Cast(ge.Const([1] + [2]), dst_type = DataType.DT_INT32)
         y_shape_int4 = ge.Shape(expand_x)
         y_shape_uint8 = ge.Div(y_shape_int4, div_x2)
         y_shape_int4_2bit = ge.ConcatV2([y_shape_uint8, ge.Cast(ge.Const([2]), dst_type = DataType.DT_INT32)],
