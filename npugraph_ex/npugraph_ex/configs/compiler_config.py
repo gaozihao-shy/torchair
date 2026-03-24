@@ -36,6 +36,9 @@ class CompilerConfig(NpuBaseConfig):
         self.data_dump_dir: str = "./"
         self._vllm_aclnn_static_kernel_sym_index: int = 0
         self._vllm_aclnn_static_kernel_sym_range: list = None
+        self.super_kernel_optimize: bool = False
+        self.super_kernel_optimize_options: dict = None
+        self.super_kernel_debug_options: dict = None
         self.mode = OptionValue("npugraph_ex", ["npugraph_ex"])
 
         super(CompilerConfig, self).__init__()

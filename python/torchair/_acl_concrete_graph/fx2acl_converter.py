@@ -313,7 +313,12 @@ class AclConcreteGraph(ConcreteGraphBase):
 
         if self.config.dump_config.enable_dump.value == '1' and \
             self.config.dump_config.data_dump_stage.value == "optimized":
-            insert_save_npugraph_tensor(self.fx_graph, configs)
+            if self.config.experimental_config.aclgraph._super_kernel_optimize.value == "1":
+                msg = f"When super_kernel_optimize is enabled," \
+                      f"the dump_config.enable_dump configuration becomes invalid."
+                warnings.warn(msg)
+            else:
+                insert_save_npugraph_tensor(self.fx_graph, configs)
 
         self._fx_forward = self._codegen_fx_forward(self.fx_graph, self.fx_graph.code,
                                                     self._aclgraph_cache_info.updated_ops_param,
@@ -546,6 +551,8 @@ class AclConcreteGraph(ConcreteGraphBase):
         update_code.writeline("")
         update_code.splice('''
         def _update_user_stream_label_dict():
+            if aclgraph_cache_info.user_stream_label:
+                torch.npu.Stream() # init stream pool
             with _GLOBAL_USER_TAGGED_STREAM_LOCK:
                 for i, tag in enumerate(aclgraph_cache_info.user_stream_label):
                     if tag in aclgraph_cache_info.user_stream_info:
