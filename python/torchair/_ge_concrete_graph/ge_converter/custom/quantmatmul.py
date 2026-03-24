@@ -109,14 +109,7 @@ def conveter_npu_npu_quant_matmul(
             if trans_x1:
                 x1 = ge.Transpose(x1, perm)
 
-        if trans_x2:
-            x2 = ge.Transpose(x2, perm)
-        shape_x2 = ge.Shape(x2)
-        shape_x2 = ge.Mul(shape_x2, const_x2)
         x2 = ge.Bitcast(x2, type=x2_ge_dtype)
-        x2 = ge.Reshape(x2, shape_x2)
-        if trans_x2:
-            x2 = ge.Transpose(x2, perm)
 
     group_max = 65535 # 65535是指group_size中的值最大不能超过16位可表示的范围
     group_size = 0
