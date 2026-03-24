@@ -140,7 +140,7 @@ def convert_npu_all_to_all_quant_matmul(
                                  f"x2_scale dtype is:{ge_type_to_torch_type(x2_scale_ge_type)}.")
 
         if torch_dtype_value_to_ge_type(x1_quant_dtype) not in X1_QUANT_DTYPE_WITH_KC_SUPPORT_LIST:
-            raise RuntimeError(f"x1_quant_dtype should be {[d for d in X1_QUANT_DTYPE_WITH_KC_SUPPORT_LIST]}, but got {x1_quant_dtype}.")
+            raise RuntimeError(f"x1_quant_dtype should be {[d for torch_dtype_value_to_ge_type(d) in X1_QUANT_DTYPE_WITH_KC_SUPPORT_LIST]}, but got {x1_quant_dtype}.")
     elif x1_quant_mode == X1_MX_QUANT_MODE and x2_quant_mode == X2_MX_QUANT_MODE:
         if x1.dtype not in X1_DTYPE_WITH_MX_SUPPORT_LIST:
             raise AssertionError(f"Type of x1:{ge_type_to_torch_type(x1.dtype)} is error, x1 should be {[ge_type_to_torch_type(d) for d in X1_DTYPE_SUPPORT_LIST]}.")
@@ -165,7 +165,7 @@ def convert_npu_all_to_all_quant_matmul(
                                  f"x2_scale dtype is:{ge_type_to_torch_type(x2_scale_ge_type)}.")
 
         if torch_dtype_value_to_ge_type(x1_quant_dtype) not in X1_QUANT_DTYPE_WITH_MX_SUPPORT_LIST:
-            raise RuntimeError(f"x1_quant_dtype should be {[d for d in X1_QUANT_DTYPE_WITH_MX_SUPPORT_LIST]}, but got {x1_quant_dtype}.")
+            raise RuntimeError(f"x1_quant_dtype should be {[d for torch_dtype_value_to_ge_type(d) in X1_QUANT_DTYPE_WITH_MX_SUPPORT_LIST]}, but got {x1_quant_dtype}.")
     else:
         raise RuntimeError(f"x1 and x2 quant_mode only support 7(pertoken quant) and 2(perchannel quant) or 6(mx quant) and 6(mx quant), "
                            f"but got x1_quant_mode is:{x1_quant_mode} and x2_quant_mode is:{x2_quant_mode}.")
