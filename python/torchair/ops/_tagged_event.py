@@ -168,4 +168,5 @@ def _npu_tagged_event_wait(event: torch.npu.Event):
 
 
 def _npu_record_tagged_stream(input: torch.Tensor, tagged_stream: str):
+    # 测试skill
     return torch.ops.air.record_tagged_stream_(input, tagged_stream)
