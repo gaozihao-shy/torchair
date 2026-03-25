@@ -387,14 +387,14 @@ class GeTest(unittest.TestCase):
         model = Model().npu()
         with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
             res_prompt = model(x, kv)
-        self.assertFalse(
+        self.assertTrue(
             any("Skip outputReuseInputMemIndexes:" in log for log in cm.output),
             f"not found in logs: {cm.output}"
         )
         x.is_prompt = False
         with self.assertLogs(logger, level="DEBUG") as cm, torch.no_grad():
             res_decode = model(x, kv)
-        self.assertFalse(
+        self.assertTrue(
             any("Skip outputReuseInputMemIndexes:" in log for log in cm.output),
             f"not found in logs: {cm.output}"
         )
