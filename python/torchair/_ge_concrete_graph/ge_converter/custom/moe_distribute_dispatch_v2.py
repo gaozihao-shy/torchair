@@ -92,12 +92,12 @@ def convert_npu_moe_distribute_dispatch_v2(
                                    y_dtype=expand_x_dtype)
 
     if y_dtype == 296 or y_dtype == 297:
-        div_x2 = ge.Cast(ge.Const([1] + [2]), dst_type = DataType.DT_INT32)
+        div_x2 = ge.Cast(ge.Const([1] + [2]), dst_type=DataType.DT_INT32)
         y_shape_int4 = ge.Shape(expand_x)
         y_shape_uint8 = ge.Div(y_shape_int4, div_x2)
-        y_shape_int4_2bit = ge.ConcatV2([y_shape_uint8, ge.Cast(ge.Const([2]), dst_type = DataType.DT_INT32)],
-                                        concat_dim = 0, N = 2)
-        expand_x = ge.Bitcast(ge.Reshape(expand_x, y_shape_int4_2bit), type = DataType.DT_UINT8)
+        y_shape_int4_2bit = ge.ConcatV2([y_shape_uint8, ge.Cast(ge.Const([2]), dst_type=DataType.DT_INT32)],
+                                        concat_dim=0, N=2)
+        expand_x = ge.Bitcast(ge.Reshape(expand_x, y_shape_int4_2bit), type=DataType.DT_UINT8)
         expand_x = ge.Reshape(expand_x, y_shape_uint8)
     else:
         expand_x.desc.dtype = ge_dtype_to_ge_proto_dtype(expand_x_dtype)
