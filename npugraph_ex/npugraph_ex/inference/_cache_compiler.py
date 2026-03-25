@@ -326,7 +326,7 @@ def _get_str_options(options: CompilerConfig, sep=","):
     pre_func = options.post_grad_custom_pre_pass
     if pre_func is not None:
         g_opts["post_grad_custom_pre_pass"] = _get_code_digest(pre_func)
-    post_func = options.post_grad_custom_post_pass
+    post_func = options.post_grad_custom_post_pass.value
     if post_func is not None:
         g_opts["post_grad_custom_post_pass"] = _get_code_digest(post_func)
     return sep.join([f"{k}={v}" for k, v in g_opts.items()])

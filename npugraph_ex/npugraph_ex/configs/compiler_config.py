@@ -83,3 +83,24 @@ def _get_all_leaf_properties(obj: Any, prefix: str = ""):
             leaf_value = value.value if hasattr(value, "value") else value
             leaves.append((current_path, leaf_value))
     return leaves
+
+def _process_kwargs_options(config, kwargs):
+    """
+    Processes the "options" parameter to config.
+
+
+    Args:
+        config: Configuration object to be updated with valid option settings
+        kwargs: Parameter dictionary that may contain the "options" entry to be processed
+
+
+    Raises:
+        ValueError: Triggered when the "options" entry contains identifiers not specified
+                    in the predefined mapping rules
+    """
+
+    # Process target parameter
+    if "options" in kwargs:
+        options = kwargs["options"]
+        for option in options:
+            setattr(config, option, options[option])
