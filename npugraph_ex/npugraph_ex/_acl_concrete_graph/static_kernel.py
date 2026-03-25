@@ -529,6 +529,8 @@ def uninstall_static_kernel():
                 [script_path], check=True, capture_output=True, text=True
             )
             logger.debug(f"{script_path} uninstall success")
+        except FileNotFoundError as e:
+            logger.error(f"{script_path} not found, msg:\n{e}")
         except subprocess.CalledProcessError as e:
             logger.error(f"{script_path} uninstall failed, msg:\n{e.stderr}")
 
