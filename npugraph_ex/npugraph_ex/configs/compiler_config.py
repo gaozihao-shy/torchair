@@ -5,12 +5,6 @@ __all__ = ["CompilerConfig"]
 from typing import Any, Optional
 
 from npugraph_ex.configs._option_base import OptionValue, CallableValue, NpuBaseConfig
-from npugraph_ex.configs.aclgraph_config import _AclGraphConfig
-from npugraph_ex.configs.debug_config import _DebugConfig
-from npugraph_ex.configs.dump_config import _DataDumpConfig
-from npugraph_ex.configs.experimental_config import _ExperimentalConfig
-from npugraph_ex.configs.npugraphex_config import _NpuGraphExConfig
-
 
 class CompilerConfig(NpuBaseConfig):
     """Set CompilerConfig configuration"""
@@ -49,7 +43,7 @@ class CompilerConfig(NpuBaseConfig):
     def as_dict(self):
         local_options, global_options = super().as_dict()
         local_options.update(global_options)
-        return local_options, global_options
+        return local_options
 
 
 def _get_all_leaf_properties(obj: Any, prefix: str = ""):

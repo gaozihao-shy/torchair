@@ -87,10 +87,9 @@ class _NpuFxDumper(Interpreter):
     Interpreter for collect npu graph meta from fx graph, such as sym of output, input shape ranges, etc.
     """
 
-    def __init__(self, gm: GraphModule, config=None, name=None):
+    def __init__(self, gm: GraphModule, path=None, name=None):
         super().__init__(gm)
-        self._filter = config.filter if config else None
-        self._config = config
+        self._path = path
         self._step = 0
         self._name = name if name else f'gm_{_timestamp()}_dump'
 
@@ -116,11 +115,6 @@ class _NpuFxDumper(Interpreter):
                             f'{self._step}')
 
     def run_node(self, n):
-        if self._filter and self._filter(n) is None:
-            return super().run_node(n)
-
-        n = self._filter(n) if self._filter else n
-
         with _dump_ctx(node=n):
             return super().run_node(n)
 
