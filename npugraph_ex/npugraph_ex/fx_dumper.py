@@ -87,9 +87,9 @@ class _NpuFxDumper(Interpreter):
     Interpreter for collect npu graph meta from fx graph, such as sym of output, input shape ranges, etc.
     """
 
-    def __init__(self, gm: GraphModule, path=None, name=None):
+    def __init__(self, gm: GraphModule, config=None, name=None):
         super().__init__(gm)
-        self._path = path
+        self._config = config
         self._step = 0
         self._name = name if name else f'gm_{_timestamp()}_dump'
 
@@ -110,8 +110,8 @@ class _NpuFxDumper(Interpreter):
             global_rank = dist.get_rank()
             worldsize = dist.get_world_size()
             path = f'worldsize{worldsize}_global_rank{global_rank}/'
-            return os.path.join(os.path.dirname(self._config.full_path(path + f'{self._name}/')), f'{self._step}')
-        return os.path.join(os.path.dirname(self._config.full_path(f'worldsize1_global_rank0/{self._name}/')),
+            return os.path.join(os.path.dirname(self._config.eager_data_dump_full_path(path + f'{self._name}/')), f'{self._step}')
+        return os.path.join(os.path.dirname(self._config.eager_data_dump_full_path(f'worldsize1_global_rank0/{self._name}/')),
                             f'{self._step}')
 
     def run_node(self, n):

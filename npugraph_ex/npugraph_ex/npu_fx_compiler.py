@@ -39,7 +39,7 @@ from torch._dynamo.utils import detect_fake_mode
 
 from npugraph_ex.core._concrete_graph import ConcreteGraphBase, ValuePack, _is_sym, _is_symlist
 from npugraph_ex.core.utils import logger
-from npugraph_ex.configs.compiler_config import CompilerConfig
+from npugraph_ex.configs.compiler_config import CompilerConfig, _process_kwargs_options
 from npugraph_ex.fx_dumper import _NpuFxDumper
 from npugraph_ex._utils.custom_aot_functions import aot_module_simplified_joint
 from npugraph_ex._utils import add_npu_patch, get_npu_default_decompositions
@@ -303,7 +303,7 @@ def _view_to_reshape(graph_module: torch.fx.GraphModule, example_inputs=None, co
 def _optimize_fx(graph_module: torch.fx.GraphModule, config: CompilerConfig, observer: GraphTransformObserver):
     # More optimization passes here
     observer.gm = graph_module
-    pre_func = config.post_grad_custom_pre_pass
+    pre_func = config.post_grad_custom_pre_pass.value
     if pre_func is not None:
         observer.apply_gm_pass(debug_compare_fx_graphs(pre_func, pass_name="post_grad_custom_pre_pass"),
                      "post_grad_custom_pre_pass",
@@ -321,7 +321,7 @@ def _optimize_fx(graph_module: torch.fx.GraphModule, config: CompilerConfig, obs
 
     observer.apply_gm_pass(_view_to_reshape, "view_to_reshape")
 
-    post_func = config.post_grad_custom_post_pass
+    post_func = config.post_grad_custom_post_pass.value
     if post_func is not None:
         observer.apply_gm_pass(debug_compare_fx_graphs(post_func, pass_name="post_grad_custom_post_pass"),
                                "post_grad_custom_post_pass", enable_log=True)
@@ -591,7 +591,7 @@ class _NpuFxCompiler:
             logger.warning(f'When dumping data of FX Graph, npu run will be skipped, '
                            'and FALLBACK to EAGER execution, once dump finished, please make sure to disable '
                            'the data dump config to ensure that the graph is compiled and executed.')
-            data_dumper = _NpuFxDumper(gm, path=self.config.data_dump_dir,
+            data_dumper = _NpuFxDumper(gm, config=self.config,
                                        name="graph_" + str(_next_unique_graph_id()))
             return _CompiledFxGraph(data_dumper, self.config)
 
@@ -611,10 +611,9 @@ class _NpuFxCompiler:
                     logger.warning(f'To temporarily fix weight_quant_batchmatmul bug, close enable_view_optimize.')
                     break
 
-        if (self.config.dump_tensor_data and self.config.data_dump_stage == "original"):
-            _, dump_options = self.config.dump_config.as_dict()
+        if (self.config.dump_tensor_data and self.config.data_dump_stage.value == "original"):
             from npugraph_ex._acl_concrete_graph.utils import insert_save_npugraph_tensor
-            return insert_save_npugraph_tensor(gm, dump_options)
+            return insert_save_npugraph_tensor(gm, self.config.data_dump_full_path())
 
         # generate different concrete graph based on config
         with no_dispatch():
@@ -665,6 +664,7 @@ def compile_fx(options: dict = None):
         _NpuFxCompiler: NPU compiler instance.
     """
     compiler_config = CompilerConfig()
+    _process_kwargs_options(compiler_config, options)
     return _NpuFxCompiler(compiler_config)
 
 
@@ -799,6 +799,7 @@ def _npu_backend(gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor],
 
     if compiler_config is None:
         compiler_config = CompilerConfig()
+    _process_kwargs_options(compiler_config, kwargs)
     _process_send_recv(gm, compiler_config)
     compiler = compile_fx(kwargs)
 

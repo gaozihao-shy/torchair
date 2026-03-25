@@ -13,7 +13,7 @@ from torch._subclasses.fake_tensor import FakeTensorMode
 
 import npugraph_ex
 from npugraph_ex._acl_concrete_graph import replace_stream_event
-from npugraph_ex.configs.compiler_config import CompilerConfig
+from npugraph_ex.configs.compiler_config import CompilerConfig, _process_kwargs_options
 from npugraph_ex.configs.npugraphex_config import _process_kwargs_options
 from npugraph_ex.core.utils import logger
 from npugraph_ex._acl_concrete_graph.static_kernel import static_compile
@@ -177,6 +177,7 @@ class AclgraphTest(unittest.TestCase):
         from npugraph_ex.inference._cache_compiler import CompiledModel, ModelCacheSaver
         from npugraph_ex.configs.npugraphex_config import _process_kwargs_options
         static_kernel_config = npugraph_ex.CompilerConfig()
+        _process_kwargs_options(static_kernel_config, {"options":options})
         prompt_cache_bin = CompiledModel.get_cache_bin(mm.prompt, config=static_kernel_config)
         ModelCacheSaver.remove_cache(os.path.abspath(os.path.dirname(prompt_cache_bin)))
         prompt_cache_dir = os.path.abspath(os.path.dirname(prompt_cache_bin))
@@ -249,6 +250,7 @@ class AclgraphTest(unittest.TestCase):
         options = {"static_kernel_compile": True, "inplace_pass": False, "input_inplace_pass": False}
         from npugraph_ex.configs.npugraphex_config import _process_kwargs_options
         static_kernel_config = npugraph_ex.CompilerConfig()
+        _process_kwargs_options(static_kernel_config, {"options":options})
 
         model = Model().npu()
         from npugraph_ex.inference._cache_compiler import CompiledModel, ModelCacheSaver

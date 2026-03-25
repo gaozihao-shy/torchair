@@ -2,12 +2,19 @@
 
 __all__ = ["CompilerConfig"]
 
+import os
+import torch.distributed as dist
 from typing import Any, Optional
+from datetime import datetime, timezone
 
 from npugraph_ex.configs._option_base import OptionValue, CallableValue, NpuBaseConfig, IntRangeValue, \
     MustExistedPathValue, DictOptionValue, IntListValue
 
 INT64_MAX = 2 ** 63 - 1
+
+def _timestamp():
+    return datetime.now(tz=timezone.utc).strftime("%Y%m%d%H%M%S%f")
+
 class CompilerConfig(NpuBaseConfig):
     """Set CompilerConfig configuration"""
 
@@ -43,12 +50,76 @@ class CompilerConfig(NpuBaseConfig):
         self._fixed_attrs.append("use_graph_pool")
 
 
+    def data_dump_full_path(self):
+        path = self.data_dump_dir.value
+        if dist.is_available() and dist.is_initialized() and dist.get_world_size() > 1:
+            global_rank = dist.get_rank()
+            path = os.path.join(self.dump_path.value, f'worldsize{dist.get_world_size()}_global_rank{global_rank}')
+        else:
+            path = os.path.join(self.dump_path.value, f'worldsize1_global_rank0')
+        os.makedirs(path, exist_ok=True)
+        return path
+
+    def eager_data_dump_full_path(self, name: str, *, with_timestap=True):
+        if not (self.force_eager and self.data_dump_stage):
+            return None
+
+        path = "." if self.data_dump_dir.value is None else self.data_dump_dir.value
+        rank_id = dist.get_rank() if dist.is_initialized() else 0
+
+        if with_timestap:
+            return f"{path}/{name}_rank_{rank_id}_pid_{os.getpid()}_ts_{_timestamp()}.npy"
+        else:
+            return f"{path}/{name}_rank_{rank_id}_pid_{os.getpid()}.npy"
 
 
     def as_dict(self):
-        local_options, global_options = super().as_dict()
-        local_options.update(global_options)
-        return local_options
+        local_option = {}
+        # _DebugConfig
+        local_option["force_eager"] = self.force_eager.value
+
+        # _AclGraphDebugConfig
+        local_option["reuse_graph_pool_in_same_fx"] = self.reuse_graph_pool_in_same_fx.value
+        local_option["clone_output"] = self.clone_output.value
+        # capture_limit must be str(int), so int(capture_limit) is always safe.
+        local_option["capture_limit"] = self.capture_limit.value
+        local_option["clone_input"] = self.clone_input.value
+
+        # _AclGraphExperimentalConfig
+        # The parameters "static_kernel_compile"and "_aclnn_static_shape_kernel_build_dir" will be ignored
+        # if the "static_kernel_compile" parameter is set to False("0").
+        # The value of static_kernel_compile.value will be "0" by default.
+        if self.static_kernel_compile.value == "1":
+            local_option["static_kernel_compile"] = self.static_kernel_compile.value
+
+            # "_vllm_aclnn_static_kernel_sym_range" is used to specify the range of symbols
+            # that need to compile static shape kernel for the current FX graph.
+            # The default value is None, which means that all symbol values need to trigger static compilation.
+            local_option["_vllm_aclnn_static_kernel_sym_range"] = self._vllm_aclnn_static_kernel_sym_range.value
+
+            # "_aclnn_static_shape_kernel_sym_index" is used to specify the index of symbols
+            # that need to compile static shape kernel for the current FX graph.
+            # The default value is 0, which means that the first symbol needs to be checked
+            # whether the value is within the specified range by "_vllm_aclnn_static_kernel_sym_range".
+            local_option["_vllm_aclnn_static_kernel_sym_index"] = self._vllm_aclnn_static_kernel_sym_index.value
+
+        if self.super_kernel_optimize.value == "1":
+            local_option["super_kernel_optimize"] = self.super_kernel_optimize.value
+            if self.super_kernel_optimize_options.value is not None:
+                local_option["super_kernel_optimize_options"] = self.super_kernel_optimize_options.value
+            if self.super_kernel_debug_options.value is not None:
+                local_option["super_kernel_debug_options"] = self.super_kernel_debug_options.value
+        # _ExperimentalConfig
+        local_option["remove_noop_ops"] = self.remove_noop_ops.value
+        local_option["pattern_fusion_pass"] = self.pattern_fusion_pass.value
+        local_option["frozen_parameter"] = self.frozen_parameter.value
+        # _DataDumpConfig
+        if self.dump_tensor_data:
+            local_option['dump_tensor_data'] = '1'
+            local_option['data_dump_path'] = self.data_dump_full_path()
+            local_option['data_dump_stage'] = self.data_dump_stage.value
+
+        return local_option, {}
 
 
 def _get_all_leaf_properties(obj: Any, prefix: str = ""):
@@ -83,3 +154,24 @@ def _get_all_leaf_properties(obj: Any, prefix: str = ""):
             leaf_value = value.value if hasattr(value, "value") else value
             leaves.append((current_path, leaf_value))
     return leaves
+
+def _process_kwargs_options(config, kwargs):
+    """
+    Processes the "options" parameter to config.
+
+
+    Args:
+        config: Configuration object to be updated with valid option settings
+        kwargs: Parameter dictionary that may contain the "options" entry to be processed
+
+
+    Raises:
+        ValueError: Triggered when the "options" entry contains identifiers not specified
+                    in the predefined mapping rules
+    """
+
+    # Process target parameter
+    if "options" in kwargs:
+        options = kwargs["options"]
+        for option in options:
+            setattr(config, option, options[option])
