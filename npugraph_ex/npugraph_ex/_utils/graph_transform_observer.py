@@ -4,6 +4,7 @@ from typing import Callable
 
 from torch._dynamo.utils import get_debug_dir
 from torch.fx.graph_module import GraphModule
+from torch._functorch._aot_autograd.logging_utils import get_aot_compilation_context
 
 from npugraph_ex._utils.path_manager import PathManager
 from npugraph_ex.core.utils import logger
@@ -21,7 +22,7 @@ class GraphTransformObserver:
         self.gm = gm
         self.example_inputs = example_inputs
         self.config = config
-        self._phase = getattr(debug_ctx, 'phase', 'default')
+        self._phase = getattr(debug_ctx, 'phase', 'compile_fx')
         self._path = os.path.join(DebugContext.current_path(), f"{self._phase}")
         self._dump_enabled = os.getenv("TORCH_COMPILE_DEBUG", "0") == "1"
         self._logger = logger
@@ -78,7 +79,7 @@ class DebugContext():
         if os.getenv("TORCH_COMPILE_DEBUG", "0") == "1":
             logger.debug(
                 "[%s] Full debug info saved to: %s",
-                getattr(debug_ctx, 'phase', 'default'),
+                getattr(debug_ctx, 'phase', 'compile_fx'),
                 self.current_path()
             )
         if exc_type is None:
@@ -88,8 +89,15 @@ class DebugContext():
 
     @classmethod
     def current_path(cls) -> str:
+        phase = getattr(debug_ctx, 'phase', 'compile_fx')
+        if(phase == "compile_fx"):
+            graph_being_compiled, , _ = get_aot_compilation_context()
+            aot_id = "0"
+            if graph_being_compiled: # 检查列表非空
+                aot_id = graph_being_compiled[0].split("")[0]
+            return os.path.join(get_debug_dir(), "npugraph_ex", f"model__{aot_id}")
         return os.path.join(get_debug_dir(), "torchair", f"model__{cls.COUNT}")
-    
+
     @classmethod
     def next_path(cls) -> str:
         cls.COUNT += 1
@@ -97,10 +105,16 @@ class DebugContext():
 
 
 def get_phase_path():
-    return os.path.join(DebugContext.current_path(), getattr(debug_ctx, 'phase', 'default'))
+    """
+    Get the current debug phase path for FX graph dumping.
+    """
+    return os.path.join(DebugContext.current_path(), getattr(debug_ctx, 'phase', 'compile_fx'))
     
 
 def wrap_compiler_phase(compiler: Callable, phase: str) -> Callable:
+    """
+    Wrap a compiler function with a debug context for the specified phase.
+    """
     if phase == "inference":
         phase = "forward"
 
@@ -116,6 +130,9 @@ def wrap_debug_compilers(
     inference_compiler: Callable,
     joint_compiler: Callable
 ):
+    """
+    Wrap compilers with debug context to enable FX graph dumping.
+    """
     fw_compiler = wrap_compiler_phase(fw_compiler, "forward")
     backward_compiler = wrap_compiler_phase(backward_compiler, "backward")
     inference_compiler = wrap_compiler_phase(inference_compiler, "forward")

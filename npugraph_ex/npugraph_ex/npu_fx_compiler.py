@@ -674,6 +674,7 @@ def compile_fx(gm: torch.fx.GraphModule, example_inputs: List = None, options: d
     compiler_config = CompilerConfig()
     _process_kwargs_options(compiler_config, {"options": {} if options is None else options})
     compiler = get_compiler(compiler_config)
+    compiler = wrap_compiler_phase(compiler, phase="compile_fx")
     return compiler(gm, example_inputs)
 
 
