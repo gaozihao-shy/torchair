@@ -22,7 +22,7 @@ class GraphTransformObserver:
         self.gm = gm
         self.example_inputs = example_inputs
         self.config = config
-        self._phase = getattr(debug_ctx, 'phase', 'compile_fx')
+        self._phase = getattr(debug_ctx, 'phase', 'default')
         self._path = os.path.join(DebugContext.current_path(), f"{self._phase}")
         self._dump_enabled = os.getenv("TORCH_COMPILE_DEBUG", "0") == "1"
         self._logger = logger
@@ -66,10 +66,11 @@ class DebugContext():
     """
     Debug context manager. Tracks debug phase and generates unique model debug paths.
     """
-    COUNT = -1
+    __count = -1
 
     def __init__(self, phase: str) -> None:
         debug_ctx.phase = phase
+        DebugContext.update_model_id()
     
     def __enter__(self):
         return self
@@ -79,7 +80,7 @@ class DebugContext():
         if os.getenv("TORCH_COMPILE_DEBUG", "0") == "1":
             logger.debug(
                 "[%s] Full debug info saved to: %s",
-                getattr(debug_ctx, 'phase', 'compile_fx'),
+                getattr(debug_ctx, 'phase', 'default'),
                 self.current_path()
             )
         if exc_type is None:
@@ -88,21 +89,17 @@ class DebugContext():
             raise exc_val.with_traceback(exc_tb)
 
     @classmethod
-    def current_path(cls) -> str:
-        phase = getattr(debug_ctx, 'phase', 'compile_fx')
-        if phase == "compile_fx":
-            graph_being_compiled, _, _ = get_aot_compilation_context()
-            aot_id = "0"
-            if len(graph_being_compiled) > 0:
-                aot_id = graph_being_compiled[0].split("_")[0]
-            return os.path.join(get_debug_dir(), "npugraph_ex", f"model__{aot_id}")
-        
-        return os.path.join(get_debug_dir(), "torchair", f"model__{cls.COUNT}")
-
+    def current_path(cls,bias=0) -> str:
+        model__id = DebugContext.__count + bias
+        return os.path.join(get_debug_dir(), "npugraph_ex", f"model__{model__id}")
+    
     @classmethod
-    def next_path(cls) -> str:
-        cls.COUNT += 1
-        return cls.current_path()
+    def update_model_id(cls,bias=0) -> str:
+        graph_being_compiled, _, _ = get_aot_compilation_context()
+        aot_id = "0"
+        if len(graph_being_compiled) > 0:
+            aot_id = graph_being_compiled[0].split("_")[0]
+        DebugContext.__count = int(aot_id) + bias
 
 
 def get_phase_path():

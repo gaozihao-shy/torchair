@@ -883,7 +883,7 @@ def _compile_graph_with_aot(gm: torch.fx.GraphModule,
         decompositions = {}
     # 1. Debug: Dump Dynamo output graph if enabled
     if os.getenv("TORCH_COMPILE_DEBUG", "0") == "1":
-        folder_path = DebugContext.next_path()
+        folder_path = DebugContext.current_path(bias=1)
         dump_fx_safety(gm, os.path.join(folder_path, "dynamo_out_graph.txt"))
 
     # 1.1 replace torch.npu.Event and stream if need
