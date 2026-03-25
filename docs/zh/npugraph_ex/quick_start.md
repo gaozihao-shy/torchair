@@ -48,15 +48,15 @@ torch.compile参数配置说明参见[表1](#fig1)。
 
 **表 1**  torch.compile参数说明（aclgraph模式）<a id="fig1"></a>
 
-|参数名|PyTorch原生参数说明| aclgraph模式下参数说明                                                      |
-|--|--|----------------------------------------------------------------------|
-|model|**必选参数**。入图部分的模型或者函数。| 与原生含义一致。                                                             |
-|fullgraph|可选参数，bool类型。是否捕获整图进行优化。<br>False（缺省值）：非整图优化。<br>True：捕获整图优化。| 建议设置为True，要求将整个函数或模型捕获到一个单一的计算图中。如果编译器遇到无法追踪到该单一图中的代码时（即“图中断”），则会引发错误。 |
-|dynamic|可选参数，bool类型或None。是否启用动态Shape追踪。<br>None（缺省值）：自动检测是否启用动态Shape追踪。<br>False：不启用动态Shape追踪。<br>True：启用动态Shape追踪。| 与原生含义一致。                                                             |
-|backend|**必选参数**，后端选择，缺省值为"inductor"。| 需显式传入backend="npugraph_ex"。                                          |
-|mode|开销模式，内存开销模式选择，缺省值为None。| 昇腾NPU**暂不支持**。                                                       |
-|options|优化选项，缺省值为None。| 提供多种基础功能配置，具体参见[基础功能](#fig2)。                                        |
-|disable|可选参数，bool类型。是否关闭torch.compile能力。<br>False（缺省值）：开启torch.compile能力。<br>True：关闭torch.compile能力，采用单算子模式。| 与原生含义一致。                                                             |
+|参数名|PyTorch原生参数说明|aclgraph模式下参数说明|
+|--|--|--|
+|model|**必选参数**。入图部分的模型或者函数。| 与原生含义一致。|
+|fullgraph|可选参数，bool类型。是否捕获整图进行优化。<br>False（缺省值）：非整图优化。<br>True：捕获整图优化。| 建议设置为True，要求将整个函数或模型捕获到一个单一的计算图中。如果编译器遇到无法追踪到该单一图中的代码时（即“图中断”），则会引发错误。|
+|dynamic|可选参数，bool类型或None。是否启用动态Shape追踪。<br>None（缺省值）：自动检测是否启用动态Shape追踪。<br>False：不启用动态Shape追踪。<br>True：启用动态Shape追踪。| 与原生含义一致。|
+|backend|**必选参数**，后端选择，缺省值为"inductor"。| 需显式传入backend="npugraph_ex"。|
+|mode|开销模式，内存开销模式选择，缺省值为None。| 昇腾NPU**暂不支持**。|
+|options|优化选项，缺省值为None。| 提供多种基础功能配置，具体参见[基础功能](#fig2)。|
+|disable|可选参数，bool类型。是否关闭torch.compile能力。<br>False（缺省值）：开启torch.compile能力。<br>True：关闭torch.compile能力，采用单算子模式。| 与原生含义一致。|
 
 **表 2**  npugraph\_ex基础功能 <a id="fig2"></a>
 
