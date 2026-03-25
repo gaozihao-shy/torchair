@@ -90,12 +90,13 @@ class DebugContext():
     @classmethod
     def current_path(cls) -> str:
         phase = getattr(debug_ctx, 'phase', 'compile_fx')
-        if(phase == "compile_fx"):
-            graph_being_compiled, , _ = get_aot_compilation_context()
+        if phase == "compile_fx":
+            graph_being_compiled, _, _ = get_aot_compilation_context()
             aot_id = "0"
-            if graph_being_compiled: # 检查列表非空
-                aot_id = graph_being_compiled[0].split("")[0]
+            if len(graph_being_compiled) > 0:
+                aot_id = graph_being_compiled[0].split("_")[0]
             return os.path.join(get_debug_dir(), "npugraph_ex", f"model__{aot_id}")
+        
         return os.path.join(get_debug_dir(), "torchair", f"model__{cls.COUNT}")
 
     @classmethod
