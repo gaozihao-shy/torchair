@@ -658,7 +658,7 @@ class _NpuFxCompiler:
         self.config = compiler_config
 
 
-def compile_fx(gm, example_inputs, options):
+def compile_fx(gm, example_inputs=None, options=None):
     """
     This function creates a compiler configuration, processes the options, and invokes
     the NPU compiler to transform the FX graph into an executable NPU computation graph.
