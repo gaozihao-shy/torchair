@@ -1567,15 +1567,6 @@ class GeConcreteGraph(ConcreteGraphBase):
         or if placement cannot be verified (conservative). GE must not receive ``outputReuseInputMemIndexes``
         in those cases. Logs only when CPU memory is explicitly detected on an input or output.
         """
-        if not self._graph_output_ref_input:
-            return False
-        net_output = None
-        for op in self.graph.op:
-            if op.type == "NetOutput":
-                net_output = op
-                break
-        if net_output is None:
-            return True
         placements_attr = self.graph.attr.get("_input_placements")
         input_placements = list(placements_attr.list.i) if placements_attr is not None else []
         for output_idx, input_idx in self._graph_output_ref_input.items():
@@ -1583,16 +1574,7 @@ class GeConcreteGraph(ConcreteGraphBase):
                 return True
             if input_placements[input_idx] == Placement.HOST:
                 logger.info(
-                    "Skip ge.exec.outputReuseInputMemIndexes: reuse pair (output=%s, input=%s) uses host input.",
-                    output_idx,
-                    input_idx,
-                )
-                return True
-            if output_idx >= len(net_output.input_desc):
-                return True
-            if net_output.input_desc[output_idx].device_type == "CPU":
-                logger.info(
-                    "Skip ge.exec.outputReuseInputMemIndexes: reuse pair (output=%s, input=%s) uses CPU graph output.",
+                    "Skip outputReuseInputMemIndexes: reuse pair (output=%s, input=%s) uses host input.",
                     output_idx,
                     input_idx,
                 )
