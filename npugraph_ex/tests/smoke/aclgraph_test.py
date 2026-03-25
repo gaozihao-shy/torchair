@@ -1723,7 +1723,10 @@ class AclgraphTest(unittest.TestCase):
         w = torch.randn([3, 3], device='npu')
         model1 = Model1()
         model1 = torch.compile(model1, backend="npugraph_ex", fullgraph=True, dynamic=False)
-
+        # 继承全局控核；1、对单算子current_stream控核后，aclgraph capture_stream继承stream控核；
+        # 2、对单算子多流控核后，aclgraph capture_stream继承stream控核；
+        # 3、对单算子device设置控核，aclgraph控核生效（已满足用例不做补充）；
+        # 4、对单算子多流控核后，将图外stream作为参数传递到图内，stream上控核生效（已满足用例不做补充）；
         with self.assertLogs(logger, level="DEBUG") as cm:
             current_stream = torch.npu.current_stream()
             torch.npu.set_stream_limit(current_stream, 2, 3)

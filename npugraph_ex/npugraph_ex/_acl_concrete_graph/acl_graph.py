@@ -739,6 +739,9 @@ class AclGraphCacheInfo:
     userinput_ref_with_output: Dict[int, List] = field(default_factory=dict)
 
     def __post_init__(self):
+        # Create a new stream for aclgraph to inherit the global control core.
+        if self.stream is None:
+            self.stream = "torch.npu.Stream()"
         if self.pool is not None:
             if not (isinstance(self.pool, tuple) and len(self.pool) == 2 and
                     isinstance(self.pool[0], int) and isinstance(self.pool[1], int) and
@@ -961,7 +964,6 @@ class AclGraph(object):
             logger.info('Find captured AclGraph{id: %s} of fx_graph %s with graph key {%s}.',
                         id(self.graph[graph_key]), self.name, graph_key)
             if self.is_need_to_recapture(graph_key, *args):
-                counters["npugraph_ex"]["recapture_due_to_mutated_input_change_" + self.name] += 1
                 logger.debug('The current AclGraph needs to be recaptured for fx_graph %s with graph key {%s}.',
                              self.name, graph_key)
                 # save graph_meta, release resources after recapture
@@ -1004,7 +1006,8 @@ class AclGraph(object):
         # Start capture aclgraph instance when the graph key have not been compiled.
         self.compile_for_graph_key(graph_key, *args, **kwargs)
         logger.debug(f'For graph {self.name} : the count of captures is {counters["npugraph_ex"]["captured_" + self.name]}, '
-                     f'and count of recaptures caused by mutated inputs changed is {counters["npugraph_ex"]["recapture_due_to_mutated_input_change_" + self.name]}')
+                     f'and count of recaptures caused by mutated inputs changed is {counters["npugraph_ex"]["recapture_due_to_mutated_input_change_" + self.name]}, '
+                     f'and count of recaptures caused by global limit changed is {counters["npugraph_ex"]["recapture_due_to_global_limit_core_change_" + self.name]}')
         if saved_acl_graph is not None:
             saved_acl_graph.reset()
 
@@ -1032,6 +1035,7 @@ class AclGraph(object):
 
         counters["npugraph_ex"].pop("captured_" + self.name, None)
         counters["npugraph_ex"].pop("recapture_due_to_mutated_input_change_" + self.name, None)
+        counters["npugraph_ex"].pop("recapture_due_to_global_limit_core_change_" + self.name, None)
         for _, graph_meta in self._graphs_meta.items():
             graph_meta.acl_graph.reset()
         self._graphs_meta = {}
@@ -1147,7 +1151,8 @@ class AclGraph(object):
             graph_key (str): Key identifying the graph in self._graphs_meta.
         """
         if self.stream is None:
-            self._stream = torch.npu.Stream()
+            logger.warning("NPU stream is None, skipping stream limit configuration.")
+            return
         cube_num = getattr(self._graphs_meta[graph_key], 'captured_cube_core_num', None)
         vector_num = getattr(self._graphs_meta[graph_key], 'captured_vector_core_num', None)
         if cube_num is not None and vector_num is not None:
@@ -1354,6 +1359,7 @@ class AclGraph(object):
         # recapture the aclgraph to reduce copy time and improve performance
         for idx, mutated_ptr in self._graphs_meta[graph_key].captured_mutated_inputs.items():
             if mutated_ptr != args[idx].data_ptr():
+                counters["npugraph_ex"]["recapture_due_to_mutated_input_change_" + self.name] += 1
                 return True
         # 检查 NPU 流的核数是否变化
         current_stream = torch.npu.current_stream()
@@ -1364,6 +1370,7 @@ class AclGraph(object):
         # 与上次捕获时保存的核数比较
         if (cube_num != getattr(self._graphs_meta[graph_key], 'captured_cube_core_num', None) or
                 vector_num != getattr(self._graphs_meta[graph_key], 'captured_vector_core_num', None)):
+            counters["npugraph_ex"]["recapture_due_to_global_limit_core_change_" + self.name] += 1
             return True
         return False
 
