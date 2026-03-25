@@ -228,7 +228,7 @@ class AclConcreteGraph(ConcreteGraphBase):
         """
         from npugraph_ex._utils.graph_utils import _compare_fx_graphs
         logger.debug('begin graph optimization for graph: %s', id(self.fx_graph.graph))
-        if self.config.use_custom_pool is not None:
+        if self.config.use_graph_pool is not None:
             # When a custom memory pool is provided by the user, avoid reusing it within the same FX graph
             # or across multiple FX graphs. Enabling reuse would lead to stale storage persisting across
             # different FX graphs, creating a maintenance nightmare. Specifically, outputs that remain alive
@@ -326,17 +326,7 @@ class AclConcreteGraph(ConcreteGraphBase):
         self.graph.load(self._aclgraph_cache_info)
 
     def normalize_config(self):
-        aclgraph_config_options, debug_global_options = self.config.debug.as_dict()
-        dump_local_options, dump_global_options = self.config.dump_config.as_dict()
-        exp_local_options, exp_global_options = self.config.experimental_config.as_dict()
-        aclgraph_config_options.update(dump_global_options)
-        aclgraph_config_options.update(exp_local_options)
-        # Although the dump_local_options, debug_global_options and exp_global_options are currently empty ({}).
-        # We still merge them into aclgraph_config_options to ensure future compatibility.
-        aclgraph_config_options.update(dump_local_options)
-        aclgraph_config_options.update(debug_global_options)
-        aclgraph_config_options.update(exp_global_options)
-
+        aclgraph_config_options = self.config.debug.as_dict()
         if aclgraph_config_options.get('frozen_parameter', '0') == '1':
             if version.parse(torch.__version__) < version.parse("2.5.1"):
                 warnings.warn('When enable frozen_parameter, Parameters will be considered static. '

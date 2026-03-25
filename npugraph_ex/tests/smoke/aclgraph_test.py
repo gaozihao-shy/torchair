@@ -177,7 +177,6 @@ class AclgraphTest(unittest.TestCase):
         from npugraph_ex.inference._cache_compiler import CompiledModel, ModelCacheSaver
         from npugraph_ex.configs.npugraphex_config import _process_kwargs_options
         static_kernel_config = npugraph_ex.CompilerConfig()
-        _process_kwargs_options(static_kernel_config, {"options":options})
         prompt_cache_bin = CompiledModel.get_cache_bin(mm.prompt, config=static_kernel_config)
         ModelCacheSaver.remove_cache(os.path.abspath(os.path.dirname(prompt_cache_bin)))
         prompt_cache_dir = os.path.abspath(os.path.dirname(prompt_cache_bin))
@@ -250,7 +249,6 @@ class AclgraphTest(unittest.TestCase):
         options = {"static_kernel_compile": True, "inplace_pass": False, "input_inplace_pass": False}
         from npugraph_ex.configs.npugraphex_config import _process_kwargs_options
         static_kernel_config = npugraph_ex.CompilerConfig()
-        _process_kwargs_options(static_kernel_config, {"options":options})
 
         model = Model().npu()
         from npugraph_ex.inference._cache_compiler import CompiledModel, ModelCacheSaver
