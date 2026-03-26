@@ -260,8 +260,7 @@ def convert_npu_npu_mla_prolog_v3(
         weight_dkv_kr = ge.Bitcast(weight_dkv_kr, type=DataType.DT_HIFLOAT8)
     if weight_quant_mode == 5 and kv_cache_dtype == torch_npu.hifloat8:
         kv_cache = ge.Bitcast(kv_cache, type=DataType.DT_HIFLOAT8)
-
-    query, query_rope, kv_cache, kr_cache, dequant_scale_q_nope, query_norm, dequant_scale_q_norm = ge.MlaPrologV3(
+    (query, query_rope, kv_cache_out, kr_cache_out, dequant_scale_q_nope, query_norm, dequant_scale_q_norm) = ge.MlaPrologV3(
         token_x,
         weight_dq,
         weight_uq_qr,
@@ -296,13 +295,14 @@ def convert_npu_npu_mla_prolog_v3(
         qc_qr_scale=qc_qr_scale,
         kc_scale=kc_scale
     )
-
     if weight_quant_mode == 5 and kv_cache_quant_mode == 1 and token_x_dtype == torch_npu.hifloat8:
         query.desc.dtype = torch_dtype_value_to_ge_proto_type(torch_npu.hifloat8)
-        kv_cache.desc.dtype = torch_dtype_value_to_ge_proto_type(torch_npu.hifloat8)
-    if token_x_dtype == torch_npu.hifloat8 and query_norm_flag:
+        kv_cache_out.desc.dtype = torch_dtype_value_to_ge_proto_type(torch_npu.hifloat8)
+    elif weight_quant_mode == 5 and kv_cache_quant_mode == 3 and token_x_dtype == torch_npu.hifloat8:
+        kv_cache_out.desc.dtype = torch_dtype_value_to_ge_proto_type(torch_npu.hifloat8)
+    if weight_quant_mode == 5 and token_x_dtype == torch_npu.hifloat8 and query_norm_flag:
         query_norm.desc.dtype = torch_dtype_value_to_ge_proto_type(torch_npu.hifloat8)
-    return (query, query_rope, kv_cache, kr_cache, dequant_scale_q_nope, query_norm, dequant_scale_q_norm)
+    return (query, query_rope, kv_cache_out, kr_cache_out, dequant_scale_q_nope, query_norm, dequant_scale_q_norm)
 
 
 @register_fx_node_ge_converter(torch.ops.npu.npu_mla_prolog_v3_functional.default)
@@ -408,9 +408,10 @@ def conveter_npu_mla_prolog_v3_functional(
     if weight_quant_mode == 5 and kv_cache_quant_mode == 1 and token_x_dtype == torch_npu.hifloat8:
         query.desc.dtype = torch_dtype_value_to_ge_proto_type(torch_npu.hifloat8)
         kv_cache_out.desc.dtype = torch_dtype_value_to_ge_proto_type(torch_npu.hifloat8)
+    elif weight_quant_mode == 5 and kv_cache_quant_mode == 3 and token_x_dtype == torch_npu.hifloat8:
+        kv_cache_out.desc.dtype = torch_dtype_value_to_ge_proto_type(torch_npu.hifloat8)
     if token_x_dtype == torch_npu.hifloat8 and query_norm_flag:
         query_norm.desc.dtype = torch_dtype_value_to_ge_proto_type(torch_npu.hifloat8)
-
     return (
         query,
         query_rope,
