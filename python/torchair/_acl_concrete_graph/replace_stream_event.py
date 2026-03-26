@@ -46,11 +46,27 @@ def replace_stream_event_pass(gm: torch.fx.GraphModule):
                 if is_high_version:
                     event_index_to_node_name[node.args[0]] = node.name
             elif is_high_version and node.target == torch.ops.streams.record_event:
-                node.target = torch.ops.air.tagged_event_record
-                node.args = (graph_id + event_index_to_node_name[node.args[0]], True)
+                # Check if a stream is specified
+                if len(node.args) > 1:
+                    stream_node = node.args[1]
+                    stream_id, device_index, device_type = _get_stream_info_from_node(stream_node, stream_info_map)
+                    node.target = torch.ops.air.tagged_event_record_on_stream
+                    node.args = (graph_id + event_index_to_node_name[node.args[0]],
+                                 stream_id, device_index, device_type, True)
+                else:
+                    node.target = torch.ops.air.tagged_event_record
+                    node.args = (graph_id + event_index_to_node_name[node.args[0]], True)
             elif is_high_version and node.target == torch.ops.streams.wait_event:
-                node.target = torch.ops.air.tagged_event_wait
-                node.args = (graph_id + event_index_to_node_name[node.args[0]], True)
+                # Check if a stream is specified
+                if len(node.args) > 1:
+                    stream_node = node.args[1]
+                    stream_id, device_index, device_type = _get_stream_info_from_node(stream_node, stream_info_map)
+                    node.target = torch.ops.air.tagged_event_wait_on_stream
+                    node.args = (graph_id + event_index_to_node_name[node.args[0]],
+                                 stream_id, device_index, device_type, True)
+                else:
+                    node.target = torch.ops.air.tagged_event_wait
+                    node.args = (graph_id + event_index_to_node_name[node.args[0]], True)
             elif node.target == torch.npu.fake_record_stream:
                 node.target = torch.ops.air.record_tagged_stream_
                 node.args = (node.args[0], node.args[1].name,)
@@ -64,13 +80,62 @@ def replace_stream_event_pass(gm: torch.fx.GraphModule):
 
         elif node.op == "call_method":
             if node.target == "record":
-                node.target = torch.ops.air.tagged_event_record
-                node.op = "call_function"
-                node.args = (graph_id + node.args[0].name, True)
+                # Check if a stream is specified: event.record(stream)
+                if len(node.args) > 1:
+                    stream_node = node.args[1]  # args[0] = self (event)
+                    stream_id, device_index, device_type = _get_stream_info_from_node(stream_node, stream_info_map)
+                    node.target = torch.ops.air.tagged_event_record_on_stream
+                    node.op = "call_function"
+                    node.args = (graph_id + node.args[0].name, stream_id, device_index, device_type, True)
+                else:
+                    node.target = torch.ops.air.tagged_event_record
+                    node.op = "call_function"
+                    node.args = (graph_id + node.args[0].name, True)
             elif node.target == "wait":
-                node.target = torch.ops.air.tagged_event_wait
+                # Check if a stream is specified: event.wait(stream)
+                if len(node.args) > 1:
+                    stream_node = node.args[1]  # args[0] = self (event)
+                    stream_id, device_index, device_type = _get_stream_info_from_node(stream_node, stream_info_map)
+                    node.target = torch.ops.air.tagged_event_wait_on_stream
+                    node.op = "call_function"
+                    node.args = (graph_id + node.args[0].name, stream_id, device_index, device_type, True)
+                else:
+                    node.target = torch.ops.air.tagged_event_wait
+                    node.op = "call_function"
+                    node.args = (graph_id + node.args[0].name, True)
+            elif node.target == "wait_event":
+                # stream.wait_event(event) - reuse tagged_event_wait_on_stream
+                stream_node = node.args[0]  # self (stream)
+                event_node = node.args[1]   # event
+                stream_id, device_index, device_type = _get_stream_info_from_node(stream_node, stream_info_map)
+                node.target = torch.ops.air.tagged_event_wait_on_stream
                 node.op = "call_function"
-                node.args = (graph_id + node.args[0].name, True)
+                node.args = (graph_id + event_node.name, stream_id, device_index, device_type, True)
+            elif node.target == "wait_stream":
+                # stream.wait_stream(other_stream)
+                stream_node = node.args[0]       # self (stream)
+                other_stream_node = node.args[1] # other_stream
+                stream_id, device_index, device_type = _get_stream_info_from_node(stream_node, stream_info_map)
+                other_stream_id, other_device_index, other_device_type = _get_stream_info_from_node(other_stream_node, stream_info_map)
+                node.target = torch.ops.air.tagged_stream_wait_stream
+                node.op = "call_function"
+                node.args = (stream_id, device_index, device_type, other_stream_id, other_device_index, other_device_type)
+            elif node.target == "record_event":
+                # stream.record_event(event) - reuse tagged_event_record_on_stream
+                stream_node = node.args[0]  # self (stream)
+                stream_id, device_index, device_type = _get_stream_info_from_node(stream_node, stream_info_map)
+                if len(node.args) > 1 and node.args[1] is not None:
+                    event_node = node.args[1]  # event
+                    node.target = torch.ops.air.tagged_event_record_on_stream
+                    node.op = "call_function"
+                    node.args = (graph_id + event_node.name, stream_id, device_index, device_type, True)
+                else:
+                    # event=None: create new event and register, then reuse tagged_event_record_on_stream
+                    new_event_tag = graph_id + stream_node.name + "_record_event"
+                    _create_event_by_name(new_event_tag)
+                    node.target = torch.ops.air.tagged_event_record_on_stream
+                    node.op = "call_function"
+                    node.args = (new_event_tag, stream_id, device_index, device_type, True)
 
         # 将set_stream和current_stream转换为入栈和出栈逻辑来创建对应的scope_enter、scope_exit节点
         # 因为current_stream获取的流对象实际上可能和set_stream的对象相同，但是在fx图上是不同的节点
@@ -171,6 +236,24 @@ def _get_stream_info(stream_node):
 
     logger.debug(f"_get_stream_info: stream_node={stream_node.name}, info={stream_info}")
     return stream_info
+
+
+def _get_stream_info_from_node(stream_node, stream_info_map):
+    """
+    Extract stream info (stream_id, device_index, device_type) from stream_info_map.
+
+    Args:
+        stream_node: The FX node representing a stream
+        stream_info_map: Dict mapping stream_node to stream info
+
+    Returns:
+        tuple: (stream_id, device_index, device_type)
+    """
+    stream_info = stream_info_map.get(stream_node, {})
+    stream_id = stream_info.get("stream_id", -1)
+    device_index = stream_info.get("device_index", 0)
+    device_type = stream_info.get("device_type", 0)
+    return stream_id, device_index, device_type
 
 
 def _build_scope_enter_args(stream_info_map: dict, stream_node, graph_id: str):
