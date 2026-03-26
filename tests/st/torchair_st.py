@@ -2559,9 +2559,9 @@ class TorchairSt(unittest.TestCase):
         model = torch.compile(Model(), backend=npu_backend, dynamic=True)
         with self.assertRaises(RuntimeError) as context:
             model(input0, input1)
-        self.assertTrue("Failed to auto converter custom_definev3.my_op_testv3.default to AscendIR: " + \
-            "the number of torch tensor inputs does not match the AscendIR MyOpTestv3 inputs, " + \
-            "you can check your torch and AscendIR registration or try to implement " + \
+        self.assertTrue("Failed to auto converter custom_definev3.my_op_testv3.default to AscendIR: "
+            "the number of torch tensor inputs does not match the AscendIR MyOpTestv3 inputs, "
+            "you need check your torch and AscendIR registration or try to implement "
             "the converter manually according to the following code." in str(context.exception))
     
     def test_auto_converter_attrs_type_error(self):
@@ -2616,9 +2616,12 @@ class TorchairSt(unittest.TestCase):
         model = torch.compile(Model(), backend=npu_backend, dynamic=True)
         with self.assertRaises(RuntimeError) as context:
             model(input0, input1, input2)
-        self.assertTrue("Failed to converter custom_definev5.my_op_testv5.default to AscendIR: " + \
-            "can not find registered AscendIR MyOpTestv5, its need to meet the " + \
-            "upper camel case format" in str(context.exception))
+
+        self.assertTrue("No AscendIR MyOpTestv5 was found to be registered. "
+                        "Please make sure the custom op is successfully registered, "
+                        "If you need to view logs to assist in positioning, "
+                        "you can set the environment variable ASCEND_GLOBAL_LOG_LEVEL and ASCEND_PROCESS_LOG_PATH view op registration related logs."
+                        in str(context.exception))
 
     def test_auto_converter_has_scalar(self):
         m = Library("custom_definev6", "DEF")
@@ -2643,9 +2646,11 @@ class TorchairSt(unittest.TestCase):
         model = torch.compile(Model(), backend=npu_backend, dynamic=True)
         with self.assertRaises(RuntimeError) as context:
             model(input0, input1)
-        self.assertTrue("Failed to converter custom_definev6.my_op_testv6.default to AscendIR: " + \
-            "this op has scalar input, can not auto generate converter, " + \
-            "please implement this function" in str(context.exception))
+        self.assertTrue("Failed to converter custom_definev6.my_op_testv6.default to AscendIR: "
+                        "this op has scalar input, not support auto-generate converter. "
+                        "Please implement the converter manually. For details, refer to: "
+                        "https://gitcode.com/Ascend/torchair/blob/master/feature/%E5%8E%9F%E5%9C%B0%E6%93%8D%E4%BD%9C%E7%AE%97%E5%AD%90%E5%85%A5%E5%9B%BE%E6%8C%87%E5%AF%BC.md"
+                        in str(context.exception))
 
     
     def test_torch_dtype_to_ge_dtype(self):

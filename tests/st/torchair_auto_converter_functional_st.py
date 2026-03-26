@@ -495,7 +495,7 @@ class TestCustomOps(unittest.TestCase):
             model(input0, input1, input2)
         self.assertTrue("Failed to auto converter npu.my_op_no_match_inputs.default to AscendIR: " + \
             "the number of torch tensor inputs does not match the AscendIR MyOpNoMatchInputs inputs, " + \
-            "you can check your torch and AscendIR registration or try to implement " + \
+            "you need check your torch and AscendIR registration or try to implement " + \
             "the converter manually according to the following code." in str(context.exception))
 
     def test_auto_converter_no_match_attrs(self):
@@ -521,7 +521,7 @@ class TestCustomOps(unittest.TestCase):
             model(input0, input1)
         self.assertTrue("Failed to auto converter npu.my_op_no_match_attrs.default to AscendIR: " + \
             "the number of torch non-tensor inputs greater than the AscendIR MyOpNoMatchAttrs attrs, " + \
-            "you can check your torch and AscendIR registration or try to implement " + \
+            "you need check your torch and AscendIR registration or try to implement " + \
             "the converter manually according to the following code." in str(context.exception))
 
     def test_auto_converter_no_match_outputs(self):
@@ -547,7 +547,7 @@ class TestCustomOps(unittest.TestCase):
             model(input0, input1)
         self.assertTrue("Failed to auto converter npu.my_op_no_match_outputs.default to AscendIR: " + \
             "the number of torch outputs does not match the AscendIR MyOpNoMatchOutputs outputs, " + \
-            "you can check your torch and AscendIR registration or try to implement " + \
+            "you need check your torch and AscendIR registration or try to implement " + \
             "the converter manually according to the following code." in str(context.exception))
 
 if __name__ == "__main__":
