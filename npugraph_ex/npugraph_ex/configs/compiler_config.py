@@ -2,6 +2,8 @@
 
 __all__ = ["CompilerConfig"]
 
+import os
+import torch.distributed as dist
 from typing import Any, Optional
 
 from npugraph_ex.configs._option_base import OptionValue, CallableValue, NpuBaseConfig, IntRangeValue, \
@@ -43,11 +45,62 @@ class CompilerConfig(NpuBaseConfig):
         self._fixed_attrs.append("use_graph_pool")
 
 
-
+    def full_path(self):
+        path = self.data_dump_dir.value
+        if dist.is_available() and dist.is_initialized() and dist.get_world_size() > 1:
+            global_rank = dist.get_rank()
+            path = os.path.join(self.dump_path.value, f'worldsize{dist.get_world_size()}_global_rank{global_rank}')
+        else:
+            path = os.path.join(self.dump_path.value, f'worldsize1_global_rank0')
+        os.makedirs(path, exist_ok=True)
+        return path
 
     def as_dict(self):
-        local_options, global_options = super().as_dict()
-        local_options.update(global_options)
+        local_option = {}
+        # _DebugConfig
+        local_option["run_eagerly"] = self.run_eagerly.value
+
+        # _AclGraphDebugConfig
+        local_option["reuse_graph_pool_in_same_fx"] = self.reuse_graph_pool_in_same_fx.value
+        local_option["clone_output"] = self.clone_output.value
+        # static_capture_size_limit must be str(int), so int(static_capture_size_limit) is always safe.
+        local_option["capture_limit"] = self.static_capture_size_limit.value
+        local_option["clone_input"] = self.clone_input.value
+
+        # _AclGraphExperimentalConfig
+        # The parameters "_aclnn_static_shape_kernel"and "_aclnn_static_shape_kernel_build_dir" will be ignored
+        # if the "_aclnn_static_shape_kernel" parameter is set to False("0").
+        # The value of _aclnn_static_shape_kernel.value will be "0" by default.
+        if self.static_kernel_compile.value == "1":
+            local_option["static_kernel_compile"] = self.static_kernel_compile.value
+
+            # "_aclnn_static_shape_kernel_sym_value_range" is used to specify the range of symbols
+            # that need to compile static shape kernel for the current FX graph.
+            # The default value is None, which means that all symbol values need to trigger static compilation.
+            local_option["_vllm_aclnn_static_kernel_sym_range"] = self._vllm_aclnn_static_kernel_sym_range.value
+
+            # "_aclnn_static_shape_kernel_sym_index" is used to specify the index of symbols
+            # that need to compile static shape kernel for the current FX graph.
+            # The default value is 0, which means that the first symbol needs to be checked
+            # whether the value is within the specified range by "_aclnn_static_shape_kernel_sym_value_range".
+            local_option["_vllm_aclnn_static_kernel_sym_index"] = self._vllm_aclnn_static_kernel_sym_index.value
+
+        if self.super_kernel_optimize.value == "1":
+            local_option["super_kernel_optimize"] = self.super_kernel_optimize.value
+            if self.super_kernel_optimize_options.value is not None:
+                local_option["super_kernel_optimize_options"] = self.super_kernel_optimize_options.value
+            if self.super_kernel_debug_options.value is not None:
+                local_option["super_kernel_debug_options"] = self.super_kernel_debug_options.value
+        # _ExperimentalConfig
+        local_options["remove_noop_ops"] = self.remove_noop_ops.value
+        local_options["pattern_fusion_pass"] = self.pattern_fusion_pass.value
+        local_options["frozen_parameter"] = self.frozen_parameter.value
+        # _DataDumpConfig
+        if self.dump_tensor_data:
+            local_options['dump_tensor_data'] = '1'
+            local_options['data_dump_path'] = self.full_path()
+            local_options['data_dump_stage'] = self.data_dump_stage.value
+
         return local_options
 
 

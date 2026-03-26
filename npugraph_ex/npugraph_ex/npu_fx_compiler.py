@@ -303,7 +303,7 @@ def _view_to_reshape(graph_module: torch.fx.GraphModule, example_inputs=None, co
 def _optimize_fx(graph_module: torch.fx.GraphModule, config: CompilerConfig, observer: GraphTransformObserver):
     # More optimization passes here
     observer.gm = graph_module
-    pre_func = config.post_grad_custom_pre_pass
+    pre_func = config.post_grad_custom_pre_pass.value
     if pre_func is not None:
         observer.apply_gm_pass(debug_compare_fx_graphs(pre_func, pass_name="post_grad_custom_pre_pass"),
                      "post_grad_custom_pre_pass",
