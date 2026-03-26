@@ -225,7 +225,6 @@ _LoweringGuard.support(aten.min, float_dtypes())
 
 # view/shape ops
 _LoweringGuard.support(aten.unsqueeze, float_dtypes())
-_LoweringGuard.support(aten.reshape, float_dtypes())
 _LoweringGuard.support(aten.squeeze, float_dtypes())
 _LoweringGuard.support(aten.permute, float_dtypes())
 _LoweringGuard.support(aten.select, float_dtypes())
