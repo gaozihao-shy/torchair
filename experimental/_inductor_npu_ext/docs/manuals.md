@@ -8,6 +8,7 @@
 - [调测相关环境变量](#2-调测相关环境变量)
 - [调测输出说明](#3-调测输出说明)
 - [持久化编译缓存](#4-持久化编译缓存)
+- [根据异常日志调试与复现](#5-根据异常日志调试与复现)
 
 ## 1. 脚本使能方式
 
@@ -298,3 +299,106 @@ inductor-npu-ext 会将融合Kernel编译结果进行缓存落盘。缓存在多
 ```
 
 假如您在调试某个编译问题，不希望缓存生效，可以在每次执行前手动删除该目录或其中的某个子目录。
+
+## 5. 根据异常日志调试与复现
+
+先根据异常日志定界，再选择对应的最小复现入口。
+
+**复现准备：**
+
+```bash
+export TORCH_COMPILE_DEBUG=1
+export TORCHINDUCTOR_FORCE_DISABLE_CACHES=1
+export ASCEND_LAUNCH_BLOCKING=1
+python3 test.py 2>&1 | tee run.log
+```
+
+> 如果只调试编译问题，可以不设置 `ASCEND_LAUNCH_BLOCKING`。
+
+> 如果怀疑命中旧缓存影响复现，可以删除执行目录下对应的 `.npu_kernels_{用户名}` 子目录后再执行。
+
+### 5.1 `Failed to execute graph code`
+
+**典型日志：**
+
+```text
+RuntimeError: Failed to execute graph code: ...
+```
+
+**阶段判断：** 问题通常出现在 AscIR 表达或 Codegen 阶段，尚未进入 AscendC 编译和 Kernel 下发。
+
+**复现入口：** 优先在 `torch_compile_debug/.../autofused_xxx/` 目录下直接执行 `asc_graph.py`。
+
+```bash
+python3 asc_graph.py
+```
+
+> 如果 `asc_graph.py` 无法稳定复现，可切换到 `benchmark.py e2e` 继续排查。
+
+```bash
+python3 benchmark.py e2e
+```
+
+### 5.2 `Failed to build ascend kernel` / `Failed to build wrapper`
+
+**典型日志：**
+
+```text
+RuntimeError: Failed to build ascend kernel, trigger bug by following command: 'python3 .../asc_kernel.py'
+RuntimeError: Failed to build wrapper, trigger bug by following command: 'g++ ... inductor_wrapper.cpp ...'
+```
+
+**阶段判断：** 图生成已完成，失败发生在编译产物阶段。
+
+**复现入口：** 优先直接执行异常日志中提示的命令，确认编译阶段是否可稳定复现。
+
+> `Failed to build ascend kernel` 时执行 `python3 asc_kernel.py`；`Failed to build wrapper` 时执行日志中的 `g++` 命令。
+
+### 5.3 `NPU kernel ... init failed`
+
+**典型日志：**
+
+```text
+RuntimeError: NPU kernel autofused_xxx init failed
+```
+
+**阶段判断：** `wrapper.so` 已加载，但 `kernel.so` 在初始化阶段失败，问题通常位于动态库加载、符号初始化或缓存一致性检查。
+
+**复现入口：** 优先删除执行目录下对应的 `.npu_kernels_{用户名}` 子目录，再重新执行整网脚本，确认相关产物是否重新生成。
+
+**进一步排查：**
+
+> 如果重新编译后问题消失，通常说明旧缓存损坏，或 `wrapper.so` 与 `kernel.so` 版本不一致。
+
+> 如果重新编译后仍然报错，可分步缩小范围：先执行 `python3 asc_kernel.py` 确认 `kernel.so` 可正常生成；再按 `inductor_wrapper.cpp` 文件开头的编译命令手工编译 `wrapper.so`，观察是否有编译或链接错误；也可通过 `ldd wrapper.so` 确认依赖库是否齐全、加载路径是否正确。
+
+### 5.4 `NPU kernel ... execution failed(...)`
+
+**典型日志：**
+
+```text
+RuntimeError: NPU kernel autofused_xxx execution failed(...)
+[WRAPPER] Launch args for autofused_xxx:
+```
+
+**阶段判断：** `wrapper.so` 已成功加载，错误发生在 Tiling、workspace、参数传递或 Kernel 执行阶段。
+
+**复现入口：** 优先确保已打开同步下发（参见复现准备），在 `torch_compile_debug/.../autofused_xxx/` 目录下执行 `benchmark.py` 做最小复现。
+
+```bash
+python3 benchmark.py
+```
+
+**进一步排查：**
+
+1. 如果 `benchmark.py` 无法稳定复现，可切换到 `benchmark.py e2e` 继续排查。
+
+```bash
+python3 benchmark.py e2e
+```
+
+2. 重点将 `benchmark.py` 中构造的输入与整网执行时日志中的 `Launch args` 进行比对，关注 `shape`、`stride`、`offset`、`workspace_size` 和 `block_dim` 是否一致。
+
+3. 对于动态 shape 场景，必要时可将 `benchmark.py` 中的输入调整为失败日志中的 shape。
+
+4. 如果问题只在整网执行时触发，可在 `asc_kernel.py` 中增加 print 或 dump；也可在 `inductor_wrapper.cpp` 中核对传入地址、workspace 和符号参数。
