@@ -304,7 +304,7 @@ inductor-npu-ext 会将融合Kernel编译结果进行缓存落盘。缓存在多
 
 先根据异常日志定界，再选择对应的最小复现入口。
 
-**复现准备：**
+### 5.1 复现准备
 
 ```bash
 export TORCH_COMPILE_DEBUG=1
@@ -317,7 +317,9 @@ python3 test.py 2>&1 | tee run.log
 
 > 如果怀疑命中旧缓存影响复现，可以删除执行目录下对应的 `.npu_kernels_{用户名}` 子目录后再执行。
 
-### 5.1 `Failed to execute graph code`
+### 5.2 常见异常场景
+
+#### 5.2.1 `Failed to execute graph code`
 
 **典型日志：**
 
@@ -339,7 +341,7 @@ python3 asc_graph.py
 python3 benchmark.py e2e
 ```
 
-### 5.2 `Failed to build ascend kernel` / `Failed to build wrapper`
+#### 5.2.2 `Failed to build ascend kernel` / `Failed to build wrapper`
 
 **典型日志：**
 
@@ -354,7 +356,7 @@ RuntimeError: Failed to build wrapper, trigger bug by following command: 'g++ ..
 
 > `Failed to build ascend kernel` 时执行 `python3 asc_kernel.py`；`Failed to build wrapper` 时执行日志中的 `g++` 命令。
 
-### 5.3 `NPU kernel ... init failed`
+#### 5.2.3 `NPU kernel ... init failed`
 
 **典型日志：**
 
@@ -372,7 +374,7 @@ RuntimeError: NPU kernel autofused_xxx init failed
 
 > 如果重新编译后仍然报错，可分步缩小范围：先执行 `python3 asc_kernel.py` 确认 `kernel.so` 可正常生成；再按 `inductor_wrapper.cpp` 文件开头的编译命令手工编译 `wrapper.so`，观察是否有编译或链接错误；也可通过 `ldd wrapper.so` 确认依赖库是否齐全、加载路径是否正确。
 
-### 5.4 `NPU kernel ... execution failed(...)`
+#### 5.2.4 `NPU kernel ... execution failed(...)`
 
 **典型日志：**
 
@@ -396,7 +398,6 @@ python3 benchmark.py
 ```bash
 python3 benchmark.py e2e
 ```
-
 2. 重点将 `benchmark.py` 中构造的输入与整网执行时日志中的 `Launch args` 进行比对，关注 `shape`、`stride`、`offset`、`workspace_size` 和 `block_dim` 是否一致。
 
 3. 对于动态 shape 场景，必要时可将 `benchmark.py` 中的输入调整为失败日志中的 shape。
