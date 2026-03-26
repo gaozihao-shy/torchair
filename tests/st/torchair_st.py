@@ -23,6 +23,7 @@ from torchair.configs.compiler_config import CompilerConfig
 from torchair.core._backend import initialize_graph_engine, finalize_graph_engine
 from torchair._ge_concrete_graph.utils import _append_real_input_shape
 from torchair_st_utils import capture_stdout, capture_warnings, generate_faked_module
+from torchair._utils.error_messages import ConverterErrorMsg
 
 os.environ['TNG_LOG_LEVEL'] = '0'
 logger.setLevel(logging.DEBUG)
@@ -2507,8 +2508,12 @@ class TorchairSt(unittest.TestCase):
         model = torch.compile(Model(), backend=npu_backend, dynamic=True)
         with self.assertRaises(RuntimeError) as context:
             model(input0, input1, input2)
-        self.assertTrue("Failed to parse AscendIR: The AscendIR MyOpTestv1 input 'updates' expected_type is " + \
-            "required, the input must be Tensor please check converter input type" in str(context.exception))
+        self.assertTrue(
+            ConverterErrorMsg.INPUT_TYPE_REQUIRED.format(
+                op_type="MyOpTestv1",
+                name="updates",
+                expected_type="required"
+            ) in str(context.exception))
 
     def test_auto_converter_args_error(self):
         m = Library("custom_definev2", "DEF")
@@ -2534,12 +2539,16 @@ class TorchairSt(unittest.TestCase):
         model = torch.compile(Model(), backend=npu_backend, dynamic=True)
         with self.assertRaises(RuntimeError) as context:
             model(input0, input1, input2)
-        self.assertTrue("Failed to parse AscendIR: The AscendIR MyOpTestv2 expected 4 args but got 3, " + \
-            "please check converter input nums and AscendIR input nums" in str(context.exception))
+        self.assertTrue(
+            ConverterErrorMsg.ARGS_COUNT_MISMATCH.format(
+                op_type="MyOpTestv2",
+                expected=4,
+                actual=3
+            ) in str(context.exception))
 
     def test_auto_converter_inputs_type_error(self):
         m = Library("custom_definev3", "DEF")
-        m.define("my_op_testv3(Tensor self, int indices, Tensor updates) -> Tensor")
+        m.define("my_op_testv3(Tensor self, Tensor indices, Tensor updates) -> Tensor")
 
         @impl(m, "my_op_testv3", "Meta")
         def my_op_testv3_meta(self, indices, updates):
@@ -2549,21 +2558,24 @@ class TorchairSt(unittest.TestCase):
             def __init__(self):
                 super().__init__()
 
-            def forward(self, x, z):
-                x = torch.ops.custom_definev3.my_op_testv3(x, 2, z)
+            def forward(self, x, y, z):
+                x = torch.ops.custom_definev3.my_op_testv3(x, y, z)
                 add = torch.add(x, 5)
                 return add
 
         input0 = torch.zeros(2, 2, dtype=torch.float32)
         input1 = torch.randn(2, 2, dtype=torch.float32)
+        input2 = torch.randn(2, 2, dtype=torch.float32)
         model = torch.compile(Model(), backend=npu_backend, dynamic=True)
         with self.assertRaises(RuntimeError) as context:
-            model(input0, input1)
-        self.assertTrue("Failed to auto converter custom_definev3.my_op_testv3.default to AscendIR: " + \
-            "the number of torch tensor inputs does not match the AscendIR MyOpTestv3 inputs, " + \
-            "you can check your torch and AscendIR registration or try to implement " + \
-            "the converter manually according to the following code." in str(context.exception))
-    
+            model(input0, input1, input2)
+        self.assertTrue(
+            ConverterErrorMsg.INPUT_TYPE_DYNAMIC.format(
+                op_type="MyOpTestv3",
+                name="updates",
+                expected_type="dynamic"
+            ) in str(context.exception))
+
     def test_auto_converter_attrs_type_error(self):
         m = Library("custom_definev4", "DEF")
         m.define("my_op_testv4(Tensor self, Tensor indices, Tensor updates, int use_index) -> Tensor")
@@ -2588,9 +2600,12 @@ class TorchairSt(unittest.TestCase):
         model = torch.compile(Model(), backend=npu_backend, dynamic=True)
         with self.assertRaises(RuntimeError) as context:
             model(input0, input1, input2)
-        self.assertTrue("Failed to parse AscendIR: The AscendIR MyOpTestv4 has unsupported " + \
-            "attr type 'VT_NAMED_ATTRS' for 'use_indices', please check converter " + \
-            "attr type can match the AscendIR register" in str(context.exception))
+        self.assertTrue(
+            ConverterErrorMsg.ATTR_TYPE_ILLEGAL.format(
+                op_type="MyOpTestv4",
+                attr_type="VT_NAMED_ATTRS",
+                name="use_indices"
+            ) in str(context.exception))
 
     def test_auto_converter_failed_get_ir(self):
         m = Library("custom_definev5", "DEF")
@@ -2616,9 +2631,9 @@ class TorchairSt(unittest.TestCase):
         model = torch.compile(Model(), backend=npu_backend, dynamic=True)
         with self.assertRaises(RuntimeError) as context:
             model(input0, input1, input2)
-        self.assertTrue("Failed to converter custom_definev5.my_op_testv5.default to AscendIR: " + \
-            "can not find registered AscendIR MyOpTestv5, its need to meet the " + \
-            "upper camel case format" in str(context.exception))
+
+        self.assertTrue(
+            ConverterErrorMsg.GE_IR_NOT_REGISTERED.format(name="MyOpTestv5") in str(context.exception))
 
     def test_auto_converter_has_scalar(self):
         m = Library("custom_definev6", "DEF")
@@ -2643,9 +2658,10 @@ class TorchairSt(unittest.TestCase):
         model = torch.compile(Model(), backend=npu_backend, dynamic=True)
         with self.assertRaises(RuntimeError) as context:
             model(input0, input1)
-        self.assertTrue("Failed to converter custom_definev6.my_op_testv6.default to AscendIR: " + \
-            "this op has scalar input, can not auto generate converter, " + \
-            "please implement this function" in str(context.exception))
+        self.assertTrue(ConverterErrorMsg.SCALAR_INPUT.format(
+                target="custom_definev6.my_op_testv6.default",
+                name="indices"
+            ) in str(context.exception))
 
     
     def test_torch_dtype_to_ge_dtype(self):

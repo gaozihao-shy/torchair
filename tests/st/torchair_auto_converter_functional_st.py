@@ -7,6 +7,7 @@ from torchair.ge._ge_graph import GeGraph
 from torchair._ge_concrete_graph.fx2ge_converter import GeConcreteGraph
 import logging
 from torchair.core.utils import logger
+from torchair._utils.error_messages import ConverterErrorMsg
 logger.setLevel(logging.DEBUG)
 
 import unittest
@@ -104,7 +105,7 @@ class TestCustomOps(unittest.TestCase):
         @torchair.register_fx_node_ge_converter(torch.ops.npu.my_inplace_auto2.default)        
         def converter_npu_add_custom(x, y, meta_outputs = None):
             out = torchair.ge.custom_op(                  
-                "MyInpalceAuto2",
+                "MyInplaceAuto2",
                 inputs={
                     "x": x,
                     "y": y,
@@ -129,9 +130,9 @@ class TestCustomOps(unittest.TestCase):
                     self.assertIn("TensorMove", op_name_dict)
                     self.assertIn("AsStrided", op_name_dict)
                     self.assertIn("TensorMove:0", op_name_dict["AsStrided"])
-                    self.assertIn("MyInpalceAuto2", op_name_dict)
+                    self.assertIn("MyInplaceAuto2", op_name_dict)
                     self.assertIn("ViewCopy", op_name_dict)
-                    self.assertIn("MyInpalceAuto2:-1", op_name_dict["ViewCopy"])
+                    self.assertIn("MyInplaceAuto2:-1", op_name_dict["ViewCopy"])
                     self.assertIn("TensorMove:0", op_name_dict["ViewCopy"])
                     self.assertIn("StridedSliceV2", op_name_dict)
                     self.assertIn("ViewCopy:0", op_name_dict["StridedSliceV2"])
@@ -160,7 +161,7 @@ class TestCustomOps(unittest.TestCase):
         @torchair.register_fx_node_ge_converter(torch.ops.npu.my_inplace_auto1.default)        
         def converter_npu_add_custom(x, y, meta_outputs = None):
             out = torchair.ge.custom_op(                  
-                "MyInpalceAuto1",
+                "MyInplaceAuto1",
                 inputs={
                     "x": x,
                     "y": y,
@@ -182,8 +183,8 @@ class TestCustomOps(unittest.TestCase):
                     geGraph: GeGraph = args[0]._graph
                     op_name_dict = {op_node.name : op_node.input for op_node in geGraph.op}
                     self.assertIn("TensorMove", op_name_dict)
-                    self.assertIn("MyInpalceAuto1", op_name_dict)
-                    self.assertIn("MyInpalceAuto1:0", op_name_dict["Add_1"])
+                    self.assertIn("MyInplaceAuto1", op_name_dict)
+                    self.assertIn("MyInplaceAuto1:0", op_name_dict["Add_1"])
 
                     ret = func(*args, **kwargs)
                     return ret
@@ -493,10 +494,13 @@ class TestCustomOps(unittest.TestCase):
         model = torch.compile(Model(), backend=npu_backend, dynamic=True)
         with self.assertRaises(RuntimeError) as context:
             model(input0, input1, input2)
-        self.assertTrue("Failed to auto converter npu.my_op_no_match_inputs.default to AscendIR: " + \
-            "the number of torch tensor inputs does not match the AscendIR MyOpNoMatchInputs inputs, " + \
-            "you can check your torch and AscendIR registration or try to implement " + \
-            "the converter manually according to the following code." in str(context.exception))
+        self.assertTrue(
+            ConverterErrorMsg.TENSOR_INPUTS_COUNT_MISMATCH.format(
+                target="npu.my_op_no_match_inputs.default",
+                ge_name="MyOpNoMatchInputs",
+                tensor_inputs="[\'self\', \'updates\', \'indices\']",
+                ge_inputs="[(\'x\', \'required\'), (\'updates\', \'required\')]"
+            ) in str(context.exception))
 
     def test_auto_converter_no_match_attrs(self):
         m.define("my_op_no_match_attrs(Tensor self, Tensor updates, *, int indices=2, int dim=2) -> Tensor")
@@ -519,10 +523,14 @@ class TestCustomOps(unittest.TestCase):
         model = torch.compile(Model(), backend=npu_backend, dynamic=True)
         with self.assertRaises(RuntimeError) as context:
             model(input0, input1)
-        self.assertTrue("Failed to auto converter npu.my_op_no_match_attrs.default to AscendIR: " + \
-            "the number of torch non-tensor inputs greater than the AscendIR MyOpNoMatchAttrs attrs, " + \
-            "you can check your torch and AscendIR registration or try to implement " + \
-            "the converter manually according to the following code." in str(context.exception))
+        # self.assertFalse(str(context.exception))
+        self.assertTrue(
+            ConverterErrorMsg.NON_TENSOR_INPUTS_COUNT_MISMATCH.format(
+                target="npu.my_op_no_match_attrs.default",
+                ge_name="MyOpNoMatchAttrs",
+                non_tensor_inputs="[\'indices\', \'dim\']",
+                ge_attrs="[(\'indices\', \'VT_INT\')]"
+            ) in str(context.exception))
 
     def test_auto_converter_no_match_outputs(self):
         m.define("my_op_no_match_outputs(Tensor(a!) self, Tensor updates, *, int indices=2) -> Tensor")
@@ -545,10 +553,13 @@ class TestCustomOps(unittest.TestCase):
         model = torch.compile(Model(), backend=npu_backend, dynamic=True)
         with self.assertRaises(RuntimeError) as context:
             model(input0, input1)
-        self.assertTrue("Failed to auto converter npu.my_op_no_match_outputs.default to AscendIR: " + \
-            "the number of torch outputs does not match the AscendIR MyOpNoMatchOutputs outputs, " + \
-            "you can check your torch and AscendIR registration or try to implement " + \
-            "the converter manually according to the following code." in str(context.exception))
+        self.assertTrue(
+            ConverterErrorMsg.OUTPUTS_COUNT_MISMATCH.format(
+                target="npu.my_op_no_match_outputs.default",
+                ge_name="MyOpNoMatchOutputs",
+                outputs_count=2,
+                ge_outputs_count=1
+            ) in str(context.exception))
 
 if __name__ == "__main__":
     unittest.main()
