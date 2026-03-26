@@ -699,24 +699,28 @@ def _get_cache_path(result_root: Path):
     cache_dir = base_output_dir / "static_kernel_cache"    
     try:
         cache_dir.mkdir(exist_ok=True)
-        logger.debug(f"Create static kernel cache dir: {cache_dir}")
     except Exception as e:
         logger.warning(f"Failed to create directory {cache_dir}: {e}")
         return None
     
     lock_file = cache_dir / "static_kernel_cache.lock"
-    if not lock_file.exists():
-        try:
-            lock_file.touch(exist_ok=True)
-        except Exception as e:
-            logger.warning(f"Failed to create lock file {lock_file}: {e}")
-            return None
+    try:
+        lock_file.touch(exist_ok=True)
+    except Exception as e:
+        logger.warning(f"Failed to create lock file {lock_file}: {e}")
+        return None
 
     import torch_npu
     cann_version = torch_npu.npu.utils.get_cann_version()
     device_name = torch_npu.npu.get_device_name()
-    cache_file = f"CANN-{cann_version}_{device_name}.json"
-    return cache_dir / cache_file
+    cache_file = cache_dir / f"CANN-{cann_version}_{device_name}.json"
+    
+    try:
+        cache_file.touch(exist_ok=True)
+    except Exception as e:
+        logger.warning(f"Failed to create cache file {cache_file}: {e}")
+        return None
+    return cache_file
 
 
 def _get_static_kernel_cache_key(chosen_dir: Path, super_kernel_optimize) -> str:
@@ -751,18 +755,27 @@ def _match_and_install_run_pkg(cache_file: Path, key: str, rank=None) -> RunPack
     return RunPackageStatus.NEED_COMPILE
 
 
+def _load_json(file_path: Path, prefix: str = ""):
+    try:
+        with open(file_path, "r") as f:
+            data = json.load(f)
+            return data if isinstance(data, dict) else {}
+    except Exception as e:
+        logger.warning(f"{prefix}Static kernel cache file {file_path} is corrupted or inaccessible: {e}")
+        return {}
+
+
 def _query_static_kernel_cache(cache_file, key, rank=None):
-    prefix = _get_log_prefix(rank)
     if cache_file is None or not cache_file.exists():
         return None
-
+    
+    prefix = _get_log_prefix(rank)
     lock_file = cache_file.parent / "static_kernel_cache.lock"
     try:
         with open(lock_file, "r") as lf:
             fcntl.flock(lf, fcntl.LOCK_SH)
             try:
-                with open(cache_file, "r") as f:
-                    cache_data = json.load(f)
+                cache_data = _load_json(cache_file, prefix)
                 cached_path = cache_data.get(key)
                 if cached_path and os.path.exists(cached_path):
                     logger.info(f"{prefix}Static kernel cache hit: {cached_path}")
@@ -774,9 +787,9 @@ def _query_static_kernel_cache(cache_file, key, rank=None):
     return None
 
 
-def _update_static_kernel_cache(cache_file, key, result_root, rank=None):
+def _update_static_kernel_cache(cache_file, key, result_root, rank=None):    
     prefix = _get_log_prefix(rank)
-    
+
     run_pkgs = list(Path(result_root).glob("*.run"))
     if not run_pkgs:
         return
@@ -787,11 +800,7 @@ def _update_static_kernel_cache(cache_file, key, result_root, rank=None):
         with open(lock_file, "r+") as lf:
             fcntl.flock(lf, fcntl.LOCK_EX)
             try:
-                cache_data = {}
-                if cache_file.exists():
-                    with open(cache_file, "r") as f:
-                        cache_data = json.load(f)
-
+                cache_data = _load_json(cache_file, prefix)
                 cache_data[key] = run_pkg_path
 
                 with open(cache_file, "w") as f:
