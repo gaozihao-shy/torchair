@@ -4,7 +4,6 @@ from typing import Callable
 
 from torch._dynamo.utils import get_debug_dir
 from torch.fx.graph_module import GraphModule
-from torch._functorch._aot_autograd.logging_utils import get_aot_compilation_context
 
 from npugraph_ex._utils.path_manager import PathManager
 from npugraph_ex.core.utils import logger
@@ -66,11 +65,10 @@ class DebugContext():
     """
     Debug context manager. Tracks debug phase and generates unique model debug paths.
     """
-    __count = -1
+    COUNT = -1
 
     def __init__(self, phase: str) -> None:
         debug_ctx.phase = phase
-        DebugContext.update_model_id()
     
     def __enter__(self):
         return self
@@ -89,30 +87,20 @@ class DebugContext():
             raise exc_val.with_traceback(exc_tb)
 
     @classmethod
-    def current_path(cls,bias=0) -> str:
-        model__id = DebugContext.__count + bias
-        return os.path.join(get_debug_dir(), "npugraph_ex", f"model__{model__id}")
+    def current_path(cls) -> str:
+        return os.path.join(get_debug_dir(), "torchair", f"model__{cls.COUNT}")
     
     @classmethod
-    def update_model_id(cls,bias=0) -> str:
-        graph_being_compiled, _, _ = get_aot_compilation_context()
-        aot_id = "0"
-        if len(graph_being_compiled) > 0:
-            aot_id = graph_being_compiled[0].split("_")[0]
-        DebugContext.__count = int(aot_id) + bias
+    def next_path(cls) -> str:
+        cls.COUNT += 1
+        return cls.current_path()
 
 
 def get_phase_path():
-    """
-    Get the current debug phase path for FX graph dumping.
-    """
-    return os.path.join(DebugContext.current_path(), getattr(debug_ctx, 'phase', 'compile_fx'))
+    return os.path.join(DebugContext.current_path(), getattr(debug_ctx, 'phase', 'default'))
     
 
 def wrap_compiler_phase(compiler: Callable, phase: str) -> Callable:
-    """
-    Wrap a compiler function with a debug context for the specified phase.
-    """
     if phase == "inference":
         phase = "forward"
 
@@ -128,9 +116,6 @@ def wrap_debug_compilers(
     inference_compiler: Callable,
     joint_compiler: Callable
 ):
-    """
-    Wrap compilers with debug context to enable FX graph dumping.
-    """
     fw_compiler = wrap_compiler_phase(fw_compiler, "forward")
     backward_compiler = wrap_compiler_phase(backward_compiler, "backward")
     inference_compiler = wrap_compiler_phase(inference_compiler, "forward")
