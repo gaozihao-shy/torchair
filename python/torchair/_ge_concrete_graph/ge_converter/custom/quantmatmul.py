@@ -10,9 +10,11 @@ def is_transpose_last_two_dims(tensor):
         return False
 
     rank = meta.dim()
+    # 仅支持 2D~6D 的张量布局判断。
     if rank < 2 or rank > 6:
         return False
 
+    # 只检查最后两个维度（矩阵维）。
     dim1 = rank - 1
     dim2 = rank - 2
 
@@ -21,6 +23,7 @@ def is_transpose_last_two_dims(tensor):
 
     if stride[dim2] == 1 and stride[dim1] == size[dim2]:
         tmpNxD = size[dim1] * size[dim2]
+        # 从倒数第 3 维开始，逐维检查 batch 维 stride 是否连续扩展。
         for batchDim in range(rank - 3, -1, -1):
             if stride[batchDim] != tmpNxD:
                 return False
