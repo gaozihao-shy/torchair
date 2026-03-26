@@ -55,7 +55,6 @@ if not hasattr(getattr(torch.ops, "npu_define"), "all_to_all_single_npu"):
             input_non_0_dim_size = 1
         else:
             input_non_0_dim_size = math.prod(out_size[1:])
-        input_non_0_dim_size = (input_tensor.numel() // out_size[0])
         if len(recv_counts) == 0:
             recv_counts = [out_size[0] * input_non_0_dim_size // group_size] * group_size
 
