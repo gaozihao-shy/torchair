@@ -418,10 +418,10 @@ class ModelCacheSaver:
 
         if config.static_kernel_compile:
             import torch_npu
-            extend_config["_aclnn_static_shape_kernel.use_cache_compile"] = "1"
-            extend_config["_aclnn_static_shape_kernel.cann_version"] = torch_npu.npu.utils.get_cann_version()
-            extend_config["_aclnn_static_shape_kernel.compile_cache_dir"] = self.cache_dir
-            extend_config["_aclnn_static_shape_kernel.deterministic"] = "1" if torch.are_deterministic_algorithms_enabled() else "0"
+            extend_config["static_kernel_compile.use_cache_compile"] = "1"
+            extend_config["static_kernel_compile.cann_version"] = torch_npu.npu.utils.get_cann_version()
+            extend_config["static_kernel_compile.compile_cache_dir"] = self.cache_dir
+            extend_config["static_kernel_compile.deterministic"] = "1" if torch.are_deterministic_algorithms_enabled() else "0"
 
         cache_backend = CacheBackend(config, self, decompositions=decompositions, extend_config=extend_config)
         self.compiled_func = torch.compile(func, backend=cache_backend, fullgraph=True, dynamic=dynamic)

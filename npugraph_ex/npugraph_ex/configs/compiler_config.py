@@ -58,19 +58,19 @@ class CompilerConfig(NpuBaseConfig):
     def as_dict(self):
         local_option = {}
         # _DebugConfig
-        local_option["run_eagerly"] = self.run_eagerly.value
+        local_option["force_eager"] = self.force_eager.value
 
         # _AclGraphDebugConfig
         local_option["reuse_graph_pool_in_same_fx"] = self.reuse_graph_pool_in_same_fx.value
         local_option["clone_output"] = self.clone_output.value
-        # static_capture_size_limit must be str(int), so int(static_capture_size_limit) is always safe.
-        local_option["capture_limit"] = self.static_capture_size_limit.value
+        # capture_limit must be str(int), so int(capture_limit) is always safe.
+        local_option["capture_limit"] = self.capture_limit.value
         local_option["clone_input"] = self.clone_input.value
 
         # _AclGraphExperimentalConfig
-        # The parameters "_aclnn_static_shape_kernel"and "_aclnn_static_shape_kernel_build_dir" will be ignored
-        # if the "_aclnn_static_shape_kernel" parameter is set to False("0").
-        # The value of _aclnn_static_shape_kernel.value will be "0" by default.
+        # The parameters "static_kernel_compile"and "_aclnn_static_shape_kernel_build_dir" will be ignored
+        # if the "static_kernel_compile" parameter is set to False("0").
+        # The value of static_kernel_compile.value will be "0" by default.
         if self.static_kernel_compile.value == "1":
             local_option["static_kernel_compile"] = self.static_kernel_compile.value
 
@@ -92,16 +92,16 @@ class CompilerConfig(NpuBaseConfig):
             if self.super_kernel_debug_options.value is not None:
                 local_option["super_kernel_debug_options"] = self.super_kernel_debug_options.value
         # _ExperimentalConfig
-        local_options["remove_noop_ops"] = self.remove_noop_ops.value
-        local_options["pattern_fusion_pass"] = self.pattern_fusion_pass.value
-        local_options["frozen_parameter"] = self.frozen_parameter.value
+        local_option["remove_noop_ops"] = self.remove_noop_ops.value
+        local_option["pattern_fusion_pass"] = self.pattern_fusion_pass.value
+        local_option["frozen_parameter"] = self.frozen_parameter.value
         # _DataDumpConfig
         if self.dump_tensor_data:
-            local_options['dump_tensor_data'] = '1'
-            local_options['data_dump_path'] = self.full_path()
-            local_options['data_dump_stage'] = self.data_dump_stage.value
+            local_option['dump_tensor_data'] = '1'
+            local_option['data_dump_path'] = self.full_path()
+            local_option['data_dump_stage'] = self.data_dump_stage.value
 
-        return local_options
+        return local_option
 
 
 def _get_all_leaf_properties(obj: Any, prefix: str = ""):
