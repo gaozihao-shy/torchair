@@ -4,19 +4,34 @@ from torchair.ge._ge_graph import DataType, torch_dtype_value_to_ge_proto_type, 
 
 
 def is_transpose_last_two_dims(tensor):
-    if tensor.rank < 2 or tensor.rank > 6:
+    # GE Tensor本体没有stride/size接口；这里从其 meta（PyTorch meta tensor）取stride信息。
+    meta = getattr(tensor, "meta", None)
+    if meta is None or not hasattr(meta, "stride") or not hasattr(meta, "size") or not hasattr(meta, "dim"):
         return False
-    dim1 = tensor.rank - 1
-    dim2 = tensor.rank - 2
-    if tensor.stride(dim2) == 1 and tensor.stride(dim1) == tensor.size(dim2):
-        tmpNxD = tensor.size(dim1) * tensor.size(dim2)
-        for batchDim in range(tensor.rank - 3, -1, -1):
-            if tensor.stride(batchDim) != tmpNxD:
+
+    rank = meta.dim()
+    # 仅支持 2D~6D 的张量布局判断。
+    if rank < 2 or rank > 6:
+        return False
+
+    # 只检查最后两个维度（矩阵维）。
+    dim1 = rank - 1
+    dim2 = rank - 2
+
+    stride = list(meta.stride())
+    size = list(meta.size())
+
+    if stride[dim2] == 1 and stride[dim1] == size[dim2]:
+        tmpNxD = size[dim1] * size[dim2]
+        # 从倒数第 3 维开始，逐维检查 batch 维 stride 是否连续扩展。
+        for batchDim in range(rank - 3, -1, -1):
+            if stride[batchDim] != tmpNxD:
                 return False
-            tmpNxD = tmpNxD * tensor.size(batchDim)
-        if tensor.size(dim1) == 1 and tensor.size(dim2) == 1:
+            tmpNxD = tmpNxD * size[batchDim]
+        if size[dim1] == 1 and size[dim2] == 1:
             return False
         return True
+
     return False
 
 
