@@ -356,6 +356,12 @@ RuntimeError: Failed to build wrapper, trigger bug by following command: 'g++ ..
 
 > `Failed to build ascend kernel` 时执行 `python3 asc_kernel.py`；`Failed to build wrapper` 时执行日志中的 `g++` 命令。
 
+> 一般直接执行后，会提示具体报错，例如
+
+```text
+error: no matching function for call to 'AutofuseTiling'
+```
+
 #### 5.2.3 NPU kernel ... init failed
 
 **典型日志：**
@@ -385,7 +391,7 @@ RuntimeError: NPU kernel autofused_xxx execution failed(...)
 
 **阶段判断：** `wrapper.so` 已成功加载，错误发生在 Tiling、workspace、参数传递或 Kernel 执行阶段。
 
-**复现入口：** 优先确保已打开同步下发（参见复现准备），在 `torch_compile_debug/.../autofused_xxx/` 目录下执行 `benchmark.py` 做最小复现。
+**复现入口：** 优先确保已打开同步下发，在 `torch_compile_debug/.../autofused_xxx/` 目录下执行 `benchmark.py` 做最小复现。
 
 ```bash
 python3 benchmark.py
