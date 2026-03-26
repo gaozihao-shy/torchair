@@ -674,7 +674,6 @@ def compile_fx(gm: torch.fx.GraphModule, example_inputs: List = None, options: d
     compiler_config = CompilerConfig()
     _process_kwargs_options(compiler_config, {"options": {} if options is None else options})
     compiler = get_compiler(compiler_config)
-    compiler = wrap_compiler_phase(compiler, phase="compile_fx")
     return compiler(gm, example_inputs)
 
 
@@ -883,7 +882,7 @@ def _compile_graph_with_aot(gm: torch.fx.GraphModule,
         decompositions = {}
     # 1. Debug: Dump Dynamo output graph if enabled
     if os.getenv("TORCH_COMPILE_DEBUG", "0") == "1":
-        folder_path = DebugContext.current_path(bias=1)
+        folder_path = DebugContext.next_path()
         dump_fx_safety(gm, os.path.join(folder_path, "dynamo_out_graph.txt"))
 
     # 1.1 replace torch.npu.Event and stream if need
