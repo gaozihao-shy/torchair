@@ -319,7 +319,7 @@ python3 test.py 2>&1 | tee run.log
 
 ### 5.2 常见异常场景
 
-#### 5.2.1 `Failed to execute graph code`
+#### 5.2.1 Failed to execute graph code
 
 **典型日志：**
 
@@ -341,7 +341,7 @@ python3 asc_graph.py
 python3 benchmark.py e2e
 ```
 
-#### 5.2.2 `Failed to build ascend kernel` / `Failed to build wrapper`
+#### 5.2.2 Failed to build ascend kernel / Failed to build wrapper
 
 **典型日志：**
 
@@ -356,7 +356,7 @@ RuntimeError: Failed to build wrapper, trigger bug by following command: 'g++ ..
 
 > `Failed to build ascend kernel` 时执行 `python3 asc_kernel.py`；`Failed to build wrapper` 时执行日志中的 `g++` 命令。
 
-#### 5.2.3 `NPU kernel ... init failed`
+#### 5.2.3 NPU kernel ... init failed
 
 **典型日志：**
 
@@ -374,7 +374,7 @@ RuntimeError: NPU kernel autofused_xxx init failed
 
 > 如果重新编译后仍然报错，可分步缩小范围：先执行 `python3 asc_kernel.py` 确认 `kernel.so` 可正常生成；再按 `inductor_wrapper.cpp` 文件开头的编译命令手工编译 `wrapper.so`，观察是否有编译或链接错误；也可通过 `ldd wrapper.so` 确认依赖库是否齐全、加载路径是否正确。
 
-#### 5.2.4 `NPU kernel ... execution failed(...)`
+#### 5.2.4 NPU kernel ... execution failed(...)
 
 **典型日志：**
 
