@@ -110,7 +110,6 @@ class _DebugConfig(NpuBaseConfig):
         self.fx_summary = _FxSummary()
         self.run_eagerly = OptionValue(False, [True, False])
         self.aclgraph = _AclGraphDebugConfig()
-        self.debug_path = OptionValue(None, None)
 
         super(_DebugConfig, self).__init__()
 

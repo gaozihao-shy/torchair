@@ -70,6 +70,7 @@ class DebugContext():
     def __init__(self, phase: str, custom_path: str = None) -> None:
         debug_ctx.phase = phase
         debug_ctx.custom_path = custom_path
+        self.enabled = os.getenv("TORCH_COMPILE_DEBUG", "0") == "1"
 
     def __enter__(self):
         return self
@@ -78,7 +79,7 @@ class DebugContext():
         GraphTransformObserver.reset_file_count()
         # 自动清除 custom_path，避免影响后续调用
         debug_ctx.custom_path = None
-        if os.getenv("TORCH_COMPILE_DEBUG", "0") == "1":
+        if self.enabled:
             logger.debug(
                 "[%s] Full debug info saved to: %s",
                 getattr(debug_ctx, 'phase', 'default'),
@@ -94,15 +95,17 @@ class DebugContext():
         phase = getattr(debug_ctx, 'phase', 'default')
         custom_path = getattr(debug_ctx, 'custom_path', None)
 
-        # 自定义路径模式
-        if custom_path:
-            # 获取 get_debug_dir() 最后一级目录名
-            debug_dir_name = os.path.basename(get_debug_dir())
-            return os.path.join(custom_path, debug_dir_name, phase)
-
-        # compile_fx 模式：去掉 model_id 层级
         if phase == "compile_fx":
-            return os.path.join(get_debug_dir(), "npugraph_ex", phase)
+            # 自定义路径模式
+            if custom_path:
+                # 获取 get_debug_dir() 最后两级目录名
+                debug_dir = get_debug_dir()
+                parent_dir = os.path.basename(os.path.dirname(debug_dir))
+                current_dir = os.path.basename(debug_dir)
+                debug_dir_name = os.path.join(parent_dir, current_dir)
+                return os.path.join(custom_path, debug_dir_name, "npugraph_ex")
+            # compile_fx 模式：去掉 model_id 层级
+            return os.path.join(get_debug_dir(), "npugraph_ex")
 
         # 默认模式：保留 model_id 层级
         return os.path.join(get_debug_dir(), "npugraph_ex", f"model__{cls.COUNT}")
@@ -118,6 +121,9 @@ def get_phase_path():
     
 
 def wrap_compiler_phase(compiler: Callable, phase: str, custom_path: str = None) -> Callable:
+    """
+    Wrap a compiler function with a debug context for the specified phase.
+    """
     if phase == "inference":
         phase = "forward"
 
@@ -133,6 +139,9 @@ def wrap_debug_compilers(
     inference_compiler: Callable,
     joint_compiler: Callable
 ):
+    """
+    Wrap compilers with debug context to enable FX graph dumping.
+    """
     fw_compiler = wrap_compiler_phase(fw_compiler, "forward")
     backward_compiler = wrap_compiler_phase(backward_compiler, "backward")
     inference_compiler = wrap_compiler_phase(inference_compiler, "forward")

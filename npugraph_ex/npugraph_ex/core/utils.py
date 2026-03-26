@@ -70,6 +70,7 @@ def _get_logger(*, level=logging.ERROR, output=sys.stdout, file=None, name=None)
 
     return _logger
 
+
 logger = _get_logger(
     name="npugraph_ex",
     file=_debug_log_path,
