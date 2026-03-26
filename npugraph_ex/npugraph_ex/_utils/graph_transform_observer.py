@@ -67,14 +67,17 @@ class DebugContext():
     """
     COUNT = -1
 
-    def __init__(self, phase: str) -> None:
+    def __init__(self, phase: str, custom_path: str = None) -> None:
         debug_ctx.phase = phase
-    
+        debug_ctx.custom_path = custom_path
+
     def __enter__(self):
         return self
-    
+
     def __exit__(self, exc_type, exc_val, exc_tb):
         GraphTransformObserver.reset_file_count()
+        # 自动清除 custom_path，避免影响后续调用
+        debug_ctx.custom_path = None
         if os.getenv("TORCH_COMPILE_DEBUG", "0") == "1":
             logger.debug(
                 "[%s] Full debug info saved to: %s",
@@ -88,7 +91,21 @@ class DebugContext():
 
     @classmethod
     def current_path(cls) -> str:
-        return os.path.join(get_debug_dir(), "torchair", f"model__{cls.COUNT}")
+        phase = getattr(debug_ctx, 'phase', 'default')
+        custom_path = getattr(debug_ctx, 'custom_path', None)
+
+        # 自定义路径模式
+        if custom_path:
+            # 获取 get_debug_dir() 最后一级目录名
+            debug_dir_name = os.path.basename(get_debug_dir())
+            return os.path.join(custom_path, debug_dir_name, phase)
+
+        # compile_fx 模式：去掉 model_id 层级
+        if phase == "compile_fx":
+            return os.path.join(get_debug_dir(), "npugraph_ex", phase)
+
+        # 默认模式：保留 model_id 层级
+        return os.path.join(get_debug_dir(), "npugraph_ex", f"model__{cls.COUNT}")
     
     @classmethod
     def next_path(cls) -> str:
@@ -100,12 +117,12 @@ def get_phase_path():
     return os.path.join(DebugContext.current_path(), getattr(debug_ctx, 'phase', 'default'))
     
 
-def wrap_compiler_phase(compiler: Callable, phase: str) -> Callable:
+def wrap_compiler_phase(compiler: Callable, phase: str, custom_path: str = None) -> Callable:
     if phase == "inference":
         phase = "forward"
 
     def wrapped(*args, **kwargs):
-        with DebugContext(phase):
+        with DebugContext(phase, custom_path=custom_path):
             return compiler(*args, **kwargs)
     return wrapped
 
