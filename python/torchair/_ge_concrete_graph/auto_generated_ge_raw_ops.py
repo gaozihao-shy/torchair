@@ -43740,6 +43740,88 @@ def AddRmsNorm(x1: Tensor, x2: Tensor, gamma: Tensor, *, epsilon: float=0.000001
     return y, rstd, x
 
 
+# This api is auto-generated from IR AddRmsNormDynamicMxQuant
+@auto_convert_to_tensor([False, False, False], [False, False, True])
+def AddRmsNormDynamicMxQuant(x1: Tensor,
+                             x2: Tensor,
+                             gamma: Tensor,
+                             beta: Optional[Tensor],
+                             *,
+                             epsilon: float = 0.000001,
+                             scale_alg: int = 0,
+                             round_mode: str = "rint",
+                             dst_type: int = 40,
+                             output_rstd: bool = True,
+                             dependencies=[],
+                             node_name=None):
+    """REG_OP(AddRmsNormDynamicMxQuant)
+        .INPUT(x1, TensorType({DT_FLOAT16, DT_BF16}))
+        .INPUT(x2, TensorType({DT_FLOAT16, DT_BF16}))
+        .INPUT(gamma, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+        .OPTIONAL_INPUT(beta, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+        .OUTPUT(y, TensorType({DT_FLOAT4_E2M1, DT_FLOAT4_E1M2, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2}))
+        .OUTPUT(x_out, TensorType({DT_FLOAT16, DT_BF16}))
+        .OUTPUT(mxscale, TensorType({DT_FLOAT8_E8M0}))
+        .OUTPUT(rstd, TensorType({DT_FLOAT}))
+        .ATTR(epsilon, Float, 1e-6)
+        .ATTR(scale_alg, Int, 0)
+        .ATTR(round_mode, String, "rint")
+        .ATTR(dst_type, Int, DT_FLOAT4_E2M1)
+        .ATTR(output_rstd, Bool, True)
+    """
+    op = get_default_ge_graph().op.add()
+    op.type = "AddRmsNormDynamicMxQuant"
+    op.name = next_unique_name(node_name, "AddRmsNormDynamicMxQuant")
+
+    # process dependices
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # process inputs
+    op.input.append(x1.tensor)
+    op.input_desc.add().CopyFrom(x1.desc)
+    op.input_desc[-1].name = "x1"
+    op.input.append(x2.tensor)
+    op.input_desc.add().CopyFrom(x2.desc)
+    op.input_desc[-1].name = "x2"
+    op.input.append(gamma.tensor)
+    op.input_desc.add().CopyFrom(gamma.desc)
+    op.input_desc[-1].name = "gamma"
+    if beta is not None:
+        op.input.append(beta.tensor)
+        op.input_desc.add().CopyFrom(beta.desc)
+        op.input_desc[-1].name = "beta"
+    else:
+        op.append('')
+        op.input_desc.add().CopyFrom(get_invalid_desc())
+        op.input_desc[-1].name = "beta"
+
+    # process attrs
+    op.attr["epsilon"].f = epsilon
+    op.attr["scale_alg"].i = scale_alg
+    op.attr["round_mode"].s = compat_as_bytes(round_mode)
+    op.attr["dst_type"].i = dst_type
+    op.attr["output_rstd"].b = output_rstd
+
+    # process outputs
+    output_index = 0
+    op.output_desc.add().name = "y"
+    y = Tensor(op, output_index)
+    output_index += 1
+    op.output_desc.add().name = "x_out"
+    x_out = Tensor(op, output_index)
+    output_index += 1
+    op.output_desc.add().name = "mxscale"
+    mxscale = Tensor(op, output_index)
+    output_index += 1
+    op.output_desc.add().name = "rstd"
+    rstd = Tensor(op, output_index)
+    output_index += 1
+
+    # return outputs
+    return y, x_out, mxscale, rstd
+
+
 # This api is auto-generated from IR ApplyRotaryPosEmb
 @auto_convert_to_tensor([False, False, False, False], [False, False, False, False])
 def ApplyRotaryPosEmb(query: Tensor, key: Tensor, cos: Tensor, sin: Tensor, *, layout: int=1, rotary_mode: str="half", dependencies=[], node_name=None):
