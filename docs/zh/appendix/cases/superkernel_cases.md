@@ -21,7 +21,7 @@
 ### 定位案例
 例如，以下日志首先表明某个SuperKernel执行失败：
 ```
-[ERROR] RUNTIME():2025-12-12-09:52:00.111.683 [davinci_kernel_task.cc:1419]3519293 PrintErrorInfoForGavinciTask:[DFX_INFO]Aicore kernel execute failed, device_id=0, stream_id=1981, report_stream_id=1473, task_if=39, flip_num=0, fault kernel_name=te_superkernel_63e48f15d6d63ba236794a1fce1bc2501b97c5397059f5d50c5e0c4a2f36c47000d1c99b7603ac01aff2d53b094aafe52b336ee2df8a989ee5e1a3f657414407_static_bin, fault kernel info ext=te_superkernel_63e48f15d6d63ba236794a1fce1bc2501b97c5397059f5d50c5e0c4a2f36c470, program id=145, hash=10067875628087016158.
+[ERROR] RUNTIME():2025-12-12-09:52:00.111.683 [davinci_kernel_task.cc:1419]3519293 PrintErrorInfoForGavinciTask:[DFX_INFO]Aicore kernel execute failed, device_id=0, stream_id=1980, report_stream_id=1473, task_if=39, flip_num=0, fault kernel_name=te_superkernel_63e48f15d6d63ba236794a1fce1bc2501b97c5397059f5d50c5e0c4a2f36c47000d1c99b7603ac01aff2d53b094aafe52b336ee2df8a989ee5e1a3f657414407_static_bin, fault kernel info ext=te_superkernel_63e48f15d6d63ba236794a1fce1bc2501b97c5397059f5d50c5e0c4a2f36c470, program id=145, hash=10067875628087016158.
 ```
 上述日志中，报错发生在一个名为te_superkernel_xxx的SuperKernel中。
 继续查看同一时刻附近日志，可进一步定位到SuperKernel内部子算子信息：
