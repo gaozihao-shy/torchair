@@ -317,7 +317,8 @@ Traceback (most recent call last):
   File ".../torch/_inductor/graph.py", line ..., in compile_to_module
     ...
   File ".../inductor_npu_ext/codegen/_asc_codegen.py", line 58, in codegen_kernel_def
-    raise RuntimeError(f"Failed to execute graph code:...") from e
+    raise RuntimeError(f"Failed to execute graph code:{graph_py_code.getvalue()} {e}") from e
+torch._dynamo.exc.BackendCompilerFailed: backend='inductor' raised:
 RuntimeError: Failed to execute graph code:
 from autofuse.pyautofuse import ascir
 from autofuse.pyautofuse import Autofuser, AutofuserOptions
@@ -352,11 +353,14 @@ RuntimeError: Failed to build ascend kernel, trigger bug by following command: '
 
 **含义：** inductor-npu-ext 生成的 AscendC Kernel 代码编译失败。
 
-**关注要点：** 异常信息中的 `trigger bug by following command` 部分给出了**完整的复现命令**，直接执行即可看到具体的编译错误输出。
+**关注要点：** 
+- 异常信息中的 `trigger bug by following command` 部分给出了**完整的复现命令**，直接执行即可看到具体的编译错误输出。
+- 执行后，关注编译器输出中的`error:`行，例如，`error: no matching function for call to 'AutofuseTiling'`，表明Tiling函数签名与CANN头文件不匹配。
 
 **后续处理：**
 1. 执行异常信息中的命令，查看编译器给出的具体错误。
 2. 确认 CANN 版本是否满足 [软件安装](../README.md) 中的要求。
+3. 如果版本匹配仍然报错，请将完整异常堆栈提交 [issue](#56-进一步帮助)。
 
 ### 5.3 Failed to build wrapper
 
@@ -375,11 +379,14 @@ RuntimeError: Failed to build wrapper, trigger bug by following command: 'g++ -s
 
 **含义：** inductor-npu-ext 生成的 Host 端 C++ 代码（Wrapper）编译失败，通常与编译环境有关（缺少头文件、链接库或 GCC 版本不兼容）。
 
-**关注要点：** 异常信息中的 `trigger bug by following command` 部分给出了**完整的 g++ 编译命令**，直接执行即可看到编译错误。
+**关注要点：** 
+- 异常信息中的 `trigger bug by following command` 部分给出了**完整的 g++ 编译命令**，直接执行即可看到编译错误。
+- 执行后，关注编译器输出中的`error:`行，例如，`error: 'xxx' was not declared in this scope`。
 
 **后续处理：**
 1. 执行异常信息中的 g++ 命令，查看具体的编译/链接错误。
 2. 确认 CANN 环境变量已正确设置（`source /usr/local/Ascend/cann/set_env.sh`）、GCC 版本 >= 7.3.0、torch_npu 已正确安装。
+3. 如果上述版本/环境变量确认完仍然报错，请将完整异常堆栈提交 [issue](#56-进一步帮助)。
 
 ### 5.4 NPU kernel ... init failed
 
@@ -394,6 +401,7 @@ Traceback (most recent call last):
     ...
   File ".../inductor_npu_ext/compiler/__init__.py", line 26, in __init__
     raise RuntimeError(f"NPU kernel {self.name} init failed")
+torch._dynamo.exc.BackendCompilerFailed: backend='inductor' raised:
 RuntimeError: NPU kernel .npu_kernels_xxx init failed
 ```
 
@@ -449,7 +457,12 @@ RuntimeError: NPU kernel .npu_kernels_xxx execution failed(-1)
 
 ### 5.6 进一步帮助
 
-如果上述步骤仍无法解决问题，请在 [torchair 仓库](https://gitcode.com/Ascend/torchair/issues) 或 [AutoFusion 仓库](https://gitcode.com/cann/graph-autofusion/issues) 提交 issue，附上以下信息以便开发者快速定位：
+如果上述步骤仍无法解决问题，可到以下仓库提交issue：
+
+- **[torchair 仓库](https://gitcode.com/Ascend/torchair/issues)**
+- **[AutoFusion 仓库](https://gitcode.com/cann/graph-autofusion/issues)**：如遇到 5.2（Kernel 编译错误）以及 5.5（kernel执行报错）优先在该仓库提交 
+
+提交 issue 时请附上以下信息以便开发者快速定位：
 
 - 完整的异常堆栈和 stderr 输出
 - CANN、torch_npu、inductor-npu-ext 的版本信息
