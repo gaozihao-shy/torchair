@@ -1,4 +1,4 @@
-# SuperKernel plog 定位能力
+# SuperKernel 调试调优方法
 
 ## 异常/超时 定位
 
@@ -26,7 +26,6 @@
 上述日志中，报错发生在一个名为te_superkernel_xxx的SuperKernel中。
 继续查看同一时刻附近日志，可进一步定位到SuperKernel内部子算子信息：
 ```
-[ERROR] IDEDD(3517272,python3):2025-12-12-09:52:00.111.683 [kernel_info_collector.cpp:523] coreId=36, coreType=1, startPC=0x12c042809118, currentPC=0x12c042818a8c, offset=0x18a8c, symbol name=te_rmsnorm_xxx midle_split1, symbol size=57e4, symbol offset=18a00
 [ERROR] IDEDD(3517272,python3):2025-12-12-09:52:00.111.683 [kernel_info_collector.cpp:523] coreId=36, coreType=1, startPC=0x12c042809118, currentPC=0x12c042818a8c, offset=0x18a8c, symbol name=te_rmsnorm_xxx midle_split1, symbol size=57e4, symbol offset=18a00
 ```
 其中，```symbol name=te_rmsnorm_xxx```即为SuperKernel内部异常的子算子。
