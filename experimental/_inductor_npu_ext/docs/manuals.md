@@ -334,7 +334,7 @@ from autofuse.pyautofuse import Autofuser, AutofuserOptions
 
 **后续处理：**
 1. 确认 CANN 和 inductor-npu-ext 版本是否匹配，参见 [软件安装](../README.md)。
-2. 如果版本匹配仍然报错，请参考 [进一步帮助](#56-进一步帮助)进行处理。
+2. 如果版本匹配仍然报错，请参考 [进一步帮助](#56-进一步帮助) 进行处理。
 
 ### 5.2 Failed to build ascend kernel
 
@@ -360,7 +360,7 @@ RuntimeError: Failed to build ascend kernel, trigger bug by following command: '
 **后续处理：**
 1. 执行异常信息中的命令，查看编译器给出的具体错误。
 2. 确认 CANN 版本是否满足 [软件安装](../README.md) 中的要求。
-3. 如果版本匹配仍然报错，请参考 [进一步帮助](#56-进一步帮助)进行处理。
+3. 如果版本匹配仍然报错，请参考 [进一步帮助](#56-进一步帮助) 进行处理。
 
 ### 5.3 Failed to build wrapper
 
@@ -386,7 +386,7 @@ RuntimeError: Failed to build wrapper, trigger bug by following command: 'g++ -s
 **后续处理：**
 1. 执行异常信息中的 g++ 命令，查看具体的编译/链接错误。
 2. 确认 CANN 环境变量已正确设置（`source /usr/local/Ascend/cann/set_env.sh`）、GCC 版本 >= 7.3.0、torch_npu 已正确安装。
-3. 如果上述版本/环境变量确认完仍然报错，请参考 [进一步帮助](#56-进一步帮助)进行处理。
+3. 如果上述版本/环境变量确认完仍然报错，请参考 [进一步帮助](#56-进一步帮助) 进行处理。
 
 ### 5.4 NPU kernel ... init failed
 
@@ -418,7 +418,7 @@ RuntimeError: NPU kernel .npu_kernels_xxx init failed
 
 **后续处理：**
 1. 根据提示信息中的 `autofused_xxx` 名称，找到执行目录下 `.npu_kernels_{用户名}/autofused_xxx` 子目录，删除后重新执行以排除缓存损坏问题。
-2. 如果仍然报错，请参考 [进一步帮助](#56-进一步帮助)进行处理。
+2. 如果仍然报错，请参考 [进一步帮助](#56-进一步帮助) 进行处理。
 
 ### 5.5 NPU kernel ... execution failed
 
@@ -453,17 +453,15 @@ RuntimeError: NPU kernel .npu_kernels_xxx execution failed(-1)
 3. 其他可采取的措施：
    - `tiling failed`：确认输入 shape 是否合法，动态 shape 场景下关注是否存在极端值（如 0 或超大值）。
    - `malloc workspace failed`：检查设备内存是否充足，尝试减小 batch size 或释放其他显存占用。
-4. 如无法自行解决，请参考 [进一步帮助](#56-进一步帮助)进行处理。
+4. 如无法自行解决，请参考 [进一步帮助](#56-进一步帮助) 进行处理。
 
 ### 5.6 进一步帮助
 
 如果上述步骤仍无法解决问题，可到以下仓库提交issue：
-
 - [AutoFusion 仓库](https://gitcode.com/cann/graph-autofusion/issues)：如遇到 5.2（Kernel 编译错误）以及 5.5（kernel执行报错）优先在该仓库提交 
 - [torchair 仓库](https://gitcode.com/Ascend/torchair/issues)
 
 提交 issue 时请附上以下信息以便开发者快速定位：
-
 - 完整的异常堆栈
 - CANN、torch_npu、inductor-npu-ext 的版本信息
 - 触发异常的模型或最小复现脚本（如有）
