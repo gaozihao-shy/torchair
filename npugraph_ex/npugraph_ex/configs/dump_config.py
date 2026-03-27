@@ -20,7 +20,6 @@ class _DataDumpConfig(NpuBaseConfig):
         self.dump_data = OptionValue('tensor', ['tensor', 'stats'])
         self.dump_config_path = MustExistedFileAddr(None)
         self.data_dump_stage = OptionValue('optimized', ['original', 'optimized'])
-        self.debug_dump_path = MustExistedPathValue(None)
 
         super(_DataDumpConfig, self).__init__()
 

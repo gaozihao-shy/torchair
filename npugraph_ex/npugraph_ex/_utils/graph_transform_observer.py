@@ -65,20 +65,19 @@ class DebugContext():
     """
     Debug context manager. Tracks debug phase and generates unique model debug paths.
     """
-    COUNT = -1
+    MODEL_COUNT = -1
+    COMPILE_FX_COUNT = -1
 
-    def __init__(self, phase: str, custom_path: str = None) -> None:
+    def __init__(self, phase: str) -> None:
         debug_ctx.phase = phase
-        debug_ctx.custom_path = custom_path
         self.enabled = os.getenv("TORCH_COMPILE_DEBUG", "0") == "1"
+        if phase == "compile_fx":
+            DebugContext.COMPILE_FX_COUNT += 1
 
     def __enter__(self):
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb):
-        GraphTransformObserver.reset_file_count()
-        # 自动清除 custom_path，避免影响后续调用
-        debug_ctx.custom_path = None
         if self.enabled:
             logger.debug(
                 "[%s] Full debug info saved to: %s",
@@ -93,26 +92,14 @@ class DebugContext():
     @classmethod
     def current_path(cls) -> str:
         phase = getattr(debug_ctx, 'phase', 'default')
-        custom_path = getattr(debug_ctx, 'custom_path', None)
-
         if phase == "compile_fx":
-            # 自定义路径模式
-            if custom_path:
-                # 获取 get_debug_dir() 最后两级目录名
-                debug_dir = get_debug_dir()
-                parent_dir = os.path.basename(os.path.dirname(debug_dir))
-                current_dir = os.path.basename(debug_dir)
-                debug_dir_name = os.path.join(parent_dir, current_dir)
-                return os.path.join(custom_path, debug_dir_name, "npugraph_ex")
-            # compile_fx 模式：去掉 model_id 层级
-            return os.path.join(get_debug_dir(), "npugraph_ex")
+            return os.path.join(get_debug_dir(), "npugraph_ex", f"compiler__{cls.COMPILE_FX_COUNT}")
 
-        # 默认模式：保留 model_id 层级
-        return os.path.join(get_debug_dir(), "npugraph_ex", f"model__{cls.COUNT}")
+        return os.path.join(get_debug_dir(), "npugraph_ex", f"model__{cls.MODEL_COUNT}")
     
     @classmethod
     def next_path(cls) -> str:
-        cls.COUNT += 1
+        cls.MODEL_COUNT += 1
         return cls.current_path()
 
 
@@ -120,7 +107,7 @@ def get_phase_path():
     return os.path.join(DebugContext.current_path(), getattr(debug_ctx, 'phase', 'default'))
     
 
-def wrap_compiler_phase(compiler: Callable, phase: str, custom_path: str = None) -> Callable:
+def wrap_compiler_phase(compiler: Callable, phase: str) -> Callable:
     """
     Wrap a compiler function with a debug context for the specified phase.
     """
@@ -128,7 +115,7 @@ def wrap_compiler_phase(compiler: Callable, phase: str, custom_path: str = None)
         phase = "forward"
 
     def wrapped(*args, **kwargs):
-        with DebugContext(phase, custom_path=custom_path):
+        with DebugContext(phase):
             return compiler(*args, **kwargs)
     return wrapped
 

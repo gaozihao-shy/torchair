@@ -56,7 +56,6 @@ class _NpuGraphExConfig:
         "dump_tensor_data": "dump_config.enable_dump",
         "data_dump_stage": "dump_config.data_dump_stage",
         "data_dump_dir": "dump_config.dump_path",
-        "debug_path": "dump_config.debug_dump_path",
 
         # More mapping relationships can be extended here
     }

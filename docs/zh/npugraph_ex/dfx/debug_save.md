@@ -19,7 +19,7 @@
 
 ## 使用约束
 
--   使用该功能时，需通过配置torch.compile的backend="npugraph\_ex"进行编译，不支持自定义后端。
+-   使用[compile_fx](../api/npugraph_ex//compile_fx.md)开启该功能时，收集涉及流程的部分产物。
 -   本功能支持的产品型号参见[使用说明](../../overview.md#使用说明)。
 
 ## 使用方法
