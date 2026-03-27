@@ -441,7 +441,7 @@ def _valid_graph(graph_module):
 
                 super_kernel_scope_nodes.pop(matched_index)
         if scope_enter_stack:
-            args_list = [node.args for node in scope_enter_stack]
+            args_list = [node.args[0] if len(node.args) > 0 else None for node in scope_enter_stack]
             raise RuntimeError(f"After you call the torch.ops.air.scope_enter operator, "
                                f"there is no paired call to the torch.ops.air.scope_exit operator. "
                                f"The parameters for these torch.ops.air.scope_enter calls are:{args_list}. "
@@ -449,7 +449,7 @@ def _valid_graph(graph_module):
                                f"This error may also occur in a Dynamo graph break scenario.")
 
         if super_kernel_scope_nodes:
-            args_list = [node.args for node in super_kernel_scope_nodes]
+            args_list = [node.args[0] if len(node.args) > 0 else None for node in super_kernel_scope_nodes]
             raise RuntimeError(f"After you call the torch.npu.super_kernel_scope_begin operator, "
                                f"there is no paired call to the torch.npu.super_kernel_scope_end operator. "
                                f"The parameters for these torch.npu.super_kernel_scope_begin calls are:{args_list}. "
