@@ -666,6 +666,7 @@ def _validate_ascend_ir(status, ge_name):
             f"Please make sure the custom op is successfully registered, "
             f"If you need to view logs to assist in positioning, "
             f"you can set the environment variable ASCEND_GLOBAL_LOG_LEVEL and ASCEND_PROCESS_LOG_PATH view op registration related logs."
+            f"Parameter Description Reference: https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/850/maintenref/envvar/envref_07_0122.html"
         )
 
 
@@ -681,7 +682,7 @@ def _validate_support(target):
         raise RuntimeError(
             f"Failed to convert {target} to AscendIR: PyTorch built-in ops not support auto-generate converters. "
             f"Please implement the converter manually. For details, refer to: "
-            f"https://gitcode.com/Ascend/torchair/blob/master/feature/%E5%8E%9F%E5%9C%B0%E6%93%8D%E4%BD%9C%E7%AE%97%E5%AD%90%E5%85%A5%E5%9B%BE%E6%8C%87%E5%AF%BC.md"
+            f"https://www.hiascend.com/document/detail/zh/Pytorch/700/modthirdparty/torchairuseguide/torchair_0046.html"
         )
     # 不能存在scalar参数
     for arg in target._schema.arguments:
@@ -689,7 +690,7 @@ def _validate_support(target):
             raise RuntimeError(
                 f"Failed to converter {target} to AscendIR: this op has scalar input, not support auto-generate converter. "
                 f"Please implement the converter manually. For details, refer to: "
-                f"https://gitcode.com/Ascend/torchair/blob/master/feature/%E5%8E%9F%E5%9C%B0%E6%93%8D%E4%BD%9C%E7%AE%97%E5%AD%90%E5%85%A5%E5%9B%BE%E6%8C%87%E5%AF%BC.md"
+                f"https://www.hiascend.com/document/detail/zh/Pytorch/700/modthirdparty/torchairuseguide/torchair_0046.html"
             )
     
 
@@ -834,30 +835,38 @@ def _validate_params_count(alias_list: list[Any], ctx: ConverterContext, inplace
     if target_tensor_nums != ge_inputs_nums:
         raise RuntimeError(
             f"Failed to auto converter {target} to AscendIR: the number of torch tensor inputs does not "
-            f"match the AscendIR {ctx.ge_name} inputs, you need check your torch and AscendIR registration "
-            f"or try to implement the converter manually according to the following code."
-            f"{converter_log_code}")
+            f"match the AscendIR {ctx.ge_name} inputs, You have two methods to handle this issue:\n"
+            f"1.Modify the torch and AscendIR parameters to match them. "
+            f"2.To manually implement a converter for conversion, you need to implement the following method:\n"
+            f"{converter_log_code}\n"
+            f"Implement converter for reference: https://www.hiascend.com/document/detail/zh/Pytorch/700/modthirdparty/torchairuseguide/torchair_0046.html")
     # 非tensor输入数量和超过ascendir的属性数量
     if target_notensor_nums > ge_attrs_nums:
         raise RuntimeError(
             f"Failed to auto converter {target} to AscendIR: the number of torch non-tensor inputs greater "
-            f"than the AscendIR {ctx.ge_name} attrs, you need check your torch and AscendIR registration "
-            f"or try to implement the converter manually according to the following code."
-            f"{converter_log_code}")
+            f"than the AscendIR {ctx.ge_name} attrs, You have two methods to handle this issue:\n"
+            f"1.Modify the torch and AscendIR parameters to match them. "
+            f"2.To manually implement a converter for conversion, you need to implement the following method:\n"
+            f"{converter_log_code}\n"
+            f"Implement converter for reference: https://www.hiascend.com/document/detail/zh/Pytorch/700/modthirdparty/torchairuseguide/torchair_0046.html")
     # torch的输出数量和ascendir的输出数量不匹配
     if target_outputs_nums != ge_outputs_nums:
         raise RuntimeError(
             f"Failed to auto converter {target} to AscendIR: the number of torch outputs does not "
-            f"match the AscendIR {ctx.ge_name} outputs, you need check your torch and AscendIR registration "
-            f"or try to implement the converter manually according to the following code."
-            f"{converter_log_code}")
+            f"match the AscendIR {ctx.ge_name} outputs, You have two methods to handle this issue:\n"
+            f"1.Modify the torch and AscendIR parameters to match them. "
+            f"2.To manually implement a converter for conversion, you need to implement the following method:\n"
+            f"{converter_log_code}\n"
+            f"Implement converter for reference: https://www.hiascend.com/document/detail/zh/Pytorch/700/modthirdparty/torchairuseguide/torchair_0046.html")
     # torch的inplace输入数量和ascendir的inplace输入数量不匹配
     if len(alias_list) != 0 and len(alias_list) != len(inplace_outputs_index):
         raise RuntimeError(
             f"Failed to auto converter {target} to AscendIR: the number of inplace inputs for torch does not "
-            f"match the AscendIR {ctx.ge_name} inplace, you need check your torch and AscendIR registration "
-            f"or try to implement the converter manually according to the following code."
-            f"{converter_log_code}")
+            f"match the AscendIR {ctx.ge_name} inplace, You have two methods to handle this issue:\n"
+            f"1.Modify the torch and AscendIR parameters to match them. "
+            f"2.To manually implement a converter for conversion, you need to implement the following method:\n"
+            f"{converter_log_code}\n"
+            f"Implement converter for reference: https://www.hiascend.com/document/detail/zh/Pytorch/700/modthirdparty/torchairuseguide/torchair_0046.html")
 
 
 def _get_inplace_info(ctx, target):

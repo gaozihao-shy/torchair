@@ -61,7 +61,8 @@ class CustomOpSt(unittest.TestCase):
         self.assertEqual("No AscendIR MyOpTestv5 was found to be registered. "
                          "Please make sure the custom op is successfully registered, "
                          "If you need to view logs to assist in positioning, "
-                         "you can set the environment variable ASCEND_GLOBAL_LOG_LEVEL and ASCEND_PROCESS_LOG_PATH view op registration related logs.",
+                         "you can set the environment variable ASCEND_GLOBAL_LOG_LEVEL and ASCEND_PROCESS_LOG_PATH view op registration related logs."
+                         "Parameter Description Reference: https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/850/maintenref/envvar/envref_07_0122.html",
                          str(cm.exception))
 
     def test_custom_not_change_input(self):

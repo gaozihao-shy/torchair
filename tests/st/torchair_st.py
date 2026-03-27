@@ -2539,7 +2539,7 @@ class TorchairSt(unittest.TestCase):
 
     def test_auto_converter_inputs_type_error(self):
         m = Library("custom_definev3", "DEF")
-        m.define("my_op_testv3(Tensor self, int indices, Tensor updates) -> Tensor")
+        m.define("my_op_testv3(Tensor self, Tensor indices, Tensor updates) -> Tensor")
 
         @impl(m, "my_op_testv3", "Meta")
         def my_op_testv3_meta(self, indices, updates):
@@ -2549,20 +2549,22 @@ class TorchairSt(unittest.TestCase):
             def __init__(self):
                 super().__init__()
 
-            def forward(self, x, z):
-                x = torch.ops.custom_definev3.my_op_testv3(x, 2, z)
+            def forward(self, x, y, z):
+                x = torch.ops.custom_definev3.my_op_testv3(x, y, z)
                 add = torch.add(x, 5)
                 return add
 
         input0 = torch.zeros(2, 2, dtype=torch.float32)
         input1 = torch.randn(2, 2, dtype=torch.float32)
+        input2 = torch.randn(2, 2, dtype=torch.float32)
         model = torch.compile(Model(), backend=npu_backend, dynamic=True)
         with self.assertRaises(RuntimeError) as context:
-            model(input0, input1)
-        self.assertTrue("Failed to auto converter custom_definev3.my_op_testv3.default to AscendIR: "
-            "the number of torch tensor inputs does not match the AscendIR MyOpTestv3 inputs, "
-            "you need check your torch and AscendIR registration or try to implement "
-            "the converter manually according to the following code." in str(context.exception))
+            model(input0, input1, input2)
+
+        self.assertTrue("Failed to parse AscendIR: The AscendIR MyOpTestv3 input 'indices' expected_type is dynamic, "
+            "the input must be list or tuple please check converter input type, "
+            "can set torchair.logger.setLevel(logging.info) to check the auto generate converter code."
+            in str(context.exception))
     
     def test_auto_converter_attrs_type_error(self):
         m = Library("custom_definev4", "DEF")
@@ -2621,6 +2623,7 @@ class TorchairSt(unittest.TestCase):
                         "Please make sure the custom op is successfully registered, "
                         "If you need to view logs to assist in positioning, "
                         "you can set the environment variable ASCEND_GLOBAL_LOG_LEVEL and ASCEND_PROCESS_LOG_PATH view op registration related logs."
+                        "Parameter Description Reference: https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/850/maintenref/envvar/envref_07_0122.html"
                         in str(context.exception))
 
     def test_auto_converter_has_scalar(self):
@@ -2649,7 +2652,7 @@ class TorchairSt(unittest.TestCase):
         self.assertTrue("Failed to converter custom_definev6.my_op_testv6.default to AscendIR: "
                         "this op has scalar input, not support auto-generate converter. "
                         "Please implement the converter manually. For details, refer to: "
-                        "https://gitcode.com/Ascend/torchair/blob/master/feature/%E5%8E%9F%E5%9C%B0%E6%93%8D%E4%BD%9C%E7%AE%97%E5%AD%90%E5%85%A5%E5%9B%BE%E6%8C%87%E5%AF%BC.md"
+                        "https://www.hiascend.com/document/detail/zh/Pytorch/700/modthirdparty/torchairuseguide/torchair_0046.html"
                         in str(context.exception))
 
     

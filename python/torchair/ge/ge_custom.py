@@ -16,7 +16,8 @@ def custom_op(op_type: str, *args, inputs: Optional[Dict[str, Optional[Union['Te
         raise RuntimeError(f"No AscendIR {op_type} was found to be registered. "
            f"Please make sure the custom op is successfully registered, "
            f"If you need to view logs to assist in positioning, "
-           f"you can set the environment variable ASCEND_GLOBAL_LOG_LEVEL and ASCEND_PROCESS_LOG_PATH view op registration related logs.")
+           f"you can set the environment variable ASCEND_GLOBAL_LOG_LEVEL and ASCEND_PROCESS_LOG_PATH view op registration related logs."
+           f"Parameter Description Reference: https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/850/maintenref/envvar/envref_07_0122.html")
 
     if len(args) == 0:
         return ge_op(op_type=op_type, inputs=inputs, outputs=outputs, attrs=attrs, node_name=node_name)
