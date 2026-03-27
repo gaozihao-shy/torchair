@@ -78,6 +78,7 @@ class DebugContext():
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb):
+        GraphTransformObserver.reset_file_count()
         if self.enabled:
             logger.debug(
                 "[%s] Full debug info saved to: %s",
