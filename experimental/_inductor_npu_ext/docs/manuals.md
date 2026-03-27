@@ -325,16 +325,15 @@ from autofuse.pyautofuse import Autofuser, AutofuserOptions
 <原始错误信息，例如：TypeError: xxx() got an unexpected keyword argument 'yyy'>
 ```
 
-**含义：** AscIR Codegen 阶段生成的 Python 图代码在执行时发生错误。该异常通常表明 Codegen 生成的代码与当前版本的 Autofuser 接口不兼容，或者输入图结构触发了未覆盖的 Codegen 路径。
+**含义：** inductor-npu-ext 根据融合图结构生成了一段调用 CANN autofuse 接口的 Python 代码，该代码在执行时发生错误。
 
 **关注要点：**
 - 异常信息的**末尾部分**是原始 Python 错误（如 `TypeError`、`ValueError`、`KeyError` 等），这是定位问题的关键。
-- 异常中间包含的大段代码是 Codegen 生成的 AscIR 图代码。
+- 异常中间包含的大段代码是 inductor-npu-ext中 Codegen 生成的 AscIR 图代码。
 
 **后续处理：**
-1. 根据异常末尾的原始错误信息判断问题类型：若为 `TypeError` / `AttributeError`，通常是 Autofuser 接口版本不匹配；若为 `KeyError` / `ValueError`，通常是输入图结构触发了未覆盖的 Codegen 路径。
-2. 确认 CANN 和 inductor-npu-ext 版本是否匹配，参见 [软件安装](../README.md)。
-3. 如果无法自行解决，请将完整异常堆栈提交 [issue](#56-进一步帮助)。
+1. 确认 CANN 和 inductor-npu-ext 版本是否匹配，参见 [软件安装](../README.md)。
+2. 如果版本匹配仍然报错，请将完整异常堆栈提交 [issue](#56-进一步帮助)。
 
 ### 5.2 Failed to build ascend kernel
 
@@ -351,15 +350,13 @@ Traceback (most recent call last):
 RuntimeError: Failed to build ascend kernel, trigger bug by following command: 'python3 .../autofused_add_sum_31aba041b5d992c026cdfc574b77ec24/0b9cb30a2e017a8ba74972338f6e37fa/asc_kernel.py'
 ```
 
-**含义：** AscIR 图代码执行成功，但后续的 AscendC Kernel 编译失败。编译过程包括 Tiling 代码、Host 代码和 Device 代码的 JIT 编译，失败通常与 CANN 版本不匹配、AscendC 编译器错误或生成的 Kernel 代码存在语法/语义错误有关。
+**含义：** inductor-npu-ext 生成的 AscendC Kernel 代码编译失败。
 
-**关注要点：**
-- 异常信息中的 `trigger bug by following command` 部分给出了**完整的复现命令**，直接执行该命令即可看到具体的编译错误输出。
-- 执行复现命令后，关注编译器输出中的 `error:` 行，例如 `error: no matching function for call to 'AutofuseTiling'` 表明 Tiling 函数签名与 CANN 头文件不匹配。
+**关注要点：** 异常信息中的 `trigger bug by following command` 部分给出了**完整的复现命令**，直接执行即可看到具体的编译错误输出。
 
 **后续处理：**
-1. 直接复制异常信息中的命令执行，查看编译器给出的具体错误。
-2. 如果编译错误指向 AscendC API 接口问题，请确认 CANN 版本是否满足 [软件安装](../README.md) 中的要求。
+1. 执行异常信息中的命令，查看编译器给出的具体错误。
+2. 确认 CANN 版本是否满足 [软件安装](../README.md) 中的要求。
 
 ### 5.3 Failed to build wrapper
 
@@ -376,16 +373,13 @@ Traceback (most recent call last):
 RuntimeError: Failed to build wrapper, trigger bug by following command: 'g++ -shared -std=c++17 -fPIC -Wall -O2 -o .../wrapper.so .../inductor_wrapper.cpp -I.../ascend/include -I.../torch/include -I.../torch_npu/include -L.../ascend/lib64 -lascendcl -lnnopbase -L.../torch_npu/lib -ltorch_npu'
 ```
 
-**含义：** AscendC Kernel 编译成功，但 Host 端的 Wrapper C++ 代码编译失败。Wrapper 负责将 Inductor 传入的参数转换为 AscendC Kernel 所需的参数，并处理内存申请、Tiling 计算及 Kernel 下发。编译失败通常与环境中缺少头文件、链接库或 GCC 版本不兼容有关。
+**含义：** inductor-npu-ext 生成的 Host 端 C++ 代码（Wrapper）编译失败，通常与编译环境有关（缺少头文件、链接库或 GCC 版本不兼容）。
 
-**关注要点：**
-- 异常信息中的 `trigger bug by following command` 部分给出了**完整的 g++ 编译命令**，直接执行即可看到编译错误。
-- 关注 g++ 输出中的 `error:` 行。若报 `fatal error: xxx.h: No such file or directory`，通常为头文件路径或 CANN/torch_npu 安装路径问题；若报链接错误（`undefined reference`），通常为库文件缺失。
+**关注要点：** 异常信息中的 `trigger bug by following command` 部分给出了**完整的 g++ 编译命令**，直接执行即可看到编译错误。
 
 **后续处理：**
-1. 直接执行异常信息中的 g++ 命令，查看具体的编译/链接错误。
-2. 确认 CANN 环境变量已正确设置（`source /usr/local/Ascend/cann/set_env.sh`），确保 `ASCEND_OPP_PATH` 等路径正确。
-3. 确认 GCC 版本 >= 7.3.0，torch_npu 已正确安装。
+1. 执行异常信息中的 g++ 命令，查看具体的编译/链接错误。
+2. 确认 CANN 环境变量已正确设置（`source /usr/local/Ascend/cann/set_env.sh`）、GCC 版本 >= 7.3.0、torch_npu 已正确安装。
 
 ### 5.4 NPU kernel ... init failed
 
@@ -403,7 +397,7 @@ Traceback (most recent call last):
 RuntimeError: NPU kernel .npu_kernels_xxx init failed
 ```
 
-**含义：** `wrapper.so` 和 `kernel.so` 均已编译成功，但在加载 `kernel.so` 并初始化时失败。`init` 函数内部会依次执行 `dlopen` 加载 `kernel.so`、`dlsym` 查找 `AutofuseTiling` 和 `AutofuseLaunch` 符号、以及静态 Tiling 的默认初始化。上述任何一步失败都会触发此异常。
+**含义：** 编译产物（`wrapper.so` 和 `kernel.so`）已生成，但在加载或初始化阶段失败。
 
 **关注要点：** 异常中的 kernel 名称为缓存目录名（如 `.npu_kernels_xxx`），要定位具体是哪个融合 Kernel 出错，需要查看 **stderr 输出**中紧邻该异常之前的信息，其中包含 `autofused_xxx` 形式的 Kernel 名称。常见的 stderr 提示及含义如下：
 
@@ -416,8 +410,7 @@ RuntimeError: NPU kernel .npu_kernels_xxx init failed
 
 **后续处理：**
 1. 根据 stderr 中的 `autofused_xxx` 名称，找到执行目录下 `.npu_kernels_{用户名}/autofused_xxx` 子目录，删除后重新执行以排除缓存损坏问题。
-2. 如果仍然报错，在该缓存子目录下执行 `python3 asc_kernel.py` 确认 `kernel.so` 可正常生成；再按同目录下 `inductor_wrapper.cpp` 文件开头的编译命令手工编译 `wrapper.so`，观察是否有编译或链接错误。
-3. 可通过 `ldd kernel.so` 和 `ldd wrapper.so` 确认依赖库是否齐全、加载路径是否正确。
+2. 如果仍然报错，请将完整异常堆栈和 stderr 输出提交 [issue](#56-进一步帮助)。
 
 ### 5.5 NPU kernel ... execution failed
 
@@ -435,7 +428,7 @@ Traceback (most recent call last):
 RuntimeError: NPU kernel .npu_kernels_xxx execution failed(-1)
 ```
 
-**含义：** Kernel 初始化已成功，但在执行下发过程中 `wrapper` 函数返回了非零值（`-1`）。执行过程依次包括动态 Tiling 计算、获取 Stream、申请 Workspace 内存、Kernel Launch，任何一步失败都会触发此异常。
+**含义：** Kernel 初始化已成功，但在执行下发过程中失败。
 
 **关注要点：** 与 init failed 类似，需要通过 **stderr 输出**中紧邻该异常之前的 `autofused_xxx` 信息定位具体出错的 Kernel。常见的 stderr 提示及含义如下：
 
