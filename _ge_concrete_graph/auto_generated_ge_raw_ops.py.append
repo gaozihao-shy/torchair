@@ -1,0 +1,84 @@
+# ============================================
+# 追加到 torchair/_ge_concrete_graph/auto_generated_ge_raw_ops.py
+# ============================================
+
+# This api is auto-generated from IR AddRmsNormDynamicMxQuant
+@auto_convert_to_tensor([False, False, False, True], [False, False, False, True])
+def AddRmsNormDynamicMxQuant(x1,
+                              x2,
+                              gamma,
+                              beta=None,
+                              *,
+                              epsilon=1e-6,
+                              scalealg=0,
+                              roundmode="rint",
+                              dsttype=40,
+                              outputrstd=False,
+                              dependencies=[],
+                              node_name=None):
+    """REG_OP(AddRmsNormDynamicMxQuant)\n
+    .INPUT(x1, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .INPUT(x2, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .INPUT(gamma, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))\n
+    .OPTIONAL_INPUT(beta, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))\n
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_FLOAT4_E2M1, DT_FLOAT4_E1M2, DT_UINT8}))\n
+    .OUTPUT(x_out, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .OUTPUT(mxscale_out, TensorType({DT_UINT8}))\n
+    .OUTPUT(rstd_out, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .ATTR(epsilon, Float, 1e-6)\n
+    .ATTR(scalealg, Int, 0)\n
+    .ATTR(roundmode, String, "rint")\n
+    .ATTR(dsttype, Int, 40)\n
+    .ATTR(outputrstd, Bool, False)\n
+    """
+    op = get_default_ge_graph().op.add()
+    op.type = "AddRmsNormDynamicMxQuant"
+    op.name = next_unique_name(node_name, "AddRmsNormDynamicMxQuant")
+
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+
+    # inputs
+    op.input.append(x1.tensor)
+    op.input_desc.add().CopyFrom(x1.desc)
+    op.input_desc[-1].name = "x1"
+
+    op.input.append(x2.tensor)
+    op.input_desc.add().CopyFrom(x2.desc)
+    op.input_desc[-1].name = "x2"
+
+    op.input.append(gamma.tensor)
+    op.input_desc.add().CopyFrom(gamma.desc)
+    op.input_desc[-1].name = "gamma"
+
+    if beta is not None:
+        op.input.append(beta.tensor)
+        op.input_desc.add().CopyFrom(beta.desc)
+        op.input_desc[-1].name = "beta"
+
+    # attrs
+    op.attr["epsilon"].f = epsilon
+    op.attr["scalealg"].i = scalealg
+    op.attr["roundmode"].s = compat_as_bytes(roundmode)
+    op.attr["dsttype"].i = dsttype
+    op.attr["outputrstd"].b = outputrstd
+
+    # outputs
+    output_index = 0
+    op.output_desc.add().name = "y"
+    y = Tensor(op, output_index)
+    output_index += 1
+
+    op.output_desc.add().name = "x_out"
+    x_out = Tensor(op, output_index)
+    output_index += 1
+
+    op.output_desc.add().name = "mxscale_out"
+    mxscale_out = Tensor(op, output_index)
+    output_index += 1
+
+    op.output_desc.add().name = "rstd_out"
+    rstd_out = Tensor(op, output_index)
+    output_index += 1
+
+    return y, x_out, mxscale_out, rstd_out
