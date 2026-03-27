@@ -334,7 +334,7 @@ from autofuse.pyautofuse import Autofuser, AutofuserOptions
 
 **后续处理：**
 1. 确认 CANN 和 inductor-npu-ext 版本是否匹配，参见 [软件安装](../README.md)。
-2. 如果版本匹配仍然报错，请将完整异常堆栈提交 [issue](#56-进一步帮助)。
+2. 如果版本匹配仍然报错，请参考 [进一步帮助](#56-进一步帮助)进行处理。
 
 ### 5.2 Failed to build ascend kernel
 
@@ -360,7 +360,7 @@ RuntimeError: Failed to build ascend kernel, trigger bug by following command: '
 **后续处理：**
 1. 执行异常信息中的命令，查看编译器给出的具体错误。
 2. 确认 CANN 版本是否满足 [软件安装](../README.md) 中的要求。
-3. 如果版本匹配仍然报错，请将完整异常堆栈提交 [issue](#56-进一步帮助)。
+3. 如果版本匹配仍然报错，请参考 [进一步帮助](#56-进一步帮助)进行处理。
 
 ### 5.3 Failed to build wrapper
 
@@ -386,7 +386,7 @@ RuntimeError: Failed to build wrapper, trigger bug by following command: 'g++ -s
 **后续处理：**
 1. 执行异常信息中的 g++ 命令，查看具体的编译/链接错误。
 2. 确认 CANN 环境变量已正确设置（`source /usr/local/Ascend/cann/set_env.sh`）、GCC 版本 >= 7.3.0、torch_npu 已正确安装。
-3. 如果上述版本/环境变量确认完仍然报错，请将完整异常堆栈提交 [issue](#56-进一步帮助)。
+3. 如果上述版本/环境变量确认完仍然报错，请参考 [进一步帮助](#56-进一步帮助)进行处理。
 
 ### 5.4 NPU kernel ... init failed
 
@@ -407,18 +407,18 @@ RuntimeError: NPU kernel .npu_kernels_xxx init failed
 
 **含义：** 编译产物（`wrapper.so` 和 `kernel.so`）已生成，但在加载或初始化阶段失败。
 
-**关注要点：** 异常中的 kernel 名称为缓存目录名（如 `.npu_kernels_xxx`），要定位具体是哪个融合 Kernel 出错，需要查看 **stderr 输出**中紧邻该异常之前的信息，其中包含 `autofused_xxx` 形式的 Kernel 名称。常见的 stderr 提示及含义如下：
+**关注要点：** 异常中的 kernel 名称为缓存目录名（如 `.npu_kernels_xxx`），要定位具体是哪个融合 Kernel 出错，需要查看 **Trackback上方紧邻的输出**，其中包含 `autofused_xxx` 形式的 Kernel 名称。常见提示及含义如下：
 
-| stderr 信息 | 含义 |
+| Trackback上方的提示信息 | 含义 |
 |---|---|
-| `Kernel load failed for autofused_xxx` | `dlopen` 加载 `kernel.so` 失败，通常为动态库损坏或依赖缺失 |
+| `Kernel load failed for autofused_xxx` | `kernel.so` 加载失败，通常为动态库损坏或依赖缺失 |
 | `autofused_xxx kernel tiling func not found` | `kernel.so` 中未找到 `AutofuseTiling` 符号，通常为 `kernel.so` 与 `wrapper.so` 版本不一致 |
 | `autofused_xxx kernel launch func not found` | `kernel.so` 中未找到 `AutofuseLaunch` 符号，原因同上 |
 | `autofused_xxx kernel tiling failed` | 静态 Tiling 默认初始化执行失败，通常为 Tiling 逻辑错误 |
 
 **后续处理：**
-1. 根据 stderr 中的 `autofused_xxx` 名称，找到执行目录下 `.npu_kernels_{用户名}/autofused_xxx` 子目录，删除后重新执行以排除缓存损坏问题。
-2. 如果仍然报错，请将完整异常堆栈和 stderr 输出提交 [issue](#56-进一步帮助)。
+1. 根据提示信息中的 `autofused_xxx` 名称，找到执行目录下 `.npu_kernels_{用户名}/autofused_xxx` 子目录，删除后重新执行以排除缓存损坏问题。
+2. 如果仍然报错，请参考 [进一步帮助](#56-进一步帮助)进行处理。
 
 ### 5.5 NPU kernel ... execution failed
 
@@ -438,9 +438,9 @@ RuntimeError: NPU kernel .npu_kernels_xxx execution failed(-1)
 
 **含义：** Kernel 初始化已成功，但在执行下发过程中失败。
 
-**关注要点：** 与 init failed 类似，需要通过 **stderr 输出**中紧邻该异常之前的 `autofused_xxx` 信息定位具体出错的 Kernel。常见的 stderr 提示及含义如下：
+**关注要点：** 与 init failed 类似，需要查看 **Trackback上方紧邻的输出** 来定位具体出错的 Kernel。常见的提示及含义如下：
 
-| stderr 信息 | 含义 |
+| Trackback上方的提示信息 | 含义 |
 |---|---|
 | `autofused_xxx kernel tiling failed` | 动态 Tiling 计算失败，通常为输入的动态 shape 值触发了 Tiling 逻辑中的异常路径 |
 | `autofused_xxx kernel get stream failed` | 获取 NPU Stream 失败，通常为设备上下文异常 |
@@ -449,21 +449,21 @@ RuntimeError: NPU kernel .npu_kernels_xxx execution failed(-1)
 
 **后续处理：**
 1. 如果异常是异步上报的（报错位置与实际出错 Kernel 不一致），设置 `ASCEND_LAUNCH_BLOCKING=1` 重新执行，确保同步下发以定位首个报错的 Kernel。
-2. 根据 stderr 中的具体提示采取对应措施：
+2. 优先确认CANN和torch_npu版本是否满足 [软件安装](../README.md) 中的要求。
+3. 其他可采取的措施：
    - `tiling failed`：确认输入 shape 是否合法，动态 shape 场景下关注是否存在极端值（如 0 或超大值）。
-   - `get stream failed`：检查 NPU 设备上下文是否正常初始化。
    - `malloc workspace failed`：检查设备内存是否充足，尝试减小 batch size 或释放其他显存占用。
-   - `launch failed`：通常为 AscendC Kernel 内部执行错误，请将完整异常信息提交 [issue](#56-进一步帮助)。
+4. 如无法自行解决，请参考 [进一步帮助](#56-进一步帮助)进行处理。
 
 ### 5.6 进一步帮助
 
 如果上述步骤仍无法解决问题，可到以下仓库提交issue：
 
-- **[torchair 仓库](https://gitcode.com/Ascend/torchair/issues)**
-- **[AutoFusion 仓库](https://gitcode.com/cann/graph-autofusion/issues)**：如遇到 5.2（Kernel 编译错误）以及 5.5（kernel执行报错）优先在该仓库提交 
+- [AutoFusion 仓库](https://gitcode.com/cann/graph-autofusion/issues)：如遇到 5.2（Kernel 编译错误）以及 5.5（kernel执行报错）优先在该仓库提交 
+- [torchair 仓库](https://gitcode.com/Ascend/torchair/issues)
 
 提交 issue 时请附上以下信息以便开发者快速定位：
 
-- 完整的异常堆栈和 stderr 输出
+- 完整的异常堆栈
 - CANN、torch_npu、inductor-npu-ext 的版本信息
 - 触发异常的模型或最小复现脚本（如有）
