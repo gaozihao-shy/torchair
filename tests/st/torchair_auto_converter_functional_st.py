@@ -493,8 +493,10 @@ class TestCustomOps(unittest.TestCase):
         model = torch.compile(Model(), backend=npu_backend, dynamic=True)
         with self.assertRaises(RuntimeError) as context:
             model(input0, input1, input2)
+        # self.assertFalse(str(context.exception))
         self.assertTrue("Failed to auto converter npu.my_op_no_match_inputs.default to AscendIR: "
-            "the number of torch tensor inputs does not match the AscendIR MyOpNoMatchInputs inputs, "
+            "the number of torch tensor inputs does not match the AscendIR MyOpNoMatchInputs inputs. "
+            "torch tensor inputs: [\'self\', \'updates\', \'indices\'], AscendIR MyOpNoMatchInputs inputs: [(\'x\', \'required\'), (\'updates\', \'required\')]. "
             "You have two methods to handle this issue:\n"
             "1.Modify the torch and AscendIR parameters to match them. "
             "2.To manually implement a converter for conversion, you need to implement the following method:\n"
@@ -521,8 +523,10 @@ class TestCustomOps(unittest.TestCase):
         model = torch.compile(Model(), backend=npu_backend, dynamic=True)
         with self.assertRaises(RuntimeError) as context:
             model(input0, input1)
+        # self.assertFalse(str(context.exception))
         self.assertTrue("Failed to auto converter npu.my_op_no_match_attrs.default to AscendIR: "
-            "the number of torch non-tensor inputs greater than the AscendIR MyOpNoMatchAttrs attrs, "
+            "the number of torch non-tensor inputs greater than the AscendIR MyOpNoMatchAttrs attrs. "
+            "torch non-tensor inputs: [\'indices\', \'dim\'], AscendIR MyOpNoMatchAttrs attrs: [(\'indices\', \'VT_INT\')]. "
             "You have two methods to handle this issue:\n"
             "1.Modify the torch and AscendIR parameters to match them. "
             "2.To manually implement a converter for conversion, you need to implement the following method:\n"
@@ -550,7 +554,8 @@ class TestCustomOps(unittest.TestCase):
         with self.assertRaises(RuntimeError) as context:
             model(input0, input1)
         self.assertTrue("Failed to auto converter npu.my_op_no_match_outputs.default to AscendIR: "
-            "the number of torch outputs does not match the AscendIR MyOpNoMatchOutputs outputs, "
+            "the number of torch outputs does not match the AscendIR MyOpNoMatchOutputs outputs. "
+            "torch outputs count: 2, AscendIR MyOpNoMatchOutputs outputs: 1. "
             "You have two methods to handle this issue:\n"
             "1.Modify the torch and AscendIR parameters to match them. "
             "2.To manually implement a converter for conversion, you need to implement the following method:\n"

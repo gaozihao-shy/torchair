@@ -688,7 +688,7 @@ def _validate_support(target):
     for arg in target._schema.arguments:
         if isinstance(arg.type, NumberType):
             raise RuntimeError(
-                f"Failed to converter {target} to AscendIR: this op has scalar input, not support auto-generate converter. "
+                f"Failed to converter {target} to AscendIR: this op has scalar input: {arg.name}, not support auto-generate converter. "
                 f"Please implement the converter manually. For details, refer to: "
                 f"https://www.hiascend.com/document/detail/zh/Pytorch/700/modthirdparty/torchairuseguide/torchair_0046.html"
             )
@@ -835,7 +835,9 @@ def _validate_params_count(alias_list: list[Any], ctx: ConverterContext, inplace
     if target_tensor_nums != ge_inputs_nums:
         raise RuntimeError(
             f"Failed to auto converter {target} to AscendIR: the number of torch tensor inputs does not "
-            f"match the AscendIR {ctx.ge_name} inputs, You have two methods to handle this issue:\n"
+            f"match the AscendIR {ctx.ge_name} inputs. "
+            f"torch tensor inputs: {ctx.args_tensor_name}, AscendIR {ctx.ge_name} inputs: {ctx.ge_inputs}. "
+            f"You have two methods to handle this issue:\n"
             f"1.Modify the torch and AscendIR parameters to match them. "
             f"2.To manually implement a converter for conversion, you need to implement the following method:\n"
             f"{converter_log_code}\n"
@@ -844,7 +846,9 @@ def _validate_params_count(alias_list: list[Any], ctx: ConverterContext, inplace
     if target_notensor_nums > ge_attrs_nums:
         raise RuntimeError(
             f"Failed to auto converter {target} to AscendIR: the number of torch non-tensor inputs greater "
-            f"than the AscendIR {ctx.ge_name} attrs, You have two methods to handle this issue:\n"
+            f"than the AscendIR {ctx.ge_name} attrs. "
+            f"torch non-tensor inputs: {ctx.args_notensor_name}, AscendIR {ctx.ge_name} attrs: {ctx.ge_attrs}. "
+            f"You have two methods to handle this issue:\n"
             f"1.Modify the torch and AscendIR parameters to match them. "
             f"2.To manually implement a converter for conversion, you need to implement the following method:\n"
             f"{converter_log_code}\n"
@@ -853,7 +857,9 @@ def _validate_params_count(alias_list: list[Any], ctx: ConverterContext, inplace
     if target_outputs_nums != ge_outputs_nums:
         raise RuntimeError(
             f"Failed to auto converter {target} to AscendIR: the number of torch outputs does not "
-            f"match the AscendIR {ctx.ge_name} outputs, You have two methods to handle this issue:\n"
+            f"match the AscendIR {ctx.ge_name} outputs. "
+            f"torch outputs count: {target_outputs_nums}, AscendIR {ctx.ge_name} outputs: {ge_outputs_nums}. "
+            f"You have two methods to handle this issue:\n"
             f"1.Modify the torch and AscendIR parameters to match them. "
             f"2.To manually implement a converter for conversion, you need to implement the following method:\n"
             f"{converter_log_code}\n"
@@ -862,7 +868,9 @@ def _validate_params_count(alias_list: list[Any], ctx: ConverterContext, inplace
     if len(alias_list) != 0 and len(alias_list) != len(inplace_outputs_index):
         raise RuntimeError(
             f"Failed to auto converter {target} to AscendIR: the number of inplace inputs for torch does not "
-            f"match the AscendIR {ctx.ge_name} inplace, You have two methods to handle this issue:\n"
+            f"match the AscendIR {ctx.ge_name} inplace. "
+            f"torch inplace count: {len(alias_list)}, AscendIR {ctx.ge_name} inplace count: {len(inplace_outputs_index)}. "
+            f"You have two methods to handle this issue:\n"
             f"1.Modify the torch and AscendIR parameters to match them. "
             f"2.To manually implement a converter for conversion, you need to implement the following method:\n"
             f"{converter_log_code}\n"

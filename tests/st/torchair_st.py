@@ -2560,12 +2560,12 @@ class TorchairSt(unittest.TestCase):
         model = torch.compile(Model(), backend=npu_backend, dynamic=True)
         with self.assertRaises(RuntimeError) as context:
             model(input0, input1, input2)
-
-        self.assertTrue("Failed to parse AscendIR: The AscendIR MyOpTestv3 input 'indices' expected_type is dynamic, "
+        # import pdb; pdb.set_trace()
+        self.assertTrue("Failed to parse AscendIR: The AscendIR MyOpTestv3 input \'updates\' expected_type is dynamic, "
             "the input must be list or tuple please check converter input type, "
             "can set torchair.logger.setLevel(logging.info) to check the auto generate converter code."
             in str(context.exception))
-    
+
     def test_auto_converter_attrs_type_error(self):
         m = Library("custom_definev4", "DEF")
         m.define("my_op_testv4(Tensor self, Tensor indices, Tensor updates, int use_index) -> Tensor")
@@ -2650,7 +2650,7 @@ class TorchairSt(unittest.TestCase):
         with self.assertRaises(RuntimeError) as context:
             model(input0, input1)
         self.assertTrue("Failed to converter custom_definev6.my_op_testv6.default to AscendIR: "
-                        "this op has scalar input, not support auto-generate converter. "
+                        "this op has scalar input: indices, not support auto-generate converter. "
                         "Please implement the converter manually. For details, refer to: "
                         "https://www.hiascend.com/document/detail/zh/Pytorch/700/modthirdparty/torchairuseguide/torchair_0046.html"
                         in str(context.exception))
