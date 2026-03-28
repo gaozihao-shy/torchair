@@ -30,7 +30,7 @@
 ```
 [ERROR] GE(1567697,python3):2026-03-28-11:32:18.888.346 [error_tracking.cc:177]1568661 ErrorTrackingCallback: ErrorNo: 4294967295(failed)Error happened, origin_op_name [sk_sp1_start_TransQuantParamV2_end_QuantBatchMatmulV3_2], op_name [sk_sp1_start_TransQuantParamV2_end_QuantBatchMatmulV3_2], task_id 0, stream_id 70.
 ```
-上述日志中，可以确定报错位置在用户传入scopename为sp1的SuperKernel内，且该SuperKernel起始算子为TransQuantParamV2，结束算子为QuantBatchMatmulV3_2。
+上述日志中，可以确定报错位置在用户传入scopename为```sp1```的SuperKernel内，且该SuperKernel起始算子为TransQuantParamV2，结束算子为QuantBatchMatmulV3_2。
 继续搜索```symbol name```，可进一步定位到SuperKernel内部子算子信息。搜索结果示例如下：
 ```
 [ERROR] IDEDD(1567697,python3):2026-03-28-11:32:18.893.754 [kernel_info_collector.cpp:534][tid:1568661] [Dump][Exception] coreId=3, coreType=0, startPC=12c044e03000, currentPC=12c044e098b8, offset=68b8, symbol name=te_quantbatchmatmulv3_8ab205c8644b12fc36c5d343da847e383ccea495f1f6c6a4f562d0abcf218010__kernel0_middle_split3, symbol size=1914, symbol offset=6800
