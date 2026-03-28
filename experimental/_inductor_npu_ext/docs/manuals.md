@@ -451,8 +451,8 @@ RuntimeError: NPU kernel .npu_kernels_xxx execution failed(-1)
 1. 如果异常是异步上报的（报错位置与实际出错 Kernel 不一致），设置 `ASCEND_LAUNCH_BLOCKING=1` 重新执行，确保同步下发以定位首个报错的 Kernel。
 2. 优先确认CANN和torch_npu版本是否满足 [软件安装](../README.md) 中的要求。
 3. 其他可采取的措施：
-   如果遇到 `tiling failed`：确认输入 shape 是否合法，动态 shape 场景下关注是否存在极端值（如 0 或超大值）。
-   如果遇到 `malloc workspace failed`：检查设备内存是否充足，尝试减小 batch size 或释放其他显存占用。
+   - 如果遇到 `tiling failed`：确认输入 shape 是否合法，动态 shape 场景下关注是否存在极端值（如 0 或超大值）。
+   - 如果遇到 `malloc workspace failed`：检查设备内存是否充足，尝试减小 batch size 或释放其他显存占用。
 4. 如无法自行解决，请参考 [进一步帮助](#56-进一步帮助) 进行处理。
 
 ### 5.6 进一步帮助
