@@ -25,7 +25,6 @@ class _NpuGraphExConfig:
     dump_tensor_data: bool = False
     data_dump_stage: str = "optimized"
     data_dump_dir: str = "./"
-    debug_path: str = None
     _vllm_aclnn_static_kernel_sym_index: int = 0
     _vllm_aclnn_static_kernel_sym_range: list = None
 
@@ -56,7 +55,7 @@ class _NpuGraphExConfig:
         "dump_tensor_data": "dump_config.enable_dump",
         "data_dump_stage": "dump_config.data_dump_stage",
         "data_dump_dir": "dump_config.dump_path",
-
+        
         # More mapping relationships can be extended here
     }
 
