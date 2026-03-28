@@ -841,7 +841,7 @@ def _validate_params_count(alias_list: list[Any], ctx: ConverterContext, inplace
             f"1.Modify the torch and AscendIR parameters to match them. "
             f"2.To manually implement a converter for conversion, you need to implement the following method:\n"
             f"{converter_log_code}\n"
-            f"Implement converter for reference: https://www.hiascend.com/document/detail/zh/Pytorch/700/modthirdparty/torchairuseguide/torchair_0046.html")
+            f"See details reference: https://www.hiascend.com/document/detail/zh/Pytorch/730/modthirdparty/torchairuseguide/torchair_00055.html")
     # 非tensor输入数量和超过ascendir的属性数量
     if target_notensor_nums > ge_attrs_nums:
         raise RuntimeError(
@@ -852,7 +852,7 @@ def _validate_params_count(alias_list: list[Any], ctx: ConverterContext, inplace
             f"1.Modify the torch and AscendIR parameters to match them. "
             f"2.To manually implement a converter for conversion, you need to implement the following method:\n"
             f"{converter_log_code}\n"
-            f"Implement converter for reference: https://www.hiascend.com/document/detail/zh/Pytorch/700/modthirdparty/torchairuseguide/torchair_0046.html")
+            f"See details reference: https://www.hiascend.com/document/detail/zh/Pytorch/730/modthirdparty/torchairuseguide/torchair_00055.html")
     # torch的输出数量和ascendir的输出数量不匹配
     if target_outputs_nums != ge_outputs_nums:
         raise RuntimeError(
@@ -863,7 +863,7 @@ def _validate_params_count(alias_list: list[Any], ctx: ConverterContext, inplace
             f"1.Modify the torch and AscendIR parameters to match them. "
             f"2.To manually implement a converter for conversion, you need to implement the following method:\n"
             f"{converter_log_code}\n"
-            f"Implement converter for reference: https://www.hiascend.com/document/detail/zh/Pytorch/700/modthirdparty/torchairuseguide/torchair_0046.html")
+            f"See details reference: https://www.hiascend.com/document/detail/zh/Pytorch/730/modthirdparty/torchairuseguide/torchair_00055.html")
     # torch的inplace输入数量和ascendir的inplace输入数量不匹配
     if len(alias_list) != 0 and len(alias_list) != len(inplace_outputs_index):
         raise RuntimeError(
@@ -874,7 +874,7 @@ def _validate_params_count(alias_list: list[Any], ctx: ConverterContext, inplace
             f"1.Modify the torch and AscendIR parameters to match them. "
             f"2.To manually implement a converter for conversion, you need to implement the following method:\n"
             f"{converter_log_code}\n"
-            f"Implement converter for reference: https://www.hiascend.com/document/detail/zh/Pytorch/700/modthirdparty/torchairuseguide/torchair_0046.html")
+            f"See details reference: https://www.hiascend.com/document/detail/zh/Pytorch/730/modthirdparty/torchairuseguide/torchair_00055.html")
 
 
 def _get_inplace_info(ctx, target):
