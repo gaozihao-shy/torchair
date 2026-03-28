@@ -930,10 +930,12 @@ class AclGraph(object):
                 compile_cache_dir = self.config.get('_aclnn_static_shape_kernel.compile_cache_dir', None)
                 deterministic = self.config.get('_aclnn_static_shape_kernel.deterministic', "0")
                 super_kernel_optimize = self.config.get('_super_kernel_optimize', False)
+                static_kernel_compile_cache_enabled = self.config.get('_static_kernel_compile_cache_enabled', "0")
                 compile_static_kernel(self.fx_forward, *args, use_cache_compile=use_cache_compile,
                                       cached_cann_version=cann_version,
                                       compile_cache_dir=compile_cache_dir, cached_deterministic=deterministic,
-                                      super_kernel_optimize=super_kernel_optimize, build_dir=path, **kwargs)
+                                      super_kernel_optimize=super_kernel_optimize, build_dir=path,
+                                      static_kernel_compile_cache_enabled=static_kernel_compile_cache_enabled, **kwargs)
 
             self._unupdated_input_func = debug_time(get_unupdated_input_fn(self._unupdated_sym_input_index, self._parameter_user_inputs, self.config),
                                                     phase_name="[npugraph_ex overhead] generate graph_key")
