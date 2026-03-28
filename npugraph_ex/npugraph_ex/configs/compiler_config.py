@@ -74,7 +74,7 @@ class CompilerConfig(NpuBaseConfig):
         if self.static_kernel_compile.value == "1":
             local_option["static_kernel_compile"] = self.static_kernel_compile.value
 
-            # "_aclnn_static_shape_kernel_sym_value_range" is used to specify the range of symbols
+            # "_vllm_aclnn_static_kernel_sym_range" is used to specify the range of symbols
             # that need to compile static shape kernel for the current FX graph.
             # The default value is None, which means that all symbol values need to trigger static compilation.
             local_option["_vllm_aclnn_static_kernel_sym_range"] = self._vllm_aclnn_static_kernel_sym_range.value
@@ -82,7 +82,7 @@ class CompilerConfig(NpuBaseConfig):
             # "_aclnn_static_shape_kernel_sym_index" is used to specify the index of symbols
             # that need to compile static shape kernel for the current FX graph.
             # The default value is 0, which means that the first symbol needs to be checked
-            # whether the value is within the specified range by "_aclnn_static_shape_kernel_sym_value_range".
+            # whether the value is within the specified range by "_vllm_aclnn_static_kernel_sym_range".
             local_option["_vllm_aclnn_static_kernel_sym_index"] = self._vllm_aclnn_static_kernel_sym_index.value
 
         if self.super_kernel_optimize.value == "1":

@@ -804,7 +804,7 @@ class AclGraph(object):
         if self.config.get('force_eager', '0') == '1' and self.config.get('static_kernel_compile', '0') == '1':
             self.compiled_shape = set()
             self.checked_sym_index = ast.literal_eval(self.config.get('_vllm_aclnn_static_kernel_sym_index', '0'))
-            self.checked_sym_value_range = ast.literal_eval(self.config.get('_aclnn_static_shape_kernel_sym_value_range', 'None'))
+            self.checked_sym_value_range = ast.literal_eval(self.config.get('_vllm_aclnn_static_kernel_sym_range', 'None'))
             self.sym_input_index = ast.literal_eval(self.config.get('sym_input_index', '[]'))
             self.sym_input_name = [f"input_{idx}" for idx in self.sym_input_index]
 
@@ -924,7 +924,6 @@ class AclGraph(object):
 
             # compile operator kernel based on static shape for better execution performance
             if self.config.get('static_kernel_compile', False):
-                path = self.config.get('_aclnn_static_shape_kernel_build_dir', None)
                 use_cache_compile = self.config.get('static_kernel_compile.use_cache_compile', None)
                 cann_version = self.config.get('static_kernel_compile.cann_version', None)
                 compile_cache_dir = self.config.get('static_kernel_compile.compile_cache_dir', None)
@@ -933,7 +932,7 @@ class AclGraph(object):
                 compile_static_kernel(self.fx_forward, *args, use_cache_compile=use_cache_compile,
                                       cached_cann_version=cann_version,
                                       compile_cache_dir=compile_cache_dir, cached_deterministic=deterministic,
-                                      super_kernel_optimize=super_kernel_optimize, build_dir=path, **kwargs)
+                                      super_kernel_optimize=super_kernel_optimize, **kwargs)
 
             self._unupdated_input_func = debug_time(get_unupdated_input_fn(self._unupdated_sym_input_index, self._parameter_user_inputs, self.config),
                                                     phase_name="[npugraph_ex overhead] generate graph_key")
@@ -1567,8 +1566,7 @@ class AclGraph(object):
                 logger.info('Start to compile static shape kernel for fx graph %s, '
                             'all symbol input indices and values are %s.',
                             id(self.fx_forward), dict(zip(self.sym_input_name, cur_sym_value)))
-                path = self.config.get('_aclnn_static_shape_kernel_build_dir', None)
-                compile_static_kernel(self.fx_forward, *args, build_dir=path, **kwargs)
+                compile_static_kernel(self.fx_forward, *args, **kwargs)
             else:
                 logger.info('Skip compile static shape kernel for fx graph %s, '
                             'all symbol input indices and values are %s. '
