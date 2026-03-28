@@ -326,7 +326,7 @@ class AclConcreteGraph(ConcreteGraphBase):
         self.graph.load(self._aclgraph_cache_info)
 
     def normalize_config(self):
-        aclgraph_config_options = self.config.as_dict()
+        aclgraph_config_options, _ = self.config.as_dict()
         if aclgraph_config_options.get('frozen_parameter', '0') == '1':
             if version.parse(torch.__version__) < version.parse("2.5.1"):
                 warnings.warn('When enable frozen_parameter, Parameters will be considered static. '

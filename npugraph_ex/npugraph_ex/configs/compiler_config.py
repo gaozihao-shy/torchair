@@ -101,7 +101,7 @@ class CompilerConfig(NpuBaseConfig):
             local_option['data_dump_path'] = self.full_path()
             local_option['data_dump_stage'] = self.data_dump_stage.value
 
-        return local_option
+        return local_option, {}
 
 
 def _get_all_leaf_properties(obj: Any, prefix: str = ""):
