@@ -4,29 +4,35 @@
 
 ### 功能说明
 
-为便于定位异常和超时等问题，SuperKernel 在运行过程中会将SuperKernel内子算子相关信息记录到plog日志中。当SuperKernel内部算子执行异常时，用户可结合ERROR级别的日志报错信息与子算子符号信息，定位到发生异常的SuperKernel及其内部具体子算子，从而快速定界融合后的具体算子。
+当SuperKernel执行异常时，用户可结合ERROR级别的日志报错信息，定位到发生异常的SuperKernel及其内部具体子算子。
 
 ### 定位方法
-当执行报错时，可按如下方法进行定位：
-1. 在plog中搜索关键字```fault kernel_name=te_superkernel```, 定位到发生异常的SuperKernel。通过该关键字可以搜索出异常SuperKernel的```kernel_name```、```stream_id```、```task_id```等信息。
+当使能SuperKernel执行报错时，可按如下方法进行定位：
+1. 识别报错算子是否为SuperKernel。在plog中搜索关键字```fault kernel_name```，若检索出的kernel_name以```te_superkernel```开头, 通过该关键字可以搜索出异常SuperKernel的```kernel_name```、```stream_id```、```task_id```等信息。
 
-2. 继续搜索同一时间点附近的```kernel_info_colletor```或```symbol name```相关日志。通过这些关键字可以搜索出SuperKernel内部具体子算子的符号名，例如```te_rmsnorm_xxx```，从而定位到SuperKernel内实际报错的子算子。
+2. 确定报错的SuperKernel算子。在plog中搜索关键字```origin_op_name```，可以检索出异常SuperKernel的融合信息，包括用户框定的```scope name```、SuperKernel内的起始算子和结束算子信息。
+   
+3. 确定SuperKernel内具体报错的子算子。在plog中搜索关键字```symbol name```，可检索出报错子算子的符号名，例如```te_rmsnorm_xxx```，从而定位到SuperKernel内实际报错的子算子。
 
-结合异常SuperKernel名称与子算子符号名，可完成“先定位异常Superkernel，再定位Superkernel内具体子算子”的两级定界，快速缩小问题范围。
+
 > 设置日志等级参考：[日志级别设置](https://www.hiascend.com/document/detail/zh/canncommercial/850/maintenref/logreference/logreference_0008.html)<br/>
 > 设置日志落盘路径参考：[日志落盘路径设置](https://www.hiascend.com/document/detail/zh/canncommercial/850/maintenref/envvar/envref_07_0120.html)<br/>
 > 日志打印到终端参考：[日志打屏设置](https://www.hiascend.com/document/detail/zh/canncommercial/850/maintenref/envvar/envref_07_0121.html)
 
 
 ### 定位案例
-例如，以下日志首先表明某个SuperKernel执行失败：
+当使能SuperKernel执行失败时，可先搜索```fault kernel_name```，若可以搜素到相关日志信息，则表示当前报错算子发生在SuperKernel里。搜索结果示例如下：
 ```
-[ERROR] RUNTIME():2025-12-12-09:52:00.111.683 [davinci_kernel_task.cc:1419]3519293 PrintErrorInfoForGavinciTask:[DFX_INFO]Aicore kernel execute failed, device_id=0, stream_id=1981, report_stream_id=1473, task_if=39, flip_num=0, fault kernel_name=te_superkernel_63e48f15d6d63ba236794a1fce1bc2501b97c5397059f5d50c5e0c4a2f36c47000d1c99b7603ac01aff2d53b094aafe52b336ee2df8a989ee5e1a3f657414407_static_bin, fault kernel info ext=te_superkernel_63e48f15d6d63ba236794a1fce1bc2501b97c5397059f5d50c5e0c4a2f36c470, program id=145, hash=10067875628087016158.
+[ERROR] RUNTIME(1567697,python3):2026-03-28-11:32:18.888.239 [davinci_kernel_task.cc:1639]1568661 PrintErrorInfoForDavinciTask:[DFX_INFO]Aicore kernel execute failed, device_id=0, stream_id=70, report_stream_id=73, task_id=0, flip_num=0, fault kernel_name=te_superkernel_911c4c5214b52a01ea224923a6130b1ff609f8f8759f8dc118fe65b846e4573e, fault kernel info ext=none, program id=1, hash=9430089888170931922.
+[ERROR] RUNTIME(1567697,python3):2026-03-28-11:32:18.953.295 [stream.cc:1507]1568661 GetError:[DFX_INFO]Aicore kernel execute failed, device_id=0, stream_id=70, report_stream_id=73, task_id=0, flip_num=0, fault kernel_name=te_superkernel_911c4c5214b52a01ea224923a6130b1ff609f8f8759f8dc118fe65b846e4573e, fault kernel info ext=none, program id=1, hash=9430089888170931922.
 ```
-上述日志中，报错发生在一个名为te_superkernel_xxx的SuperKernel中。
-继续查看同一时刻附近日志，可进一步定位到SuperKernel内部子算子信息：
+继续搜索```origin_op_name```，定位具体报错的SuperKernel。搜索结果示例如下：
 ```
-[ERROR] IDEDD(3517272,python3):2025-12-12-09:52:00.111.683 [kernel_info_collector.cpp:523] coreId=36, coreType=1, startPC=0x12c042809118, currentPC=0x12c042818a8c, offset=0x18a8c, symbol name=te_rmsnorm_xxx midle_split1, symbol size=57e4, symbol offset=18a00
+[ERROR] GE(1567697,python3):2026-03-28-11:32:18.888.346 [error_tracking.cc:177]1568661 ErrorTrackingCallback: ErrorNo: 4294967295(failed)Error happened, origin_op_name [sk_sp1_start_TransQuantParamV2_end_QuantBatchMatmulV3_2], op_name [sk_sp1_start_TransQuantParamV2_end_QuantBatchMatmulV3_2], task_id 0, stream_id 70.
 ```
-其中，```symbol name=te_rmsnorm_xxx```即为SuperKernel内部异常的子算子。
-因此，用户可先通过```fault kernel_name确认异常SuperKernel，再通过symbol name快速定位到SuperKernel内具体报错算子。
+上述日志中，可以确定报错位置在用户传入scopename为sp1的SuperKernel内，且该SuperKernel起始算子为TransQuantParamV2，结束算子为QuantBatchMatmulV3_2。
+继续搜索```symbol name```，可进一步定位到SuperKernel内部子算子信息。搜索结果示例如下：
+```
+[ERROR] IDEDD(1567697,python3):2026-03-28-11:32:18.893.754 [kernel_info_collector.cpp:534][tid:1568661] [Dump][Exception] coreId=3, coreType=0, startPC=12c044e03000, currentPC=12c044e098b8, offset=68b8, symbol name=te_quantbatchmatmulv3_8ab205c8644b12fc36c5d343da847e383ccea495f1f6c6a4f562d0abcf218010__kernel0_middle_split3, symbol size=1914, symbol offset=6800
+```
+其中，```symbol name=te_quantbatchmatmulv3_8ab205c8644b12fc36c5d343da847e383ccea495f1f6c6a4f562d0abcf218010__kernel0_middle_split3```即为SuperKernel内部异常的子算子。
