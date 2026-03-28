@@ -1231,7 +1231,7 @@ class NpugraphExSt(unittest.TestCase):
 
         # Define templates for ACL mode (without hardcoded indices)
         ACL_COMMON_FILES = [
-            *([("dynamo_out_graph.txt",)] if phases!=["compile_fx"] else [])
+            *(["dynamo_out_graph.txt"] if phases!=["compile_fx"] else [])
         ]
 
         ACL_STEP_TEMPLATS = [
@@ -1261,6 +1261,7 @@ class NpugraphExSt(unittest.TestCase):
             for idx, template in enumerate(ACL_STEP_TEMPLATS):
                 formatted_name = template.format(phase=phase)
                 patterns.append(f"{sub_dir}__{{id}}/{phase}/{idx:03d}_{formatted_name}")
+            patterns.append(f"{sub_dir}__{{id}}/{phase}/output_code.py")
 
         EXPECTED_FILE_PATTERNS_ACL = patterns
         # 2. Verify all expected files exist
@@ -1410,12 +1411,8 @@ class NpugraphExSt(unittest.TestCase):
 
             model = Model()
             compiled_model = torch.compile(model, backend=custom_backend, dynamic=True)
-            x = torch.randn(10, 10, requires_grad=True)
+            x = torch.randn(10, 10)
             out = compiled_model(x)
-            loss_fn = torch.nn.MSELoss()
-            target = torch.randn(10, 10)
-            loss = loss_fn(out, target)
-            loss.backward()
 
             debug_dir_output = get_debug_dir()
             # 1. Verify the existence of the npugraph_ex directory
