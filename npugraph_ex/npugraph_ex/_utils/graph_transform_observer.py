@@ -65,21 +65,21 @@ class DebugContext():
     """
     Debug context manager. Tracks debug phase and generates unique model debug paths.
     """
-    MODEL_COUNT = -1
-    COMPILE_FX_COUNT = -1
+    model_cnt = -1
+    compile_fx_cnt = -1
 
     def __init__(self, phase: str) -> None:
         debug_ctx.phase = phase
-        self.enabled = os.getenv("TORCH_COMPILE_DEBUG", "0") == "1"
+        self._dump_enabled = os.getenv("TORCH_COMPILE_DEBUG", "0") == "1"
         if phase == "compile_fx":
-            DebugContext.COMPILE_FX_COUNT += 1
+            DebugContext.compile_fx_cnt += 1
 
     def __enter__(self):
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb):
         GraphTransformObserver.reset_file_count()
-        if self.enabled:
+        if self._dump_enabled:
             logger.debug(
                 "[%s] Full debug info saved to: %s",
                 getattr(debug_ctx, 'phase', 'default'),
@@ -94,13 +94,15 @@ class DebugContext():
     def current_path(cls) -> str:
         phase = getattr(debug_ctx, 'phase', 'default')
         if phase == "compile_fx":
-            return os.path.join(get_debug_dir(), "npugraph_ex", f"compiler__{cls.COMPILE_FX_COUNT}")
+            return os.path.join(get_debug_dir(), "npugraph_ex", f"compiler__{cls.compile_fx_cnt}")
 
-        return os.path.join(get_debug_dir(), "npugraph_ex", f"model__{cls.MODEL_COUNT}")
+        return os.path.join(get_debug_dir(), "npugraph_ex", f"model__{cls.model_cnt}")
     
     @classmethod
     def next_path(cls) -> str:
-        cls.MODEL_COUNT += 1
+        cls.model_cnt += 1
+        # Ensure phase is reset to None when entering the npu_backend
+        debug_ctx.phase = None
         return cls.current_path()
 
 

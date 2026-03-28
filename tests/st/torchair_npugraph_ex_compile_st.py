@@ -1231,7 +1231,7 @@ class NpugraphExSt(unittest.TestCase):
 
         # Define templates for ACL mode (without hardcoded indices)
         ACL_COMMON_FILES = [
-            "dynamo_out_graph.txt",
+            *([("dynamo_out_graph.txt",)] if phases!=["compile_fx"] else [])
         ]
 
         ACL_STEP_TEMPLATS = [
@@ -1257,11 +1257,12 @@ class NpugraphExSt(unittest.TestCase):
         # Add common files
         for file in ACL_COMMON_FILES:
             patterns.append(f"{sub_dir}__{{id}}/{file}")
-        for p in phases:
-            for idx,template in enumerate(ACL_STEP_TEMPLATS):
-                patterns.append(f"{sub_dir}__{{id}}/{template.format(phase=p)}/{idx:03d}_{template}")
+        for phase in phases:
+            for idx, template in enumerate(ACL_STEP_TEMPLATS):
+                formatted_name = template.format(phase=phase)
+                patterns.append(f"{sub_dir}__{{id}}/{phase}/{idx:03d}_{formatted_name}")
 
-        EXPECTED_FILE_PATTERNS_ACL = patterns   
+        EXPECTED_FILE_PATTERNS_ACL = patterns
         # 2. Verify all expected files exist
         expected_files = []
         for template in EXPECTED_FILE_PATTERNS_ACL:
@@ -1296,10 +1297,9 @@ class NpugraphExSt(unittest.TestCase):
         from torch._dynamo.utils import get_debug_dir
         import tempfile
 
-        with tempfile.TemporaryDirectory(prefix="torchair_debug_") as tmpdir:
-            DEBUG_DIR = tmpdir
-            torch._dynamo.config.patch(debug_dir_root=DEBUG_DIR)
-            self.assertIsNotNone(DEBUG_DIR)
+        with tempfile.TemporaryDirectory(prefix="torchair_debug_") as tmpdir, \
+            torch._dynamo.config.patch(debug_dir_root=tmpdir):
+            self.assertIsNotNone(tmpdir)
             os.environ['TORCH_COMPILE_DEBUG'] = '1'
 
             def _custom_pre_fn(gm, example_inputs, config: CompilerConfig):
@@ -1333,15 +1333,12 @@ class NpugraphExSt(unittest.TestCase):
     @unittest.skipIf(torch.__version__ > "2.2", "")
     def test_torch_compile_acl_debug_dump_low_version(self):
 
-        EXPECTED_FILE_PATTERNS_ACL = self.generate_acl_patterns(high_version=False)
-
         from torch._dynamo.utils import get_debug_dir
         import tempfile
 
-        with tempfile.TemporaryDirectory(prefix="torchair_debug_") as tmpdir:
-            DEBUG_DIR = tmpdir
-            torch._dynamo.config.patch(debug_dir_root=DEBUG_DIR)
-            self.assertIsNotNone(DEBUG_DIR)
+        with tempfile.TemporaryDirectory(prefix="torchair_debug_") as tmpdir, \
+            torch._dynamo.config.patch(debug_dir_root=tmpdir):
+            self.assertIsNotNone(tmpdir)
             os.environ['TORCH_COMPILE_DEBUG'] = '1'
 
             def _custom_pre_fn(gm, example_inputs, config: CompilerConfig):
@@ -1383,10 +1380,9 @@ class NpugraphExSt(unittest.TestCase):
         from torch._dynamo.utils import get_debug_dir
         import tempfile
 
-        with tempfile.TemporaryDirectory(prefix="torchair_debug_") as tmpdir:
-            DEBUG_DIR = tmpdir
-            torch._dynamo.config.patch(debug_dir_root=DEBUG_DIR)
-            self.assertIsNotNone(DEBUG_DIR)
+        with tempfile.TemporaryDirectory(prefix="torchair_debug_") as tmpdir, \
+            torch._dynamo.config.patch(debug_dir_root=tmpdir):
+            self.assertIsNotNone(tmpdir)
             os.environ['TORCH_COMPILE_DEBUG'] = '1'
 
             def _custom_pre_fn(gm, example_inputs, config: CompilerConfig):
@@ -1413,7 +1409,7 @@ class NpugraphExSt(unittest.TestCase):
                 return aot_module_simplified(gm, example_inputs, fw_compiler=custom_compiler)
 
             model = Model()
-            compiled_model = torch.compile(model, backend=custom_backend, options=options, dynamic=True)
+            compiled_model = torch.compile(model, backend=custom_backend, dynamic=True)
             x = torch.randn(10, 10, requires_grad=True)
             out = compiled_model(x)
             loss_fn = torch.nn.MSELoss()
