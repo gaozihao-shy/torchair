@@ -1284,6 +1284,8 @@ class NpugraphExSt(unittest.TestCase):
         expected_count = len(EXPECTED_FILE_PATTERNS_ACL)
         actual_count = 0
         for root, _, files in os.walk(root_path):
+            print(f"Checking directory: {root}")
+            print(f"Files: {files}")
             actual_count += len(files)
         self.assertEqual(
             actual_count,
