@@ -7,6 +7,7 @@ from torchair.ge._ge_graph import GeGraph
 from torchair._ge_concrete_graph.fx2ge_converter import GeConcreteGraph
 import logging
 from torchair.core.utils import logger
+from torchair._utils.error_messages import ConverterErrorMsg
 logger.setLevel(logging.DEBUG)
 
 import unittest
@@ -493,14 +494,13 @@ class TestCustomOps(unittest.TestCase):
         model = torch.compile(Model(), backend=npu_backend, dynamic=True)
         with self.assertRaises(RuntimeError) as context:
             model(input0, input1, input2)
-        # self.assertFalse(str(context.exception))
-        self.assertTrue("Failed to auto converter npu.my_op_no_match_inputs.default to AscendIR: "
-            "the number of torch tensor inputs does not match the AscendIR MyOpNoMatchInputs inputs. "
-            "torch tensor inputs: [\'self\', \'updates\', \'indices\'], AscendIR MyOpNoMatchInputs inputs: [(\'x\', \'required\'), (\'updates\', \'required\')]. "
-            "You have two methods to handle this issue:\n"
-            "1.Modify the torch and AscendIR parameters to match them. "
-            "2.To manually implement a converter for conversion, you need to implement the following method:\n"
-            in str(context.exception))
+        self.assertTrue(
+            ConverterErrorMsg.TENSOR_INPUTS_COUNT_MISMATCH.format(
+                target="npu.my_op_no_match_inputs.default",
+                ge_name="MyOpNoMatchInputs",
+                tensor_inputs="[\'self\', \'updates\', \'indices\']",
+                ge_inputs="[(\'x\', \'required\'), (\'updates\', \'required\')]"
+            ) in str(context.exception))
 
     def test_auto_converter_no_match_attrs(self):
         m.define("my_op_no_match_attrs(Tensor self, Tensor updates, *, int indices=2, int dim=2) -> Tensor")
@@ -524,13 +524,13 @@ class TestCustomOps(unittest.TestCase):
         with self.assertRaises(RuntimeError) as context:
             model(input0, input1)
         # self.assertFalse(str(context.exception))
-        self.assertTrue("Failed to auto converter npu.my_op_no_match_attrs.default to AscendIR: "
-            "the number of torch non-tensor inputs greater than the AscendIR MyOpNoMatchAttrs attrs. "
-            "torch non-tensor inputs: [\'indices\', \'dim\'], AscendIR MyOpNoMatchAttrs attrs: [(\'indices\', \'VT_INT\')]. "
-            "You have two methods to handle this issue:\n"
-            "1.Modify the torch and AscendIR parameters to match them. "
-            "2.To manually implement a converter for conversion, you need to implement the following method:\n"
-            in str(context.exception))
+        self.assertTrue(
+            ConverterErrorMsg.NON_TENSOR_INPUTS_COUNT_MISMATCH.format(
+                target="npu.my_op_no_match_attrs.default",
+                ge_name="MyOpNoMatchAttrs",
+                non_tensor_inputs="[\'indices\', \'dim\']",
+                ge_attrs="[(\'indices\', \'VT_INT\')]"
+            ) in str(context.exception))
 
     def test_auto_converter_no_match_outputs(self):
         m.define("my_op_no_match_outputs(Tensor(a!) self, Tensor updates, *, int indices=2) -> Tensor")
@@ -553,13 +553,13 @@ class TestCustomOps(unittest.TestCase):
         model = torch.compile(Model(), backend=npu_backend, dynamic=True)
         with self.assertRaises(RuntimeError) as context:
             model(input0, input1)
-        self.assertTrue("Failed to auto converter npu.my_op_no_match_outputs.default to AscendIR: "
-            "the number of torch outputs does not match the AscendIR MyOpNoMatchOutputs outputs. "
-            "torch outputs count: 2, AscendIR MyOpNoMatchOutputs outputs: 1. "
-            "You have two methods to handle this issue:\n"
-            "1.Modify the torch and AscendIR parameters to match them. "
-            "2.To manually implement a converter for conversion, you need to implement the following method:\n"
-            in str(context.exception))
+        self.assertTrue(
+            ConverterErrorMsg.OUTPUTS_COUNT_MISMATCH.format(
+                target="npu.my_op_no_match_outputs.default",
+                ge_name="MyOpNoMatchOutputs",
+                outputs_count=2,
+                ge_outputs_count=1
+            ) in str(context.exception))
 
 if __name__ == "__main__":
     unittest.main()

@@ -17,6 +17,7 @@ from torch.utils._mode_utils import no_dispatch
 from torchair.core.utils import logger
 from torchair._ge_concrete_graph.ge_ir_pb2 import ModelDef, GraphDef, OpDef, AttrDef, TensorDescriptor
 from torchair._ge_concrete_graph.ge_ir_pb2 import DataType as ProtoDataType
+from torchair._utils.error_messages import ConverterErrorMsg
 
 
 local_variable = threading.local()
@@ -1581,12 +1582,12 @@ def torch_args_to_ge_args(*args, ge_support_info, op_type):
     total_expected = len(ge_inputs) + len(ge_attrs)
     if len(args) != total_expected:
         raise IndexError(
-            f"Failed to convert torch args to AscendIR args: "
-            f"The AscendIR {op_type} expected {total_expected} args but got {len(args)}.\n" 
-            f"If implementing the converter by yourself, "
-            f"please check the params of torchair.ge.custom_op(...) and AscendIR.\n"
-            f"If you converter by auto-generated, please check the params of torch and AscendIR.\n"
-            f"Reference: https://www.hiascend.com/document/detail/zh/Pytorch/730/modthirdparty/torchairuseguide/torchair_00055.html")
+            ConverterErrorMsg.ARGS_COUNT_MISMATCH.format(
+                op_type=op_type,
+                expected=total_expected,
+                actual=len(args)
+            )
+        )
 
     inputs = {}
     for idx, (name, expected_type) in enumerate(ge_inputs.items()):
@@ -1596,38 +1597,42 @@ def torch_args_to_ge_args(*args, ge_support_info, op_type):
                 inputs[name] = val
             else:
                 raise TypeError(
-                    f"Failed to convert torch args to AscendIR args: "
-                    f"The AscendIR {op_type} input name:{name} expected_type: {expected_type}, type must be Tensor.\n"
-                    f"If implementing the converter by yourself, please check the params of torchair.ge.custom_op(...).\n"
-                    f"If you converter by auto-generated, please check the params of torch.\n"
-                    f"Reference: https://www.hiascend.com/document/detail/zh/Pytorch/730/modthirdparty/torchairuseguide/torchair_00055.html")
+                    ConverterErrorMsg.INPUT_TYPE_REQUIRED.format(
+                        op_type=op_type,
+                        name=name,
+                        expected_type=expected_type
+                    )
+                )
         elif expected_type == "dynamic":
             if isinstance(val, (list, tuple)):
                 inputs[name] = val
             else:
                 raise TypeError(
-                    f"Failed to convert torch args to AscendIR args: "
-                    f"The AscendIR {op_type} input name:{name}, expected_type: {expected_type}, type must be list or tuple.\n"
-                    f"If implementing the converter by yourself, please check the params of torchair.ge.custom_op(...).\n"
-                    f"If you converter by auto-generated, please check the params of torch.\n"
-                    f"Reference: https://www.hiascend.com/document/detail/zh/Pytorch/730/modthirdparty/torchairuseguide/torchair_00055.html")
+                    ConverterErrorMsg.INPUT_TYPE_DYNAMIC.format(
+                        op_type=op_type,
+                        name=name,
+                        expected_type=expected_type
+                    )
+                )
         elif expected_type == "optional":
             if isinstance(val, Tensor) or val is None:
                 inputs[name] = val
             else:
                 raise TypeError(
-                    f"Failed to convert torch args to AscendIR args: "
-                    f"The AscendIR {op_type} input name:{name}, expected_type: {expected_type}, type must be Tensor or None.\n"
-                    f"If implementing the converter by yourself, please check the params of torchair.ge.custom_op(...).\n"
-                    f"If you converter by auto-generated, please check the params of torch.\n"
-                    f"Reference: https://www.hiascend.com/document/detail/zh/Pytorch/730/modthirdparty/torchairuseguide/torchair_00055.html")
+                    ConverterErrorMsg.INPUT_TYPE_OPTIONAL.format(
+                        op_type=op_type,
+                        name=name,
+                        expected_type=expected_type
+                    )
+                )
         else:
             raise TypeError(
-                f"Failed to convert torch args to AscendIR args: "
-                f"The AscendIR {op_type} input name:{name}, expected_type: {expected_type} is not legal.\n"
-                f"Please check the params definition of AscendIR {op_type}.\n"
-                f"Reference: https://www.hiascend.com/document/detail/zh/canncommercial/850/opdevg/Ascendcopdevg/atlas_ascendc_10_0062.html")
-
+                ConverterErrorMsg.INPUT_TYPE_ILLEGAL.format(
+                    op_type=op_type,
+                    name=name,
+                    expected_type=expected_type
+                )
+            )
 
     attrs = {}
     for j, (name, vt_tag) in enumerate(ge_attrs.items(), start=len(ge_inputs)):
@@ -1636,10 +1641,13 @@ def torch_args_to_ge_args(*args, ge_support_info, op_type):
             continue
         constructor = _ATTR_TYPE_MAP.get(vt_tag)
         if constructor is None:
-            raise ValueError(f"Failed to convert torch args to AscendIR args: "
-                f"The AscendIR {op_type} attr type: {vt_tag}, name: {name} is not legal.\n"
-                f"Please check the attrs definition of AscendIR {op_type}.\n" 
-                f"Reference: https://www.hiascend.com/document/detail/zh/canncommercial/850/opdevg/Ascendcopdevg/atlas_ascendc_10_0062.html")
+            raise ValueError(
+                ConverterErrorMsg.ATTR_TYPE_ILLEGAL.format(
+                    op_type=op_type,
+                    attr_type=vt_tag,
+                    name=name
+                )
+            )
 
         if isinstance(val, torch.dtype):
             ge_type = torch_type_to_ge_type(val)

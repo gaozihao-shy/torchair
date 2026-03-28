@@ -23,6 +23,7 @@ from torchair.configs.compiler_config import CompilerConfig
 from torchair.core._backend import initialize_graph_engine, finalize_graph_engine
 from torchair._ge_concrete_graph.utils import _append_real_input_shape
 from torchair_st_utils import capture_stdout, capture_warnings, generate_faked_module
+from torchair._utils.error_messages import ConverterErrorMsg
 
 os.environ['TNG_LOG_LEVEL'] = '0'
 logger.setLevel(logging.DEBUG)
@@ -2507,11 +2508,12 @@ class TorchairSt(unittest.TestCase):
         model = torch.compile(Model(), backend=npu_backend, dynamic=True)
         with self.assertRaises(RuntimeError) as context:
             model(input0, input1, input2)
-        self.assertTrue("Failed to convert torch args to AscendIR args: "
-                        "The AscendIR MyOpTestv1 input name:updates expected_type: required, type must be Tensor.\n"
-                        "If implementing the converter by yourself, please check the params of torchair.ge.custom_op(...).\n"
-                        "If you converter by auto-generated, please check the params of torch.\n"
-                        in str(context.exception))
+        self.assertTrue(
+            ConverterErrorMsg.INPUT_TYPE_REQUIRED.format(
+                op_type="MyOpTestv1",
+                name="updates",
+                expected_type="required"
+            ) in str(context.exception))
 
     def test_auto_converter_args_error(self):
         m = Library("custom_definev2", "DEF")
@@ -2537,10 +2539,12 @@ class TorchairSt(unittest.TestCase):
         model = torch.compile(Model(), backend=npu_backend, dynamic=True)
         with self.assertRaises(RuntimeError) as context:
             model(input0, input1, input2)
-        self.assertTrue("Failed to convert torch args to AscendIR args: The AscendIR MyOpTestv2 expected 4 args but got 3.\n"
-                        "If implementing the converter by yourself, please check the params of torchair.ge.custom_op(...) and AscendIR.\n"
-                        "If you converter by auto-generated, please check the params of torch and AscendIR.\n"
-                        in str(context.exception))
+        self.assertTrue(
+            ConverterErrorMsg.ARGS_COUNT_MISMATCH.format(
+                op_type="MyOpTestv2",
+                expected=4,
+                actual=3
+            ) in str(context.exception))
 
     def test_auto_converter_inputs_type_error(self):
         m = Library("custom_definev3", "DEF")
@@ -2565,11 +2569,12 @@ class TorchairSt(unittest.TestCase):
         model = torch.compile(Model(), backend=npu_backend, dynamic=True)
         with self.assertRaises(RuntimeError) as context:
             model(input0, input1, input2)
-        self.assertTrue("Failed to convert torch args to AscendIR args: "
-                        "The AscendIR MyOpTestv3 input name:updates, expected_type: dynamic, type must be list or tuple.\n"
-                        "If implementing the converter by yourself, please check the params of torchair.ge.custom_op(...).\n"
-                        "If you converter by auto-generated, please check the params of torch.\n"
-            in str(context.exception))
+        self.assertTrue(
+            ConverterErrorMsg.INPUT_TYPE_DYNAMIC.format(
+                op_type="MyOpTestv3",
+                name="updates",
+                expected_type="dynamic"
+            ) in str(context.exception))
 
     def test_auto_converter_attrs_type_error(self):
         m = Library("custom_definev4", "DEF")
@@ -2595,10 +2600,12 @@ class TorchairSt(unittest.TestCase):
         model = torch.compile(Model(), backend=npu_backend, dynamic=True)
         with self.assertRaises(RuntimeError) as context:
             model(input0, input1, input2)
-        self.assertTrue("Failed to convert torch args to AscendIR args: "
-                        "The AscendIR MyOpTestv4 attr type: VT_NAMED_ATTRS, name: use_indices is not legal.\n"
-                        "Please check the attrs definition of AscendIR MyOpTestv4.\n"
-                        in str(context.exception))
+        self.assertTrue(
+            ConverterErrorMsg.ATTR_TYPE_ILLEGAL.format(
+                op_type="MyOpTestv4",
+                attr_type="VT_NAMED_ATTRS",
+                name="use_indices"
+            ) in str(context.exception))
 
     def test_auto_converter_failed_get_ir(self):
         m = Library("custom_definev5", "DEF")
@@ -2625,11 +2632,8 @@ class TorchairSt(unittest.TestCase):
         with self.assertRaises(RuntimeError) as context:
             model(input0, input1, input2)
 
-        self.assertTrue("No AscendIR MyOpTestv5 was found to be registered. "
-                        "Please make sure the custom op is successfully registered, "
-                        "If you need to view logs to assist in positioning, "
-                        "you can set the environment variable ASCEND_GLOBAL_LOG_LEVEL and ASCEND_PROCESS_LOG_PATH view op registration related logs."
-                        in str(context.exception))
+        self.assertTrue(
+            ConverterErrorMsg.GE_IR_NOT_REGISTERED.format(name="MyOpTestv5") in str(context.exception))
 
     def test_auto_converter_has_scalar(self):
         m = Library("custom_definev6", "DEF")
@@ -2654,10 +2658,10 @@ class TorchairSt(unittest.TestCase):
         model = torch.compile(Model(), backend=npu_backend, dynamic=True)
         with self.assertRaises(RuntimeError) as context:
             model(input0, input1)
-        self.assertTrue("Failed to converter custom_definev6.my_op_testv6.default to AscendIR: "
-                        "this op has scalar input: indices, not support auto-generate converter. "
-                        "Please implement the converter manually. For details, refer to: "
-                        in str(context.exception))
+        self.assertTrue(ConverterErrorMsg.SCALAR_INPUT.format(
+                target="custom_definev6.my_op_testv6.default",
+                name="indices"
+            ) in str(context.exception))
 
     
     def test_torch_dtype_to_ge_dtype(self):
