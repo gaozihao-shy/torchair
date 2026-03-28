@@ -503,9 +503,10 @@ def _get_local_gloo_group():
     node_count = world_size // local_world_size
     node_idx = global_rank // local_world_size
 
-    probe_groups = _create_local_gloo_groups_for_nodes(node_count, local_world_size, _GLOO_PROBE_TIMEOUT)
-    probe_group = probe_groups[node_idx]
+    probe_groups = None
     try:
+        probe_groups = _create_local_gloo_groups_for_nodes(node_count, local_world_size, _GLOO_PROBE_TIMEOUT)
+        probe_group = probe_groups[node_idx]
         dist.barrier(group=probe_group)
     except Exception as e:
         reason = (
@@ -514,7 +515,8 @@ def _get_local_gloo_group():
             "Verify that all ranks enter this phase together and that Gloo (TCP) connectivity works between local peers."
         )
         logger.warning(reason)
-        _destroy_gloo_group_list(probe_groups)
+        if probe_groups is not None:
+            _destroy_gloo_group_list(probe_groups)
         return None
 
     _destroy_gloo_group_list(probe_groups)
