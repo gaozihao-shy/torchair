@@ -2,8 +2,8 @@ from torchair._ge_concrete_graph.ge_converter.converter_utils import *
 
 
 @declare_supported([
-    Support(F16(64, 128)),
-    Support(BF16(64, 128)),
+    Support(F16(64, 128), I32(1)),
+    Support(BF16(64, 128), I32(1)),
 ])
 @register_fx_node_ge_converter(torch.ops.npu.npu_grouped_dynamic_block_quant.default)
 def conveter_npu_grouped_dynamic_block_quant_default(

@@ -16,7 +16,7 @@ def conveter_npu_dynamic_mx_quant_with_dual_axis_default(
     NB: aten::npu_dynamic_mx_quant_with_dual_axis(Tensor x, *, 
                                                     str round_mode="rint",
                                                     int dst_type=torch_npu.float4_e2m1,
-                                                    int scale_alg=0) -> (Tensor y1, Tensor mxscale1, Tensor y2, Tensor mxscale2))
+                                                    int scale_alg=0) -> (Tensor y1, Tensor mxscale1, Tensor y2, Tensor mxscale2)
     """
     acl_dst_type = torch_dtype_value_to_ge_type(dst_type)
     y1, mxscale1, y2, mxscale2 = ge.DynamicMxQuantWithDualAxis(x, round_mode=round_mode, dst_type=acl_dst_type, scale_alg=scale_alg)
