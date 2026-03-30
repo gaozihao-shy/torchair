@@ -5,11 +5,16 @@ __all__ = ["CompilerConfig"]
 import os
 import torch.distributed as dist
 from typing import Any, Optional
+from datetime import datetime, timezone
 
 from npugraph_ex.configs._option_base import OptionValue, CallableValue, NpuBaseConfig, IntRangeValue, \
     MustExistedPathValue, DictOptionValue, IntListValue
 
 INT64_MAX = 2 ** 63 - 1
+
+def _timestamp():
+    return datetime.now(tz=timezone.utc).strftime("%Y%m%d%H%M%S%f")
+
 class CompilerConfig(NpuBaseConfig):
     """Set CompilerConfig configuration"""
 
@@ -45,7 +50,7 @@ class CompilerConfig(NpuBaseConfig):
         self._fixed_attrs.append("use_graph_pool")
 
 
-    def full_path(self):
+    def data_dump_full_path(self):
         path = self.data_dump_dir.value
         if dist.is_available() and dist.is_initialized() and dist.get_world_size() > 1:
             global_rank = dist.get_rank()
@@ -54,6 +59,19 @@ class CompilerConfig(NpuBaseConfig):
             path = os.path.join(self.dump_path.value, f'worldsize1_global_rank0')
         os.makedirs(path, exist_ok=True)
         return path
+
+    def eager_data_dump_full_path(self, name: str, *, with_timestap=True):
+        if not self.enabled:
+            return None
+
+        path = "." if self.data_dump_dir.value is None else self.data_dump_dir.value
+        rank_id = dist.get_rank() if dist.is_initialized() else 0
+
+        if with_timestap:
+            return f"{path}/{name}_rank_{rank_id}_pid_{os.getpid()}_ts_{_timestamp()}.npy"
+        else:
+            return f"{path}/{name}_rank_{rank_id}_pid_{os.getpid()}.npy"
+
 
     def as_dict(self):
         local_option = {}
@@ -98,7 +116,7 @@ class CompilerConfig(NpuBaseConfig):
         # _DataDumpConfig
         if self.dump_tensor_data:
             local_option['dump_tensor_data'] = '1'
-            local_option['data_dump_path'] = self.full_path()
+            local_option['data_dump_path'] = self.data_dump_full_path()
             local_option['data_dump_stage'] = self.data_dump_stage.value
 
         return local_option, {}

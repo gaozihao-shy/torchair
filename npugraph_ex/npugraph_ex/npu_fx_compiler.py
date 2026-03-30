@@ -591,7 +591,7 @@ class _NpuFxCompiler:
             logger.warning(f'When dumping data of FX Graph, npu run will be skipped, '
                            'and FALLBACK to EAGER execution, once dump finished, please make sure to disable '
                            'the data dump config to ensure that the graph is compiled and executed.')
-            data_dumper = _NpuFxDumper(gm, path=self.config.data_dump_dir,
+            data_dumper = _NpuFxDumper(gm, config=self.config,
                                        name="graph_" + str(_next_unique_graph_id()))
             return _CompiledFxGraph(data_dumper, self.config)
 
@@ -611,10 +611,9 @@ class _NpuFxCompiler:
                     logger.warning(f'To temporarily fix weight_quant_batchmatmul bug, close enable_view_optimize.')
                     break
 
-        if (self.config.dump_tensor_data and self.config.data_dump_stage == "original"):
-            _, dump_options = self.config.dump_config.as_dict()
+        if (self.config.dump_tensor_data and self.config.data_dump_stage.value == "original"):
             from npugraph_ex._acl_concrete_graph.utils import insert_save_npugraph_tensor
-            return insert_save_npugraph_tensor(gm, dump_options)
+            return insert_save_npugraph_tensor(gm, self.config.data_dump_full_path())
 
         # generate different concrete graph based on config
         with no_dispatch():

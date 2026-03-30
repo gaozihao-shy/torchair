@@ -315,7 +315,7 @@ class AclConcreteGraph(ConcreteGraphBase):
                       f"the dump_tensor_data configuration becomes invalid."
                 warnings.warn(msg)
             else:
-                insert_save_npugraph_tensor(self.fx_graph, configs)
+                insert_save_npugraph_tensor(self.fx_graph, configs.get('data_dump_path'))
 
         self._fx_forward = self._codegen_fx_forward(self.fx_graph, self.fx_graph.code,
                                                     self._aclgraph_cache_info.updated_ops_param,
