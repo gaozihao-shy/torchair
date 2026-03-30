@@ -71,7 +71,7 @@ class DebugContext():
     def __init__(self, phase: str) -> None:
         debug_ctx.phase = phase
         self._dump_enabled = os.getenv("TORCH_COMPILE_DEBUG", "0") == "1"
-        if phase == "compile_fx":
+        if self._dump_enabled and phase == "compile_fx":
             DebugContext.compile_fx_cnt += 1
 
     def __enter__(self):

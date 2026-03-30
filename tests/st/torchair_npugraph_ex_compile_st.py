@@ -15,6 +15,7 @@ from npugraph_ex.core.utils import logger
 from npugraph_ex._acl_concrete_graph.utils import reconstruct_args_kwargs, WeakRef, LazyMessage
 from npugraph_ex.configs.npugraphex_config import _process_kwargs_options, _NpuGraphExConfig
 from npugraph_ex.configs._option_base import CallableValue
+from npugraph_ex._utils.graph_transform_observer import DebugContext
 from npugraph_ex import compile_fx
 
 torch._logging.set_logs(dynamo=logging.INFO)
@@ -46,6 +47,11 @@ def register_npugraph_ex_backend():
         from torch._dynamo import register_backend as _register_npu_backend
         npugraph_ex_backend = get_npugraph_ex_backend()
         _register_npu_backend(npugraph_ex_backend, "npugraph_ex")
+
+def reset_debug_ctx():
+    os.environ['TORCH_COMPILE_DEBUG'] = '0'
+    DebugContext.model_cnt = -1
+    DebugContext.compile_fx_cnt = -1
 
 class NpugraphExSt(unittest.TestCase):
     def __init__(self, methodName='runTest'):
@@ -81,6 +87,7 @@ class NpugraphExSt(unittest.TestCase):
         CacheBackend.fw_compiler = self.cachebackend_fw_compiler
         from npugraph_ex._acl_concrete_graph import cat_optimization
         cat_optimization.optimize_cat_with_out_tensor = self.optimize_cat_with_out_tensor
+        reset_debug_ctx()
         return super().tearDown()
 
     def test_aclgraph_capture_and_replay(self):
@@ -1278,14 +1285,12 @@ class NpugraphExSt(unittest.TestCase):
                     missing_files.append(abs_path)
             return missing_files
         missing_files = check_torchair_directory_structure(root_path, expected_files)
-        # self.assertFalse(missing_files, msg=f"Missing files: {', '.join(missing_files)}")
+        self.assertFalse(missing_files, msg=f"Missing files: {', '.join(missing_files)}")
 
         # Check file count to ensure no extra files
         expected_count = len(EXPECTED_FILE_PATTERNS_ACL)
         actual_count = 0
         for root, _, files in os.walk(root_path):
-            print(f"Checking directory: {root}")
-            print(f"Files: {files}")
             actual_count += len(files)
         self.assertEqual(
             actual_count,
