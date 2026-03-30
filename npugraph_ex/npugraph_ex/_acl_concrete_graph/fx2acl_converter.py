@@ -139,18 +139,6 @@ class AclConcreteGraph(ConcreteGraphBase):
         finally:
             pass
 
-    def dump(self, path: str):
-        if path is None:
-            raise RuntimeError("Path is none, please report a bug.")
-        if not path.endswith('.py'):
-            raise NotImplementedError(
-                f"Graph dump for aclGraph only support 'py' type, but got: {self.config.debug.graph_dump.type.value}."
-                f"Please check compile config setting: config.debug.graph_dump.type")
-        else:
-            PathManager.check_path_writeable_and_safety(path)
-            with open(path, "w+") as f:
-                f.write(self.fx_graph.print_readable(False))
-
     def codegen(self, extend_config, enable_cache=False):
         from torch._inductor.utils import IndentedBuffer
         head = IndentedBuffer()

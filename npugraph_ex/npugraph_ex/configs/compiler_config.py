@@ -61,7 +61,7 @@ class CompilerConfig(NpuBaseConfig):
         return path
 
     def eager_data_dump_full_path(self, name: str, *, with_timestap=True):
-        if not self.enabled:
+        if not (self.force_eager and self.data_dump_stage):
             return None
 
         path = "." if self.data_dump_dir.value is None else self.data_dump_dir.value
