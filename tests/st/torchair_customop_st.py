@@ -15,6 +15,7 @@ from torchair.ge._ge_graph import GeGraph, compat_as_bytes
 from torchair._ge_concrete_graph.ge_ir_pb2 import OpDef
 from torchair._ge_concrete_graph.compat_ir import is_cann_compat, ge_op, IrDef, IrElement
 from torchair.core._backend import initialize_graph_engine, finalize_graph_engine
+from torchair._utils.error_messages import ConverterErrorMsg
 
 torchair.logger.setLevel(logging.DEBUG)
 
@@ -58,11 +59,7 @@ class CustomOpSt(unittest.TestCase):
         with self.assertRaises(RuntimeError) as cm, GeGraph():
             ge.custom_op('MyOpTestv5', inputs=None, outputs=None)
 
-        self.assertEqual("No AscendIR MyOpTestv5 was found to be registered. "
-                         "Please make sure the custom op is successfully registered, "
-                         "If you need to view logs to assist in positioning, "
-                         "you can set the environment variable ASCEND_GLOBAL_LOG_LEVEL and ASCEND_PROCESS_LOG_PATH view op registration related logs.",
-                         str(cm.exception))
+        self.assertEqual(ConverterErrorMsg.GE_IR_NOT_REGISTERED.format(name="MyOpTestv5"), str(cm.exception))
 
     def test_custom_not_change_input(self):
         with GeGraph():
