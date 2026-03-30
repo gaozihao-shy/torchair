@@ -42,6 +42,7 @@ class CompilerConfig(NpuBaseConfig):
         self.super_kernel_optimize = OptionValue(False, [True, False])
         self.super_kernel_optimize_options = DictOptionValue(None)
         self.super_kernel_debug_options = DictOptionValue(None)
+        self.deadlock_check = OptionValue(False, [True, False])
         self.mode = OptionValue("npugraph_ex", ["npugraph_ex"])
 
         super(CompilerConfig, self).__init__()
@@ -84,6 +85,7 @@ class CompilerConfig(NpuBaseConfig):
         # capture_limit must be str(int), so int(capture_limit) is always safe.
         local_option["capture_limit"] = self.capture_limit.value
         local_option["clone_input"] = self.clone_input.value
+        local_option["deadlock_check"] = self.deadlock_check.value
 
         # _AclGraphExperimentalConfig
         # The parameters "static_kernel_compile"and "_aclnn_static_shape_kernel_build_dir" will be ignored
