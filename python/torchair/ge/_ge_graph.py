@@ -205,10 +205,7 @@ def torch_type_to_ge_type(dtype, m=DataType):
         if hasattr(torch, type_name) and dtype == getattr(torch, type_name):
             return ge_type
 
-    raise RuntimeError(f"Unsupported convert torch type {dtype} to ge type, "
-                       f"If your new operator needs to support this type, you can submit a PR to our open source repository. "
-                       f"If you have an old operator, please submit an ISSUE to us. "
-                       f"Repository: https://gitcode.com/Ascend/torchair")
+    raise RuntimeError(ConverterErrorMsg.TORCH_TYPE_TO_GE_TYPE_UN_SUPPORT.format(dtype=dtype))
 
 
 def torch_dtype_value_to_ge_proto_type(dtype_value):
