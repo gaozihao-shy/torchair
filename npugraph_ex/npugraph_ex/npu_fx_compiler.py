@@ -42,7 +42,6 @@ from npugraph_ex.core.utils import logger
 from npugraph_ex.configs.compiler_config import CompilerConfig
 from npugraph_ex.configs.npugraphex_config import _process_kwargs_options
 from npugraph_ex.fx_dumper import _NpuFxDumper
-from npugraph_ex._utils.custom_aot_functions import aot_module_simplified_joint
 from npugraph_ex._utils import add_npu_patch, get_npu_default_decompositions
 from npugraph_ex._utils.error_code import pretty_error_msg
 from npugraph_ex._utils.graph_transform_observer import (GraphTransformObserver, dump_fx_safety, wrap_compiler_phase,
@@ -450,7 +449,7 @@ def _valid_graph(graph_module):
                                f"This error may also occur in a Dynamo graph break scenario.")
 
         if super_kernel_scope_nodes:
-            args_list = [node.args for node in super_kernel_scope_nodes]
+            args_list = [node.args[0] if len(node.args) > 0 else None for node in super_kernel_scope_nodes]
             raise RuntimeError(f"After you call the torch.npu.super_kernel_scope_begin operator, "
                                f"there is no paired call to the torch.npu.super_kernel_scope_end operator. "
                                f"The parameters for these torch.npu.super_kernel_scope_begin calls are:{args_list}. "
@@ -659,19 +658,23 @@ class _NpuFxCompiler:
         self.config = compiler_config
 
 
-def compile_fx(options: dict = None):
+def compile_fx(gm, example_inputs=None, options=None):
     """
-    Retrieves the NPU compiler instance.
+    This function creates a compiler configuration, processes the options, and invokes
+    the NPU compiler to transform the FX graph into an executable NPU computation graph.
 
     Args:
+        gm (torch.fx.graph_module.GraphModule): The FX graph module to compile.
+        example_inputs (List[torch.Tensor]): Example inputs for compilation.
         options (dict, optional): torch.compile options. Defaults to None.
 
     Returns:
-        _NpuFxCompiler: NPU compiler instance.
-    """
+        _CompiledFxGraph: The compiled graph.
+    """       
     compiler_config = CompilerConfig()
-    _process_kwargs_options(compiler_config, options)
-    return _NpuFxCompiler(compiler_config)
+    _process_kwargs_options(compiler_config, {"options": {} if options is None else options})
+    compiler = get_compiler(compiler_config)
+    return compiler(gm, example_inputs)
 
 
 def get_compiler(compiler_config: CompilerConfig = None):
@@ -827,7 +830,7 @@ def _npu_backend(gm: torch.fx.GraphModule, example_inputs: List[torch.Tensor],
         compiler_config = CompilerConfig()
     _process_kwargs_options(compiler_config, kwargs)
     _process_send_recv(gm, compiler_config)
-    compiler = compile_fx(kwargs)
+    compiler = get_compiler(compiler_config)
 
     # 调用公共方法
     return _compile_graph_with_aot(gm, compiler, example_inputs, compiler_config, decompositions, is_cache=False)
