@@ -169,3 +169,92 @@ def _npu_tagged_event_wait(event: torch.npu.Event):
 
 def _npu_record_tagged_stream(input: torch.Tensor, tagged_stream: str):
     return torch.ops.air.record_tagged_stream_(input, tagged_stream)
+
+
+# ============================================================================
+# New operators for stream/event operations with specified stream
+# ============================================================================
+
+def record_on_stream_impl(event_tag: str, stream_id: int, device_index: int, device_type: int, created_inside: bool = False):
+    event = _get_event_by_tag(event_tag, created_inside)
+    if event is None:
+        custom_warning = 'please report an issue to Torchair!'
+        inside_warning = f'please make sure you have created tag {event_tag} with npu_create_tagged_event API.'
+        raise AssertionError(f"tagged event is None while tag is {event_tag}, "
+                             f"tagged event record on stream failed, "
+                             f"{inside_warning if created_inside else custom_warning}")
+    stream = torch.npu.Stream(stream_id=stream_id, device_index=device_index, device_type=device_type)
+    logger.debug("tagged event record on stream with tag = [%s], stream_id = [%d]", event_tag, stream_id)
+    return event.record(stream)
+
+
+def wait_on_stream_impl(event_tag: str, stream_id: int, device_index: int, device_type: int, created_inside: bool = False):
+    event = _get_event_by_tag(event_tag, created_inside)
+    if event is None:
+        custom_warning = 'please report an issue to Torchair!'
+        inside_warning = f'please make sure you have created tag {event_tag} with npu_create_tagged_event API.'
+        raise AssertionError(f"tagged event is None while tag is {event_tag}, "
+                             f"tagged event wait on stream failed, "
+                             f"{inside_warning if created_inside else custom_warning}")
+    stream = torch.npu.Stream(stream_id=stream_id, device_index=device_index, device_type=device_type)
+    logger.debug("tagged event wait on stream with tag = [%s], stream_id = [%d]", event_tag, stream_id)
+    return event.wait(stream)
+
+
+def stream_wait_stream_impl(stream_id: int, device_index: int, device_type: int,
+                            other_stream_id: int, other_device_index: int, other_device_type: int):
+    stream = torch.npu.Stream(stream_id=stream_id, device_index=device_index, device_type=device_type)
+    other_stream = torch.npu.Stream(stream_id=other_stream_id, device_index=other_device_index, device_type=other_device_type)
+    logger.debug("stream wait stream with stream_id = [%d], other_stream_id = [%d]", stream_id, other_stream_id)
+    return stream.wait_stream(other_stream)
+
+
+# Register tagged_event_record_on_stream operator
+if not hasattr(getattr(torch.ops, "air"), "tagged_event_record_on_stream"):
+    lib.define("tagged_event_record_on_stream(str event_tag, int stream_id, int device_index, int device_type, bool created_inside=False) -> ()")
+    has_side_effect(torch.ops.air.tagged_event_record_on_stream.default)
+
+    @torch.library.impl(lib, "tagged_event_record_on_stream", "Meta")
+    def record_on_stream_meta(event_tag: str, stream_id: int, device_index: int, device_type: int, created_inside: bool = False):
+        return None
+
+    torch.library.impl(lib, "tagged_event_record_on_stream", "CompositeExplicitAutograd")(record_on_stream_impl)
+
+    @register_fx_node_ge_converter(torch.ops.air.tagged_event_record_on_stream.default)
+    def convert_event_record_on_stream(event_tag: str, stream_id: int, device_index: int, device_type: int,
+                                       created_inside: bool = False, meta_outputs: List[TensorSpec] = None):
+        raise NotImplementedError("torch.ops.air.tagged_event_record_on_stream.default ge_converter is not implemented!")
+
+# Register tagged_event_wait_on_stream operator
+if not hasattr(getattr(torch.ops, "air"), "tagged_event_wait_on_stream"):
+    lib.define("tagged_event_wait_on_stream(str event_tag, int stream_id, int device_index, int device_type, bool created_inside=False) -> ()")
+    has_side_effect(torch.ops.air.tagged_event_wait_on_stream.default)
+
+    @torch.library.impl(lib, "tagged_event_wait_on_stream", "Meta")
+    def wait_on_stream_meta(event_tag: str, stream_id: int, device_index: int, device_type: int, created_inside: bool = False):
+        return None
+
+    torch.library.impl(lib, "tagged_event_wait_on_stream", "CompositeExplicitAutograd")(wait_on_stream_impl)
+
+    @register_fx_node_ge_converter(torch.ops.air.tagged_event_wait_on_stream.default)
+    def convert_event_wait_on_stream(event_tag: str, stream_id: int, device_index: int, device_type: int,
+                                     created_inside: bool = False, meta_outputs: List[TensorSpec] = None):
+        raise NotImplementedError("torch.ops.air.tagged_event_wait_on_stream.default ge_converter is not implemented!")
+
+# Register tagged_stream_wait_stream operator
+if not hasattr(getattr(torch.ops, "air"), "tagged_stream_wait_stream"):
+    lib.define("tagged_stream_wait_stream(int stream_id, int device_index, int device_type, int other_stream_id, int other_device_index, int other_device_type) -> ()")
+    has_side_effect(torch.ops.air.tagged_stream_wait_stream.default)
+
+    @torch.library.impl(lib, "tagged_stream_wait_stream", "Meta")
+    def stream_wait_stream_meta(stream_id: int, device_index: int, device_type: int,
+                                other_stream_id: int, other_device_index: int, other_device_type: int):
+        return None
+
+    torch.library.impl(lib, "tagged_stream_wait_stream", "CompositeExplicitAutograd")(stream_wait_stream_impl)
+
+    @register_fx_node_ge_converter(torch.ops.air.tagged_stream_wait_stream.default)
+    def convert_stream_wait_stream(stream_id: int, device_index: int, device_type: int,
+                                   other_stream_id: int, other_device_index: int, other_device_type: int,
+                                   meta_outputs: List[TensorSpec] = None):
+        raise NotImplementedError("torch.ops.air.tagged_stream_wait_stream.default ge_converter is not implemented!")
