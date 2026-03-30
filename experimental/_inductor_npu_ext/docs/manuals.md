@@ -238,7 +238,7 @@ python3 asc_graph.py
 
 **建议的使用方式：** 通常不直接使用该文件，如果Kernel执行出现了错误，优先通过benchmark.py尝试复现问题。
 
-> 如果只在整网执行下才可触发，可以修改该文件中的AscendC源码，添加AscendC print或者dump，观察UB中的数据以定位问题原因。执行该文件**会直接修改本地缓存**，下次模型执行生效。
+> 如果只在整网执行下才可触发，可以修改该文件中的Ascend C源码，添加Ascend C print或者dump，观察UB中的数据以定位问题原因。执行该文件**会直接修改本地缓存**，下次模型执行生效。
 ```bash
 python3 asc_kernel.py
 ```
@@ -270,7 +270,7 @@ python3 asc_kernel.py
 ```
 python3 benchmark.py
 ```
-不传入e2e时，执行该文件会执行AscendC代码编译到Profiling采集的完整流程。如果您了解AscendC，可以尝试手工优化其中的AscendC Kernel实现，并观察性能变化。通常用于指导AscIR的Codegen策略优化或快速验证修改方案。
+不传入e2e时，执行该文件会执行Ascend C代码编译到Profiling采集的完整流程。如果您了解Ascend C，可以尝试手工优化其中的Ascend C Kernel实现，并观察性能变化。通常用于指导AscIR的Codegen策略优化或快速验证修改方案。
 
 ```
 python3 benchmark.py e2e
@@ -351,7 +351,7 @@ Traceback (most recent call last):
 RuntimeError: Failed to build ascend kernel, trigger bug by following command: 'python3 .../autofused_add_sum_31aba041b5d992c026cdfc574b77ec24/0b9cb30a2e017a8ba74972338f6e37fa/asc_kernel.py'
 ```
 
-**含义：** inductor-npu-ext 生成的 AscendC Kernel 代码编译失败。
+**含义：** inductor-npu-ext 生成的 Ascend C Kernel 代码编译失败。
 
 **关注要点：** 
 - 异常信息中的 `trigger bug by following command` 部分给出了**完整的复现命令**，直接执行即可看到具体的编译错误输出。
@@ -445,7 +445,7 @@ RuntimeError: NPU kernel .npu_kernels_xxx execution failed(-1)
 | `autofused_xxx kernel tiling failed` | 动态 Tiling 计算失败，通常为输入的动态 shape 值触发了 Tiling 逻辑中的异常路径 |
 | `autofused_xxx kernel get stream failed` | 获取 NPU Stream 失败，通常为设备上下文异常 |
 | `autofused_xxx kernel malloc workspace failed` | Workspace 内存申请失败，通常为设备内存不足 |
-| `autofused_xxx kernel launch failed` | Kernel Launch 调用返回非零值，通常为 AscendC Kernel 内部执行错误 |
+| `autofused_xxx kernel launch failed` | Kernel Launch 调用返回非零值，通常为 Ascend C Kernel 内部执行错误 |
 
 **后续处理：**
 1. 如果异常是异步上报的（报错位置与实际出错 Kernel 不一致），设置 `ASCEND_LAUNCH_BLOCKING=1` 重新执行，确保同步下发以定位首个报错的 Kernel。
