@@ -45113,6 +45113,79 @@ def RmsNormGrad(
     return dx, dgamma
 
 
+# This api is auto-generated from IR RmsNormDynamicMxQuant
+@auto_convert_to_tensor([False, False, False],
+                        [False, False, True])
+def RmsNormDynamicMxQuant(
+    x: Tensor,
+    gamma: Tensor,
+    beta: Optional[Tensor],
+    *,
+    epsilon: float = 0.000001,
+    scale_alg: int = 0,
+    round_mode: str = "rint",
+    dst_type: int = 40,
+    output_rstd: bool = False,
+    dependencies=[],
+    node_name=None):
+    """REG_OP(RmsNormDynamicMxQuant)\n
+        .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))\n
+        .INPUT(gamma, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
+        .OPTIONAL_INPUT(beta, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
+        .OUTPUT(y, TensorType({DT_FLOAT4_E2M1, DT_FLOAT4_E1M2, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2}))\n
+        .OUTPUT(mxscale, TensorType({DT_FLOAT8_E8M0}))\n
+        .OUTPUT(rstd, TensorType({DT_FLOAT}))\n
+        .ATTR(epsilon, Float, 1e-6)\n
+        .ATTR(scale_alg, Int, 0)\n
+        .ATTR(round_mode, String, "rint")\n
+        .ATTR(dst_type, Int, 40)\n
+        .ATTR(output_rstd, Bool, false)\n
+    """
+
+    # process inputs
+    inputs = {
+        "x": x,
+        "gamma": gamma,
+        "beta": beta,
+    }
+
+    # process attrs
+    attrs = {
+        "epsilon": attr.Float(epsilon),
+        "scale_alg": attr.Int(scale_alg),
+        "round_mode": attr.Str(round_mode),
+        "dst_type": attr.Int(dst_type),
+        "output_rstd": attr.Bool(output_rstd),
+    }
+
+    # process outputs
+    outputs = [
+        "y",
+        "mxscale",
+        "rstd",
+    ]
+
+    return ge_op(
+        op_type="RmsNormDynamicMxQuant",
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
+        dependencies=dependencies,
+        ir=IrDef("RmsNormDynamicMxQuant")\
+        .input("x", "DT_FLOAT16, DT_BF16")\
+        .input("gamma", "DT_FLOAT, DT_FLOAT16, DT_BF16")\
+        .optional_input("beta", "DT_FLOAT, DT_FLOAT16, DT_BF16")\
+        .attr("epsilon", attr.Float(0.000001))\
+        .attr("scale_alg", attr.Int(0))\
+        .attr("round_mode", attr.Str("rint"))\
+        .attr("dst_type", attr.Int(40))\
+        .attr("output_rstd", attr.Bool(False))\
+        .output("y", "DT_FLOAT4_E2M1, DT_FLOAT4_E1M2, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2")\
+        .output("mxscale", "DT_FLOAT8_E8M0")\
+        .output("rstd", "DT_FLOAT")
+    )
+
+
 # This api is auto-generated from IR Renorm
 @auto_convert_to_tensor([False], [False], inputs_tensor_type=[TensorType.TT_BASIC])
 def Renorm(x: Tensor, *, p: float, dim: int, maxnorm: float, dependencies=[], node_name=None):
@@ -58657,7 +58730,7 @@ def AscendAntiQuant(x: Tensor, *, scale: float, offset: float, dtype: int=0, sqr
 @auto_convert_to_tensor([False, False, False], [False, False, True])
 def AscendAntiQuantV2(x: Tensor, scale: Tensor, offset: Optional[Tensor], *, dst_type: int=1, sqrt_mode: bool=False, dependencies=[], node_name=None):
     """REG_OP(AscendAntiQuantV2)\n
-.INPUT(x, TensorType({DT_INT8, DT_INT4}))\n
+.INPUT(x, TensorType({DT_INT8, DT_INT4, DT_HIFLOAT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN}))\n
 .INPUT(scale, TensorType({DT_FLOAT, DT_BFLOAT16}))\n
 .OPTIONAL_INPUT(offset, TensorType({DT_FLOAT, DT_BFLOAT16}))\n
 .OUTPUT(y, TensorType({DT_FLOAT16, DT_BFLOAT16}))\n
@@ -82380,6 +82453,85 @@ def GroupedMatmulSwigluQuantV2(x: Tensor,
     )
 
 
+# This api is auto-generated from IR AddRmsNormDynamicMxQuant
+@auto_convert_to_tensor([False, False, False, False],
+                        [False, False, False, True])
+def AddRmsNormDynamicMxQuant(x1: Tensor,
+                             x2: Tensor,
+                             gamma: Tensor,
+                             beta: Optional[Tensor],
+                             *,
+                             epsilon: float = 0.000001,
+                             scale_alg: int = 0,
+                             round_mode: str = "rint",
+                             dst_type: int = 40,
+                             output_rstd: bool = False,
+                             dependencies=[],
+                             node_name=None):
+    """REG_OP(AddRmsNormDynamicMxQuant)\n
+        .INPUT(x1, TensorType({DT_FLOAT16, DT_BF16}))\n
+        .INPUT(x2, TensorType({DT_FLOAT16, DT_BF16}))\n
+        .INPUT(gamma, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
+        .OPTIONAL_INPUT(beta, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))\n
+        .OUTPUT(y, TensorType({DT_FLOAT4_E2M1, DT_FLOAT4_E1M2, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2}))\n
+        .OUTPUT(x, TensorType({DT_FLOAT16, DT_BF16}))\n
+        .OUTPUT(mxscale, TensorType({DT_FLOAT8_E8M0}))\n
+        .OUTPUT(rstd, TensorType({DT_FLOAT}))\n
+        .ATTR(epsilon, Float, 1e-6)\n
+        .ATTR(scale_alg, Int, 0)\n
+        .ATTR(round_mode, String, "rint")\n
+        .ATTR(dst_type, Int, 40)\n
+        .ATTR(output_rstd, Bool, false)\n
+    """
+
+    # process inputs
+    inputs = {
+        "x1": x1,
+        "x2": x2,
+        "gamma": gamma,
+        "beta": beta,
+    }
+
+    # process attrs
+    attrs = {
+        "epsilon": attr.Float(epsilon),
+        "scale_alg": attr.Int(scale_alg),
+        "round_mode": attr.Str(round_mode),
+        "dst_type": attr.Int(dst_type),
+        "output_rstd": attr.Bool(output_rstd),
+    }
+
+    # process outputs
+    outputs = [
+        "y",
+        "x",
+        "mxscale",
+        "rstd",
+    ]
+
+    return ge_op(
+        op_type="AddRmsNormDynamicMxQuant",
+        inputs=inputs,
+        attrs=attrs,
+        outputs=outputs,
+        dependencies=dependencies,
+        ir=IrDef("AddRmsNormDynamicMxQuant")\
+        .input("x1", "DT_FLOAT16, DT_BF16")\
+        .input("x2", "DT_FLOAT16, DT_BF16")\
+        .input("gamma", "DT_FLOAT, DT_FLOAT16, DT_BF16")\
+        .optional_input("beta", "DT_FLOAT, DT_FLOAT16, DT_BF16")\
+        .attr("epsilon", attr.Float(0.000001))\
+        .attr("scale_alg", attr.Int(0))\
+        .attr("round_mode", attr.Str("rint"))\
+        .attr("dst_type", attr.Int(40))\
+        .attr("output_rstd", attr.Bool(False))\
+        .output("y", "DT_FLOAT4_E2M1, DT_FLOAT4_E1M2, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2")\
+        .output("x", "DT_FLOAT16, DT_BF16")\
+        .output("mxscale", "DT_FLOAT8_E8M0")\
+        .output("rstd", "DT_FLOAT")
+    )
+
+
 # This api is auto-generated from IR AddRmsNormDynamicQuant
 @auto_convert_to_tensor([False, False, False, False, False, False],
                         [False, False, False, True, True, True])
@@ -83426,3 +83578,59 @@ def AlltoAllMatmul(x1: Tensor,
         .output("y", "DT_BF16, DT_FLOAT16, DT_FLOAT") \
         .output("all2all_out", "DT_BF16, DT_FLOAT16, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2, DT_FLOAT4_E2M1") \
     )
+
+
+# This api is auto-generated from IR DynamicBlockMxQuant
+@auto_convert_to_tensor([False], [False])
+def DynamicBlockMxQuant(x: Tensor,
+                        *,
+                        round_mode: str = "rint",
+                        dst_type: int = 40,
+                        scale_alg: int = 0,
+                        dst_type_max: float = 0.0,
+                        dependencies=[],
+                        node_name=None):
+    """REG_OP(DynamicBlockMxQuant)\n
+    .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))\n
+    .OUTPUT(y, TensorType({DT_FLOAT4_E2M1, DT_FLOAT4_E1M2, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2}))\n
+    .OUTPUT(scale1, TensorType({DT_FLOAT8_E8M0}))\n
+    .OUTPUT(scale2, TensorType({DT_FLOAT8_E8M0}))\n
+    .ATTR(round_mode, String, "rint")\n
+    .ATTR(dst_type, Int, DT_FLOAT4_E2M1)\n
+    .ATTR(scale_alg, Int, 0)\n
+    .ATTR(dst_type_max, Float, 0.0)\n
+    """
+    op = get_default_ge_graph().op.add()
+    op.type = "DynamicBlockMxQuant"
+    op.name = next_unique_name(node_name, "DynamicBlockMxQuant")
+
+    # process dependencies
+    for dependency in dependencies:
+        op.input.append(dependency.controller)
+    
+    # process inputs
+    op.input.append(x.tensor)
+    op.input_desc.add().CopyFrom(x.desc)
+    op.input_desc[-1].name = "x"
+
+    # process attrs
+    op.attr["round_mode"].s = compat_as_bytes(round_mode)
+    op.attr["dst_type"].i = dst_type
+    op.attr["scale_alg"].i = scale_alg
+    op.attr["dst_type_max"].f = dst_type_max
+
+    # process outputs
+    output_index = 0
+    op.output_desc.add().name = "y"
+    y = Tensor(op, output_index)
+    output_index += 1
+
+    op.output_desc.add().name = "scale1"
+    scale1 = Tensor(op, output_index)
+    output_index += 1
+
+    op.output_desc.add().name = "scale2"
+    scale2 = Tensor(op, output_index)
+    output_index += 1
+
+    return y, scale1, scale2
