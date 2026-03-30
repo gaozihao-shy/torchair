@@ -13,9 +13,9 @@ import warnings
 import textwrap
 import json
 from pathlib import Path
+from dataclasses import dataclass
 import sympy
 from packaging import version
-from dataclasses import dataclass
 
 import torch
 from torch.fx.node import Argument, Target, Node
@@ -63,8 +63,8 @@ from torchair._utils.graph_transform_observer import GraphTransformObserver
 from torchair.inference._gear_utils import generate_dynamic_dims_option, get_dim_gears
 from torchair.ge._ge_graph import compat_as_bytes, _ge_proto_dtype_to_ge_dtype, is_sym
 from torchair.scope._scope_attr import guard_scope_attr
-from . import ge_apis as ge
 from torchair._utils.error_messages import ConverterErrorMsg
+from . import ge_apis as ge
 
 
 def _mapping_assign_op_to_graph_output(graph: GraphDef):
