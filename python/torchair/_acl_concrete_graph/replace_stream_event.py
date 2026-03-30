@@ -3,6 +3,11 @@ import torchair
 from torchair.core.utils import logger
 from torchair._acl_concrete_graph.graph_pass import _create_event_by_name
 
+# 标记常量，用于标识需要动态解析的 default stream 参数
+DEFAULT_STREAM_ID_MARKER = "DEFAULT_STREAM_ID_MARKER"
+DEFAULT_DEVICE_INDEX_MARKER = "DEFAULT_DEVICE_INDEX_MARKER"
+DEFAULT_DEVICE_TYPE_MARKER = "DEFAULT_DEVICE_TYPE_MARKER"
+
 
 class GraphCounter:
 
@@ -33,6 +38,7 @@ def replace_stream_event_pass(gm: torch.fx.GraphModule):
     stream_info_map = {}  # stream_node -> stream_info dict
     current_stream_map = {}
     current_stream = "default_stream"
+    default_stream_id = torch.npu.current_stream().stream_id
 
     graph_id = GraphCounter.graph_id()
     logger.debug(f"replace_stream_event: graph_id is: {graph_id}")
@@ -80,7 +86,7 @@ def replace_stream_event_pass(gm: torch.fx.GraphModule):
                 # Check if a stream is specified: event.record(stream)
                 if len(node.args) > 1:
                     stream_node = node.args[1]  # args[0] = self (event)
-                    stream_id, device_index, device_type = _get_stream_info_from_node(stream_node, stream_info_map)
+                    stream_id, device_index, device_type = _get_stream_info_from_node(stream_node, stream_info_map, default_stream_id)
                     node.target = torch.ops.air.tagged_event_record_on_stream
                     node.op = "call_function"
                     node.args = (graph_id + node.args[0].name, stream_id, device_index, device_type, True)
@@ -92,7 +98,7 @@ def replace_stream_event_pass(gm: torch.fx.GraphModule):
                 # Check if a stream is specified: event.wait(stream)
                 if len(node.args) > 1:
                     stream_node = node.args[1]  # args[0] = self (event)
-                    stream_id, device_index, device_type = _get_stream_info_from_node(stream_node, stream_info_map)
+                    stream_id, device_index, device_type = _get_stream_info_from_node(stream_node, stream_info_map, default_stream_id)
                     node.target = torch.ops.air.tagged_event_wait_on_stream
                     node.op = "call_function"
                     node.args = (graph_id + node.args[0].name, stream_id, device_index, device_type, True)
@@ -104,22 +110,22 @@ def replace_stream_event_pass(gm: torch.fx.GraphModule):
                 # stream.wait_event(event) - reuse tagged_event_wait_on_stream
                 stream_node = node.args[0]  # self (stream)
                 event_node = node.args[1]   # event
-                stream_id, device_index, device_type = _get_stream_info_from_node(stream_node, stream_info_map)
+                stream_id, device_index, device_type = _get_stream_info_from_node(stream_node, stream_info_map, default_stream_id)
                 node.target = torch.ops.air.tagged_event_wait_on_stream
                 node.op = "call_function"
                 node.args = (graph_id + event_node.name, stream_id, device_index, device_type, True)
             elif node.target == "wait_stream":
                 stream_node = node.args[0]       # self (stream)
                 other_stream_node = node.args[1] # other_stream
-                stream_id, device_index, device_type = _get_stream_info_from_node(stream_node, stream_info_map)
-                other_stream_id, other_device_index, other_device_type = _get_stream_info_from_node(other_stream_node, stream_info_map)
+                stream_id, device_index, device_type = _get_stream_info_from_node(stream_node, stream_info_map, default_stream_id)
+                other_stream_id, other_device_index, other_device_type = _get_stream_info_from_node(other_stream_node, stream_info_map, default_stream_id)
                 node.target = torch.ops.air.tagged_stream_wait_stream
                 node.op = "call_function"
                 node.args = (stream_id, device_index, device_type, other_stream_id, other_device_index, other_device_type)
             elif node.target == "record_event":
                 # stream.record_event(event) - reuse tagged_event_record_on_stream
                 stream_node = node.args[0]  # self (stream)
-                stream_id, device_index, device_type = _get_stream_info_from_node(stream_node, stream_info_map)
+                stream_id, device_index, device_type = _get_stream_info_from_node(stream_node, stream_info_map, default_stream_id)
                 if len(node.args) > 1 and node.args[1] is not None:
                     event_node = node.args[1]  # event
                     node.target = torch.ops.air.tagged_event_record_on_stream
@@ -152,7 +158,7 @@ def replace_stream_event_pass(gm: torch.fx.GraphModule):
                 logger.debug(f"replace_stream_event: push stream: {graph_id + node.name} to stack")
                 stream_stack.append(_to_set_stream)
                 node.target = torch.ops.air.scope_enter
-                node.args = _build_scope_enter_args(stream_info_map, _to_set_stream, graph_id)
+                node.args = _build_scope_enter_args(stream_info_map, _to_set_stream, graph_id, default_stream_id)
             elif _to_set_stream in stream_stack:
                 # 如果是已经栈里，则出栈，并创建scope_exit节点
                 while _to_set_stream != stream_stack[-1]:
@@ -241,13 +247,15 @@ def _get_stream_info(stream_node):
     return stream_info
 
 
-def _get_stream_info_from_node(stream_node, stream_info_map):
+def _get_stream_info_from_node(stream_node, stream_info_map, default_stream_id=None):
     """
     Extract stream info (stream_id, device_index, device_type) from stream_info_map.
 
     Args:
         stream_node: The FX node representing a stream
         stream_info_map: Dict mapping stream_node to stream info
+        default_stream_id: The default stream id captured at the beginning of replace_stream_event_pass.
+                          If stream_id equals default_stream_id, markers will be returned instead.
 
     Returns:
         tuple: (stream_id, device_index, device_type)
@@ -258,10 +266,17 @@ def _get_stream_info_from_node(stream_node, stream_info_map):
     stream_id = stream_info.get("stream_id")
     device_index = stream_info.get("device_index")
     device_type = stream_info.get("device_type")
+
+    # 如果 stream_id 等于 default_stream_id，则替换为标记字符串
+    if default_stream_id is not None and stream_id == default_stream_id:
+        stream_id = DEFAULT_STREAM_ID_MARKER
+        device_index = DEFAULT_DEVICE_INDEX_MARKER
+        device_type = DEFAULT_DEVICE_TYPE_MARKER
+
     return stream_id, device_index, device_type
 
 
-def _build_scope_enter_args(stream_info_map: dict, stream_node, graph_id: str):
+def _build_scope_enter_args(stream_info_map: dict, stream_node, graph_id: str, default_stream_id=None):
     """
     Build scope_enter args with stream info.
 
@@ -269,6 +284,8 @@ def _build_scope_enter_args(stream_info_map: dict, stream_node, graph_id: str):
         stream_info_map: Dict mapping stream_node to stream info
         stream_node: The stream node to build args for
         graph_id: The graph ID prefix for the stream label
+        default_stream_id: The default stream id captured at the beginning of replace_stream_event_pass.
+                          If stream_id equals default_stream_id, markers will be used instead.
 
     Returns:
         tuple: (keys, values) where keys and values are lists for scope_enter args
@@ -280,6 +297,12 @@ def _build_scope_enter_args(stream_info_map: dict, stream_node, graph_id: str):
     device_type = stream_info.get("device_type", None)
     priority = 0  # Fixed priority
 
+    # 如果 stream_id 等于 default_stream_id，则替换为标记字符串
+    if default_stream_id is not None and stream_id == default_stream_id:
+        stream_id = DEFAULT_STREAM_ID_MARKER
+        device_index = DEFAULT_DEVICE_INDEX_MARKER
+        device_type = DEFAULT_DEVICE_TYPE_MARKER
+
     # Build scope_enter args with stream info
     # Format: (keys, values) where keys and values are lists
     keys = ["_user_stream_label", "_user_stream_priority"]
@@ -288,13 +311,14 @@ def _build_scope_enter_args(stream_info_map: dict, stream_node, graph_id: str):
     # Add stream_id, device_index, device_type if available
     if stream_id is not None:
         keys.append("_user_stream_id")
-        values.append(str(stream_id))
+        # 标记字符串直接使用，非标记值需要 str() 转换
+        values.append(stream_id if stream_id == DEFAULT_STREAM_ID_MARKER else str(stream_id))
     if device_index is not None:
         keys.append("_user_stream_device_index")
-        values.append(str(device_index))
+        values.append(device_index if device_index == DEFAULT_DEVICE_INDEX_MARKER else str(device_index))
     if device_type is not None:
         keys.append("_user_stream_device_type")
-        values.append(str(device_type))
+        values.append(device_type if device_type == DEFAULT_DEVICE_TYPE_MARKER else str(device_type))
 
     return keys, values
 
